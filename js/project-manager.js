@@ -20,8 +20,7 @@
    Midi,
    ABCJS,
    ensureABCJS,
-   extractProjectDataFromHTML,
-   unescapeHTML,
+   parseProjectFileData,
    isSafeUrl,
    getTemperament,
    getEffectiveOctaveRatio,
@@ -1551,28 +1550,14 @@ class ProjectManager {
                             const cleanData = rawData.replace(/\n/g, " ");
                             let obj;
                             try {
-                                try {
-                                    obj = JSON.parse(cleanData);
-                                } catch (jsonErr) {
-                                    const isHtmlFile =
-                                        (that.fileChooser.files[0] &&
-                                            /\.html?$/i.test(that.fileChooser.files[0].name)) ||
-                                        cleanData.includes('class="code"') ||
-                                        /^\s*<(!DOCTYPE|html)/i.test(cleanData);
-                                    if (isHtmlFile) {
-                                        let extracted;
-                                        extracted = extractProjectDataFromHTML(cleanData);
-                                        if (!extracted) {
-                                            that.errorMsg(
-                                                _("Cannot find project data in this HTML file.")
-                                            );
-                                            finishLoading();
-                                            return;
-                                        }
-                                        obj = JSON.parse(unescapeHTML(extracted));
-                                    } else {
-                                        throw jsonErr;
-                                    }
+                                obj = parseProjectFileData(
+                                    cleanData,
+                                    that.fileChooser.files[0]?.name
+                                );
+                                if (obj === null) {
+                                    that.errorMsg(_("Cannot find project data in this HTML file."));
+                                    finishLoading();
+                                    return;
                                 }
                                 for (const name in that.palettes.dict) {
                                     that.palettes.dict[name].hideMenu(true);
@@ -1767,27 +1752,11 @@ class ProjectManager {
                         const cleanData = rawData.replace(/\n/g, " ");
                         let obj;
                         try {
-                            try {
-                                obj = JSON.parse(cleanData);
-                            } catch (jsonErr) {
-                                const isHtmlFile =
-                                    (files[0] && /\.html?$/i.test(files[0].name)) ||
-                                    cleanData.includes('class="code"') ||
-                                    /^\s*<(!DOCTYPE|html)/i.test(cleanData);
-                                if (isHtmlFile) {
-                                    let extracted;
-                                    extracted = extractProjectDataFromHTML(cleanData);
-                                    if (!extracted) {
-                                        that.errorMsg(
-                                            _("Cannot find project data in this HTML file.")
-                                        );
-                                        finishLoading();
-                                        return;
-                                    }
-                                    obj = JSON.parse(unescapeHTML(extracted));
-                                } else {
-                                    throw jsonErr;
-                                }
+                            obj = parseProjectFileData(cleanData, files[0]?.name);
+                            if (obj === null) {
+                                that.errorMsg(_("Cannot find project data in this HTML file."));
+                                finishLoading();
+                                return;
                             }
                             for (const name in that.blocks.palettes.dict) {
                                 that.palettes.dict[name].hideMenu(true);

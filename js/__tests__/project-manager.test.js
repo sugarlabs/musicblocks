@@ -52,8 +52,7 @@ beforeAll(() => {
     };
     global.ABCJS = { parseOnly: jest.fn(() => [{ header: {} }]) };
     global.ensureABCJS = jest.fn().mockResolvedValue(undefined);
-    global.extractProjectDataFromHTML = jest.fn();
-    global.unescapeHTML = jest.fn(x => x);
+    global.parseProjectFileData = require("../utils/utils").parseProjectFileData;
     global.isSafeUrl = jest.fn(url => /^https?:\/\//i.test(url));
     global.doSVG = jest.fn(() => "<svg></svg>");
     global.base64Encode = jest.fn(x => x);
@@ -2887,7 +2886,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
 
         const activity = makeActivity();
         const handlers = captureHandlers(activity);
@@ -3795,7 +3793,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
