@@ -59,7 +59,7 @@ class JSEditor {
         /** keydown handler that re-highlights undo/redo snapshots from before hljs loaded */
         this._onUndoRedoKeydown = null;
         /** code to be displayed in the editor */
-        this._code = null;
+        this._code = "";
         /** actual code backup up when help is shown */
         this._codeBck = null;
         /** stacks the code stands for, with what they exported as then */
@@ -1387,7 +1387,7 @@ class JSEditor {
      * @returns {void}
      */
     _generateCode() {
-        JSGenerate.run(true);
+        if (JSGenerate.run(true) === false) return;
         this._code = JSGenerate.code;
         this._codeStacks = JSGenerate.stackASTs;
         this._skippedStacks = JSGenerate.skippedStacks;
