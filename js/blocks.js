@@ -5691,6 +5691,7 @@ class Blocks {
          * @returns {number} this request's load token
          */
         this.loadNewBlocks = blockObjs => {
+            this.activity.logo?.invalidateMultisampleRun?.();
             const loadToken = ++this._nextLoadToken;
 
             // Invalid input is reported by _loadNewBlocksNow when idle. Do not
@@ -8550,6 +8551,7 @@ class Blocks {
                         y: this.blockList[blk].container.y - dragDy
                     };
                 }
+                this.activity.logo?.invalidateMultisampleRun?.(this.blockList[blk]);
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);
                 this.blockList[blk].hide();
