@@ -2869,6 +2869,9 @@ class Blocks {
             let obj;
             let attr;
             switch (myBlock.name) {
+                case "multisample":
+                    label = myBlock.getMultisampleLabel();
+                    break;
                 case "loadFile":
                     try {
                         label = myBlock.value[0].toString();
@@ -5981,7 +5984,7 @@ class Blocks {
                 }
             }
 
-            this.storage.macros = prepareMacroExports(name, blockObjs, this.macroDict);
+            this.storage.macros = prepareMacroExports(name, blockObjs, this.activity.macroDict);
             this.addToMyPalette(name);
             this.activity.palettes.updatePalettes("myblocks");
         };
@@ -8033,6 +8036,18 @@ class Blocks {
                             [thisBlock, blkData[4]]
                         );
                         break;
+                    case "multisample":
+                        postProcess = args => {
+                            that.blockList[args[0]].setMultisampleValue(args[1]);
+                        };
+                        this._makeNewBlockWithConnections(
+                            name,
+                            blockOffset,
+                            blkData[4],
+                            postProcess,
+                            [thisBlock, value]
+                        );
+                        break;
                     /** Value blocks need a default value set. */
                     case "number":
                         postProcess = args => {
@@ -9077,6 +9092,13 @@ class Blocks {
         ) => {
             const block = this.blockList[blockId];
             if (!block) {
+                return;
+            }
+            if (block.name === "multisample") {
+                block.setMultisampleValue(value);
+                block.updateCache();
+                block._updateAccessibleElement?.();
+                this.activity.refreshCanvas();
                 return;
             }
             if (Array.isArray(renamedBoxIds)) {
