@@ -6344,6 +6344,7 @@ class Blocks {
          * @returns {number} this request's load token
          */
         this.loadNewBlocks = (blockObjs, merge = false) => {
+            this.activity.logo?.invalidateMultisampleRun?.();
             const loadToken = ++this._nextLoadToken;
 
             if (this._loadInProgress) {
@@ -9729,6 +9730,7 @@ class Blocks {
                         };
                     }
                 }
+                this.activity.logo?.invalidateMultisampleRun?.(this.blockList[blk]);
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);
                 this.blockList[blk].hide();

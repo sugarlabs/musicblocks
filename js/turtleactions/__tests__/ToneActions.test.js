@@ -74,6 +74,9 @@ describe("setupToneActions", () => {
                 blockList: { 1: {}, 2: {} }
             },
             logo: {
+                doStopTurtles: jest.fn(() => {
+                    activity.logo.stopTurtle = true;
+                }),
                 setDispatchBlock: jest.fn(_name => {}),
                 // The real one appends a counter; the old fixed name keeps these lookups readable.
                 constructListenerName: jest.fn(
