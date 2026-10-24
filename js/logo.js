@@ -405,6 +405,7 @@ class Logo {
         this.synth.activity = this.activity; // Reference for voice tracking
         this.synth.changeInTemperament = false;
         this._synthsInitialized = false;
+        this._executionRequest = null;
 
         // Persistent user-selected temperament (survives across runs).
         this._userTemperament = null;
@@ -650,6 +651,7 @@ class Logo {
                 }
 
                 for (const instrumentName in this.deps.instruments[0]) {
+                    if (this.synth.isMultisampleAlias?.(instrumentName)) continue;
                     if (!(instrumentName in this.deps.instruments[turtle])) {
                         this.synth.loadSynth(turtle, instrumentName);
 
@@ -704,6 +706,7 @@ class Logo {
 
             // Copy any preloaded synths from the default turtle
             for (const instrumentName in this.deps.instruments[0]) {
+                if (this.synth.isMultisampleAlias?.(instrumentName)) continue;
                 if (!(instrumentName in this.deps.instruments[turtle])) {
                     this.synth.loadSynth(turtle, instrumentName);
 
@@ -2081,6 +2084,8 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this._executionRequest = null;
+        this.synth.releaseMultisamples?.();
         this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
@@ -2288,6 +2293,34 @@ class Logo {
      * @returns {void}
      */
     runLogoCommands(startHere, env) {
+        if (
+            this._executionRequest?.owners.length &&
+            (!this._executionRequest.started || this.turtles.running())
+        )
+            this.doStopTurtles();
+        this.synth.releaseMultisamples?.();
+        const request = { owners: [] };
+        this._executionRequest = request;
+        this._runLogoCommands(startHere, env, request);
+    }
+
+    /** Stop feature work when its saved owners or project change; never restart it. */
+    invalidateMultisampleRun(owner) {
+        const request = this._executionRequest;
+        if (
+            request &&
+            (!request.started || request.owners.length > 0) &&
+            (!owner ||
+                request.owners.some(item => item.block === owner) ||
+                (["start", "drum"].includes(owner.name) &&
+                    request.participants?.some(item => item.index === owner.value)))
+        ) {
+            this.doStopTurtles();
+        }
+    }
+
+    _runLogoCommands(startHere, env, request) {
+        if (this._executionRequest !== request) return;
         // Drop any speech the previous run left queued immediately, including
         // while the optional performance tracker is still loading.
         this._cancelSpeech();
@@ -2304,10 +2337,11 @@ class Logo {
         ) {
             requirejs(
                 ["utils/performanceTracker"],
-                () => this.runLogoCommands(startHere, env),
+                () => this._runLogoCommands(startHere, env, request),
                 () => {
+                    if (this._executionRequest !== request) return;
                     this._performanceTrackerLoadFailed = true;
-                    this.runLogoCommands(startHere, env);
+                    this._runLogoCommands(startHere, env, request);
                 }
             );
             return;
@@ -2343,9 +2377,92 @@ class Logo {
 
         this._restoreConnections(); // Restore any broken connections.
         this.deps.storage.saveLocally(); // Save the state before running.
+        request.epoch = this.synth._instrumentEpoch;
+
+        this.blocks.findStacks();
+        let participants;
+        if (startHere !== null && startHere !== undefined) {
+            const block = this.blockList[startHere];
+            const turtle = ["start", "drum"].includes(block.name)
+                ? block.value
+                : this.turtles.turtleList.findIndex(tur => !tur.inTrash);
+            participants = [turtle];
+        } else {
+            participants = this.blocks.stackList
+                .map(index => this.blockList[index])
+                .filter(
+                    block =>
+                        !block.trash &&
+                        ["start", "drum", "status", "oscilloscope"].includes(block.name)
+                )
+                .map(block => (["status", "oscilloscope"].includes(block.name) ? 0 : block.value));
+        }
+        participants = [...new Set(participants)].filter(
+            turtle => turtle >= 0 && !this.turtles.ithTurtle(turtle).inTrash
+        );
+        request.participants = participants.map(index => ({
+            index,
+            turtle: this.turtles.ithTurtle(index)
+        }));
+        for (const block of this.blockList) {
+            if (!block || block.name !== "multisample" || block.trash) continue;
+            try {
+                const value = block.value;
+                const isCurrent = () =>
+                    this._executionRequest === request &&
+                    this.synth._instrumentEpoch === request.epoch &&
+                    this.blockList.includes(block) &&
+                    !block.trash &&
+                    block.value === value &&
+                    request.participants.every(
+                        item =>
+                            this.turtles.ithTurtle(item.index) === item.turtle &&
+                            !item.turtle.inTrash
+                    );
+                const alias = this.synth.registerMultisample(value, isCurrent, error => {
+                    if (!isCurrent()) return;
+                    this.doStopTurtles();
+                    this.deps.errorHandler(error.message);
+                });
+                request.owners.push({ block, value, alias, isCurrent });
+            } catch {
+                // Opaque values remain recoverable and fail only on actual use.
+            }
+        }
+        const pairs = participants.flatMap(turtle =>
+            request.owners.map(owner => ({ turtle, owner }))
+        );
+        if (pairs.length === 0) {
+            this._startLogoCommands(startHere, env, request);
+            return;
+        }
+        this.stopTurtle = false;
+        this.deps.Singer.resetMasterVolume(this);
+        this.prepSynths();
+        this.onRunTurtle();
+        Promise.all(pairs.map(({ turtle, owner }) => this.synth.loadSynth(turtle, owner.alias)))
+            .then(() => {
+                if (this._executionRequest !== request) return;
+                if (!request.owners.every(owner => owner.isCurrent())) {
+                    this.doStopTurtles();
+                    return;
+                }
+                this._startLogoCommands(startHere, env, request);
+            })
+            .catch(error => {
+                if (this._executionRequest !== request) return;
+                this.doStopTurtles();
+                if (error.name !== "AbortError") this.deps.errorHandler(error.message);
+            });
+    }
+
+    _startLogoCommands(startHere, env, request) {
+        if (this._executionRequest !== request) return;
+        request.started = true;
 
         for (const arg in this.evalOnStartList) {
             this.safePluginExecute(this.evalOnStartList[arg], this);
+            if (this._executionRequest !== request) return;
         }
 
         this.stopTurtle = false;
@@ -2660,6 +2777,7 @@ class Logo {
 
             this._timerManager.setGuardedTimeout(
                 () => {
+                    if (this._executionRequest !== request) return;
                     this._startBlocksPending = false;
                     let showedStopButton = false;
 
@@ -2783,11 +2901,15 @@ class Logo {
 
     _scheduleExportSteps() {
         const generation = this.runGeneration;
+        const request = this._executionRequest;
         this._exportStepsPending = true;
         this._timerManager.setGuardedTimeout(
-            () => this._runExportSteps(),
+            () => this._runExportSteps(request),
             0,
-            () => this.stopTurtle || this.runGeneration !== generation
+            () =>
+                this.stopTurtle ||
+                this.runGeneration !== generation ||
+                this._executionRequest !== request
         );
     }
 
@@ -2795,12 +2917,18 @@ class Logo {
      * Runs up to _EXPORT_YIELD_AFTER_SYNC_RUNS queued export steps, then
      * yields to the browser if any are left.
      *
+     * @param {object|null} request - Execution request that owns the queued steps.
      * @returns {void}
      */
-    _runExportSteps() {
+    _runExportSteps(request) {
         let count = this._EXPORT_YIELD_AFTER_SYNC_RUNS;
         try {
-            while (count-- > 0 && this._exportSteps.length > 0 && !this.stopTurtle) {
+            while (
+                count-- > 0 &&
+                this._exportSteps.length > 0 &&
+                !this.stopTurtle &&
+                this._executionRequest === request
+            ) {
                 const step = this._exportSteps.shift();
                 if (this.turtles.ithTurtle(step.turtle).runGeneration === step.generation) {
                     this._exportTime = step.time;
@@ -2814,8 +2942,10 @@ class Logo {
                 }
             }
         } finally {
-            this._exportStepsPending = false;
-            if (this._exportSteps.length > 0 && !this.stopTurtle) this._scheduleExportSteps();
+            if (this._executionRequest === request) {
+                this._exportStepsPending = false;
+                if (this._exportSteps.length > 0 && !this.stopTurtle) this._scheduleExportSteps();
+            }
         }
     }
 
@@ -2839,6 +2969,7 @@ class Logo {
      * @returns {void}
      */
     runFromBlock(logo, turtle, blk, isflow, receivedArg) {
+        const request = this._executionRequest;
         this._runningBlock = blk;
         if (blk === null || blk === undefined) return;
 
@@ -2883,6 +3014,7 @@ class Logo {
                 const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
+                    if (logo._executionRequest !== request) return;
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
                     if (logo.stopTurtle || (tur2 && tur2.runGeneration !== generation)) {
                         return;
@@ -2897,6 +3029,7 @@ class Logo {
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
+                        if (logo._executionRequest !== request) return;
                         if (logo.synth.transport.isAvailable) {
                             const tur2 = logo.activity.turtles.ithTurtle(turtle);
                             tur2._transportTime = logo.synth.transport.seconds;
@@ -2942,6 +3075,7 @@ class Logo {
      * @returns {void}
      */
     runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+        const request = logo._executionRequest;
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -3454,7 +3588,10 @@ class Logo {
                                     queueStart
                                 ),
                             0,
-                            () => logo.stopTurtle || tur.runGeneration !== generation
+                            () =>
+                                logo.stopTurtle ||
+                                tur.runGeneration !== generation ||
+                                logo._executionRequest !== request
                         );
                         if (profilingEnabled) {
                             Logo._recordBlockTiming(logo, blk, profilingStart);
