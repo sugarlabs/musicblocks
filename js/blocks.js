@@ -8149,6 +8149,7 @@ class Blocks {
                 return;
             }
             const block = this.blockList[blkIdx];
+            this.activity.multisampleEditor?.invalidateOwner(block);
             if (typeof block.dispose === "function") {
                 block.dispose();
             }
@@ -8551,6 +8552,7 @@ class Blocks {
                         y: this.blockList[blk].container.y - dragDy
                     };
                 }
+                this.activity.multisampleEditor?.invalidateOwner(this.blockList[blk]);
                 this.activity.logo?.invalidateMultisampleRun?.(this.blockList[blk]);
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);
