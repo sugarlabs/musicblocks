@@ -164,12 +164,15 @@ class ASTUtils {
             const used = new Set();
             const walk = node => {
                 if (!Array.isArray(node)) return;
-                if (node[0] === "box") {
-                    if (typeof node[1] === "string") {
-                        used.add(node[1]);
-                    } else if (Array.isArray(node[1]) && typeof node[1][0] === "string") {
-                        used.add(node[1][0]);
-                    }
+                if (node[0] === "box" && typeof node[1] === "string") {
+                    used.add(node[1]);
+                } else if (
+                    // A box block, or an increment naming its box with text rather than a box block
+                    ["box", "increment", "incrementOne", "decrementOne"].includes(node[0]) &&
+                    Array.isArray(node[1]) &&
+                    typeof node[1][0] === "string"
+                ) {
+                    used.add(node[1][0]);
                 }
                 node.forEach(walk);
             };
