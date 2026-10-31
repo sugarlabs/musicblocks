@@ -1491,6 +1491,15 @@ class ProjectManager {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj)) {
                 throw new Error("The file does not contain a Music Blocks project.");
+            if (that.blocks.isLoading()) {
+                return new Promise((resolve, reject) => {
+                    that.blocks.runAfterLoad(() => {
+                        replaceProjectFromFile(obj, file, errorOperation, clearCanvas).then(
+                            resolve,
+                            reject
+                        );
+                    });
+                });
             }
 
             if (that.planet) {
@@ -1533,7 +1542,19 @@ class ProjectManager {
                 const initialization = that.planet
                     ? that.planet.initialiseNewProject(getProjectName(file), false)
                     : null;
+
                 await Promise.all([trashComplete, initialization]);
+
+                if (!that.planet) {
+                    if (typeof that.blocks.disposeTrashedBlocks === "function") {
+                        that.blocks.disposeTrashedBlocks();
+                    }
+
+                    that.blocks.trashStacks = [];
+                    that.blocks.actionHistory = [];
+                    that.blocks.redoActionHistory = [];
+                }
+
                 loadImportedBlocks(obj, errorOperation);
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
