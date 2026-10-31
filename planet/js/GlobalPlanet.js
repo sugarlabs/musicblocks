@@ -131,6 +131,7 @@ class GlobalPlanet {
     refreshProjects({ preserveCards = false } = {}) {
         const Planet = this.Planet;
         const requestId = ++this._requestId;
+        this.hideBadgeError();
         const keepExisting = preserveCards && this.cards.length > 0;
         const hadMore = this.loadButtonShown || this._morePending;
         const reset = () => {
@@ -217,6 +218,7 @@ class GlobalPlanet {
         // A real search query — go into search mode.
         const requestId = ++this._requestId;
         this.searching = true;
+        this.hideBadgeError();
         this.hideTags();
         this.oldSearchString = this.searchString;
         this.index = 0;
