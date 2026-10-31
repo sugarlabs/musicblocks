@@ -1487,18 +1487,20 @@ class ProjectManager {
             }
         };
 
-        const replaceProjectFromFile = async (obj, file, errorOperation, clearCanvas) => {
+        let projectReplacementQueue = Promise.resolve();
+        const performProjectReplacementFromFile = async (
+            obj,
+            file,
+            errorOperation,
+            clearCanvas
+        ) => {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj)) {
                 throw new Error("The file does not contain a Music Blocks project.");
+            }
             if (that.blocks.isLoading()) {
-                return new Promise((resolve, reject) => {
-                    that.blocks.runAfterLoad(() => {
-                        replaceProjectFromFile(obj, file, errorOperation, clearCanvas).then(
-                            resolve,
-                            reject
-                        );
-                    });
+                await new Promise((resolve, reject) => {
+                    that.blocks.runAfterLoad(resolve, reject);
                 });
             }
 
@@ -1562,6 +1564,16 @@ class ProjectManager {
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
                 finishLoading();
             }
+        };
+
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
+            const replacement = projectReplacementQueue.then(() =>
+                performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
+            );
+
+            projectReplacementQueue = replacement.catch(() => {});
+
+            return replacement;
         };
 
         that.fileChooser.addEventListener("click", event => {
