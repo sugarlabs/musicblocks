@@ -275,7 +275,11 @@ class GlobalPlanet {
             this.downloadProjectsToCache(
                 toDownload,
                 function () {
-                    if (this.render(data, hasMore)) this.showLoadMore();
+                    const rendered = this.render(data, hasMore);
+
+                    if (!rendered || requestId !== this._requestId) return;
+
+                    this.showLoadMore();
                 }.bind(this),
                 requestId
             );
@@ -283,7 +287,11 @@ class GlobalPlanet {
             this.downloadProjectsToCache(
                 toDownload,
                 function () {
-                    if (this.render(data, hasMore)) this.hideLoadMore();
+                    const rendered = this.render(data, hasMore);
+
+                    if (!rendered || requestId !== this._requestId) return;
+
+                    this.hideLoadMore();
                 }.bind(this),
                 requestId
             );
