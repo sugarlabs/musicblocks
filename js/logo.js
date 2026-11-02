@@ -79,6 +79,7 @@ const _performanceRequestedInURL = () => {
  * sharply with more tied pieces, so the limit is kept low.
  */
 const MAX_NOTATION_BARLINES = 1000;
+const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 
 /**
  * @class
@@ -1211,9 +1212,10 @@ class Logo {
      */
     runCalculation(turtle, blk, actionArgs) {
         const tur = this.turtles.ithTurtle(turtle);
-        const { actionBoundaries, butNotThese } = tur;
+        const { actionBoundaries, butNotThese, loopFrames } = tur;
 
         tur.actionBoundaries = [];
+        tur.loopFrames = [];
         tur.butNotThese = {};
         for (const b in tur.endOfClampSignals) {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
@@ -1225,6 +1227,7 @@ class Logo {
         } finally {
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
+            tur.loopFrames = loopFrames;
             tur.butNotThese = butNotThese;
         }
 
@@ -1551,59 +1554,211 @@ class Logo {
     }
 
     /**
+     * Checks whether a queue entry represents a loop block's post-loop outflow
+     * continuation rather than an iteration of the loop body.
+     *
+     * @private
+     * @param {Object} entry - Queue entry.
+     * @returns {boolean} True when the entry is the parent loop's outflow continuation.
+     */
+    _isLoopOutflowEntry(entry) {
+        if (
+            !entry ||
+            entry.count !== 1 ||
+            entry.parentBlk === null ||
+            entry.parentBlk === undefined ||
+            !this.blockList
+        ) {
+            return false;
+        }
+
+        const parentBlock = this.blockList[entry.parentBlk];
+        if (!parentBlock || !LOOP_BLOCK_NAMES.includes(parentBlock.name)) {
+            return false;
+        }
+
+        const connections = parentBlock.connections;
+        // Only treat the trailing connection as the outflow when the block's
+        // connection list includes its outflow slot (forever has 3, repeat/while/until have 4).
+        const minConnections = parentBlock.name === "forever" ? 3 : 4;
+        if (!Array.isArray(connections) || connections.length < minConnections) {
+            return false;
+        }
+
+        const outflowBlk = connections[connections.length - 1];
+        return outflowBlk !== null && outflowBlk !== undefined && entry.blk === outflowBlk;
+    }
+
+    /**
      * Breaks a loop.
      *
      * @param turtle - Turtle object
      * @returns {void}
      */
     doBreak(turtle) {
-        // Look for a parent loopBlock in queue and set its count to 1
+        if (!turtle || !Array.isArray(turtle.queue)) {
+            return;
+        }
+
+        // Discard malformed (null/non-object) queue entries so resuming execution
+        // cannot dereference null or pop a placeholder instead of a flow.
+        for (let i = turtle.queue.length - 1; i > -1; i--) {
+            const entry = turtle.queue[i];
+            if (!entry || typeof entry !== "object") {
+                turtle.queue.splice(i, 1);
+            }
+        }
+
+        // Look for the active enclosing loop via runtime loopFrames first (needed when
+        // count === 1 popped the loop body entry before break ran), falling back to a queue scan.
         let parentLoopBlock = null;
         let loopBlkIdx = -1;
+        let cut = -1;
 
-        const queueLength = turtle.queue.length;
-        for (let i = queueLength - 1; i > -1; i--) {
-            if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].blk].name
-                )
-            ) {
-                // while or until
-                loopBlkIdx = turtle.queue[i].blk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
-                break;
-            } else if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].parentBlk].name
-                )
-            ) {
-                // repeat or forever
-                loopBlkIdx = turtle.queue[i].parentBlk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
-                break;
+        const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
+        const frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
+
+        if (frame) {
+            loopBlkIdx = frame.blk;
+            parentLoopBlock =
+                loopBlkIdx !== null &&
+                loopBlkIdx !== undefined &&
+                this.blockList &&
+                this.blockList[loopBlkIdx] !== undefined &&
+                this.blockList[loopBlkIdx] !== null
+                    ? this.blockList[loopBlkIdx]
+                    : null;
+            const selfIdx = frame.selfEntry ? turtle.queue.indexOf(frame.selfEntry) : -1;
+            const bodyIdx = frame.bodyEntry ? turtle.queue.indexOf(frame.bodyEntry) : -1;
+            if (selfIdx > -1) {
+                cut = selfIdx;
+            } else if (bodyIdx > -1) {
+                cut = bodyIdx;
+            } else {
+                cut = Math.max(0, frame.floor);
+            }
+        } else {
+            const queueLength = turtle.queue.length;
+            for (let i = queueLength - 1; i > -1; i--) {
+                const queueEntry = turtle.queue[i];
+
+                const blkName =
+                    queueEntry.blk !== null &&
+                    queueEntry.blk !== undefined &&
+                    this.blockList &&
+                    this.blockList[queueEntry.blk] !== undefined &&
+                    this.blockList[queueEntry.blk] !== null
+                        ? this.blockList[queueEntry.blk].name
+                        : null;
+                const parentBlkName =
+                    queueEntry.parentBlk !== null &&
+                    queueEntry.parentBlk !== undefined &&
+                    this.blockList &&
+                    this.blockList[queueEntry.parentBlk] !== undefined &&
+                    this.blockList[queueEntry.parentBlk] !== null
+                        ? this.blockList[queueEntry.parentBlk].name
+                        : null;
+
+                if (LOOP_BLOCK_NAMES.includes(blkName)) {
+                    // while or until
+                    loopBlkIdx = queueEntry.blk;
+                    parentLoopBlock = this.blockList[loopBlkIdx];
+                } else if (
+                    LOOP_BLOCK_NAMES.includes(parentBlkName) &&
+                    !this._isLoopOutflowEntry(queueEntry)
+                ) {
+                    // repeat or forever (ignore the post-loop continuation whose parentBlk is the loop)
+                    loopBlkIdx = queueEntry.parentBlk;
+                    parentLoopBlock = this.blockList[loopBlkIdx];
+                }
+
+                if (parentLoopBlock) {
+                    cut = i;
+                    break;
+                }
             }
         }
 
         // eslint-disable-next-line eqeqeq
         if (parentLoopBlock == null) {
-            // Flush the child flow
-            turtle.queue.pop();
+            // Flush the child flow unless the top entry is a loop's post-loop continuation.
+            if (turtle.queue.length > 0) {
+                const tail = turtle.queue[turtle.queue.length - 1];
+                if (!this._isLoopOutflowEntry(tail)) {
+                    const popped = turtle.queue.pop();
+                    if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                        Queue.recycle(popped);
+                    }
+                }
+            }
             return;
+        }
+
+        // Flush the loop entry and any downstream blocks in this loop to stop immediately.
+        while (turtle.queue.length > cut) {
+            const popped = turtle.queue.pop();
+            if (
+                popped &&
+                popped.blk !== null &&
+                popped.blk !== undefined &&
+                turtle.endOfClampSignals &&
+                Array.isArray(turtle.endOfClampSignals[popped.blk])
+            ) {
+                while (turtle.endOfClampSignals[popped.blk].length > 0) {
+                    const signal = turtle.endOfClampSignals[popped.blk].pop();
+                    if (signal !== null && signal !== undefined && this.stage) {
+                        this.stage.dispatchEvent(signal);
+                    }
+                }
+            }
+            if (typeof Queue !== "undefined" && typeof Queue.recycle === "function") {
+                Queue.recycle(popped);
+            }
+        }
+
+        // Drop action boundaries introduced inside the discarded loop body while preserving
+        // any enclosing action boundary.
+        if (Array.isArray(turtle.actionBoundaries)) {
+            if (frame && typeof frame.actionBoundaryDepth === "number") {
+                turtle.actionBoundaries.length = Math.min(
+                    turtle.actionBoundaries.length,
+                    frame.actionBoundaryDepth
+                );
+            } else {
+                while (
+                    turtle.actionBoundaries.length > 0 &&
+                    this.deps.utils.last(turtle.actionBoundaries) > cut
+                ) {
+                    turtle.actionBoundaries.pop();
+                }
+            }
+        }
+
+        if (Array.isArray(turtle.parentFlowQueue)) {
+            const pIdx = turtle.parentFlowQueue.lastIndexOf(loopBlkIdx);
+            if (pIdx !== -1) {
+                turtle.parentFlowQueue.splice(pIdx);
+            }
+        }
+        if (Array.isArray(turtle.unhighlightQueue) && loopBlkIdx !== -1) {
+            turtle.unhighlightQueue.push(loopBlkIdx);
         }
 
         // For while and until, we need to add any childflow from the parent to the queue
         if (parentLoopBlock.name === "while" || parentLoopBlock.name === "until") {
-            const childFlow = this.deps.utils.last(parentLoopBlock.connections);
+            const connections = parentLoopBlock.connections;
+            const childFlow =
+                Array.isArray(connections) && connections.length > 0
+                    ? this.deps.utils.last(connections)
+                    : null;
             // eslint-disable-next-line eqeqeq
             if (childFlow != null) {
                 const queueBlock = new Queue(childFlow, 1, loopBlkIdx);
                 // We need to keep track of the parent block to the child flow so we can
-                // unlightlight the parent block after the child flow completes
-                turtle.parentFlowQueue.push(loopBlkIdx);
+                // unhighlight the parent block after the child flow completes
+                if (Array.isArray(turtle.parentFlowQueue)) {
+                    turtle.parentFlowQueue.push(loopBlkIdx);
+                }
                 turtle.queue.push(queueBlock);
             }
         }
@@ -1621,6 +1776,7 @@ class Logo {
 
         tur.queue = [];
         tur.parentFlowQueue = [];
+        tur.loopFrames = [];
         tur.unhighlightQueue = [];
         tur.parameterQueue = [];
         tur.actionBoundaries = [];
@@ -2266,6 +2422,7 @@ class Logo {
 
         for (const turtle of this.turtles.turtleList) {
             turtle.parentFlowQueue = [];
+            turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
             turtle.parameterQueue = [];
             turtle.actionBoundaries = [];
@@ -2312,6 +2469,7 @@ class Logo {
 
             tur.queue = [];
             tur.parentFlowQueue = [];
+            tur.loopFrames = [];
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             tur.actionBoundaries = [];
@@ -2338,6 +2496,7 @@ class Logo {
 
                     tur.queue = [];
                     tur.parentFlowQueue = [];
+                    tur.loopFrames = [];
                     tur.unhighlightQueue = [];
                     tur.parameterQueue = [];
                     tur.actionBoundaries = [];
@@ -2388,6 +2547,7 @@ class Logo {
 
                             tur.queue = [];
                             tur.parentFlowQueue = [];
+                            tur.loopFrames = [];
                             tur.unhighlightQueue = [];
                             tur.parameterQueue = [];
                             tur.actionBoundaries = [];
@@ -2788,6 +2948,15 @@ class Logo {
                                 }
                                 Queue.recycle(popped);
                             }
+                            if (Array.isArray(tur.loopFrames)) {
+                                while (
+                                    tur.loopFrames.length > 0 &&
+                                    tur.loopFrames[tur.loopFrames.length - 1].floor >
+                                        tur.queue.length
+                                ) {
+                                    tur.loopFrames.pop();
+                                }
+                            }
                         } else {
                             if (profilingEnabled) {
                                 Logo._recordBlockTiming(logo, blk, profilingStart);
@@ -2891,6 +3060,28 @@ class Logo {
                         tur.actionBoundaries.push(tur.queue.length);
                     }
                     tur.queue.push(queueBlock);
+                    if (LOOP_BLOCK_NAMES.includes(blockName)) {
+                        if (!Array.isArray(tur.loopFrames)) {
+                            tur.loopFrames = [];
+                        }
+                        const selfEntry =
+                            (blockName === "while" || blockName === "until") &&
+                            tur.queue.length > 1 &&
+                            tur.queue[tur.queue.length - 2] &&
+                            tur.queue[tur.queue.length - 2].blk === blk
+                                ? tur.queue[tur.queue.length - 2]
+                                : null;
+                        tur.loopFrames.push({
+                            blk,
+                            floor: tur.queue.length - 1,
+                            bodyEntry: queueBlock,
+                            selfEntry,
+                            ownerQueueStart: queueStart,
+                            actionBoundaryDepth: Array.isArray(tur.actionBoundaries)
+                                ? tur.actionBoundaries.length
+                                : 0
+                        });
+                    }
                 }
             }
 
@@ -2919,6 +3110,22 @@ class Logo {
                     Queue.recycle(lastQueue);
                 } else {
                     lastQueue.count--;
+                }
+            }
+
+            if (Array.isArray(tur.loopFrames)) {
+                while (tur.loopFrames.length > 0) {
+                    const topFrame = tur.loopFrames[tur.loopFrames.length - 1];
+                    if (
+                        tur.queue.length < topFrame.floor ||
+                        (nextBlock === null &&
+                            topFrame.ownerQueueStart === queueStart &&
+                            tur.queue.length <= queueStart)
+                    ) {
+                        tur.loopFrames.pop();
+                    } else {
+                        break;
+                    }
                 }
             }
 
