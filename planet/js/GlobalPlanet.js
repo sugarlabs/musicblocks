@@ -257,6 +257,7 @@ class GlobalPlanet {
             this.addProjects(data.data, requestId);
         } else {
             this.throwOfflineError();
+            this.Planet._scheduleReconnectRetry?.();
         }
     }
 
@@ -517,6 +518,7 @@ class GlobalPlanet {
         if (rendered === 0 && data.length > 0) {
             if (this.batchHasOfflineError) {
                 this.throwOfflineError();
+                this.Planet._scheduleReconnectRetry?.();
             } else {
                 this.throwNoProjectsError();
             }
@@ -530,6 +532,7 @@ class GlobalPlanet {
     afterAddProjects() {
         this.index += this.page;
         this.hideLoading();
+        this.Planet._finishReconnectRecovery?.();
 
         if (this.oldSearchString !== "") this.afterSearch();
     }
@@ -567,6 +570,8 @@ class GlobalPlanet {
         document
             .getElementById("global-projects")
             .replaceChildren(this._createMessage(this.noProjectsMessage));
+
+        this.Planet._finishReconnectRecovery?.();
     }
 
     _createMessage(text) {
