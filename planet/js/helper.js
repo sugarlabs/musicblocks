@@ -162,11 +162,42 @@ function bindSearchClearButton(inputId, clearId) {
     });
 }
 
+function setupBackToTopButton() {
+    const backToTopBtn = document.getElementById("backToTopBtn");
+
+    if (!backToTopBtn) return;
+
+    const scrollThreshold = 250;
+    const scrollStopDelay = 200;
+    let scrollStopTimer = null;
+
+    const hideButton = () => {
+        backToTopBtn.classList.remove("is-visible");
+    };
+
+    const handleScroll = () => {
+        clearTimeout(scrollStopTimer);
+        hideButton();
+
+        if (window.scrollY <= scrollThreshold) return;
+
+        scrollStopTimer = setTimeout(() => {
+            if (window.scrollY > scrollThreshold) {
+                backToTopBtn.classList.add("is-visible");
+            }
+        }, scrollStopDelay);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+}
+
 $(document).ready(() => {
     $("#publisher").modal();
     $("#deleter").modal();
     $("#unpublisher").modal();
     $("#projectviewer").modal();
+
+    setupBackToTopButton();
 
     bindSearchClearButton("global-search", "search-close");
     bindSearchClearButton("global-search-2", "search-close-2");
@@ -330,6 +361,7 @@ if (typeof module !== "undefined" && module.exports) {
         toggleText,
         toggleExpandable,
         hideOnClickOutside,
-        updateCheckboxes
+        updateCheckboxes,
+        setupBackToTopButton
     };
 }

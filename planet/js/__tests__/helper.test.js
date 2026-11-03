@@ -55,7 +55,8 @@ const {
     toggleText,
     toggleExpandable,
     hideOnClickOutside,
-    updateCheckboxes
+    updateCheckboxes,
+    setupBackToTopButton
 } = require("../helper");
 
 describe("search clear button visibility", () => {
@@ -570,5 +571,48 @@ describe("helper.js", () => {
             expect(slot.contains(search)).toBe(true);
             expect(search.classList.contains("project-search-docked")).toBe(true);
         });
+    });
+});
+
+describe("setupBackToTopButton", () => {
+    it("shows the button after scrolling stops past the threshold and hides it while scrolling", () => {
+        jest.useFakeTimers();
+
+        document.body.innerHTML = '<button id="backToTopBtn"></button>';
+        const button = document.getElementById("backToTopBtn");
+
+        Object.defineProperty(window, "scrollY", {
+            value: 0,
+            writable: true,
+            configurable: true
+        });
+
+        setupBackToTopButton();
+
+        // Near the top: button should remain hidden.
+        window.scrollY = 100;
+        window.dispatchEvent(new Event("scroll"));
+        jest.advanceTimersByTime(200);
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        // Farther down: button should stay hidden while scrolling.
+        window.scrollY = 300;
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        // After scrolling stops, the button should appear.
+        jest.advanceTimersByTime(200);
+
+        expect(button.classList.contains("is-visible")).toBe(true);
+
+        // Starting to scroll again should hide it immediately.
+        window.scrollY = 400;
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(button.classList.contains("is-visible")).toBe(false);
+
+        jest.useRealTimers();
     });
 });
