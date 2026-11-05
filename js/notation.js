@@ -151,6 +151,9 @@ class Notation {
             name => !["noise1", "noise2", "noise3"].includes(name)
         );
         const isNotatedDrum = notatedDrums.length > 0;
+        const instrumentName = tur.singer.instrumentNames?.length
+            ? last(tur.singer.instrumentNames)
+            : "electronic synth";
 
         this._notationStaging[turtle].push([
             note,
@@ -160,7 +163,8 @@ class Notation {
             obj[3],
             insideChord,
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
-            isNotatedDrum ? notatedDrums : null
+            isNotatedDrum ? notatedDrums : null,
+            instrumentName
         ]);
 
         // If an identifiable drum is specified, add the drum.
