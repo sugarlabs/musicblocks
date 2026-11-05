@@ -149,8 +149,9 @@ class Notation {
         const isNotatedDrum = notatedDrums.length > 0;
         const instrumentName = tur.singer.instrumentNames?.length
             ? last(tur.singer.instrumentNames)
-            : "electronic synth";
-
+            : tur.singer.voices?.length
+              ? last(tur.singer.voices)
+              : "electronic synth";
         this._notationStaging[turtle].push([
             note,
             obj[0],
