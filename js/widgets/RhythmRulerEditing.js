@@ -310,9 +310,28 @@ class RhythmRulerEditing {
             cell.textContent = "";
         };
 
+        // A press can end on a different cell, so its owner and color belong to the widget.
+        const ownsPress = event => this._cellPress && this._cellPress.pointerId === event.pointerId;
+
+        const cancelPress = () => {
+            this._clearWidgetTimeout(this._longPressBeep);
+            this._longPressBeep = null;
+            this._mouseDownCell.style.backgroundColor = this._cellPress.backgroundColor;
+            this._cellPress = null;
+            this._mouseDownCell = null;
+            this._mouseUpCell = null;
+            this._longPressStartTime = null;
+            this._inLongPress = false;
+        };
+
         const __mouseDownHandler = event => {
+            if (this._cellPress) cancelPress();
             const cell = event.currentTarget;
             this._mouseDownCell = cell;
+            this._cellPress = {
+                pointerId: event.pointerId,
+                backgroundColor: cell.style.backgroundColor
+            };
 
             const d = new Date();
             this._longPressStartTime = d.getTime();
@@ -341,14 +360,31 @@ class RhythmRulerEditing {
          * @returns {void}
          */
         const __mouseUpHandler = event => {
-            this._clearWidgetTimeout(this._longPressBeep);
-            this._longPressBeep = null;
+            if (!ownsPress(event)) return;
+
             // On touch with Pointer Events, the browser implicitly captures the
             // pointer to the pointerdown target, so event.target is always the
             // cell that received pointerdown — meaning drag-across-cells-to-tie
             // would never fire on mobile. elementFromPoint resolves the actual
             // element under the finger at release time for both mouse and touch.
-            const cell = document.elementFromPoint(event.clientX, event.clientY) || event.target;
+            const cell =
+                typeof document.elementFromPoint === "function"
+                    ? document.elementFromPoint(event.clientX, event.clientY)
+                    : event.target;
+            if (
+                !cell ||
+                !cell.parentNode ||
+                !this._rulers.includes(cell.parentNode) ||
+                !Number.isInteger(cell.cellIndex) ||
+                cell.cellIndex < 0
+            ) {
+                cancelPress();
+                return;
+            }
+
+            this._clearWidgetTimeout(this._longPressBeep);
+            this._longPressBeep = null;
+            this._cellPress = null;
             this._mouseUpCell = cell;
             if (this._mouseDownCell !== this._mouseUpCell) {
                 this._tieRuler(event, cell.parentNode.getAttribute("data-row"));
@@ -364,6 +400,10 @@ class RhythmRulerEditing {
             this._mouseDownCell = null;
             this._mouseUpCell = null;
             this._longPressStartTime = null;
+        };
+
+        const __pointerCancelHandler = event => {
+            if (ownsPress(event)) cancelPress();
         };
 
         /**
@@ -407,6 +447,7 @@ class RhythmRulerEditing {
         const handlers = {
             pointerdown: __mouseDownHandler,
             pointerup: __mouseUpHandler,
+            pointercancel: __pointerCancelHandler,
             click: __clickHandler
         };
         for (const [type, handler] of Object.entries(handlers)) {

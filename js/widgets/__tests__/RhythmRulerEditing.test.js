@@ -181,6 +181,85 @@ describe("RhythmRulerEditing", () => {
             expect(widget.Rulers[0][0]).toEqual([2, 2]);
             expect(widget._dissectRuler).toHaveBeenCalledTimes(1);
         });
+
+        test("cancelling a pointer press clears the pending long press", () => {
+            const cell = row.cells[0];
+            cell.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+            expect(jest.getTimerCount()).toBe(1);
+
+            cell.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
+            expect(jest.getTimerCount()).toBe(0);
+            jest.advanceTimersByTime(1750);
+
+            expect(widget._mouseDownCell).toBeNull();
+            expect(widget._longPressStartTime).toBeNull();
+            expect(cell.style.backgroundColor).toBe("");
+        });
+
+        const pointer = (type, pointerId) =>
+            Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId });
+
+        test.each(["pointercancel", "pointerup"])(
+            "a stale %s cannot interrupt a newer press on another cell",
+            type => {
+                const [first, second] = row.cells;
+                document.elementFromPoint = jest.fn(() => first);
+                first.dispatchEvent(pointer("pointerdown", 1));
+                jest.advanceTimersByTime(1000);
+                second.dispatchEvent(pointer("pointerdown", 2));
+                first.dispatchEvent(pointer(type, 1));
+
+                expect(widget._mouseDownCell).toBe(second);
+                expect(jest.getTimerCount()).toBe(1);
+                jest.advanceTimersByTime(600);
+                expect(second.style.backgroundColor).toBe("");
+                jest.advanceTimersByTime(1000);
+                expect(second.style.backgroundColor).not.toBe("");
+                second.dispatchEvent(pointer("pointercancel", 2));
+                expect(second.style.backgroundColor).toBe("");
+                expect(widget._mouseDownCell).toBeNull();
+                expect(widget.Rulers[0][0]).toEqual([2, 2]);
+            }
+        );
+
+        test("a captured release outside the viewport restores the cell without toggling a rest", () => {
+            const cell = row.cells[0];
+            cell.style.backgroundColor = "blue";
+            document.elementFromPoint = jest.fn(() => null);
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            expect(cell.style.backgroundColor).not.toBe("blue");
+            cell.dispatchEvent(pointer("pointerup", 1));
+
+            expect(widget.Rulers[0][0]).toEqual([2, 2]);
+            expect(widget._undoList).toEqual([]);
+            expect(cell.style.backgroundColor).toBe("blue");
+            expect(widget._mouseDownCell).toBeNull();
+        });
+
+        test("falls back to the event target when hit testing is unavailable", () => {
+            const cell = row.cells[0];
+            document.elementFromPoint = undefined;
+            cell.dispatchEvent(pointer("pointerdown", 1));
+            jest.advanceTimersByTime(1600);
+            cell.dispatchEvent(pointer("pointerup", 1));
+            expect(widget.Rulers[0][0]).toEqual([-2, 2]);
+        });
+
+        test("releasing outside a ruler cell does not try to tie another element", () => {
+            const cell = row.cells[0];
+            const outside = document.createElement("div");
+            document.body.append(outside);
+            document.elementFromPoint = jest.fn(() => outside);
+            const tieRuler = jest.spyOn(widget, "_tieRuler");
+
+            cell.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+            cell.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+
+            expect(tieRuler).not.toHaveBeenCalled();
+            expect(widget._mouseDownCell).toBeNull();
+            expect(jest.getTimerCount()).toBe(0);
+        });
     });
 
     describe("dragging between rulers", () => {
