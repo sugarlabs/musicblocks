@@ -630,31 +630,72 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 };
             }
 
-            // Every note of a chord ([CEG]) is played, each with its own
-            // carried accidental; reading pitches[0] alone kept just the first.
-            const chord = element.pitches ?? [];
-            const accidentals = chord.map(pitch => {
-                if (pitch.accidental) {
-                    barAccidentals[voiceIdx][pitch.pitch] = pitch.accidental;
-                    return pitch.accidental;
-                }
-                return barAccidentals[voiceIdx][pitch.pitch];
-            });
+            // Each pitch carries its own accidental, or the one already marked
+            // on that pitch earlier in the bar.
+            const accidentalsOf = pitches =>
+                pitches.map(pitch => {
+                    if (pitch.accidental) {
+                        barAccidentals[voiceIdx][pitch.pitch] = pitch.accidental;
+                        return pitch.accidental;
+                    }
+                    return barAccidentals[voiceIdx][pitch.pitch];
+                });
 
+            // Every note of a chord ([CEG]) is played; reading pitches[0]
+            // alone kept just the first.
+            const chord = element.pitches ?? [];
+            let duration =
+                element.duration * (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1));
+
+            // Grace notes ({ga}c) are played, taking half of the note they lead
+            // into between them -- the timing abcjs gives them when it plays the
+            // tune. Dropping them lost notes from ornamented tunes. A rest's
+            // grace notes are not played, by abcjs either.
+            const graces = chord.length ? (element.gracenotes ?? []) : [];
+            const graceTime = graces.length ? duration / 2 : 0;
+            if (graces.length) {
+                duration -= graceTime;
+                for (const grace of graces) {
+                    blockId += _createPitchBlocks(
+                        [grace],
+                        blockId,
+                        graceTime / graces.length,
+                        staffRecord.keySignature,
+                        actionBlock,
+                        accidentalsOf([grace]),
+                        octaveShift
+                    );
+                }
+            }
+
+            // After the grace notes, which can mark an accidental the note keeps.
+            const accidentals = accidentalsOf(chord);
             const addNote = noteId => {
-                if (!element.sharedTempoSplit) {
-                    return _createPitchBlocks(
+                let nextId = noteId;
+                // A tempo change is placed from the start of the written note, so
+                // count it from the end of its grace notes. One that falls among
+                // them takes effect as the note itself starts.
+                const changes = (element.sharedTempoSplit?.changes ?? []).map(change => ({
+                    ...change,
+                    duration: change.duration - graceTime
+                }));
+                while (changes.length > 0 && changes[0].duration <= 1e-9) {
+                    const change = changes.shift();
+                    nextId += _createAbcTempoBlocks(change.tempo, nextId, actionBlock);
+                    staffRecord.currentTempo = _tempoOf(change.tempo) ?? staffRecord.currentTempo;
+                }
+                if (changes.length === 0) {
+                    nextId += _createPitchBlocks(
                         chord,
-                        noteId,
-                        element.duration *
-                            (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                        nextId,
+                        duration,
                         staffRecord.keySignature,
                         actionBlock,
                         accidentals,
                         octaveShift
                     );
+                    return nextId - noteId;
                 }
-                let nextId = noteId;
                 let tie;
                 if (chord.length > 0) {
                     tie = [nextId, "tie", 0, 0, [nextId - 1, nextId + 1, null]];
@@ -662,7 +703,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     nextId++;
                 }
                 let elapsed = 0;
-                for (const change of element.sharedTempoSplit.changes) {
+                for (const change of changes) {
                     const noteStart = actionBlock.length;
                     nextId += _createPitchBlocks(
                         chord,
@@ -683,7 +724,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 nextId += _createPitchBlocks(
                     chord,
                     nextId,
-                    element.sharedTempoSplit.totalDuration - elapsed,
+                    duration - elapsed,
                     staffRecord.keySignature,
                     actionBlock,
                     accidentals,
