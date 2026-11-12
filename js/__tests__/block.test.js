@@ -3605,4 +3605,74 @@ describe("Block Foundation", () => {
             expect(mockBlocks.dragStartY).toBeUndefined();
         });
     });
+
+    describe("unhighlightSelectedBlocks()", () => {
+        let block;
+        let mockUnhighlight;
+        let mockContainerUpdateCache;
+        let updateCacheSpy;
+
+        beforeEach(() => {
+            block = new Block(mockProtoBlock, mockBlocks);
+            mockContainerUpdateCache = jest.fn();
+            block.container = {
+                ...new global.createjs.Container(),
+                updateCache: mockContainerUpdateCache
+            };
+            block.bounds = { x: 0, y: 0, width: 100, height: 50 };
+            updateCacheSpy = jest.spyOn(block, "updateCache");
+            mockUnhighlight = jest.fn();
+            block.blocks = {
+                ...mockBlocks,
+                unhighlight: mockUnhighlight
+            };
+            block.collapsed = false;
+            // disconnectedBitmap is null by default (constructor state before artwork loads)
+            block.disconnectedBitmap = null;
+        });
+
+        it("should not throw when disconnectedBitmap is null and selection is true", () => {
+            // Regression: previously threw TypeError: Cannot set properties of null (setting 'visible')
+            // because disconnectedBitmap is null until artwork generation completes.
+            expect(() => block.unhighlightSelectedBlocks(0, true)).not.toThrow();
+        });
+
+        it("should call blocks.unhighlight and update container cache when selection is true", async () => {
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(mockUnhighlight).toHaveBeenCalledWith(0, true);
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).toHaveBeenCalledTimes(1);
+            expect(mockBlocks.activity.refreshCanvas).toHaveBeenCalledTimes(1);
+        });
+
+        it("should skip container cache update when bitmapCache has not been created", async () => {
+            block.container.bitmapCache = null;
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+            expect(mockBlocks.activity.refreshCanvas).not.toHaveBeenCalled();
+        });
+
+        it("should set disconnectedBitmap.visible to true when it exists and block is not collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(true);
+        });
+
+        it("should not set disconnectedBitmap.visible when block is collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.collapsed = true;
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(false);
+        });
+
+        it("should do nothing when selection is false", () => {
+            block.unhighlightSelectedBlocks(0, false);
+            expect(mockUnhighlight).not.toHaveBeenCalled();
+            expect(updateCacheSpy).not.toHaveBeenCalled();
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+        });
+    });
 });
