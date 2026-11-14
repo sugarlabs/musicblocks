@@ -2970,47 +2970,33 @@ function Synth() {
             // Separate from this.recorder, which "save as wav" uses.
             const recorder = new Tone.Recorder();
 
-            const isSessionValid = () => {
-                return (
-                    this._recordingSessionId === currentSession &&
-                    !this._cancelledSessions.has(currentSession)
-                );
+            const abortIfCancelled = () => {
+                if (
+                    this._recordingSessionId !== currentSession ||
+                    this._cancelledSessions.has(currentSession)
+                ) {
+                    const err = new Error("Recording start cancelled");
+                    err.name = "AbortError";
+                    throw err;
+                }
             };
 
             try {
                 await Tone.start();
-                if (!isSessionValid()) {
-                    const err = new Error("Recording start cancelled");
-                    err.name = "AbortError";
-                    throw err;
-                }
+                abortIfCancelled();
 
                 await mic.open();
-                if (!isSessionValid()) {
-                    const err = new Error("Recording start cancelled");
-                    err.name = "AbortError";
-                    throw err;
-                }
+                abortIfCancelled();
 
                 if (typeof mic.connect === "function") {
                     mic.connect(recorder);
                 }
-
-                if (!isSessionValid()) {
-                    const err = new Error("Recording start cancelled");
-                    err.name = "AbortError";
-                    throw err;
-                }
+                abortIfCancelled();
 
                 if (typeof recorder.start === "function") {
                     recorder.start();
                 }
-
-                if (!isSessionValid()) {
-                    const err = new Error("Recording start cancelled");
-                    err.name = "AbortError";
-                    throw err;
-                }
+                abortIfCancelled();
 
                 this.mic = mic;
                 this.micRecorder = recorder;
@@ -3091,18 +3077,6 @@ function Synth() {
             this._recordingSessionId++;
             this._recordingStartPromise = null;
         }
-        if (!this.micRecorder && !this.mic) {
-            // Check if there is an in-flight stop for the current session
-            if (this._stopPromiseBySession.has(this._recordingSessionId)) {
-                try {
-                    return await this._stopPromiseBySession.get(this._recordingSessionId);
-                } catch (e) {
-                    return null;
-                }
-            }
-            return null;
-        }
-
         const currentSession = this._recordingSessionId;
         if (this._stopPromiseBySession.has(currentSession)) {
             try {
@@ -3110,6 +3084,10 @@ function Synth() {
             } catch (e) {
                 return null;
             }
+        }
+
+        if (!this.micRecorder && !this.mic) {
+            return null;
         }
 
         _disposeRecordingPlayer();

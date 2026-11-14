@@ -3558,7 +3558,7 @@ describe("Utility Functions (logic-only)", () => {
                 Tone.UserMedia = jest.fn(() => micA);
                 Tone.Recorder = jest.fn(() => recorderA);
                 await Synth.startRecording();
-                expect(Synth.samplerRecorder).toBe(recorderA);
+                expect(Synth.micRecorder).toBe(recorderA);
 
                 // 2. Stop Session A is initiated, but recorderA.stop() remains delayed
                 const stopTaskA = Synth.stopRecording();
@@ -3568,7 +3568,7 @@ describe("Utility Functions (logic-only)", () => {
                 Tone.UserMedia = jest.fn(() => micB);
                 Tone.Recorder = jest.fn(() => recorderB);
                 await Synth.startRecording();
-                expect(Synth.samplerRecorder).toBe(recorderB);
+                expect(Synth.micRecorder).toBe(recorderB);
 
                 // 4. Session B stops and its stop completes immediately
                 const resultB = await Synth.stopRecording();
@@ -3595,7 +3595,7 @@ describe("Utility Functions (logic-only)", () => {
                 // 8. Session A's teardown must not dispose Session B's resources
                 expect(recorderA.dispose).toHaveBeenCalled();
             } finally {
-                Synth.samplerRecorder = null;
+                Synth.micRecorder = null;
                 Synth.mic = null;
                 Synth.analyser = null;
                 Synth.recording = null;
@@ -3605,6 +3605,133 @@ describe("Utility Functions (logic-only)", () => {
                 URL.createObjectURL = origCreateObjectURL;
                 URL.revokeObjectURL = origRevokeObjectURL;
             }
+        });
+
+        it("startRecording returns immediately when micRecorder is already started", async () => {
+            const Synth = new synthutilsModule.Synth();
+            Synth.micRecorder = { state: "started" };
+            const origToneStart = Tone.start;
+            Tone.start = jest.fn();
+            try {
+                await Synth.startRecording();
+                expect(Tone.start).not.toHaveBeenCalled();
+            } finally {
+                Tone.start = origToneStart;
+                Synth.micRecorder = null;
+            }
+        });
+
+        it("cancels startup and disposes resources if cancelled while Tone.start is pending", async () => {
+            const Synth = new synthutilsModule.Synth();
+            let resolveToneStart;
+            const toneStartPromise = new Promise(resolve => {
+                resolveToneStart = resolve;
+            });
+            const origToneStart = Tone.start;
+            Tone.start = jest.fn(() => toneStartPromise);
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            const micInstance = {
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderInstance = {
+                start: jest.fn(),
+                stop: jest.fn().mockResolvedValue(null),
+                dispose: jest.fn(),
+                state: "stopped"
+            };
+            Tone.UserMedia = jest.fn(() => micInstance);
+            Tone.Recorder = jest.fn(() => recorderInstance);
+
+            try {
+                const startPromise = Synth.startRecording();
+                expect(Synth.isRecordingStarting()).toBe(true);
+
+                // Cancel while Tone.start() is still pending
+                await Synth.stopRecording();
+
+                resolveToneStart();
+                await expect(startPromise).rejects.toThrow("Recording start cancelled");
+
+                expect(Synth.isRecordingStarting()).toBe(false);
+                expect(Synth.micRecorder).toBeNull();
+                expect(micInstance.close).toHaveBeenCalled();
+                expect(recorderInstance.dispose).toHaveBeenCalled();
+            } finally {
+                Tone.start = origToneStart;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("safely catches and logs errors when disposing session resources during teardown", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+
+            const throwingAnalyser = {
+                dispose: jest.fn(() => {
+                    throw new Error("analyser dispose failed");
+                })
+            };
+            const throwingMic = {
+                disconnect: jest.fn(() => {
+                    throw new Error("mic disconnect failed");
+                }),
+                close: jest.fn(() => {
+                    throw new Error("mic close failed");
+                }),
+                dispose: jest.fn(() => {
+                    throw new Error("mic dispose failed");
+                })
+            };
+            const throwingRecorder = {
+                state: "started",
+                stop: jest.fn(() => {
+                    throw new Error("recorder stop failed");
+                }),
+                dispose: jest.fn(() => {
+                    throw new Error("recorder dispose failed");
+                })
+            };
+
+            Synth.analyser = throwingAnalyser;
+            Synth.mic = throwingMic;
+            Synth.micRecorder = throwingRecorder;
+
+            await expect(Synth.stopRecording()).resolves.toBeNull();
+
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error disconnecting analyser:",
+                expect.any(Error)
+            );
+            expect(debugSpy).toHaveBeenCalledWith("Error disposing analyser:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith("Error closing mic:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith("Error disposing mic:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error stopping recorder in cleanup:",
+                expect.any(Error)
+            );
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error disposing sampler recorder:",
+                expect.any(Error)
+            );
+
+            debugSpy.mockRestore();
+        });
+
+        it("returns null if an in-flight stop promise rejects", async () => {
+            const Synth = new synthutilsModule.Synth();
+            Synth._stopPromiseBySession.set(
+                Synth._recordingSessionId,
+                Promise.reject(new Error("Stop rejection"))
+            );
+
+            const res = await Synth.stopRecording();
+            expect(res).toBeNull();
         });
     });
 
