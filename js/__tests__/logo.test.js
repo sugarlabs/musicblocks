@@ -4896,6 +4896,94 @@ describe("Logo processShow", () => {
         global.CAMERAVALUE = originalCameraValue;
         global.VIDEOVALUE = originalVideoValue;
     });
+
+    test("handles object and null arguments safely when dock 2 is unconnected or non-loadFile", () => {
+        // Unconnected dock 2 (null connection) with null argument
+        logo.blockList = [{ connections: [null, null, null] }];
+        expect(() => logo.processShow(0, 0, 50, null)).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(50, null);
+
+        // Unconnected dock 2 with an object/dictionary argument (including toString key)
+        const sampleDict = { key: "value", toString: "override" };
+        expect(() => logo.processShow(0, 0, 50, sampleDict)).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(50, sampleDict);
+
+        // Dock 2 connected to a non-loadFile block (e.g. number or box block)
+        logo.blockList = [{ connections: [null, null, 1] }, { name: "number", value: 42 }];
+        expect(() => logo.processShow(0, 0, 30, [1, 2, 3])).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(30, [1, 2, 3]);
+
+        // blk has no connections array
+        logo.blockList = [{}];
+        expect(() => logo.processShow(0, 0, 20, {})).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(20, {});
+
+        // blk is null or undefined with an object/null argument
+        expect(() => logo.processShow(0, null, 20, {})).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(20, {});
+        expect(() => logo.processShow(0, undefined, 25, {})).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(25, {});
+
+        // blockList itself is null/undefined
+        logo.blockList = null;
+        expect(() => logo.processShow(0, 0, 15, {})).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(15, {});
+
+        // loadFile block whose value array omits index 1
+        logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
+        expect(() => logo.processShow(0, 0, 18, ["only-name"])).not.toThrow();
+        expect(turtle0.doShowText).toHaveBeenCalledWith(18, undefined);
+    });
+
+    test("show block with missing value slot triggers NOINPUTERRORMSG without halting subsequent flow", () => {
+        const afterFlow = jest.fn();
+        logo.blockList = [
+            {
+                name: "show",
+                protoblock: {
+                    args: 2,
+                    dockTypes: ["flow", "numberin", "anyin", "flow"],
+                    flow: args => logo.processShow(0, 0, args[0], args[1])
+                },
+                connections: [null, 1, null, 2],
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            },
+            {
+                name: "number",
+                value: 24,
+                protoblock: { args: 0, dockTypes: ["numberout"] },
+                connections: [0],
+                isValueBlock: () => true,
+                isArgBlock: () => true
+            },
+            {
+                name: "after",
+                protoblock: {
+                    args: 0,
+                    dockTypes: ["flow", "flow"],
+                    flow: afterFlow
+                },
+                connections: [0, null],
+                isValueBlock: () => false,
+                isArgBlock: () => false
+            }
+        ];
+
+        const timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
+            fn();
+            return 1;
+        });
+        try {
+            expect(() => logo.runFromBlockNow(logo, 0, 0, 1, null, 0)).not.toThrow();
+        } finally {
+            timeoutSpy.mockRestore();
+        }
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 0);
+        expect(turtle0.doShowText).toHaveBeenCalledWith(24, null);
+        expect(afterFlow).toHaveBeenCalledTimes(1);
+    });
 });
 describe("Logo.processSpeak", () => {
     let logo;
