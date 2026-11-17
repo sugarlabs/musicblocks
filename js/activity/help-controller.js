@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, lazyLoad, ensureJSEditorLibs, HelpWidget, StatsWindow, CallGraphWidget, JSEditor, getMacroExpansion, debugLog */
+/* global _, lazyLoad, ensureJSEditorLibs, HelpWidget, StatsWindow, CallGraphWidget, JSEditor, getMacroExpansion, debugLog, ProjectCheckerWindow */
 
 /* exported setupHelpController, HelpController */
 
@@ -128,6 +128,13 @@ class HelpController {
         }
 
         return this._codeMapLoadPromise;
+    }
+
+    async showProjectChecker() {
+        if (!this.activity.projectCheckerWindow || !this.activity.projectCheckerWindow.isOpen) {
+            await lazyLoad(["utils/project-validator", "widgets/project-checker"]);
+            this.activity.projectCheckerWindow = new ProjectCheckerWindow(this.activity);
+        }
     }
 
     showKeyboardShortcuts() {
@@ -499,6 +506,7 @@ const setupHelpController = activity => {
     activity.toggleJSWindow = (...args) => controller.toggleJSEditor(...args);
     activity.doAnalytics = (...args) => controller.showStats(...args);
     activity.showCodeMap = (...args) => controller.showCodeMap(...args);
+    activity.showProjectChecker = (...args) => controller.showProjectChecker(...args);
     activity._saveHelpBlocks = (...args) => controller.saveHelpBlocks(...args);
 
     return controller;
