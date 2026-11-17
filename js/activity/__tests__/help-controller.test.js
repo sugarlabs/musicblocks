@@ -37,6 +37,16 @@ class StatsWindowMock {
 StatsWindowMock.instances = [];
 global.StatsWindow = StatsWindowMock;
 
+class ProjectCheckerWindowMock {
+    constructor(activity) {
+        this.activity = activity;
+        this.isOpen = true;
+        ProjectCheckerWindowMock.instances.push(this);
+    }
+}
+ProjectCheckerWindowMock.instances = [];
+global.ProjectCheckerWindow = ProjectCheckerWindowMock;
+
 class JSEditorMock {
     constructor(activity) {
         JSEditorMock.instances.push(activity);
@@ -91,6 +101,7 @@ beforeEach(() => {
     jest.useFakeTimers();
     HelpWidgetMock.instances = [];
     StatsWindowMock.instances = [];
+    ProjectCheckerWindowMock.instances = [];
     JSEditorMock.instances = [];
     CallGraphWidgetMock.instances = [];
     window.widgetWindows = {
@@ -132,6 +143,7 @@ describe("setupHelpController", () => {
         expect(typeof activity.toggleJSWindow).toBe("function");
         expect(typeof activity.doAnalytics).toBe("function");
         expect(typeof activity.showCodeMap).toBe("function");
+        expect(typeof activity.showProjectChecker).toBe("function");
         expect(typeof activity._saveHelpBlocks).toBe("function");
     });
 
@@ -146,6 +158,7 @@ describe("setupHelpController", () => {
         jest.spyOn(controller, "toggleJSEditor").mockResolvedValue();
         jest.spyOn(controller, "showStats").mockResolvedValue();
         jest.spyOn(controller, "showCodeMap").mockResolvedValue();
+        jest.spyOn(controller, "showProjectChecker").mockResolvedValue();
         jest.spyOn(controller, "saveHelpBlocks").mockReturnValue();
 
         await activity.showHelp();
@@ -154,6 +167,7 @@ describe("setupHelpController", () => {
         await activity.toggleJSWindow();
         await activity.doAnalytics();
         await activity.showCodeMap();
+        await activity.showProjectChecker();
         activity._saveHelpBlocks();
 
         expect(controller.showHelp).toHaveBeenCalledTimes(1);
@@ -162,6 +176,7 @@ describe("setupHelpController", () => {
         expect(controller.toggleJSEditor).toHaveBeenCalledTimes(1);
         expect(controller.showStats).toHaveBeenCalledTimes(1);
         expect(controller.showCodeMap).toHaveBeenCalledTimes(1);
+        expect(controller.showProjectChecker).toHaveBeenCalledTimes(1);
         expect(controller.saveHelpBlocks).toHaveBeenCalledTimes(1);
     });
 });
@@ -511,6 +526,33 @@ describe("HelpController.showCodeMap", () => {
         const recovered = await controller.showCodeMap();
         expect(recovered).toBeInstanceOf(CallGraphWidgetMock);
         expect(activity.codeMapWidget).toBe(recovered);
+    });
+});
+
+describe("HelpController.showProjectChecker", () => {
+    test("lazy-loads project-validator and project-checker and creates a ProjectCheckerWindow when none is open", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+
+        await controller.showProjectChecker();
+
+        expect(global.lazyLoad).toHaveBeenCalledWith([
+            "utils/project-validator",
+            "widgets/project-checker"
+        ]);
+        expect(activity.projectCheckerWindow).toBeInstanceOf(ProjectCheckerWindowMock);
+    });
+
+    test("does not recreate a ProjectCheckerWindow that is already open", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        const existing = { isOpen: true };
+        activity.projectCheckerWindow = existing;
+
+        await controller.showProjectChecker();
+
+        expect(global.lazyLoad).not.toHaveBeenCalled();
+        expect(activity.projectCheckerWindow).toBe(existing);
     });
 });
 
