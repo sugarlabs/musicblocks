@@ -697,6 +697,7 @@ class Blocks {
          * saved session (issue #8855).
          */
         this._lastLoadFailed = false;
+        this._failedLoadSnapshot = null;
         /**
          * Bumped once per load attempt (see _loadNewBlocksNow). Every block
          * created during a load is tagged with the value active at the time,
@@ -6327,6 +6328,17 @@ class Blocks {
             }
         };
 
+        this._recordFailedLoad = () => {
+            this._lastLoadFailed = true;
+            try {
+                this._failedLoadSnapshot = this.activity.prepareExport();
+            } catch (e) {
+                // If the incomplete blocks cannot be exported, keep autosave
+                // disabled until another load starts.
+                this._failedLoadSnapshot = null;
+            }
+        };
+
         /**
          * Marks the current load as finished and, if another load was
          * queued while it ran, starts that one. Otherwise runs whatever
@@ -6425,6 +6437,7 @@ class Blocks {
             // Optimistically clear the previous attempt's failure flag; the
             // catch blocks below set it again if this attempt fails too.
             this._lastLoadFailed = false;
+            this._failedLoadSnapshot = null;
             // Every load attempt gets its own generation, win or lose, so a
             // completion that lands after this one has been abandoned can be
             // told apart from a completion belonging to whatever load is
@@ -6474,7 +6487,7 @@ class Blocks {
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
-                    this._lastLoadFailed = true;
+                    this._recordFailedLoad();
                     const err = new Error(warning);
                     if (options.preserveSession) {
                         err.preserveSession = true;
@@ -7448,7 +7461,7 @@ class Blocks {
                                 // Blocks past this one belong to the next queued load.
                                 const endBlock = this.blockList.length;
                                 this.activity._suppressRefresh = false;
-                                this._lastLoadFailed = true;
+                                this._recordFailedLoad();
                                 this._undoCustomChordRestore();
                                 this._advanceLoadQueue(loadToken, e);
                                 pubsub.emit("loadFailed", {
@@ -7477,7 +7490,7 @@ class Blocks {
                 const firstBlock = this._activeLoadFirstBlock;
                 const endBlock = this.blockList.length;
                 this.activity._suppressRefresh = false;
-                this._lastLoadFailed = true;
+                this._recordFailedLoad();
                 this._undoCustomChordRestore();
                 this._advanceLoadQueue(loadToken, e);
                 // This catch only ever runs for the first, synchronous chunk,
