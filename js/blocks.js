@@ -338,6 +338,7 @@ class Blocks {
          * saved session (issue #8855).
          */
         this._lastLoadFailed = false;
+        this._failedLoadSnapshot = null;
         /**
          * Bumped once per load attempt (see _loadNewBlocksNow). Every block
          * created during a load is tagged with the value active at the time,
@@ -5782,6 +5783,17 @@ class Blocks {
          * Stale tokens (superseded by a newer load) are ignored.
          * @returns {void}
          */
+        this._recordFailedLoad = () => {
+            this._lastLoadFailed = true;
+            try {
+                this._failedLoadSnapshot = this.activity.prepareExport();
+            } catch (e) {
+                // If the incomplete blocks cannot be exported, keep autosave
+                // disabled until another load starts.
+                this._failedLoadSnapshot = null;
+            }
+        };
+
         this._advanceLoadQueue = token => {
             if (
                 token !== undefined &&
@@ -5804,7 +5816,14 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken);
+                try {
+                    this._loadNewBlocksNow(next.blockObjs, next.loadToken);
+                } catch (error) {
+                    // A queued request has no synchronous caller to receive
+                    // its first-chunk exception. Its own catch already
+                    // advanced the queue; notify its token's waiting caller.
+                    pubsub.emit("loadFailed", { token: next.loadToken, error });
+                }
                 return;
             }
 
@@ -5862,6 +5881,7 @@ class Blocks {
             // Optimistically clear the previous attempt's failure flag; the
             // catch blocks below set it again if this attempt fails too.
             this._lastLoadFailed = false;
+            this._failedLoadSnapshot = null;
             // Every load attempt gets its own generation, win or lose, so a
             // completion that lands after this one has been abandoned can be
             // told apart from a completion belonging to whatever load is
@@ -5910,7 +5930,7 @@ class Blocks {
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
-                    this._lastLoadFailed = true;
+                    this._recordFailedLoad();
                     this._afterLoadCallbacks.clear();
                     this._callbacksClearedOnAbort = true;
                     // Keep the loader non-idle while requests remain queued so
@@ -6754,7 +6774,7 @@ class Blocks {
                                 processChunk();
                             } catch (e) {
                                 this.activity._suppressRefresh = false;
-                                this._lastLoadFailed = true;
+                                this._recordFailedLoad();
                                 this._undoCustomChordRestore();
                                 this._advanceLoadQueue();
                                 pubsub.emit("loadFailed", {
@@ -6779,7 +6799,7 @@ class Blocks {
                 }
             } catch (e) {
                 this.activity._suppressRefresh = false;
-                this._lastLoadFailed = true;
+                this._recordFailedLoad();
                 this._undoCustomChordRestore();
                 this._advanceLoadQueue();
                 // Not emitting "loadFailed" here: this catch only ever runs
