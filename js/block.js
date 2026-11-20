@@ -5603,6 +5603,10 @@ class Block {
         el.setAttribute("aria-label", this.getAccessibleLabel());
         this._syncAccessibleExpanded(el);
 
+        // The value is often set after this element is created (project load, undo,
+        // programmatic changes), so refresh the label when the block gains focus.
+        el.addEventListener("focus", () => this._updateAccessibleElement());
+
         el.addEventListener("keydown", event => {
             const isActivateKey =
                 event.key === "Enter" || event.key === " " || event.key === "Spacebar";
