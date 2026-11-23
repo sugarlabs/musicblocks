@@ -1408,5 +1408,180 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(toast).toHaveBeenCalledWith('[Traveled back to: "[Start point]"] ✔', "success");
         });
+
+        const quiet = () => {
+            jest.spyOn(console, "warn").mockImplementation(() => {});
+            jest.spyOn(console, "error").mockImplementation(() => {});
+        };
+
+        const withoutPlanet = () => {
+            const lookup = document.getElementById.getMockImplementation();
+            document.getElementById.mockImplementation(id =>
+                id === "planet-iframe" ? null : lookup(id)
+            );
+        };
+
+        test("a failed local save shows a translated toast and stops", async () => {
+            mockActivity.saveLocally.mockRejectedValue(new Error("Storage unavailable"));
+
+            await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+
+            expect(toast).toHaveBeenCalledWith(
+                "[Could not save your project. Please try again.]",
+                "error"
+            );
+            expect(global.fetch).not.toHaveBeenCalled();
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalled();
+        });
+
+        test("the already tracking alert fills in the project name", async () => {
+            localStorage.setItem("mbGitRepoName", "drum-beat");
+
+            await gitDropdown._showCreateFlow();
+
+            expect(window.MBDialog.alert).toHaveBeenCalledWith(
+                expect.stringContaining('[You are already tracking a project called "Drum Beat".'),
+                "[Your Project is Tracked]"
+            );
+        });
+
+        test("the not tracking yet alerts go through _()", async () => {
+            await gitDropdown._showCommitFlow();
+            await gitDropdown._showHistoryPanel();
+
+            expect(window.MBDialog.alert).toHaveBeenCalledTimes(2);
+            expect(window.MBDialog.alert).toHaveBeenNthCalledWith(
+                1,
+                '[Start tracking your project first by clicking "Track my project".]',
+                "[Not Tracking Yet]"
+            );
+            expect(window.MBDialog.alert).toHaveBeenNthCalledWith(
+                2,
+                '[Start tracking your project first by clicking "Track my project".]',
+                "[Not Tracking Yet]"
+            );
+        });
+
+        describe.each([
+            ["offline", () => jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true)],
+            ["after the network drops", () => global.fetch.mockRejectedValueOnce(new TypeError())]
+        ])("starting tracking %s", (when, goOffline) => {
+            beforeEach(() => {
+                quiet();
+                goOffline();
+            });
+
+            test("without the planet frame shows a translated toast", async () => {
+                withoutPlanet();
+
+                await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+
+                expect(toast).toHaveBeenCalledWith(
+                    "[Could not start tracking — planet frame unavailable.]",
+                    "error"
+                );
+            });
+
+            test("fills the error into the translated toast", async () => {
+                jest.spyOn(gitDropdown, "_waitForMessage")
+                    .mockResolvedValueOnce({ success: false, error: "QUOTA" })
+                    .mockResolvedValueOnce({ success: false });
+
+                await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+                if (when === "after the network drops") {
+                    global.fetch.mockRejectedValueOnce(new TypeError());
+                }
+                await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+
+                expect(toast).toHaveBeenCalledWith("[Could not start tracking — QUOTA]", "error");
+                expect(toast).toHaveBeenCalledWith(
+                    "[Could not start tracking — [unknown error]]",
+                    "error"
+                );
+            });
+
+            test("shows a translated toast when the setup times out", async () => {
+                jest.spyOn(gitDropdown, "_waitForMessage").mockRejectedValue(new Error("Timeout"));
+
+                await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+
+                expect(toast).toHaveBeenCalledWith(
+                    "[Offline setup timed out — please try again.]",
+                    "error"
+                );
+            });
+        });
+
+        test("a server error while starting tracking shows a translated toast", async () => {
+            quiet();
+            global.fetch.mockResolvedValueOnce({
+                ok: false,
+                status: 500,
+                json: () => Promise.resolve({ message: "Internal error" })
+            });
+
+            await gitDropdown._doCreate("drum-beat", "Drum Beat", "");
+
+            expect(toast).toHaveBeenCalledWith(
+                "[Could not start tracking — the server returned an error.]",
+                "error"
+            );
+        });
+
+        test("offline save errors show translated toasts", async () => {
+            quiet();
+            jest.spyOn(gitDropdown, "_waitForMessage")
+                .mockResolvedValueOnce({ success: false, error: "NO_REPO_WHILE_OFFLINE" })
+                .mockRejectedValueOnce(new Error("Timeout"));
+
+            await gitDropdown._saveOfflineDraft("drum-beat", "", [], "Beat", "drums");
+            await gitDropdown._saveOfflineDraft("drum-beat", "", [], "Beat", "drums");
+
+            expect(toast).toHaveBeenCalledWith(
+                "[Start tracking your project first (while online), then you can save offline.]",
+                "error"
+            );
+            expect(toast).toHaveBeenCalledWith(
+                "[Offline save timed out — please try again.]",
+                "error"
+            );
+        });
+
+        test("a failed restore shows a translated toast", async () => {
+            quiet();
+            jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({ data: [] });
+
+            await gitDropdown._restoreCommit({ sha: null, message: "Chorus" });
+
+            expect(toast).toHaveBeenCalledWith(
+                "[Could not travel back to that version. Try again.]",
+                "error"
+            );
+        });
+
+        test("commits with no message get a translated name", async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: () => Promise.resolve([{ sha: "beat-sha" }])
+            });
+
+            gitDropdown._prefetchCommits("drum-beat");
+
+            expect((await gitDropdown._prefetchPromise)[0].message).toBe("[Saved moment]");
+        });
+
+        test("a pending draft with no message gets a translated name", async () => {
+            jest.spyOn(gitDropdown, "_getRepoName").mockReturnValue("drum-beat");
+            gitDropdown._prefetchRepo = "drum-beat";
+            gitDropdown._prefetchPromise = Promise.resolve([]);
+            jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+                data: [{ status: "pending", draftId: "draft-1", date: "2026-10-24T10:00:00Z" }]
+            });
+
+            await gitDropdown._showHistoryPanel();
+
+            expect(document.querySelector(".git-tt-frame").textContent).toContain("[Offline save]");
+            gitDropdown._closeHistoryPanel();
+        });
     });
 });
