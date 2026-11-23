@@ -1333,6 +1333,12 @@
                     togglePlayOnlyMode();
                 });
 
+                modeToggle.addEventListener("keydown", function (event) {
+                    if (event.key === " " || event.key === "Enter") {
+                        event.stopPropagation();
+                    }
+                });
+
                 window.addEventListener("resize", togglePlayOnlyMode);
             });
 
