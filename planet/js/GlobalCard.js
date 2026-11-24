@@ -485,25 +485,29 @@ class GlobalCard {
     like() {
         if (this.likePending) return;
         const Planet = this.Planet;
+        const globalPlanet = Planet.GlobalPlanet;
+        const { pendingLikes } = globalPlanet;
         const id = this.id;
         const projectData = this.ProjectData;
-        // Coordinate by project so a replacement card cannot send a second,
-        // conflicting request while the first is still in flight.
-        if (!Planet.pendingLikes) Planet.pendingLikes = new Set();
-        if (Planet.pendingLikes.has(id)) return;
+        // A replacement card shares the same in-flight guard.
+        if (pendingLikes.has(id)) return;
         const like = !Planet.ProjectStorage.isLiked(id);
         this.likePending = true;
-        Planet.pendingLikes.add(id);
+        pendingLikes.add(id);
         const likesEl = document.getElementById(`global-project-likes-${id}`);
-        if (likesEl) this.setLike(like);
+        this.setLike(like);
         Planet.ServerInterface.likeProject(id, like, data => {
-            this.likePending = false;
-            Planet.pendingLikes.delete(id);
+            const finish = () => {
+                this.likePending = false;
+                pendingLikes.delete(id);
+            };
+            const iconEl = document.getElementById(`global-like-icon-${id}`);
+            const liked = data.success ? like : !like;
+            if (iconEl) iconEl.textContent = liked ? "favorite" : "favorite_border";
             if (data.success && Number.isFinite(data.likes)) {
                 projectData.ProjectLikes = data.likes;
                 const currentLikesEl = document.getElementById(`global-project-likes-${id}`);
                 if (currentLikesEl) currentLikesEl.textContent = data.likes.toString();
-                const globalPlanet = Planet.GlobalPlanet;
                 if (globalPlanet.cache[id] !== projectData) {
                     // The replacement may be newer than this response; fetch the
                     // committed count instead of overwriting it with stale data.
@@ -517,22 +521,23 @@ class GlobalCard {
                                 if (count)
                                     count.textContent = response.data.ProjectLikes.toString();
                             }
+                            finish();
                         },
                         true,
                         false
                     );
+                    return;
                 }
             } else if (!data.success) {
                 Planet.ProjectStorage.like(id, !like);
                 const currentLikesEl = document.getElementById(`global-project-likes-${id}`);
-                if (currentLikesEl === likesEl) {
-                    currentLikesEl.textContent = (
-                        parseInt(currentLikesEl.textContent) + (like ? -1 : 1)
-                    ).toString();
+                if (currentLikesEl && currentLikesEl === likesEl) {
+                    currentLikesEl.textContent = String(
+                        globalPlanet.cache[id]?.ProjectLikes ?? projectData.ProjectLikes
+                    );
                 }
-                const iconEl = document.getElementById(`global-like-icon-${id}`);
-                if (iconEl) iconEl.textContent = like ? "favorite_border" : "favorite";
             }
+            finish();
         });
     }
 
