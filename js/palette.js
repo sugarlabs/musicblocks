@@ -2106,6 +2106,7 @@ class Palette {
             );
             if (
                 overlapsPalette ||
+                left < rect.left ||
                 left > rect.right - 64 ||
                 top < rect.top ||
                 top > rect.bottom - 48
@@ -2768,6 +2769,10 @@ class Palette {
             }
 
             if (macroExpansion !== null) {
+                if (onCreated && this.activity.blocks.isLoading()) {
+                    this.activity.textMsg(_("Please wait for blocks to finish loading."));
+                    return;
+                }
                 const queued = Boolean(this.activity.blocks._loadInProgress);
                 const loadToken = this.activity.blocks.loadNewBlocks(macroExpansion);
                 withMacroRoot(queued, loadToken, topBlk => {
