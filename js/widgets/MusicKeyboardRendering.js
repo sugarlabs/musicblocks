@@ -196,13 +196,30 @@ const MusicKeyboardRendering = {
         this.makeClickable = function () {
             const selectedNotes = getSelectedNotes();
             const rowNote = this._mkbEl("mkbNoteDurationRow");
-            let cell;
+            const roving = [];
+
+            const setRoving = target => {
+                if (!target) return;
+                for (const item of roving) {
+                    if (item && typeof item.setAttribute === "function") {
+                        item.setAttribute("tabindex", item === target ? "0" : "-1");
+                    }
+                }
+                this._mkbRovingId = target.getAttribute ? target.getAttribute("id") : null;
+            };
+
+            const focusRoving = target => {
+                if (!target) return;
+                setRoving(target);
+                if (typeof target.focus === "function") target.focus();
+            };
 
             for (let i = 0; i < selectedNotes.length; i++) {
-                cell = rowNote.cells[i];
+                let cell = rowNote.cells[i];
+                if (!cell) continue;
 
                 if (typeof cell.setAttribute === "function") {
-                    cell.setAttribute("tabindex", "0");
+                    cell.setAttribute("tabindex", "-1");
                     cell.setAttribute("role", "button");
                     const duration = cell.textContent ? cell.textContent.trim() : "";
                     cell.setAttribute(
@@ -212,24 +229,30 @@ const MusicKeyboardRendering = {
                         )} ${i + 1}`
                     );
                 }
+                roving.push(cell);
 
                 cell.onclick = event => {
-                    cell = event.target;
+                    const target = (event && event.currentTarget) || cell;
+                    setRoving(target);
                     this._createpiesubmenu(
-                        cell.getAttribute("id"),
-                        cell.getAttribute("start"),
-                        cell.getAttribute("dur")
+                        target.getAttribute("id"),
+                        target.getAttribute("start"),
+                        target.getAttribute("dur")
                     );
                 };
                 cell.onkeydown = event => {
+                    const target = (event && event.currentTarget) || cell;
+                    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                        if (typeof event.preventDefault === "function") event.preventDefault();
+                        const dir = event.key === "ArrowRight" ? 1 : -1;
+                        const next = rowNote.cells[i + dir];
+                        if (next) focusRoving(next);
+                        return;
+                    }
                     if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
-                        if (typeof event.preventDefault === "function") {
-                            event.preventDefault();
-                        }
-                        if (typeof event.stopPropagation === "function") {
-                            event.stopPropagation();
-                        }
-                        const target = event.target || cell;
+                        if (typeof event.preventDefault === "function") event.preventDefault();
+                        if (typeof event.stopPropagation === "function") event.stopPropagation();
+                        setRoving(target);
                         this._createpiesubmenu(
                             target.getAttribute("id"),
                             target.getAttribute("start"),
@@ -239,17 +262,16 @@ const MusicKeyboardRendering = {
                 };
             }
 
-            let row, isMouseDown;
+            const grid = [];
             for (let i = 0; i < this.layout.length; i++) {
-                // The buttons get added to the embedded table.
-                row = this._mkbEl("mkb" + i);
+                const row = this._mkbEl("mkb" + i);
+                if (!row) continue;
+                const rowCells = [];
                 for (let j = 0; j < row.cells.length; j++) {
-                    cell = row.cells[j];
-                    // Give each clickable cell a unique id
+                    const cell = row.cells[j];
                     cell.setAttribute("id", i + ":" + j);
-
                     if (typeof cell.setAttribute === "function") {
-                        cell.setAttribute("tabindex", "0");
+                        cell.setAttribute("tabindex", "-1");
                         cell.setAttribute("role", "button");
 
                         const notes = this.displayLayout || this.layout;
@@ -283,31 +305,39 @@ const MusicKeyboardRendering = {
                             cell.style.backgroundColor === "black" ? "true" : "false"
                         );
                     }
+                    rowCells.push(cell);
+                    roving.push(cell);
+                }
+                grid.push(rowCells);
+            }
 
-                    isMouseDown = false;
+            let isMouseDown = false;
+            const toggleCell = targetCell => {
+                if (!targetCell || !targetCell.id) return;
+                const obj = targetCell.id.split(":");
+                const col = Number(obj[1]);
+                if (targetCell.style.backgroundColor === "black") {
+                    targetCell.style.backgroundColor = targetCell.getAttribute("cellColor");
+                    this._setNotes(col, false);
+                    if (typeof targetCell.setAttribute === "function") {
+                        targetCell.setAttribute("aria-pressed", "false");
+                    }
+                } else {
+                    targetCell.style.backgroundColor = "black";
+                    this._setNotes(col, true);
+                    if (typeof targetCell.setAttribute === "function") {
+                        targetCell.setAttribute("aria-pressed", "true");
+                    }
+                }
+            };
 
-                    const toggleCell = targetCell => {
-                        const obj = targetCell.id.split(":");
-                        const col = Number(obj[1]);
-                        if (targetCell.style.backgroundColor === "black") {
-                            targetCell.style.backgroundColor = targetCell.getAttribute("cellColor");
-                            this._setNotes(col, false);
-                            if (typeof targetCell.setAttribute === "function") {
-                                targetCell.setAttribute("aria-pressed", "false");
-                            }
-                        } else {
-                            targetCell.style.backgroundColor = "black";
-                            this._setNotes(col, true);
-                            if (typeof targetCell.setAttribute === "function") {
-                                targetCell.setAttribute("aria-pressed", "true");
-                            }
-                        }
-                    };
-
-                    cell.onmousedown = e => {
-                        cell = e.target;
+            for (let i = 0; i < grid.length; i++) {
+                for (let j = 0; j < grid[i].length; j++) {
+                    const cell = grid[i][j];
+                    cell.onmousedown = event => {
                         isMouseDown = true;
-                        toggleCell(cell);
+                        setRoving((event && event.currentTarget) || cell);
+                        toggleCell((event && event.currentTarget) || cell);
                     };
 
                     cell.onmouseover = event => {
@@ -321,18 +351,38 @@ const MusicKeyboardRendering = {
                     };
 
                     cell.onkeydown = event => {
+                        const target = (event && event.currentTarget) || cell;
+                        let dr = 0;
+                        let dc = 0;
+                        if (event.key === "ArrowLeft") dc = -1;
+                        else if (event.key === "ArrowRight") dc = 1;
+                        else if (event.key === "ArrowUp") dr = -1;
+                        else if (event.key === "ArrowDown") dr = 1;
+
+                        if (dr !== 0 || dc !== 0) {
+                            if (typeof event.preventDefault === "function") event.preventDefault();
+                            if (typeof event.stopPropagation === "function")
+                                event.stopPropagation();
+                            const nr = i + dr;
+                            const nc = j + dc;
+                            if (grid[nr] && grid[nr][nc]) {
+                                focusRoving(grid[nr][nc]);
+                            } else if (dr === -1 && i === 0 && rowNote.cells[j]) {
+                                focusRoving(rowNote.cells[j]);
+                            }
+                            return;
+                        }
+
                         if (
                             event.key === "Enter" ||
                             event.key === " " ||
                             event.key === "Spacebar"
                         ) {
-                            if (typeof event.preventDefault === "function") {
-                                event.preventDefault();
-                            }
-                            if (typeof event.stopPropagation === "function") {
+                            if (typeof event.preventDefault === "function") event.preventDefault();
+                            if (typeof event.stopPropagation === "function")
                                 event.stopPropagation();
-                            }
-                            toggleCell(event.target || cell);
+                            setRoving(target);
+                            toggleCell(target);
                         }
                     };
 
@@ -340,11 +390,17 @@ const MusicKeyboardRendering = {
                     // (detail 0) without a preceding mousedown or keydown.
                     cell.onclick = event => {
                         if (event && event.detail === 0) {
-                            toggleCell(event.currentTarget || cell);
+                            const target = (event && event.currentTarget) || cell;
+                            setRoving(target);
+                            toggleCell(target);
                         }
                     };
                 }
             }
+
+            let active = roving.find(c => c && c.id === this._mkbRovingId);
+            if (!active) active = roving[0] || null;
+            if (active) setRoving(active);
         };
 
         /**

@@ -178,16 +178,27 @@ describe("MusicKeyboardRendering", () => {
         keyboard.layout = [{ noteName: "C", noteOctave: 4, blockNumber: 1 }];
         keyboard.makeClickable();
 
-        expect(secondCell.getAttribute("tabindex")).toBe("0");
+        // Roving tabindex: one active cell in the keyboard, others -1.
+        const firstDurationCell = row.cells[0];
+        expect(firstDurationCell.getAttribute("tabindex")).toBe("0");
+        expect(secondCell.getAttribute("tabindex")).toBe("-1");
         expect(secondCell.getAttribute("role")).toBe("button");
         expect(secondCell.getAttribute("aria-label")).toBe("note duration 1/4, column 2");
 
         const enterEvent = { key: "Enter", preventDefault: jest.fn(), target: secondCell };
         secondCell.onkeydown(enterEvent);
         expect(enterEvent.preventDefault).toHaveBeenCalled();
+        expect(secondCell.getAttribute("tabindex")).toBe("0");
+        expect(firstDurationCell.getAttribute("tabindex")).toBe("-1");
         expect(keyboard._createpiesubmenu).toHaveBeenCalledWith("cells-1", "250", "0.25");
 
-        expect(secondGridCell.getAttribute("tabindex")).toBe("0");
+        const left = { key: "ArrowLeft", preventDefault: jest.fn(), target: secondCell };
+        secondCell.onkeydown(left);
+        expect(left.preventDefault).toHaveBeenCalled();
+        expect(firstDurationCell.getAttribute("tabindex")).toBe("0");
+        expect(secondCell.getAttribute("tabindex")).toBe("-1");
+
+        expect(secondGridCell.getAttribute("tabindex")).toBe("-1");
         expect(secondGridCell.getAttribute("role")).toBe("button");
         expect(secondGridCell.getAttribute("aria-label")).toBe("C4, column 2, duration 1/4");
 
@@ -223,8 +234,44 @@ describe("MusicKeyboardRendering", () => {
     test("makeClickable handles an empty keyboard grid", () => {
         const keyboard = makeKeyboard({ getSelectedNotes: () => [] });
         keyboard.layout = [];
+        keyboard._setNotes = jest.fn();
+        keyboard._createpiesubmenu = jest.fn();
 
         expect(() => keyboard.makeClickable()).not.toThrow();
+        expect(keyboard._setNotes).not.toHaveBeenCalled();
+        expect(keyboard._createpiesubmenu).not.toHaveBeenCalled();
+    });
+
+    test("makeClickable keeps each handler bound to its own cell", () => {
+        const keyboard = makeKeyboard({ getSelectedNotes: () => [{ duration: [0.25] }] });
+        keyboard._setNotes = jest.fn();
+        keyboard._createpiesubmenu = jest.fn();
+        keyboard.layout = [{ noteName: "C", noteOctave: 4, blockNumber: 1 }];
+
+        const durationTable = document.createElement("table");
+        const durationRow = durationTable.insertRow();
+        durationRow.id = "mkbNoteDurationRow";
+        durationRow.insertCell().textContent = "1/4";
+        document.body.append(durationTable);
+
+        const gridTable = document.createElement("table");
+        const gridRow = gridTable.insertRow();
+        gridRow.id = "mkb0";
+        const firstCell = gridRow.insertCell();
+        const secondCell = gridRow.insertCell();
+        for (const gridCell of [firstCell, secondCell]) {
+            gridCell.setAttribute("cellColor", "white");
+        }
+        document.body.append(gridTable);
+
+        keyboard.makeClickable();
+
+        // With no event target the handler must fall back to the cell it was
+        // created for, not the last cell visited by makeClickable.
+        firstCell.onkeydown({ key: " ", preventDefault() {}, stopPropagation() {} });
+        expect(firstCell.getAttribute("aria-pressed")).toBe("true");
+        expect(secondCell.getAttribute("aria-pressed")).toBe("false");
+        expect(keyboard._setNotes).toHaveBeenCalledWith(0, true);
     });
 
     test("_createTable draws the note list that processSelected() leaves behind", () => {
