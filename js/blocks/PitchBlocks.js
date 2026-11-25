@@ -303,7 +303,9 @@ function setupPitchBlocks(activity) {
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
             tur.singer.lastNoteTransposition = 0;
+            tur.singer.lastNoteRegister = 0;
             tur.singer.lastNoteScalarTransposition = 0;
+            tur.singer.lastNoteOffsets = null;
         }
 
         arg(logo, turtle, blk) {
@@ -1800,7 +1802,9 @@ function setupPitchBlocks(activity) {
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
                 tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteRegister = 0;
                 tur.singer.lastNoteScalarTransposition = 0;
+                tur.singer.lastNoteOffsets = null;
             } else if (logo.inPitchDrumMatrix) {
                 // The widget's rows are notes, so use the nearest note and octave. The pitch
                 // path would add the cents as semitones.
@@ -1819,7 +1823,9 @@ function setupPitchBlocks(activity) {
                     tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                     tur.singer.lastNotePlayed = [note[0] + note[1], 4];
                     tur.singer.lastNoteTransposition = 0;
+                    tur.singer.lastNoteRegister = 0;
                     tur.singer.lastNoteScalarTransposition = 0;
+                    tur.singer.lastNoteOffsets = null;
                 }
             } else if (logo.inLegoWidget) {
                 logo.legoWidget.addRowBlock(blk);
@@ -1833,7 +1839,9 @@ function setupPitchBlocks(activity) {
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
                 tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteRegister = 0;
                 tur.singer.lastNoteScalarTransposition = 0;
+                tur.singer.lastNoteOffsets = null;
             } else if (logo.inMusicKeyboard) {
                 const musicKeyboard = logo.musicKeyboardByTurtle?.[turtle] || logo.musicKeyboard;
                 musicKeyboard.instruments.push(last(tur.singer.instrumentNames));
@@ -1844,7 +1852,9 @@ function setupPitchBlocks(activity) {
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
                 tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteRegister = 0;
                 tur.singer.lastNoteScalarTransposition = 0;
+                tur.singer.lastNoteOffsets = null;
             } else if (logo.inPitchStaircase) {
                 const note = obj;
                 logo.pitchStaircase.addStair(note[0], note[1], parseFloat(arg), blk);
