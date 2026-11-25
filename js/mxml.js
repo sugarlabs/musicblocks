@@ -20,6 +20,7 @@ const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
 const MXML_VOICE = 8;
+const MXML_TIED_DRUM_DURATION = 9;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -961,16 +962,33 @@ class MusicXMLExporter {
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
             const drumNotes = [];
+            let skipTieForMergedDrum = false;
             for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
                 const entry = notes[i];
-                if (Array.isArray(entry)) {
-                    const drumEntry = entry.slice();
-                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                    drumNotes.push(drumEntry);
-                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
-                    // The pitched part already has the text, so it isn't written twice.
-                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                if (!Array.isArray(entry)) {
+                    if (skipTieForMergedDrum && entry === "tie") {
+                        continue;
+                    }
+                    if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                        // The pitched part already has the text, so it isn't written twice.
+                        drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                    }
+                    continue;
                 }
+                if (entry[MXML_TIED_DRUM_DURATION] === "merged-tied-drum") {
+                    skipTieForMergedDrum = false;
+                    continue;
+                }
+                const drumEntry = entry.slice();
+                drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                if (Array.isArray(entry[MXML_TIED_DRUM_DURATION])) {
+                    drumEntry[1] = entry[MXML_TIED_DRUM_DURATION][0];
+                    drumEntry[2] = entry[MXML_TIED_DRUM_DURATION][1];
+                    drumEntry[MXML_TUPLETVALUE] = entry[MXML_TIED_DRUM_DURATION][2];
+                    drumEntry[MXML_ROUNDDOWN] = entry[MXML_TIED_DRUM_DURATION][3];
+                    skipTieForMergedDrum = true;
+                }
+                drumNotes.push(drumEntry);
             }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
