@@ -561,6 +561,22 @@ describe("ContextMenuController", () => {
             expect(displayOf("Enable horizontal scrolling")).toBe(false);
         });
 
+        test("in beginner mode offers only Disable horizontal scrolling, and only while enabled", () => {
+            activity.beginnerMode = true;
+            activity.scrollBlockContainer = true;
+
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Disable horizontal scrolling")).toBe(true);
+            expect(displayOf("Enable horizontal scrolling")).toBe(false);
+
+            activity.scrollBlockContainer = false;
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Disable horizontal scrolling")).toBe(false);
+            expect(displayOf("Enable horizontal scrolling")).toBe(false);
+        });
+
         test("keeps the default pairs on an expanded canvas with wrap on and no scrolling", () => {
             activity.turtles.isShrunk = jest.fn(() => false);
             global.WRAP = true;
