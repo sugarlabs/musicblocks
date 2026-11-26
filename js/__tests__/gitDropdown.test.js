@@ -1445,6 +1445,18 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
         });
 
+        test("the already tracking alert shows the name the user typed", async () => {
+            localStorage.setItem("mbGitRepoName", "my-music-project-lz3k-ab12");
+            localStorage.setItem("mbGitDisplayName", "私の曲");
+
+            await gitDropdown._showCreateFlow();
+
+            expect(window.MBDialog.alert).toHaveBeenCalledWith(
+                expect.stringContaining('called "私の曲".'),
+                "[Your Project is Tracked]"
+            );
+        });
+
         test("the not tracking yet alerts go through _()", async () => {
             await gitDropdown._showCommitFlow();
             await gitDropdown._showHistoryPanel();

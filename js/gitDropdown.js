@@ -364,7 +364,7 @@ class GitDropdownUI {
             await window.MBDialog.alert(
                 _(
                     'You are already tracking a project called "%s".\n\nTo track a new project, first use New Project (the + icon) to start fresh, then try again.'
-                ).replace(/%s/g, () => this._prettifyRepoName(this._getRepoName())),
+                ).replace(/%s/g, () => this._getDisplayName()),
                 _("Your Project is Tracked")
             );
             return;
