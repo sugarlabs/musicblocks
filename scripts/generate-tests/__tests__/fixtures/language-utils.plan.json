@@ -28,15 +28,16 @@
       "hasRestParam": false,
       "isAsync": false,
       "isGenerator": false,
-      "returns": 3,
+      "returns": 5,
       "throws": 0,
-      "branches": 4
+      "branches": 6
     }
   ],
   "classes": [],
   "dependencies": [],
   "referencedGlobals": [
     "Object",
+    "Set",
     "module",
     "window"
   ],
@@ -48,11 +49,11 @@
     },
     {
       "target": "normalizeLanguageCode",
-      "description": "Maps a stored language preference onto the locale file that backs it.",
+      "description": "Maps a stored language preference, or the browser's language tag, onto the locale file that backs it.",
       "tags": [
         {
           "tag": "param",
-          "text": "{string} language - a language menu code or a translation code."
+          "text": "{string} language - a language menu code, a translation code, or a browser tag (pt-BR)."
         },
         {
           "tag": "returns",
@@ -62,8 +63,8 @@
     }
   ],
   "totals": {
-    "branches": 7,
-    "returns": 3,
+    "branches": 9,
+    "returns": 5,
     "throws": 0
   }
 }

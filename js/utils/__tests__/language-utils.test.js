@@ -72,6 +72,25 @@ describe("normalizeLanguageCode", () => {
         expect(normalizeLanguageCode("ja-Latn")).toBe("ja");
         expect(normalizeLanguageCode("japanese")).toBe("ja");
     });
+
+    it.each([
+        ["zh-CN", "zh_CN"],
+        ["zh-SG", "zh_CN"],
+        ["zh-Hans-CN", "zh_CN"],
+        ["zh", "zh_CN"],
+        ["zh-TW", "zh_TW"],
+        ["zh-HK", "zh_TW"],
+        ["zh-MO", "zh_TW"],
+        ["zh-Hant", "zh_TW"],
+        ["zh-Hant-TW", "zh_TW"],
+        ["pt-BR", "pt"],
+        ["fr-CA", "fr"],
+        ["en-US", "en"],
+        ["ja-JP", "ja"]
+    ])("maps the browser language %s onto %s, a locale file that exists", (tag, locale) => {
+        expect(normalizeLanguageCode(tag)).toBe(locale);
+        expect(fs.existsSync(path.join(LOCALES_DIR, `${locale}.json`))).toBe(true);
+    });
 });
 
 describe("language dropdown coverage", () => {
