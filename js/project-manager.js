@@ -1555,7 +1555,7 @@ class ProjectManager {
                                     that.fileChooser.files[0]?.name
                                 );
                                 if (obj === null) {
-                                    that.errorMsg(_("Cannot find project data in this HTML file."));
+                                    that.errorMsg(_("Cannot find project data in this file."));
                                     finishLoading();
                                     return;
                                 }
@@ -1754,7 +1754,7 @@ class ProjectManager {
                         try {
                             obj = parseProjectFileData(cleanData, files[0]?.name);
                             if (obj === null) {
-                                that.errorMsg(_("Cannot find project data in this HTML file."));
+                                that.errorMsg(_("Cannot find project data in this file."));
                                 finishLoading();
                                 return;
                             }
