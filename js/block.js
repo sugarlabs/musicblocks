@@ -3548,7 +3548,7 @@ class Block {
             const dx = event.stageX / that.activity.getStageScale() - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
-            } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
+            } else if (!moved && (window.hasMouse || getInput)) {
                 if (["media", "audiofile", "loadFile"].includes(that.name)) {
                     that._doOpenMedia(thisBlock);
                 } else if (that.hasValueDrivenLabel()) {
@@ -3759,15 +3759,15 @@ class Block {
             const stageScale = that.activity.getStageScale();
             const movedDx = Math.abs(event.stageX / stageScale - that.original.x);
             const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
-            const dragThreshold =
-                typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel()
-                    ? 8
-                    : 5;
+            const hasValueLabel =
+                typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
+            const dragThreshold = hasValueLabel ? 8 : 5;
             const dragDistance = Math.hypot(movedDx, movedDy);
 
             if (window.hasMouse) {
                 if (dragDistance > dragThreshold) {
                     moved = true;
+                    suppressClickAfterDrag = true;
                     // Announce block drag to screen readers (screen reader only, no visual message)
                     if (!that._announced) {
                         that._announced = true;
@@ -3781,22 +3781,33 @@ class Block {
                 }
             } else {
                 // Keep small click jitter on value-driven pie-menu blocks from moving the block.
-                if (
-                    typeof that.hasValueDrivenLabel === "function" &&
-                    that.hasValueDrivenLabel() &&
-                    dragDistance <= dragThreshold &&
-                    !moved
-                ) {
+                if (hasValueLabel && dragDistance <= dragThreshold && !moved) {
                     return;
                 }
+
+                // On touch, mark moved & suppress input as soon as the gesture crosses the
+                // checkMoved/drag threshold so flicks under 200 ms cannot trigger click or
+                // pressup input simulation upon release.
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > dragThreshold)) {
+                    getInput = false;
+                    moved = true;
+                    suppressClickAfterDrag = true;
+                }
+
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
+                    if (!that._dragPointerDown || moved) {
+                        return;
+                    }
                     moved =
                         Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
                             Math.abs(
                                 event.stageY / that.activity.getStageScale() - that.original.y
                             ) >
                             20 && !window.hasMouse;
+                    if (moved) {
+                        suppressClickAfterDrag = true;
+                    }
                     getInput = !moved;
                 };
                 if (that.blocks && typeof that.blocks.setTimeout === "function") {
@@ -3956,7 +3967,7 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, false);
+                that._mouseoutCallback(event, moved, haveClick, false, false, false, getInput);
             } else {
                 if (typeof that.blocks.clearTimeout === "function") {
                     that.blocks.clearTimeout(that.blocks.longPressTimeout);
@@ -3995,7 +4006,15 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, true, _dragSpatialGridDirty);
+                that._mouseoutCallback(
+                    event,
+                    moved,
+                    haveClick,
+                    false,
+                    true,
+                    _dragSpatialGridDirty,
+                    getInput
+                );
             } else {
                 if (typeof that.blocks.clearTimeout === "function") {
                     that.blocks.clearTimeout(that.blocks.longPressTimeout);
@@ -4013,9 +4032,6 @@ class Block {
             that.blocks.invalidateTopBlockCache();
 
             // Clear cached drag state.
-            if (moved) {
-                suppressClickAfterDrag = true;
-            }
             _dragHasRest2 = false;
             _dragSpatialGridDirty = false;
             moved = false;
@@ -4032,6 +4048,7 @@ class Block {
      * @param {boolean} hideDOM - Indicates whether to hide DOM elements.
      * @param {boolean} dragEnded - Indicates whether this callback is from drag release.
      * @param {boolean} spatialGridDirty - Indicates whether grid reconciliation was deferred.
+     * @param {boolean} allowTouchInput - Whether touch input simulation is allowed on release.
      * Sets cursor style to default.
      * @returns {void}
      */
@@ -4041,7 +4058,8 @@ class Block {
         haveClick,
         hideDOM,
         dragEnded = false,
-        spatialGridDirty = false
+        spatialGridDirty = false,
+        allowTouchInput = true
     ) {
         const thisBlock = this.blockIndex;
         if (!this.activity.logo.runningLilypond) {
@@ -4109,7 +4127,8 @@ class Block {
                 }
             }
         } else if (this.hasValueDrivenLabel() || ["media", "loadFile"].includes(this.name)) {
-            if (!haveClick && !window.hasMouse) {
+            const canOpenTouchInput = ["media", "loadFile"].includes(this.name) || allowTouchInput;
+            if (!haveClick && !window.hasMouse && canOpenTouchInput) {
                 // Simulate click on Android.
                 if (new Date().getTime() - this.blocks.mouseDownTime < 500) {
                     if (!this.trash) {
