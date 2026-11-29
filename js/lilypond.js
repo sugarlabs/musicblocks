@@ -838,9 +838,22 @@ const saveLilypondOutput = function (activity) {
 
     let turtleCount = 0;
     const clef = [];
-    const freygish = ""; // A place to store custom mode definitions
+    const lilypondState = { freygish: "" };
 
-    turtleCount += Object.keys(activity.logo.notation.notationStaging).length;
+    const clonedStaging = {};
+    for (const key in activity.logo.notation.notationStaging) {
+        const entries = activity.logo.notation.notationStaging[key];
+        clonedStaging[key] = Array.isArray(entries) ? [...entries] : entries;
+    }
+    const logoProxy = {
+        ...activity.logo,
+        notation: {
+            ...activity.logo.notation,
+            notationStaging: clonedStaging
+        }
+    };
+
+    turtleCount += Object.keys(clonedStaging).length;
 
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
@@ -854,10 +867,11 @@ const saveLilypondOutput = function (activity) {
         }
 
         if (foundNotes) {
-            activity.logo.notation.notationStaging[turtleCount.toString()] =
-                activity.logo.notation.notationDrumStaging[t];
+            clonedStaging[turtleCount.toString()] = [
+                ...activity.logo.notation.notationDrumStaging[t]
+            ];
         } else {
-            activity.logo.notation.notationStaging[turtleCount.toString()] = [];
+            clonedStaging[turtleCount.toString()] = [];
         }
         turtleCount += 1;
     }
@@ -869,23 +883,23 @@ const saveLilypondOutput = function (activity) {
 
     // Each turtle also gets a drum slot, so the last voice with notes is not
     // necessarily the last slot.
-    const lastVoice = Object.keys(activity.logo.notation.notationStaging)
-        .filter(t => activity.logo.notation.notationStaging[t].length > 0)
+    const lastVoice = Object.keys(clonedStaging)
+        .filter(t => clonedStaging[t].length > 0)
         .pop();
 
     const occupiedShortNames = new Set();
     let drumStaves = 0;
-    for (const t in activity.logo.notation.notationStaging) {
+    for (const t in clonedStaging) {
         let tNumber = t;
         if (typeof t === "string") {
             tNumber = Number(t);
         }
 
-        if (activity.logo.notation.notationStaging[t].length > 0) {
+        if (clonedStaging[t].length > 0) {
             let octaveTotal = 0;
             let noteCount = 0;
-            for (let i = 0; i < activity.logo.notation.notationStaging[t].length; i++) {
-                const obj = activity.logo.notation.notationStaging[t][i];
+            for (let i = 0; i < clonedStaging[t].length; i++) {
+                const obj = clonedStaging[t][i];
                 if (typeof obj === "object") {
                     for (let ii = 0; ii < obj[0].length; ii++) {
                         if (obj[0][ii] === "R") {
@@ -921,13 +935,13 @@ const saveLilypondOutput = function (activity) {
                 clef.push("treble");
             }
 
-            this.freygish = "";
-            processLilypondNotes(this, activity.logo, t);
+            lilypondState.freygish = "";
+            processLilypondNotes(lilypondState, logoProxy, t);
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
 
-            if (this.freygish !== "") {
-                activity.logo.notationOutput += this.freygish;
+            if (lilypondState.freygish !== "") {
+                activity.logo.notationOutput += lilypondState.freygish;
             }
 
             let label = "";
@@ -1088,7 +1102,7 @@ const saveLilypondOutput = function (activity) {
             }
 
             if (clef[tNumber] === CLEFS[c]) {
-                if (activity.logo.notation.notationStaging[t].length > 0) {
+                if (clonedStaging[t].length > 0) {
                     activity.logo.notationOutput += "      \\" + voiceIdentifiers[t] + "Voice\n";
                 }
             }
@@ -1106,7 +1120,7 @@ const saveLilypondOutput = function (activity) {
 
             // Drum parts are written in \drummode, which a TabStaff cannot read.
             if (clef[tNumber] === CLEFS[c] && tNumber < startDrums) {
-                if (activity.logo.notation.notationStaging[t].length > 0) {
+                if (clonedStaging[t].length > 0) {
                     activity.logo.notationOutput +=
                         '         \\context TabVoice = "' +
                         voiceIdentifiers[t] +

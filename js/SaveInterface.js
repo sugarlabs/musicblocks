@@ -1317,9 +1317,22 @@ class SaveInterface {
         // Lazy-load mxml module before using saveMxmlOutput
 
         _lazyRequire(["activity/mxml"], () => {
-            const data = saveMxmlOutput(this.activity.logo);
-            this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
-            this.activity.logo.runningMxml = false;
+            try {
+                const data = saveMxmlOutput(this.activity.logo);
+                this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
+            } catch (e) {
+                console.error("Error generating MusicXML output: ", e);
+                if (this.activity && typeof this.activity.errorMsg === "function") {
+                    this.activity.errorMsg(
+                        `${_("Error generating MusicXML output.")} ${e.message}`
+                    );
+                }
+            } finally {
+                if (this.activity && this.activity.logo) {
+                    this.activity.logo.runningMxml = false;
+                }
+                document.body.style.cursor = "default";
+            }
         });
     }
 }
