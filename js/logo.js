@@ -1332,10 +1332,12 @@ class Logo {
         // measureDuration: the total duration of one full measure.
         const measureDuration = tur.singer.beatsPerMeasure / tur.singer.noteValuePerBeat;
 
-        // The tolerance keeps float error from pushing a note at the limit over it.
+        // The tolerances keep float error from pushing a note at either limit over
+        // it: a note that ends on the barline, such as the last of six 1/6 notes in
+        // 4/4, can come out a few 1e-17 longer than the time left in the measure.
         if (
             split &&
-            durationTime > timeLeftInMeasure &&
+            durationTime - timeLeftInMeasure > 1e-9 &&
             (durationTime - timeLeftInMeasure) / measureDuration - MAX_NOTATION_BARLINES <= 1e-9
         ) {
             // Cut the note at every barline it crosses: the portion that fits in

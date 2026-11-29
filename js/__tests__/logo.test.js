@@ -4703,6 +4703,16 @@ describe("Logo updateNotation", () => {
             expect(stage(["C4"], 1, 2)).toEqual({ pieces: [1, 1], ties: 1 });
         });
 
+        test("does not split a note that ends on the barline", () => {
+            // 4/4, the last of six 1/6 notes: 1 - 1/6 leaves 0.16666666666666663,
+            // a hair less than the note's 0.16666666666666666.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 5 / 6, 1 / 6);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 6);
+            expect(ties).toBe(0);
+        });
+
         test("does not tie rests", () => {
             Object.assign(singer, { beatsPerMeasure: 2, noteValuePerBeat: 4 });
             expect(stage(["R"], 0.25, 1)).toEqual({ pieces: [0.25, 0.5, 0.25], ties: 0 });
