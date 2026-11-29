@@ -727,6 +727,34 @@ describe("Utility Functions (logic-only)", () => {
             delete global.TEMPERAMENT[customEdoName];
             Synth.inTemperament = originalInTemp;
         });
+
+        it.each([
+            ["just intonation", "D4"],
+            ["just intonation", "G4"],
+            ["just intonation", "Ab4"],
+            ["Pythagorean", "C#4"],
+            ["Pythagorean", "Ab4"]
+        ])("should keep A4 at 440 Hz in %s starting on %s", (temperament, startingPitch) => {
+            const originalInTemp = Synth.inTemperament;
+            Synth.inTemperament = temperament;
+            temperamentChanged(temperament, startingPitch);
+            expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            Synth.inTemperament = originalInTemp;
+            temperamentChanged("equal", "C4");
+        });
+
+        it("should tune just intonation on D as pure intervals from a D a fifth below A", () => {
+            const originalInTemp = Synth.inTemperament;
+            Synth.inTemperament = "just intonation";
+            temperamentChanged("just intonation", "D4");
+            expect(_getFrequency("D4", false)).toBeCloseTo(440 / 1.5, 6);
+            expect(_getFrequency("F#4", false)).toBeCloseTo((440 / 1.5) * 1.25, 6);
+
+            temperamentChanged("just intonation", "C4");
+            expect(_getFrequency("C4", false)).toBeCloseTo(264, 6);
+            Synth.inTemperament = originalInTemp;
+            temperamentChanged("equal", "C4");
+        });
     });
 
     describe("resume", () => {
