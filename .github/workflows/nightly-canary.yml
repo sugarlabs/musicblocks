@@ -1,0 +1,172 @@
+name: Nightly canary
+
+# Early warning for changes that come from outside this repository: new
+# Chrome releases, the next Node.js LTS, the ubuntu-latest runner image and
+# newly published npm advisories.
+#
+# Nothing here is a required check and nothing here blocks a pull request.
+# The required CI in ci.yml runs on pinned versions; this workflow runs the
+# same suites on the versions that are coming next. When a job fails, the
+# "Report results" job opens one issue for it (or comments on the open one).
+# When the job passes again, that issue is closed automatically.
+
+on:
+    schedule:
+        # 21:37 UTC = 03:07 IST, outside the hours when most PRs are merged.
+        - cron: "37 21 * * *"
+    workflow_dispatch:
+    # A pull request that changes the canary itself runs it once, so the
+    # change is tested before it merges. The report job is skipped there.
+    pull_request:
+        branches: [master]
+        paths:
+            - .github/workflows/nightly-canary.yml
+            - .github/scripts/canary-issue.js
+
+permissions:
+    contents: read
+
+concurrency:
+    group: nightly-canary-${{ github.event.pull_request.number || 'scheduled' }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    # ----------------------------------------------------------------------
+    # Cypress on Chrome stable, beta and dev (Chrome for Testing builds).
+    # Beta reaches stable in about 4 weeks and dev in about 8.
+    # ----------------------------------------------------------------------
+    cypress-chrome:
+        name: Cypress on Chrome ${{ matrix.channel }}
+        # Scheduled workflows do not run on forks by default; this also keeps
+        # a fork's manual runs from opening issues upstream.
+        if: github.repository == 'sugarlabs/musicblocks' || github.event_name == 'workflow_dispatch'
+        # Deliberately unpinned: noticing runner image changes is part of the job.
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                channel: [stable, beta, dev]
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              with:
+                  node-version: "22"
+                  cache: "npm"
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Install Chrome ${{ matrix.channel }}
+              id: chrome
+              uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+              with:
+                  chrome-version: ${{ matrix.channel }}
+                  install-dependencies: true
+
+            - name: Run Cypress E2E tests
+              uses: cypress-io/github-action@c541a95ea92d9239347a2355f2e895cd4b3f8060 # v7.4.6
+              with:
+                  install: false
+                  start: npm start
+                  wait-on: "http://127.0.0.1:3000"
+                  wait-on-timeout: 120
+                  browser: ${{ steps.chrome.outputs.chrome-path }}
+                  # No retries: a canary should report a flaky test, not hide it.
+                  config: video=false,retries=0
+
+            - name: Record the Chrome version
+              if: always()
+              run: echo "Chrome ${{ matrix.channel }} was ${{ steps.chrome.outputs.chrome-version }}" >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Upload Cypress screenshots on failure
+              if: failure()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: canary-cypress-screenshots-${{ matrix.channel }}
+                  path: cypress/screenshots
+                  if-no-files-found: ignore
+
+    # ----------------------------------------------------------------------
+    # Jest on the next Node.js LTS. CI uses Node 22, which reaches end of
+    # life in April 2027; this shows what breaks before CI has to move.
+    # ----------------------------------------------------------------------
+    jest-next-node:
+        name: Jest on Node 24
+        if: github.repository == 'sugarlabs/musicblocks' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              with:
+                  node-version: "24"
+                  cache: "npm"
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Run Jest
+              run: npm test -- --ci --coverage=false
+
+    # ----------------------------------------------------------------------
+    # npm audit on production dependencies. In ci.yml this check only fails
+    # pull requests that change dependencies; new advisories are tracked here.
+    # ----------------------------------------------------------------------
+    audit:
+        name: npm audit (production dependencies)
+        if: github.repository == 'sugarlabs/musicblocks' || github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              with:
+                  node-version: "22"
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            - name: Run npm audit
+              run: npm audit --omit=dev --audit-level=high
+
+    # ----------------------------------------------------------------------
+    # Open, update or close one issue per canary job. This job never installs
+    # or runs project dependencies, and it is the only one that can write
+    # issues.
+    # ----------------------------------------------------------------------
+    report:
+        name: Report results
+        needs: [cypress-chrome, jest-next-node, audit]
+        if: always() && github.repository == 'sugarlabs/musicblocks' && github.event_name != 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: read
+            contents: read
+            issues: write
+        steps:
+            - name: Checkout the report script
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  sparse-checkout: .github/scripts
+                  persist-credentials: false
+
+            - name: Open, update or close canary issues
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  gh api "repos/${GH_REPO}/actions/runs/${{ github.run_id }}/jobs?per_page=100" \
+                    --jq '{jobs: [.jobs[] | {name, conclusion, html_url}]}' > jobs.json
+                  node .github/scripts/canary-issue.js jobs.json "$RUN_URL"
