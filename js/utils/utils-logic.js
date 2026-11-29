@@ -711,6 +711,9 @@ var formatSeconds = seconds => {
  * Converts RGB values to a hexadecimal color code.
  */
 var rgbToHex = (r, g, b) => {
+    r = Math.round(clampNumber(Number.isFinite(r) ? r : 0, 0, 255, 0));
+    g = Math.round(clampNumber(Number.isFinite(g) ? g : 0, 0, 255, 0));
+    b = Math.round(clampNumber(Number.isFinite(b) ? b : 0, 0, 255, 0));
     return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
 };
 

@@ -610,7 +610,7 @@
       "isGenerator": false,
       "returns": 1,
       "throws": 0,
-      "branches": 0
+      "branches": 3
     },
     {
       "name": "safeJSONParse",
@@ -1004,7 +1004,7 @@
     }
   ],
   "totals": {
-    "branches": 216,
+    "branches": 219,
     "returns": 110,
     "throws": 0
   }
