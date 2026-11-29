@@ -300,11 +300,11 @@ const HarmonyUtils = {
         if (!interval || !(interval.played > 0) || !isFinite(interval.played)) {
             return null;
         }
-        if (HarmonyUtils.perfectKind(1, interval.played)) {
-            return "perfect";
-        }
         if (!Number.isFinite(interval.semitones)) {
             return null;
+        }
+        if (HarmonyUtils.perfectKind(1, interval.played)) {
+            return "perfect";
         }
         const simple = HarmonyUtils._normalizePitchClass(interval.semitones);
         return [3, 4, 8, 9].includes(simple) ? "imperfect" : "dissonant";

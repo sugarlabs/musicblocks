@@ -484,6 +484,7 @@ describe("HarmonyUtils.classifyConsonance", () => {
         expect(HarmonyUtils.classifyConsonance(null)).toBeNull();
         expect(HarmonyUtils.classifyConsonance({ played: NaN, semitones: 7 })).toBeNull();
         expect(HarmonyUtils.classifyConsonance({ played: 1.25, semitones: NaN })).toBeNull();
+        expect(HarmonyUtils.classifyConsonance({ played: 1.5, semitones: NaN })).toBeNull();
     });
 
     it("normalizes negative semitones when classifying consonance", () => {
