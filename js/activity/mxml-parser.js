@@ -716,6 +716,11 @@ const _MXML_SYLLABIC_HYPHEN = new Set(["begin", "middle"]);
 // of joining them into what reads as a single word.
 const _MXML_DEFAULT_ELISION = "‿";
 
+// An <elision> counts as empty when it has no text, or only the indentation a
+// pretty-printed file puts between its tags (spaces around a line break). A
+// space on its own is a symbol the score chose, so it stays.
+const _MXML_EMPTY_ELISION = /^([\t ]*[\n\r][\t\n\r ]*)?$/;
+
 // Verse numbers are strings in MusicXML ("1", "2", ...), so order them
 // numerically: a score with ten verses reads 1, 2, 10, not 1, 10, 2.
 const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { numeric: true });
@@ -741,7 +746,7 @@ function _lyricTexts(noteEl) {
         if (!parts.some(el => el.localName === "text" && el.textContent.trim() !== "")) continue;
         const raw = parts
             .map(el =>
-                el.localName === "elision" && /^[\t\n\r ]*$/.test(el.textContent)
+                el.localName === "elision" && _MXML_EMPTY_ELISION.test(el.textContent)
                     ? _MXML_DEFAULT_ELISION
                     : el.textContent
             )

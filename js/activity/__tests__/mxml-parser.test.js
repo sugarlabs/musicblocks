@@ -2943,6 +2943,13 @@ describe("Test 20: Lyrics", () => {
         expect(lyricTexts(blocks)).toEqual(["Lo‿rem"]);
     });
 
+    it("keeps an <elision> that holds a single space as a space", async () => {
+        const lyric = "<lyric><text>Lo</text><elision> </elision><text>rem</text></lyric>";
+        const { blocks } = await parseAndCapture(scorePartwise(sungNote("C", lyric)));
+
+        expect(lyricTexts(blocks)).toEqual(["Lo rem"]);
+    });
+
     it("keeps the elision symbol a score gives, including a no-break space", async () => {
         const lyric = "<lyric><text>e</text><elision> </elision><text>il</text></lyric>";
         const { blocks } = await parseAndCapture(scorePartwise(sungNote("C", lyric)));
