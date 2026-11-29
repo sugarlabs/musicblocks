@@ -2585,8 +2585,11 @@ describe("Block Foundation", () => {
                     stageY: 100,
                     nativeEvent: { preventDefault: jest.fn() }
                 });
-                handlers.pressup({ stageX: 120, stageY: 100 });
+                // EaselJS dispatches click before pressup on mouse release.
                 handlers.click({ stageX: 120, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                handlers.pressup({ stageX: 120, stageY: 100 });
 
                 expect(block.blocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 20, 0, true);
                 expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
@@ -2594,6 +2597,93 @@ describe("Block Foundation", () => {
             } finally {
                 window.hasMouse = origHasMouse;
                 global.announceToScreenReader = origAnnounce;
+            }
+        });
+
+        it("does not open pie menu or editor when flicking a value block on touch under 200ms", () => {
+            jest.useFakeTimers();
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = false;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks._cachedDragGroup = [3];
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.blocks.scheduleCheckBounds = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(true);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                // Flick 15px (past value dragThreshold 8, within 20px Manhattan) under 200ms;
+                // neither click (before pressup) nor pressup Android simulation should open input.
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 115,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 115, stageY: 100 });
+                expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Wait past 200ms checkMoved timeout: timer must not re-enable input post-release.
+                jest.advanceTimersByTime(250);
+                handlers.click({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Fast 40px touch flick where EaselJS also dispatches click before pressup:
+                handlers.mousedown({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 155,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 155, stageY: 100 });
+                jest.advanceTimersByTime(250);
+
+                expect(block.blocks.blockMoved).toHaveBeenCalledTimes(2);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Clean touch tap with small jitter (<= 8px) still opens the pie menu without moving:
+                handlers.mousedown({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 158,
+                    stageY: 102,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 158, stageY: 102, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 158, stageY: 102 });
+
+                expect(block._changeLabel).toHaveBeenCalledTimes(1);
+            } finally {
+                window.hasMouse = origHasMouse;
+                jest.useRealTimers();
             }
         });
 

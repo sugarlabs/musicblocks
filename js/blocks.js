@@ -8277,6 +8277,36 @@ class Blocks {
             this.blockList[blkIdx] = null;
         };
 
+        const applyValueChange = (blockId, value, text, customID) => {
+            const block = this.blockList[blockId];
+            if (!block) {
+                return;
+            }
+            if (!["media", "audiofile", "loadFile"].includes(block.name)) {
+                if (!block.label) block.label = { value, style: {} };
+                block.label.value = value;
+                block._labelChanged(true, true);
+            }
+
+            block.value = value;
+            if (customID !== undefined) {
+                block.customID = customID;
+            }
+            if (text !== null && block.text) {
+                block.text.text = text;
+            }
+            if (block.name === "media" && typeof block.loadThumbnail === "function") {
+                block.loadThumbnail(null);
+            } else if (["audiofile", "loadFile"].includes(block.name)) {
+                this.updateBlockText(blockId);
+            }
+            block.updateCache();
+            if (typeof block._updateAccessibleElement === "function") {
+                block._updateAccessibleElement();
+            }
+            this.activity.refreshCanvas();
+        };
+
         /**
          * Where a block is docked: its parent and the connection it uses there.
          * @param {Block} myBlock
@@ -8447,32 +8477,12 @@ class Blocks {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.oldValue, style: {} };
-                        block.label.value = action.oldValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.oldValue;
-                    if (action.oldCustomID !== undefined) {
-                        block.customID = action.oldCustomID;
-                    }
-                    if (action.oldText !== null && block.text) {
-                        block.text.text = action.oldText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    if (typeof block._updateAccessibleElement === "function") {
-                        block._updateAccessibleElement();
-                    }
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.oldValue,
+                    action.oldText,
+                    action.oldCustomID
+                );
             }
 
             this.redoActionHistory.push(action);
@@ -8504,32 +8514,12 @@ class Blocks {
             } else if (action.type === "restore") {
                 this.activity._restoreTrashById(action.blockId);
             } else if (action.type === "value_change") {
-                const block = this.blockList[action.blockId];
-                if (block) {
-                    if (!["media", "audiofile", "loadFile"].includes(block.name)) {
-                        if (!block.label) block.label = { value: action.newValue, style: {} };
-                        block.label.value = action.newValue;
-                        block._labelChanged(true, true);
-                    }
-
-                    block.value = action.newValue;
-                    if (action.newCustomID !== undefined) {
-                        block.customID = action.newCustomID;
-                    }
-                    if (action.newText !== null && block.text) {
-                        block.text.text = action.newText;
-                    }
-                    if (block.name === "media" && typeof block.loadThumbnail === "function") {
-                        block.loadThumbnail(null);
-                    } else if (["audiofile", "loadFile"].includes(block.name)) {
-                        this.updateBlockText(action.blockId);
-                    }
-                    block.updateCache();
-                    if (typeof block._updateAccessibleElement === "function") {
-                        block._updateAccessibleElement();
-                    }
-                    this.activity.refreshCanvas();
-                }
+                applyValueChange(
+                    action.blockId,
+                    action.newValue,
+                    action.newText,
+                    action.newCustomID
+                );
             }
 
             this.actionHistory.push(action);
