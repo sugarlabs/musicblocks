@@ -2851,6 +2851,7 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
         };
 
         mockBlock = {
+            blockIndex: 5,
             container: {
                 x: 100,
                 y: 100,
@@ -2870,12 +2871,13 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
                 canvas: { offsetLeft: 0, offsetTop: 0 },
                 blocksContainer: { x: 0, y: 0 },
                 getStageScale: jest.fn().mockReturnValue(1),
+                errorMsg: jest.fn(),
                 turtles: {
                     ithTurtle: jest.fn().mockReturnValue({
                         singer: { instrumentNames: [global.DEFAULTVOICE] }
                     })
                 },
-                logo: { synth, errorMsg: jest.fn() }
+                logo: { synth }
             },
             updateCache: jest.fn(),
             text: { text: "" },
@@ -3607,9 +3609,9 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
 
         await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
 
-        expect(mockBlock.activity.logo.errorMsg).toHaveBeenCalledWith(
-            "Octave must be between 1 and 8.",
-            mockBlock
+        expect(mockBlock.activity.errorMsg).toHaveBeenCalledWith(
+            "Octave value must be between 1 and 8.",
+            5
         );
         expect(synth.getCustomFrequency).toHaveBeenCalledWith(["C8"], "my_temperament");
         expect(synth.trigger).toHaveBeenCalledWith(
@@ -3621,5 +3623,29 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
             null,
             false
         );
+    });
+
+    test("emits translated invalid pitch error with blockIndex when frequency preview is invalid", async () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "playnote" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(4);
+        synth.getCustomFrequency.mockReturnValue([0]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C(+0¢)", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C(+0¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.activity.errorMsg).toHaveBeenCalledWith("Not a valid pitch name", 5);
+        expect(synth.trigger).not.toHaveBeenCalled();
     });
 });

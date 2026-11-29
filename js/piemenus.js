@@ -1531,25 +1531,19 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
 
     const reportPreviewError = msg => {
         if (that.activity && typeof that.activity.errorMsg === "function") {
-            that.activity.errorMsg(msg, that);
-        } else if (
-            that.activity &&
-            that.activity.logo &&
-            typeof that.activity.logo.errorMsg === "function"
-        ) {
-            that.activity.logo.errorMsg(msg, that);
+            that.activity.errorMsg(msg, that.blockIndex);
         }
     };
 
     const clampOctaveWithWarning = rawOctave => {
         const numericOctave = Number(rawOctave);
         if (!Number.isFinite(numericOctave)) {
-            reportPreviewError(_("Octave must be between 1 and 8."));
+            reportPreviewError(_("Octave value must be between 1 and 8."));
             return 4;
         }
         const rounded = Math.round(numericOctave);
         if (numericOctave < 1 || numericOctave > 8 || rounded !== numericOctave) {
-            reportPreviewError(_("Octave must be between 1 and 8."));
+            reportPreviewError(_("Octave value must be between 1 and 8."));
             return Math.min(8, Math.max(1, rounded));
         }
         return rounded;
@@ -1575,15 +1569,15 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     const initialCustomID = block.customID;
     let activeCustomID = selectedCustom;
     let prevPitch = 0;
-    let isInitialized = false;
     let menuClosed = false;
     let previewRequestId = 0;
     let triggerUnlockTimer = null;
 
-    const centsRegex = /\(([+-]?\d+(?:\.\d+)?)\s*(?:[¢c])?\)/;
-    const stripNoteCents = value => (value || "").replace(/\([+-]?\d+(?:\.\d+)?\s*[¢c]?\)/g, "");
-    const normalizeNoteCents = value =>
-        (value || "").replace(/\(([+-]?\d+(?:\.\d+)?)\s*[¢c]?\)/g, "($1¢)");
+    const centsPatternSource = "\\(([+-]?\\d+(?:\\.\\d+)?)\\s*[¢c]?\\)";
+    const centsRegex = new RegExp(centsPatternSource);
+    const centsGlobalRegex = new RegExp(centsPatternSource, "g");
+    const stripNoteCents = value => (value || "").replace(centsGlobalRegex, "");
+    const normalizeNoteCents = value => (value || "").replace(centsGlobalRegex, "($1¢)");
 
     const __selectionChanged = async (fromOctaveWheel = false) => {
         if (menuClosed) {
@@ -1793,7 +1787,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                     announceToScreenReader(_("played") + " " + updatedValue + octave);
                 }
             } else {
-                reportPreviewError(_("Cannot preview invalid pitch or octave."));
+                reportPreviewError(_("Not a valid pitch name"));
             }
         } catch (err) {
             console.error("Error during custom note preview:", err);
@@ -1863,7 +1857,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             }
             that._cusNoteWheel.navigateWheel(0);
             prevPitch = 0;
-            if (isInitialized && temperamentChanged) {
+            if (temperamentChanged) {
                 void __selectionChanged(false);
             }
         };
@@ -1992,7 +1986,6 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     }
 
     block._exitWheel.navItems[0].navigateFunction = __exitMenu;
-    isInitialized = true;
 };
 
 /**
