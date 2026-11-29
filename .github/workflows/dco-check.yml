@@ -13,9 +13,13 @@ on:
     pull_request:
         branches: [master]
         types: [opened, reopened, synchronize]
+    # The merge queue only accepts PRs whose required checks also report on
+    # `merge_group`. Sign-offs were already verified on the PR, so the job
+    # passes there without re-checking.
+    merge_group:
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: true
 
 permissions:
@@ -24,20 +28,26 @@ permissions:
 jobs:
     dco-check:
         name: Check DCO sign-off
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 5
         # Renovate adds Signed-off-by via :gitSignOff preset — skip the
         # check for bot PRs. We use github.actor instead of branch name
         # to ensure malicious PRs cannot bypass checks by forging branch names.
         if: "github.actor != 'renovate[bot]'"
         steps:
+            - name: Merge queue - sign-offs were checked on the pull request
+              if: github.event_name == 'merge_group'
+              run: echo "Every commit was checked for a Signed-off-by trailer when the pull request was opened or updated."
+
             - name: Checkout code
+              if: github.event_name == 'pull_request'
               uses: actions/checkout@v4
               with:
                   ref: ${{ github.event.pull_request.head.sha }}
                   fetch-depth: 0
 
             - name: Check for Signed-off-by on every commit
+              if: github.event_name == 'pull_request'
               run: |
                   set -e
                   base="${{ github.event.pull_request.base.sha }}"
@@ -64,4 +74,3 @@ jobs:
                   fi
 
                   echo "All commits are signed off."
-                  
