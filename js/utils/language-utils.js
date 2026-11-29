@@ -55,7 +55,9 @@ function normalizeLanguageCode(language) {
 
     // A browser tag also names a region (pt-BR). The locale files are named after
     // the language alone, except Chinese: zh_CN is Simplified and zh_TW Traditional.
-    const [base, ...subtags] = language.split("-");
+    // A one-character subtag starts an extension or private use (-u-, -x-), so
+    // nothing from there on names a script or region.
+    const [base, ...subtags] = language.replace(/-[a-z0-9](-.*)?$/i, "").split("-");
     if (base.toLowerCase() === "zh") {
         const traditional = subtags.some(tag => TRADITIONAL_CHINESE_SUBTAGS.has(tag.toLowerCase()));
         return traditional ? "zh_TW" : "zh_CN";

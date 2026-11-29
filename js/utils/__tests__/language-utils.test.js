@@ -83,6 +83,8 @@ describe("normalizeLanguageCode", () => {
         ["zh-MO", "zh_TW"],
         ["zh-Hant", "zh_TW"],
         ["zh-Hant-TW", "zh_TW"],
+        ["zh-Hans-CN-x-tw", "zh_CN"],
+        ["zh-TW-u-nu-hanidec", "zh_TW"],
         ["pt-BR", "pt"],
         ["fr-CA", "fr"],
         ["en-US", "en"],
