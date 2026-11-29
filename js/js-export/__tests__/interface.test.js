@@ -423,6 +423,10 @@ describe("JSInterface", () => {
                 expect(JSInterface.validateArgs("testMethod", ["piano"])[0]).toBe("piano");
             });
 
+            it("accepts 'harmonium'", () => {
+                expect(JSInterface.validateArgs("testMethod", ["harmonium"])[0]).toBe("harmonium");
+            });
+
             it("resets invalid instrument to DEFAULTVOICE and logs", () => {
                 const result = JSInterface.validateArgs("testMethod", ["kazoo"]);
                 expect(result[0]).toBe("sine");
