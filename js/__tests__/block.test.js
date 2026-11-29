@@ -3502,4 +3502,107 @@ describe("Block Foundation", () => {
             expect(block.isClampBlock()).toBe(false);
         });
     });
+
+    describe("dragStart coordinate cleanup", () => {
+        const makeDragEventBlock = () => {
+            const handlers = {};
+            const block = new Block(mockProtoBlock, mockBlocks);
+
+            block.blockIndex = 0;
+            block.connections = [null, null];
+            block.container = {
+                x: 120,
+                y: 180,
+                children: [],
+                on: jest.fn((type, handler) => {
+                    handlers[type] = handler;
+                }),
+                globalToLocal: jest.fn().mockReturnValue({ x: 5, y: 5 }),
+                setChildIndex: jest.fn()
+            };
+            block._calculateBlockHitArea = jest.fn();
+            block._setDragGroupTrashHoverScale = jest.fn();
+            block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+
+            mockBlocks.blockList = [block];
+            mockBlocks.longPressTimeout = null;
+            mockBlocks.raiseStackToTop = jest.fn();
+            mockBlocks.cacheDragGroup = jest.fn();
+            mockBlocks.clearCachedDragGroup = jest.fn();
+            mockBlocks.invalidateTopBlockCache = jest.fn();
+            mockBlocks.triggerLongPress = jest.fn();
+            mockBlocks.clearLongPress = jest.fn();
+            mockBlocks.syncDragGroupSpatialGrid = jest.fn();
+            mockBlocks._updateViewportCulling = jest.fn();
+
+            block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.blocksContainer = { x: 0, y: 0, children: [] };
+            block.activity.trashcan = {
+                show: jest.fn(),
+                hide: jest.fn(),
+                isVisible: false,
+                overTrashcan: jest.fn().mockReturnValue(false)
+            };
+
+            block._loadEventHandlers();
+            global.docById.mockReturnValue({ style: {} });
+            return { block, handlers };
+        };
+
+        it("clears dragStartX and dragStartY when long press triggers", () => {
+            let scheduledLongPress = null;
+            mockBlocks.setTimeout = jest.fn(cb => {
+                scheduledLongPress = cb;
+                return 1;
+            });
+            const { handlers } = makeDragEventBlock();
+
+            handlers.mousedown({ stageX: 120, stageY: 180, nativeEvent: { button: 0 } });
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+            expect(scheduledLongPress).toBeInstanceOf(Function);
+
+            scheduledLongPress();
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(mockBlocks.triggerLongPress).toHaveBeenCalledTimes(1);
+        });
+
+        it("clears dragStartX and dragStartY on collapse/expand button clicks", () => {
+            mockBlocks.setTimeout = jest.fn(() => 1);
+            const { block, handlers } = makeDragEventBlock();
+            block.collapseButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(true)
+                })
+            };
+            block.expandButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(false)
+                })
+            };
+
+            handlers.mousedown({ stageX: 125, stageY: 185 });
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
+            expect(block.activity.trashcan.show).not.toHaveBeenCalled();
+        });
+
+        it("clears dragStartX and dragStartY on _mouseoutCallback only when dragEnded is true", () => {
+            const { block } = makeDragEventBlock();
+            mockBlocks.dragStartX = 120;
+            mockBlocks.dragStartY = 180;
+
+            block._mouseoutCallback({}, false, false, false, false, false);
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+
+            block._mouseoutCallback({}, false, false, false, true, false);
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+        });
+    });
 });

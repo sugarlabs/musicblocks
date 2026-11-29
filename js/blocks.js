@@ -8168,7 +8168,6 @@ class Blocks {
             if (
                 this.dragStartX !== undefined &&
                 this.dragStartY !== undefined &&
-                myBlock &&
                 myBlock.container &&
                 typeof myBlock.container.x === "number" &&
                 typeof myBlock.container.y === "number"
@@ -8257,9 +8256,6 @@ class Blocks {
                     typeof this.blockList[blk].container.x === "number" &&
                     typeof this.blockList[blk].container.y === "number"
                 ) {
-                    if (!this.trashPositions) {
-                        this.trashPositions = {};
-                    }
                     this.trashPositions[blk] = {
                         x: this.blockList[blk].container.x - dragDx,
                         y: this.blockList[blk].container.y - dragDy
