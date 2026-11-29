@@ -336,5 +336,23 @@ jobs:
                   fi
               shell: bash
 
+            # A new advisory can be published at any time, so a failing audit
+            # only fails changes that touch dependencies. Other changes get a
+            # warning, and nightly-canary.yml tracks the advisory in an issue.
             - name: Run npm audit
-              run: npm audit --omit=dev --audit-level=high
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+              run: |
+                  if npm audit --omit=dev --audit-level=high; then
+                    exit 0
+                  fi
+
+                  if [ -n "$BASE_SHA" ] && git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" 2>/dev/null &&
+                     git diff --quiet "$BASE_SHA" HEAD -- package.json package-lock.json; then
+                    echo "::warning title=npm audit::High-severity advisories found, but this change does not touch package.json or package-lock.json, so it is not blocked. The nightly canary tracks the advisory in an issue."
+                    exit 0
+                  fi
+
+                  echo "::error title=npm audit::High-severity advisories found in a change that touches dependencies."
+                  exit 1
+              shell: bash
