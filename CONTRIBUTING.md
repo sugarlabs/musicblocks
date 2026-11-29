@@ -114,14 +114,14 @@ Run these commands locally before submitting a PR:
 
 ```bash
 npm run lint              # ESLint
-npx prettier --check <changed .js files>    # Formatting
+npx prettier --check <changed .js and .mjs files>    # Formatting
 npm test                  # Jest
 ```
 
-NOTE: CI runs `prettier` only on the JavaScript files you changed. Running it on the whole
+NOTE: CI runs `prettier` only on the `.js` and `.mjs` files you changed. Running it on the whole
 repository, or on other files such as Markdown, reports many pre-existing formatting issues.
 
-If formatting fails, run `npx prettier --write <changed .js files>` to fix it.
+If formatting fails, run `npx prettier --write <changed .js and .mjs files>` to fix it.
 
 ### Dependencies and `package-lock.json`
 
@@ -182,7 +182,7 @@ Follow these steps when contributing:
 
     ```
     npm run lint
-    npx prettier --check <changed .js files>
+    npx prettier --check <changed .js and .mjs files>
     npm test
     ```
 
