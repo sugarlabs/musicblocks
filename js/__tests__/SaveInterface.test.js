@@ -1713,6 +1713,104 @@ describe("saveWAV & saveABC methods", () => {
         expect(activity.textMsg).not.toHaveBeenCalled();
     });
 
+    it("should reset state and show errorMsg when recorder.start throws in saveWAV", () => {
+        const mockAbort = jest.fn();
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: {
+                        start: jest.fn(() => {
+                            throw new Error("Start failure");
+                        }),
+                        state: "recording"
+                    },
+                    abortRecorder: mockAbort
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Start failure"));
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should reset state and show errorMsg when runLogoCommands throws after start succeeds in saveWAV", () => {
+        const mockAbort = jest.fn();
+        let startCalled = false;
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: {
+                        start: jest.fn(() => {
+                            startCalled = true;
+                        }),
+                        state: "recording"
+                    },
+                    abortRecorder: mockAbort
+                },
+                runLogoCommands: jest.fn(() => {
+                    expect(startCalled).toBe(true);
+                    throw new Error("Execution failure");
+                })
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Execution failure")
+        );
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should not throw and ignore abort failure when abortRecorder throws after setupRecorder throws in saveWAV", () => {
+        const consoleDebugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(() => {
+                        throw new Error("Setup failure");
+                    }),
+                    abortRecorder: jest.fn(() => {
+                        throw new Error("Abort failure");
+                    }),
+                    recorder: { state: "recording" }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        try {
+            expect(() => instance.saveWAV(activity)).not.toThrow();
+            expect(document.body.style.cursor).toBe("default");
+            expect(activity.logo.recording).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("Setup failure")
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                expect.stringContaining("Abort failure")
+            );
+            expect(activity.textMsg).not.toHaveBeenCalled();
+        } finally {
+            consoleDebugSpy.mockRestore();
+        }
+    });
+
     it("should handle empty turtle list in saveAbc", () => {
         const activity = {
             logo: {
