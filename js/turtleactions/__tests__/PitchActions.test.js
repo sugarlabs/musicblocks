@@ -1022,6 +1022,12 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.setRegister(1001, 0);
             expect(turtle.singer.register).toBe(1000);
         });
+        test("accepts -1000 but ignores -1001", () => {
+            Singer.PitchActions.setRegister(-1000, 0);
+            expect(turtle.singer.register).toBe(-1000);
+            Singer.PitchActions.setRegister(-1001, 0);
+            expect(turtle.singer.register).toBe(-1000);
+        });
     });
 
     describe("Tests for invert", () => {
