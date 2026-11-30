@@ -1688,6 +1688,7 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.messageInput.getAttribute("aria-label")).toBe(
                 "Ask a question, or say what to change or make"
             );
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
             expect(debuggerWidget.messageInput.style.outline).not.toBe("none");
             expect(debuggerWidget._borrowButton.getAttribute("aria-label")).toBe(
                 "Borrow from another project"

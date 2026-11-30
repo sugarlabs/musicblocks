@@ -391,6 +391,7 @@ function AIDebuggerWidget() {
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
         this.messageInput.style.flex = "1";
+        this.messageInput.style.minWidth = "0";
         this.messageInput.style.padding = "12px";
         this.messageInput.style.backgroundColor = "var(--color-bg-primary)";
         this.messageInput.style.color = "var(--color-text-primary)";
