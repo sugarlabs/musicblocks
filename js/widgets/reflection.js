@@ -370,6 +370,26 @@ class ReflectionMatrix {
     }
 
     /**
+     * Synchronizes the Summary toolbar button state with the chat history threshold.
+     * @returns {void}
+     * @private
+     */
+    _syncSummaryButton() {
+        if (!this.summaryButton) return;
+        const isBelowMin = this.chatHistory.length < ReflectionMatrix.ANALYSIS_MIN_MESSAGES;
+        if (this.summaryButton.style) {
+            if (isBelowMin) {
+                this.summaryButton.style.background = "gray";
+            } else if (typeof this.summaryButton.style.removeProperty === "function") {
+                this.summaryButton.style.removeProperty("background");
+            }
+        }
+        if (typeof this.summaryButton.setAttribute === "function") {
+            this.summaryButton.setAttribute("aria-disabled", String(isBelowMin));
+        }
+    }
+
+    /**
      * Sizes the widget body, capping unmaximized dimensions inside narrow viewports.
      * @param {HTMLElement} body - The widget body element.
      * @param {boolean} maximized - Whether the window is currently maximized.

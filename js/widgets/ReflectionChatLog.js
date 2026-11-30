@@ -140,11 +140,8 @@ class ReflectionChatLog {
             this._markdownReplies.add(entry);
         }
 
-        if (this.chatHistory.length >= ReflectionMatrix.ANALYSIS_MIN_MESSAGES) {
-            this.summaryButton.style.removeProperty("background");
-            if (typeof this.summaryButton.setAttribute === "function") {
-                this.summaryButton.setAttribute("aria-disabled", "false");
-            }
+        if (typeof this._syncSummaryButton === "function") {
+            this._syncSummaryButton();
         }
 
         const messageContainer = document.createElement("div");

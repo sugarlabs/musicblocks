@@ -49,12 +49,8 @@ class ReflectionWindow {
 
         this.summaryButton.onclick = () => this.getAnalysis();
 
-        const isBelowMin = this.chatHistory.length < ReflectionMatrix.ANALYSIS_MIN_MESSAGES;
-        if (isBelowMin) {
-            this.summaryButton.style.background = "gray";
-        }
-        if (typeof this.summaryButton.setAttribute === "function") {
-            this.summaryButton.setAttribute("aria-disabled", String(isBelowMin));
+        if (typeof this._syncSummaryButton === "function") {
+            this._syncSummaryButton();
         }
 
         this.widgetWindow.addButton(
