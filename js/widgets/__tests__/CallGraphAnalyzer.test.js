@@ -805,4 +805,35 @@ describe("CallGraphAnalyzer", () => {
         }
         global.define = origDefine;
     });
+
+    test("classifies modern StartDrum macro stack (start -> setdrum) and legacy widget roots by rootType", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "setdrum", connections: [0, 2, 3, null], trash: false },
+            { id: 2, name: "drumname", value: "kick drum", connections: [1], trash: false },
+            { id: 3, name: "nameddo", privateData: "beatLoop", connections: [1], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "beatLoop", connections: [10], trash: false },
+            { id: 20, name: "status", connections: [null, null], trash: false },
+            { id: 21, name: "oscilloscope", connections: [null, null], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        const drumRoot = result.nodes.find(n => n.id === "start:0");
+        const statusRoot = result.nodes.find(n => n.id === "start:20");
+        const oscRoot = result.nodes.find(n => n.id === "start:21");
+
+        expect(drumRoot).toMatchObject({ type: "start", rootType: "drum", label: "Drum" });
+        expect(statusRoot).toMatchObject({ type: "start", rootType: "status", label: "Status" });
+        expect(oscRoot).toMatchObject({
+            type: "start",
+            rootType: "oscilloscope",
+            label: "Oscilloscope"
+        });
+        expect(result.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "start:0", target: "action:beatLoop" })
+            ])
+        );
+    });
 });

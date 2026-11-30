@@ -444,16 +444,63 @@ describe("HelpController.showCodeMap", () => {
         expect(activity.codeMapWidget).toBeInstanceOf(CallGraphWidgetMock);
     });
 
-    test("refreshes existing CallGraphWidget when already open", async () => {
+    test("refreshes and focuses existing CallGraphWidget when already open", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
-        const existing = { isOpen: true, refresh: jest.fn() };
+        const existing = {
+            isOpen: true,
+            refresh: jest.fn(),
+            widgetWindow: { show: jest.fn(), takeFocus: jest.fn() }
+        };
         activity.codeMapWidget = existing;
 
-        await controller.showCodeMap();
+        const returned = await controller.showCodeMap();
 
         expect(global.lazyLoad).not.toHaveBeenCalled();
         expect(existing.refresh).toHaveBeenCalledTimes(1);
+        expect(existing.widgetWindow.show).toHaveBeenCalledTimes(1);
+        expect(existing.widgetWindow.takeFocus).toHaveBeenCalledTimes(1);
+        expect(returned).toBe(existing);
+    });
+
+    test("deduplicates concurrent showCodeMap calls while lazy-loading", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        let resolveLoad;
+        global.lazyLoad.mockImplementationOnce(
+            () =>
+                new Promise(resolve => {
+                    resolveLoad = resolve;
+                })
+        );
+
+        const p1 = controller.showCodeMap();
+        const p2 = controller.showCodeMap();
+
+        expect(global.lazyLoad).toHaveBeenCalledTimes(1);
+        resolveLoad();
+        const [w1, w2] = await Promise.all([p1, p2]);
+
+        expect(w1).toBe(activity.codeMapWidget);
+        expect(w2).toBe(w1);
+        expect(controller._codeMapLoadPromise).toBeNull();
+    });
+
+    test("recovers from lazyLoad failure so subsequent clicks can retry", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        global.lazyLoad.mockRejectedValueOnce(new Error("network error"));
+
+        const failed = await controller.showCodeMap();
+        expect(failed).toBeNull();
+        expect(controller._codeMapLoadPromise).toBeNull();
+        expect(errorSpy).toHaveBeenCalledWith("Failed to open Code Map:", expect.any(Error));
+        errorSpy.mockRestore();
+
+        const recovered = await controller.showCodeMap();
+        expect(recovered).toBeInstanceOf(CallGraphWidgetMock);
+        expect(activity.codeMapWidget).toBe(recovered);
     });
 });
 

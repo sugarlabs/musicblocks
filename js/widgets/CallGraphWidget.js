@@ -12,7 +12,7 @@
 /*
    global
 
-   docById, _, CallGraphAnalyzer, CallGraphLayout
+   docById, _, CallGraphAnalyzer, CallGraphLayout, PALETTEFILLCOLORS, PALETTESTROKECOLORS
  */
 
 /* exported CallGraphWidget */
@@ -168,6 +168,7 @@ class CallGraphWidget {
         markerNormal.setAttribute("orient", "auto-start-reverse");
         const pathNormal = document.createElementNS("http://www.w3.org/2000/svg", "path");
         pathNormal.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+        pathNormal.setAttribute("class", "codemap-arrow-normal");
         pathNormal.setAttribute("fill", "#64748b");
         markerNormal.appendChild(pathNormal);
         defs.appendChild(markerNormal);
@@ -183,7 +184,8 @@ class CallGraphWidget {
         markerRec.setAttribute("orient", "auto-start-reverse");
         const pathRec = document.createElementNS("http://www.w3.org/2000/svg", "path");
         pathRec.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
-        pathRec.setAttribute("fill", "#ef4444");
+        pathRec.setAttribute("class", "codemap-arrow-recursive");
+        pathRec.setAttribute("fill", "#dc2626");
         markerRec.appendChild(pathRec);
         defs.appendChild(markerRec);
 
@@ -303,6 +305,135 @@ class CallGraphWidget {
     }
 
     /**
+     * Computes accessible dark/light text fill for a hex background color.
+     *
+     * @param {string} hexColor
+     * @param {boolean} [isHighContrast=false]
+     * @returns {string}
+     */
+    static _getContrastTextColor(hexColor, isHighContrast = false) {
+        const darkText = isHighContrast ? "#000000" : "#1f2937";
+        if (typeof hexColor !== "string") {
+            return darkText;
+        }
+        const parseLuminance = value => {
+            const c = value.trim().replace(/^#/, "");
+            const full =
+                c.length === 3
+                    ? c
+                          .split("")
+                          .map(ch => ch + ch)
+                          .join("")
+                    : c;
+            if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+                return null;
+            }
+            const toLinear = ch => {
+                const s = parseInt(ch, 16) / 255;
+                return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+            };
+            return (
+                0.2126 * toLinear(full.slice(0, 2)) +
+                0.7152 * toLinear(full.slice(2, 4)) +
+                0.0722 * toLinear(full.slice(4, 6))
+            );
+        };
+        const lum = parseLuminance(hexColor);
+        if (lum === null) {
+            return darkText;
+        }
+        const darkLum = parseLuminance(darkText);
+        const contrastDark = (Math.max(lum, darkLum) + 0.05) / (Math.min(lum, darkLum) + 0.05);
+        const contrastLight = (1.0 + 0.05) / (lum + 0.05);
+        return contrastDark >= contrastLight ? darkText : "#ffffff";
+    }
+
+    /**
+     * Synchronizes SVG node CSS variables with MusicBlocks' active palette theme.
+     *
+     * @private
+     */
+    _syncThemeColors() {
+        if (!this.svg || !this.svg.style) {
+            return;
+        }
+
+        const pc =
+            typeof window !== "undefined" &&
+            window.platformColor &&
+            window.platformColor.paletteColors
+                ? window.platformColor.paletteColors
+                : null;
+        const fillFallback = typeof PALETTEFILLCOLORS !== "undefined" ? PALETTEFILLCOLORS : null;
+        const strokeFallback =
+            typeof PALETTESTROKECOLORS !== "undefined" ? PALETTESTROKECOLORS : null;
+
+        if (!pc && !fillFallback) {
+            return;
+        }
+
+        const isHC =
+            typeof document !== "undefined" &&
+            Boolean(document.body?.classList?.contains("highcontrast"));
+
+        const categoryMappings = [
+            { prefix: "start", key: "action", fillIdx: 0 },
+            { prefix: "action", key: "action", fillIdx: 3 },
+            { prefix: "drum", key: "drum", fillIdx: 0 },
+            { prefix: "widgets", key: "widgets", fillIdx: 0 }
+        ];
+
+        for (const { prefix, key, fillIdx } of categoryMappings) {
+            const paletteEntry = pc && Array.isArray(pc[key]) ? pc[key] : null;
+            const fill =
+                (paletteEntry && (paletteEntry[fillIdx] || paletteEntry[0])) ||
+                (fillFallback && fillFallback[key]);
+            const stroke =
+                (paletteEntry && paletteEntry[1]) || (strokeFallback && strokeFallback[key]);
+            if (fill) {
+                this.svg.style.setProperty(`--codemap-${prefix}-fill`, fill);
+                this.svg.style.setProperty(
+                    `--codemap-${prefix}-text`,
+                    CallGraphWidget._getContrastTextColor(fill, isHC)
+                );
+            }
+            if (stroke) {
+                this.svg.style.setProperty(`--codemap-${prefix}-stroke`, stroke);
+            }
+        }
+    }
+
+    /**
+     * Resolves a human-readable, localized category label for a graph node.
+     *
+     * @private
+     * @param {Object} node
+     * @returns {string}
+     */
+    _getNodeTypeLabel(node) {
+        const t = msg => (typeof _ === "function" ? _(msg) : msg);
+        if (node.type === "start") {
+            const rootMap = {
+                drum: "Drum",
+                status: "Status",
+                oscilloscope: "Oscilloscope"
+            };
+            return t(rootMap[node.rootType] || "Start");
+        }
+        if (node.type === "action") {
+            const base = t("Action");
+            return node.isRecursive ? `${base}, ${t("Recursive")}` : base;
+        }
+        if (node.type === "missing") {
+            return t("Missing Action");
+        }
+        if (node.type === "dynamic") {
+            return t("Dynamic Call");
+        }
+        return node.type;
+    }
+
+    /**
      * Renders SVG elements for all nodes and edges based on computed layout.
      *
      * @private
@@ -310,6 +441,7 @@ class CallGraphWidget {
      * @param {Object} layout
      */
     _renderGraph(analysis, layout) {
+        this._syncThemeColors();
         this.graphRoot.replaceChildren();
 
         const { positionedNodes = [], routedEdges = [] } = layout;
@@ -360,9 +492,14 @@ class CallGraphWidget {
 
         for (const node of positionedNodes) {
             const nodeG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            const rootClass =
+                node.type === "start" && node.rootType
+                    ? `codemap-node-root-${String(node.rootType).replace(/[^a-z0-9_-]/gi, "")}`
+                    : "";
             const nodeClasses = [
                 "codemap-node",
                 `codemap-node-${node.type}`,
+                rootClass,
                 node.isRecursive ? "codemap-node-recursive" : "",
                 node.isIncomplete ? "codemap-node-incomplete" : "",
                 node.isDuplicate ? "codemap-node-duplicate" : ""
@@ -370,13 +507,11 @@ class CallGraphWidget {
                 .filter(Boolean)
                 .join(" ");
 
+            const typeLabel = this._getNodeTypeLabel(node);
             nodeG.setAttribute("class", nodeClasses);
             nodeG.setAttribute("tabindex", "0");
             nodeG.setAttribute("role", "button");
-            nodeG.setAttribute(
-                "aria-label",
-                `${node.type} ${node.label}${node.isRecursive ? ", recursive" : ""}`
-            );
+            nodeG.setAttribute("aria-label", `${typeLabel}: ${node.label}`);
             nodeG.dataset.nodeId = node.id;
             nodeG.dataset.label = (node.label || "").toLowerCase();
 
@@ -437,11 +572,15 @@ class CallGraphWidget {
 
             // Accessibility tooltip
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-            const focusHint =
-                typeof _ === "function"
+            const hasBlock = node.blockId !== null && node.blockId !== undefined;
+            const focusHint = hasBlock
+                ? typeof _ === "function"
                     ? _("Click to focus block in workspace")
-                    : "Click to focus block in workspace";
-            title.textContent = `${node.label} (${node.type})\n${focusHint}`;
+                    : "Click to focus block in workspace"
+                : typeof _ === "function"
+                  ? _("No definition block in workspace")
+                  : "No definition block in workspace";
+            title.textContent = `${node.label} (${typeLabel})\n${focusHint}`;
             nodeG.appendChild(title);
 
             // Click and keyboard focus handlers
@@ -578,11 +717,7 @@ class CallGraphWidget {
         if (this.graphRoot) {
             const nodeEls = this.graphRoot.querySelectorAll(".codemap-node");
             for (const el of nodeEls) {
-                el.classList.remove("codemap-node-selected");
-            }
-            const targetEl = this.graphRoot.querySelector(`.codemap-node[data-id="${node.id}"]`);
-            if (targetEl) {
-                targetEl.classList.add("codemap-node-selected");
+                el.classList.toggle("codemap-node-selected", el.dataset?.nodeId === node.id);
             }
         }
 

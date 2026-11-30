@@ -19,6 +19,7 @@ class HelpController {
      */
     constructor(activity) {
         this.activity = activity;
+        this._codeMapLoadPromise = null;
     }
 
     /*
@@ -83,15 +84,41 @@ class HelpController {
     }
 
     async showCodeMap() {
-        if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
+        const existingWidget = this.activity.codeMapWidget;
+        if (existingWidget && existingWidget.isOpen) {
+            existingWidget.refresh();
+            if (typeof existingWidget.widgetWindow?.show === "function") {
+                existingWidget.widgetWindow.show();
+            }
+            if (typeof existingWidget.widgetWindow?.takeFocus === "function") {
+                existingWidget.widgetWindow.takeFocus();
+            }
+            return existingWidget;
+        }
+
+        if (this._codeMapLoadPromise) {
+            return this._codeMapLoadPromise;
+        }
+
+        this._codeMapLoadPromise = (async () => {
             await lazyLoad([
                 "widgets/CallGraphAnalyzer",
                 "widgets/CallGraphLayout",
                 "widgets/CallGraphWidget"
             ]);
-            this.activity.codeMapWidget = new CallGraphWidget(this.activity);
-        } else {
-            this.activity.codeMapWidget.refresh();
+            if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
+                this.activity.codeMapWidget = new CallGraphWidget(this.activity);
+            }
+            return this.activity.codeMapWidget;
+        })();
+
+        try {
+            return await this._codeMapLoadPromise;
+        } catch (err) {
+            console.error("Failed to open Code Map:", err);
+            return null;
+        } finally {
+            this._codeMapLoadPromise = null;
         }
     }
 
