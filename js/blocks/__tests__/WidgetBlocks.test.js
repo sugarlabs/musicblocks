@@ -503,8 +503,12 @@ describe("setupWidgetBlocks", () => {
 
             // Second call: proceeds
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0");
-            expect(logo.setTurtleListener).toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                "_tempo_0_tempoBlk",
+                expect.any(Function)
+            );
         });
 
         it("starts each run with no recorded turtles", () => {
@@ -562,7 +566,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.inPitchDrumMatrix).toBe(true);
             // So the selected cells are saved on this block.
             expect(logo.pitchDrumMatrix.blockNo).toBe("pdmBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("pdmBlk", 0, "_pitchdrummatrix_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "pdmBlk",
+                0,
+                "_pitchdrummatrix_0_pdmBlk"
+            );
         });
 
         it("stops recording once the block has run, so later notes play", () => {
@@ -621,8 +629,16 @@ describe("setupWidgetBlocks", () => {
         it("sets dispatch block and listener", () => {
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("meterBlk", 0, "_meterwidget_0");
-            expect(logo.setTurtleListener).toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "meterBlk",
+                0,
+                "_meterwidget_0_meterBlk"
+            );
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                "_meterwidget_0_meterBlk",
+                expect.any(Function)
+            );
         });
 
         // Meter 3 beats with the beat value 1 / 4, or as one number block.
@@ -842,7 +858,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
             expect(logo.aiDebugger).toBeDefined();
             expect(logo.sample).not.toBe(logo.aiDebugger);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it("does not depend on sampler state being initialized", () => {
@@ -857,7 +877,11 @@ describe("setupWidgetBlocks", () => {
 
             const result = aiDebugger.flow(["childBlk"], logo, 0, "debuggerBlk");
             expect(result).toEqual(["childBlk", 1]);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it.each(["aidebugger", "reflection"])(
@@ -1610,7 +1634,99 @@ describe("setupWidgetBlocks", () => {
 
             expect(logo.inSample).toBe(false);
             expect(logo.sample).toBeNull();
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("aiMusicBlk", 0, "_aimusic_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "aiMusicBlk",
+                0,
+                "_aimusic_0_aiMusicBlk"
+            );
         });
+    });
+
+    describe("Nested Clamp Listener Isolation (Issue #10685)", () => {
+        beforeEach(() => {
+            activity.blocks.blockList = {
+                blk1: { connections: [null, null, null] },
+                blk2: { connections: [null, null, null] }
+            };
+            logo.synth.temperamentChanged = jest.fn();
+            logo.pitchDrumMatrix = {
+                clearBlocks: jest.fn(),
+                drums: [],
+                rowLabels: [],
+                rowArgs: []
+            };
+            logo.phraseMaker = {
+                clearBlocks: jest.fn(),
+                rowLabels: [],
+                rowArgs: [],
+                graphicsBlocks: []
+            };
+            logo.legoWidget = {
+                clearBlocks: jest.fn(),
+                rowLabels: [],
+                rowArgs: []
+            };
+        });
+
+        it.each([
+            ["temperament", "blk1", "blk2", "_temperament_0"],
+            ["sampler", "blk1", "blk2", "_sampler_0"],
+            ["timbre", "blk1", "blk2", "_timbre_0"],
+            ["meterwidget", "blk1", "blk2", "_meterwidget_0"],
+            ["oscilloscope", "blk1", "blk2", "_oscilloscope_0"],
+            ["modewidget", "blk1", "blk2", "_modewidget_0"],
+            ["chordbuilder", "blk1", "blk2", "_chordbuilder_0"],
+            ["tempo", "blk1", "blk2", "_tempo_0"],
+            ["arpeggiomatrix", "blk1", "blk2", "_arpeggio_0"],
+            ["pitchdrummatrix", "blk1", "blk2", "_pitchdrummatrix_0"],
+            ["pitchslider", "blk1", "blk2", "_pitchslider_0"],
+            ["pitchstaircase", "blk1", "blk2", "_pitchstaircase_0"],
+            ["rhythmruler2", "blk1", "blk2", "_rhythmruler_0"],
+            ["matrix", "blk1", "blk2", "_matrix_0"],
+            ["status", "blk1", "blk2", "_status_0"],
+            ["aimusic", "blk1", "blk2", "_aimusic_0"],
+            ["reflection", "blk1", "blk2", "_reflection_0"],
+            ["legobricks", "blk1", "blk2", "_legobricks_0"],
+            ["aidebugger", "blk1", "blk2", "_aidebugger_0"]
+        ])(
+            "scopes listener by block id so nested %s clamps do not collide",
+            (blockName, blk1, blk2, basePrefix) => {
+                const block = getBlock(blockName);
+
+                // First clamp on turtle 0
+                block.flow(["child1"], logo, 0, blk1);
+                // Call again if lazy loading flow was triggered
+                block.flow(["child1"], logo, 0, blk1);
+
+                expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                    blk1,
+                    0,
+                    `${basePrefix}_${blk1}`
+                );
+                expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                    0,
+                    `${basePrefix}_${blk1}`,
+                    expect.any(Function)
+                );
+
+                // Nested clamp on same turtle with different block id
+                block.flow(["child2"], logo, 0, blk2);
+                block.flow(["child2"], logo, 0, blk2);
+
+                expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                    blk2,
+                    0,
+                    `${basePrefix}_${blk2}`
+                );
+                expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                    0,
+                    `${basePrefix}_${blk2}`,
+                    expect.any(Function)
+                );
+
+                // Verify the two listener names are strictly different
+                expect(`${basePrefix}_${blk1}`).not.toBe(`${basePrefix}_${blk2}`);
+            }
+        );
     });
 });
