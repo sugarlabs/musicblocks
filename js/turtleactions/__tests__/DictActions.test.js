@@ -370,7 +370,7 @@ describe("setupDictActions", () => {
             expect(serialized).toBe(expected);
         });
 
-        it("should localize coordinates and turtle keys when in another language", () => {
+        it("should keep coordinate keys canonical when in another language", () => {
             const originalI18n = global._;
             const translations = {
                 "color": "couleur",
@@ -392,8 +392,8 @@ describe("setupDictActions", () => {
                     "taille du stylo": 2,
                     "police": "Arial",
                     "cap": 90,
-                    "axe y": 200,
-                    "axe x": 100
+                    "y": 200,
+                    "x": 100
                 });
             } finally {
                 global._ = originalI18n;
