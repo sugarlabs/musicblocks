@@ -5582,10 +5582,14 @@ class Block {
             return;
         }
 
-        const current = Array.from(container.children);
+        // Look the elements up in one pass over the container. Calling getElementById once per
+        // block, or indexing a live HTMLCollection, is linear each time in some DOM
+        // implementations, so reading childNodes once keeps the whole reorder linear.
+        const current = Array.from(container.childNodes).filter(node => node.nodeType === 1);
+        const byId = new Map(current.map(el => [el.id, el]));
         const wanted = Block.getProgramOrder(blockList)
-            .map(index => document.getElementById("accessible-block-" + index))
-            .filter(el => el && el.parentNode === container);
+            .map(index => byId.get("accessible-block-" + index))
+            .filter(Boolean);
         const placed = new Set(wanted);
         const target = wanted.concat(current.filter(el => !placed.has(el)));
         if (target.every((el, i) => el === current[i])) {

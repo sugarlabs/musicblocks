@@ -3309,6 +3309,72 @@ describe("Block Foundation", () => {
                 ]);
             });
 
+            it("reorderAccessibleElements does not look elements up once per block", () => {
+                const N = 2000;
+                const longFlow = Array.from({ length: N }, (_, i) => ({
+                    connections: [i === 0 ? null : i - 1, i < N - 1 ? i + 1 : null]
+                }));
+                const container = Block.getAccessibleContainer();
+                // Create the elements in a scrambled order.
+                Array.from({ length: N }, (_, i) => (i * 37) % N).forEach(i => addEl(container, i));
+
+                const lookup = jest.spyOn(document, "getElementById");
+                Block.reorderAccessibleElements(longFlow);
+                const lookups = lookup.mock.calls.length;
+                lookup.mockRestore();
+
+                // A fixed number of lookups for the container, not one per block.
+                expect(lookups).toBeLessThanOrEqual(2);
+                expect(container.children).toHaveLength(N);
+                expect(
+                    Array.from(container.children).every(
+                        (el, i) => el.id === "accessible-block-" + i
+                    )
+                ).toBe(true);
+            });
+
+            it("many rapid schedules run one reorder that sees the latest block list", () => {
+                jest.useFakeTimers();
+                try {
+                    Block._accessibleReorderTimer = null;
+                    const reorder = jest.spyOn(Block, "reorderAccessibleElements");
+                    const container = Block.getAccessibleContainer();
+                    [0, 1, 2].forEach(i => addEl(container, i));
+                    const list = [
+                        { connections: [null, 1] },
+                        { connections: [0, 2] },
+                        { connections: [1, null] }
+                    ];
+                    const blocks = { blockList: list };
+
+                    for (let i = 0; i < 500; i++) {
+                        Block._scheduleAccessibleReorder(blocks);
+                    }
+                    // The program changes after scheduling but before the timer runs: 0, 2, 1.
+                    list[0].connections = [null, 2];
+                    list[2].connections = [0, 1];
+                    list[1].connections = [2, null];
+
+                    jest.runAllTimers();
+
+                    expect(reorder).toHaveBeenCalledTimes(1);
+                    expect(domOrder(container)).toEqual([
+                        "accessible-block-0",
+                        "accessible-block-2",
+                        "accessible-block-1"
+                    ]);
+                    expect(Block._accessibleReorderTimer).toBeNull();
+
+                    // A later change schedules a fresh reorder.
+                    Block._scheduleAccessibleReorder(blocks);
+                    jest.runAllTimers();
+                    expect(reorder).toHaveBeenCalledTimes(2);
+                    reorder.mockRestore();
+                } finally {
+                    jest.useRealTimers();
+                }
+            });
+
             it("reorderAccessibleElements leaves an ordered list untouched", () => {
                 const container = Block.getAccessibleContainer();
                 [0, 1, 2].forEach(i => addEl(container, i));
