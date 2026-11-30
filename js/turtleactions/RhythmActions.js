@@ -64,6 +64,28 @@ function setupRhythmActions(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
+            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
+
+            // The multiplyNoteValue guard caps beatFactor at
+            // Number.MAX_VALUE / 1024, but scaling a note value by a
+            // beatFactor under that cap can still overflow: a 2000 ms
+            // note at a beatFactor above ~8.99e304 makes the product
+            // Infinity, so the stored note value would be
+            // 1 / Infinity === 0 and the listener would hand processNote
+            // Infinity, which converts back to a zero beat duration and
+            // never advances the turtle clock. A product just below the
+            // overflow point fails the other way: the stored reciprocal
+            // is subnormal, and reciprocating it when the note is handed
+            // off overflows back to Infinity. Validate before the beat
+            // actions dispatch or any singer state changes, so a
+            // rejected note leaves no trace.
+            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+            const storedNoteValue = 1 / scaledNoteBeatValue;
+            if (!Number.isFinite(scaledNoteBeatValue) || !Number.isFinite(1 / storedNoteValue)) {
+                activity.errorMsg(_("Note value is too large."), blk);
+                return;
+            }
+
             // Use the outer most note when nesting to determine the beat and triggering
             if (tur.singer.inNoteBlock.length === 0) {
                 const {
@@ -120,28 +142,11 @@ function setupRhythmActions(activity) {
             // arrays, which are used when we play the note
             activity.logo.clearNoteParams(tur, blk, []);
 
-            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
-
-            // The multiplyNoteValue guard caps beatFactor at
-            // Number.MAX_VALUE / 1024, but scaling a note value by a
-            // beatFactor under that cap can still overflow: a 2000 ms
-            // note at a beatFactor above ~8.99e304 makes the product
-            // Infinity, so the stored note value would be
-            // 1 / Infinity === 0 and the listener would hand processNote
-            // Infinity, which converts back to a zero beat duration and
-            // never advances the turtle clock. Reject before any singer
-            // state changes.
-            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
-            if (!Number.isFinite(scaledNoteBeatValue)) {
-                activity.errorMsg(_("Note value is too large."), blk);
-                return;
-            }
-
             tur.singer.inNoteBlock.push(blk);
             tur.singer.multipleVoices = tur.singer.inNoteBlock.length > 1;
 
             // Adjust the note value based on the beatFactor
-            tur.singer.noteValue[last(tur.singer.inNoteBlock)] = 1 / scaledNoteBeatValue;
+            tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
             const listenerName = "_playnote_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {

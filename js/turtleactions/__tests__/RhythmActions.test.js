@@ -1382,6 +1382,41 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
     });
 
+    it("dispatches no beat actions for a note the scaled-value guard rejects", () => {
+        activity.errorMsg = jest.fn();
+
+        // Same overflowing note as above, but with an everybeat stack
+        // registered: validation runs before the beat dispatch, so a
+        // rejected note triggers no beat actions and leaves the beat
+        // position untouched.
+        targetTurtle.singer.beatList = ["everybeat"];
+        targetTurtle.singer.beatFactor = 1.5e305;
+        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith("Note value is too large.", 1);
+        expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
+        expect(activity.logo.clearNoteParams).not.toHaveBeenCalled();
+        expect(targetTurtle.singer.currentBeat).toBeNull();
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+    });
+
+    it("rejects a note whose stored reciprocal overflows when handed off", () => {
+        activity.errorMsg = jest.fn();
+
+        // 2048 * (MAX_VALUE / 2048) is exactly Number.MAX_VALUE: finite,
+        // so a finiteness check alone accepts it. But the stored
+        // reciprocal 1 / MAX_VALUE is subnormal, and reciprocating it
+        // when the note is handed to processNote gives Infinity, which
+        // converts back to a zero beat duration.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 2048;
+        Singer.RhythmActions.playNote(2048, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith("Note value is too large.", 1);
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
     it("adds swing when not suppressed", () => {
         targetTurtle.singer.suppressOutput = false;
         targetTurtle.singer.swing = [];
