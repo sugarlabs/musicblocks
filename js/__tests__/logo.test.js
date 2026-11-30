@@ -2648,18 +2648,36 @@ describe("Logo runLogoCommands", () => {
         expect(Singer.resetMasterVolume).toHaveBeenCalledWith(logo);
     });
 
-    test("aborts recorder and resets recording flag when startBlocks is empty", () => {
+    test("aborts recorder, resets recording flag, and dispatches errorHandler when startBlocks is empty and recording is active", () => {
         const abortRecorder = jest.fn();
         logo.synth.abortRecorder = abortRecorder;
         logo.synth.recorder = { state: "recording" };
         logo.recording = true;
         logo.blockList = [];
         mockActivity.blocks.stackList = [];
+        logo.deps.errorHandler = jest.fn();
 
         logo.runLogoCommands(null, null);
 
         expect(abortRecorder).toHaveBeenCalled();
         expect(logo.recording).toBe(false);
+        expect(logo.deps.errorHandler).toHaveBeenCalledWith("Cannot find action.", null, "start");
+    });
+
+    test("does not dispatch errorHandler when startBlocks is empty and recording is false", () => {
+        const abortRecorder = jest.fn();
+        logo.synth.abortRecorder = abortRecorder;
+        logo.synth.recorder = { state: "recording" };
+        logo.recording = false;
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+        logo.deps.errorHandler = jest.fn();
+
+        logo.runLogoCommands(null, null);
+
+        expect(abortRecorder).toHaveBeenCalled();
+        expect(logo.recording).toBe(false);
+        expect(logo.deps.errorHandler).not.toHaveBeenCalled();
     });
 
     test("drum block is included in startBlocks", () => {

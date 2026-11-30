@@ -880,11 +880,22 @@ class SaveInterface {
     saveWAV(activity) {
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
-        activity.logo.synth.setupRecorder();
-        activity.logo.synth.recorder.start();
-        activity.logo.runLogoCommands();
-        if (activity.logo.recording) {
-            activity.textMsg(_("Your recording is in progress."));
+        try {
+            activity.logo.synth.setupRecorder();
+            activity.logo.synth.recorder.start();
+            activity.logo.runLogoCommands();
+            if (activity.logo.recording) {
+                activity.textMsg(_("Your recording is in progress."));
+            }
+        } catch (e) {
+            document.body.style.cursor = "default";
+            activity.logo.recording = false;
+            try {
+                activity.logo.synth.abortRecorder();
+            } catch (abortErr) {
+                console.debug("Could not abort recorder after start failure:", abortErr);
+            }
+            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
         }
     }
 

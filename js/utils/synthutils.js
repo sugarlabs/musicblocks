@@ -1408,15 +1408,18 @@ function Synth() {
      */
     this.abortRecorder = () => {
         const rec = this.recorder;
-        if (!rec) return;
-        rec.onstop = null;
-        if (rec.state === "recording") rec.stop();
-        try {
-            Tone.Destination.disconnect(this.recorderDest);
-        } catch (e) {
-            console.debug("Could not disconnect recorder destination:", e);
+        if (rec) {
+            rec.onstop = null;
+            if (rec.state === "recording") rec.stop();
         }
-        this.recorderDest = null;
+        if (this.recorderDest) {
+            try {
+                Tone.Destination.disconnect(this.recorderDest);
+            } catch (e) {
+                console.debug("Could not disconnect recorder destination:", e);
+            }
+            this.recorderDest = null;
+        }
         document.body.style.cursor = "default";
     };
 

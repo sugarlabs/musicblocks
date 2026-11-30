@@ -2120,10 +2120,18 @@ class Logo {
         (2) Execute the stack. (A bit complicated due to lots of corner cases.)
         ===========================================================================
         */
-        if (this.turtles.turtleCount() === 0) {
-            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            this.runningMIDI = false;
+        const cleanupRecording = () => {
             document.body.style.cursor = "default";
+            if (this.synth.recorder && this.synth.recorder.state === "recording") {
+                this.synth.abortRecorder();
+            }
+            this.recording = false;
+        };
+
+        if (this.turtles.turtleCount() === 0) {
+            this.runningMIDI = false;
+            cleanupRecording();
+            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
             // If a block to start from was passed, find its associated
@@ -2210,11 +2218,11 @@ class Logo {
             );
         } else {
             this.runningMIDI = false;
-            document.body.style.cursor = "default";
-            if (this.synth.recorder && this.synth.recorder.state === "recording") {
-                this.synth.abortRecorder();
+            const wasRecording = this.recording;
+            cleanupRecording();
+            if (wasRecording) {
+                this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             }
-            this.recording = false;
         }
 
         this.deps.refreshCanvas();

@@ -4018,6 +4018,15 @@ describe("Utility Functions (logic-only)", () => {
             expect(Synth.recorder.onstop).toBeNull();
         });
 
+        it("abortRecorder disconnects Tone.Destination even if recorder is null", () => {
+            setup();
+            Synth.recorder = null;
+            global.Tone.Destination.disconnect.mockClear();
+            Synth.abortRecorder();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+            expect(Synth.recorderDest).toBeNull();
+        });
+
         it("setupRecorder aborts an active WAV recording before starting a new one", () => {
             setup();
             const firstStop = jest.fn();

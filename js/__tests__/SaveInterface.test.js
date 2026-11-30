@@ -1685,6 +1685,34 @@ describe("saveWAV & saveABC methods", () => {
         expect(activity.textMsg).not.toHaveBeenCalled();
     });
 
+    it("should reset state and show errorMsg when recorder startup throws in saveWAV", () => {
+        const mockAbort = jest.fn();
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(() => {
+                        throw new Error("AudioContext blocked");
+                    }),
+                    abortRecorder: mockAbort,
+                    recorder: { state: "recording" }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(mockAbort).toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Failed to generate audio. AudioContext blocked")
+        );
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
     it("should handle empty turtle list in saveAbc", () => {
         const activity = {
             logo: {
