@@ -3611,16 +3611,6 @@ table {
     fill: #64748b;
 }
 
-.codemap-edge-recursive {
-    stroke: var(--color-error, #dc2626);
-    stroke-width: 2.5px;
-    stroke-dasharray: 6 3;
-}
-
-.codemap-arrow-recursive {
-    fill: var(--color-error, #dc2626);
-}
-
 body.dark .codemap-edge {
     stroke: #94a3b8;
 }
@@ -3635,6 +3625,32 @@ body.highcontrast .codemap-edge {
 
 body.highcontrast .codemap-arrow-normal {
     fill: #ffffff;
+}
+
+.codemap-edge.codemap-edge-recursive {
+    stroke: #dc2626;
+    stroke-width: 2.5px;
+    stroke-dasharray: 6 3;
+}
+
+.codemap-arrow-recursive {
+    fill: #dc2626;
+}
+
+body.dark .codemap-edge.codemap-edge-recursive {
+    stroke: var(--color-error, #ef4444);
+}
+
+body.dark .codemap-arrow-recursive {
+    fill: var(--color-error, #ef4444);
+}
+
+body.highcontrast .codemap-edge.codemap-edge-recursive {
+    stroke: var(--color-error, #ff0000);
+}
+
+body.highcontrast .codemap-arrow-recursive {
+    fill: var(--color-error, #ff0000);
 }
 
 .codemap-node {
@@ -3760,10 +3776,18 @@ body.highcontrast .codemap-node-action .codemap-node-text {
 }
 
 /* Preserve underlying category fill; communicate recursion with crimson dashed border and icon */
-.codemap-node-recursive .codemap-node-rect {
-    stroke: var(--color-error, #dc2626);
+.codemap-node.codemap-node-recursive .codemap-node-rect {
+    stroke: #dc2626;
     stroke-width: 3px;
     stroke-dasharray: 6 3;
+}
+
+body.dark .codemap-node.codemap-node-recursive .codemap-node-rect {
+    stroke: var(--color-error, #ef4444);
+}
+
+body.highcontrast .codemap-node.codemap-node-recursive .codemap-node-rect {
+    stroke: var(--color-error, #ff0000);
 }
 
 /* Neutral disconnected style for missing action targets (avoids yellow Action/Start ambiguity) */
@@ -3834,19 +3858,25 @@ body.highcontrast .codemap-node-dynamic .codemap-node-text {
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
 }
 
-.codemap-node:focus-visible .codemap-node-rect {
+.codemap-node:focus-visible .codemap-node-rect,
+body.dark .codemap-node:focus-visible .codemap-node-rect,
+body.dark .codemap-node.codemap-node-recursive:focus-visible .codemap-node-rect {
     stroke: var(--color-brand-primary);
     stroke-width: 3px;
 }
 
-.codemap-node-selected .codemap-node-rect {
+.codemap-node.codemap-node-selected .codemap-node-rect,
+body.dark .codemap-node.codemap-node-selected .codemap-node-rect,
+body.dark .codemap-node.codemap-node-recursive.codemap-node-selected .codemap-node-rect {
     stroke: var(--color-brand-primary);
     stroke-width: 3.5px;
     filter: drop-shadow(0 0 6px var(--color-brand-primary));
 }
 
 body.highcontrast .codemap-node:focus-visible .codemap-node-rect,
-body.highcontrast .codemap-node-selected .codemap-node-rect {
+body.highcontrast .codemap-node.codemap-node-recursive:focus-visible .codemap-node-rect,
+body.highcontrast .codemap-node.codemap-node-selected .codemap-node-rect,
+body.highcontrast .codemap-node.codemap-node-recursive.codemap-node-selected .codemap-node-rect {
     stroke: #ffffff;
     filter: drop-shadow(0 0 6px #ffffff);
 }

@@ -234,10 +234,23 @@ function lazyLoad(modulePaths) {
         return Promise.resolve();
     }
 
-    // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
-        require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
+    const modules = Array.isArray(modulePaths) ? modulePaths : [modulePaths];
+
+    // In browser with RequireJS (AMD), load modules dynamically and propagate errors
+    // with RequireJS undef cleanup so subsequent attempts can retry cleanly.
+    return new Promise((resolve, reject) => {
+        require(modules, function () {
             resolve();
+        }, err => {
+            const reqJs =
+                typeof window !== "undefined" && window.requirejs ? window.requirejs : null;
+            if (reqJs && typeof reqJs.undef === "function") {
+                const failed = Array.isArray(err?.requireModules) ? err.requireModules : modules;
+                for (const mod of failed) {
+                    reqJs.undef(mod);
+                }
+            }
+            reject(err);
         });
     });
 }

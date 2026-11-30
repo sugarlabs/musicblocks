@@ -241,4 +241,37 @@ describe("CallGraphLayout", () => {
         }
         global.define = origDefine;
     });
+
+    test("tracks feedback edges by endpoint pair without colliding on '->action:' in action names", () => {
+        const graph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", isRecursive: true },
+                {
+                    id: "action:B->action:C",
+                    type: "action",
+                    label: "B->action:C",
+                    isRecursive: true
+                },
+                {
+                    id: "action:A->action:B",
+                    type: "action",
+                    label: "A->action:B",
+                    isRecursive: false
+                },
+                { id: "action:C", type: "action", label: "C", isRecursive: false }
+            ],
+            edges: [
+                { source: "action:B->action:C", target: "action:A", isRecursive: true },
+                { source: "action:A", target: "action:B->action:C", isRecursive: true },
+                { source: "action:A->action:B", target: "action:C", isRecursive: false }
+            ]
+        };
+
+        const layout = CallGraphLayout.compute(graph);
+        const forwardSrc = layout.positionedNodes.find(n => n.id === "action:A->action:B");
+        const forwardDst = layout.positionedNodes.find(n => n.id === "action:C");
+
+        expect(forwardSrc.rank).toBeLessThan(forwardDst.rank);
+        expect(forwardSrc.y).toBeLessThan(forwardDst.y);
+    });
 });

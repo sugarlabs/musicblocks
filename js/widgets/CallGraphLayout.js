@@ -83,7 +83,7 @@ class CallGraphLayout {
 
             const visitedDfs = new Set();
             const onStack = new Set();
-            const backEdges = new Set();
+            const backEdges = new Map();
 
             const dfsCycles = u => {
                 visitedDfs.add(u);
@@ -92,7 +92,10 @@ class CallGraphLayout {
                 const neighbors = rawAdj.get(u) || [];
                 for (const v of neighbors) {
                     if (onStack.has(v)) {
-                        backEdges.add(`${u}->${v}`);
+                        if (!backEdges.has(u)) {
+                            backEdges.set(u, new Set());
+                        }
+                        backEdges.get(u).add(v);
                     } else if (!visitedDfs.has(v)) {
                         dfsCycles(v);
                     }
@@ -118,8 +121,8 @@ class CallGraphLayout {
             for (const edge of edges) {
                 if (nodeMap.has(edge.source) && nodeMap.has(edge.target)) {
                     if (edge.source !== edge.target) {
-                        const edgeKey = `${edge.source}->${edge.target}`;
-                        if (!backEdges.has(edgeKey)) {
+                        const isBackEdge = backEdges.get(edge.source)?.has(edge.target) === true;
+                        if (!isBackEdge) {
                             dagAdj.get(edge.source).push(edge.target);
                             dagInDegree.set(edge.target, dagInDegree.get(edge.target) + 1);
                         }

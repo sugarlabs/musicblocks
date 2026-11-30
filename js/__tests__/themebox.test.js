@@ -578,9 +578,17 @@ describe("ThemeBox", () => {
         });
 
         test("refreshes open Code Map widget on theme change and skips when closed", () => {
+            const refreshThemeColors = jest.fn();
             const refresh = jest.fn();
-            mockActivity.codeMapWidget = { isOpen: true, refresh };
+            mockActivity.codeMapWidget = { isOpen: true, refreshThemeColors, refresh };
 
+            themeBox.refreshUIComponents();
+            expect(refreshThemeColors).toHaveBeenCalledTimes(1);
+            expect(refresh).not.toHaveBeenCalled();
+
+            // Fallback to refresh() for mock/older instances lacking refreshThemeColors
+            refreshThemeColors.mockClear();
+            mockActivity.codeMapWidget = { isOpen: true, refresh };
             themeBox.refreshUIComponents();
             expect(refresh).toHaveBeenCalledTimes(1);
 

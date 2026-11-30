@@ -23,11 +23,11 @@ The **Code Map** button lives in the **Inspection group** of the Auxiliary Toolb
 ![Open Code Map widget displaying workspace action dependencies](./documentation/codemap-widget.png "Open Code Map widget window")
 
 - **Filter actions...**: Type in the search box at the top-left to highlight matching nodes; non-matching nodes dim to `0.2` opacity until the filter is cleared.
-- **Summary Badge**: Shows total Actions, total Calls, any `⚠️ Recursive` cycle count (in alert styling), and any `Missing` targets.
+- **Summary Badge**: Shows total Actions, total Calls, the count of Actions participating in recursive cycles (`⚠️ <n> Recursive`, in alert styling), and any `Missing` targets.
 - **Refresh (`↻`)**: Re-analyzes the workspace blocks and re-fits the graph after you edit blocks.
 - **Fit to View (`⤢`)**: Automatically scales (`0.05×`–`1.2×`) and centers the entire call graph inside the viewport.
 - **Pan & Zoom**: Drag empty SVG background space to pan, or scroll the mouse wheel to zoom toward the cursor.
-- **Multi-caller Badge**: A blue numeric badge on the top-right corner of a node indicates that more than one caller invokes that Action or target (`calledByCount > 1`).
+- **Multi-caller Badge**: A blue numeric badge on the top-right corner of a node indicates the total number of incoming call sites (`calledByCount > 1`), including repeated calls from the same caller stack.
 
 ---
 
