@@ -2813,17 +2813,19 @@ describe("Utility Functions (logic-only)", () => {
             expect(Synth.analyser.getValue).toHaveBeenCalled();
         });
 
-        it("returns null when analyser is null (e.g. after disposal)", () => {
+        it("returns null when analyser is null, undefined, disposed, or has no getValue method", () => {
             Synth.analyser = null;
             expect(Synth.getWaveFormValues()).toBeNull();
-        });
 
-        it("returns null when analyser is undefined or has no getValue method", () => {
             Synth.analyser = undefined;
             expect(Synth.getWaveFormValues()).toBeNull();
 
             Synth.analyser = {};
             expect(Synth.getWaveFormValues()).toBeNull();
+
+            Synth.analyser = { disposed: true, getValue: jest.fn(() => new Float32Array([1])) };
+            expect(Synth.getWaveFormValues()).toBeNull();
+            expect(Synth.analyser.getValue).not.toHaveBeenCalled();
         });
 
         it("safely handles missing microphone when replacing an analyser in LiveWaveForm", () => {
@@ -3659,9 +3661,11 @@ describe("Utility Functions (logic-only)", () => {
 
                 expect(Synth.isRecordingStarting()).toBe(false);
                 expect(Synth.micRecorder).toBeNull();
+                expect(Synth.mic).toBeNull();
                 expect(micInstance.open).not.toHaveBeenCalled();
                 expect(recorderInstance.start).not.toHaveBeenCalled();
                 expect(micInstance.close).toHaveBeenCalled();
+                expect(micInstance.dispose).toHaveBeenCalled();
                 expect(recorderInstance.dispose).toHaveBeenCalled();
             } finally {
                 Tone.start = origToneStart;
@@ -3734,6 +3738,56 @@ describe("Utility Functions (logic-only)", () => {
 
             const res = await Synth.stopRecording();
             expect(res).toBeNull();
+        });
+
+        it("returns null and logs debug without throwing if URL.createObjectURL fails", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+            const origCreate = global.URL.createObjectURL;
+            global.URL.createObjectURL = jest.fn(() => {
+                throw new Error("createObjectURL failed");
+            });
+
+            try {
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(new Blob(["data"], { type: "audio/wav" })),
+                    dispose: jest.fn()
+                };
+
+                await expect(Synth.stopRecording()).resolves.toBeNull();
+                expect(Synth.audioURL).toBeNull();
+                expect(debugSpy).toHaveBeenCalledWith(
+                    "Error creating recording URL:",
+                    expect.any(Error)
+                );
+            } finally {
+                global.URL.createObjectURL = origCreate;
+                debugSpy.mockRestore();
+            }
+        });
+
+        it("disposes mic if Tone.Recorder constructor throws synchronously during startRecording", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const mic = { close: jest.fn(), dispose: jest.fn(), open: jest.fn() };
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => mic);
+            Tone.Recorder = jest.fn(() => {
+                throw new Error("Recorder init failed");
+            });
+
+            try {
+                await expect(Synth.startRecording()).rejects.toThrow("Recorder init failed");
+                expect(mic.close).toHaveBeenCalledTimes(1);
+                expect(mic.dispose).toHaveBeenCalledTimes(1);
+                expect(Synth.mic).toBeNull();
+                expect(Synth.micRecorder).toBeNull();
+                expect(Synth.isRecordingStarting()).toBe(false);
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
         });
     });
 

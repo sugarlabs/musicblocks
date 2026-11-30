@@ -170,23 +170,31 @@ describe("SamplerCanvas", () => {
             expect(scheduledCallbacks.length).toBe(0);
         });
 
-        test("draw loop handles missing pitchAnalysers gracefully without throwing", () => {
+        test("draw loop handles missing pitchAnalysers gracefully without throwing", async () => {
             const btn = document.createElement("button");
             const img = document.createElement("img");
             img.src = "header-icons/record.svg";
             btn.appendChild(img);
             widget._recordBtn = btn;
+            const playbackBtn = document.createElement("button");
+            playbackBtn.classList.add("disabled");
+            widget._playbackBtn = playbackBtn;
             widget.is_recording = true;
             widget.pitchAnalysers = {};
             mockActivity.logo.synth.getWaveFormValues.mockReturnValue(null);
-            mockActivity.logo.synth.stopRecording = jest.fn();
+            mockActivity.logo.synth.stopRecording = jest
+                .fn()
+                .mockResolvedValue("blob:http://localhost/canvas-stopped");
 
             expect(() => widget.makeCanvas(800, 400, 0, true)).not.toThrow();
+            await Promise.resolve();
 
             expect(mockActivity.logo.synth.stopRecording).toHaveBeenCalled();
             expect(widget.is_recording).toBe(false);
             expect(widget.drawVisualIDs[0]).toBeNull();
             expect(img.src).toContain("header-icons/mic.svg");
+            expect(widget.recordingURL).toBe("blob:http://localhost/canvas-stopped");
+            expect(playbackBtn.classList.contains("disabled")).toBe(false);
         });
 
         test("draw loop stops and clears drawVisualIDs when idle", () => {

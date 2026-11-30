@@ -195,6 +195,7 @@ describe("SamplerBlocks", () => {
         widget.recordingURL = "blob:http://localhost/take-b";
         widget.sampleData = "blob:http://localhost/take-a";
         widget.sampleName = "Recorded Audio blob:http://localhost/take-a";
+        widget._isRecordedSample = true;
         widget.samplePitch = "sol";
         widget.sampleOctave = "4";
 
@@ -205,5 +206,70 @@ describe("SamplerBlocks", () => {
         expect(widget.sampleName).toBe("Recorded Audio blob:http://localhost/take-b");
         const generatedStack = widget.activity.blocks.loadNewBlocks.mock.calls[0][0];
         expect(generatedStack[1][1][1].value[1]).toBe("blob:http://localhost/take-b");
+    });
+
+    test("__save preserves imported WAV file named 'Recorded Audio piano.wav' after a prior recording", async () => {
+        const SamplerFiles = require("../SamplerFiles.js");
+        const originalFileReader = global.FileReader;
+        const originalCustomSamples = global.CUSTOMSAMPLES;
+        global._ = s => s;
+        global.activity = { textMsg: jest.fn() };
+        global.CUSTOMSAMPLES = [];
+        global.FileReader = class {
+            readAsDataURL(file) {
+                this.result = `data:${file.type};base64,UklGRiQAAABXQVZFZm10`;
+                queueMicrotask(() => this.onload());
+            }
+        };
+
+        try {
+            const widget = makeWidget();
+            SamplerFiles.install.call(widget);
+            widget._setWidgetTimeout = fn => fn();
+            widget.activity = {
+                logo: {
+                    synth: {
+                        audioURL: "blob:http://localhost/previous-recording"
+                    }
+                },
+                blocks: {
+                    loadNewBlocks: jest.fn()
+                }
+            };
+
+            // Simulate an earlier recording take
+            widget.recordingURL = "blob:http://localhost/previous-recording";
+            widget.sampleData = "blob:http://localhost/previous-recording";
+            widget.sampleName = "Recorded Audio blob:http://localhost/previous-recording";
+            widget._isRecordedSample = true;
+            widget.samplePitch = "do";
+            widget.sampleOctave = "4";
+
+            // Import a WAV whose filename happens to start with "Recorded Audio"
+            widget.handleFiles({ name: "Recorded Audio piano.wav", type: "audio/wav" });
+            await Promise.resolve();
+
+            expect(widget._isRecordedSample).toBe(false);
+            expect(widget.sampleName).toBe("Recorded Audio piano.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,UklGRiQAAABXQVZFZm10");
+
+            widget.__save();
+
+            expect(widget.sampleName).toBe("Recorded Audio piano.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,UklGRiQAAABXQVZFZm10");
+            expect(widget._isRecordedSample).toBe(false);
+            const generatedStack = widget.activity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(generatedStack[1][1][1].value[0]).toBe("Recorded Audio piano.wav");
+            expect(generatedStack[1][1][1].value[1]).toBe(
+                "data:audio/wav;base64,UklGRiQAAABXQVZFZm10"
+            );
+            expect(generatedStack[2][1][1].value).toEqual([
+                "Recorded Audio piano.wav",
+                "data:audio/wav;base64,UklGRiQAAABXQVZFZm10"
+            ]);
+        } finally {
+            global.FileReader = originalFileReader;
+            global.CUSTOMSAMPLES = originalCustomSamples;
+        }
     });
 });

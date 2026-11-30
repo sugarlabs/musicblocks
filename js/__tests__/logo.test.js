@@ -3566,9 +3566,13 @@ describe("Logo runFromBlockNow", () => {
             const btn = document.createElement("button");
             btn.appendChild(img);
 
+            const playbackBtn = document.createElement("button");
+            playbackBtn.classList.add("disabled");
+
             logo.sample = {
                 is_recording: true,
                 _recordBtn: btn,
+                _playbackBtn: playbackBtn,
                 drawVisualIDs: { 0: 42 }
             };
 
@@ -3580,6 +3584,7 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.synth.stopRecording).toHaveBeenCalledTimes(1);
             expect(logo.sample.is_recording).toBe(false);
             expect(logo.sample.recordingURL).toBe("blob:http://localhost/new-audio");
+            expect(playbackBtn.classList.contains("disabled")).toBe(false);
             expect(img.src).toContain("header-icons/mic.svg");
             expect(cancelSpy).toHaveBeenCalledWith(42);
             expect(logo.sample.drawVisualIDs[0]).toBeNull();

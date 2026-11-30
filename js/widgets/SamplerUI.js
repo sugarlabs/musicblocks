@@ -63,6 +63,8 @@ const SamplerUI = {
             this.isMoving = false;
             this.is_recording = false;
             this.is_recording_starting = false;
+            this._isRecordedSample = false;
+            this._sampleSelectionRevision = 0;
             this.drawVisualIDs = {};
 
             this.isRecordingStarting = () => {
@@ -356,6 +358,10 @@ const SamplerUI = {
                             img.src = "header-icons/mic.svg";
                         }
                     }
+                    if (this.drawVisualIDs && this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
                 }
                 if (this.audioPreview) {
                     this.audioPreview.pause();
@@ -564,8 +570,12 @@ const SamplerUI = {
                             return;
                         }
                         this.is_recording = true;
-                        this._recordBtn.getElementsByTagName("img")[0].src =
-                            "header-icons/record.svg";
+                        if (this._recordBtn) {
+                            const img = this._recordBtn.getElementsByTagName("img")[0];
+                            if (img) {
+                                img.src = "header-icons/record.svg";
+                            }
+                        }
                         this.displayRecordingStartMessage();
                         this.activity.logo.synth.LiveWaveForm();
                         if (
@@ -596,15 +606,42 @@ const SamplerUI = {
                         }
                     }
                 } else if (this.is_recording) {
-                    this.recordingURL = await this.activity.logo.synth.stopRecording();
-                    if (this.recordingURL) {
-                        this.sampleData = this.recordingURL;
-                        this.sampleName = `Recorded Audio ${this.recordingURL}`;
-                    }
+                    const selectionRevision = this._sampleSelectionRevision || 0;
+                    const stopToken = this._recordingStartToken || 0;
                     this.is_recording = false;
-                    this._recordBtn.getElementsByTagName("img")[0].src = "header-icons/mic.svg";
-                    this.displayRecordingStopMessage();
-                    this._playbackBtn.classList.remove("disabled");
+                    if (this._recordBtn) {
+                        const img = this._recordBtn.getElementsByTagName("img")[0];
+                        if (img) {
+                            img.src = "header-icons/mic.svg";
+                        }
+                    }
+                    if (this.drawVisualIDs && this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
+                    try {
+                        const url = await this.activity.logo.synth.stopRecording();
+                        if (url) {
+                            this.recordingURL = url;
+                            if (
+                                this.running &&
+                                (this._recordingStartToken || 0) === stopToken &&
+                                (this._sampleSelectionRevision || 0) === selectionRevision
+                            ) {
+                                this.sampleData = url;
+                                this.sampleName = `Recorded Audio ${url}`;
+                                this._isRecordedSample = true;
+                            }
+                            if (this._playbackBtn && this._playbackBtn.classList) {
+                                this._playbackBtn.classList.remove("disabled");
+                            }
+                        }
+                        if (this.running && (this._recordingStartToken || 0) === stopToken) {
+                            this.displayRecordingStopMessage();
+                        }
+                    } catch (err) {
+                        console.error(err);
+                    }
                 } else if (this.is_recording_starting) {
                     this._recordingStartToken = (this._recordingStartToken || 0) + 1;
                     this.is_recording_starting = false;
@@ -630,9 +667,13 @@ const SamplerUI = {
                     ) {
                         this.recordingURL = this.activity.logo.synth.audioURL;
                     }
-                    this.sampleData = this.recordingURL;
-                    this.sampleName = `Recorded Audio ${this.recordingURL}`;
-                    this._addSample();
+                    if (this.recordingURL) {
+                        this.sampleData = this.recordingURL;
+                        this.sampleName = `Recorded Audio ${this.recordingURL}`;
+                        this._isRecordedSample = true;
+                        this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
+                        this._addSample();
+                    }
                     if (img) {
                         img.src = "header-icons/stop-button.svg";
                     }

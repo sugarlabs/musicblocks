@@ -123,8 +123,7 @@ const SamplerBlocks = {
                 const isRecorded =
                     !that.sampleData ||
                     that.sampleData === that.recordingURL ||
-                    (typeof that.sampleName === "string" &&
-                        that.sampleName.startsWith("Recorded Audio"));
+                    Boolean(that._isRecordedSample);
                 if (
                     that.activity &&
                     that.activity.logo &&
@@ -135,6 +134,7 @@ const SamplerBlocks = {
                     that.recordingURL = that.activity.logo.synth.audioURL;
                     that.sampleData = that.recordingURL;
                     that.sampleName = `Recorded Audio ${that.recordingURL}`;
+                    that._isRecordedSample = true;
                 }
                 that._addSample();
 

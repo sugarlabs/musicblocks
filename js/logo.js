@@ -1695,6 +1695,9 @@ class Logo {
                 stopPromise.then(url => {
                     if (url && this.sample) {
                         this.sample.recordingURL = url;
+                        if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
+                            this.sample._playbackBtn.classList.remove("disabled");
+                        }
                     }
                 });
             }

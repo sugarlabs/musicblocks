@@ -2966,9 +2966,8 @@ function Synth() {
             const currentSession = ++this._recordingSessionId;
             _disposeSessionResources(this.analyser, this.mic, this.micRecorder, currentSession);
 
-            const mic = new Tone.UserMedia();
-            // Separate from this.recorder, which "save as wav" uses.
-            const recorder = new Tone.Recorder();
+            let mic = null;
+            let recorder = null;
 
             const abortIfCancelled = () => {
                 if (
@@ -2982,6 +2981,10 @@ function Synth() {
             };
 
             try {
+                mic = new Tone.UserMedia();
+                // Separate from this.recorder, which "save as wav" uses.
+                recorder = new Tone.Recorder();
+
                 await Tone.start();
                 abortIfCancelled();
 
@@ -3121,7 +3124,11 @@ function Synth() {
             if (blob) {
                 let sessionAudioURL = null;
                 if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-                    sessionAudioURL = URL.createObjectURL(blob);
+                    try {
+                        sessionAudioURL = URL.createObjectURL(blob);
+                    } catch (e) {
+                        console.debug("Error creating recording URL:", e);
+                    }
                 }
                 if (currentSession === this._recordingSessionId) {
                     this.recording = blob;
@@ -3218,7 +3225,11 @@ function Synth() {
      * @memberof Synth
      */
     this.getWaveFormValues = () => {
-        if (!this.analyser || typeof this.analyser.getValue !== "function") {
+        if (
+            !this.analyser ||
+            this.analyser.disposed ||
+            typeof this.analyser.getValue !== "function"
+        ) {
             return null;
         }
         const values = this.analyser.getValue();

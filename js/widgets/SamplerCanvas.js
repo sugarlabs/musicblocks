@@ -214,6 +214,14 @@ const SamplerCanvas = {
                                             stopPromise.then(url => {
                                                 if (url) {
                                                     this.recordingURL = url;
+                                                    if (
+                                                        this._playbackBtn &&
+                                                        this._playbackBtn.classList
+                                                    ) {
+                                                        this._playbackBtn.classList.remove(
+                                                            "disabled"
+                                                        );
+                                                    }
                                                 }
                                             });
                                         }
