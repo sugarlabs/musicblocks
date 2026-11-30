@@ -1839,6 +1839,28 @@ describe("Staccato", () => {
         expectLoadable(blocks);
     });
 
+    test("wraps staccato notes inside a tuplet without changing their length", async () => {
+        const blocks = await parse("X:1\nL:1/8\nK:C\n(3.C.DE F|\n");
+        const lengthOf = note => {
+            const divide = blocks[note[4][1]];
+            return [blocks[divide[4][1]][1][1].value, blocks[divide[4][2]][1][1].value];
+        };
+
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        const notes = blocksOfType(blocks, "newnote");
+        expect(staccatos).toHaveLength(2);
+        expect(blocks[staccatos[0][4][2]][4][1]).toBe(notes[0][0]);
+        expect(blocks[staccatos[1][4][2]][4][1]).toBe(notes[1][0]);
+        // The triplet still ends after its third note, so F is a plain eighth.
+        expect(notes.map(lengthOf)).toEqual([
+            [1, 12],
+            [1, 12],
+            [1, 12],
+            [1, 8]
+        ]);
+        expectLoadable(blocks);
+    });
+
     test("leaves a staccato rest as a plain rest", async () => {
         const blocks = await parse("X:1\nL:1/4\nK:C\n.z C|\n");
 
