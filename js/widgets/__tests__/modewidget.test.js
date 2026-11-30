@@ -972,7 +972,7 @@ describe("ModeWidget", () => {
         expect(MUSICALMODES["emptyMode"]).toBeUndefined();
         expect(getSavedCustomModes().some(m => m.name === "emptyMode")).toBe(false);
         expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("at least one note besides the tonic")
+            expect.stringContaining("at least one note in addition to the tonic")
         );
     });
 

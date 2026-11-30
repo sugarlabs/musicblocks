@@ -670,7 +670,7 @@ class ModeWidget {
         // Saving it would register a note-less mode and generate a
         // meaningless single-pitch action block.
         if (pattern.length < 2) {
-            this.errorMsg(_("A mode needs at least one note besides the tonic."));
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
             return false;
         }
         const modes = getSavedCustomModes();
