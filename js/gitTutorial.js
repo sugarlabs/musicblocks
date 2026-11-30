@@ -58,57 +58,118 @@ const GitTutorial = (() => {
     };
 
     // ── Step definitions ──────────────────────────────────────────────────────
-    const STEPS = [
-        {
-            chipIcon: "mapPin",
-            chip: "Track my project",
-            title: "Track my project",
-            heading: "Save your project!",
-            body: `Click <strong>Track my project</strong> in the Git menu to save your project.
-                      Think of it like a <strong>scrapbook</strong> that remembers everything you do.<br><br>
-                      Each time you save a moment, it gets kept forever.
-                      When you are ready, you can share your project with others and even work on it together!`,
-            tip: "You only need to do this once per project. After that, every moment you save is kept forever!",
-            media: { type: "video", src: "videos/git-save-a-spot.mp4" }
-        },
-        {
-            chipIcon: "camera",
-            chip: "Mark this moment",
-            title: "Mark this moment",
-            heading: "Take a snapshot of your project right now!",
-            body: `Made something you like? Click <strong>Mark this moment</strong> to save
-                      a copy of your project at this point in time.<br><br>
-                      Write a short note about what you did. That note helps you remember your changes,
-                      and helps you figure out what went wrong if something breaks later. That is how programmers find and fix bugs!`,
-            tip: 'Type a short note like "added drums" so you remember what you changed!',
-            media: { type: "video", src: "videos/git-mark-this-moment.mp4" }
-        },
-        {
-            chipIcon: "clock",
-            chip: "Time travel",
-            title: "Time travel",
-            heading: "Travel back to any saved moment of your project!",
-            body: `Click <strong>Time travel</strong> to see every moment you have saved,
-                      from most recent to oldest.<br><br>
-                      See a version you want to go back to? Click <strong>Go back to this version</strong>
-                      and your project jumps right back to that moment. This is how programmers find and fix mistakes: they go back in time to see what changed!`,
-            tip: "Every saved moment is stored. Go back, compare, and figure out what changed and why!",
-            media: { type: "video", src: "videos/git-timeline.mp4" }
-        },
-        {
-            chipIcon: "gitFork",
-            chip: "Remix from Planet",
-            title: "Remix from Planet",
-            heading: "Learn from others. Build something new together.",
-            body: `Seen a cool project on Planet? Click <strong>Remix project</strong>
-                      on any card to get your own copy.<br><br>
-                      Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!`,
-            tip: "The original project is always safe. Share what you make back to Planet so others can learn from you too!",
-            media: { type: "image", src: "images/fork_planet.png", alt: "Remix from Planet" }
-        }
-    ];
+    const _strong = text => `<strong>${text}</strong>`;
+    const _fill = (text, value) => text.replace(/%s/g, () => value);
 
-    const TOTAL = STEPS.length;
+    /**
+     * Builds the step text in the current language. Called each time the
+     * tutorial opens, so a language change shows up without a reload.
+     *
+     * @returns {Array<object>} one entry per step
+     */
+    function _getSteps() {
+        return [
+            {
+                chipIcon: "mapPin",
+                title: _("Track my project"),
+                heading: _("Save your project!"),
+                body: [
+                    _fill(
+                        _("Click %s in the Git menu to save your project."),
+                        _strong(_("Track my project"))
+                    ) +
+                        " " +
+                        _fill(
+                            _("Think of it like a %s that remembers everything you do."),
+                            _strong(_("scrapbook"))
+                        ),
+                    _("Each time you save a moment, it gets kept forever.") +
+                        " " +
+                        _(
+                            "When you are ready, you can share your project with others and even work on it together!"
+                        )
+                ].join("<br><br>"),
+                tip: _(
+                    "You only need to do this once per project. After that, every moment you save is kept forever!"
+                ),
+                media: { type: "video", src: "videos/git-save-a-spot.mp4" }
+            },
+            {
+                chipIcon: "camera",
+                title: _("Mark this moment"),
+                heading: _("Take a snapshot of your project right now!"),
+                body: [
+                    _fill(
+                        _(
+                            "Made something you like? Click %s to save a copy of your project at this point in time."
+                        ),
+                        _strong(_("Mark this moment"))
+                    ),
+                    _(
+                        "Write a short note about what you did. That note helps you remember your changes, and helps you figure out what went wrong if something breaks later. That is how programmers find and fix bugs!"
+                    )
+                ].join("<br><br>"),
+                tip: _('Type a short note like "added drums" so you remember what you changed!'),
+                media: { type: "video", src: "videos/git-mark-this-moment.mp4" }
+            },
+            {
+                chipIcon: "clock",
+                title: _("Time travel"),
+                heading: _("Travel back to any saved moment of your project!"),
+                body: [
+                    _fill(
+                        _(
+                            "Click %s to see every moment you have saved, from most recent to oldest."
+                        ),
+                        _strong(_("Time travel"))
+                    ),
+                    _fill(
+                        _(
+                            "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+                        ),
+                        _strong(_("Go back to this version"))
+                    ) +
+                        " " +
+                        _(
+                            "This is how programmers find and fix mistakes: they go back in time to see what changed!"
+                        )
+                ].join("<br><br>"),
+                tip: _(
+                    "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
+                ),
+                media: { type: "video", src: "videos/git-timeline.mp4" }
+            },
+            {
+                chipIcon: "gitFork",
+                title: _("Remix from Planet"),
+                heading: _("Learn from others. Build something new together."),
+                body: [
+                    _fill(
+                        _(
+                            "Seen a cool project on Planet? Click %s on any card to get your own copy."
+                        ),
+                        _strong(_("Remix project"))
+                    ),
+                    _(
+                        "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+                    )
+                ].join("<br><br>"),
+                tip: _(
+                    "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
+                ),
+                media: { type: "image", src: "images/fork_planet.png", alt: _("Remix from Planet") }
+            }
+        ];
+    }
+
+    const TOTAL = 4;
+    let STEPS = [];
+
+    function _stepLabel(index) {
+        return _("Step %s of %s")
+            .replace("%s", () => String(index + 1))
+            .replace("%s", () => String(TOTAL));
+    }
 
     // ── State ─────────────────────────────────────────────────────────────────
     let current = 0;
@@ -127,6 +188,7 @@ const GitTutorial = (() => {
         if (overlayEl) return;
         _activity = activity || null;
         current = 0;
+        STEPS = _getSteps();
         _render();
     }
 
@@ -179,7 +241,7 @@ const GitTutorial = (() => {
             (s, i) => `
             <div class="gt-step" id="gt-step-${i}" aria-hidden="${i !== 0}">
                 <div class="gt-left">
-                    <div class="gt-chip">${ICONS[s.chipIcon]}${s.chip}</div>
+                    <div class="gt-chip">${ICONS[s.chipIcon]}${s.title}</div>
                     <div class="gt-heading">${s.heading}</div>
                     <div class="gt-body-text">${s.body}</div>
                     <div class="gt-tip">
@@ -197,27 +259,27 @@ const GitTutorial = (() => {
             <div id="gt-topbar">
                 <div id="gt-topbar-left">
                     <span id="gt-bulb">${ICONS.lightbulb}</span>
-                    <span>Git Tutorial</span>
+                    <span>${_("Git Tutorial")}</span>
                 </div>
                 <div id="gt-dots">${dotsHTML}</div>
-                <div id="gt-close">&#10005; Close</div>
+                <div id="gt-close">&#10005; ${_("Close")}</div>
             </div>
 
             <div id="gt-title-bar">
-                <div id="gt-step-num">Step 1 of ${TOTAL}</div>
+                <div id="gt-step-num">${_stepLabel(0)}</div>
                 <div id="gt-step-title"></div>
             </div>
 
             <div id="gt-body">
-                <button id="gt-prev" aria-label="Previous">&#8592;</button>
+                <button id="gt-prev" aria-label="${_("Previous")}">&#8592;</button>
                 <div id="gt-steps-wrap">${stepsHTML}</div>
-                <button id="gt-next-arrow" aria-label="Next">&#8594;</button>
+                <button id="gt-next-arrow" aria-label="${_("Next")}">&#8594;</button>
             </div>
 
             <div id="gt-footer">
                 <div id="gt-prog-label">1 / ${TOTAL}</div>
                 <div id="gt-prog-track"><div id="gt-prog-fill"></div></div>
-                <button id="gt-next-btn">Next &#8594;</button>
+                <button id="gt-next-btn">${_("Next")} &#8594;</button>
             </div>`;
     }
 
@@ -242,7 +304,7 @@ const GitTutorial = (() => {
                     </video>
                     <div class="gt-controls" id="gt-controls-${stepIndex}">
                         <button class="gt-play-btn" id="gt-play-btn-${stepIndex}"
-                                aria-label="Play / Pause">
+                                aria-label="${_("Play / Pause")}">
                             <svg class="gt-icon-play"  viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg>
                             <svg class="gt-icon-pause" viewBox="0 0 24 24" style="display:none">
                                 <rect x="5" y="3" width="4" height="18"/>
@@ -250,7 +312,7 @@ const GitTutorial = (() => {
                             </svg>
                         </button>
                         <div class="gt-timeline" id="gt-timeline-${stepIndex}" role="slider"
-                             aria-label="Video timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                             aria-label="${_("Video timeline")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                             <div class="gt-timeline-fill" id="gt-fill-${stepIndex}"></div>
                             <div class="gt-timeline-thumb" id="gt-thumb-${stepIndex}"></div>
                         </div>
@@ -284,7 +346,10 @@ const GitTutorial = (() => {
     }
 
     function _showCompletionToast() {
-        const msg = 'Ready! Click "Track my project" in the Git menu to save your project!';
+        const msg = _fill(
+            _("Ready! Click %s in the Git menu to save your project!"),
+            '"' + _("Track my project") + '"'
+        );
         if (_activity && typeof _activity.textMsg === "function") {
             _activity.textMsg(msg, 4000);
             return;
@@ -534,7 +599,7 @@ const GitTutorial = (() => {
             .forEach((d, i) => d.classList.toggle("gt-dot-active", i === current));
 
         // Title bar
-        document.getElementById("gt-step-num").textContent = `Step ${current + 1} of ${TOTAL}`;
+        document.getElementById("gt-step-num").textContent = _stepLabel(current);
         document.getElementById("gt-step-title").textContent = STEPS[current].title;
 
         // Progress
@@ -554,10 +619,10 @@ const GitTutorial = (() => {
         // Footer button
         const footBtn = document.getElementById("gt-next-btn");
         if (current === TOTAL - 1) {
-            footBtn.textContent = "Done";
+            footBtn.textContent = _("Done");
             footBtn.classList.add("gt-btn-done");
         } else {
-            footBtn.textContent = "Next →";
+            footBtn.textContent = _("Next") + " →";
             footBtn.classList.remove("gt-btn-done");
         }
     }

@@ -144,3 +144,109 @@ describe("GitTutorial - 4-Step Interactive Guide", () => {
         expect(styleEl.textContent).toContain("margin: 0 auto;");
     });
 });
+
+describe("GitTutorial translations", () => {
+    const originalTranslate = global._;
+
+    beforeAll(() => {
+        window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
+        window.HTMLMediaElement.prototype.pause = jest.fn();
+    });
+
+    beforeEach(() => {
+        document.body.innerHTML = "";
+        global._ = text => `[${text}]`;
+    });
+
+    afterEach(() => {
+        GitTutorial.close();
+        global._ = originalTranslate;
+    });
+
+    test("translates the step text, keeping the bold labels as markup", () => {
+        GitTutorial.open({});
+
+        const step = document.getElementById("gt-step-0");
+        expect(step.querySelector(".gt-chip").textContent).toContain("[Track my project]");
+        expect(step.querySelector(".gt-heading").textContent).toBe("[Save your project!]");
+
+        const body = step.querySelector(".gt-body-text");
+        expect(body.textContent).toContain("[Click [Track my project] in the Git menu");
+        expect(body.querySelector("strong").textContent).toBe("[Track my project]");
+        expect(body.querySelectorAll("br").length).toBe(2);
+        expect(step.querySelector(".gt-tip").textContent).toContain(
+            "[You only need to do this once per project."
+        );
+    });
+
+    test("translates every step, including the remix image alt text", () => {
+        GitTutorial.open({});
+
+        const chips = [...document.querySelectorAll(".gt-chip")].map(c => c.textContent.trim());
+        expect(chips).toEqual([
+            "[Track my project]",
+            "[Mark this moment]",
+            "[Time travel]",
+            "[Remix from Planet]"
+        ]);
+        expect(document.querySelector(".gt-img").getAttribute("alt")).toBe("[Remix from Planet]");
+        expect(document.getElementById("gt-step-2").querySelector("strong").textContent).toBe(
+            "[Time travel]"
+        );
+    });
+
+    test("translates the panel title, buttons and video controls", () => {
+        GitTutorial.open({});
+
+        expect(document.getElementById("gt-topbar-left").textContent).toContain("[Git Tutorial]");
+        expect(document.getElementById("gt-close").textContent).toContain("[Close]");
+        expect(document.getElementById("gt-prev").getAttribute("aria-label")).toBe("[Previous]");
+        expect(document.getElementById("gt-next-arrow").getAttribute("aria-label")).toBe("[Next]");
+        expect(document.querySelector(".gt-play-btn").getAttribute("aria-label")).toBe(
+            "[Play / Pause]"
+        );
+        expect(document.querySelector(".gt-timeline").getAttribute("aria-label")).toBe(
+            "[Video timeline]"
+        );
+    });
+
+    test("fills in the step counter and switches Next to Done on the last step", () => {
+        GitTutorial.open({});
+
+        const stepNum = document.getElementById("gt-step-num");
+        const nextBtn = document.getElementById("gt-next-btn");
+        expect(stepNum.textContent).toBe("[Step 1 of 4]");
+        expect(nextBtn.textContent).toBe("[Next] →");
+
+        nextBtn.click();
+        nextBtn.click();
+        nextBtn.click();
+        expect(stepNum.textContent).toBe("[Step 4 of 4]");
+        expect(nextBtn.textContent).toBe("[Done]");
+    });
+
+    test("shows a translated message when the tutorial is finished", () => {
+        const activity = { textMsg: jest.fn() };
+        GitTutorial.open(activity);
+
+        const nextBtn = document.getElementById("gt-next-btn");
+        for (let i = 0; i < 4; i++) nextBtn.click();
+
+        expect(activity.textMsg).toHaveBeenCalledWith(
+            '[Ready! Click "[Track my project]" in the Git menu to save your project!]',
+            4000
+        );
+    });
+
+    test("uses the new language when the tutorial is opened again", () => {
+        GitTutorial.open({});
+        GitTutorial.close();
+
+        global._ = text => (text === "Save your project!" ? "¡Guarda tu proyecto!" : text);
+        GitTutorial.open({});
+
+        expect(document.querySelector("#gt-step-0 .gt-heading").textContent).toBe(
+            "¡Guarda tu proyecto!"
+        );
+    });
+});
