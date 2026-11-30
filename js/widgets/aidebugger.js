@@ -212,8 +212,7 @@ function AIDebuggerWidget() {
         widgetWindow.show();
         announceToScreenReader(_("Debugger opened"));
 
-        widgetWindow.getWidgetBody().style.width = CHATWIDTH + "px";
-        widgetWindow.getWidgetBody().style.height = CHATHEIGHT + "px";
+        this._applyWindowBounds(widgetWindow.getWidgetBody(), false);
 
         widgetWindow.onclose = () => {
             this._clearBlockHighlights();
@@ -322,6 +321,9 @@ function AIDebuggerWidget() {
         // Chat log area
         this.chatLog = document.createElement("div");
         this.chatLog.className = "chatLog aidebugger-chat-log";
+        this.chatLog.setAttribute("role", "log");
+        this.chatLog.setAttribute("aria-live", "polite");
+        this.chatLog.setAttribute("aria-label", _("AI Debugger conversation"));
         this.chatLog.style.flex = "1";
         // Without this a flex child grows with its messages instead of scrolling.
         this.chatLog.style.minHeight = "0";
@@ -381,6 +383,10 @@ function AIDebuggerWidget() {
         this.messageInput.type = "text";
         this.messageInput.className = "aidebugger-input";
         this.messageInput.placeholder = _("Ask a question, or say what to change or make");
+        this.messageInput.setAttribute(
+            "aria-label",
+            _("Ask a question, or say what to change or make")
+        );
         // The server refuses longer messages. A refused message stays in the
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
@@ -391,7 +397,7 @@ function AIDebuggerWidget() {
         this.messageInput.style.border = "1px solid #ddd";
         this.messageInput.style.borderRadius = "25px";
         this.messageInput.style.fontSize = "14px";
-        this.messageInput.style.outline = "none";
+        this.messageInput.style.outline = "2px solid transparent";
 
         // Focus styling
         this.messageInput.onfocus = function () {
@@ -405,6 +411,7 @@ function AIDebuggerWidget() {
 
         // Send button
         this.sendButton = document.createElement("button");
+        this.sendButton.type = "button";
         this.sendButton.textContent = _("Ask");
         this.sendButton.style.padding = "12px 20px";
         this.sendButton.style.backgroundColor = "#2196F3";
@@ -429,7 +436,7 @@ function AIDebuggerWidget() {
         };
 
         this.messageInput.onkeypress = e => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
                 this._sendMessage();
             }
         };
@@ -439,6 +446,7 @@ function AIDebuggerWidget() {
 
         const actionRow = document.createElement("div");
         actionRow.style.display = "flex";
+        actionRow.style.flexWrap = "wrap";
         actionRow.style.gap = "10px";
 
         this._borrowButton = document.createElement("button");
@@ -446,6 +454,7 @@ function AIDebuggerWidget() {
         this._borrowButton.className = "aidebugger-borrow-button";
         this._borrowButton.textContent = "+";
         this._borrowButton.title = _("Borrow from another project");
+        this._borrowButton.setAttribute("aria-label", _("Borrow from another project"));
         this._borrowButton.style.padding = "0 14px";
         this._borrowButton.style.background = "none";
         this._borrowButton.style.color = "#2196F3";
@@ -498,6 +507,7 @@ function AIDebuggerWidget() {
      */
     this._createActionButton = function (label, onClick) {
         const button = document.createElement("button");
+        button.type = "button";
         button.textContent = label;
         button.style.flex = "1";
         button.style.padding = "10px 16px";
@@ -610,8 +620,12 @@ function AIDebuggerWidget() {
         const welcomeMessage = {
             type: "system",
             content: _THIS_IS_MUSIC_BLOCKS_
-                ? "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-                : "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.",
+                ? _(
+                      "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+                  )
+                : _(
+                      "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+                  ),
             timestamp: new Date().toISOString()
         };
         this._addMessageToUI(welcomeMessage);
@@ -647,6 +661,7 @@ function AIDebuggerWidget() {
         row.style.justifyContent = "center";
         for (const [label, run] of starters) {
             const chip = document.createElement("button");
+            chip.type = "button";
             chip.className = "aidebugger-starter";
             chip.textContent = label;
             chip.style.padding = "6px 14px";
@@ -783,6 +798,7 @@ function AIDebuggerWidget() {
         this._removeChangeOffers();
 
         const button = document.createElement("button");
+        button.type = "button";
         button.className = "aidebugger-do-it";
         button.textContent = _("Do it for me");
         button.title = _("Change my project the way this reply says");
@@ -814,6 +830,7 @@ function AIDebuggerWidget() {
         if (!bubble) return;
 
         const button = document.createElement("button");
+        button.type = "button";
         button.className = "aidebugger-undo";
         button.textContent = _("Undo");
         button.title = _("Undo the change");
@@ -1264,9 +1281,16 @@ function AIDebuggerWidget() {
         body.querySelectorAll("code").forEach(code => {
             if (this._blocksNamedBy(code.textContent).length === 0) return;
             code.classList.add("ai-block-link");
-            code.title = _("Hover to see this block in your project");
+            code.tabIndex = 0;
+            code.title = _("Hover or focus to see this block in your project");
+            code.setAttribute(
+                "aria-label",
+                `${code.textContent}: ${_("Focus to highlight block in workspace")}`
+            );
             code.addEventListener("mouseenter", () => this._highlightBlocks(code.textContent));
             code.addEventListener("mouseleave", () => this._clearBlockHighlights());
+            code.addEventListener("focus", () => this._highlightBlocks(code.textContent));
+            code.addEventListener("blur", () => this._clearBlockHighlights());
         });
     };
 
@@ -2221,19 +2245,32 @@ function AIDebuggerWidget() {
     };
 
     /**
+     * Applies responsive widget body sizing while preserving exact maximize/restore dimensions.
+     * @param {HTMLElement} body
+     * @param {boolean} maximized
+     * @private
+     */
+    this._applyWindowBounds = function (body, maximized) {
+        if (maximized) {
+            body.style.width = "100%";
+            body.style.height = "100%";
+            body.style.maxWidth = "";
+            body.style.maxHeight = "";
+        } else {
+            body.style.width = CHATWIDTH + "px";
+            body.style.height = CHATHEIGHT + "px";
+            body.style.maxWidth = "calc(100vw - 32px)";
+            body.style.maxHeight = "calc(100vh - 80px)";
+            body.style.boxSizing = "border-box";
+        }
+    };
+
+    /**
      * Scales the widget window
      * @private
      */
     this._scale = function () {
-        if (this.widgetWindow.isMaximized()) {
-            const body = this.widgetWindow.getWidgetBody();
-            body.style.width = "100%";
-            body.style.height = "100%";
-        } else {
-            const body = this.widgetWindow.getWidgetBody();
-            body.style.width = CHATWIDTH + "px";
-            body.style.height = CHATHEIGHT + "px";
-        }
+        this._applyWindowBounds(this.widgetWindow.getWidgetBody(), this.widgetWindow.isMaximized());
     };
 }
 
