@@ -549,17 +549,12 @@ const _MXML_MODE_NAME = {
 const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
 
 /**
- * Returns the Music Blocks volume for a supported dynamic marking in a
- * MusicXML <direction>, or null when there is no supported marking.
- * @param {Element} directionEl - a MusicXML <direction> element
+ * Returns the Music Blocks volume for a supported MusicXML <dynamics>
+ * element, or null when there is no supported marking.
+ * @param {Element|null} dynamicsEl - a MusicXML <dynamics> element
  * @returns {number|null}
  */
-function _dynamicVolume(directionEl) {
-    // Positioning an offset direction requires timeline-aware placement. Until
-    // that is supported, skip it rather than attaching it to the next note.
-    if (directionEl.querySelector(":scope > offset") !== null) return null;
-
-    const dynamicsEl = directionEl.querySelector(":scope > direction-type > dynamics");
+function _dynamicVolume(dynamicsEl) {
     if (dynamicsEl === null) return null;
 
     for (const marking of dynamicsEl.children) {
@@ -568,6 +563,20 @@ function _dynamicVolume(directionEl) {
     }
 
     return null;
+}
+
+/**
+ * Returns the volume for a supported dynamic marking in a MusicXML
+ * <direction>, or null when there is no supported marking.
+ * @param {Element} directionEl - a MusicXML <direction> element
+ * @returns {number|null}
+ */
+function _directionDynamicVolume(directionEl) {
+    // Positioning an offset direction requires timeline-aware placement. Until
+    // that is supported, skip it rather than attaching it to the next note.
+    if (directionEl.querySelector(":scope > offset") !== null) return null;
+
+    return _dynamicVolume(directionEl.querySelector(":scope > direction-type > dynamics"));
 }
 
 /**
@@ -1400,7 +1409,7 @@ function _processPart(
                 const directionVoice = _text(child, "voice")?.trim();
                 if (directionVoice && directionVoice !== importedVoice) continue;
 
-                const volume = _dynamicVolume(child);
+                const volume = _directionDynamicVolume(child);
                 if (volume !== null) {
                     // A tied note is emitted as one block. Keep it open so a
                     // dynamic between its start and stop cannot split it.
@@ -1491,6 +1500,12 @@ function _processPart(
             if (child.tagName !== "note") continue;
             if (child.querySelector(":scope > chord") !== null) continue;
             if (child.querySelector(":scope > grace") !== null) continue;
+
+            let noteVolume = null;
+            for (const dynamicsEl of child.querySelectorAll(":scope > notations > dynamics")) {
+                noteVolume = _dynamicVolume(dynamicsEl);
+                if (noteVolume !== null) break;
+            }
 
             const duration = _noteDuration(child, divisions);
             const lyrics = _lyricTexts(child);
@@ -1583,6 +1598,8 @@ function _processPart(
                 tieDuration !== null && hasTieStop && _contentsEqual(content, tieContent);
 
             if (tieDuration !== null && !continuesTie) flushTie();
+
+            if (noteVolume !== null) pendingVolumes.push(noteVolume);
 
             if (continuesTie) {
                 tieLyrics = _mergeLyrics(tieLyrics, lyrics);
