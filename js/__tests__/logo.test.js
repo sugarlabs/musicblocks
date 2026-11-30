@@ -2325,6 +2325,46 @@ describe("Logo runLogoCommands", () => {
         expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 1, 1, 0, null);
     });
 
+    test("marks the start blocks as pending until the status block's delay ends", () => {
+        let delayed;
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
+            delayed = fn;
+            return 1;
+        });
+        const pendingWhenRun = [];
+        logo.runFromBlock = jest.fn((l, turtle) =>
+            pendingWhenRun.push([turtle, logo._startBlocksPending])
+        );
+        mockActivity.blocks.stackList = [0, 1];
+        logo.blockList = [
+            { name: "status", value: 0, trash: false, connections: [] },
+            { name: "start", value: 1, trash: false, connections: [] }
+        ];
+
+        logo.runLogoCommands(null, null);
+
+        expect(logo._startBlocksPending).toBe(true);
+
+        delayed();
+
+        expect(logo._startBlocksPending).toBe(false);
+        expect(pendingWhenRun).toEqual([
+            [0, true],
+            [1, false]
+        ]);
+    });
+
+    test("leaves no start blocks pending when there is no status block", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 1);
+        logo.runFromBlock = jest.fn();
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [{ name: "start", value: 0, trash: false, connections: [] }];
+
+        logo.runLogoCommands(null, null);
+
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
     test("stops recording BPM blocks for the Tempo widget left from the last run", () => {
         // A run stopped inside a Tempo block never reaches the block's listener.
         logo.inTempo = true;
@@ -3350,6 +3390,23 @@ describe("Logo runFromBlockNow", () => {
             logo.collectingStats = false;
             logo.runFromBlockNow(logo, 0, 0, 0, null);
             expect(logo.recordingBuffer.hasData).toBe(true);
+        });
+
+        test("does not finish an export while start blocks wait behind a status block", () => {
+            logo.runningLilypond = true;
+            logo.collectingStats = false;
+            logo._startBlocksPending = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+            expect(mockActivity.save.afterSaveLilypond).not.toHaveBeenCalled();
+            expect(logo.runningLilypond).toBe(true);
+
+            logo._startBlocksPending = false;
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+
+            expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+            expect(logo.runningLilypond).toBe(false);
         });
 
         test("does not buffer notation on interactive completion if staging is empty", () => {

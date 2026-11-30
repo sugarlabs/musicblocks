@@ -339,6 +339,8 @@ class Logo {
         this.runningMIDI = false;
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        // Set while status or oscilloscope blocks run ahead of the start blocks.
+        this._startBlocksPending = false;
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -1877,6 +1879,7 @@ class Logo {
 
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.embeddedGraphicsPending = 0;
@@ -2103,12 +2106,16 @@ class Logo {
 
                     tur.running = true;
                     delayStart = 250;
+                    // A short status stack can finish before the start blocks
+                    // below begin; the run is not over until they have.
+                    this._startBlocksPending = true;
                     this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                 }
             }
 
             this._timerManager.setGuardedTimeout(
                 () => {
+                    this._startBlocksPending = false;
                     if (delayStart !== 0) {
                         // Launching status/oscilloscope block would have hidden the
                         // Stop Button so show it again.
@@ -2839,7 +2846,7 @@ class Logo {
         // ensured that the turtle is really finished running
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
-            if (logo._exportNotationFinished) {
+            if (logo._exportNotationFinished || logo._startBlocksPending) {
                 return;
             }
 
