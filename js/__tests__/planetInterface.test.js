@@ -225,7 +225,8 @@ describe("PlanetInterface", () => {
                 projectId: "guitar",
                 repoName: "guitar-song",
                 hashedKey: "guitar-key",
-                displayName: "Guitar Song"
+                displayName: "Guitar Song",
+                remixedFrom: null
             });
         });
 
@@ -252,7 +253,23 @@ describe("PlanetInterface", () => {
                 projectId: "copy",
                 repoName: "",
                 hashedKey: "",
-                displayName: "Guitar Song (Copy)"
+                displayName: "Guitar Song (Copy)",
+                remixedFrom: null
+            });
+        });
+
+        test("returns the project a remix was made from", () => {
+            useProjects("remix", {
+                remix: {
+                    ProjectName: "Remix of Guitar Song",
+                    GitRepoData: { repoName: "remix-of-guitar-song", hashedKey: "remix-key" },
+                    RemixedFrom: { repoName: "guitar-song", projectName: "Guitar Song" }
+                }
+            });
+
+            expect(planetInterface.getCurrentGitRepoData().remixedFrom).toEqual({
+                repoName: "guitar-song",
+                projectName: "Guitar Song"
             });
         });
 

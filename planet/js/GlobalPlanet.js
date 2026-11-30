@@ -586,11 +586,13 @@ class GlobalPlanet {
                     } else {
                         remixedName = `${this.remixPrefix} ${this.cache[id].ProjectName}`;
                     }
+                    const originalName = this.cache[id].ProjectName;
                     Planet.ProjectStorage.initialiseNewProject(
                         remixedName,
                         data,
                         this.cache[id].ProjectImage
-                    ).then(newId => {
+                    ).then(async newId => {
+                        await Planet.ProjectStorage.setRemixedFrom(newId, id, originalName);
                         // Remix has no GitHub repo yet — clear git state in parent toolbar.
                         Planet._postGitState(newId);
                     });
@@ -601,7 +603,8 @@ class GlobalPlanet {
                         remixedName = `${this.remixPrefix}  ${_("My Project")}`;
                     }
                     Planet.ProjectStorage.initialiseNewProject(remixedName, data, null).then(
-                        newId => {
+                        async newId => {
+                            await Planet.ProjectStorage.setRemixedFrom(newId, id, "");
                             Planet._postGitState(newId);
                         }
                     );
@@ -687,6 +690,7 @@ class GlobalPlanet {
                         forkDescription,
                         forkTags
                     );
+                    await Planet.ProjectStorage.setRemixedFrom(newId, id, originalName);
                     // Notify parent toolbar of the forked project's git state so
                     // Time Travel is available immediately after fork.
                     Planet._postGitState(newId);
@@ -708,6 +712,7 @@ class GlobalPlanet {
                                 forkDescription,
                                 forkTags
                             );
+                            await Planet.ProjectStorage.setRemixedFrom(newId, id, originalName);
                             Planet._postGitState(newId);
                         });
                         Planet.loadProjectFromData(data);

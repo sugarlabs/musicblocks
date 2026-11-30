@@ -154,6 +154,17 @@ class GitDropdownUI {
         return this._getProjectGitData()?.projectId === projectId;
     }
 
+    /**
+     * Returns "Remixed from <name>" when the open project is a remix of a
+     * Planet project, or "" when it isn't.
+     */
+    _remixCreditText() {
+        const source = this._getProjectGitData()?.remixedFrom;
+        if (!source || !source.repoName) return "";
+        const name = source.projectName || this._prettifyRepoName(source.repoName);
+        return _("Remixed from %s").replace(/%s/g, () => name);
+    }
+
     _getRepoName() {
         const gitData = this._getProjectGitData();
         return gitData ? gitData.repoName : localStorage.getItem("mbGitRepoName") || "";
@@ -975,6 +986,14 @@ class GitDropdownUI {
         titleSub.textContent = _("Every save, forever yours") + " ✦";
         titleText.appendChild(titleH);
         titleText.appendChild(titleSub);
+
+        const remixCredit = this._remixCreditText();
+        if (remixCredit) {
+            const remixLine = document.createElement("span");
+            remixLine.className = "git-tt-subtitle git-tt-remix";
+            remixLine.textContent = remixCredit;
+            titleText.appendChild(remixLine);
+        }
 
         titleWrap.appendChild(titleBadge);
         titleWrap.appendChild(titleText);

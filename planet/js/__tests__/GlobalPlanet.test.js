@@ -891,4 +891,77 @@ describe("GlobalPlanet", () => {
             );
         });
     });
+
+    describe("remix credit", () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+        beforeEach(() => {
+            mockPlanet.ProjectStorage.initialiseNewProject = jest.fn(() =>
+                Promise.resolve("new-id")
+            );
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn(() => Promise.resolve());
+            mockPlanet.ProjectStorage.setRemixedFrom = jest.fn(() => Promise.resolve());
+            mockPlanet._postGitState = jest.fn();
+            gp.cache["guitar-song"] = { ProjectName: "Guitar Song", ProjectImage: null };
+        });
+
+        it("remembers the original project when a project is forked", async () => {
+            mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                callback({ success: true, repository: "remix-of-guitar-song", projectData: "data" })
+            );
+
+            gp.forkGlobalProject("guitar-song", null);
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+            expect(mockPlanet._postGitState).toHaveBeenCalledWith("new-id");
+        });
+
+        it("remembers the original project when the fork data is fetched separately", async () => {
+            mockPlanet.ServerInterface.forkProject = jest.fn((id, callback) =>
+                callback({ success: true, repository: "remix-of-guitar-song", projectData: null })
+            );
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.forkGlobalProject("guitar-song", null);
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+        });
+
+        it("remembers the original project when a Planet project is opened as a remix", async () => {
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.openGlobalProject("guitar-song");
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "guitar-song",
+                "Guitar Song"
+            );
+            expect(mockPlanet._postGitState).toHaveBeenCalledWith("new-id");
+        });
+
+        it("still remembers the repo when the original name isn't cached", async () => {
+            jest.spyOn(gp, "getData").mockImplementation((id, callback) => callback("data"));
+
+            gp.openGlobalProject("drum-beat");
+            await flush();
+
+            expect(mockPlanet.ProjectStorage.setRemixedFrom).toHaveBeenCalledWith(
+                "new-id",
+                "drum-beat",
+                ""
+            );
+        });
+    });
 });
