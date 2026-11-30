@@ -105,8 +105,10 @@ jobs:
               id: get_files
               run: |
                   if [ "${{ github.event_name }}" = "pull_request" ]; then
-                    BASE="${{ github.event.pull_request.base.sha }}"
-                    HEAD="${{ github.event.pull_request.head.sha }}"
+                    # Compare the checked-out merge commit with its first parent
+                    # (current master), so the file list matches the merged tree.
+                    HEAD="${{ github.sha }}"
+                    BASE="$(git rev-parse "$HEAD^1")"
                   elif [ "${{ github.event_name }}" = "merge_group" ]; then
                     BASE="${{ github.event.merge_group.base_sha }}"
                     HEAD="${{ github.sha }}"
