@@ -331,16 +331,12 @@ class ReflectionMatrix {
         widgetWindow.clear();
         widgetWindow.show();
         announceToScreenReader(_("Reflection opened"));
-        widgetWindow.getWidgetBody().style.height = ReflectionMatrix.OUTERWINDOWHEIGHT;
-        widgetWindow.getWidgetBody().style.width = ReflectionMatrix.OUTERWINDOWWIDTH;
+        this._applyWindowBounds(widgetWindow.getWidgetBody(), false);
 
         // The chat has a fixed size, so without this it stays small in a
         // maximized window.
         widgetWindow.onmaximize = () => {
-            const maximized = widgetWindow.isMaximized();
-            const body = widgetWindow.getWidgetBody();
-            body.style.width = maximized ? "100%" : ReflectionMatrix.OUTERWINDOWWIDTH;
-            body.style.height = maximized ? "100%" : ReflectionMatrix.OUTERWINDOWHEIGHT;
+            this._applyWindowBounds(widgetWindow.getWidgetBody(), widgetWindow.isMaximized());
         };
 
         widgetWindow.onclose = () => this._closeWindow();
@@ -356,6 +352,9 @@ class ReflectionMatrix {
 
         this.chatLog = document.createElement("div");
         this.chatLog.className = "chatLog";
+        this.chatLog.setAttribute("role", "log");
+        this.chatLog.setAttribute("aria-live", "polite");
+        this.chatLog.setAttribute("aria-label", _("Reflection conversation"));
         this.chatInterface.appendChild(this.chatLog);
 
         this._makeInput();
@@ -368,6 +367,28 @@ class ReflectionMatrix {
 
         widgetWindow.sendToCenter();
         activity.textMsg(_("Reflect on your project."), 3000);
+    }
+
+    /**
+     * Sizes the widget body, capping unmaximized dimensions inside narrow viewports.
+     * @param {HTMLElement} body - The widget body element.
+     * @param {boolean} maximized - Whether the window is currently maximized.
+     * @returns {void}
+     * @private
+     */
+    _applyWindowBounds(body, maximized) {
+        if (maximized) {
+            body.style.width = "100%";
+            body.style.height = "100%";
+            body.style.maxWidth = "";
+            body.style.maxHeight = "";
+        } else {
+            body.style.width = ReflectionMatrix.OUTERWINDOWWIDTH;
+            body.style.height = ReflectionMatrix.OUTERWINDOWHEIGHT;
+            body.style.maxWidth = "calc(100vw - 32px)";
+            body.style.maxHeight = "calc(100vh - 80px)";
+            body.style.boxSizing = "border-box";
+        }
     }
 }
 

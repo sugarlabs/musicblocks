@@ -54,6 +54,7 @@ class ReflectionChatLog {
         this.typingDiv.appendChild(textElement);
 
         this.dotsContainer = document.createElement("span");
+        this.dotsContainer.setAttribute("aria-hidden", "true");
         this.typingDiv.appendChild(this.dotsContainer);
 
         this.chatLog.appendChild(this.typingDiv);
@@ -141,6 +142,9 @@ class ReflectionChatLog {
 
         if (this.chatHistory.length >= ReflectionMatrix.ANALYSIS_MIN_MESSAGES) {
             this.summaryButton.style.removeProperty("background");
+            if (typeof this.summaryButton.setAttribute === "function") {
+                this.summaryButton.setAttribute("aria-disabled", "false");
+            }
         }
 
         const messageContainer = document.createElement("div");
