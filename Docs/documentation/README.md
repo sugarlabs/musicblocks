@@ -164,7 +164,10 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
         custom JavaScript code.<br>
 6. *Record*: Adds a "Record" button to the main palette, enabling
         users to record their compositions directly (Not supported on
-        Firefox and Safari browsers).
+        Firefox and Safari browsers).<br>
+7. *Code Map*: Visualizes Action definitions, Start/Drum stacks, missing
+        or dynamic calls, and recursive cycles in an interactive call graph
+        (see the [Code Map Guide](../code-map-guide.md)).
 
 - **Select Language**: Offers a multilingual interface, allowing users
       to change the language as per their preference.
