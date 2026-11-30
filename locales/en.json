@@ -2066,5 +2066,12 @@
   "%s Recursive": "%s Recursive",
   "%s Missing": "%s Missing",
   "Click to focus block in workspace": "Click to focus block in workspace",
-  "Recursive": "Recursive"
+  "Recursive": "Recursive",
+  "Drum": "Drum",
+  "Status": "Status",
+  "Oscilloscope": "Oscilloscope",
+  "Action": "Action",
+  "Missing Action": "Missing Action",
+  "Dynamic Call": "Dynamic Call",
+  "No definition block in workspace": "No definition block in workspace"
 }

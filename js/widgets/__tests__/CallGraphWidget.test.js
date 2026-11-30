@@ -246,7 +246,7 @@ describe("CallGraphWidget", () => {
 
         const mockNodeEl = document.createElement("g");
         mockNodeEl.className = "codemap-node";
-        mockNodeEl.dataset.id = "node-4";
+        mockNodeEl.dataset.nodeId = "node-4";
         widget.graphRoot.appendChild(mockNodeEl);
 
         const success = widget.focusNode({ id: "node-4", blockId: 4 });
@@ -418,5 +418,134 @@ describe("CallGraphWidget", () => {
             expect(exported.CallGraphWidget).toBeDefined();
         }
         global.define = origDefine;
+    });
+
+    test("applies .codemap-node-selected to rendered SVG nodes and handles special characters in IDs", () => {
+        activity.blocks.blockList = [
+            {
+                id: 0,
+                name: "start",
+                connections: [null, 1],
+                trash: false,
+                container: { x: 50, y: 60 }
+            },
+            {
+                id: 1,
+                name: "nameddo",
+                privateData: 'riff"quote',
+                connections: [0],
+                trash: false
+            },
+            {
+                id: 10,
+                name: "action",
+                connections: [null, 11, null],
+                trash: false,
+                container: { x: 200, y: 150 }
+            },
+            { id: 11, name: "text", value: 'riff"quote', connections: [10], trash: false }
+        ];
+
+        const widget = new CallGraphWidget(activity);
+        const startEl = widget.graphRoot.querySelector(".codemap-node-start");
+        const actionEl = widget.graphRoot.querySelector(".codemap-node-action");
+        const actionNode = widget.currentLayout.positionedNodes.find(
+            n => n.id === 'action:riff"quote'
+        );
+        const startNode = widget.currentLayout.positionedNodes.find(n => n.id === "start:0");
+
+        expect(widget.focusNode(startNode)).toBe(true);
+        expect(startEl.classList.contains("codemap-node-selected")).toBe(true);
+        expect(actionEl.classList.contains("codemap-node-selected")).toBe(false);
+
+        expect(widget.focusNode(actionNode)).toBe(true);
+        expect(startEl.classList.contains("codemap-node-selected")).toBe(false);
+        expect(actionEl.classList.contains("codemap-node-selected")).toBe(true);
+    });
+
+    test("synchronizes CSS theme custom properties from MusicBlocks paletteColors and computes contrast", () => {
+        expect(CallGraphWidget._getContrastTextColor(null)).toBe("#1f2937");
+        expect(CallGraphWidget._getContrastTextColor("not-a-color")).toBe("#1f2937");
+        expect(CallGraphWidget._getContrastTextColor("#fc0")).toBe("#1f2937");
+        expect(CallGraphWidget._getContrastTextColor("#FFFF00", true)).toBe("#000000");
+        expect(CallGraphWidget._getContrastTextColor("#00838F")).toBe("#ffffff");
+
+        window.platformColor = {
+            paletteColors: {
+                action: ["#FF8F00", "#FF6F00", "#FF6F00", "#FFE082"],
+                drum: ["#00838F", "#005662", "#005662", "#4DD0E1"],
+                widgets: ["#2E7D32", "#1B5E20", "#1B5E20", "#81C784"]
+            }
+        };
+
+        try {
+            const widget = new CallGraphWidget(activity);
+            expect(widget.svg.style.getPropertyValue("--codemap-start-fill")).toBe("#FF8F00");
+            expect(widget.svg.style.getPropertyValue("--codemap-start-stroke")).toBe("#FF6F00");
+            expect(widget.svg.style.getPropertyValue("--codemap-action-fill")).toBe("#FFE082");
+            expect(widget.svg.style.getPropertyValue("--codemap-drum-fill")).toBe("#00838F");
+            expect(widget.svg.style.getPropertyValue("--codemap-drum-text")).toBe("#ffffff");
+            expect(widget.svg.style.getPropertyValue("--codemap-widgets-fill")).toBe("#2E7D32");
+            expect(widget.svg.style.getPropertyValue("--codemap-widgets-text")).toBe("#ffffff");
+
+            // Fallback path via PALETTEFILLCOLORS / PALETTESTROKECOLORS
+            delete window.platformColor;
+            global.PALETTEFILLCOLORS = { action: "#F3C800", drum: "#3EDCDD", widgets: "#7CD622" };
+            global.PALETTESTROKECOLORS = {
+                action: "#DAAF30",
+                drum: "#1DBCBD",
+                widgets: "#57AD02"
+            };
+            document.body.classList.add("highcontrast");
+            widget._syncThemeColors();
+            expect(widget.svg.style.getPropertyValue("--codemap-start-fill")).toBe("#F3C800");
+            expect(widget.svg.style.getPropertyValue("--codemap-start-text")).toBe("#000000");
+
+            // Null-guard check when svg is absent
+            widget.svg = null;
+            expect(() => widget._syncThemeColors()).not.toThrow();
+        } finally {
+            document.body.classList.remove("highcontrast");
+            delete window.platformColor;
+            delete global.PALETTEFILLCOLORS;
+            delete global.PALETTESTROKECOLORS;
+        }
+    });
+
+    test("renders root category classes, localized tooltips, and preserves action class on recursive nodes", () => {
+        activity.blocks.blockList = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "setdrum", connections: [0, null, null, 2], trash: false },
+            { id: 2, name: "nameddo", privateData: "beatA", connections: [1], trash: false },
+            { id: 3, name: "status", connections: [null, null], trash: false },
+            { id: 4, name: "oscilloscope", connections: [null, null], trash: false },
+            { id: 5, name: "start", connections: [null, 6], trash: false },
+            { id: 6, name: "nameddo", privateData: "missingOne", connections: [5], trash: false },
+            { id: 10, name: "action", connections: [null, 11, 12], trash: false },
+            { id: 11, name: "text", value: "beatA", connections: [10], trash: false },
+            { id: 12, name: "nameddo", privateData: "beatA", connections: [10], trash: false },
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "beatB", connections: [20], trash: false },
+            { id: 22, name: "nameddo", privateData: "beatB", connections: [20], trash: false },
+            { id: 23, name: "nameddo", privateData: "missingTwo", connections: [22], trash: false }
+        ];
+
+        const widget = new CallGraphWidget(activity);
+        expect(widget.graphRoot.querySelector(".codemap-node-root-drum")).not.toBeNull();
+        expect(widget.graphRoot.querySelector(".codemap-node-root-status")).not.toBeNull();
+        expect(widget.graphRoot.querySelector(".codemap-node-root-oscilloscope")).not.toBeNull();
+
+        const recNode = widget.graphRoot.querySelector(".codemap-node-recursive");
+        expect(recNode.classList.contains("codemap-node-action")).toBe(true);
+        expect(recNode.querySelector("title").textContent).toContain("Action, Recursive");
+
+        const missingNode = widget.graphRoot.querySelector(".codemap-node-missing");
+        expect(missingNode.querySelector("title").textContent).toContain(
+            "No definition block in workspace"
+        );
+
+        expect(widget.summaryBadge.textContent).toContain("2 Actions");
+        expect(widget.summaryBadge.textContent).toContain("2 Recursive");
+        expect(widget._getNodeTypeLabel({ type: "customType" })).toBe("customType");
     });
 });

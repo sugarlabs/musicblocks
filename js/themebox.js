@@ -422,6 +422,15 @@ class ThemeBox {
         if (this.activity.trashcan && typeof this.activity.trashcan.refresh === "function") {
             this.activity.trashcan.refresh();
         }
+
+        // Refresh Code Map graph palette colors if currently open
+        if (
+            this.activity.codeMapWidget &&
+            this.activity.codeMapWidget.isOpen &&
+            typeof this.activity.codeMapWidget.refresh === "function"
+        ) {
+            this.activity.codeMapWidget.refresh();
+        }
     }
 
     /**

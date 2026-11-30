@@ -446,7 +446,19 @@ class CallGraphAnalyzer {
                 block.connections[0] === null ||
                 block.connections[0] === undefined
             ) {
-                roots.push({ id, name: block.name, block });
+                let rootName = block.name;
+                // Modern Start Drum macro creates a start clamp whose first child is setdrum
+                if (block.name === "start") {
+                    const firstChildId = block.connections ? block.connections[1] : null;
+                    const firstChild =
+                        firstChildId !== null && firstChildId !== undefined
+                            ? blocks.get(firstChildId)
+                            : null;
+                    if (firstChild && !firstChild.trash && firstChild.name === "setdrum") {
+                        rootName = "drum";
+                    }
+                }
+                roots.push({ id, name: rootName, block });
             }
         }
 

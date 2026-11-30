@@ -42,12 +42,24 @@ describe("Code Map Visualizer Widget", () => {
 
         // 2. Switch to Advanced mode to reveal advanced inspection tools
         cy.get("#advancedMode").click();
-        cy.get("#codeMapIcon").should("be.visible").click();
+        cy.get("#codeMapIcon").should("be.visible");
+        cy.get("#codeMapIcon svg.codemap-toolbar-icon")
+            .should("be.visible")
+            .and($svg => {
+                const rect = $svg[0].getBoundingClientRect();
+                expect(rect.width).to.be.greaterThan(10);
+                expect(rect.height).to.be.greaterThan(10);
+            });
+        cy.get("#codeMapIcon").click();
 
         // 3. Verify the Code Map widget window frame appears
-        cy.get(".windowFrame .wftTitle", { timeout: 15000 })
+        cy.get(".windowFrame.codemap-widget-frame .wftTitle", { timeout: 15000 })
             .should("be.visible")
             .and("contain.text", "Code Map");
+
+        // Verify repeated toolbar click does not spawn duplicate widget windows
+        cy.get("#codeMapIcon").click();
+        cy.get(".windowFrame.codemap-widget-frame").should("have.length", 1);
 
         // 4. Verify the interactive SVG canvas and UI controls are mounted
         cy.get(".windowFrame .codemap-viewport").should("be.visible");
