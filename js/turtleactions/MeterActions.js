@@ -18,13 +18,15 @@
 
 /*
    global _, Singer, rationalToFraction, TONEBPM, Queue, last, MusicBlocks, Mouse,
-   getMeasurePosition, getMeterAnchor
+   getMeasurePosition, getMeterAnchor, clampNumber
 */
 
 /*
    Global Locations
     js/utils/utils.js
         _, rationalToFraction, last
+    js/utils/utils-logic.js
+        clampNumber
     js/turtle-singer.js
         Singer
     js/utils/synthutils.js
@@ -90,10 +92,12 @@ function setupMeterActions(activity) {
 
             // The meter wheel caps the beat count at 16, and the Rhythm
             // Ruler counts off one timeout per beat — an unbounded count
-            // (a power block can produce 1e308, which is finite and
-            // passes the guard below) would hang the tab there.
+            // (a power block can produce 1e308, which is finite) would
+            // hang the tab there. Counts outside 1..16 fall back to the
+            // default meter; in-range counts go through the shared
+            // clamp utility.
             const beatsPerMeasure =
-                !Number.isFinite(beatCount) || beatCount <= 0 ? 4 : Math.min(beatCount, 16);
+                beatCount < 1 || beatCount > 16 ? 4 : clampNumber(beatCount, 1, 16, 4);
             let noteValuePerBeat =
                 !Number.isFinite(noteValue) || noteValue <= 0 ? 4 : 1 / noteValue;
             // 1 / noteValue overflows to Infinity for a denormal note

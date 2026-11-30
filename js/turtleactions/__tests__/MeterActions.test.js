@@ -36,6 +36,7 @@ describe("setupMeterActions", () => {
         global.getMeterAnchor = getMeterAnchor;
         global.Queue = jest.fn((action, duration, blk) => ({ action, duration, blk }));
         global.last = jest.fn(array => array[array.length - 1]);
+        global.clampNumber = require("../../utils/utils-logic").clampNumber;
         global._ = jest.fn(msg => msg);
         global.rationalToFraction = jest.fn(value => [value * 4, 4]);
     });
@@ -105,11 +106,19 @@ describe("setupMeterActions", () => {
         expect(activity.logo.notation.notationMeter).toHaveBeenCalledWith(0, 4, 1 / 4);
     });
 
-    it("caps a huge beat count at 16 so the Rhythm Ruler count-off cannot hang", () => {
-        // A power block can produce 1e308, which is finite and passes the
-        // existing guard; the Rhythm Ruler then loops once per beat.
+    it("falls back to the default meter for a huge beat count", () => {
+        // A power block can produce 1e308, which is finite; the Rhythm
+        // Ruler would then loop once per beat and hang the tab. Counts
+        // above the meter wheel's cap of 16 get the default meter.
         Singer.MeterActions.setMeter(1e308, 1 / 4, 0);
+        expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
+    });
+
+    it("accepts a beat count of 16 but defaults above it", () => {
+        Singer.MeterActions.setMeter(16, 1 / 4, 0);
         expect(targetTurtle.singer.beatsPerMeasure).toBe(16);
+        Singer.MeterActions.setMeter(17, 1 / 4, 0);
+        expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
     });
 
     it("keeps ordinary beat counts unchanged", () => {
