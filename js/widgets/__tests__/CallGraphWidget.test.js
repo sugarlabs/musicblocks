@@ -18,9 +18,10 @@ global.CallGraphLayout = CallGraphLayout;
 global._ = msg => msg;
 
 describe("CallGraphWidget", () => {
-    let activity, widgetWin, body, frame;
+    let activity, widgetWin, body, frame, createdWidgets;
 
     beforeEach(() => {
+        createdWidgets = [];
         body = document.createElement("div");
         frame = document.createElement("div");
 
@@ -29,7 +30,7 @@ describe("CallGraphWidget", () => {
             show: jest.fn(),
             destroy: jest.fn(),
             sendToCenter: jest.fn(),
-            addButton: jest.fn().mockImplementation(() => ({ onclick: null })),
+            addButton: jest.fn().mockImplementation(() => document.createElement("div")),
             onclose: null,
             onmaximize: null,
             getWidgetBody: jest.fn().mockReturnValue(body),
@@ -37,7 +38,12 @@ describe("CallGraphWidget", () => {
         };
 
         window.widgetWindows = {
-            windowFor: jest.fn().mockReturnValue(widgetWin),
+            windowFor: jest.fn(widgetInstance => {
+                if (widgetInstance) {
+                    createdWidgets.push(widgetInstance);
+                }
+                return widgetWin;
+            }),
             isOpen: jest.fn().mockReturnValue(false)
         };
 
@@ -74,6 +80,13 @@ describe("CallGraphWidget", () => {
             blk.highlight = jest.fn();
             blk.unhighlight = jest.fn();
         }
+    });
+
+    afterEach(() => {
+        while (createdWidgets.length > 0) {
+            createdWidgets.pop().destroy();
+        }
+        jest.useRealTimers();
     });
 
     test("initializes window, toolbar controls, and renders nodes", () => {
@@ -214,10 +227,27 @@ describe("CallGraphWidget", () => {
         const widget = new CallGraphWidget(activity);
         activity.codeMapWidget = widget;
 
+        // Start a pan before destroying so mousemove would mutate transform if still bound
+        widget.svg.dispatchEvent(
+            new MouseEvent("mousedown", { clientX: 100, clientY: 100, bubbles: true })
+        );
+        expect(widget.isPanning).toBe(true);
+
+        const transformBeforeDestroy = { ...widget.transform };
+        const attrBeforeDestroy = widget.graphRoot.getAttribute("transform");
+
         widget.destroy();
         expect(widget.isOpen).toBe(false);
         expect(widgetWin.destroy).toHaveBeenCalled();
         expect(activity.codeMapWidget).toBeNull();
+
+        window.dispatchEvent(
+            new MouseEvent("mousemove", { clientX: 240, clientY: 190, bubbles: true })
+        );
+        widget.viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+
+        expect(widget.transform).toEqual(transformBeforeDestroy);
+        expect(widget.graphRoot.getAttribute("transform")).toBe(attrBeforeDestroy);
     });
 
     test("focusNode handles null, missing block, or trashed block safely", () => {
@@ -547,5 +577,200 @@ describe("CallGraphWidget", () => {
         expect(widget.summaryBadge.textContent).toContain("2 Actions");
         expect(widget.summaryBadge.textContent).toContain("2 Recursive");
         expect(widget._getNodeTypeLabel({ type: "customType" })).toBe("customType");
+    });
+
+    test("reapplies filter on refresh, updates theme colors without resetting viewport, and truncates long labels", () => {
+        activity.blocks.blockList = [
+            { id: 10, name: "action", connections: [null, 11, 12], trash: false },
+            {
+                id: 11,
+                name: "text",
+                value: "extremelyLongActionNameThatShouldTruncateCleanly",
+                connections: [10],
+                trash: false
+            },
+            { id: 12, name: "forward", connections: [10], trash: false },
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "verseSection", connections: [20], trash: false },
+            { id: 22, name: "forward", connections: [20], trash: false }
+        ];
+
+        const widget = new CallGraphWidget(activity);
+        const longEl = widget.graphRoot.querySelector(
+            "[data-node-id='action:extremelyLongActionNameThatShouldTruncateCleanly']"
+        );
+        const svgText = longEl.querySelector(".codemap-node-text").textContent;
+        expect(svgText.endsWith("…")).toBe(true);
+        expect(longEl.querySelector("title").textContent).toContain(
+            "extremelyLongActionNameThatShouldTruncateCleanly"
+        );
+        expect(longEl.getAttribute("aria-label")).toContain(
+            "extremelyLongActionNameThatShouldTruncateCleanly"
+        );
+
+        // Active filter persists across refresh()
+        widget.searchInput.value = "extreme";
+        widget.searchInput.dispatchEvent(new Event("input"));
+        widget.refresh();
+
+        const verseAfterRefresh = widget.graphRoot.querySelector(
+            "[data-node-id='action:verseSection']"
+        );
+        const longAfterRefresh = widget.graphRoot.querySelector(
+            "[data-node-id='action:extremelyLongActionNameThatShouldTruncateCleanly']"
+        );
+        expect(verseAfterRefresh.classList.contains("codemap-node-dimmed")).toBe(true);
+        expect(longAfterRefresh.classList.contains("codemap-node-dimmed")).toBe(false);
+
+        // refreshThemeColors preserves custom viewport transform
+        widget.transform = { x: 77, y: -33, scale: 0.85 };
+        window.platformColor = {
+            paletteColors: {
+                action: ["#FF8F00", "#FF6F00", "#FF6F00", "#FFE082"],
+                drum: ["#00838F", "#005662", "#005662", "#4DD0E1"],
+                widgets: ["#2E7D32", "#1B5E20", "#1B5E20", "#81C784"]
+            }
+        };
+        try {
+            widget.refreshThemeColors();
+            expect(widget.svg.style.getPropertyValue("--codemap-start-fill")).toBe("#FF8F00");
+            expect(widget.transform).toEqual({ x: 77, y: -33, scale: 0.85 });
+        } finally {
+            delete window.platformColor;
+        }
+
+        // Control action attributes are stamped on window toolbar buttons
+        const refreshBtn = widgetWin.addButton.mock.results[0].value;
+        const fitBtn = widgetWin.addButton.mock.results[1].value;
+        expect(refreshBtn.dataset.codemapAction).toBe("refresh");
+        expect(fitBtn.dataset.codemapAction).toBe("fit");
+    });
+
+    test("stops keyboard propagation for Enter/Space and manages highlight & maximize timers safely", () => {
+        jest.useFakeTimers();
+        const parentHost = document.createElement("div");
+        const parentKeyHandler = jest.fn();
+        parentHost.addEventListener("keydown", parentKeyHandler);
+        parentHost.appendChild(body);
+        document.body.appendChild(parentHost);
+
+        try {
+            const widget = new CallGraphWidget(activity);
+            const nodeEl = widget.graphRoot.querySelector(".codemap-node-action");
+
+            nodeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            nodeEl.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+            expect(parentKeyHandler).not.toHaveBeenCalled();
+
+            nodeEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+            expect(parentKeyHandler).toHaveBeenCalledTimes(1);
+
+            const actionNode = widget.currentLayout.positionedNodes.find(
+                n => n.id === "action:melody"
+            );
+            const targetBlock = activity.blocks.blockList.find(b => b.id === 10);
+            targetBlock.unhighlight.mockClear();
+
+            // Re-clicking same node at 1000ms replaces first highlight timer
+            widget.focusNode(actionNode);
+            jest.advanceTimersByTime(1000);
+            expect(targetBlock.unhighlight).not.toHaveBeenCalled();
+
+            widget.focusNode(actionNode);
+            jest.advanceTimersByTime(600);
+            expect(targetBlock.unhighlight).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(900);
+            expect(targetBlock.unhighlight).toHaveBeenCalledTimes(1);
+
+            // Re-focus and trigger maximize, then destroy before timers expire
+            targetBlock.unhighlight.mockClear();
+            const fitSpy = jest.spyOn(widget, "fitToView");
+            widget.focusNode(actionNode);
+            widgetWin.onmaximize();
+            widgetWin.onmaximize();
+            widget.destroy();
+
+            expect(targetBlock.unhighlight).toHaveBeenCalledTimes(1);
+            jest.advanceTimersByTime(2000);
+            expect(fitSpy).not.toHaveBeenCalled();
+            expect(targetBlock.unhighlight).toHaveBeenCalledTimes(1);
+        } finally {
+            parentHost.remove();
+        }
+    });
+
+    test("expands collapsed containing stack on focusNode or falls back to visible ancestor", () => {
+        const collapsedParent = {
+            id: 50,
+            blockIndex: 50,
+            name: "action",
+            collapsed: true,
+            inCollapsed: false,
+            connections: [null, 51, 52],
+            trash: false,
+            container: { x: 120, y: 140, visible: true },
+            highlight: jest.fn(),
+            unhighlight: jest.fn()
+        };
+        const nestedCall = {
+            id: 52,
+            blockIndex: 52,
+            name: "do",
+            inCollapsed: true,
+            connections: [50, 53],
+            trash: false,
+            container: { x: 180, y: 260, visible: false },
+            highlight: jest.fn(),
+            unhighlight: jest.fn()
+        };
+        collapsedParent.collapseToggle = jest.fn(() => {
+            collapsedParent.collapsed = false;
+            nestedCall.inCollapsed = false;
+            nestedCall.container.visible = true;
+        });
+
+        activity.blocks.blockList = [
+            { id: 0, name: "start", connections: [null, 52], trash: false },
+            collapsedParent,
+            { id: 51, name: "text", value: "collapsedAct", connections: [50], trash: false },
+            nestedCall,
+            { id: 53, name: "box", value: "v", connections: [52], trash: false }
+        ];
+
+        const widget = new CallGraphWidget(activity);
+        const dynNode = widget.currentLayout.positionedNodes.find(n => n.type === "dynamic");
+        expect(widget.focusNode(dynNode)).toBe(true);
+        expect(collapsedParent.collapseToggle).toHaveBeenCalledTimes(1);
+        expect(nestedCall.highlight).toHaveBeenCalledTimes(1);
+        expect(activity.blocksContainer.x).toBe(Math.round(800 / 2 - 180));
+
+        // When inner block stays unexpandable, fall back to visible ancestor
+        nestedCall.inCollapsed = true;
+        nestedCall.container.visible = false;
+        collapsedParent.collapsed = false;
+        collapsedParent.highlight.mockClear();
+        expect(widget.focusNode(dynNode)).toBe(true);
+        expect(collapsedParent.highlight).toHaveBeenCalledTimes(1);
+        expect(activity.blocksContainer.x).toBe(Math.round(800 / 2 - 120));
+
+        // When even ancestors are hidden/cyclic, return false cleanly
+        collapsedParent.inCollapsed = true;
+        collapsedParent.container.visible = false;
+        collapsedParent.connections = [52, 51, 52];
+        expect(widget.focusNode(dynNode)).toBe(false);
+
+        // Guard null blockId in helper and closed-state inside pending timer callback
+        expect(widget._resolveBlockById(null)).toBeNull();
+        jest.useFakeTimers();
+        const visibleNode = widget.currentLayout.positionedNodes.find(n => n.id === "start:0");
+        const startBlk = activity.blocks.blockList[0];
+        startBlk.container = { x: 10, y: 20, visible: true };
+        startBlk.highlight = jest.fn();
+        startBlk.unhighlight = jest.fn();
+        expect(widget.focusNode(visibleNode)).toBe(true);
+        widget.isOpen = false;
+        jest.advanceTimersByTime(1600);
+        expect(startBlk.unhighlight).not.toHaveBeenCalled();
     });
 });

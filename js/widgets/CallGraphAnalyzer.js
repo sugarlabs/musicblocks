@@ -23,17 +23,22 @@ class CallGraphAnalyzer {
      * @param {Array<Object>|Object} blockList - Workspace blocks (e.g. activity.blocks.blockList).
      * @param {Object} [options] - Optional analyzer settings.
      * @param {boolean} [options.includeRoots=true] - Whether to include Start stacks as root nodes.
-     * @param {number} [options.maxTraversalDepth=Infinity] - Safety limit against malformed cyclic block connections.
+     * @param {number} [options.maxVisitedBlocks=Infinity] - Visit budget cap per context against malformed cyclic block connections (alias: maxTraversalDepth).
      */
     constructor(blockList, options = {}) {
         this.blockList = blockList || [];
+        const visitBudget =
+            typeof options.maxVisitedBlocks === "number" &&
+            Number.isFinite(options.maxVisitedBlocks)
+                ? options.maxVisitedBlocks
+                : typeof options.maxTraversalDepth === "number" &&
+                    Number.isFinite(options.maxTraversalDepth)
+                  ? options.maxTraversalDepth
+                  : Infinity;
         this.options = {
             includeRoots: options.includeRoots !== false,
-            maxTraversalDepth:
-                typeof options.maxTraversalDepth === "number" &&
-                Number.isFinite(options.maxTraversalDepth)
-                    ? options.maxTraversalDepth
-                    : Infinity
+            maxVisitedBlocks: visitBudget,
+            maxTraversalDepth: visitBudget
         };
     }
 
@@ -55,11 +60,13 @@ class CallGraphAnalyzer {
      */
     analyze() {
         const blocks = this._normalizeBlocks(this.blockList);
-        const actionDefs = this._findActionDefinitions(blocks);
+        const unnamedActionDefs = [];
+        const actionDefs = this._findActionDefinitions(blocks, unnamedActionDefs);
         const roots = this._findRoots(blocks);
 
         const nodesMap = new Map();
         const edges = [];
+        let truncated = false;
 
         // 1. Register Action definition nodes
         for (const [name, def] of actionDefs.entries()) {
@@ -73,6 +80,24 @@ class CallGraphAnalyzer {
                 isIncomplete: def.isIncomplete,
                 isDuplicate: def.isDuplicate,
                 duplicateBlockIds: def.duplicateBlockIds || [],
+                isRecursive: false,
+                callCount: 0,
+                calledByCount: 0
+            });
+        }
+
+        // Register unnamed Action definitions under block-ID node IDs without polluting actionDefs lookup
+        for (const def of unnamedActionDefs) {
+            const nodeId = `action-unnamed:${def.blockId}`;
+            nodesMap.set(nodeId, {
+                id: nodeId,
+                type: "action",
+                blockId: def.blockId,
+                label: def.name,
+                actionName: def.name,
+                isIncomplete: def.isIncomplete,
+                isDuplicate: false,
+                duplicateBlockIds: [],
                 isRecursive: false,
                 callCount: 0,
                 calledByCount: 0
@@ -100,14 +125,21 @@ class CallGraphAnalyzer {
         }
 
         // 3. Helper to record a call edge
-        const addEdge = (callerNodeId, targetNodeId, callBlock, targetName, flags = {}) => {
-            const edgeId = `edge:${callerNodeId}->${targetNodeId}:${callBlock.id}`;
+        const addEdge = (
+            callerNodeId,
+            targetNodeId,
+            callBlock,
+            callBlockId,
+            targetName,
+            flags = {}
+        ) => {
+            const edgeId = `edge:${callerNodeId}->${targetNodeId}:${callBlockId}`;
 
             edges.push({
                 id: edgeId,
                 source: callerNodeId,
                 target: targetNodeId,
-                callBlockId: callBlock.id,
+                callBlockId,
                 callType: callBlock.name,
                 targetName: targetName,
                 isRecursive: false,
@@ -134,7 +166,7 @@ class CallGraphAnalyzer {
             const queue = [startBlockId];
 
             let head = 0;
-            while (head < queue.length && visited.size < this.options.maxTraversalDepth) {
+            while (head < queue.length && visited.size < this.options.maxVisitedBlocks) {
                 const currId = queue[head++];
                 if (currId === null || currId === undefined || visited.has(currId)) {
                     continue;
@@ -152,12 +184,12 @@ class CallGraphAnalyzer {
                     let targetNodeId;
 
                     if (callInfo.isDynamic) {
-                        targetNodeId = `dynamic:${block.id}`;
+                        targetNodeId = `dynamic:${currId}`;
                         if (!nodesMap.has(targetNodeId)) {
                             nodesMap.set(targetNodeId, {
                                 id: targetNodeId,
                                 type: "dynamic",
-                                blockId: block.id,
+                                blockId: currId,
                                 label: "Dynamic Call",
                                 isDynamic: true,
                                 isRecursive: false,
@@ -169,7 +201,9 @@ class CallGraphAnalyzer {
                         const missingLabel = callInfo.targetName
                             ? `${callInfo.targetName} (missing)`
                             : "Missing Target";
-                        targetNodeId = `missing:${callInfo.targetName || `block_${block.id}`}`;
+                        targetNodeId = callInfo.targetName
+                            ? `missing:${callInfo.targetName}`
+                            : `missing:__unnamed__:${currId}`;
                         if (!nodesMap.has(targetNodeId)) {
                             nodesMap.set(targetNodeId, {
                                 id: targetNodeId,
@@ -186,7 +220,14 @@ class CallGraphAnalyzer {
                         targetNodeId = `action:${callInfo.targetName}`;
                     }
 
-                    addEdge(callerNodeId, targetNodeId, block, callInfo.targetName, callInfo);
+                    addEdge(
+                        callerNodeId,
+                        targetNodeId,
+                        block,
+                        currId,
+                        callInfo.targetName,
+                        callInfo
+                    );
                 }
 
                 // Push connected children to queue
@@ -222,6 +263,20 @@ class CallGraphAnalyzer {
                     }
                 }
             }
+
+            if (visited.size >= this.options.maxVisitedBlocks) {
+                for (let k = head; k < queue.length; k++) {
+                    const remainingId = queue[k];
+                    if (
+                        remainingId !== null &&
+                        remainingId !== undefined &&
+                        !visited.has(remainingId)
+                    ) {
+                        truncated = true;
+                        break;
+                    }
+                }
+            }
         };
 
         // 5. Traverse from all Roots
@@ -251,17 +306,32 @@ class CallGraphAnalyzer {
             }
         }
 
+        for (const def of unnamedActionDefs) {
+            const callerNodeId = `action-unnamed:${def.blockId}`;
+            const actionBlock = blocks.get(def.blockId);
+            if (
+                actionBlock &&
+                Array.isArray(actionBlock.connections) &&
+                actionBlock.connections[2] !== null &&
+                actionBlock.connections[2] !== undefined
+            ) {
+                traverseContext(actionBlock.connections[2], callerNodeId);
+            }
+        }
+
         // 7. Cycle & Recursion Analysis (Tarjan SCC on Action subgraph)
         const { cycles, cyclicSccs } = this._detectCycles(nodesMap, edges);
+        const nodeToSccIndex = new Map();
 
-        for (const sccSet of cyclicSccs) {
+        cyclicSccs.forEach((sccSet, sccIndex) => {
             for (const nodeId of sccSet) {
+                nodeToSccIndex.set(nodeId, sccIndex);
                 const node = nodesMap.get(nodeId);
                 if (node) {
                     node.isRecursive = true;
                 }
             }
-        }
+        });
 
         for (const edge of edges) {
             if (edge.source === edge.target && nodesMap.has(edge.source)) {
@@ -270,11 +340,9 @@ class CallGraphAnalyzer {
                     edge.isRecursive = true;
                 }
             }
-            for (const sccSet of cyclicSccs) {
-                if (sccSet.has(edge.source) && sccSet.has(edge.target)) {
-                    edge.isRecursive = true;
-                    break;
-                }
+            const sourceScc = nodeToSccIndex.get(edge.source);
+            if (sourceScc !== undefined && sourceScc === nodeToSccIndex.get(edge.target)) {
+                edge.isRecursive = true;
             }
         }
 
@@ -305,8 +373,9 @@ class CallGraphAnalyzer {
             edges,
             cycles,
             hasCycles: cycles.length > 0,
+            truncated,
             summary: {
-                totalActions: actionDefs.size,
+                totalActions: actionDefs.size + unnamedActionDefs.length,
                 totalStarts: roots.length,
                 totalCalls: edges.length,
                 recursiveActionsCount,
@@ -348,13 +417,14 @@ class CallGraphAnalyzer {
     }
 
     /**
-     * Identifies all valid Action definitions in the workspace.
+     * Identifies all named (and optionally unnamed) Action definitions in the workspace.
      *
      * @private
      * @param {Map<number, Object>} blocks
-     * @returns {Map<string, Object>} Map of actionName -> action definition info.
+     * @param {Array<Object>} [unnamedDefs] - Optional array populated with unnamed Action metadata.
+     * @returns {Map<string, Object>} Map of declared actionName -> action definition info.
      */
-    _findActionDefinitions(blocks) {
+    _findActionDefinitions(blocks, unnamedDefs = null) {
         const actionDefs = new Map();
 
         for (const [id, block] of blocks.entries()) {
@@ -369,6 +439,19 @@ class CallGraphAnalyzer {
                 !Array.isArray(block.connections) ||
                 block.connections[2] === null ||
                 block.connections[2] === undefined;
+
+            if (nameInfo.isUnnamed) {
+                if (Array.isArray(unnamedDefs)) {
+                    unnamedDefs.push({
+                        blockId: id,
+                        name: actionName,
+                        isIncomplete: true,
+                        isDuplicate: false,
+                        duplicateBlockIds: []
+                    });
+                }
+                continue;
+            }
 
             if (actionDefs.has(actionName)) {
                 const existing = actionDefs.get(actionName);
@@ -394,7 +477,7 @@ class CallGraphAnalyzer {
      * @private
      * @param {Object} actionBlock
      * @param {Map<number, Object>} blocks
-     * @returns {{ name: string, isIncomplete: boolean }}
+     * @returns {{ name: string, isIncomplete: boolean, isUnnamed: boolean }}
      */
     _resolveActionDefinitionName(actionBlock, blocks) {
         if (
@@ -402,27 +485,27 @@ class CallGraphAnalyzer {
             actionBlock.connections[1] === null ||
             actionBlock.connections[1] === undefined
         ) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true };
+            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
         }
 
         const nameChildId = actionBlock.connections[1];
         const nameBlock = blocks.get(nameChildId);
         if (!nameBlock || nameBlock.trash) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true };
+            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
         }
 
         let name = "";
         if (nameBlock.value !== undefined && nameBlock.value !== null) {
-            name = String(nameBlock.value).trim();
+            name = String(nameBlock.value);
         } else if (nameBlock.privateData !== undefined && nameBlock.privateData !== null) {
-            name = String(nameBlock.privateData).trim();
+            name = String(nameBlock.privateData);
         }
 
-        if (!name) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true };
+        if (!name.trim()) {
+            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
         }
 
-        return { name, isIncomplete: false };
+        return { name, isIncomplete: false, isUnnamed: false };
     }
 
     /**
@@ -509,12 +592,12 @@ class CallGraphAnalyzer {
         if (isNamedCall) {
             let targetName = "";
             if (callBlock.privateData !== undefined && callBlock.privateData !== null) {
-                targetName = String(callBlock.privateData).trim();
+                targetName = String(callBlock.privateData);
             } else if (callBlock.value !== undefined && callBlock.value !== null) {
-                targetName = String(callBlock.value).trim();
+                targetName = String(callBlock.value);
             }
 
-            if (!targetName) {
+            if (!targetName.trim()) {
                 return { targetName: "", isMissing: true, isDynamic: false };
             }
 
@@ -548,8 +631,8 @@ class CallGraphAnalyzer {
             targetChildBlock.value !== null;
 
         if (isStaticText) {
-            const targetName = String(targetChildBlock.value || "").trim();
-            if (!targetName) {
+            const targetName = String(targetChildBlock.value || "");
+            if (!targetName.trim()) {
                 return { targetName: "", isMissing: true, isDynamic: false };
             }
             return {
@@ -597,7 +680,6 @@ class CallGraphAnalyzer {
         const stack = [];
         const cyclicSccs = [];
         const cycles = [];
-        const seenCycleKeys = new Set();
 
         const strongconnect = u => {
             indices.set(u, index);
@@ -633,22 +715,13 @@ class CallGraphAnalyzer {
                     cyclicSccs.push(sccSet);
 
                     if (hasSelfLoop) {
-                        const selfCycle = [u, u];
-                        const key = this._getCanonicalCycleKey(selfCycle);
-                        if (!seenCycleKeys.has(key)) {
-                            seenCycleKeys.add(key);
-                            cycles.push(selfCycle);
-                        }
+                        cycles.push([u, u]);
                     }
 
                     if (scc.length > 1) {
                         const cyclePath = this._extractRepresentativeCycle(scc[0], sccSet, adj);
                         if (cyclePath) {
-                            const key = this._getCanonicalCycleKey(cyclePath);
-                            if (!seenCycleKeys.has(key)) {
-                                seenCycleKeys.add(key);
-                                cycles.push(cyclePath);
-                            }
+                            cycles.push(cyclePath);
                         }
                     }
                 }
@@ -733,7 +806,7 @@ class CallGraphAnalyzer {
         }
 
         const rotated = elements.slice(minIdx).concat(elements.slice(0, minIdx));
-        return rotated.join("->");
+        return JSON.stringify(rotated);
     }
 }
 

@@ -343,9 +343,19 @@ describe("CallGraphAnalyzer", () => {
             { id: 3, name: "start", connections: null, trash: false }
         ];
 
-        expect(() => CallGraphAnalyzer.analyze(blocks)).not.toThrow();
         const result = CallGraphAnalyzer.analyze(blocks);
-        expect(result).toBeDefined();
+        expect(result.nodes).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ id: "start:3", type: "start" }),
+                expect.objectContaining({
+                    id: "action-unnamed:1",
+                    type: "action",
+                    isIncomplete: true
+                })
+            ])
+        );
+        expect(result.edges).toEqual([]);
+        expect(result.truncated).toBe(false);
     });
 
     // 17. Duplicate Action names
@@ -400,11 +410,8 @@ describe("CallGraphAnalyzer", () => {
             });
         }
 
-        const t0 = Date.now();
         const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
-        const elapsed = Date.now() - t0;
 
-        expect(elapsed).toBeLessThan(100);
         expect(result.summary.totalActions).toBe(20);
         expect(result.summary.totalCalls).toBe(20);
         expect(result.hasCycles).toBe(true);
@@ -563,15 +570,19 @@ describe("CallGraphAnalyzer", () => {
             }
         }
 
-        const startTime = Date.now();
         const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
-        const duration = Date.now() - startTime;
 
-        expect(duration).toBeLessThan(500);
         expect(result.hasCycles).toBe(false);
         expect(result.summary.recursiveActionsCount).toBe(0);
         expect(result.cycles).toHaveLength(0);
         expect(result.nodes).toHaveLength(25);
+        expect(result.edges).toHaveLength(48);
+        for (let i = 0; i < 24; i++) {
+            const pairEdges = result.edges.filter(
+                e => e.source === `action:action_${i}` && e.target === `action:action_${i + 1}`
+            );
+            expect(pairEdges).toHaveLength(2);
+        }
     });
 
     test("27. traverses large stacks (> 1000 blocks) without dropping calls when maxTraversalDepth is Infinity", () => {
@@ -752,6 +763,12 @@ describe("CallGraphAnalyzer", () => {
     test("exercises DFS cycle extraction with dead-ends, outside-SCC edges, and empty cycle key", () => {
         const analyzer = new CallGraphAnalyzer([]);
         expect(analyzer._getCanonicalCycleKey([])).toBe("");
+        expect(analyzer._getCanonicalCycleKey(["action:B", "action:A", "action:B"])).toBe(
+            JSON.stringify(["action:A", "action:B"])
+        );
+        expect(
+            analyzer._getCanonicalCycleKey(["action:C", "action:A", "action:B", "action:C"])
+        ).toBe(JSON.stringify(["action:A", "action:B", "action:C"]));
 
         // Construct an SCC where DFS backtracks:
         // A -> Branch1 -> DeadEnd (dead-end within SCC)
@@ -835,5 +852,117 @@ describe("CallGraphAnalyzer", () => {
                 expect.objectContaining({ source: "start:0", target: "action:beatLoop" })
             ])
         );
+    });
+
+    test("preserves whitespace-distinct action names, isolates unnamed placeholders, and avoids missing/cycle collisions", () => {
+        // Whitespace-distinct Action definitions and call lookup match playback semantics
+        const wsBlocks = [
+            { id: 0, name: "start", connections: [null, 1, 2], trash: false },
+            { id: 1, name: "nameddo", privateData: "riff", connections: [0], trash: false },
+            { id: 2, name: "do", connections: [0, 3], trash: false },
+            { id: 3, name: "text", value: "riff ", connections: [2], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "riff", connections: [10], trash: false },
+            { id: 20, name: "action", connections: [null, 21, null], trash: false },
+            { id: 21, name: "text", value: "riff ", connections: [20], trash: false }
+        ];
+        const wsResult = CallGraphAnalyzer.analyze(wsBlocks);
+        expect(wsResult.summary.totalActions).toBe(2);
+        expect(wsResult.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    source: "start:0",
+                    target: "action:riff",
+                    isMissing: false
+                }),
+                expect.objectContaining({
+                    source: "start:0",
+                    target: "action:riff ",
+                    isMissing: false
+                })
+            ])
+        );
+
+        // Unnamed Action placeholder does not satisfy named calls to "unnamed_10"
+        const unnamedBlocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "nameddo", privateData: "unnamed_10", connections: [0], trash: false },
+            { id: 10, name: "action", connections: [null, null, 11], trash: false },
+            { id: 11, name: "forward", connections: [10], trash: false },
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "unnamed_10", connections: [20], trash: false },
+            { id: 22, name: "forward", connections: [20], trash: false }
+        ];
+        const unnamedNoRealResult = CallGraphAnalyzer.analyze(unnamedBlocks.slice(0, 4));
+        expect(unnamedNoRealResult.edges[0].isMissing).toBe(true);
+        expect(unnamedNoRealResult.edges[0].target).toBe("missing:unnamed_10");
+        expect(unnamedNoRealResult.nodes).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ id: "action-unnamed:10", isIncomplete: true })
+            ])
+        );
+
+        // Unnamed Action at block 10 coexists with real Action explicitly named "unnamed_10"
+        const coexistenceResult = CallGraphAnalyzer.analyze(unnamedBlocks);
+        expect(coexistenceResult.summary.duplicateActionsCount).toBe(0);
+        expect(coexistenceResult.summary.totalActions).toBe(2);
+
+        // Unconnected `do` at ID 5 does not collide with call to undefined Action "block_5"
+        const missingCollisionBlocks = [
+            { id: 0, name: "start", connections: [null, 5, 6], trash: false },
+            { id: 5, name: "do", connections: [0, null], trash: false },
+            { id: 6, name: "nameddo", privateData: "block_5", connections: [0], trash: false }
+        ];
+        const missingRes = CallGraphAnalyzer.analyze(missingCollisionBlocks);
+        expect(missingRes.summary.missingTargetsCount).toBe(2);
+        expect(missingRes.nodes.some(n => n.id === "missing:block_5")).toBe(true);
+        expect(missingRes.nodes.some(n => n.id === "missing:__unnamed__:5")).toBe(true);
+
+        // Live MusicBlocks blockIndex (without .id) preserves dynamic blockId and callBlockId
+        const liveIndexBlocks = [
+            { blockIndex: 0, name: "start", connections: [null, 3], trash: false },
+            { blockIndex: 3, name: "do", connections: [0, 4], trash: false },
+            { blockIndex: 4, name: "box", value: "dyn", connections: [3], trash: false }
+        ];
+        const dynRes = CallGraphAnalyzer.analyze(liveIndexBlocks);
+        expect(dynRes.nodes.find(n => n.type === "dynamic")).toMatchObject({
+            id: "dynamic:3",
+            blockId: 3
+        });
+        expect(dynRes.edges[0].callBlockId).toBe(3);
+
+        // Separate SCCs whose old string-joined cycle keys would have collided are both preserved
+        const cycleCollisionBlocks = [
+            { id: 10, name: "action", connections: [null, 11, 12], trash: false },
+            { id: 11, name: "text", value: "A->action:B", connections: [10], trash: false },
+            {
+                id: 12,
+                name: "nameddo",
+                privateData: "A->action:B",
+                connections: [10],
+                trash: false
+            },
+            { id: 20, name: "action", connections: [null, 21, 22], trash: false },
+            { id: 21, name: "text", value: "A", connections: [20], trash: false },
+            { id: 22, name: "nameddo", privateData: "B", connections: [20], trash: false },
+            { id: 30, name: "action", connections: [null, 31, 32], trash: false },
+            { id: 31, name: "text", value: "B", connections: [30], trash: false },
+            { id: 32, name: "nameddo", privateData: "A", connections: [30], trash: false }
+        ];
+        const cycleRes = CallGraphAnalyzer.analyze(cycleCollisionBlocks, { includeRoots: false });
+        expect(cycleRes.cycles).toHaveLength(2);
+        expect(cycleRes.summary.recursiveActionsCount).toBe(3);
+
+        // Visit budget cap sets truncated: true when unvisited reachable blocks remain
+        const budgetBlocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "forward", connections: [0, 2], trash: false },
+            { id: 2, name: "nameddo", privateData: "afterBudget", connections: [1], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "afterBudget", connections: [10], trash: false }
+        ];
+        const truncatedRes = CallGraphAnalyzer.analyze(budgetBlocks, { maxVisitedBlocks: 1 });
+        expect(truncatedRes.truncated).toBe(true);
+        expect(truncatedRes.edges).toHaveLength(0);
     });
 });

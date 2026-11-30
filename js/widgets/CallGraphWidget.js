@@ -32,6 +32,8 @@ class CallGraphWidget {
         this.activity = activity;
         this.isOpen = true;
         this.currentFilter = "";
+        this._maximizeTimer = null;
+        this._highlightTimers = new Map();
 
         // Transform state for pan and zoom
         this.transform = {
@@ -69,19 +71,27 @@ class CallGraphWidget {
         }
 
         // Window controls
-        this.widgetWindow.addButton(
+        const refreshBtn = this.widgetWindow.addButton(
             "reload.svg",
             24,
             typeof _ === "function" ? _("Refresh") : "Refresh"
-        ).onclick = () => {
+        );
+        if (refreshBtn && refreshBtn.dataset) {
+            refreshBtn.dataset.codemapAction = "refresh";
+        }
+        refreshBtn.onclick = () => {
             this.refresh();
         };
 
-        this.widgetWindow.addButton(
+        const fitBtn = this.widgetWindow.addButton(
             "icon-expand.svg",
             24,
             typeof _ === "function" ? _("Fit to View") : "Fit to View"
-        ).onclick = () => {
+        );
+        if (fitBtn && fitBtn.dataset) {
+            fitBtn.dataset.codemapAction = "fit";
+        }
+        fitBtn.onclick = () => {
             this.fitToView();
         };
 
@@ -90,7 +100,15 @@ class CallGraphWidget {
         };
 
         this.widgetWindow.onmaximize = () => {
-            setTimeout(() => this.fitToView(), 100);
+            if (this._maximizeTimer !== null) {
+                clearTimeout(this._maximizeTimer);
+            }
+            this._maximizeTimer = setTimeout(() => {
+                this._maximizeTimer = null;
+                if (this.isOpen) {
+                    this.fitToView();
+                }
+            }, 100);
         };
     }
 
@@ -300,8 +318,17 @@ class CallGraphWidget {
         this.currentLayout = layout;
 
         this._renderGraph(analysis, layout);
+        this._applyFilter();
         this._updateSummary(analysis.summary, analysis.cycles);
         this.fitToView();
+    }
+
+    /**
+     * Re-applies active palette theme CSS custom properties without rebuilding
+     * the graph or resetting the user's pan/zoom viewport.
+     */
+    refreshThemeColors() {
+        this._syncThemeColors();
     }
 
     /**
@@ -548,7 +575,7 @@ class CallGraphWidget {
             text.setAttribute("text-anchor", "middle");
             text.setAttribute("dominant-baseline", "central");
             text.setAttribute("class", "codemap-node-text");
-            text.textContent = `${iconText}${node.label}`;
+            text.textContent = this._formatNodeLabel(iconText, node.label, node.width);
             nodeG.appendChild(text);
 
             // Call count badge if called
@@ -591,6 +618,9 @@ class CallGraphWidget {
             nodeG.onkeydown = e => {
                 if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
+                    if (typeof e.stopPropagation === "function") {
+                        e.stopPropagation();
+                    }
                     this.focusNode(node);
                 }
             };
@@ -678,6 +708,109 @@ class CallGraphWidget {
     }
 
     /**
+     * Truncates a node card's visible SVG text so it remains within card bounds.
+     * Full untruncated labels are kept on the SVG tooltip and aria-label.
+     *
+     * @private
+     * @param {string} iconText
+     * @param {string} label
+     * @param {number} cardWidth
+     * @returns {string}
+     */
+    _formatNodeLabel(iconText, label, cardWidth) {
+        const fullText = `${iconText || ""}${label || ""}`;
+        const availableWidth = Math.max(80, (cardWidth || 160) - 24);
+        const maxChars = Math.max(8, Math.floor(availableWidth / 8.5));
+        if (fullText.length <= maxChars) {
+            return fullText;
+        }
+        return `${fullText.slice(0, maxChars - 1)}…`;
+    }
+
+    /**
+     * Resolves a workspace block instance from blockList by block ID or index.
+     *
+     * @private
+     * @param {number|string} blockId
+     * @returns {Object|null}
+     */
+    _resolveBlockById(blockId) {
+        const blockList = this.activity?.blocks?.blockList;
+        if (blockId === null || blockId === undefined || !blockList) {
+            return null;
+        }
+        const direct = blockList[blockId];
+        const isDirectMatch =
+            direct &&
+            (direct.blockIndex === blockId ||
+                direct.id === blockId ||
+                (direct.id === undefined && direct.blockIndex === undefined));
+        if (isDirectMatch) {
+            return direct;
+        }
+        const list = Array.isArray(blockList) ? blockList : Object.values(blockList);
+        return list.find(b => b && (b.blockIndex === blockId || b.id === blockId)) || null;
+    }
+
+    /**
+     * Ensures a block nested inside a collapsed stack is revealed (by expanding
+     * collapsed ancestors top-down) or falls back to the nearest visible ancestor.
+     *
+     * @private
+     * @param {Object} block
+     * @returns {Object|null}
+     */
+    _resolveVisibleTargetBlock(block) {
+        if (!block || block.trash) {
+            return null;
+        }
+
+        const isBlockHidden = b =>
+            Boolean(b.inCollapsed) || (b.container ? b.container.visible === false : false);
+
+        if (!isBlockHidden(block)) {
+            return block.container ? block : null;
+        }
+
+        // Collect parent chain to expand any collapsed ancestors outermost-first
+        const ancestors = [];
+        const seen = new Set([block]);
+        let curr = block;
+        while (curr && Array.isArray(curr.connections)) {
+            const parentId = curr.connections[0];
+            if (parentId === null || parentId === undefined) {
+                break;
+            }
+            const parentBlock = this._resolveBlockById(parentId);
+            if (!parentBlock || seen.has(parentBlock)) {
+                break;
+            }
+            seen.add(parentBlock);
+            ancestors.push(parentBlock);
+            curr = parentBlock;
+        }
+
+        for (let i = ancestors.length - 1; i >= 0; i--) {
+            const anc = ancestors[i];
+            if (anc.collapsed && typeof anc.collapseToggle === "function") {
+                anc.collapseToggle();
+            }
+        }
+
+        if (!isBlockHidden(block) && block.container) {
+            return block;
+        }
+
+        for (const anc of ancestors) {
+            if (!anc.trash && anc.container && !isBlockHidden(anc)) {
+                return anc;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Panning / focusing workspace on a given block.
      *
      * @param {Object} node - Target node object.
@@ -693,23 +826,10 @@ class CallGraphWidget {
             return false;
         }
 
-        let block = this.activity.blocks.blockList[node.blockId];
-        const isTargetBlock = b =>
-            b &&
-            (b.blockIndex === node.blockId ||
-                b.id === node.blockId ||
-                (b === this.activity.blocks.blockList[node.blockId] &&
-                    b.id === undefined &&
-                    b.blockIndex === undefined));
+        const rawBlock = this._resolveBlockById(node.blockId);
+        const block = this._resolveVisibleTargetBlock(rawBlock);
 
-        if (!isTargetBlock(block)) {
-            const list = Array.isArray(this.activity.blocks.blockList)
-                ? this.activity.blocks.blockList
-                : Object.values(this.activity.blocks.blockList);
-            block = list.find(b => b && (b.blockIndex === node.blockId || b.id === node.blockId));
-        }
-
-        if (!block || block.trash || !block.container) {
+        if (!block || !block.container) {
             return false;
         }
 
@@ -730,15 +850,25 @@ class CallGraphWidget {
 
         // Temporary visual highlight
         if (typeof block.highlight === "function") {
+            const existingTimer = this._highlightTimers.get(block);
+            if (existingTimer !== undefined) {
+                clearTimeout(existingTimer);
+                this._highlightTimers.delete(block);
+            }
             block.highlight();
             this._refreshStage();
 
-            setTimeout(() => {
+            const timerId = setTimeout(() => {
+                this._highlightTimers.delete(block);
+                if (!this.isOpen) {
+                    return;
+                }
                 if (typeof block.unhighlight === "function") {
                     block.unhighlight();
                     this._refreshStage();
                 }
             }, 1500);
+            this._highlightTimers.set(block, timerId);
         }
 
         return true;
@@ -809,10 +939,30 @@ class CallGraphWidget {
     }
 
     /**
-     * Cleans up event listeners and destroys the widget window.
+     * Cleans up event listeners, pending timers, and destroys the widget window.
      */
     destroy() {
         this.isOpen = false;
+
+        if (this._maximizeTimer !== null) {
+            clearTimeout(this._maximizeTimer);
+            this._maximizeTimer = null;
+        }
+
+        if (this._highlightTimers && this._highlightTimers.size > 0) {
+            let released = false;
+            for (const [block, timerId] of this._highlightTimers.entries()) {
+                clearTimeout(timerId);
+                if (block && typeof block.unhighlight === "function") {
+                    block.unhighlight();
+                    released = true;
+                }
+            }
+            this._highlightTimers.clear();
+            if (released) {
+                this._refreshStage();
+            }
+        }
 
         if (this.svg && this._onMouseDown) {
             this.svg.removeEventListener("mousedown", this._onMouseDown);

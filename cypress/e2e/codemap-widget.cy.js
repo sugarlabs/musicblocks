@@ -72,13 +72,13 @@ describe("Code Map Visualizer Widget", () => {
         cy.get(".windowFrame .codemap-search-input").clear();
 
         // 6. Test Fit to View button in window title bar
-        cy.get(".windowFrame .wfbtItem img[src*='icon-expand']").first().click();
+        cy.get('.windowFrame.codemap-widget-frame [data-codemap-action="fit"]').click();
 
         // 7. Test Refresh button in window title bar
-        cy.get(".windowFrame .wfbtItem img[src*='reload']").first().click();
+        cy.get('.windowFrame.codemap-widget-frame [data-codemap-action="refresh"]').click();
 
         // 8. Close the Code Map window frame
-        cy.get(".windowFrame .wftButton.close").click();
-        cy.get(".windowFrame").should("not.exist");
+        cy.get(".windowFrame.codemap-widget-frame .wftButton.close").click();
+        cy.get(".windowFrame.codemap-widget-frame").should("not.exist");
     });
 });
