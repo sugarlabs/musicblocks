@@ -126,6 +126,52 @@ function setupWidgetBlocks(activity) {
      * @type {Object.<string, Array<{run: number, resume: Function}>>}
      */
     const _widgetRequests = {};
+    const _widgetScopes = new WeakMap();
+
+    /** Track live collection scopes, including repeated activations of one block. */
+    function _enterWidgetScope(logo, flag, prefix, turtle, blk) {
+        let run = _widgetScopes.get(logo);
+        if (!run || run.generation !== logo.runGeneration) {
+            run = { generation: logo.runGeneration, flags: new Map(), serial: 0 };
+            _widgetScopes.set(logo, run);
+        }
+        let scopes = run.flags.get(flag);
+        if (!scopes) {
+            scopes = new Set();
+            run.flags.set(flag, scopes);
+        }
+        const baseName = prefix + turtle + "_" + blk;
+        const first = scopes.size === 0;
+        let name = baseName;
+        if (Array.from(scopes).some(scope => scope.name === name)) {
+            name += "_activation_" + ++run.serial;
+        }
+        const scope = {
+            first,
+            name,
+            sync: () => {
+                if (_widgetScopes.get(logo) === run && logo.runGeneration === run.generation) {
+                    logo[flag] = run.flags.get(flag).size > 0;
+                }
+            },
+            leave: () => {
+                if (
+                    _widgetScopes.get(logo) !== run ||
+                    run.flags.get(flag) !== scopes ||
+                    logo.runGeneration !== run.generation ||
+                    logo.stopTurtle ||
+                    !scopes.delete(scope)
+                ) {
+                    return null;
+                }
+                scope.sync();
+                return scopes.size === 0;
+            }
+        };
+        scopes.add(scope);
+        logo[flag] = true;
+        return scope;
+    }
 
     /**
      * Removes and returns the blocks waiting for a widget.
@@ -525,7 +571,7 @@ function setupWidgetBlocks(activity) {
                 }
             }
 
-            const listenerName = "_temperament_" + turtle;
+            const listenerName = "_temperament_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -603,14 +649,14 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inSample = true;
+            const scope = _enterWidgetScope(logo, "inSample", "_sampler_", turtle, blk);
 
-            const listenerName = "_sampler_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = event => {
+                if (!scope.leave()) return;
                 logo.sample.init(activity);
-                logo.inSample = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -701,7 +747,10 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inTimbre = true;
+            const scope = _enterWidgetScope(logo, "inTimbre", "_timbre_", turtle, blk);
+            const parentTimbre = logo.timbre;
+            if (!scope.first) logo.timbre = new TimbreWidget();
+            const timbre = logo.timbre;
 
             if (typeof args[0] === "string") {
                 // CLear out the instrument because we will recreate it in the widget.
@@ -744,11 +793,15 @@ function setupWidgetBlocks(activity) {
             logo.timbre.duoSynthParams = [];
             logo.timbre.notesToPlay = [];
 
-            const listenerName = "_timbre_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
-                logo.timbre.init(activity);
+                const last = scope.leave();
+                if (last === null) return;
+                if (!last && logo.timbre === timbre) logo.timbre = parentTimbre;
+                timbre.init(activity);
+                scope.sync();
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -796,19 +849,23 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The processed arguments.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideMeterWidget = true;
-            logo._meterBlock = null;
+            const scope = _enterWidgetScope(
+                logo,
+                "insideMeterWidget",
+                "_meterwidget_",
+                turtle,
+                blk
+            );
+            if (scope.first) logo._meterBlock = null;
 
-            const listenerName = "_meterwidget_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
-            const resetFlag = () => {
-                logo.insideMeterWidget = false;
-            };
+            const resetFlag = scope.sync;
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 if (!_hasValidMeterWidgetInput(logo)) {
-                    logo.insideMeterWidget = false;
                     return;
                 }
 
@@ -891,17 +948,16 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The processed arguments.
          */
         flow(args, logo, turtle, blk) {
-            logo.oscilloscopeTurtles = [];
-            logo.inOscilloscope = true;
+            const scope = _enterWidgetScope(logo, "inOscilloscope", "_oscilloscope_", turtle, blk);
+            if (scope.first) logo.oscilloscopeTurtles = [];
 
-            const listenerName = "_oscilloscope_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
-            const resetFlag = () => {
-                logo.inOscilloscope = false;
-            };
+            const resetFlag = scope.sync;
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 _lazyLoadWidget(
                     logo,
                     "Oscilloscope",
@@ -963,16 +1019,15 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideModeWidget = true;
+            const scope = _enterWidgetScope(logo, "insideModeWidget", "_modewidget_", turtle, blk);
 
-            const listenerName = "_modewidget_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
-            const resetFlag = () => {
-                logo.insideModeWidget = false;
-            };
+            const resetFlag = scope.sync;
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 // Re-show an already-open widget instead of building a second
                 // instance (duplicate toolbar buttons, overwritten handlers).
                 if (logo.modeWidget && logo.modeWidget !== "loading") {
@@ -986,7 +1041,9 @@ function setupWidgetBlocks(activity) {
                     _getWidgetDependencies(typeof ModeWidget !== "undefined" ? ModeWidget : null, [
                         "widgets/modewidget"
                     ]),
-                    () => new ModeWidget(activity)
+                    () => new ModeWidget(activity),
+                    resetFlag,
+                    resetFlag
                 );
             };
 
@@ -1038,14 +1095,18 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideChordBuilder = true;
+            const scope = _enterWidgetScope(
+                logo,
+                "insideChordBuilder",
+                "_chordbuilder_",
+                turtle,
+                blk
+            );
 
-            const listenerName = "_chordbuilder_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
-            const resetFlag = () => {
-                logo.insideChordBuilder = false;
-            };
+            const resetFlag = scope.sync;
 
             const cleanupOnError = () => {
                 logo.chordBuilderWidget = null;
@@ -1053,6 +1114,7 @@ function setupWidgetBlocks(activity) {
             };
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 if (logo.chordBuilderWidget && logo.chordBuilderWidget !== "loading") {
                     if (typeof logo.chordBuilderWidget.syncKeyAndModeFromTurtle === "function") {
                         logo.chordBuilderWidget.syncKeyAndModeFromTurtle(turtle);
@@ -1150,18 +1212,20 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inTempo = true;
-            logo.tempo.BPMBlocks = [];
-            logo.tempo.BPMs = [];
-            logo.tempo.BPMTurtles = [];
-            logo.tempo.beatValues = [];
+            const scope = _enterWidgetScope(logo, "inTempo", "_tempo_", turtle, blk);
+            if (scope.first) {
+                logo.tempo.BPMBlocks = [];
+                logo.tempo.BPMs = [];
+                logo.tempo.BPMTurtles = [];
+                logo.tempo.beatValues = [];
+            }
 
-            const listenerName = "_tempo_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 logo.tempo.init(activity);
-                logo.inTempo = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1249,7 +1313,7 @@ function setupWidgetBlocks(activity) {
 
             logo.arpeggio.notesToPlay = [];
 
-            const listenerName = "_arpeggio_" + turtle;
+            const listenerName = "_arpeggio_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1337,18 +1401,26 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inPitchDrumMatrix = true;
-            logo.pitchDrumMatrix.blockNo = blk;
-            logo.pitchDrumMatrix.rowLabels = [];
-            logo.pitchDrumMatrix.rowArgs = [];
-            logo.pitchDrumMatrix.drums = [];
-            logo.pitchDrumMatrix.clearBlocks();
+            const scope = _enterWidgetScope(
+                logo,
+                "inPitchDrumMatrix",
+                "_pitchdrummatrix_",
+                turtle,
+                blk
+            );
+            if (scope.first) {
+                logo.pitchDrumMatrix.blockNo = blk;
+                logo.pitchDrumMatrix.rowLabels = [];
+                logo.pitchDrumMatrix.rowArgs = [];
+                logo.pitchDrumMatrix.drums = [];
+                logo.pitchDrumMatrix.clearBlocks();
+            }
 
-            const listenerName = "_pitchdrummatrix_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
-                logo.inPitchDrumMatrix = false;
+                if (!scope.leave()) return;
                 if (
                     logo.pitchDrumMatrix.drums.length === 0 ||
                     !logo.pitchDrumMatrix.hasPitchRows()
@@ -1423,15 +1495,15 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inPitchSlider = true;
-            logo.pitchSlider.frequencies = [];
+            const scope = _enterWidgetScope(logo, "inPitchSlider", "_pitchslider_", turtle, blk);
+            if (scope.first) logo.pitchSlider.frequencies = [];
 
-            const listenerName = "_pitchslider_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 logo.pitchSlider.init(activity);
-                logo.inPitchSlider = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1685,17 +1757,24 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.pitchStaircase.Stairs = [];
-            logo.pitchStaircase.stairPitchBlocks = [];
+            const scope = _enterWidgetScope(
+                logo,
+                "inPitchStaircase",
+                "_pitchstaircase_",
+                turtle,
+                blk
+            );
+            if (scope.first) {
+                logo.pitchStaircase.Stairs = [];
+                logo.pitchStaircase.stairPitchBlocks = [];
+            }
 
-            logo.inPitchStaircase = true;
-
-            const listenerName = "_pitchstaircase_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 logo.pitchStaircase.init(activity);
-                logo.inPitchStaircase = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1809,15 +1888,18 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.rhythmRuler.Rulers = [];
-            logo.rhythmRuler.Drums = [];
-            logo.rhythmRuler.rulerBlock = blk;
-            logo.inRhythmRuler = true;
+            const scope = _enterWidgetScope(logo, "inRhythmRuler", "_rhythmruler_", turtle, blk);
+            if (scope.first) {
+                logo.rhythmRuler.Rulers = [];
+                logo.rhythmRuler.Drums = [];
+                logo.rhythmRuler.rulerBlock = blk;
+            }
 
-            const listenerName = "_rhythmruler_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 logo.rhythmRuler.init(activity);
             };
 
@@ -2065,26 +2147,25 @@ function setupWidgetBlocks(activity) {
             // Setting the flag before the lazy-load finished let concurrently
             // playing stacks call into the "loading" placeholder and crash;
             // see the note-collection branches in turtle-singer.js.
-            logo.inMatrix = true;
+            const scope = _enterWidgetScope(logo, "inMatrix", "_matrix_", turtle, blk);
+            if (scope.first) {
+                logo.phraseMaker.blockNo = blk;
+                logo.phraseMaker._instrumentName = DEFAULTVOICE;
+                logo.phraseMaker.rowLabels = [];
+                logo.phraseMaker.rowArgs = [];
+                logo.phraseMaker.graphicsBlocks = [];
+                logo.phraseMaker.clearBlocks();
+                logo.phraseMaker.lyricsON = false;
+                logo.tupletRhythms = [];
+                logo.tupletParams = [];
+                logo.addingNotesToTuplet = false;
+            }
 
-            logo.phraseMaker.blockNo = blk;
-
-            logo.phraseMaker._instrumentName = DEFAULTVOICE;
-
-            logo.phraseMaker.rowLabels = [];
-            logo.phraseMaker.rowArgs = [];
-            logo.phraseMaker.graphicsBlocks = [];
-            logo.phraseMaker.clearBlocks();
-            logo.phraseMaker.lyricsON = false;
-
-            logo.tupletRhythms = [];
-            logo.tupletParams = [];
-            logo.addingNotesToTuplet = false;
-
-            const listenerName = "_matrix_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 if (logo.tupletRhythms.length === 0 || logo.phraseMaker.rowLabels.length === 0) {
                     activity.errorMsg(
                         _(
@@ -2270,20 +2351,19 @@ function setupWidgetBlocks(activity) {
             };
 
             const structuralFields = collectStatusFields();
-            logo.statusFields = []; // Clear for the actual interpreter run
+            const scope = _enterWidgetScope(logo, "inStatusMatrix", "_status_", turtle, blk);
+            if (scope.first) logo.statusFields = []; // Clear for the actual interpreter run
 
-            logo.inStatusMatrix = true;
-
-            const listenerName = "_status_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 if (logo.statusFields.length === 0) {
                     logo.statusFields = structuralFields.slice();
                 }
                 dedupeStatusFields();
                 logo.statusMatrix.init(activity);
-                logo.inStatusMatrix = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -2331,7 +2411,7 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            const listenerName = "_aimusic_" + turtle;
+            const listenerName = "_aimusic_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -2414,14 +2494,20 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inReflectionMatrix = true;
+            const scope = _enterWidgetScope(
+                logo,
+                "inReflectionMatrix",
+                "_reflection_",
+                turtle,
+                blk
+            );
 
-            const listenerName = "_reflection_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 logo.reflection.init(activity);
-                logo.inReflectionMatrix = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -2506,28 +2592,27 @@ function setupWidgetBlocks(activity) {
 
             // Same ordering as the matrix flow above: the flag must not be
             // raised while logo.legoWidget is still the "loading" placeholder.
-            logo.inLegoWidget = true;
+            const scope = _enterWidgetScope(logo, "inLegoWidget", "_legobricks_", turtle, blk);
+            if (scope.first) {
+                logo.legoWidget.blockNo = blk;
+                logo.legoWidget.rowLabels = [];
+                logo.legoWidget.rowArgs = [];
+                logo.legoWidget.clearBlocks();
+            }
 
-            logo.legoWidget.blockNo = blk;
-
-            logo.legoWidget.rowLabels = [];
-            logo.legoWidget.rowArgs = [];
-            logo.legoWidget.clearBlocks();
-
-            const listenerName = "_legobricks_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
+            const listenerName = scope.name;
+            logo.setDispatchBlock(blk, turtle, listenerName, true);
 
             const __listener = () => {
+                if (!scope.leave()) return;
                 if (logo.legoWidget.rowLabels.length === 0) {
                     activity.errorMsg(
                         _("You must have at least one pitch block in the LEGO bricks widget."),
                         blk
                     );
                 } else {
-                    logo.legoWidget.blockNo = blk;
                     logo.legoWidget.init(activity);
                 }
-                logo.inLegoWidget = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -2582,7 +2667,7 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            const listenerName = "_aidebugger_" + turtle;
+            const listenerName = "_aidebugger_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
