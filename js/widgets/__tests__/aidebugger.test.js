@@ -1505,7 +1505,8 @@ describe("AIDebuggerWidget", () => {
 
             originalWidgetWindows = window.widgetWindows;
             window.widgetWindows = {
-                windowFor: jest.fn(() => mockWidgetWindow)
+                windowFor: jest.fn(() => mockWidgetWindow),
+                _handleResize: jest.fn()
             };
 
             debuggerWidget = new AIDebuggerWidget();
@@ -1524,6 +1525,7 @@ describe("AIDebuggerWidget", () => {
             expect(mockWidgetWindow.clear).toHaveBeenCalled();
             expect(mockWidgetWindow.show).toHaveBeenCalled();
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
+            expect(window.widgetWindows._handleResize).toHaveBeenCalled();
             expect(mockActivity.textMsg).toHaveBeenCalledWith("Debugger initialized");
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
@@ -2074,9 +2076,21 @@ describe("AIDebuggerWidget", () => {
         beforeEach(() => {
             isMax = false;
             const body = document.createElement("div");
+            const frame = {
+                style: {},
+                offsetHeight: 0,
+                clientHeight: 0,
+                getBoundingClientRect: jest.fn(() => ({ top: 64 }))
+            };
+            const titleBar = {
+                offsetHeight: 29,
+                getBoundingClientRect: jest.fn(() => ({ height: 29 }))
+            };
             mockWidgetWindow = {
                 isMaximized: () => isMax,
-                getWidgetBody: () => body
+                getWidgetBody: () => body,
+                getWidgetFrame: () => frame,
+                getDragElement: () => titleBar
             };
             debuggerWidget = new AIDebuggerWidget();
             debuggerWidget.widgetWindow = mockWidgetWindow;
@@ -2094,6 +2108,21 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+        });
+
+        test("limits the body height to the viewport space below the window title bar", () => {
+            const originalHeight = window.innerHeight;
+            window.innerHeight = 500;
+            mockWidgetWindow.getWidgetFrame().getBoundingClientRect.mockReturnValue({ top: 128 });
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.height).toBe("339px");
+                expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("372px");
+            } finally {
+                window.innerHeight = originalHeight;
+            }
         });
     });
 

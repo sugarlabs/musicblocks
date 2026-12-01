@@ -298,11 +298,15 @@ window.widgetWindows = {
                 if (!win._rolled) {
                     win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
                 }
+                if (typeof win.onresize === "function") win.onresize();
                 continue;
             }
 
             // Preserve the existing small-screen behavior for floating windows.
-            if (window.innerWidth <= 600) continue;
+            if (window.innerWidth <= 600) {
+                if (typeof win.onresize === "function") win.onresize();
+                continue;
+            }
 
             const rect = win._frame.getBoundingClientRect();
             const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
@@ -314,6 +318,7 @@ window.widgetWindows = {
             if (x !== rect.left || y !== rect.top) {
                 win.setPosition(x, y);
             }
+            if (typeof win.onresize === "function") win.onresize();
         }
     },
     _initGlobalListeners() {
@@ -1172,6 +1177,14 @@ class WidgetWindow {
      * @returns {WidgetWindow} this
      */
     onmaximize() {
+        return this;
+    }
+
+    /**
+     * @public
+     * @returns {WidgetWindow} this
+     */
+    onresize() {
         return this;
     }
 

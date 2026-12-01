@@ -1012,6 +1012,38 @@ describe("widgetWindows", () => {
                 toolbars.remove();
             }
         });
+
+        test("resizes a floating window after clamping it below the auxiliary toolbar", () => {
+            const { toolbars } = createToolbarLayout("block");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow();
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: 64,
+                    width: 900,
+                    height: 650
+                });
+                let topWhenResized;
+                win.onresize = jest.fn(() => {
+                    topWhenResized = win._frame.style.top;
+                });
+
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("128px");
+                expect(win.onresize).toHaveBeenCalled();
+                expect(topWhenResized).toBe("128px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
     });
 
     describe("_maximize and _restore", () => {
