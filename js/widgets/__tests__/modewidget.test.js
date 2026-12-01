@@ -1763,10 +1763,13 @@ describe("ModeWidget", () => {
 
         test("play button's accessible name tracks Play/Stop so screen readers hear its current state", () => {
             modeWidget._playButton.onclick();
-            expect(modeWidget._playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Stop");
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Stop"
+            );
 
             modeWidget._playButton.onclick();
-            expect(modeWidget._playButton.setAttribute).toHaveBeenCalledWith(
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
                 "aria-label",
                 "Play all"
             );
