@@ -826,6 +826,10 @@ class ModeWidget {
 
         // Save button
         const saveBtn = iconButton("save-button.svg", _("Save"), () => {
+            if (!this._hasSelectedNotes()) {
+                this.textMsg(_("Click in the circle to select notes for the mode."), 3000);
+                return;
+            }
             const name = nameInput.value.trim();
             if (!name) {
                 this.errorMsg(_("Please enter a mode name."));
@@ -1758,12 +1762,16 @@ class ModeWidget {
         });
     }
 
+    _hasSelectedNotes() {
+        return this._selectedNotes.slice(0, this._activeEDO).some(Boolean);
+    }
+
     _save() {
         const n = this._activeEDO;
 
         // With no notes selected the stacks below would point at blocks
         // that are never created, so there is nothing to save.
-        if (!this._selectedNotes.slice(0, n).some(Boolean)) {
+        if (!this._hasSelectedNotes()) {
             this.textMsg(_("Click in the circle to select notes for the mode."), 3000);
             return;
         }

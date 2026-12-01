@@ -1213,6 +1213,31 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("Save button does not store a custom mode when no notes are selected", () => {
+        const saveBtn = document.createElement.mock.results
+            .map(r => r.value)
+            .filter(el => el && el.title === "Save" && typeof el.onclick === "function")
+            .pop();
+        modeWidget._nameInput.value = "empty";
+        modeWidget._selectedNotes = modeWidget._selectedNotes.map(() => false);
+        modeWidget.blocks.loadNewBlocks = jest.fn();
+        const saveCustomMode = jest.spyOn(modeWidget, "_saveCustomMode");
+        mockActivity.textMsg.mockClear();
+
+        saveBtn.onclick();
+
+        expect(saveCustomMode).not.toHaveBeenCalled();
+        expect(modeWidget.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "Click in the circle to select notes for the mode.",
+            3000
+        );
+        expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+            "Mode saved: empty",
+            expect.anything()
+        );
+    });
+
     const toPitches = cents => cents.map(c => ({ cents: c, ratio: Math.pow(2, c / 1200) }));
 
     test("_findEdoSteps keeps the current EDO when the .scl fits it", () => {
