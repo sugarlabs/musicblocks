@@ -52,6 +52,10 @@ class PitchDrumMatrixCells {
         let cellRow;
         let cell;
         for (let i = 0; i < pdmTable.rows.length - 1; i++) {
+            const labelCell = pdmTable.rows[i]?.cells?.[0];
+            if (labelCell && Number.isNaN(parseInt(labelCell.dataset?.octave, 10))) {
+                continue;
+            }
             table = this._pdmCellTables[i];
             cellRow = table.rows[0];
 
@@ -92,7 +96,12 @@ class PitchDrumMatrixCells {
                     }
                 }
 
-                if (row === -1 || col === -1) {
+                const labelCell = pdmTable.rows[row]?.cells?.[0];
+                if (
+                    row === -1 ||
+                    col === -1 ||
+                    (labelCell && Number.isNaN(parseInt(labelCell.dataset?.octave, 10)))
+                ) {
                     continue;
                 }
 
@@ -125,6 +134,10 @@ class PitchDrumMatrixCells {
         // plays them.
         const coli = Number(colIndex);
         const rowi = Number(rowIndex);
+        const labelCell = this._pdmTable.rows[rowi]?.cells?.[0];
+        if (labelCell && Number.isNaN(parseInt(labelCell.dataset?.octave, 10))) {
+            return;
+        }
 
         // Find the drum cell
         const drumTable = this._pdmDrumTable;
@@ -189,6 +202,9 @@ class PitchDrumMatrixCells {
         let row = pdmTable.rows[rowIndex];
         const noteArg = row.cells[0].dataset.noteArg;
         const octave = parseInt(row.cells[0].dataset.octave, 10);
+        if (Number.isNaN(octave)) {
+            return;
+        }
 
         const drumTable = this._pdmDrumTable;
         row = drumTable.rows[0];

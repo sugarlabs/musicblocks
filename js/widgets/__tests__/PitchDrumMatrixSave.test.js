@@ -185,4 +185,27 @@ describe("PitchDrumMatrixSave", () => {
 
         expect(pairs(saved())).toEqual([["text:" + url, "do", 4]]);
     });
+
+    test("skips rows without a valid octave instead of saving a NaN octave", () => {
+        matrix(
+            [
+                ["do", undefined],
+                ["re", 4]
+            ],
+            ["kick drum"],
+            [[0, 0]]
+        );
+
+        pdm._save();
+        expect(pdm.activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+
+        // When a valid row is also selected, only the valid row is saved with proper chaining
+        pdm._pdmCellTables[1].rows[0].cells[0].style.backgroundColor = "black";
+        pdm._save();
+
+        const stack = saved();
+        expect(pairs(stack)).toEqual([["drumname:kick drum", "re", 4]]);
+        const mapdrums = stack.filter(block => block[1] === "mapdrum");
+        expect(blockAt(stack, mapdrums[0][4][3])[4]).toEqual([mapdrums[0][0], null]);
+    });
 });

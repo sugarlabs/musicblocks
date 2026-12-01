@@ -71,6 +71,10 @@ class PitchDrumMatrixSave {
         let row;
         let cell;
         for (let i = 0; i < pdmTable.rows.length - 1; i++) {
+            const labelCell = pdmTable.rows[i]?.cells?.[0];
+            if (labelCell && Number.isNaN(parseInt(labelCell.dataset?.octave, 10))) {
+                continue;
+            }
             table = this._pdmCellTables[i];
             row = table.rows[0];
             for (let j = 0; j < row.cells.length; j++) {

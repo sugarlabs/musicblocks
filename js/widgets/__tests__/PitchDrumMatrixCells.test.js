@@ -223,4 +223,70 @@ describe("PitchDrumMatrixCells", () => {
             [21, 30, 0]
         ]);
     });
+
+    test("ignores clicks and _setPairCell on rows without a valid octave", () => {
+        const origGetNote = global.getNote;
+        const getNoteSpy = jest.fn(origGetNote);
+        global.getNote = getNoteSpy;
+
+        try {
+            document.body.innerHTML = "";
+            trigger = jest.fn();
+            pdm = new PitchDrumMatrix();
+            pdm.blockNo = 5;
+            pdm.activity = {
+                blocks: { blockList: { 5: undefined } },
+                logo: { synth: { trigger } },
+                turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) },
+                errorMsg: jest.fn()
+            };
+            pdm.widgetWindow = {
+                timerManager: { setTimeout: (callback, delay) => setTimeout(callback, delay) }
+            };
+            pdm._cellScale = 1;
+            pdm.rowLabels = ["C", "D"];
+            pdm.rowArgs = [null, 4];
+            pdm.drums = [...DRUMS];
+            pdm.addRowBlock(20);
+            pdm.addRowBlock(21);
+            pdm.addColBlock(30);
+            pdm.addColBlock(31);
+            const table = document.createElement("table");
+            table.id = "pdmTable";
+            document.body.appendChild(table);
+            pdm._pdmTable = table;
+            pdm._pdmCellTables = [];
+            pdm._makeDrumRow(pdm._makeRows());
+            pdm.makeClickable();
+
+            // Row 0 has no octave: clicking it should be a no-op
+            click(0, 0);
+            expect(selected()).toEqual(["00", "00"]);
+            expect(pdm._blockMap).toEqual([]);
+            expect(getNoteSpy).not.toHaveBeenCalled();
+            expect(trigger).not.toHaveBeenCalled();
+
+            // Direct _setPairCell on row 0 should also skip getNote and synth trigger
+            const cell0 = pdm._pdmCellTables[0].rows[0].cells[0];
+            pdm._setPairCell(0, 0, cell0, true);
+            expect(getNoteSpy).not.toHaveBeenCalled();
+            expect(trigger).not.toHaveBeenCalled();
+
+            // Row 1 has octave 4 and still works normally
+            click(1, 1);
+            expect(selected()).toEqual(["00", "01"]);
+            expect(pdm._blockMap).toEqual([[21, 31, 0]]);
+            expect(getNoteSpy).toHaveBeenCalledWith(
+                "D",
+                4,
+                0,
+                "C major",
+                false,
+                null,
+                pdm.activity.errorMsg
+            );
+        } finally {
+            global.getNote = origGetNote;
+        }
+    });
 });
