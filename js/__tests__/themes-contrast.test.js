@@ -320,6 +320,47 @@ describe("themes.css colour tokens", () => {
     });
 
     it.each(["dark", "highcontrast"])(
+        "keeps shared AI consent buttons readable in the %s theme",
+        theme => {
+            const acceptRule = rules.find(
+                r => r.selector.trim() === `.${theme} .ai-consent-accept`
+            );
+            const cancelRule = rules.find(
+                r => r.selector.trim() === `.${theme} .ai-consent-cancel`
+            );
+            expect(acceptRule).toBeDefined();
+            expect(cancelRule).toBeDefined();
+
+            const tokens = THEMES[theme];
+            const acceptFg = resolveColor(declaration(acceptRule.body, "color"), tokens);
+            const acceptBg = resolveColor(declaration(acceptRule.body, "background-color"), tokens);
+            expect(acceptFg).not.toBeNull();
+            expect(acceptBg).not.toBeNull();
+            expect(contrastRatio(acceptFg, acceptBg)).toBeGreaterThanOrEqual(4.5);
+
+            const cancelFg = resolveColor(declaration(cancelRule.body, "color"), tokens);
+            const cancelBg = resolveColor(declaration(cancelRule.body, "background-color"), tokens);
+            expect(cancelFg).not.toBeNull();
+            expect(cancelBg).not.toBeNull();
+            expect(contrastRatio(cancelFg, cancelBg)).toBeGreaterThanOrEqual(4.5);
+        }
+    );
+
+    it("keeps shared AI consent banner readable in the highcontrast theme", () => {
+        const rule = rules.find(
+            r => r.selector.includes(".ai-consent-banner") && themeOf(r.selector) === "highcontrast"
+        );
+        expect(rule).toBeDefined();
+
+        const tokens = THEMES.highcontrast;
+        const fg = resolveColor(declaration(rule.body, "color"), tokens);
+        const bg = resolveColor(declaration(rule.body, "background-color"), tokens);
+        expect(fg).not.toBeNull();
+        expect(bg).not.toBeNull();
+        expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it.each(["dark", "highcontrast"])(
         "keeps music keyboard containers readable in the %s theme",
         theme => {
             const rule = rules.find(
