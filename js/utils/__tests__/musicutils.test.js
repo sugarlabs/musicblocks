@@ -5006,6 +5006,19 @@ describe("getNote: movable Do outside 12 EDO", () => {
         expect(movableNote("mi♯", "A minor", "equal31")).toEqual(["E♯", 4]);
     });
 
+    it("keeps the old lookup where the scale isn't seven notes, and rests on a bad syllable", () => {
+        // A pentatonic scale has no degree for every syllable, so the 12-EDO list is used.
+        expect(movableNote("mi", "C major pentatonic", "equal19")).toEqual(["E", 4]);
+        expect(movableNote("sol", "C major pentatonic", "equal19")).toEqual(["G", 4]);
+        const errorMsg = jest.fn();
+        expect(getNote("zz", 4, 0, "G major", true, null, errorMsg, "equal19")).toEqual([
+            "R",
+            "",
+            0
+        ]);
+        expect(errorMsg).toHaveBeenCalled();
+    });
+
     it("leaves 12 EDO alone", () => {
         expect(movable("ti", "G major", "equal")).toBe("F♯");
         expect(movable("mi", "E♭ major", "equal")).toBe("G");
