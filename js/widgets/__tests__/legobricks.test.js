@@ -1609,7 +1609,7 @@ describe("LegoWidget — _createToolbarButtons", () => {
 
         expect(legoWidget.isPlaying).toBe(false);
         expect(legoWidget.playButton.querySelector("img").src).toBe("header-icons/play-button.svg");
-        expect(legoWidget.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Play");
+        expect(legoWidget.playButton.setAttribute).toHaveBeenLastCalledWith("aria-label", "Play");
     });
 
     it("should delegate save, export, upload, webcam, and clear buttons to their handlers", () => {

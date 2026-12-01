@@ -679,6 +679,7 @@ describe("Arpeggio Widget", () => {
             arpeggio.__playNote(0);
 
             expect(arpeggio._playing).toBe(false);
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Play");
         });
 
         test("returns immediately if not playing", () => {

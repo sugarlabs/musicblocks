@@ -913,6 +913,39 @@ describe("Sampler Widget", () => {
             addSpy.mockRestore();
         });
 
+        test("playback resets its button when it completes synchronously", () => {
+            widget.init(mockActivity, 1);
+            widget.recordingURL = "recording-url";
+            widget._addSample = jest.fn();
+            mockActivity.logo.synth.playRecording.mockImplementationOnce(onComplete => {
+                onComplete();
+            });
+
+            widget._playbackBtn.onclick();
+
+            expect(widget.playback).toBe(false);
+            expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Playback");
+        });
+
+        test("playback resets its button when it completes naturally", () => {
+            widget.init(mockActivity, 1);
+            widget.recordingURL = "recording-url";
+            widget._addSample = jest.fn();
+            let onComplete;
+            mockActivity.logo.synth.playRecording.mockImplementationOnce(cb => {
+                onComplete = cb;
+            });
+
+            widget._playbackBtn.onclick();
+            expect(widget.playback).toBe(true);
+            expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Stop");
+
+            onComplete();
+
+            expect(widget.playback).toBe(false);
+            expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Playback");
+        });
+
         test("announces Sampler opened on init", () => {
             widget.init(mockActivity, 1);
             expect(announceToScreenReader).toHaveBeenCalledWith("Sampler opened");
