@@ -955,6 +955,56 @@ describe("Test 12: Tempo", () => {
         expect(tempos(blocks)).toEqual([90]);
     });
 
+    it.each([
+        ["long", 128],
+        ["maxima", 256]
+    ])("converts a %s metronome beat unit", async (unit, expected) => {
+        const xml = scorePartwise(
+            `<direction><direction-type><metronome><beat-unit>${unit}</beat-unit>` +
+                `<per-minute>8</per-minute></metronome></direction-type></direction>` +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([expected]);
+    });
+
+    it.each([
+        "",
+        "<beat-unit>unknown</beat-unit><per-minute>120</per-minute>",
+        "<beat-unit>quarter</beat-unit><beat-unit-tied><beat-unit>unknown</beat-unit></beat-unit-tied><per-minute>120</per-minute>",
+        "<beat-unit>quarter</beat-unit>",
+        ...["0", "-1", "Infinity", "NaN"].map(
+            value => `<beat-unit>quarter</beat-unit><per-minute>${value}</per-minute>`
+        )
+    ])("ignores an invalid metronome marking: %s", async marking => {
+        const xml = scorePartwise(
+            `<direction><direction-type><metronome>${marking}</metronome></direction-type></direction>` +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([]);
+    });
+
+    it("keeps a sound tempo when the metronome marking is invalid", async () => {
+        const xml = scorePartwise(
+            "<direction><direction-type><metronome><beat-unit>unknown</beat-unit>" +
+                '</metronome></direction-type><sound tempo="96"/></direction>' +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([96]);
+    });
+
+    it("preserves fractional metronome tempos", async () => {
+        const xml = scorePartwise(
+            "<direction><direction-type><metronome><beat-unit>eighth</beat-unit>" +
+                "<beat-unit-dot/><per-minute>150</per-minute></metronome></direction-type></direction>" +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([112.5]);
+    });
+
     it("includes tied metronome beat units in the quarter-note tempo", async () => {
         const xml =
             '<score-partwise><part id="P1"><measure number="1">' +
@@ -1005,6 +1055,49 @@ describe("Test 12: Tempo", () => {
         expect(tempos(blocks)).toEqual([120]);
         expect(tempo[4][0]).toBe(cNote[4][3]);
         expect(dNote[4][0]).toBe(tempo[0] + 5);
+    });
+
+    it.each([
+        ['<sound tempo="120"/>', '<offset sound="yes">8</offset>'],
+        ['<sound tempo="120"><offset>8</offset></sound>', '<offset sound="yes">0</offset>'],
+        ['<sound tempo="invalid"/>', '<offset sound="yes">8</offset>']
+    ])("uses the playback offset with %s", async (sound, offset) => {
+        const xml = scorePartwise(
+            "<attributes><divisions>8</divisions></attributes>" +
+                "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+                "<per-minute>120</per-minute></metronome></direction-type>" +
+                offset +
+                sound +
+                "</direction>" +
+                SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const [cNote, dNote] = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([120]);
+        expect(tempo[4][0]).toBe(cNote[4][3]);
+        expect(dNote[4][0]).toBe(tempo[0] + 5);
+    });
+
+    it.each([
+        ['<offset sound="no">8</offset>', '<sound tempo="120"/>'],
+        ['<offset sound="yes">8</offset>', '<sound tempo="120"><offset>0</offset></sound>']
+    ])("does not apply a non-playback or overridden direction offset", async (offset, sound) => {
+        const xml = scorePartwise(
+            "<attributes><divisions>8</divisions></attributes>" +
+                "<direction>" +
+                offset +
+                sound +
+                "</direction>" +
+                SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        const setkey = blocks.find(b => blockName(b) === "setkey2");
+        expect(tempos(blocks)).toEqual([120]);
+        expect(setkey[4][3]).toBe(tempo[0]);
     });
 
     it("reads a measure-level <sound tempo> into a setbpm3 block", async () => {

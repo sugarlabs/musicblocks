@@ -549,6 +549,8 @@ const _MXML_MODE_NAME = {
 const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
 
 const _MXML_BEAT_UNIT_QUARTERS = {
+    "maxima": 32,
+    "long": 16,
     "breve": 8,
     "whole": 4,
     "half": 2,
@@ -717,11 +719,11 @@ function _tempoChanges(partEls) {
                             : null;
                     const tempoBpm = hasSoundTempo ? soundTempo : metronomeTempo;
                     const directionOffset =
-                        !hasSoundTempo && child.tagName === "direction"
+                        child.tagName === "direction"
                             ? child.querySelector(':scope > offset[sound="yes"]')
                             : null;
                     const soundOffset = Number(
-                        soundEl ? _text(soundEl, "offset") : directionOffset?.textContent
+                        (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
                     );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
                         changes.push({
