@@ -513,6 +513,24 @@ class Singer {
     static addScalarTransposition(logo, turtle, note, octave, steps) {
         if (steps === 0) return [note, octave];
 
+        // A step count is walked one scale degree at a time below, so a
+        // non-finite or absurdly large value (e.g. a computed 10^308 from
+        // the power block, which passes the finite checks in the step-pitch
+        // and scalar-transpose actions) would hang the main thread. Cap the
+        // walk at 1000 steps as a performance guard only: it is NOT
+        // musically neutral — getNote clamps the octave to 1..10 but the
+        // note letter keeps cycling, so e.g. 1000 steps up from C in
+        // C major lands on B while an uncapped 1001 would land on C.
+        // Treat an overflowed Infinity the same way as a huge finite
+        // value (clamp to the cap in its direction); only NaN, which has
+        // no direction, leaves the note unchanged.
+        if (typeof steps !== "number" || Number.isNaN(steps)) return [note, octave];
+        const MAX_SCALAR_TRANSPOSITION_STEPS = 1000;
+        steps = Math.max(
+            -MAX_SCALAR_TRANSPOSITION_STEPS,
+            Math.min(MAX_SCALAR_TRANSPOSITION_STEPS, steps)
+        );
+
         const activity = logo.activity;
         const tur = activity.turtles.ithTurtle(turtle);
         const temperament = logo && logo.synth && logo.synth.inTemperament;
@@ -2638,15 +2656,57 @@ class Singer {
                                             note => typeof note === "number" || !note.includes("R")
                                         );
                                     // A note with cents or set in hertz is a frequency; MIDI
-                                    // takes the nearest 12-EDO note name.
+                                    // takes the nearest 12-EDO note name. Notes played outside
+                                    // 12-EDO are also converted to their nearest 12-EDO note so
+                                    // MIDI export accurately reflects the sounding pitch and
+                                    // never fails on non-12-EDO accidental spellings (issue #10423).
                                     activity.logo.notationMIDI(
                                         playedBySetDrum
                                             ? ["R"]
                                             : chordNotes.map(note => {
                                                   if (typeof note !== "number") {
+                                                      if (
+                                                          note !== "R" &&
+                                                          activity.logo.synth &&
+                                                          activity.logo.synth.inTemperament &&
+                                                          activity.logo.synth.inTemperament !==
+                                                              "equal"
+                                                      ) {
+                                                          const cleanNote =
+                                                              typeof note === "string"
+                                                                  ? note.replace(/[♮]/gu, "")
+                                                                  : note;
+                                                          const parsed = parseNoteString(cleanNote);
+                                                          if (parsed && parsed[0]) {
+                                                              const freq =
+                                                                  getCachedPitchToFrequency(
+                                                                      parsed[0],
+                                                                      parsed[1],
+                                                                      0,
+                                                                      tur.singer.keySignature,
+                                                                      activity.logo.synth
+                                                                          .inTemperament
+                                                                  );
+                                                              if (
+                                                                  typeof freq === "number" &&
+                                                                  isFinite(freq) &&
+                                                                  freq > 0
+                                                              ) {
+                                                                  const [name12, octave12] =
+                                                                      frequencyToPitch(
+                                                                          freq,
+                                                                          "equal"
+                                                                      );
+                                                                  return name12 + octave12;
+                                                              }
+                                                          }
+                                                      }
                                                       return note;
                                                   }
-                                                  const [name, octave] = frequencyToPitch(note);
+                                                  const [name, octave] = frequencyToPitch(
+                                                      note,
+                                                      "equal"
+                                                  );
                                                   return name + octave;
                                               }),
                                         playedBySetDrum ? [last(tur.singer.drumStyle)] : chordDrums,
