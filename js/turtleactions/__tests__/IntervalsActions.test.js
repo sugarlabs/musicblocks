@@ -437,6 +437,13 @@ describe("setupIntervalsActions", () => {
             // Dbbb and Abbb are both 3 flats below their natural notes; distance is 7 semitones
             expect(Singer.IntervalsActions.GetIntervalSemitones("Dbbb", "Abbb", 0)).toBe(7);
         });
+
+        test("calculates correct semitones for asymmetric Unicode double-sharp (𝄪) and double-flat (𝄫)", () => {
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D𝄫", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D𝄪", 0)).toBe(4);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "F𝄫", 0)).toBe(3);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C𝄪", "G", 0)).toBe(5);
+        });
     });
 
     describe("Microtonal and temperament diatonic interval names in GetCurrentInterval", () => {
