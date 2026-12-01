@@ -1102,7 +1102,7 @@ body.dark #aux-toolbar .aux-group > li > a:hover {
 }
 
 body.highcontrast #aux-toolbar .aux-group > li > a:hover,
-body.highcontrast #aux-toolbar .aux-group > li > a:focus,
+body.highcontrast #aux-toolbar .aux-group > li > a:focus-visible,
 body.highcontrast #aux-toolbar .aux-group > li > a:active,
 body.highcontrast #aux-toolbar .aux-group > li > a.active {
     background-color: #00ffff !important;
@@ -1110,7 +1110,7 @@ body.highcontrast #aux-toolbar .aux-group > li > a.active {
 }
 
 body.highcontrast #aux-toolbar .aux-group > li > a:hover .material-icons,
-body.highcontrast #aux-toolbar .aux-group > li > a:focus .material-icons,
+body.highcontrast #aux-toolbar .aux-group > li > a:focus-visible .material-icons,
 body.highcontrast #aux-toolbar .aux-group > li > a:active .material-icons,
 body.highcontrast #aux-toolbar .aux-group > li > a.active .material-icons {
     color: #000000 !important;
@@ -1394,12 +1394,10 @@ body.light #themedropdown li > a:hover {
 }
 
 body.highcontrast #themedropdown li > a:hover,
-body.highcontrast #themedropdown li > a:focus,
 body.highcontrast #themedropdown li > a:focus-visible,
 body.highcontrast #themedropdown li > a:active,
 body.highcontrast #themedropdown li > a.dropdown-item-focused,
 body.highcontrast #themedropdown li > a.active:hover,
-body.highcontrast #themedropdown li > a.active:focus,
 body.highcontrast #themedropdown li > a.active:focus-visible,
 body.highcontrast #themedropdown li > a.active:active,
 body.highcontrast #themedropdown li > a.active.dropdown-item-focused {
@@ -1411,12 +1409,10 @@ body.highcontrast #themedropdown li > a.active.dropdown-item-focused {
 }
 
 body.highcontrast #themedropdown li > a:hover .material-icons,
-body.highcontrast #themedropdown li > a:focus .material-icons,
 body.highcontrast #themedropdown li > a:focus-visible .material-icons,
 body.highcontrast #themedropdown li > a:active .material-icons,
 body.highcontrast #themedropdown li > a.dropdown-item-focused .material-icons,
 body.highcontrast #themedropdown li > a.active:hover .material-icons,
-body.highcontrast #themedropdown li > a.active:focus .material-icons,
 body.highcontrast #themedropdown li > a.active:focus-visible .material-icons,
 body.highcontrast #themedropdown li > a.active:active .material-icons,
 body.highcontrast #themedropdown li > a.active.dropdown-item-focused .material-icons {
