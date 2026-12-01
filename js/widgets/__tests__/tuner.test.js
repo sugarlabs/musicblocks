@@ -42,6 +42,8 @@ global.generateNoteNames = edo => {
     return names;
 };
 
+global.clampNumber = require("../../utils/utils-logic").clampNumber;
+
 const createMockElement = tagName => ({
     style: {},
     appendChild: jest.fn(),
