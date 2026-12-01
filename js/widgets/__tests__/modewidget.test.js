@@ -1275,6 +1275,7 @@ describe("ModeWidget", () => {
         // A major scale with its third moved off 400 cents. 400 is a step of 12, 24, 36 and
         // 48 EDO and of no other division up to 55, so 48 EDO (25-cent steps) is the only fit.
         const importMajorWithThird = third => {
+            modeWidget._activeEDO = 48;
             const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode").mockReturnValue(true);
             jest.spyOn(modeWidget, "_temperamentKeyForEDO").mockReturnValue("equal");
             jest.spyOn(modeWidget, "_cacheState").mockImplementation(() => {});
