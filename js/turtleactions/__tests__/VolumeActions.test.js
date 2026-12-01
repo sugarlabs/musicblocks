@@ -862,6 +862,41 @@ describe("setupVolumeActions", () => {
             }
         });
 
+        it("matches drum names case-insensitively and with hyphens, spaces, or padding", () => {
+            DRUMNAMES.HiHat = ["hi-hat", "hihat"];
+            DRUMNAMES.BassDrum = ["bass drum", "bass-drum"];
+            DRUMNAMES.Taiko = ["taiko", "japanese drum"];
+            try {
+                Singer.VolumeActions.setSynthVolume("Hi Hat", 75, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume.hihat).toContain(75);
+
+                Singer.VolumeActions.setSynthVolume("hi-hat", 80, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume.hihat).toContain(80);
+
+                Singer.VolumeActions.setSynthVolume("Bass Drum", 65, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume["bass-drum"]).toContain(65);
+
+                Singer.VolumeActions.setSynthVolume("bass-drum", 70, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume["bass-drum"]).toContain(70);
+
+                Singer.VolumeActions.setSynthVolume(" JAPANESE-DRUM ", 60, 0, "testBlock");
+                expect(targetTurtle.singer.synthVolume["japanese drum"]).toContain(60);
+
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+            } finally {
+                delete DRUMNAMES.HiHat;
+                delete DRUMNAMES.BassDrum;
+                delete DRUMNAMES.Taiko;
+            }
+        });
+
+        it("treats whitespace-only synth input as unknown and defaults to DEFAULTVOICE", () => {
+            Singer.VolumeActions.setSynthVolume("   ", 70, 0, "testBlock");
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Synth not found:    ");
+            expect(targetTurtle.singer.synthVolume[DEFAULTVOICE]).toContain(70);
+        });
+
         it("does not re-scan VOICENAMES when synth is already resolved", () => {
             VOICENAMES.ShouldNotMatch = [DEFAULTVOICE, "wrong-synth"];
             try {
@@ -1044,14 +1079,30 @@ describe("setupVolumeActions", () => {
             expect(Singer.VolumeActions.getSynthVolume("Piano", 0)).toBe(70);
         });
 
+        it("should resolve drum display and technical names with case, hyphens, and whitespace", () => {
+            targetTurtle.singer.synthVolume["bass-drum"] = [50, 85];
+            targetTurtle.singer.synthVolume["japanese drum"] = [50, 60];
+            DRUMNAMES.BassDrum = ["bass drum", "bass-drum"];
+            DRUMNAMES.Taiko = ["taiko", "japanese drum"];
+            try {
+                expect(Singer.VolumeActions.getSynthVolume("Bass Drum", 0)).toBe(85);
+                expect(Singer.VolumeActions.getSynthVolume("bass-drum", 0)).toBe(85);
+                expect(Singer.VolumeActions.getSynthVolume(" JAPANESE-DRUM ", 0)).toBe(60);
+            } finally {
+                delete DRUMNAMES.BassDrum;
+                delete DRUMNAMES.Taiko;
+            }
+        });
+
         it("should get synth volume for a stored custom sample key", () => {
             targetTurtle.singer.synthVolume.customsample_bell = [50, 70];
 
             expect(Singer.VolumeActions.getSynthVolume("customsample_bell", 0)).toBe(70);
         });
 
-        it("should return 50 for empty or non-string synth names", () => {
+        it("should return 50 for empty, whitespace-only, or non-string synth names", () => {
             expect(Singer.VolumeActions.getSynthVolume("", 0)).toBe(50);
+            expect(Singer.VolumeActions.getSynthVolume("   ", 0)).toBe(50);
             expect(Singer.VolumeActions.getSynthVolume(null, 0)).toBe(50);
             expect(Singer.VolumeActions.getSynthVolume(42, 0)).toBe(50);
         });
