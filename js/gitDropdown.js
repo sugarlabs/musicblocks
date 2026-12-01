@@ -18,6 +18,9 @@ class GitDropdownUI {
         this._BASE_URL = "";
         this._prefetchPromise = null;
         this._prefetchRepo = null;
+        // Project data of saved moments, keyed by "repoName:sha". Saved moments never
+        // change, so each one is fetched from the server at most once.
+        this._momentDataCache = new Map();
     }
 
     init(activity) {
@@ -1040,6 +1043,8 @@ class GitDropdownUI {
         // Track whether any commit node is already "now" so the origin flag
         // doesn't also claim to be "now" (double Clear Changes bug).
         let anyCommitIsNow = false;
+        // Each moment paired with the one saved before it, for the "what changed" line.
+        const moments = [];
 
         visibleCommits.forEach((commit, idx) => {
             const isPending = !!commit._pending; // offline draft awaiting sync
@@ -1160,6 +1165,11 @@ class GitDropdownUI {
 
             text.appendChild(msgEl);
             text.appendChild(btnRow);
+
+            // The oldest moment is compared with the start point, unless it is the start point.
+            const previous =
+                visibleCommits[idx + 1] || (originTarget !== commit ? originTarget : null);
+            if (previous) moments.push({ commit, previous, text, btnRow });
 
             stop.appendChild(node);
             stop.appendChild(text);
@@ -1301,6 +1311,9 @@ class GitDropdownUI {
             this._drawTimeTravelPath(wrap);
         });
 
+        const redrawPath = () => requestAnimationFrame(() => this._drawTimeTravelPath(wrap));
+        this._showMomentChanges(moments, this._getRepoName(), redrawPath);
+
         closeBtn.addEventListener("click", close);
         overlay.addEventListener("click", close);
         const escHandler = e => {
@@ -1405,6 +1418,7 @@ class GitDropdownUI {
      * and draw a smooth bezier dashed path through them as an SVG overlay.
      */
     _drawTimeTravelPath(wrap) {
+        wrap.querySelectorAll(".git-tt-path").forEach(el => el.remove());
         const nodes = [...wrap.querySelectorAll(".git-tt-node")];
         if (nodes.length < 2) return;
 
@@ -1430,6 +1444,7 @@ class GitDropdownUI {
 
         const svgH = pts[pts.length - 1].y + 56;
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "git-tt-path");
         svg.style.cssText =
             `position:absolute;top:0;left:0;width:100%;height:${svgH}px;` +
             "pointer-events:none;z-index:0;overflow:visible;";
@@ -1456,6 +1471,191 @@ class GitDropdownUI {
         svg.appendChild(path);
 
         wrap.insertBefore(svg, wrap.firstChild);
+    }
+
+    /**
+     * Compares two saved project JSONs (as made by prepareExport) and sums up what
+     * changed: block counts by name and newly named actions.
+     *
+     * @param {string|Array} before - the earlier moment's project data
+     * @param {string|Array} after  - the later moment's project data
+     * @returns {?{added: Array<{name: string, count: number}>,
+     *            removed: Array<{name: string, count: number}>,
+     *            addedCount: number, removedCount: number, newActions: string[]}}
+     *          null when either project cannot be read
+     */
+    static compareProjects(before, after) {
+        const read = data => {
+            try {
+                const blocks = typeof data === "string" ? JSON.parse(data) : data;
+                return Array.isArray(blocks) ? blocks.filter(Array.isArray) : null;
+            } catch (e) {
+                return null;
+            }
+        };
+        // "hidden" blocks are invisible spacers inside other blocks.
+        const IGNORED = ["hidden", "hiddennoflow"];
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+        const summarize = blocks => {
+            const counts = new Map();
+            const actions = new Set();
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            blocks.forEach(block => {
+                const name = nameOf(block);
+                if (typeof name !== "string" || IGNORED.includes(name)) return;
+                counts.set(name, (counts.get(name) || 0) + 1);
+                if (name !== "action" || !Array.isArray(block[4])) return;
+                const arg = byId.get(block[4][1]);
+                const value = arg && Array.isArray(arg[1]) && arg[1][1] ? arg[1][1].value : null;
+                if (typeof value === "string" || typeof value === "number") {
+                    actions.add(String(value));
+                }
+            });
+            return { counts, actions };
+        };
+
+        const oldBlocks = read(before);
+        const newBlocks = read(after);
+        if (!oldBlocks || !newBlocks) return null;
+        const old = summarize(oldBlocks);
+        const now = summarize(newBlocks);
+
+        const difference = (from, to) => {
+            const list = [];
+            to.forEach((count, name) => {
+                const extra = count - (from.get(name) || 0);
+                if (extra > 0) list.push({ name, count: extra });
+            });
+            return list;
+        };
+        const added = difference(old.counts, now.counts);
+        const removed = difference(now.counts, old.counts);
+        const total = list => list.reduce((sum, item) => sum + item.count, 0);
+
+        return {
+            added,
+            removed,
+            addedCount: total(added),
+            removedCount: total(removed),
+            newActions: [...now.actions].filter(name => !old.actions.has(name))
+        };
+    }
+
+    /**
+     * Resolves with a saved moment's project data: its own copy (offline drafts and
+     * cached commits carry one), else the server's, fetched once and cached.
+     * Resolves with null when the data is not available.
+     */
+    _getMomentData(commit, repoName) {
+        if (commit.projectData) return Promise.resolve(commit.projectData);
+        if (!commit.sha || !repoName) return Promise.resolve(null);
+
+        const key = repoName + ":" + commit.sha;
+        if (this._momentDataCache.has(key)) return this._momentDataCache.get(key);
+        if (this._isOffline() || typeof fetch !== "function") return Promise.resolve(null);
+
+        const request = fetch(
+            `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(commit.sha)}`
+        )
+            .then(res => (res.ok ? res.json() : null))
+            .catch(() => null)
+            .then(data => {
+                // Do not keep failures, so the next time the panel opens can retry.
+                if (!data) this._momentDataCache.delete(key);
+                return data || null;
+            });
+        this._momentDataCache.set(key, request);
+        return request;
+    }
+
+    /**
+     * Adds a "what changed" line to each moment in the Time Travel panel, one moment
+     * at a time from the newest. Moments whose data is missing get no line.
+     */
+    async _showMomentChanges(moments, repoName, onChange) {
+        for (const { commit, previous, text, btnRow } of moments) {
+            if (!text.isConnected) return; // the panel was closed
+            try {
+                const [before, after] = await Promise.all([
+                    this._getMomentData(previous, repoName),
+                    this._getMomentData(commit, repoName)
+                ]);
+                if (!text.isConnected) return;
+                const changes = GitDropdownUI.compareProjects(before, after);
+                if (changes && this._renderMomentChanges(text, btnRow, changes, onChange)) {
+                    onChange();
+                }
+            } catch (e) {
+                console.error("[GitDropdownUI] could not compare saved moments:", e);
+            }
+        }
+    }
+
+    /** Short summary such as "+4 blocks, -1 block, new action: chorus", or "". */
+    _momentChangesText(changes) {
+        const parts = [];
+        const { addedCount, removedCount, newActions } = changes;
+        if (addedCount > 0) {
+            parts.push(
+                addedCount === 1 ? _("+1 block") : _("+%s blocks").replace(/%s/g, addedCount)
+            );
+        }
+        if (removedCount > 0) {
+            parts.push(
+                removedCount === 1 ? _("-1 block") : _("-%s blocks").replace(/%s/g, removedCount)
+            );
+        }
+        if (newActions.length > 0) {
+            const label = newActions.length === 1 ? _("new action: %s") : _("new actions: %s");
+            parts.push(label.replace("%s", () => newActions.join(", ")));
+        }
+        return parts.join(", ");
+    }
+
+    _blockLabel(name) {
+        const blocks = this.activity && this.activity.blocks;
+        const proto = blocks && blocks.protoBlockDict && blocks.protoBlockDict[name];
+        return (proto && proto.staticLabels && proto.staticLabels[0]) || name;
+    }
+
+    /**
+     * Puts the summary line above the moment's buttons. Clicking it shows the blocks
+     * that were added and removed. Returns false when nothing changed.
+     */
+    _renderMomentChanges(text, btnRow, changes, onToggle) {
+        const summary = this._momentChangesText(changes);
+        if (!summary) return false;
+
+        const items = [
+            ...changes.added.map(({ name, count }) => `+${count} ${this._blockLabel(name)}`),
+            ...changes.removed.map(({ name, count }) => `-${count} ${this._blockLabel(name)}`)
+        ];
+
+        const line = document.createElement(items.length > 0 ? "button" : "div");
+        line.className = "git-tt-changes";
+        line.textContent = summary;
+        text.insertBefore(line, btnRow);
+        if (items.length === 0) return true;
+
+        const list = document.createElement("ul");
+        list.className = "git-tt-changes-list";
+        list.hidden = true;
+        items.forEach(item => {
+            const li = document.createElement("li");
+            li.textContent = item;
+            list.appendChild(li);
+        });
+        text.insertBefore(list, btnRow);
+
+        line.type = "button";
+        line.setAttribute("aria-expanded", "false");
+        line.addEventListener("click", () => {
+            list.hidden = !list.hidden;
+            line.setAttribute("aria-expanded", String(!list.hidden));
+            onToggle();
+        });
+        return true;
     }
 
     async _confirmTimeTravel(commitTarget, commitMessage) {
