@@ -31,6 +31,7 @@ const { LocalCard } = require("../LocalCard");
 function makeMockPlanet(overrides = {}) {
     return {
         IsMusicBlocks: 1,
+        ConnectedToServer: true,
         ProjectStorage: {
             ImageDataURL: "images/default.png",
             renameProject: jest.fn(),
@@ -425,6 +426,27 @@ describe("LocalCard", () => {
                 expect.any(Function)
             );
             expect(planet.LocalPlanet.Publisher.open).toHaveBeenCalledWith("p15");
+        });
+
+        it("skips a waiting publish when its project was deleted in the meantime", () => {
+            const pending = [];
+            planet.afterServerState = action => pending.push(action);
+            prepareCard("p16").render();
+
+            document.getElementById("local-project-publish-p16").click();
+            delete planet.LocalPlanet.ProjectTable.p16;
+
+            expect(() => pending.forEach(action => action())).not.toThrow();
+            expect(planet.LocalPlanet.Publisher.open).not.toHaveBeenCalled();
+        });
+
+        it("leaves the offline message in place when the published badge is clicked offline", () => {
+            planet.ConnectedToServer = false;
+            planet.GlobalPlanet.ProjectViewer = null;
+            prepareCard("p17", { PublishedData: { repoName: "song" } }).render();
+
+            expect(() => document.getElementById("local-project-cloud-p17").click()).not.toThrow();
+            expect(planet.GlobalPlanet.forceAddToCache).not.toHaveBeenCalled();
         });
     });
 

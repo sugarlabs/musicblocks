@@ -252,6 +252,7 @@ class LocalCard {
         }
         publishButton.addEventListener("click", () => {
             Planet.afterServerState(() => {
+                if (!Planet.LocalPlanet.ProjectTable[this.id]) return;
                 if (this.ProjectData.PublishedData) this.unpublish();
                 else Planet.LocalPlanet.Publisher.open(this.id);
             });
@@ -282,11 +283,12 @@ class LocalCard {
             cloudBadge.addEventListener("click", evt => {
                 const publishedId = this.ProjectData.PublishedData.repoName || this.id;
                 document.getElementById("global-tab").click();
-                Planet.afterServerState(() =>
+                Planet.afterServerState(() => {
+                    if (!Planet.ConnectedToServer) return;
                     Planet.GlobalPlanet.forceAddToCache(publishedId, () => {
                         Planet.GlobalPlanet.ProjectViewer.open(publishedId);
-                    })
-                );
+                    });
+                });
             });
         }
 
