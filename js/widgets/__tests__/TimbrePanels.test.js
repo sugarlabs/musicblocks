@@ -164,6 +164,13 @@ describe("TimbrePanels", () => {
             span.id = "myspanF0";
             table.appendChild(span);
 
+            const wrapper = document.createElement("div");
+            wrapper.id = "wrapper0";
+            wrapper.className = "insideDivFilter";
+            const nestedLabel = document.createElement("span");
+            wrapper.appendChild(nestedLabel);
+            table.appendChild(wrapper);
+
             const unrelatedBtn = document.createElement("button");
             unrelatedBtn.id = "unrelatedBtn";
             table.appendChild(unrelatedBtn);
@@ -215,7 +222,13 @@ describe("TimbrePanels", () => {
             span.dispatchEvent(new Event("click", { bubbles: true }));
             expect(parentListener).not.toHaveBeenCalled();
 
-            // 5. Unrelated event still bubbles to parent
+            // 5. ID-less target inside filter wrapper is contained without updating params
+            mockWidget._update.mockClear();
+            nestedLabel.dispatchEvent(new Event("click", { bubbles: true }));
+            expect(parentListener).not.toHaveBeenCalled();
+            expect(mockWidget._update).not.toHaveBeenCalled();
+
+            // 6. Unrelated event still bubbles to parent
             unrelatedBtn.dispatchEvent(new Event("click", { bubbles: true }));
             expect(parentListener).toHaveBeenCalledTimes(1);
 
