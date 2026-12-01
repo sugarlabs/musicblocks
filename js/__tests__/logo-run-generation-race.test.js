@@ -219,7 +219,7 @@ describe("Logo runGeneration race conditions", () => {
         jest.restoreAllMocks();
     });
 
-    test("runLogoCommands cancels pending Transport event and guards stale Transport callbacks", () => {
+    function setupToneTransport() {
         const scheduledCallbacks = [];
         global.Tone = {
             context: { state: "running" },
@@ -237,6 +237,11 @@ describe("Logo runGeneration race conditions", () => {
                 })
             }
         };
+        return scheduledCallbacks;
+    }
+
+    test("runLogoCommands cancels pending Transport event and guards stale Transport callbacks", () => {
+        const scheduledCallbacks = setupToneTransport();
 
         const activity = createMockActivity(turtle0, [
             { name: "start", value: 0, trash: false },
@@ -265,6 +270,49 @@ describe("Logo runGeneration race conditions", () => {
         expect(logo.runFromBlockNow).not.toHaveBeenCalledWith(logo, 0, 10, 1, null);
     });
 
+    test("runFromBlock Transport callback delivers once when generation matches", () => {
+        const scheduledCallbacks = setupToneTransport();
+
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        logo.runFromBlockNow = jest.fn();
+
+        logo.turtleDelay = 0;
+        turtle0.waitTime = 500;
+        turtle0._transportTime = 10;
+        logo.runFromBlock(logo, 0, 10, 1, "arg-1");
+
+        expect(scheduledCallbacks).toHaveLength(1);
+        scheduledCallbacks[0](10.5);
+
+        expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 10, 1, "arg-1");
+    });
+
+    test("initTurtle cancels pending Transport event and invalidates stale callbacks for direct restarts", () => {
+        const scheduledCallbacks = setupToneTransport();
+
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        logo.runFromBlockNow = jest.fn();
+
+        logo.turtleDelay = 0;
+        turtle0.waitTime = 500;
+        turtle0._transportTime = 10;
+        logo.runFromBlock(logo, 0, 10, 1, null);
+
+        // Simulate RunBlockBlock.flow calling logo.initTurtle(0) directly before runFromBlock
+        const prevGen = turtle0.runGeneration;
+        logo.initTurtle(0);
+
+        expect(turtle0.runGeneration).toBe(prevGen + 1);
+        expect(global.Tone.Transport.clear).toHaveBeenCalledWith("evt-1");
+        expect(turtle0._transportEventId).toBeNull();
+
+        scheduledCallbacks[0](10.5);
+        expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
     test("runFromBlock setGuardedTimeout does not fire after tur.runGeneration advances", () => {
         const activity = createMockActivity(turtle0);
         logo = new Logo(activity);
@@ -278,6 +326,19 @@ describe("Logo runGeneration race conditions", () => {
 
         jest.advanceTimersByTime(100);
         expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
+    test("runFromBlock setGuardedTimeout delivers once when generation matches", () => {
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        logo.runFromBlockNow = jest.fn();
+
+        logo.turtleDelay = 50;
+        logo.runFromBlock(logo, 0, 10, 1, "arg-2");
+
+        jest.advanceTimersByTime(50);
+        expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 10, 1, "arg-2");
     });
 
     test("runLogoCommands startBlocks delayed timeout does not fire after a newer runLogoCommands call", () => {
@@ -308,5 +369,29 @@ describe("Logo runGeneration race conditions", () => {
         // Advancing past 250ms must NOT fire Run #1's deferred start block (block 1)
         jest.advanceTimersByTime(300);
         expect(logo.runFromBlock).not.toHaveBeenCalled();
+    });
+
+    test("runLogoCommands startBlocks delayed timeout dispatches at 250ms when generation matches", () => {
+        const blockList = [
+            { name: "status", value: 0, trash: false },
+            { name: "start", value: 0, trash: false }
+        ];
+        const activity = createMockActivity(turtle0, blockList);
+        logo = new Logo(activity);
+        logo.prepSynths = jest.fn();
+        logo.runFromBlock = jest.fn();
+
+        logo.runLogoCommands(null, null);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+
+        logo.runFromBlock.mockClear();
+
+        jest.advanceTimersByTime(249);
+        expect(logo.runFromBlock).not.toHaveBeenCalled();
+
+        jest.advanceTimersByTime(1);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 1, 0, null);
     });
 });
