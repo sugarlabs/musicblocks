@@ -2087,6 +2087,7 @@ describe("AIDebuggerWidget", () => {
                 getBoundingClientRect: jest.fn(() => ({ height: 29 }))
             };
             mockWidgetWindow = {
+                _rolled: false,
                 isMaximized: () => isMax,
                 getWidgetBody: () => body,
                 getWidgetFrame: () => frame,
@@ -2123,6 +2124,15 @@ describe("AIDebuggerWidget", () => {
             } finally {
                 window.innerHeight = originalHeight;
             }
+        });
+
+        test("keeps the minimum frame height at zero when rolled up", () => {
+            mockWidgetWindow._rolled = true;
+            mockWidgetWindow.getWidgetFrame().style.minHeight = "0px";
+
+            debuggerWidget._scale();
+
+            expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("0px");
         });
     });
 

@@ -2248,10 +2248,9 @@ function AIDebuggerWidget() {
             const bodyHeight = Math.max(0, Math.min(CHATHEIGHT, availableHeight));
 
             body.style.height = `${bodyHeight}px`;
-            frame.style.minHeight = `${Math.min(
-                420,
-                bodyHeight + titleBarHeight + frameBorderHeight
-            )}px`;
+            frame.style.minHeight = this.widgetWindow._rolled
+                ? "0px"
+                : `${Math.min(420, bodyHeight + titleBarHeight + frameBorderHeight)}px`;
         }
     };
 }
