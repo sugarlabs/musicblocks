@@ -61,6 +61,7 @@ function makeMockPlanet(overrides = {}) {
             toggleProjectVisibility: jest.fn(),
             cacheManager: { cacheMetadata: jest.fn().mockResolvedValue() }
         },
+        afterServerState: action => action(),
         ...overrides
     };
 }
@@ -403,6 +404,27 @@ describe("LocalCard", () => {
             document.getElementById("local-project-cloud-p13").click();
 
             expect(planet.GlobalPlanet.ProjectViewer.open).toHaveBeenCalledWith("p13");
+        });
+
+        it("waits for the server state before publishing or showing a published project", () => {
+            const pending = [];
+            planet.afterServerState = action => pending.push(action);
+            const card = prepareCard("p14", { PublishedData: { repoName: "song" } });
+            const other = prepareCard("p15");
+            card.render();
+            other.render();
+
+            document.getElementById("local-project-cloud-p14").click();
+            document.getElementById("local-project-publish-p15").click();
+            expect(planet.GlobalPlanet.forceAddToCache).not.toHaveBeenCalled();
+            expect(planet.LocalPlanet.Publisher.open).not.toHaveBeenCalled();
+
+            pending.forEach(action => action());
+            expect(planet.GlobalPlanet.forceAddToCache).toHaveBeenCalledWith(
+                "song",
+                expect.any(Function)
+            );
+            expect(planet.LocalPlanet.Publisher.open).toHaveBeenCalledWith("p15");
         });
     });
 

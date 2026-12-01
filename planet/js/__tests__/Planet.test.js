@@ -892,6 +892,18 @@ describe("Planet", () => {
             expect(planet.GlobalPlanet).toBe(mockGlobalPlanet);
         });
 
+        it("runs the actions that waited for the server state", () => {
+            const action = jest.fn(() => expect(mockGlobalPlanet.init).toHaveBeenCalled());
+            planet.afterServerState(action);
+            expect(action).not.toHaveBeenCalled();
+
+            planet.initPlanets({ success: false });
+            expect(action).toHaveBeenCalledTimes(1);
+
+            planet.afterServerState(action);
+            expect(action).toHaveBeenCalledTimes(2);
+        });
+
         it("sets up the publisher only once the server state is known", () => {
             mockLocalPlanet.Publisher.init.mockImplementation(() => {
                 expect(planet.ConnectedToServer).toBe(true);

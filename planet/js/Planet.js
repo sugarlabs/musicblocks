@@ -33,6 +33,7 @@ class Planet {
         this.LocalStorage = storage;
         this.ConnectedToServer = null;
         this.TagsManifest = null;
+        this.serverActions = [];
         this.IsMusicBlocks = isMusicBlocks;
         this.UserIDCookie = "UserID";
         this.UserID = null;
@@ -98,6 +99,11 @@ class Planet {
 
     openProjectFromPlanet(id, error) {
         this.GlobalPlanet.openGlobalProject(id, error);
+    }
+
+    afterServerState(action) {
+        if (this.ConnectedToServer === null) this.serverActions.push(action);
+        else action();
     }
 
     /**
@@ -485,6 +491,7 @@ class Planet {
         this.onConverterLoad();
         this.LocalPlanet.Publisher.init();
         this.GlobalPlanet.init();
+        this.serverActions.splice(0).forEach(action => action());
     }
 }
 
