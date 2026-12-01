@@ -69,6 +69,13 @@
     "branch": "release-please--branches--master",
     "headRepo": "sugarlabs/musicblocks"
   },
+  "9054": {
+    "pushedAt": "2026-12-01T13:34:19.678Z",
+    "sha": "c6623d02d9811bfc8a8eaa89dc4f722e86276244",
+    "actor": "Satyam087",
+    "branch": "fix/js-export-skip-unsupported-blocks",
+    "headRepo": "Satyam087/musicblocks"
+  },
   "9172": {
     "pushedAt": "2026-11-18T13:19:46.999Z",
     "sha": "fb14e34b5d27279e2941911c9d752f03b999ae0c",
