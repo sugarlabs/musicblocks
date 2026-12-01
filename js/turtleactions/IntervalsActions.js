@@ -184,8 +184,7 @@ function setupIntervalsActions(activity) {
                 return null;
             }
             let accidentalShift = 0;
-            for (let i = 1; i < note.length; i++) {
-                const char = note.charAt(i);
+            for (const char of note.slice(1)) {
                 if (char === "#" || char === "♯") {
                     accidentalShift += 1;
                 } else if (char === "b" || char === "♭") {
