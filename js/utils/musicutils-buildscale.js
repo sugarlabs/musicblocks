@@ -304,7 +304,11 @@ var buildScale = (keySignature, edo) => {
         // Try the tonic as written first: keySignatureToMode folds a double accidental to
         // its 12-EDO enharmonic (C𝄪 to D), but 31 EDO has a C♯♯ step of its own. The
         // name tables write double accidentals as two signs.
-        const writtenTonic = (keySignature.trim().split(/\s+/)[0] || "")
+        const words = keySignature.trim().split(/\s+/);
+        // "C𝄪m" is C𝄪 minor: drop the shorthand m, as keySignatureToMode does.
+        const tonicWord =
+            words.length === 1 && /m$/.test(words[0]) ? words[0].slice(0, -1) : words[0];
+        const writtenTonic = (tonicWord || "")
             .replace(/^([a-g])/, letter => letter.toUpperCase())
             .replace(/𝄪|x|##/g, SHARP + SHARP)
             .replace(/𝄫|bb/g, FLAT + FLAT);

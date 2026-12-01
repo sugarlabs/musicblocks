@@ -905,18 +905,18 @@ function setupPitchBlocks(activity) {
                     const edoNames = generateNoteNames(currentEDO);
                     lc = edoNames.indexOf(thisNote);
                     if (lc === -1) {
-                        lc = NOTESSHARP.indexOf(thisNote);
-                        if (lc === -1) {
-                            lc = NOTESFLAT.indexOf(thisNote);
+                        let semitones = NOTESSHARP.indexOf(thisNote);
+                        if (semitones === -1) {
+                            semitones = NOTESFLAT.indexOf(thisNote);
                         }
-                        if (lc === -1 && semitonesOf(thisNote) !== null) {
-                            lc = semitonesOf(thisNote);
+                        if (semitones === -1) {
+                            // null when the spelling can't be read. C♭ is -1 here, a
+                            // real position just below C, not "not found".
+                            semitones = semitonesOf(thisNote);
                         }
-                        if (lc !== -1) {
-                            lc = Math.round((lc / 12) * currentEDO);
-                        }
+                        lc = semitones === null ? 0 : Math.round((semitones / 12) * currentEDO);
                     }
-                    return (lc !== -1 ? lc : 0) + currentEDO * o;
+                    return lc + currentEDO * o;
                 }
             } else if (activity.blocks.blockList[cblk0].name === "nthmodalpitch") {
                 if (cblk1 === null) {

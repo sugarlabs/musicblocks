@@ -126,11 +126,11 @@ var NOTESYMBOLS = {
  * @returns {string|null}
  */
 var _enharmonicKeyForDoubleAccidental = name => {
-    const match = /^([A-G])(𝄪|x|##|𝄫|bb)$/u.exec(name);
+    const match = /^([A-G])(𝄪|x|##|♯♯|𝄫|bb|♭♭)$/u.exec(name);
     if (match === null) {
         return null;
     }
-    const sharp = ["𝄪", "x", "##"].includes(match[2]);
+    const sharp = ["𝄪", "x", "##", "♯♯"].includes(match[2]);
     const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]];
     const pitchClass = (natural + (sharp ? 2 : -2) + 12) % 12;
     return (sharp ? NOTESSHARP : NOTESFLAT)[pitchClass];

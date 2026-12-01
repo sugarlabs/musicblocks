@@ -1518,6 +1518,9 @@ describe("keySignatureToMode", () => {
         expect(keySignatureToMode("F𝄫 minor")).toEqual(["E♭", "minor"]);
         expect(keySignatureToMode("Cbb lydian")).toEqual(["B♭", "lydian"]);
         expect(keySignatureToMode("C𝄪")).toEqual(["D", "major"]);
+        // Stacked signs, as the 31-EDO name table writes them, keep their mode too.
+        expect(keySignatureToMode("C♯♯ minor")).toEqual(["D", "minor"]);
+        expect(keySignatureToMode("E♭♭ dorian")).toEqual(["D", "dorian"]);
     });
 
     it("starts a double-accidental key on the tuning's own step when it has one", () => {
@@ -1528,6 +1531,14 @@ describe("keySignatureToMode", () => {
         expect(buildScale("C♯♯ major", 31)[0]).toEqual(edo31);
         expect(buildScale("C𝄪 major", 12)[0][0]).toBe("D");
         expect(buildScale("C𝄪 major", 19)[0][0]).toBe("D");
+    });
+
+    it("keeps a double-accidental key's minor mode however it is written", () => {
+        const minor31 = buildScale("C𝄪 minor", 31);
+        expect(minor31[0][0]).toBe("C♯♯");
+        expect(buildScale("C𝄪m", 31)).toEqual(minor31);
+        expect(buildScale("C♯♯ minor", 31)).toEqual(minor31);
+        expect(minor31[1]).toEqual(buildScale("C minor", 31)[1]);
     });
 
     beforeEach(() => {
