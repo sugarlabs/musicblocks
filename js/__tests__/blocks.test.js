@@ -2185,7 +2185,7 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.refreshCanvas).not.toHaveBeenCalled();
         });
 
-        it("restores customID and value on undoAction and redoAction for customNote edits", () => {
+        it("restores customID and value on undoAction and redoAction for customNote edits", async () => {
             const blocks = new Blocks(mockActivity);
             const mockCustomBlock = {
                 name: "customNote",
@@ -2193,7 +2193,6 @@ describe("Blocks Foundation", () => {
                 customID: "temperamentB",
                 text: { text: "D(+20¢)" },
                 updateCache: jest.fn(),
-                _labelChanged: jest.fn(),
                 _updateAccessibleElement: jest.fn()
             };
             blocks.blockList = [null, mockCustomBlock];
@@ -2210,14 +2209,14 @@ describe("Blocks Foundation", () => {
             });
 
             // Undo: should restore old value and oldCustomID and refresh ARIA
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(mockCustomBlock.value).toBe("C(+10¢)");
             expect(mockCustomBlock.customID).toBe("temperamentA");
             expect(mockCustomBlock.text.text).toBe("C(+10¢)");
             expect(mockCustomBlock._updateAccessibleElement).toHaveBeenCalledTimes(1);
 
             // Redo: should restore new value and newCustomID and refresh ARIA
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(mockCustomBlock.value).toBe("D(+20¢)");
             expect(mockCustomBlock.customID).toBe("temperamentB");
             expect(mockCustomBlock.text.text).toBe("D(+20¢)");
