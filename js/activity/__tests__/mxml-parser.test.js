@@ -3392,6 +3392,23 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
         expect(keySignatureOf(blocks)).toEqual({ root: "C", mode: "major" });
     });
 
+    it("moves a key change later in the part to the sounding key too", async () => {
+        // Written D major then A major on a B-flat clarinet: C major then G major.
+        const note =
+            "<note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>";
+        const xml =
+            '<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Clarinet</part-name></score-part></part-list><part id="P1">' +
+            `<measure number="1"><attributes><divisions>1</divisions><key><fifths>2</fifths></key>${BB_CLARINET}</attributes>${note}</measure>` +
+            `<measure number="2"><attributes><key><fifths>3</fifths></key></attributes>${note}</measure>` +
+            "</part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(keySignatures(blocks)).toEqual([
+            { root: "C", mode: "major" },
+            { root: "G", mode: "major" }
+        ]);
+    });
+
     it.each([
         // Horn in F: written C5 sounds F4.
         ["<diatonic>-4</diatonic><chromatic>-7</chromatic>", { name: "F", octave: 4 }],
