@@ -261,5 +261,46 @@ describe("ai-widget-lifecycle", () => {
             expect(onAgree).not.toHaveBeenCalled();
             expect(container.querySelector(".reflection-consent-banner")).toBeNull();
         });
+
+        it("sets region ARIA, button types, wrap layout, and outline visibility", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            const banner = container.querySelector(".ai-consent-banner");
+            const acceptBtn = banner.querySelector(".ai-consent-accept");
+            const declineBtn = banner.querySelector(".ai-consent-cancel");
+
+            expect(banner.classList.contains("reflection-consent-banner")).toBe(true);
+            expect(banner.getAttribute("role")).toBe("region");
+            expect(banner.getAttribute("aria-labelledby")).toBe("reflection-consent-title");
+            expect(banner.querySelector("#reflection-consent-title").textContent).toBe(
+                "Before we start"
+            );
+            expect(acceptBtn.type).toBe("button");
+            expect(acceptBtn.classList.contains("reflection-accept-btn")).toBe(true);
+            expect(acceptBtn.style.outline).toBe("2px solid transparent");
+            expect(acceptBtn.parentElement.style.flexWrap).toBe("wrap");
+            expect(declineBtn.type).toBe("button");
+            expect(declineBtn.classList.contains("reflection-cancel-btn")).toBe(true);
+            expect(declineBtn.style.outline).toBe("2px solid transparent");
+        });
+
+        it("defaults class prefix to ai when classPrefix is omitted", () => {
+            const banner = lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(banner.classList.contains("ai-consent-banner")).toBe(true);
+            expect(banner.getAttribute("aria-labelledby")).toBe("ai-consent-title");
+            expect(banner.querySelector("#ai-consent-title")).not.toBeNull();
+        });
     });
 });
