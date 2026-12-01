@@ -349,6 +349,74 @@ describe("ProjectValidator", () => {
             expect(warn.actionName).toBe("freshAction");
         });
 
+        test("does not emit WARN_EMPTY_ACTION when action body leads with a hidden block followed by executable code", () => {
+            const blockList = [
+                {
+                    name: "action",
+                    trash: false,
+                    connections: [null, 1, 2]
+                },
+                {
+                    name: "text",
+                    trash: false,
+                    value: "loadedAction",
+                    isValueBlock: () => true,
+                    connections: [0]
+                },
+                {
+                    name: "hidden",
+                    trash: false,
+                    connections: [0, 3]
+                },
+                {
+                    name: "note",
+                    trash: false,
+                    connections: [2, 4, 5, null]
+                },
+                {
+                    name: "number",
+                    trash: false,
+                    value: 4,
+                    isValueBlock: () => true,
+                    connections: [3]
+                },
+                {
+                    name: "hidden",
+                    trash: false,
+                    connections: [3, 6]
+                },
+                {
+                    name: "pitch",
+                    trash: false,
+                    connections: [5, 7, 8, null]
+                },
+                {
+                    name: "solfege",
+                    trash: false,
+                    value: "do",
+                    isValueBlock: () => true,
+                    connections: [6]
+                },
+                {
+                    name: "number",
+                    trash: false,
+                    value: 4,
+                    isValueBlock: () => true,
+                    connections: [6]
+                }
+            ];
+
+            const report = validateProject({ blocks: { blockList } });
+            const emptyActionWarn = report.items.find(
+                i => i.code === VALIDATOR_CODES.WARN_EMPTY_ACTION
+            );
+            const emptyNoteWarn = report.items.find(
+                i => i.code === VALIDATOR_CODES.WARN_EMPTY_NOTE
+            );
+            expect(emptyActionWarn).toBeUndefined();
+            expect(emptyNoteWarn).toBeUndefined();
+        });
+
         test("detects WARN_DUPLICATE_ACTION when multiple actions share the same name", () => {
             const blockList = [
                 // First action "solo"

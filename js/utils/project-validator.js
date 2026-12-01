@@ -131,16 +131,20 @@ const VALID_MUSICAL_MODES = new Set([
  *
  * @param {number|null} blkId - Initial block id
  * @param {Array} blockList - The blocks list
+ * @param {boolean} [includeSentinels=false] - Whether to also unwrap flow sentinels (hidden/hiddennoflow)
  * @returns {number|null} The resolved block id
  */
-function unwrapSpacers(blkId, blockList) {
+function unwrapSpacers(blkId, blockList, includeSentinels = false) {
     let curr = blkId;
     let guard = 0;
     while (
         curr !== null &&
         curr !== undefined &&
         blockList[curr] &&
-        (blockList[curr].name === "hspace" || blockList[curr].name === "vspace") &&
+        !blockList[curr].trash &&
+        (includeSentinels
+            ? isSpacerOrSentinel(blockList[curr])
+            : blockList[curr].name === "hspace" || blockList[curr].name === "vspace") &&
         guard++ < 50
     ) {
         curr = blockList[curr].connections ? blockList[curr].connections[1] : null;
@@ -452,14 +456,12 @@ function validateProject(activity) {
             }
 
             const bodyBlkId = blk.connections ? blk.connections[2] : null;
-            const unwrappedBody = unwrapSpacers(bodyBlkId, blockList);
+            const unwrappedBody = unwrapSpacers(bodyBlkId, blockList, true);
             const isBodyEmpty =
                 unwrappedBody === null ||
                 unwrappedBody === undefined ||
                 !blockList[unwrappedBody] ||
-                blockList[unwrappedBody].trash ||
-                blockList[unwrappedBody].name === "hidden" ||
-                blockList[unwrappedBody].name === "hiddennoflow";
+                blockList[unwrappedBody].trash;
 
             if (isBodyEmpty) {
                 items.push({
@@ -666,14 +668,12 @@ function validateProject(activity) {
             }
 
             const bodyId = b.connections ? b.connections[2] : null;
-            const unwrappedBody = unwrapSpacers(bodyId, blockList);
+            const unwrappedBody = unwrapSpacers(bodyId, blockList, true);
             const isNoteBodyEmpty =
                 unwrappedBody === null ||
                 unwrappedBody === undefined ||
                 !blockList[unwrappedBody] ||
-                blockList[unwrappedBody].trash ||
-                blockList[unwrappedBody].name === "hidden" ||
-                blockList[unwrappedBody].name === "hiddennoflow";
+                blockList[unwrappedBody].trash;
 
             if (isNoteBodyEmpty) {
                 items.push({
