@@ -1664,7 +1664,15 @@ class Logo {
         this.notation.pickupPoint[turtle] = null;
         this.notation.pickupPOW2[turtle] = false;
 
-        this.turtles.ithTurtle(turtle).initTurtle(this._exportingNotation);
+        const tur = this.turtles.ithTurtle(turtle);
+        if (tur) {
+            tur.runGeneration += 1;
+            if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
+                this.synth.transport.clear(tur._transportEventId);
+                tur._transportEventId = null;
+            }
+            tur.initTurtle(this._exportingNotation);
+        }
     }
 
     /**
@@ -2089,14 +2097,6 @@ class Logo {
 
         // Each turtle needs to keep its own wait time and music states.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
-            const tur = this.turtles.getTurtle(turtle);
-            if (tur) {
-                tur.runGeneration += 1;
-                if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
-                    this.synth.transport.clear(tur._transportEventId);
-                    tur._transportEventId = null;
-                }
-            }
             this.initTurtle(turtle);
         }
 
