@@ -667,6 +667,19 @@ describe("Test 4: Triplets", () => {
 // ---------------------------------------------------------------------------
 describe("Test 5: Inline accidentals", () => {
     test.each([
+        ["^/C,", "C(+50¢)", 3],
+        ["^/c", "C(+50¢)", 5],
+        ["_/d'", "D(-50¢)", 6]
+    ])("preserves the octave of %s", async (note, expected, octave) => {
+        const tune = ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${note}|`)[0];
+        const blocks = await parseAndCapture(tune);
+        const pitch = blocks.find(block => block[1] === "custompitch");
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        expect(byId.get(pitch[4][1])[1][1].value).toBe(expected);
+        expect(byId.get(pitch[4][2])[1][1].value).toBe(octave);
+    });
+
+    test.each([
         ["^/C", "C(+50¢)"],
         ["_/D", "D(-50¢)"]
     ])(
