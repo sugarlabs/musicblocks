@@ -1073,6 +1073,7 @@ describe("prepareExport", () => {
             x: 10,
             y: 20,
             orientation: 90,
+            muted: false,
             painter: { color: 50, value: 60, stroke: 3, chroma: 80 }
         };
         activity.turtles.getTurtle.mockReturnValue(turtle);

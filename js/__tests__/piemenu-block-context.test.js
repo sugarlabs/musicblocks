@@ -34,7 +34,18 @@ let documentMouseupHandler = null;
 let computedDisplay = "none";
 
 function makeWheelNavItem() {
-    return { setTooltip: jest.fn(), navigateFunction: undefined, selected: true };
+    const svgNS = "http://www.w3.org/2000/svg";
+    const navSlice = { node: document.createElementNS(svgNS, "path") };
+    const navTitle = { node: document.createElementNS(svgNS, "image") };
+    const navItem = [navSlice, navTitle];
+    return {
+        setTooltip: jest.fn(),
+        navigateFunction: undefined,
+        selected: true,
+        navSlice,
+        navTitle,
+        navItem
+    };
 }
 
 global.wheelnav = jest.fn().mockImplementation(function () {
@@ -516,7 +527,11 @@ describe("piemenuBlockContext Mute and Solo", () => {
             ])
         );
         expect(wheel.navItems[4].setTooltip).toHaveBeenCalledWith("Mute");
+        expect(wheel.navItems[4].navSlice.node.getAttribute("aria-label")).toBe("Mute");
+        expect(wheel.navItems[4].navTitle.node.getAttribute("aria-label")).toBe("Mute");
         expect(wheel.navItems[5].setTooltip).toHaveBeenCalledWith("Solo");
+        expect(wheel.navItems[5].navSlice.node.getAttribute("aria-label")).toBe("Solo");
+        expect(wheel.navItems[5].navTitle.node.getAttribute("aria-label")).toBe("Solo");
 
         wheel.navItems[4].navigateFunction();
         expect(block.activity.turtles.setMuted).toHaveBeenCalledWith(mouse, true);
@@ -535,6 +550,9 @@ describe("piemenuBlockContext Mute and Solo", () => {
         expect(global.wheelnav.mock.instances[0].navItems[5].setTooltip).toHaveBeenCalledWith(
             "Unsolo"
         );
+        expect(
+            global.wheelnav.mock.instances[0].navItems[5].navSlice.node.getAttribute("aria-label")
+        ).toBe("Unsolo");
     });
 
     test("offers Unmute for a muted mouse", () => {
@@ -549,6 +567,7 @@ describe("piemenuBlockContext Mute and Solo", () => {
             expect.arrayContaining(["imgsrc:header-icons/volume-up.svg"])
         );
         expect(wheel.navItems[4].setTooltip).toHaveBeenCalledWith("Unmute");
+        expect(wheel.navItems[4].navSlice.node.getAttribute("aria-label")).toBe("Unmute");
         wheel.navItems[4].navigateFunction();
         expect(block.activity.turtles.setMuted).toHaveBeenCalledWith(mouse, false);
     });

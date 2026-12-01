@@ -146,13 +146,30 @@ const piemenuBlockContext = block => {
         wheel.navItems[helpButton].setTooltip(_("Help"));
     }
 
+    const setWheelItemAriaLabel = (wheelItem, label) => {
+        if (!wheelItem) return;
+        const applyAriaLabel = el => {
+            if (el && el.node && typeof el.node.setAttribute === "function") {
+                el.node.setAttribute("aria-label", label);
+            }
+        };
+        applyAriaLabel(wheelItem.navSlice);
+        applyAriaLabel(wheelItem.navTitle);
+        applyAriaLabel(wheelItem.navClickableSlice);
+        if (wheelItem.navItem && typeof wheelItem.navItem.forEach === "function") {
+            wheelItem.navItem.forEach(applyAriaLabel);
+        }
+    };
+
     if (mouse) {
         //.TRANS: play this mouse silently, or hear it again
-        wheel.navItems[muteButton].setTooltip(mouse.muted ? _("Unmute") : _("Mute"));
+        const muteLabel = mouse.muted ? _("Unmute") : _("Mute");
+        wheel.navItems[muteButton].setTooltip(muteLabel);
+        setWheelItemAriaLabel(wheel.navItems[muteButton], muteLabel);
         //.TRANS: hear only this mouse, or hear all the mice again
-        wheel.navItems[soloButton].setTooltip(
-            block.activity.turtles.isSoloed(mouse) ? _("Unsolo") : _("Solo")
-        );
+        const soloLabel = block.activity.turtles.isSoloed(mouse) ? _("Unsolo") : _("Solo");
+        wheel.navItems[soloButton].setTooltip(soloLabel);
+        setWheelItemAriaLabel(wheel.navItems[soloButton], soloLabel);
         wheel.navItems[muteButton].navigateFunction = () => {
             block.activity.turtles.setMuted(mouse, !mouse.muted);
             docById("contextWheelDiv").style.display = "none";
