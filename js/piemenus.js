@@ -1481,13 +1481,9 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     if (!(selectedCustom in labelsDict)) {
         selectedCustom = customLabels[0];
     }
-    for (let i = 0; i < max; i++) {
-        if (i < labelsDict[selectedCustom].length) {
-            labels.push(labelsDict[selectedCustom][i]);
-        } else {
-            labels.push("");
-        }
-    }
+    const padLabels = list =>
+        Array.from({ length: max }, (_, idx) => (idx < list.length ? list[idx] : ""));
+    labels = padLabels(labelsDict[selectedCustom]);
     block._cusNoteWheel.navAngle = -(180 / customLabels.length) + 180 / labels.length;
     block._cusNoteWheel.createWheel(labels);
 
@@ -1549,13 +1545,32 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         return rounded;
     };
 
+    const readClampedPitchOctave = () => {
+        const raw =
+            that.connections[0] !== null && typeof that.blocks.findPitchOctave === "function"
+                ? that.blocks.findPitchOctave(that.connections[0])
+                : 4;
+        return { raw, clamped: clampOctaveWithWarning(raw) };
+    };
+
+    const stopPreviewSound = errorContext => {
+        if (
+            that.activity &&
+            that.activity.logo &&
+            that.activity.logo.synth &&
+            typeof that.activity.logo.synth.stopSound === "function"
+        ) {
+            try {
+                that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+            } catch (e) {
+                console.debug(errorContext, e);
+            }
+        }
+    };
+
     if (hasOctaveWheel) {
         // Use the octave associated with the block, if available.
-        const rawPitchOctave =
-            typeof block.blocks.findPitchOctave === "function"
-                ? block.blocks.findPitchOctave(block.connections[0])
-                : 4;
-        const pitchOctave = clampOctaveWithWarning(rawPitchOctave);
+        const { raw: rawPitchOctave, clamped: pitchOctave } = readClampedPitchOctave();
         if (pitchOctave !== rawPitchOctave && typeof block.blocks.setPitchOctave === "function") {
             block.blocks.setPitchOctave(block.connections[0], pitchOctave);
         }
@@ -1567,7 +1582,6 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     const initialValue = block.value;
     const initialText = block.text ? block.text.text : null;
     const initialCustomID = block.customID;
-    let activeCustomID = selectedCustom;
     let prevPitch = 0;
     let menuClosed = false;
     let previewRequestId = 0;
@@ -1579,14 +1593,14 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     const stripNoteCents = value => (value || "").replace(centsGlobalRegex, "");
     const normalizeNoteCents = value => (value || "").replace(centsGlobalRegex, "($1¢)");
 
-    const __selectionChanged = async (fromOctaveWheel = false) => {
+    const __selectionChanged = async (fromOctaveWheel = false, wheelOctave = null) => {
         if (menuClosed) {
             return;
         }
         const currentRequestId = ++previewRequestId;
+        const isStalePreview = () => menuClosed || currentRequestId !== previewRequestId;
         const label = that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
         that.customID = label;
-        activeCustomID = label;
         const rawNote = that._cusNoteWheel.navItems[that._cusNoteWheel.selectedNavItemIndex].title;
         const rawCentsMatch = (rawNote || "").match(centsRegex);
         const existingCentsMatch = (that.value || "").match(centsRegex);
@@ -1600,7 +1614,9 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         that.text.text = updatedValue;
 
         let octave = 4;
-        if (
+        if (wheelOctave !== null) {
+            octave = wheelOctave;
+        } else if (
             hasOctaveWheel &&
             that._octavesWheel &&
             that._octavesWheel.selectedNavItemIndex !== undefined &&
@@ -1648,14 +1664,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                 that.blocks.setPitchOctave(that.connections[0], octave);
             }
         } else if (that.connections[0] !== null) {
-            const rawPitchOctave =
-                typeof that.blocks.findPitchOctave === "function"
-                    ? that.blocks.findPitchOctave(that.connections[0])
-                    : 4;
-            octave = clampOctaveWithWarning(rawPitchOctave);
-        }
-        if (typeof octave !== "number" || isNaN(octave)) {
-            octave = 4;
+            octave = readClampedPitchOctave().clamped;
         }
 
         // Make sure text is on top and update accessible label immediately.
@@ -1671,12 +1680,10 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             } catch (e) {
                 console.debug("Tone.start() skipped or failed", e);
             }
-            if (menuClosed || currentRequestId !== previewRequestId) {
+            if (isStalePreview()) {
                 return;
             }
         }
-
-        const customID = label;
 
         // Create and load synth if needed
         if (!instruments[0] || !instruments[0][DEFAULTVOICE]) {
@@ -1687,7 +1694,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                 console.warn("Failed to load synth for preview:", e);
                 return;
             }
-            if (menuClosed || currentRequestId !== previewRequestId) {
+            if (isStalePreview()) {
                 return;
             }
         }
@@ -1710,7 +1717,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             } catch (e) {
                 console.debug("Error waiting for buffer load:", e);
             }
-            if (menuClosed || currentRequestId !== previewRequestId) {
+            if (isStalePreview()) {
                 return;
             }
         }
@@ -1735,16 +1742,10 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         }
         that._triggerLock = true;
         try {
-            if (typeof that.activity.logo.synth.stopSound === "function") {
-                try {
-                    that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
-                } catch (e) {
-                    console.debug("Failed to stop previous preview sound:", e);
-                }
-            }
+            stopPreviewSound("Failed to stop previous preview sound:");
             // Format custom note with octave for frequency calculation
             const noteWithOctave = note + octave;
-            const freqs = that.activity.logo.synth.getCustomFrequency([noteWithOctave], customID);
+            const freqs = that.activity.logo.synth.getCustomFrequency([noteWithOctave], label);
             const freq = Array.isArray(freqs) ? freqs[0] : freqs;
 
             if (Number.isFinite(freq) && freq > 0) {
@@ -1755,9 +1756,6 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                         : Array.isArray(freqs)
                           ? freqs.map(f => f * detuneRatio)
                           : freqs * detuneRatio;
-                if (menuClosed || currentRequestId !== previewRequestId) {
-                    return;
-                }
                 if (typeof that.activity.logo.synth.trigger === "function") {
                     try {
                         await that.activity.logo.synth.trigger(
@@ -1773,13 +1771,9 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                         console.error("Synth trigger error:", e);
                     }
                 }
-                if (menuClosed || currentRequestId !== previewRequestId) {
-                    if (menuClosed && typeof that.activity.logo.synth.stopSound === "function") {
-                        try {
-                            that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
-                        } catch (e) {
-                            console.debug("Failed to stop closed preview sound:", e);
-                        }
+                if (isStalePreview()) {
+                    if (menuClosed) {
+                        stopPreviewSound("Failed to stop closed preview sound:");
                     }
                     return;
                 }
@@ -1809,18 +1803,9 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         that._customWheel.navItems[i].navigateFunction = () => {
             const newCustomID =
                 that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
-            const temperamentChanged = newCustomID !== activeCustomID;
-            activeCustomID = newCustomID;
+            const temperamentChanged = newCustomID !== that.customID;
             that.customID = newCustomID;
-            const nextLabels = labelsDict[that.customID] || [];
-            labels = [];
-            for (let ii = 0; ii < max; ii++) {
-                if (ii < nextLabels.length) {
-                    labels.push(nextLabels[ii]);
-                } else {
-                    labels.push("");
-                }
-            }
+            labels = padLabels(labelsDict[that.customID] || []);
             // Update the navItems
             for (let ii = 0; ii < labels.length; ii++) {
                 const navItem = that._cusNoteWheel.navItems[ii];
@@ -1837,17 +1822,19 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                         navItem.navItem.title = labels[ii];
                         navItem.navItem.show();
                     }
-                    if (navItem.basicNavTitleMax) navItem.basicNavTitleMax.title = labels[ii];
-                    if (navItem.basicNavTitleMin) navItem.basicNavTitleMin.title = labels[ii];
-                    if (navItem.hoverNavTitleMax) navItem.hoverNavTitleMax.title = labels[ii];
-                    if (navItem.hoverNavTitleMin) navItem.hoverNavTitleMin.title = labels[ii];
-                    if (navItem.selectedNavTitleMax) {
-                        navItem.selectedNavTitleMax.title = labels[ii];
-                    }
-                    if (navItem.selectedNavTitleMin) {
-                        navItem.selectedNavTitleMin.title = labels[ii];
-                    }
-                    if (navItem.initNavTitle) navItem.initNavTitle.title = labels[ii];
+                    [
+                        "basicNavTitleMax",
+                        "basicNavTitleMin",
+                        "hoverNavTitleMax",
+                        "hoverNavTitleMin",
+                        "selectedNavTitleMax",
+                        "selectedNavTitleMin",
+                        "initNavTitle"
+                    ].forEach(prop => {
+                        if (navItem[prop]) {
+                            navItem[prop].title = labels[ii];
+                        }
+                    });
                     navItem.enabled = true;
                 }
             }
@@ -1882,9 +1869,8 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         ii = 0;
     }
 
+    that.customID = customLabels[ii] ?? selectedCustom;
     block._customWheel.navigateWheel(ii);
-    that.customID = selectedCustom;
-    activeCustomID = selectedCustom;
 
     const cleanSelectedNote = stripNoteCents(selectedNote);
     const normalizedSelectedNote = normalizeNoteCents(selectedNote);
@@ -1912,18 +1898,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             triggerUnlockTimer = null;
         }
         that._triggerLock = false;
-        if (
-            that.activity &&
-            that.activity.logo &&
-            that.activity.logo.synth &&
-            typeof that.activity.logo.synth.stopSound === "function"
-        ) {
-            try {
-                that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
-            } catch (e) {
-                console.debug("Failed to stop preview sound on close:", e);
-            }
-        }
+        stopPreviewSound("Failed to stop preview sound on close:");
         if (typeof that._recordValueChange === "function") {
             that._recordValueChange(
                 initialValue,
@@ -1936,28 +1911,21 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         }
         delete that._capturedInitialValue;
         delete that._capturedInitialText;
-        delete that._capturedInitialCustomID;
         if (typeof that._updateAccessibleElement === "function") {
             that._updateAccessibleElement();
         }
         that._piemenuExitTime = new Date().getTime();
         hideWheelDiv();
-        if (that._customWheel && typeof that._customWheel.removeWheel === "function") {
-            that._customWheel.removeWheel();
-        }
-        if (that._cusNoteWheel && typeof that._cusNoteWheel.removeWheel === "function") {
-            that._cusNoteWheel.removeWheel();
-        }
-        if (that._exitWheel && typeof that._exitWheel.removeWheel === "function") {
-            that._exitWheel.removeWheel();
-        }
-        if (
-            hasOctaveWheel &&
-            that._octavesWheel &&
-            typeof that._octavesWheel.removeWheel === "function"
-        ) {
-            that._octavesWheel.removeWheel();
-        }
+        [
+            that._customWheel,
+            that._cusNoteWheel,
+            that._exitWheel,
+            hasOctaveWheel ? that._octavesWheel : null
+        ].forEach(wheel => {
+            if (wheel && typeof wheel.removeWheel === "function") {
+                wheel.removeWheel();
+            }
+        });
         if (that.blocks) {
             that.blocks.activeBlock = null;
         }
@@ -1971,7 +1939,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             that._octavesWheel.navigateWheel(8 - octave);
         }
         that.blocks.setPitchOctave(that.connections[0], octave);
-        return __selectionChanged(true);
+        return __selectionChanged(true, octave);
     };
 
     if (hasOctaveWheel) {

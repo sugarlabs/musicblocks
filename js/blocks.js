@@ -8120,7 +8120,7 @@ class Blocks {
             if (!block) {
                 return;
             }
-            if (!["media", "audiofile", "loadFile"].includes(block.name)) {
+            if (!["media", "audiofile", "loadFile", "customNote"].includes(block.name)) {
                 if (!block.label) block.label = { value, style: {} };
                 block.label.value = value;
                 block._labelChanged(true, true);

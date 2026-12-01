@@ -3761,13 +3761,15 @@ class Block {
             const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
             const hasValueLabel =
                 typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
-            const dragThreshold = hasValueLabel ? 8 : 5;
-            const dragDistance = Math.hypot(movedDx, movedDy);
+            const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
 
             if (window.hasMouse) {
-                if (dragDistance > dragThreshold) {
+                const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;
+                if (hitThreshold) {
                     moved = true;
-                    suppressClickAfterDrag = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
                     // Announce block drag to screen readers (screen reader only, no visual message)
                     if (!that._announced) {
                         that._announced = true;
@@ -3776,22 +3778,24 @@ class Block {
                             that.name;
                         announceToScreenReader(_("picked up") + " " + blockLabel);
                     }
-                } else if (!moved) {
+                } else if (hasValueLabel && !moved) {
                     return;
                 }
             } else {
                 // Keep small click jitter on value-driven pie-menu blocks from moving the block.
-                if (hasValueLabel && dragDistance <= dragThreshold && !moved) {
+                if (hasValueLabel && dragDistance <= 8 && !moved) {
                     return;
                 }
 
                 // On touch, mark moved & suppress input as soon as the gesture crosses the
                 // checkMoved/drag threshold so flicks under 200 ms cannot trigger click or
                 // pressup input simulation upon release.
-                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > dragThreshold)) {
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > 8)) {
                     getInput = false;
                     moved = true;
-                    suppressClickAfterDrag = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
                 }
 
                 // Make it easier to select text on mobile.
@@ -3799,16 +3803,7 @@ class Block {
                     if (!that._dragPointerDown || moved) {
                         return;
                     }
-                    moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
-                            Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
-                            ) >
-                            20 && !window.hasMouse;
-                    if (moved) {
-                        suppressClickAfterDrag = true;
-                    }
-                    getInput = !moved;
+                    getInput = true;
                 };
                 if (that.blocks && typeof that.blocks.setTimeout === "function") {
                     that.blocks.setTimeout(checkMoved, 200);
@@ -4343,7 +4338,6 @@ class Block {
         const that = this;
         this._capturedInitialValue = this.value;
         this._capturedInitialText = this.text ? this.text.text : null;
-        this._capturedInitialCustomID = this.customID;
         const x = this.container.x;
         const y = this.container.y;
 
@@ -5226,13 +5220,6 @@ class Block {
             : this.text
               ? this.text.text
               : null;
-        if (this._capturedInitialCustomID === undefined && this.customID !== undefined) {
-            this._capturedInitialCustomID = this.customID;
-        }
-        const oldCustomID =
-            this._capturedInitialCustomID !== undefined
-                ? this._capturedInitialCustomID
-                : this.customID;
         const commitLabelEdit = closeInput || notPieMenu === false;
 
         if (closeInput) {
@@ -5242,7 +5229,6 @@ class Block {
             }
             docById("wheelDiv").style.display = "none";
             delete this._capturedInitialValue;
-            delete this._capturedInitialCustomID;
         }
 
         // The pie menu may be visible too, so hide it.
@@ -5281,7 +5267,6 @@ class Block {
                 if (commitLabelEdit) {
                     delete this._capturedInitialValue;
                     delete this._capturedInitialText;
-                    delete this._capturedInitialCustomID;
                 }
                 return;
             }
@@ -5578,13 +5563,10 @@ class Block {
                 oldValue,
                 this.value,
                 oldText,
-                this.text ? this.text.text : null,
-                oldCustomID,
-                this.customID
+                this.text ? this.text.text : null
             );
             delete this._capturedInitialValue;
             delete this._capturedInitialText;
-            delete this._capturedInitialCustomID;
         }
         this._updateAccessibleElement();
     }
