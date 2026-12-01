@@ -18,6 +18,12 @@
 // pitch/duration/timing effect) and Music Blocks has no block that represents
 // one; writing something half-equivalent would be worse than writing nothing.
 // Wiring this into the app's Load menu is PR 4.
+//
+// Lyrics are imported the way Music Blocks already writes them: a print block
+// nested inside the note (see issue #948), which LilyPond export reads as a
+// lyric. Each MusicXML verse becomes its own print, so the verses stay
+// separately editable, and <syllabic> becomes the trailing hyphen a singer
+// reads between syllables of the same word.
 
 // Maps a MusicXML <alter> value to the Music Blocks Unicode accidental suffix
 // appended to the bare step letter. Double sharp/flat use the standard MB symbols.
@@ -42,6 +48,22 @@ const _MXML_TYPE_DENOMINATOR = {
     "128th": 128,
     "256th": 256
 };
+
+// MusicXML leaves dynamic playback levels to the application. Keep mp at the
+// Music Blocks default synth volume and space the other common markings around it.
+const _MXML_DYNAMIC_VOLUMES = {
+    pp: 20,
+    p: 35,
+    mp: 50,
+    mf: 65,
+    f: 80,
+    ff: 100
+};
+
+// Alternate endings are expanded into individual blocks because a Music
+// Blocks repeat clamp has no final-pass branch. Keep that expansion bounded;
+// larger repeat counts retain the existing repeat-clamp representation.
+const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
 
 const _text = (parent, tag) => parent.querySelector(`:scope > ${tag}`)?.textContent ?? null;
 
@@ -236,10 +258,13 @@ const _addFractions = ([n1, d1], [n2, d2]) => {
 // _processPart) are the same. A real tie is always same-pitch; used to
 // decide whether a <tie type="stop"/> note genuinely continues the open
 // chain, or just happens to carry a tie tag that doesn't actually apply to it.
+// A chord is compared as a set: MusicXML doesn't fix the order its <chord/>
+// notes are written in, so C-E tied to E-C is still the same chord.
 const _contentsEqual = (a, b) => {
     if (a === null || b === null) return a === b;
     if (a.type !== b.type) return false;
-    return a.type === "pitch" ? a.name === b.name && a.octave === b.octave : a.name === b.name;
+    const membersOf = c => [c, ...(c.chord ?? [])].map(m => `${m.name}/${m.octave ?? ""}`).sort();
+    return membersOf(a).join(" ") === membersOf(b).join(" ");
 };
 
 // A note's <time-modification> as [actual-notes, normal-notes], the ratio a
@@ -524,6 +549,37 @@ const _MXML_MODE_NAME = {
 const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
 
 /**
+ * Returns the Music Blocks volume for a supported MusicXML <dynamics>
+ * element, or null when there is no supported marking.
+ * @param {Element|null} dynamicsEl - a MusicXML <dynamics> element
+ * @returns {number|null}
+ */
+function _dynamicVolume(dynamicsEl) {
+    if (dynamicsEl === null) return null;
+
+    for (const marking of dynamicsEl.children) {
+        const volume = _MXML_DYNAMIC_VOLUMES[marking.tagName];
+        if (volume !== undefined) return volume;
+    }
+
+    return null;
+}
+
+/**
+ * Returns the volume for a supported dynamic marking in a MusicXML
+ * <direction>, or null when there is no supported marking.
+ * @param {Element} directionEl - a MusicXML <direction> element
+ * @returns {number|null}
+ */
+function _directionDynamicVolume(directionEl) {
+    // Positioning an offset direction requires timeline-aware placement. Until
+    // that is supported, skip it rather than attaching it to the next note.
+    if (directionEl.querySelector(":scope > offset") !== null) return null;
+
+    return _dynamicVolume(directionEl.querySelector(":scope > direction-type > dynamics"));
+}
+
+/**
  * A part's key signature as a Music Blocks {root, mode} pair, from its first
  * <attributes><key><fifths> (+ optional <mode>), defaulting to C major when
  * absent, unparseable, or outside the range a reasonable key signature covers.
@@ -537,9 +593,13 @@ const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
  * @returns {{root: string, mode: string}}
  */
 function _keySignature(partEl) {
-    const keyEl = partEl.querySelector("measure attributes key");
+    const keyEl = partEl.querySelector(":scope > measure:first-child > attributes > key");
+    return _readKeySignature(keyEl) ?? { root: "C", mode: "major" };
+}
+
+function _readKeySignature(keyEl) {
     const fifthsText = keyEl && _text(keyEl, "fifths");
-    if (fifthsText === null || fifthsText === undefined) return { root: "C", mode: "major" };
+    if (fifthsText === null || fifthsText === undefined || fifthsText.trim() === "") return null;
 
     const fifths = Number(fifthsText);
     const modeText = (_text(keyEl, "mode") ?? "major").toLowerCase();
@@ -547,26 +607,159 @@ function _keySignature(partEl) {
     const majorTonicFifths = fifths - offset;
 
     const tonicAscii = _MXML_FIFTHS_TO_MAJOR_TONIC[String(majorTonicFifths)];
-    if (tonicAscii === undefined) return { root: "C", mode: "major" };
+    if (tonicAscii === undefined) return null;
 
     const root = tonicAscii[0] + (_MXML_ASCII_ACCIDENTAL_SUFFIX[tonicAscii[1] ?? ""] ?? "");
     const mode = _MXML_MODE_NAME[modeText] ?? "major";
     return { root, mode };
 }
 
+function _createMxmlKeyBlocks(id, key, prevId, nextId = id + 3) {
+    return [
+        [id, "setkey2", 0, 0, [prevId, id + 1, id + 2, nextId]],
+        [id + 1, ["notename", { value: key.root }], 0, 0, [id]],
+        [id + 2, ["modename", { value: key.mode }], 0, 0, [id]]
+    ];
+}
+
 /**
- * The first <sound tempo="..."> found anywhere in the document, in MusicXML's
- * own units (quarter notes per minute, the format's fixed convention regardless
- * of the project's actual beat unit), or null when the file stages no tempo at
- * all -- it's genuinely optional in MusicXML, so nothing is forced here.
- * @param {Document} doc
+ * The score-wide tempo that appears at the very beginning, before any musical
+ * time has elapsed. Later tempos belong in the note flow.
+ * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @returns {number|null}
  */
-function _findTempo(doc) {
-    const soundEl = doc.querySelector("sound[tempo]");
-    if (!soundEl) return null;
-    const tempo = Number(soundEl.getAttribute("tempo"));
-    return Number.isFinite(tempo) && tempo > 0 ? tempo : null;
+function _initialTempo(tempoChanges) {
+    const initialChanges = tempoChanges.filter(
+        change => change.measureIndex === 0 && change.offset === 0
+    );
+    return initialChanges.length > 0 ? initialChanges[initialChanges.length - 1].tempoBpm : null;
+}
+
+/**
+ * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
+ * are measured in quarter notes, so the same change can be placed correctly in
+ * every part even when their <divisions> values differ.
+ * @param {NodeListOf<Element>} partEls
+ * @returns {Array<{measureIndex: number, offset: number, tempoBpm: number}>}
+ */
+function _tempoChanges(partEls) {
+    const changes = [];
+
+    partEls.forEach(partEl => {
+        let divisions = 1;
+        partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
+            const divisionsText = measureEl.querySelector(
+                ":scope > attributes > divisions"
+            )?.textContent;
+            if (divisionsText !== undefined) divisions = Number(divisionsText);
+
+            let offset = 0;
+            for (const child of measureEl.children) {
+                if (child.tagName === "backup") break;
+                if (child.tagName === "direction" || child.tagName === "sound") {
+                    const soundEl =
+                        child.tagName === "sound"
+                            ? child
+                            : child.querySelector(":scope > sound[tempo]");
+                    const tempoBpm = Number(soundEl?.getAttribute("tempo"));
+                    const soundOffset = Number(soundEl ? _text(soundEl, "offset") : 0);
+                    if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
+                        changes.push({
+                            measureIndex,
+                            offset:
+                                Number.isFinite(soundOffset) && divisions > 0
+                                    ? offset + soundOffset / divisions
+                                    : offset,
+                            tempoBpm
+                        });
+                    }
+                    continue;
+                }
+
+                if (child.tagName === "forward") {
+                    const length = Number(_text(child, "duration"));
+                    if (Number.isFinite(length) && length > 0 && divisions > 0) {
+                        offset += length / divisions;
+                    }
+                    continue;
+                }
+
+                if (
+                    child.tagName === "note" &&
+                    child.querySelector(":scope > chord, :scope > grace") === null
+                ) {
+                    const [numerator, denominator] = _noteDuration(child, divisions);
+                    offset += (numerator * 4) / denominator;
+                }
+            }
+        });
+    });
+
+    return changes
+        .sort((a, b) => a.measureIndex - b.measureIndex || a.offset - b.offset)
+        .filter(
+            (change, index) =>
+                index === 0 ||
+                change.measureIndex !== changes[index - 1].measureIndex ||
+                change.offset !== changes[index - 1].offset ||
+                change.tempoBpm !== changes[index - 1].tempoBpm
+        );
+}
+
+// <syllabic> values that mean "this word continues on the next note". Music
+// Blocks' lyric convention writes the break as a trailing hyphen -- the shape
+// a singer reads -- so begin/middle syllables get one and end/single don't.
+const _MXML_SYLLABIC_HYPHEN = new Set(["begin", "middle"]);
+
+// Verse numbers are strings in MusicXML ("1", "2", ...), so order them
+// numerically: a score with ten verses reads 1, 2, 10, not 1, 10, 2.
+const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { numeric: true });
+
+/**
+ * A note's <lyric> lines, one per verse, in verse-number order.
+ *
+ * A <lyric> carries one syllable; <syllabic> says whether that syllable
+ * begins, continues, or ends a word (or stands alone). An empty <text> is a
+ * melisma continuation (<extend/>) or an empty verse slot, so it adds no line
+ * rather than a blank print. A <lyric> with no number is verse 1, MusicXML's
+ * own default.
+ *
+ * @param {Element} noteEl - a MusicXML <note> element
+ * @returns {Array<{number: string, text: string}>}
+ */
+function _lyricTexts(noteEl) {
+    const lines = [];
+    for (const lyricEl of noteEl.querySelectorAll(":scope > lyric")) {
+        const raw = Array.from(
+            lyricEl.querySelectorAll(":scope > text, :scope > elision"),
+            textEl => textEl.textContent
+        )
+            .join("")
+            .trim();
+        if (raw === "") continue;
+        const syllabic = (_text(lyricEl, "syllabic") ?? "").trim();
+        const text = _MXML_SYLLABIC_HYPHEN.has(syllabic) && !raw.endsWith("-") ? `${raw}-` : raw;
+        lines.push({ number: lyricEl.getAttribute("number") ?? "1", text });
+    }
+    return lines.sort(_byVerseNumber);
+}
+
+/**
+ * Combines the lyric lines a tie's notes carry, keeping the first non-empty
+ * text for each verse. A tie's lyric normally sits on its first note, and a
+ * continuation's <lyric> (when present at all) repeats or extends it, so the
+ * first text is the one the merged note should keep.
+ *
+ * @param {Array<{number: string, text: string}>} existing
+ * @param {Array<{number: string, text: string}>} incoming
+ * @returns {Array<{number: string, text: string}>}
+ */
+function _mergeLyrics(existing, incoming) {
+    const byVerse = new Map(existing.map(line => [line.number, line]));
+    for (const line of incoming) {
+        if (!byVerse.has(line.number)) byVerse.set(line.number, line);
+    }
+    return [...byVerse.values()].sort(_byVerseNumber);
 }
 
 /**
@@ -582,16 +775,28 @@ function _findTempo(doc) {
  * way (patching the drum block's prev to the newnote's vspace) -- or just
  * rest2 for a rest.
  *
+ * A lyric is a print nested inside the note, between its vspace and its
+ * content -- Music Blocks' own lyric convention (see issue #948), which
+ * LilyPond export also reads as a lyric. One print per verse keeps each verse
+ * separately editable.
+ *
  * @param {number} blockId - this note's own starting block id
  * @param {[number, number]} duration - [numerator, denominator]
  * @param {{type: "pitch", name: string, octave: number}
  *     | {type: "drum", name: string} | null} content - null for a rest
  * @param {number} prevId - the previous block's id, for this note's top connection
+ * @param {Array<{number: string, text: string}>} lyrics - this note's verses
  * @returns {Array} the pushed block literals
  */
-function _createNoteBlocks(blockId, duration, content, prevId) {
-    const contentBlockCount = content === null ? 1 : content.type === "pitch" ? 3 : 2;
-    const hiddenId = blockId + 5 + contentBlockCount;
+function _createNoteBlocks(blockId, duration, content, prevId, lyrics = []) {
+    // A chord is the note itself plus content.chord, each its own pitch (or
+    // playdrum) block chained inside the newnote's clamp, after any lyrics.
+    const members = content === null ? [] : [content, ...(content.chord ?? [])];
+    const perMember = content !== null && content.type === "pitch" ? 3 : 2;
+    const contentBlockCount = content === null ? 1 : perMember * members.length;
+    const contentStartId = blockId + 5 + lyrics.length * 2;
+    const contentPrevId = lyrics.length === 0 ? blockId + 4 : contentStartId - 2;
+    const hiddenId = contentStartId + contentBlockCount;
     const blocks = [
         [
             blockId,
@@ -603,26 +808,87 @@ function _createNoteBlocks(blockId, duration, content, prevId) {
         [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
         [blockId + 2, ["number", { value: duration[0] }], 0, 0, [blockId + 1]],
         [blockId + 3, ["number", { value: duration[1] }], 0, 0, [blockId + 1]],
-        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+        [blockId + 4, "vspace", 0, 0, [blockId, lyrics.length === 0 ? contentStartId : blockId + 5]]
     ];
 
+    lyrics.forEach((line, index) => {
+        const printId = blockId + 5 + index * 2;
+        const prevBlockId = index === 0 ? blockId + 4 : printId - 2;
+        const nextBlockId = index === lyrics.length - 1 ? contentStartId : printId + 2;
+        blocks.push(
+            [printId, "print", 0, 0, [prevBlockId, printId + 1, nextBlockId]],
+            [printId + 1, ["text", { value: line.text }], 0, 0, [printId]]
+        );
+    });
+
     if (content === null) {
-        blocks.push([blockId + 5, "rest2", 0, 0, [blockId + 4, null]]);
-    } else if (content.type === "pitch") {
-        blocks.push(
-            [blockId + 5, "pitch", 0, 0, [blockId + 4, blockId + 6, blockId + 7, null]],
-            [blockId + 6, ["notename", { value: content.name }], 0, 0, [blockId + 5]],
-            [blockId + 7, ["number", { value: content.octave }], 0, 0, [blockId + 5]]
-        );
+        blocks.push([contentStartId, "rest2", 0, 0, [contentPrevId, null]]);
     } else {
-        blocks.push(
-            [blockId + 5, "playdrum", 0, 0, [blockId + 4, blockId + 6, null]],
-            [blockId + 6, ["drumname", { value: content.name }], 0, 0, [blockId + 5]]
-        );
+        members.forEach((member, i) => {
+            const id = contentStartId + perMember * i;
+            const prev = i === 0 ? contentPrevId : id - perMember;
+            const next = i === members.length - 1 ? null : id + perMember;
+            if (content.type === "pitch") {
+                blocks.push(
+                    [id, "pitch", 0, 0, [prev, id + 1, id + 2, next]],
+                    [id + 1, ["notename", { value: member.name }], 0, 0, [id]],
+                    [id + 2, ["number", { value: member.octave }], 0, 0, [id]]
+                );
+            } else {
+                blocks.push(
+                    [id, "playdrum", 0, 0, [prev, id + 1, next]],
+                    [id + 1, ["drumname", { value: member.name }], 0, 0, [id]]
+                );
+            }
+        });
     }
 
     blocks.push([hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]);
     return blocks;
+}
+
+/** Builds one setbpm3 flow segment and its argument blocks. */
+function _createTempoBlocks(blockId, tempoBpm, timeSignature, prevId, nextFlowId = blockId + 6) {
+    const bpmValue = (tempoBpm * timeSignature.beatType) / 4;
+    return [
+        [blockId, ["setbpm3"], 0, 0, [prevId, blockId + 1, blockId + 2, blockId + 5]],
+        [blockId + 1, ["number", { value: bpmValue }], 0, 0, [blockId]],
+        [blockId + 2, "divide", 0, 0, [blockId, blockId + 3, blockId + 4]],
+        [blockId + 3, ["number", { value: 1 }], 0, 0, [blockId + 2]],
+        [blockId + 4, ["number", { value: timeSignature.beatType }], 0, 0, [blockId + 2]],
+        [blockId + 5, "vspace", 0, 0, [blockId, nextFlowId]]
+    ];
+}
+
+/**
+ * Builds a set-synth-volume block for the imported voice's guitar timbre.
+ * @param {number} blockId - this volume block's starting id
+ * @param {number} volume - volume in Music Blocks' 0..100 range
+ * @param {number} prevId - the previous flow block's id
+ * @returns {Array} the block literals
+ */
+function _createVolumeBlocks(blockId, volume, prevId) {
+    return [
+        [blockId, "setsynthvolume", 0, 0, [prevId, blockId + 1, blockId + 2, null]],
+        [blockId + 1, ["voicename", { value: "guitar" }], 0, 0, [blockId]],
+        [blockId + 2, ["number", { value: volume }], 0, 0, [blockId]]
+    ];
+}
+
+/**
+ * Replaces a generated note block's duration fraction.
+ *
+ * @param {Array} blocks - the block literals that contain the note
+ * @param {number} noteId - the newnote block id
+ * @param {[number, number]} duration - replacement [numerator, denominator]
+ * @returns {void}
+ */
+function _setNoteDuration(blocks, noteId, duration) {
+    const byId = new Map(blocks.map(block => [block[0], block]));
+    const note = byId.get(noteId);
+    const divide = byId.get(note[4][1]);
+    byId.get(divide[4][1])[1][1].value = duration[0];
+    byId.get(divide[4][2])[1][1].value = duration[1];
 }
 
 /**
@@ -729,11 +995,13 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  *
  * Deliberately simple: ranges are assumed non-overlapping and non-nested (a
  * second forward repeat seen before a backward one just moves the pending
- * start forward, rather than stacking); MusicXML's multiple-ending ("volta")
- * repeats are not handled, the same gap js/activity/abc-parser.js's own
- * header comment already documents for ABC's alternate endings.
+ * start forward, rather than stacking). A simple first/second ending is
+ * flattened into its playable note sequence because a Music Blocks repeat
+ * clamp has no conditional final-iteration branch.
  *
- * @param {Array<{startIndex: number, endIndex: number, times: number}>} repeats
+ * @param {Array<{startIndex: number, endIndex: number, times: number,
+ *     firstEndingStartIndex: number|null,
+ *     bodyTieDurations: Array<{index: number, duration: [number, number]}>}>} repeats
  * @param {Array} noteBlocks - every note/rest/drum block literal for this
  *     part, already with the final note's trailing connection nulled
  *     (mutated in place: connections are redirected around each range)
@@ -741,13 +1009,25 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  *     the order notes were emitted
  * @param {Array<number>} noteEndIds - each note's own trailing hidden
  *     spacer's id, parallel to noteStartIds
+ * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
+ * @param {{beats: number, beatType: number}} timeSignature
  * @param {number} blockId - the next free block id
  * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
  *     firstBlockId is noteStartIds[0] unless a repeat covers index 0, in
  *     which case it's that repeat block's own id -- the caller's settimbre
  *     link must point to whichever one actually starts the flow now.
  */
-function _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId) {
+function _applyRepeats(
+    repeats,
+    noteBlocks,
+    noteStartIds,
+    noteIds,
+    noteEndIds,
+    noteTempoBpms,
+    noteKeys,
+    timeSignature,
+    blockId
+) {
     let firstBlockId = noteStartIds[0];
     if (repeats.length === 0) return { blocks: [], nextBlockId: blockId, firstBlockId };
 
@@ -758,20 +1038,161 @@ function _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId) {
     const byId = new Map(noteBlocks.map(block => [block[0], block]));
     const repeatBlocks = [];
 
-    for (const { startIndex, endIndex, times } of repeats) {
+    const cloneNotes = (startIndex, endIndex, prevId, durationOverrides = []) => {
+        const firstId = noteStartIds[startIndex];
+        const lastId = noteEndIds[endIndex];
+        const sourceBlocks = noteBlocks.filter(block => block[0] >= firstId && block[0] <= lastId);
+        const idMap = new Map(sourceBlocks.map((block, index) => [block[0], blockId + index]));
+        const blocks = sourceBlocks.map(block => [
+            idMap.get(block[0]),
+            Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
+            block[2],
+            block[3],
+            block[4].map(connection => idMap.get(connection) ?? connection)
+        ]);
+        const firstBlock = blocks.find(block => block[0] === idMap.get(firstId));
+        const lastBlock = blocks.find(block => block[0] === idMap.get(lastId));
+        firstBlock[4][0] = prevId;
+        lastBlock[4][1] = null;
+        durationOverrides.forEach(({ index, duration }) => {
+            if (index >= startIndex && index <= endIndex) {
+                _setNoteDuration(blocks, idMap.get(noteIds[index]), duration);
+            }
+        });
+        blockId += blocks.length;
+        return { blocks, firstId: firstBlock[0], lastId: lastBlock[0] };
+    };
+
+    for (const {
+        startIndex,
+        endIndex,
+        times,
+        firstEndingStartIndex = null,
+        bodyTieDurations = []
+    } of repeats) {
         const startNote = byId.get(noteStartIds[startIndex]);
         const endHidden = byId.get(noteEndIds[endIndex]);
         const prevId = startNote[4][0];
         const prevBlock = byId.get(prevId);
-        const nextNoteId = endIndex + 1 < noteStartIds.length ? noteStartIds[endIndex + 1] : null;
+        const nextFlowId = endHidden[4][1];
+        const startTempoBpm = noteTempoBpms[startIndex];
+        const startKey = noteKeys[startIndex];
+        const needsKeyReset = noteKeys
+            .slice(startIndex, endIndex + 1)
+            .some(key => key.root !== startKey.root || key.mode !== startKey.mode);
+
+        if (
+            firstEndingStartIndex !== null &&
+            firstEndingStartIndex >= startIndex &&
+            nextFlowId !== null &&
+            Number.isSafeInteger(times) &&
+            times >= 2 &&
+            times <= _MAX_FLATTENED_ENDING_REPETITIONS
+        ) {
+            // The original flow already plays the first ending once. Replay
+            // its body and first ending for every extra non-final pass, then
+            // replay only the body before falling through to the second ending.
+            let previousEnd = endHidden;
+            const copies = [];
+            const clonePass = (cloneStartIndex, cloneEndIndex, durationOverrides = []) => {
+                let clonePrevId = previousEnd[0];
+                let resetTempoBlocks = [];
+                const resetKeyBlocks = needsKeyReset
+                    ? _createMxmlKeyBlocks(blockId, startKey, clonePrevId)
+                    : [];
+                blockId += resetKeyBlocks.length;
+                if (needsKeyReset) {
+                    previousEnd[4][1] = resetKeyBlocks[0][0];
+                    clonePrevId = resetKeyBlocks[0][0];
+                }
+                if (Number.isFinite(startTempoBpm)) {
+                    resetTempoBlocks = _createTempoBlocks(
+                        blockId,
+                        startTempoBpm,
+                        timeSignature,
+                        clonePrevId
+                    );
+                    blockId += resetTempoBlocks.length;
+                    if (needsKeyReset) resetKeyBlocks[0][4][3] = resetTempoBlocks[0][0];
+                    else previousEnd[4][1] = resetTempoBlocks[0][0];
+                    clonePrevId = resetTempoBlocks[5][0];
+                }
+                const copy = cloneNotes(
+                    cloneStartIndex,
+                    cloneEndIndex,
+                    clonePrevId,
+                    durationOverrides
+                );
+                if (resetTempoBlocks.length === 0) {
+                    if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
+                    else previousEnd[4][1] = copy.firstId;
+                } else {
+                    resetTempoBlocks[5][4][1] = copy.firstId;
+                }
+                copies.push(...resetKeyBlocks, ...resetTempoBlocks, ...copy.blocks);
+                previousEnd = copy.blocks.find(block => block[0] === copy.lastId);
+            };
+            for (let pass = 2; pass < times; pass++) {
+                clonePass(startIndex, endIndex);
+            }
+            if (firstEndingStartIndex > startIndex) {
+                clonePass(startIndex, firstEndingStartIndex - 1, bodyTieDurations);
+            }
+            const nextKey = noteKeys[endIndex + 1];
+            if (nextKey && needsKeyReset) {
+                const restore = _createMxmlKeyBlocks(blockId, nextKey, previousEnd[0], nextFlowId);
+                blockId += restore.length;
+                previousEnd[4][1] = restore[0][0];
+                byId.get(nextFlowId)[4][0] = restore[0][0];
+                copies.push(...restore);
+            } else {
+                previousEnd[4][1] = nextFlowId;
+                byId.get(nextFlowId)[4][0] = previousEnd[0];
+            }
+            copies.forEach(block => byId.set(block[0], block));
+            noteBlocks.push(...copies);
+            continue;
+        }
 
         const repeatId = blockId;
         const countId = blockId + 1;
-        blockId += 2;
+        const resetKeyId = needsKeyReset ? blockId + 2 : null;
+        const resetTempoId = Number.isFinite(startTempoBpm)
+            ? blockId + 2 + (needsKeyReset ? 3 : 0)
+            : null;
+        blockId += 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6);
 
-        const repeatBlock = [repeatId, "repeat", 0, 0, [prevId, countId, startNote[0], nextNoteId]];
+        const repeatBlock = [
+            repeatId,
+            "repeat",
+            0,
+            0,
+            [prevId, countId, resetKeyId ?? resetTempoId ?? startNote[0], nextFlowId]
+        ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
+
+        if (needsKeyReset)
+            repeatBlocks.push(
+                ..._createMxmlKeyBlocks(
+                    resetKeyId,
+                    startKey,
+                    repeatId,
+                    resetTempoId ?? startNote[0]
+                )
+            );
+
+        if (resetTempoId !== null) {
+            repeatBlocks.push(
+                ..._createTempoBlocks(
+                    resetTempoId,
+                    startTempoBpm,
+                    timeSignature,
+                    resetKeyId ?? repeatId,
+                    startNote[0]
+                )
+            );
+        }
 
         if (startIndex === 0) {
             firstBlockId = repeatId;
@@ -787,10 +1208,10 @@ function _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId) {
             const prevSlot = prevBlock[4].indexOf(startNote[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startNote[4][0] = repeatId;
+        startNote[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
         endHidden[4][1] = null;
-        if (nextNoteId !== null) {
-            byId.get(nextNoteId)[4][0] = repeatId;
+        if (nextFlowId !== null) {
+            byId.get(nextFlowId)[4][0] = repeatId;
         }
     }
 
@@ -803,9 +1224,9 @@ function _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId) {
  * <backup> (a second voice sharing the part): multi-voice parts are a
  * follow-up PR, and taking only the first voice is the safe reading rather
  * than misinterpreting the backed-up time as forward motion. <chord/>-marked
- * notes (chord members after the first) are skipped for the same reason --
- * melody-only is correct-but-incomplete, where including them without chord
- * support would just be wrong. A grace note (<grace/>, a <type> but no
+ * notes (chord members after the first) join the note they sound with, one
+ * pitch or playdrum block each inside its clamp, the same shape js/midi.js and
+ * the ABC importer give a chord. A grace note (<grace/>, a <type> but no
  * <duration>) is skipped outright: it doesn't take up measure time, and
  * importing it as a full-length note would make every later note start late.
  *
@@ -816,19 +1237,41 @@ function _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId) {
  * common case of a sustained same-pitch note, and avoids needing a second,
  * less-precedented block-wrapping mechanism alongside repeat's.
  *
+ * Lyrics (<lyric>/<syllabic>/<text>) are carried through as nested print
+ * blocks on the note that holds them; a tie keeps the first verse text it
+ * sees, since a tied note is sung as one syllable.
+ *
  * @param {Element} partEl - a MusicXML <part> element
  * @param {number} blockId - the next free block id (the preamble's last id + 1)
  * @param {number} chainPrevId - the block id the first note should connect from
+ * @param {{beats: number, beatType: number}} timeSignature
+ * @param {number|null} initialTempoBpm
+ * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
  * @returns {{noteBlocks: Array, lastBlockId: number, producedNotes: boolean,
  *     firstBlockId: number}}
  */
-function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
+function _processPart(
+    partEl,
+    blockId,
+    chainPrevId,
+    timeSignature,
+    initialTempoBpm,
+    tempoChanges,
+    instrumentMap
+) {
+    const startingBlockId = blockId;
     const noteBlocks = [];
     const noteStartIds = [];
+    const noteIds = [];
     const noteEndIds = [];
+    const noteTempoBpms = [];
+    const noteKeys = [];
     const repeats = [];
     let repeatPendingStart = null;
+    let firstEndingStartIndex = null;
+    let firstEndingBodyTie = null;
+    let bodyTieDurations = [];
     // The last note index any repeat range (explicit or implicit) has
     // already covered, so a second unpaired backward repeat starts right
     // after the first one instead of both claiming to start from 0 --
@@ -840,25 +1283,140 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
     let producedNotes = false;
     let tieDuration = null;
     let tieContent = null;
+    let tieLyrics = [];
+    let currentTempoBpm = initialTempoBpm;
+    let nextTempoIndex = 0;
+    let pendingVolumes = [];
+    let currentKey = _keySignature(partEl);
+    let pendingKey = null;
+    let deferredKey = null;
+    let importedVoice = "1";
 
-    const emitNote = (duration, content) => {
-        const blocks = _createNoteBlocks(blockId, duration, content, prevId);
+    outer: for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
+        for (const child of measureEl.children) {
+            if (child.tagName === "backup") break;
+            if (child.tagName !== "note") continue;
+            if (child.querySelector(":scope > chord, :scope > grace") !== null) continue;
+
+            importedVoice = _text(child, "voice")?.trim() || "1";
+            break outer;
+        }
+    }
+
+    const emitNote = (duration, content, lyrics = []) => {
+        let startId = blockId;
+        let previousVolumeBlock = null;
+        let keyBlock = null;
+        if (pendingKey !== null) {
+            const keyBlocks = _createMxmlKeyBlocks(blockId, pendingKey, prevId);
+            keyBlock = keyBlocks[0];
+            noteBlocks.push(...keyBlocks);
+            prevId = blockId;
+            blockId += keyBlocks.length;
+            pendingKey = null;
+        }
+        pendingVolumes.forEach(volume => {
+            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
+            noteBlocks.push(...volumeBlocks);
+            if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
+            previousVolumeBlock = volumeBlocks[0];
+            prevId = blockId;
+            blockId += volumeBlocks.length;
+        });
+        pendingVolumes = [];
+
+        const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics);
+        if (keyBlock !== null)
+            keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
+        if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
         noteBlocks.push(...blocks);
-        noteStartIds.push(blockId);
+        noteStartIds.push(startId);
+        noteIds.push(blockId);
         noteEndIds.push(blocks[blocks.length - 1][0]);
+        noteTempoBpms.push(currentTempoBpm);
+        noteKeys.push(currentKey);
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
     };
 
-    for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
+    const applyDeferredKey = () => {
+        if (deferredKey !== null) {
+            currentKey = deferredKey;
+            pendingKey = deferredKey;
+            deferredKey = null;
+        }
+    };
+
+    const flushTie = () => {
+        if (tieDuration !== null) {
+            emitNote(tieDuration, tieContent, tieLyrics);
+            tieDuration = null;
+            tieContent = null;
+            tieLyrics = [];
+        }
+        if (firstEndingBodyTie === null) applyDeferredKey();
+    };
+
+    const emitTempo = tempoBpm => {
+        noteBlocks.push(..._createTempoBlocks(blockId, tempoBpm, timeSignature, prevId));
+        prevId = blockId + 5;
+        blockId += 6;
+        currentTempoBpm = tempoBpm;
+    };
+
+    const emitDueTempoChanges = (measureIndex, offset) => {
+        while (
+            nextTempoIndex < tempoChanges.length &&
+            (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
+                (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
+                    tempoChanges[nextTempoIndex].offset <= offset))
+        ) {
+            const change = tempoChanges[nextTempoIndex++];
+            const { tempoBpm } = change;
+            if (change.measureIndex === 0 && change.offset === 0) continue;
+            if (tempoBpm === currentTempoBpm) continue;
+            flushTie();
+            emitTempo(tempoBpm);
+        }
+    };
+
+    for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         const divisionsText = measureEl.querySelector(
             ":scope > attributes > divisions"
         )?.textContent;
         if (divisionsText !== undefined) divisions = Number(divisionsText);
 
+        let offset = 0;
         for (const child of measureEl.children) {
+            emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
+
+            if (child.tagName === "attributes") {
+                const key = _readKeySignature(child.querySelector(":scope > key"));
+                const activeKey = deferredKey ?? currentKey;
+                if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
+                    if (tieDuration !== null || firstEndingBodyTie !== null) deferredKey = key;
+                    else {
+                        currentKey = key;
+                        pendingKey = key;
+                    }
+                }
+                continue;
+            }
+
+            if (child.tagName === "direction") {
+                const directionVoice = _text(child, "voice")?.trim();
+                if (directionVoice && directionVoice !== importedVoice) continue;
+
+                const volume = _directionDynamicVolume(child);
+                if (volume !== null) {
+                    // A tied note is emitted as one block. Keep it open so a
+                    // dynamic between its start and stop cannot split it.
+                    pendingVolumes.push(volume);
+                }
+                continue;
+            }
 
             // <forward> moves this voice on by its <duration> with no note
             // written. Skipping it brought every later note in early.
@@ -866,30 +1424,75 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
                 const durationText = _text(child, "duration");
                 const length = durationText?.trim() ? Number(durationText) : NaN;
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                    if (tieDuration !== null) {
-                        emitNote(tieDuration, tieContent);
-                        tieDuration = null;
-                        tieContent = null;
-                    }
+                    flushTie();
                     emitNote([length, divisions * 4], null);
+                    offset += length / divisions;
                 }
                 continue;
             }
 
             if (child.tagName === "barline") {
                 const repeatEl = child.querySelector(":scope > repeat");
+                const endingEl = child.querySelector(":scope > ending");
                 const direction = repeatEl?.getAttribute("direction");
+                const startsFirstEnding =
+                    endingEl?.getAttribute("type") === "start" &&
+                    endingEl.getAttribute("number")?.trim() === "1";
+                if (startsFirstEnding) {
+                    // A tie may legitimately continue from the repeat body
+                    // into the first ending. Emit its body note now so it is
+                    // part of the final-pass clone, then extend that note if
+                    // the first ending supplies the matching tie stop.
+                    if (tieDuration !== null) {
+                        const index = noteStartIds.length;
+                        const duration = tieDuration;
+                        const content = tieContent;
+                        emitNote(tieDuration, tieContent, tieLyrics);
+                        firstEndingBodyTie = { index, duration, content };
+                        bodyTieDurations.push({ index, duration });
+                        tieDuration = null;
+                        tieContent = null;
+                        tieLyrics = [];
+                    }
+                    firstEndingStartIndex = noteStartIds.length;
+                }
                 if (direction === "forward") {
                     repeatPendingStart = noteStartIds.length;
                 } else if (direction === "backward") {
-                    const times = Number(repeatEl.getAttribute("times")) || 2;
+                    if (firstEndingStartIndex !== null && tieDuration !== null) {
+                        flushTie();
+                    }
+                    const parsedTimes = Number(repeatEl.getAttribute("times"));
+                    const times =
+                        Number.isSafeInteger(parsedTimes) && parsedTimes > 0 ? parsedTimes : 2;
                     const startIndex = repeatPendingStart ?? lastRepeatEnd + 1;
                     const endIndex = noteStartIds.length - 1;
                     if (endIndex >= startIndex) {
-                        repeats.push({ startIndex, endIndex, times });
+                        repeats.push({
+                            startIndex,
+                            endIndex,
+                            times,
+                            firstEndingStartIndex,
+                            bodyTieDurations
+                        });
                         lastRepeatEnd = endIndex;
                     }
                     repeatPendingStart = null;
+                    firstEndingStartIndex = null;
+                    if (firstEndingBodyTie !== null) applyDeferredKey();
+                    firstEndingBodyTie = null;
+                    bodyTieDurations = [];
+                } else if (
+                    firstEndingStartIndex !== null &&
+                    (endingEl?.getAttribute("type") === "stop" ||
+                        endingEl?.getAttribute("type") === "discontinue")
+                ) {
+                    // An ending can close without a backward repeat. Do not
+                    // let that unrelated marker affect a later repeat.
+                    firstEndingStartIndex = null;
+                    if (firstEndingBodyTie !== null) applyDeferredKey();
+                    firstEndingBodyTie = null;
+                    bodyTieDurations = [];
                 }
                 continue;
             }
@@ -898,7 +1501,14 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
             if (child.querySelector(":scope > chord") !== null) continue;
             if (child.querySelector(":scope > grace") !== null) continue;
 
+            let noteVolume = null;
+            for (const dynamicsEl of child.querySelectorAll(":scope > notations > dynamics")) {
+                noteVolume = _dynamicVolume(dynamicsEl);
+                if (noteVolume !== null) break;
+            }
+
             const duration = _noteDuration(child, divisions);
+            const lyrics = _lyricTexts(child);
             const unpitchedEl = child.querySelector(":scope > unpitched");
             const pitchEl = child.querySelector(":scope > pitch");
             // A cue note shows another part's line during this one's rest
@@ -917,12 +1527,64 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
                 content = { type: "pitch", ..._pitchToNoteName(pitchEl) };
             }
 
+            // The <chord/> notes that follow sound with this one (a triad, or a
+            // kick and hi-hat on the same beat), so they join its content
+            // rather than being dropped.
+            if (content !== null) {
+                content.chord = [];
+                for (
+                    let next = child.nextElementSibling;
+                    next !== null &&
+                    next.tagName === "note" &&
+                    next.querySelector(":scope > chord") !== null;
+                    next = next.nextElementSibling
+                ) {
+                    const nextPitch = next.querySelector(":scope > pitch");
+                    const nextUnpitched = next.querySelector(":scope > unpitched");
+                    const member =
+                        content.type === "pitch" && nextPitch !== null
+                            ? _pitchToNoteName(nextPitch)
+                            : content.type === "drum" && nextUnpitched !== null
+                              ? { name: _drumName(next, instrumentMap) }
+                              : null;
+                    // Each sounding note on its own: the lead's content.chord
+                    // already holds the members pushed so far, and comparing
+                    // the whole chord against one note would keep a doubled C.
+                    const sounding = [content, ...content.chord];
+                    if (
+                        member !== null &&
+                        !sounding.some(m => m.name === member.name && m.octave === member.octave)
+                    ) {
+                        content.chord.push(member);
+                    }
+                }
+            }
+
             let hasTieStart = false;
             let hasTieStop = false;
             for (const tieEl of child.querySelectorAll(":scope > tie")) {
                 const type = tieEl.getAttribute("type");
                 if (type === "start") hasTieStart = true;
                 if (type === "stop") hasTieStop = true;
+            }
+
+            if (firstEndingBodyTie !== null) {
+                if (hasTieStop && _contentsEqual(content, firstEndingBodyTie.content)) {
+                    const combinedDuration = _addFractions(firstEndingBodyTie.duration, duration);
+                    _setNoteDuration(
+                        noteBlocks,
+                        noteIds[firstEndingBodyTie.index],
+                        combinedDuration
+                    );
+                    firstEndingBodyTie = hasTieStart
+                        ? { ...firstEndingBodyTie, duration: combinedDuration }
+                        : null;
+                    if (!hasTieStart) applyDeferredKey();
+                    offset += (duration[0] * 4) / duration[1];
+                    continue;
+                }
+                firstEndingBodyTie = null;
+                applyDeferredKey();
             }
 
             // Only a note that both has a tie stop and shares the open tie's
@@ -935,39 +1597,45 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
             const continuesTie =
                 tieDuration !== null && hasTieStop && _contentsEqual(content, tieContent);
 
-            if (tieDuration !== null && !continuesTie) {
-                emitNote(tieDuration, tieContent);
-                tieDuration = null;
-                tieContent = null;
-            }
+            if (tieDuration !== null && !continuesTie) flushTie();
+
+            if (noteVolume !== null) pendingVolumes.push(noteVolume);
 
             if (continuesTie) {
+                tieLyrics = _mergeLyrics(tieLyrics, lyrics);
                 const combined = _addFractions(tieDuration, duration);
                 if (hasTieStart) {
                     tieDuration = combined;
                 } else {
-                    emitNote(combined, tieContent);
+                    emitNote(combined, tieContent, tieLyrics);
                     tieDuration = null;
                     tieContent = null;
+                    applyDeferredKey();
+                    tieLyrics = [];
                 }
             } else if (hasTieStart && !hasTieStop) {
                 tieDuration = duration;
                 tieContent = content;
+                tieLyrics = lyrics;
             } else {
-                emitNote(duration, content);
+                emitNote(duration, content, lyrics);
             }
+
+            offset += (duration[0] * 4) / duration[1];
         }
+        emitDueTempoChanges(measureIndex, Infinity);
     }
 
     // A file that ends mid-tie (a <tie type="start"/> with no matching stop)
     // is malformed, but the accumulated duration is still real music: emit it
     // rather than silently dropping it.
-    if (tieDuration !== null) {
-        emitNote(tieDuration, tieContent);
-    }
+    flushTie();
 
-    if (noteBlocks.length === 0) {
-        return { noteBlocks, lastBlockId: blockId, producedNotes, firstBlockId: null };
+    if (!producedNotes) {
+        // A part with no notes must not leave behind tempo-only blocks. They
+        // have no flow from its preamble, and would consume ids needed by the
+        // following part.
+        return { noteBlocks: [], lastBlockId: startingBlockId, producedNotes, firstBlockId: null };
     }
 
     noteBlocks[noteBlocks.length - 1][4][1] = null;
@@ -976,7 +1644,17 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
         blocks: repeatBlocks,
         nextBlockId,
         firstBlockId
-    } = _applyRepeats(repeats, noteBlocks, noteStartIds, noteEndIds, blockId);
+    } = _applyRepeats(
+        repeats,
+        noteBlocks,
+        noteStartIds,
+        noteIds,
+        noteEndIds,
+        noteTempoBpms,
+        noteKeys,
+        timeSignature,
+        blockId
+    );
 
     return {
         noteBlocks: [...noteBlocks, ...repeatBlocks],
@@ -992,12 +1670,20 @@ function _processPart(partEl, blockId, chainPrevId, instrumentMap) {
  * @param {number} startId - the first free block id
  * @param {string} title - the score's shared title
  * @param {string} voiceLabel - this part's turtle name, e.g. "Voice 1"
- * @param {number|null} tempoBpm - shared across every part, same as a MIDI
- *     file's tempo applies to every track
+ * @param {number|null} tempoBpm - initial score-wide tempo, if present
+ * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
  * @returns {{blocks: Array, nextBlockId: number}}
  */
-function _buildPartBlocks(partEl, startId, title, voiceLabel, tempoBpm, instrumentMap) {
+function _buildPartBlocks(
+    partEl,
+    startId,
+    title,
+    voiceLabel,
+    tempoBpm,
+    tempoChanges,
+    instrumentMap
+) {
     const timeSignature = _initialTimeSignature(partEl);
     const keySignature = _keySignature(partEl);
     const { preamble, settimbreId, nextBlockId } = _buildPreamble(
@@ -1012,6 +1698,9 @@ function _buildPartBlocks(partEl, startId, title, voiceLabel, tempoBpm, instrume
         partEl,
         nextBlockId,
         settimbreId,
+        timeSignature,
+        tempoBpm,
+        tempoChanges,
         instrumentMap
     );
 
@@ -1032,6 +1721,68 @@ function _buildPartBlocks(partEl, startId, title, voiceLabel, tempoBpm, instrume
 }
 
 /**
+ * Returns score parts in the partwise layout used by the importer. For a
+ * timewise score, transposes each measure's part contents into per-part
+ * measures while preserving the part-list order.
+ * @param {Document} doc
+ * @returns {Element[]}
+ */
+function _scoreParts(doc) {
+    const partwiseScore = doc.querySelector("score-partwise");
+    if (partwiseScore) {
+        return Array.from(partwiseScore.querySelectorAll(":scope > part"));
+    }
+
+    const timewiseScore = doc.querySelector("score-timewise");
+    if (!timewiseScore) return [];
+
+    const measures = Array.from(timewiseScore.querySelectorAll(":scope > measure"));
+    const partIds = new Set(
+        Array.from(timewiseScore.querySelectorAll(":scope > part-list > score-part"))
+            .map(part => part.getAttribute("id"))
+            .filter(Boolean)
+    );
+    for (const measure of measures) {
+        for (const part of measure.querySelectorAll(":scope > part")) {
+            const id = part.getAttribute("id");
+            if (id) partIds.add(id);
+        }
+    }
+
+    const parts = new Map(
+        Array.from(partIds, id => {
+            const part = doc.createElementNS(timewiseScore.namespaceURI, "part");
+            part.setAttribute("id", id);
+            return [id, part];
+        })
+    );
+
+    for (const measure of measures) {
+        const measureParts = new Map(
+            Array.from(measure.querySelectorAll(":scope > part"), part => [
+                part.getAttribute("id"),
+                part
+            ])
+        );
+        for (const [id, part] of parts) {
+            const normalizedMeasure = doc.createElementNS(timewiseScore.namespaceURI, "measure");
+            for (const attribute of measure.attributes) {
+                normalizedMeasure.setAttribute(attribute.name, attribute.value);
+            }
+            const sourcePart = measureParts.get(id);
+            if (sourcePart) {
+                for (const child of sourcePart.children) {
+                    normalizedMeasure.appendChild(child.cloneNode(true));
+                }
+            }
+            part.appendChild(normalizedMeasure);
+        }
+    }
+
+    return Array.from(parts.values());
+}
+
+/**
  * Attaches parseMXML to the activity instance, mirroring how
  * js/activity/abc-parser.js attaches parseABC. See the file header for what
  * this PR covers and what's deferred to follow-ups.
@@ -1047,7 +1798,7 @@ const setupActivityMxmlParser = activityInstance => {
             return null;
         }
 
-        const partEls = doc.querySelectorAll("score-partwise > part");
+        const partEls = _scoreParts(doc);
         if (partEls.length === 0) {
             this.errorMsg("Could not find a part to import in this MusicXML file.");
             return null;
@@ -1057,7 +1808,8 @@ const setupActivityMxmlParser = activityInstance => {
             doc.querySelector("work > work-title")?.textContent ??
             doc.querySelector("movement-title")?.textContent ??
             "title";
-        const tempoBpm = _findTempo(doc);
+        const tempoChanges = _tempoChanges(partEls);
+        const tempoBpm = _initialTempo(tempoChanges);
         const instrumentMap = _buildInstrumentMap(doc);
 
         let blockId = 0;
@@ -1069,6 +1821,7 @@ const setupActivityMxmlParser = activityInstance => {
                 title,
                 `Voice ${index + 1}`,
                 tempoBpm,
+                tempoChanges,
                 instrumentMap
             );
             allBlocks.push(...blocks);

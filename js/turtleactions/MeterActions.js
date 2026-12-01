@@ -62,6 +62,22 @@ function setupMeterActions(activity) {
         }
     }
 
+    function _showBpmLimitError(beatValue, limit, isMax, blk) {
+        const obj = rationalToFraction(beatValue);
+        const target = Math.round(((limit * 0.25) / beatValue) * 100) / 100;
+        if (isMax) {
+            activity.errorMsg(
+                `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, () => target)}`,
+                blk
+            );
+        } else {
+            activity.errorMsg(
+                `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, () => target)}`,
+                blk
+            );
+        }
+    }
+
     Singer.MeterActions = class {
         /**
          * @param {Number} beatCount
@@ -134,73 +150,54 @@ function setupMeterActions(activity) {
             // effect. Infinity would set an impossibly fast tempo.
             if (!Number.isFinite(bpm) || bpm <= 0) {
                 activity.errorMsg(_("BPM must be a positive number."), blk);
-                return;
+                return null;
             }
 
             if (!Number.isFinite(beatValue) || beatValue <= 0) {
                 activity.errorMsg(_("Beat value must be a positive number."), blk);
-                return;
+                return null;
             }
 
             let _bpm = (bpm * beatValue) / 0.25;
-            let obj, target;
 
             if (_bpm < 30) {
-                obj = rationalToFraction(beatValue);
-                target = (30 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 30, false, blk);
                 _bpm = 30;
             } else if (_bpm > 1000) {
-                obj = rationalToFraction(beatValue);
-                target = (1000 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 1000, true, blk);
                 _bpm = 1000;
             }
 
             activity.turtles.ithTurtle(turtle).singer.bpm.push(_bpm);
+            // The tempo in use, counted in the given beat value, for the notation.
+            return (_bpm * 0.25) / beatValue;
         }
 
         static setMasterBPM(bpm, beatValue, blk) {
             if (!Number.isFinite(bpm) || bpm <= 0) {
                 activity.errorMsg(_("BPM must be a positive number."), blk);
-                return;
+                return null;
             }
 
             if (!Number.isFinite(beatValue) || beatValue <= 0) {
                 activity.errorMsg(_("Beat value must be a positive number."), blk);
-                return;
+                return null;
             }
 
             const _bpm = (bpm * beatValue) / 0.25;
-            let obj, target;
 
             if (_bpm < 30) {
-                obj = rationalToFraction(beatValue);
-                target = (30 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 30, false, blk);
                 Singer.masterBPM = 30;
             } else if (_bpm > 1000) {
-                obj = rationalToFraction(beatValue);
-                target = (1000 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 1000, true, blk);
                 Singer.masterBPM = 1000;
             } else {
                 Singer.masterBPM = _bpm;
             }
 
             Singer.defaultBPMFactor = TONEBPM / Singer.masterBPM;
+            return (Singer.masterBPM * 0.25) / beatValue;
         }
 
         static onEveryNoteDo(action, isflow, receivedArg, turtle, blk) {
@@ -333,7 +330,7 @@ function setupMeterActions(activity) {
 
             tur.singer.drift++;
 
-            const listenerName = "_drift_" + turtle;
+            const listenerName = "_drift_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
