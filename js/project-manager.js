@@ -24,7 +24,7 @@
    unescapeHTML,
    isSafeUrl,
    getTemperament,
-   getOctaveRatio,
+   getEffectiveOctaveRatio,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -783,6 +783,10 @@ class ProjectManager {
         const collapse = flags.collapse;
 
         const __functionload = () => {
+            // Planet loads the project without _loadStart(), which is what
+            // otherwise turns keyboard input on once a load finishes.
+            that.keyboardEnableFlag = 1;
+
             setTimeout(() => {
                 if (!collapse && that.firstRun) {
                     that._toggleCollapsibleStacks();
@@ -829,6 +833,9 @@ class ProjectManager {
         if (that.turtles.running()) {
             that._doHardStopButton();
         }
+
+        // A run pressed while the old project was loading must not start the new one.
+        that._cancelPendingRun();
 
         // Clear the Git tracking for the new project — mirrors the
         // same cleanup done in activity.js _afterDelete (which is only
@@ -1035,7 +1042,7 @@ class ProjectManager {
                                 customName: customName,
                                 customTemperamentNotes: getTemperament(customName),
                                 startingPitch: activity.logo?.synth?.startingPitch || 392,
-                                octaveSpace: getOctaveRatio()
+                                octaveSpace: getEffectiveOctaveRatio(customName)
                             };
                         }
                         break;
@@ -1577,7 +1584,6 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        console.debug(midi);
                         pm._midiImportBlocks(midi);
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
@@ -1765,7 +1771,6 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    console.debug(midi);
                     pm._midiImportBlocks(midi);
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
