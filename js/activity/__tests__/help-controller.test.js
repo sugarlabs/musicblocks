@@ -476,6 +476,21 @@ describe("HelpController.showProjectChecker", () => {
 
         expect(activity.projectCheckerWindow).toBeInstanceOf(ProjectCheckerWindowMock);
     });
+
+    test("clears pending-open state on lazyLoad rejection so later opens succeed", async () => {
+        const activity = makeActivity();
+        const controller = new HelpController(activity);
+        const loadError = new Error("Module load failed");
+
+        global.lazyLoad = jest.fn().mockRejectedValueOnce(loadError).mockResolvedValueOnce();
+
+        await expect(controller.showProjectChecker()).rejects.toThrow("Module load failed");
+        expect(activity.projectCheckerWindow).toBeUndefined();
+
+        await controller.showProjectChecker();
+        expect(global.lazyLoad).toHaveBeenCalledTimes(2);
+        expect(activity.projectCheckerWindow).toBeInstanceOf(ProjectCheckerWindowMock);
+    });
 });
 
 describe("HelpController.saveHelpBlocks", () => {
