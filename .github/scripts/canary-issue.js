@@ -51,9 +51,10 @@ const EXPLANATIONS = [
     {
         match: /^npm audit/,
         text:
-            "A high-severity advisory affects a production dependency. Pull requests " +
-            "that do not touch package.json or package-lock.json are not blocked by " +
-            "this; a dependency update is needed to clear it."
+            "The npm audit job failed. Usually this means a high-severity advisory " +
+            "affects a production dependency and a dependency update is needed; check " +
+            "the job log, because an install failure also fails this job. Pull requests " +
+            "that do not touch package.json or package-lock.json are not blocked by it."
     }
 ];
 

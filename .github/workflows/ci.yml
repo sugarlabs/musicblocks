@@ -341,18 +341,42 @@ jobs:
             # warning, and nightly-canary.yml tracks the advisory in an issue.
             - name: Run npm audit
               env:
+                  EVENT_NAME: ${{ github.event_name }}
                   BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
               run: |
                   if npm audit --omit=dev --audit-level=high; then
                     exit 0
                   fi
 
-                  if [ -n "$BASE_SHA" ] && git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" 2>/dev/null &&
-                     git diff --quiet "$BASE_SHA" HEAD -- package.json package-lock.json; then
+                  # Did this change touch package.json or package-lock.json?
+                  # For a pull request, compare from the merge base so that
+                  # dependency updates already on master are not counted.
+                  touches_deps=unknown
+                  if [ -n "$BASE_SHA" ] &&
+                     git fetch --quiet --no-tags --depth=200 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null; then
+                    FROM="$BASE_SHA"
+                    if [ "$EVENT_NAME" = "pull_request" ]; then
+                      FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
+                      if [ -z "$FROM" ]; then
+                        git fetch --quiet --no-tags --unshallow origin 2>/dev/null || true
+                        FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
+                      fi
+                    fi
+                    if [ -n "$FROM" ]; then
+                      if git diff --quiet "$FROM" "$HEAD_SHA" -- package.json package-lock.json; then
+                        touches_deps=no
+                      else
+                        touches_deps=yes
+                      fi
+                    fi
+                  fi
+
+                  if [ "$touches_deps" = "no" ]; then
                     echo "::warning title=npm audit::High-severity advisories found, but this change does not touch package.json or package-lock.json, so it is not blocked. The nightly canary tracks the advisory in an issue."
                     exit 0
                   fi
 
-                  echo "::error title=npm audit::High-severity advisories found in a change that touches dependencies."
+                  echo "::error title=npm audit::High-severity advisories found in a change that touches dependencies (or the change could not be determined)."
                   exit 1
               shell: bash
