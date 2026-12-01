@@ -642,6 +642,28 @@ describe("StatusMatrix Widget", () => {
             expect(statusMatrix._statusTable.rows[1].cells[1].textContent).toBe(42);
         });
 
+        test("reads a box whose name contains only whitespace", () => {
+            mockActivity.blocks.blockList = {
+                0: { name: "namedbox", privateData: "   " }
+            };
+            mockActivity.logo.statusFields = [[0, "namedbox"]];
+            mockActivity.logo.boxes = { "   ": 42 };
+
+            statusMatrix.updateAll();
+            expect(statusMatrix._statusTable.rows[1].cells[1].textContent).toBe(42);
+        });
+
+        test("reads a box with a non-string name", () => {
+            mockActivity.blocks.blockList = {
+                0: { name: "namedbox", privateData: 4 }
+            };
+            mockActivity.logo.statusFields = [[0, "namedbox"]];
+            mockActivity.logo.boxes = { 4: 42 };
+
+            statusMatrix.updateAll();
+            expect(statusMatrix._statusTable.rows[1].cells[1].textContent).toBe(42);
+        });
+
         test("handles namedbox with missing variable", () => {
             mockActivity.blocks.blockList = {
                 0: { name: "namedbox", privateData: "missing" }
