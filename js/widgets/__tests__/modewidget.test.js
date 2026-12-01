@@ -1195,6 +1195,24 @@ describe("ModeWidget", () => {
         expect(mockActivity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Invalid EDO"));
     });
 
+    test("_save does nothing when no notes are selected", () => {
+        modeWidget._selectedNotes = modeWidget._selectedNotes.map(() => false);
+        modeWidget.blocks.loadNewBlocks = jest.fn();
+        mockActivity.textMsg.mockClear();
+
+        modeWidget._save();
+
+        expect(modeWidget.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+            "New action block generated.",
+            expect.anything()
+        );
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "Click in the circle to select notes for the mode.",
+            3000
+        );
+    });
+
     const toPitches = cents => cents.map(c => ({ cents: c, ratio: Math.pow(2, c / 1200) }));
 
     test("_findEdoSteps keeps the current EDO when the .scl fits it", () => {

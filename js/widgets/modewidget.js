@@ -1760,6 +1760,14 @@ class ModeWidget {
 
     _save() {
         const n = this._activeEDO;
+
+        // With no notes selected the stacks below would point at blocks
+        // that are never created, so there is nothing to save.
+        if (!this._selectedNotes.slice(0, n).some(Boolean)) {
+            this.textMsg(_("Click in the circle to select notes for the mode."), 3000);
+            return;
+        }
+
         const label = this._modeLabelCell.textContent;
         const modeName = label && label !== "\u00a0" ? label : _("custom");
 
