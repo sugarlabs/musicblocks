@@ -826,13 +826,13 @@ class ModeWidget {
 
         // Save button
         const saveBtn = iconButton("save-button.svg", _("Save"), () => {
-            if (!this._hasSelectedNotes()) {
-                this.textMsg(_("Click in the circle to select notes for the mode."), 3000);
-                return;
-            }
             const name = nameInput.value.trim();
             if (!name) {
                 this.errorMsg(_("Please enter a mode name."));
+                return;
+            }
+            if (!this._hasSelectedNotes()) {
+                this.textMsg(_("Click in the circle to select notes for the mode."), 3000);
                 return;
             }
             const pattern = this._calculateMode();

@@ -34,6 +34,7 @@ describe("ModeWidget control bar keyboard access", () => {
             _modeBlock: null,
             _onModePieButtonClick: jest.fn(),
             _calculateMode: jest.fn().mockReturnValue(pattern),
+            _hasSelectedNotes: jest.fn().mockReturnValue(true),
             _saveCustomMode: jest.fn().mockReturnValue(true),
             _deleteCustomMode: jest.fn(),
             _setModeName: jest.fn(),
