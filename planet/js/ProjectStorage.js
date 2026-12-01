@@ -467,6 +467,17 @@ class ProjectStorage {
         }
     }
 
+    // port() stores the legacy table as a JSON string, so it may be encoded twice.
+    async _getTable() {
+        let table = await this.get(this.LocalStorageKey);
+        try {
+            if (typeof table === "string") table = JSON.parse(table);
+        } catch (e) {
+            return null;
+        }
+        return typeof table === "object" ? table : null;
+    }
+
     _withLock(task) {
         return navigator.locks ? navigator.locks.request(this.LocalStorageKey, task) : task();
     }
@@ -515,7 +526,7 @@ class ProjectStorage {
                 this._saveInProgress = true;
                 try {
                     // Write backup of current persisted data before overwriting primary.
-                    const existing = await this.get(this.LocalStorageKey);
+                    const existing = await this._getTable();
                     if (existing !== null) {
                         await this.set(this.BackupStorageKey, existing);
                         this._rebase(existing);
@@ -572,7 +583,7 @@ class ProjectStorage {
         this._saveQueue = this._saveQueue
             .then(() =>
                 this._withLock(async () => {
-                    const stored = await this.get(this.LocalStorageKey);
+                    const stored = await this._getTable();
                     if (stored === null) return;
                     this._rebase(stored);
                     this._synced = JSON.parse(JSON.stringify(stored));

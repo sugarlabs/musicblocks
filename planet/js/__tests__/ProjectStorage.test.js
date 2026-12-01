@@ -1590,6 +1590,20 @@ describe("ProjectStorage", () => {
             expect(saved.Projects.melody.ProjectData).toBe("melody v1");
         });
 
+        it("keeps every project when port() left the table encoded twice", async () => {
+            await newProject(await openTab(), "melody", "melody v1");
+            const encodeTwice = async () =>
+                store.setItem("ProjectData", JSON.stringify(await store.getItem("ProjectData")));
+
+            await encodeTwice();
+            const tab = await openTab();
+            expect(Object.keys((await stored()).Projects).sort()).toEqual(["melody", "song"]);
+
+            await encodeTwice();
+            await tab.sync();
+            expect(Object.keys(tab.data.Projects).sort()).toEqual(["melody", "song"]);
+        });
+
         it("sync() resolves and logs when the table cannot be read", async () => {
             const tab1 = await openTab();
             const consoleSpy = jest.spyOn(console, "error").mockImplementation();
