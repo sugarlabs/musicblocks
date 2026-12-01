@@ -2089,6 +2089,14 @@ class Logo {
 
         // Each turtle needs to keep its own wait time and music states.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
+            const tur = this.turtles.getTurtle(turtle);
+            if (tur) {
+                tur.runGeneration += 1;
+                if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
+                    this.synth.transport.clear(tur._transportEventId);
+                    tur._transportEventId = null;
+                }
+            }
             this.initTurtle(turtle);
         }
 
@@ -2262,6 +2270,7 @@ class Logo {
             this.runFromBlock(this, turtle, startHere, 0, env);
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
+            const runGen = this.runGeneration;
             const startBlocksLength = startBlocks.length;
             // Whether a start or drum stack will be launched after the delay.
             const hasMainStack = startBlocks.some(
@@ -2326,7 +2335,7 @@ class Logo {
                     }
                 },
                 delayStart,
-                () => this.stopTurtle
+                () => this.stopTurtle || this.runGeneration !== runGen
             );
         } else {
             Logo._resetNotationExportFlags(this);
@@ -2426,17 +2435,20 @@ class Logo {
                     tur._transportTime + delay / 1000,
                     logo.synth.transport.seconds
                 );
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
+                    if (logo.stopTurtle || (tur2 && tur2.runGeneration !== generation)) {
+                        return;
+                    }
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
-                    if (!logo.stopTurtle) {
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
-                    }
+                    logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                 }, transportTime);
             } else {
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
@@ -2449,7 +2461,7 @@ class Logo {
                         logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                     },
                     delay,
-                    () => logo.stopTurtle
+                    () => logo.stopTurtle || tur.runGeneration !== generation
                 );
             }
         }
