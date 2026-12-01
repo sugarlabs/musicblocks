@@ -56,6 +56,91 @@ async function parseAndCapture(xml) {
 
 const blockName = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
 
+test.each([
+    ["abc-parser.js", "mxml-parser.js"],
+    ["mxml-parser.js", "abc-parser.js"]
+])("keeps ABC and MusicXML key helpers separate when loading %s then %s", (first, second) => {
+    const vm = require("vm");
+    const context = vm.createContext({});
+    for (const filename of [first, second]) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, "..", filename), "utf8"), context);
+    }
+    expect(vm.runInContext("_createKeyBlocks.length", context)).toBe(4);
+    expect(
+        vm.runInContext("_createMxmlKeyBlocks(1, {root: 'G', mode: 'major'}, 0).length", context)
+    ).toBe(3);
+});
+
+test("imports an in-score key change before the next note", async () => {
+    const xml = `<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure><measure number="2"><attributes><key><fifths>1</fifths></key></attributes><note><pitch><step>F</step><alter>1</alter><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys).toHaveLength(2);
+    const key = keys[1];
+    expect(blocks[key[4][1]][1][1].value).toBe("G");
+    expect(blockName(blocks[key[4][3]])).toBe("newnote");
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    expect(findPositionMismatches(blocks)).toEqual([]);
+});
+
+test.each([
+    ["no key", "<divisions>1</divisions>"],
+    ["blank fifths", "<key><fifths> </fifths></key>"],
+    ["unmapped fifths", "<key><fifths>99</fifths></key>"]
+])("keeps the current key after attributes with %s", async (_, attributes) => {
+    const xml = `<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>1</fifths></key></attributes><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure><measure number="2"><attributes>${attributes}</attributes><note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>`;
+    const { blocks } = await parseAndCapture(xml);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys).toHaveLength(1);
+    expect(blocks[keys[0][4][1]][1][1].value).toBe("G");
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    expect(findPositionMismatches(blocks)).toEqual([]);
+});
+
+test("preserves a tied note across a key change and places the change before the next note", async () => {
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="start"/></note></measure><measure number="2"><attributes><key><fifths>1</fifths></key></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="stop"/></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure></part></score-partwise>`;
+    const { blocks } = await parseAndCapture(xml);
+    expect(noteValues(blocks)).toEqual([
+        [1, 2],
+        [1, 4]
+    ]);
+    const notes = blocks.filter(block => blockName(block) === "newnote");
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    expect(keys).toHaveLength(2);
+    expect(keys[1][4][3]).toBe(notes[1][0]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    expect(findPositionMismatches(blocks)).toEqual([]);
+});
+
+test("preserves lyrics and the new key when a tie crosses a key change", async () => {
+    const xml = `<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="start"/><lyric><text>held</text></lyric></note></measure><measure number="2"><attributes><key><fifths>1</fifths></key></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="stop"/></note><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><lyric><text>next</text></lyric></note></measure></part></score-partwise>`;
+    const { blocks } = await parseAndCapture(xml);
+    expect(noteValues(blocks)).toEqual([
+        [1, 2],
+        [1, 4]
+    ]);
+    expect(lyricTexts(blocks)).toEqual(["held", "next"]);
+    const keys = blocks.filter(block => blockName(block) === "setkey2");
+    const notes = blocks.filter(block => blockName(block) === "newnote");
+    expect(keys).toHaveLength(2);
+    expect(blocks[keys[1][4][1]][1][1].value).toBe("G");
+    expect(keys[1][4][3]).toBe(notes[1][0]);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    expect(findPositionMismatches(blocks)).toEqual([]);
+});
+
+test("resets the key at the start of each pass through a repeat", async () => {
+    const xml = `<score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key></attributes><barline location="left"><repeat direction="forward"/></barline><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note></measure><measure number="2"><attributes><key><fifths>1</fifths></key></attributes><note><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note><barline location="right"><repeat direction="backward"/></barline></measure></part></score-partwise>`;
+    const { blocks } = await parseAndCapture(xml);
+    const repeat = blocks.find(block => blockName(block) === "repeat");
+    const reset = blocks[repeat[4][2]];
+    expect(blockName(reset)).toBe("setkey2");
+    expect(blocks[reset[4][1]][1][1].value).toBe("C");
+    expect(blocks.filter(block => blockName(block) === "setkey2")).toHaveLength(3);
+    expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    expect(findPositionMismatches(blocks)).toEqual([]);
+});
+
 /**
  * Mirrors the integrity check Blocks.adjustDocks() performs: for every
  * non-null connection A -> B, block B must list A among its own connections.
@@ -391,17 +476,114 @@ describe("Test 6: Multiple notes chain correctly", () => {
     });
 });
 
-describe("Test 7: Chords and a second voice are skipped, not misread", () => {
-    it("keeps only the first note of a chord", async () => {
+describe("Test 7: Chords join their note, a second voice is skipped", () => {
+    const CHORD_NOTE = (step, octave, opts = "") =>
+        `<note><chord/><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>1</duration>${opts}<type>quarter</type></note>`;
+
+    it("imports every note of a chord into one note block", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
                 SIMPLE_NOTE("C", 4, "quarter") +
-                    "<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>" +
-                    "<note><chord/><pitch><step>G</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>"
+                    CHORD_NOTE("E", 4) +
+                    CHORD_NOTE("G", 4) +
+                    SIMPLE_NOTE("D", 4, "quarter")
             )
         );
 
-        expect(pitches(blocks)).toEqual([{ name: "C", octave: 4 }]);
+        expect(noteValues(blocks)).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "E", octave: 4 },
+            { name: "G", octave: 4 },
+            { name: "D", octave: 4 }
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+
+        // The chord's pitches are chained inside the first newnote's clamp.
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const [c, e, g] = blocks.filter(b => blockName(b) === "pitch");
+        expect(byId.get(c[4][0])[1]).toBe("vspace");
+        expect([c[4][3], e[4][0], e[4][3], g[4][0], g[4][3]]).toEqual([
+            e[0],
+            c[0],
+            g[0],
+            e[0],
+            null
+        ]);
+    });
+
+    it("plays drums struck together as one note with a playdrum each", async () => {
+        const { blocks } = await parseAndCapture(
+            '<score-partwise><part-list><score-part id="D1">' +
+                '<score-instrument id="D1-K"><instrument-name>kick drum</instrument-name></score-instrument>' +
+                '<score-instrument id="D1-H"><instrument-name>hi hat</instrument-name></score-instrument>' +
+                "</score-part></part-list>" +
+                '<part id="D1"><measure number="1"><attributes><divisions>1</divisions></attributes>' +
+                '<note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>1</duration><instrument id="D1-K"/><type>quarter</type></note>' +
+                '<note><chord/><unpitched><display-step>G</display-step><display-octave>5</display-octave></unpitched><duration>1</duration><instrument id="D1-H"/><type>quarter</type></note>' +
+                "</measure></part></score-partwise>"
+        );
+
+        expect(noteValues(blocks)).toEqual([[1, 4]]);
+        expect(drumNames(blocks)).toEqual(["kick drum", "hi hat"]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("ties a chord to the same chord, and not to a different one", async () => {
+        const TIE_START = '<tie type="start"/>';
+        const TIE_STOP = '<tie type="stop"/>';
+        const note = (step, tie) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>${tie}<type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                note("C", TIE_START) +
+                    CHORD_NOTE("E", 4, TIE_START) +
+                    note("C", TIE_STOP) +
+                    CHORD_NOTE("E", 4, TIE_STOP) +
+                    note("C", TIE_START) +
+                    CHORD_NOTE("E", 4, TIE_START) +
+                    note("C", TIE_STOP) +
+                    CHORD_NOTE("F", 4, TIE_STOP)
+            )
+        );
+
+        // C+E tied to C+E is one half note; C+E "tied" to C+F is two notes.
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    it("ties a chord to the same chord written in another order", async () => {
+        const note = (step, tie) =>
+            `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration>${tie}<type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                note("C", '<tie type="start"/>') +
+                    CHORD_NOTE("E", 4, '<tie type="start"/>') +
+                    note("E", '<tie type="stop"/>') +
+                    CHORD_NOTE("C", 4, '<tie type="stop"/>')
+            )
+        );
+
+        expect(noteValues(blocks)).toEqual([[1, 2]]);
+    });
+
+    it("keeps one of a pitch doubled inside a chord, wherever it repeats", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(SIMPLE_NOTE("C", 4, "quarter") + CHORD_NOTE("E", 4) + CHORD_NOTE("C", 4))
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "E", octave: 4 }
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
     it("stops a measure at <backup>, taking only the first voice", async () => {
@@ -901,6 +1083,7 @@ describe("Test 12: Tempo", () => {
 describe("Test 13: Dynamic markings", () => {
     const dynamic = marking =>
         `<direction><direction-type><dynamics><${marking}/></dynamics></direction-type></direction>`;
+    const noteDynamic = marking => `<notations><dynamics><${marking}/></dynamics></notations>`;
 
     it("places each supported dynamic's synth-volume block before its following note", async () => {
         const { blocks } = await parseAndCapture(
@@ -919,6 +1102,45 @@ describe("Test 13: Dynamic markings", () => {
         expect(blockName(byIndex.get(volumeBlocks[1][4][3]))).toBe("newnote");
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("places a note-attached dynamic's synth-volume block before that note", async () => {
+        const noteWithDynamic =
+            "<note><pitch><step>C</step><octave>4</octave></pitch>" +
+            "<duration>1</duration><type>quarter</type>" +
+            noteDynamic("f") +
+            "</note>";
+        const { blocks } = await parseAndCapture(scorePartwise(noteWithDynamic));
+
+        expect(synthVolumes(blocks)).toEqual([80]);
+        const volumeBlock = blocks.find(block => blockName(block) === "setsynthvolume");
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        expect(blockName(byIndex.get(volumeBlock[4][3]))).toBe("newnote");
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("uses a supported dynamic after an unsupported note-attached marking", async () => {
+        const xml =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><notations><dynamics><sfz/></dynamics><dynamics><p/></dynamics></notations></note>";
+        const { blocks } = await parseAndCapture(scorePartwise(xml));
+        expect(synthVolumes(blocks)).toEqual([35]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("imports the note-attached dynamics example", async () => {
+        const fixture = path.join(
+            __dirname,
+            "../../../cypress/fixtures/mxml-note-dynamics.musicxml"
+        );
+        const { blocks } = await parseAndCapture(fs.readFileSync(fixture, "utf8"));
+        expect(synthVolumes(blocks)).toEqual([35, 80]);
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "D", octave: 4 }
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
     it("imports common dynamics from the committed MusicXML fixture", async () => {
@@ -1434,6 +1656,10 @@ describe("Test 16: Ties", () => {
     const tiedNote = (step, octave, tieAttrs) =>
         `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch>` +
         `<duration>8</duration><type>quarter</type>${tieAttrs}</note>`;
+    const tiedNoteWithDynamic = (step, octave, tieAttrs, marking) =>
+        `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch>` +
+        `<duration>8</duration><type>quarter</type>${tieAttrs}` +
+        `<notations><dynamics><${marking}/></dynamics></notations></note>`;
 
     it("merges two tied notes into one note block with their durations summed", async () => {
         const { blocks } = await parseAndCapture(
@@ -1495,6 +1721,43 @@ describe("Test 16: Ties", () => {
             { name: "D", octave: 4 }
         ]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps a note-attached dynamic with an unrelated note after an open tie", async () => {
+        const noteWithDynamic =
+            "<note><pitch><step>D</step><octave>4</octave></pitch>" +
+            "<duration>8</duration><type>quarter</type>" +
+            "<notations><dynamics><f/></dynamics></notations></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(tiedNote("C", 4, '<tie type="start"/>') + noteWithDynamic)
+        );
+
+        const [, dNote] = blocks.filter(b => blockName(b) === "newnote");
+        const volumeBlock = blocks.find(block => blockName(block) === "setsynthvolume");
+        expect(synthVolumes(blocks)).toEqual([80]);
+        expect(volumeBlock[4][3]).toBe(dNote[0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("does not leak a first-ending continuation's dynamic to a later note", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                tiedNote("C", 4, '<tie type="start"/>') +
+                    '<barline><ending number="1" type="start"/></barline>' +
+                    tiedNoteWithDynamic("C", 4, '<tie type="stop"/>', "f") +
+                    '<barline><ending number="1" type="stop"/></barline>' +
+                    SIMPLE_NOTE("D", 4, "quarter")
+            )
+        );
+
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4]
+        ]);
+        expect(synthVolumes(blocks)).toEqual([]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
     });
 
     it("keeps a long tie chain finite when importing its combined duration", async () => {
@@ -1869,9 +2132,129 @@ describe("Test 16: Ties", () => {
 });
 
 describe("Test 17: Repeats", () => {
+    it("updates the tied note rather than its preceding dynamic in a first ending", async () => {
+        const tied = (type, dynamic = "") =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${type}"/>${dynamic}</note>`;
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>' +
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+            tied("start", "<notations><dynamics><p/></dynamics></notations>") +
+            '<barline location="left"><ending number="1" type="start"/></barline>' +
+            tied("stop") +
+            '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+            SIMPLE_NOTE("D", 4, "quarter") +
+            "</measure></part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(synthVolumes(blocks)).toEqual([35, 35]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
     const BARLINE_FORWARD = '<barline location="left"><repeat direction="forward"/></barline>';
     const barlineBackward = times =>
         `<barline location="right"><repeat direction="backward"${times ? ` times="${times}"` : ""}/></barline>`;
+    const keyAttr = fifths => `<attributes><key><fifths>${fifths}</fifths></key></attributes>`;
+    const keyName = (blocks, block) => blocks[block[4][1]][1][1].value;
+
+    it("keeps the latest key change across a tie into the first ending", async () => {
+        const tied = type =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${type}"/></note>`;
+        const xml = scorePartwise(
+            BARLINE_FORWARD +
+                tied("start") +
+                keyAttr(1) +
+                '<barline location="left"><ending number="1" type="start"/></barline>' +
+                keyAttr(2) +
+                tied("stop") +
+                SIMPLE_NOTE("D", 4, "quarter") +
+                '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                SIMPLE_NOTE("E", 4, "quarter"),
+            "<divisions>1</divisions><key><fifths>0</fifths></key>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(block => blockName(block) === "newnote");
+        const key = blocks[notes[1][4][0]];
+        expect(blockName(key)).toBe("setkey2");
+        expect(keyName(blocks, key)).toBe("D");
+        expect(noteValueOf(blocks, notes[0])).toEqual([1, 2]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("restores the second ending key after replaying the repeat body", async () => {
+        const xml = scorePartwise(
+            BARLINE_FORWARD +
+                SIMPLE_NOTE("C", 4, "quarter") +
+                '<barline location="left"><ending number="1" type="start"/></barline>' +
+                keyAttr(1) +
+                SIMPLE_NOTE("G", 4, "quarter") +
+                '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                '<barline location="left"><ending number="2" type="start"/></barline>' +
+                keyAttr(1) +
+                SIMPLE_NOTE("F", 4, "quarter"),
+            "<divisions>1</divisions><key><fifths>0</fifths></key>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(block => blockName(block) === "newnote");
+        const ending = notes[2];
+        const restore = blocks[ending[4][0]];
+        expect(blockName(restore)).toBe("setkey2");
+        expect(keyName(blocks, restore)).toBe("G");
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("updates the tied note duration when a key block precedes it", async () => {
+        const tied = tie =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${tie}"/></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    keyAttr(1) +
+                    tied("start") +
+                    '<barline location="left"><ending number="1" type="start"/></barline>' +
+                    tied("stop") +
+                    '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                    SIMPLE_NOTE("F", 4, "quarter"),
+                "<divisions>1</divisions><key><fifths>0</fifths></key>"
+            )
+        );
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4],
+            [1, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("applies a deferred key after the first-ending tie completes", async () => {
+        const tied = tie =>
+            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${tie}"/></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                BARLINE_FORWARD +
+                    tied("start") +
+                    keyAttr(1) +
+                    '<barline location="left"><ending number="1" type="start"/></barline>' +
+                    tied("stop") +
+                    SIMPLE_NOTE("G", 4, "quarter") +
+                    '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                    SIMPLE_NOTE("F", 4, "quarter"),
+                "<divisions>1</divisions><key><fifths>0</fifths></key>"
+            )
+        );
+        const notes = blocks.filter(block => blockName(block) === "newnote");
+        const key = blocks[notes[1][4][0]];
+        expect(blockName(key)).toBe("setkey2");
+        expect(keyName(blocks, key)).toBe("G");
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
     const playedPitches = blocks => {
         const byId = new Map(blocks.map(block => [block[0], block]));
         const settimbre = blocks.find(block => blockName(block) === "settimbre");
@@ -2498,6 +2881,23 @@ describe("Test 20: Lyrics", () => {
         expect(blockName(lyricPrint)).toBe("print");
         expect(lyricPrint[4][2]).toBe(pitch[0]);
         expect(pitch[4][0]).toBe(lyricPrint[0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("puts a chord's lyric before all of its pitches", async () => {
+        // A chord member is a <chord/> note after the one that carries the lyric.
+        const xml =
+            sungNote("C", LYRIC("star")) +
+            "<note><chord/><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type></note>";
+        const { blocks } = await parseAndCapture(scorePartwise(xml));
+
+        expect(lyricTexts(blocks)).toEqual(["star"]);
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "E", octave: 4 }
+        ]);
+        expect(blocks.filter(b => blockName(b) === "newnote")).toHaveLength(1);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
