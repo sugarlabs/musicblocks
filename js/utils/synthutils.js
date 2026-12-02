@@ -2799,13 +2799,14 @@ function Synth() {
             "simple 2",
             "simple 3",
             "simple 4"
-        ].includes(name);
+        ].includes(instrumentsSource[name]?.[1] ?? name);
         if (notes.length < 2 || !oscillator) return false;
         this.sustainChord(turtle, notes, name, () => {}, duration, future, output);
         return true;
     };
 
     this.playChordOnce = (turtle, notes, duration, instrumentName) => {
+        if (!notes.length) return;
         if (!this.playOscillatorChord(turtle, notes, duration, instrumentName)) {
             const name = this.resolveInstrumentName(instrumentName);
             this.trigger(turtle, notes, duration, name, null, null);
@@ -2816,6 +2817,7 @@ function Synth() {
      * Holds the selected instrument on independent audio sources until released.
      */
     this.sustainChord = (turtle, notes, instrumentName, onError, duration, future, destination) => {
+        if (!notes.length) return () => {};
         const releaseSeconds = 0.18;
         const epoch = this._instrumentEpoch;
         const name = this.resolveInstrumentName(instrumentName);
