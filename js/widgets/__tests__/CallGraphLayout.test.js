@@ -320,9 +320,9 @@ describe("CallGraphLayout", () => {
             ]
         };
 
-        const samplePathPoints = (d, stepsPerSeg = 20) => {
+        const parseSegments = d => {
             const tokens = d.match(/[MLC]|-?\d+(?:\.\d+)?/g) || [];
-            const points = [];
+            const segments = [];
             let i = 0;
             let cx = 0;
             let cy = 0;
@@ -331,14 +331,10 @@ describe("CallGraphLayout", () => {
                 if (cmd === "M") {
                     cx = Number(tokens[i++]);
                     cy = Number(tokens[i++]);
-                    points.push({ x: cx, y: cy });
                 } else if (cmd === "L") {
                     const nx = Number(tokens[i++]);
                     const ny = Number(tokens[i++]);
-                    for (let s = 1; s <= stepsPerSeg; s++) {
-                        const t = s / stepsPerSeg;
-                        points.push({ x: cx + (nx - cx) * t, y: cy + (ny - cy) * t });
-                    }
+                    segments.push({ type: "L", x0: cx, y0: cy, x1: nx, y1: ny });
                     cx = nx;
                     cy = ny;
                 } else if (cmd === "C") {
@@ -348,41 +344,75 @@ describe("CallGraphLayout", () => {
                     const y2 = Number(tokens[i++]);
                     const nx = Number(tokens[i++]);
                     const ny = Number(tokens[i++]);
-                    for (let s = 1; s <= stepsPerSeg; s++) {
-                        const t = s / stepsPerSeg;
-                        const u = 1 - t;
-                        points.push({
-                            x:
-                                u * u * u * cx +
-                                3 * u * u * t * x1 +
-                                3 * u * t * t * x2 +
-                                t * t * t * nx,
-                            y:
-                                u * u * u * cy +
-                                3 * u * u * t * y1 +
-                                3 * u * t * t * y2 +
-                                t * t * t * ny
-                        });
-                    }
+                    segments.push({ type: "C", x0: cx, y0: cy, x1, y1, x2, y2, x3: nx, y3: ny });
                     cx = nx;
                     cy = ny;
                 }
             }
-            return points;
+            return segments;
         };
 
-        const assertAvoidsCards = (pathD, cards) => {
-            const pts = samplePathPoints(pathD);
-            expect(pts.length).toBeGreaterThan(2);
+        const evalSegment = (seg, t) => {
+            if (seg.type === "L") {
+                return { x: seg.x0 + (seg.x1 - seg.x0) * t, y: seg.y0 + (seg.y1 - seg.y0) * t };
+            }
+            const u = 1 - t;
+            return {
+                x:
+                    u * u * u * seg.x0 +
+                    3 * u * u * t * seg.x1 +
+                    3 * u * t * t * seg.x2 +
+                    t * t * t * seg.x3,
+                y:
+                    u * u * u * seg.y0 +
+                    3 * u * u * t * seg.y1 +
+                    3 * u * t * t * seg.y2 +
+                    t * t * t * seg.y3
+            };
+        };
+
+        const assertAvoidsCards = (pathD, cards, allowEndpointInterior = false) => {
+            const segments = parseSegments(pathD);
+            expect(segments.length).toBeGreaterThan(0);
             for (const card of cards) {
-                const left = card.x - card.width / 2;
-                const right = card.x + card.width / 2;
+                const left = card.x - card.width / 2 + (allowEndpointInterior ? 1 : 0);
+                const right = card.x + card.width / 2 - (allowEndpointInterior ? 1 : 0);
                 const top = card.y - card.height / 2;
                 const bottom = card.y + card.height / 2;
-                for (const pt of pts) {
-                    if (pt.y >= top && pt.y <= bottom) {
-                        expect(pt.x < left || pt.x > right).toBe(true);
+
+                const checkInterval = (seg, t0, t1, depth) => {
+                    const p0 = evalSegment(seg, t0);
+                    const p1 = evalSegment(seg, t1);
+                    if (p0.y >= top && p0.y <= bottom && p0.x >= left && p0.x <= right) {
+                        throw new Error(`Path intersects card ${card.id} at (${p0.x}, ${p0.y})`);
                     }
+                    if (p1.y >= top && p1.y <= bottom && p1.x >= left && p1.x <= right) {
+                        throw new Error(`Path intersects card ${card.id} at (${p1.x}, ${p1.y})`);
+                    }
+                    const minSegY =
+                        seg.type === "L"
+                            ? Math.min(p0.y, p1.y)
+                            : Math.min(seg.y0, seg.y1, seg.y2, seg.y3);
+                    const maxSegY =
+                        seg.type === "L"
+                            ? Math.max(p0.y, p1.y)
+                            : Math.max(seg.y0, seg.y1, seg.y2, seg.y3);
+                    if (maxSegY < top || minSegY > bottom) {
+                        return;
+                    }
+                    const minLocalY = Math.min(p0.y, p1.y);
+                    const maxLocalY = Math.max(p0.y, p1.y);
+                    const spansGapOrOverlaps =
+                        maxLocalY >= top && minLocalY <= bottom && Math.abs(p1.y - p0.y) > 2;
+                    if (depth < 12 && (depth < 4 || spansGapOrOverlaps)) {
+                        const mid = (t0 + t1) / 2;
+                        checkInterval(seg, t0, mid, depth + 1);
+                        checkInterval(seg, mid, t1, depth + 1);
+                    }
+                };
+
+                for (const seg of segments) {
+                    checkInterval(seg, 0, 1, 0);
                 }
             }
         };
@@ -396,10 +426,10 @@ describe("CallGraphLayout", () => {
         const cardD = layout.positionedNodes.find(n => n.id === "action:D");
         assertAvoidsCards(backEdge.pathD, [cardB, cardD]);
 
-        // 1. Long back-edge (41-Action ring) with a wide card right below the target stays outside full height
+        // 1. Long back-edge (801-Action ring crossing near t=0.98) stays outside wide rank-1 card
         const longNodes = [];
         const longEdges = [];
-        for (let i = 0; i < 41; i++) {
+        for (let i = 0; i < 801; i++) {
             longNodes.push({
                 id: `action:r${i}`,
                 type: "action",
@@ -408,7 +438,7 @@ describe("CallGraphLayout", () => {
                 width: i === 1 ? 220 : 140,
                 isRecursive: true
             });
-            if (i < 40) {
+            if (i < 800) {
                 longEdges.push({
                     source: `action:r${i}`,
                     target: `action:r${i + 1}`,
@@ -416,17 +446,40 @@ describe("CallGraphLayout", () => {
                 });
             }
         }
-        longEdges.push({ source: "action:r40", target: "action:r0", isRecursive: true });
+        longEdges.push({ source: "action:r800", target: "action:r0", isRecursive: true });
         const longLayout = CallGraphLayout.compute(
             { nodes: longNodes, edges: longEdges },
             { assignRanks: false }
         );
         const longBack = longLayout.routedEdges.find(
-            e => e.source === "action:r40" && e.target === "action:r0"
+            e => e.source === "action:r800" && e.target === "action:r0"
         );
         const wideRank1Card = longLayout.positionedNodes.find(n => n.id === "action:r1");
         expect(wideRank1Card.width).toBe(220);
         assertAvoidsCards(longBack.pathD, [wideRank1Card]);
+
+        // 1b. Endpoint card re-entry rejection: A calls B,C,D,E and B calls A
+        const fanOutGraph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", rank: 0, isRecursive: true },
+                { id: "action:B", type: "action", label: "B", rank: 1, isRecursive: true },
+                { id: "action:C", type: "action", label: "C", rank: 1, isRecursive: false },
+                { id: "action:D", type: "action", label: "D", rank: 1, isRecursive: false },
+                { id: "action:E", type: "action", label: "E", rank: 1, isRecursive: false }
+            ],
+            edges: [
+                { source: "action:A", target: "action:B", isRecursive: true },
+                { source: "action:A", target: "action:C", isRecursive: false },
+                { source: "action:A", target: "action:D", isRecursive: false },
+                { source: "action:A", target: "action:E", isRecursive: false },
+                { source: "action:B", target: "action:A", isRecursive: true }
+            ]
+        };
+        const fanOutLayout = CallGraphLayout.compute(fanOutGraph, { assignRanks: false });
+        const fanOutBack = fanOutLayout.routedEdges.find(
+            e => e.source === "action:B" && e.target === "action:A"
+        );
+        assertAvoidsCards(fanOutBack.pathD, fanOutLayout.positionedNodes, true);
 
         // 2. Endpoint-rank neighbors on both source and target ranks (F -> D across A..I grid)
         const gridGraph = {
