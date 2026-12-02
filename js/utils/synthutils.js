@@ -2070,6 +2070,7 @@ function Synth() {
             }
         }
 
+        // Unresolved entries (non-numeric or NaN) keep their original value without cents applied.
         const detune = value => {
             const ratio = Math.pow(2, cents / 1200);
             const hertz = this._getFrequency(value, false);

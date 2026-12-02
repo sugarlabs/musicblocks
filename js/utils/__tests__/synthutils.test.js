@@ -2323,12 +2323,15 @@ describe("Utility Functions (logic-only)", () => {
             Synth.inTemperament = "equal";
         });
 
-        it("should fall back gracefully for partially unresolved chord notes without producing NaN", async () => {
+        it("should fall back gracefully for unresolved scalar and partially unresolved chord notes with nonzero cents", async () => {
             const mockSynth = {
                 toDestination: jest.fn().mockReturnThis(),
                 triggerAttackRelease: jest.fn()
             };
             Synth.inTemperament = "just intonation";
+            Synth.temperamentChanged("just intonation", "C4");
+            const cents = 10;
+            const expectedC4 = Synth._getFrequency("C4", false) * Math.pow(2, cents / 1200);
 
             await expect(
                 _performNotes.call(
@@ -2339,14 +2342,36 @@ describe("Utility Functions (logic-only)", () => {
                     null,
                     null,
                     false,
-                    10
+                    0,
+                    undefined,
+                    cents
                 )
             ).resolves.not.toThrow();
 
-            expect(mockSynth.triggerAttackRelease).toHaveBeenCalled();
-            const calledNotes = mockSynth.triggerAttackRelease.mock.calls[0][0];
-            expect(Array.isArray(calledNotes)).toBe(true);
-            expect(calledNotes.includes(NaN)).toBe(false);
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(1);
+            const calledChord = mockSynth.triggerAttackRelease.mock.calls[0][0];
+            expect(Array.isArray(calledChord)).toBe(true);
+            expect(calledChord).toHaveLength(2);
+            expect(calledChord[0]).toBeCloseTo(expectedC4, 5);
+            expect(calledChord[1]).toBe("unresolvedPitch");
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "unresolvedPitch",
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0,
+                    undefined,
+                    cents
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(2);
+            expect(mockSynth.triggerAttackRelease.mock.calls[1][0]).toBe("unresolvedPitch");
 
             Synth.inTemperament = "equal";
         });
@@ -4810,9 +4835,35 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             expect(synth.noteFrequencies["G#"]).toBeDefined();
             expect(synth.noteFrequencies["A#"]).toBeDefined();
 
+            // Custom non-EDO temperament with ASCII accidental labels (# and b)
+            // Pins the self-deletion bug where `note === key` deleted ASCII keys.
+            const origGetTemp = global.getTemperament;
+            const origToneFreq = Tone.Frequency;
+            const asciiRatioTemp = {
+                0: [1, "C", 4],
+                1: [1.067, "C#", 4],
+                2: [1.125, "D", 4],
+                3: [1.185, "Eb", 4]
+            };
+            global.getTemperament = jest.fn(name =>
+                name === "ascii-ratio-temp" ? asciiRatioTemp : origGetTemp(name)
+            );
+            Tone.Frequency = jest.fn(() => ({ toFrequency: () => 261.63 }));
+            try {
+                synth.inTemperament = "ascii-ratio-temp";
+                synth.changeInTemperament = true;
+                synth.temperamentChanged("ascii-ratio-temp", "C4");
+                expect(synth.noteFrequencies["C#"]).toEqual([4, 1.067 * 261.63]);
+                expect(synth.noteFrequencies["Eb"]).toEqual([4, 1.185 * 261.63]);
+                expect(synth._getFrequency("C#4", false)).toBeCloseTo(1.067 * 261.63, 5);
+                expect(synth._getFrequency("Eb4", false)).toBeCloseTo(1.185 * 261.63, 5);
+            } finally {
+                Tone.Frequency = origToneFreq;
+                global.getTemperament = origGetTemp;
+            }
+
             // Custom EDO temperament (t.isEDO path)
             const customEdoTemp = { isEDO: true, pitchNumber: 19 };
-            const origGetTemp = global.getTemperament;
             global.getTemperament = jest.fn(name =>
                 name === "custom-19-edo" ? customEdoTemp : origGetTemp(name)
             );
