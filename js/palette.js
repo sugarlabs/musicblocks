@@ -1745,23 +1745,33 @@ class Palette {
         });
         const outline = img.style.outline;
         const row = img.closest("tr");
+        const previousFocus = document.activeElement;
+        const focusOrigin = previousFocus === document.body ? row : previousFocus;
         img.style.outline = "3px solid #2563eb";
         row?.setAttribute("aria-pressed", "true");
         const cancel = () => {
+            const restoreFocus = overlay.contains(document.activeElement);
             overlay.remove();
             img.style.outline = outline;
             row?.removeAttribute("aria-pressed");
             document.removeEventListener("pointerdown", outside, true);
-            document.removeEventListener("keydown", escape);
+            document.removeEventListener("keydown", escape, true);
             window.removeEventListener("resize", cancel);
             window.removeEventListener("scroll", cancel, true);
             this.palettes._cancelPlacement = null;
+            if (restoreFocus && focusOrigin?.isConnected)
+                focusOrigin.focus({ preventScroll: true });
         };
         const outside = event => {
             if (!overlay.contains(event.target)) cancel();
         };
         const escape = event => {
-            if (event.key === "Escape") cancel();
+            if (event.key !== "Escape") return;
+            if (overlay.contains(event.target)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            cancel();
         };
         this.palettes._cancelPlacement = cancel;
         const canvas = this.activity.canvas;
@@ -1790,7 +1800,7 @@ class Palette {
                     " " +
                     previewLabel +
                     " — " +
-                    (block.protoblock.staticLabels[0] || block.name)
+                    _(block.protoblock?.staticLabels?.[0] || block.name)
             );
             Object.assign(button.style, {
                 position: "absolute",
@@ -1858,9 +1868,10 @@ class Palette {
             return false;
         }
         document.addEventListener("pointerdown", outside, true);
-        document.addEventListener("keydown", escape);
+        document.addEventListener("keydown", escape, true);
         window.addEventListener("resize", cancel);
         window.addEventListener("scroll", cancel, true);
+        overlay.firstElementChild.focus({ preventScroll: true });
         return true;
     }
 
