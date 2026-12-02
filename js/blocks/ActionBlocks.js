@@ -260,7 +260,7 @@ function setupActionBlocks(activity) {
                 return 0;
             } else {
                 const name = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-                if (name in logo.actions) {
+                if (Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                     activity.turtles.getTurtle(turtle).running = true;
                     logo.runFromBlockNow(
                         logo,
@@ -347,7 +347,7 @@ function setupActionBlocks(activity) {
 
             actionArgs = receivedArg;
 
-            if (name in logo.actions) {
+            if (Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                 activity.turtles.getTurtle(turtle).running = true;
                 logo.runFromBlockNow(
                     logo,
@@ -456,7 +456,7 @@ function setupActionBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (name in logo.actions) {
+            if (Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                 if (tur.singer.justCounting.length === 0) {
                     logo.notation.notationLineBreak(turtle);
                 }
@@ -571,7 +571,7 @@ function setupActionBlocks(activity) {
                 }
             }
 
-            if (name in logo.actions) {
+            if (Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                 // Just run the stack.
                 activity.turtles.getTurtle(turtle).running = true;
                 logo.runFromBlockNow(
@@ -674,7 +674,7 @@ function setupActionBlocks(activity) {
             }
 
             if (args.length >= 1) {
-                if (args[0] in logo.actions) {
+                if (Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                     if (activity.turtles.ithTurtle(turtle).singer.justCounting.length === 0) {
                         logo.notation.notationLineBreak(turtle);
                     }
@@ -771,7 +771,7 @@ function setupActionBlocks(activity) {
                 return 0;
             } else {
                 const name = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-                if (name in logo.actions) {
+                if (Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                     activity.turtles.getTurtle(turtle).running = true;
                     logo.runFromBlockNow(
                         logo,
@@ -998,7 +998,7 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args.length === 0) return;
 
-            if (args[0] in logo.actions) {
+            if (Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 if (activity.turtles.ithTurtle(turtle).singer.justCounting.length === 0) {
                     logo.notation.notationLineBreak(turtle);
                 }
@@ -1083,7 +1083,7 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle, blk, receivedArg) {
             if (args.length !== 2) return;
 
-            if (!(args[1] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[1])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[1]);
             } else {
                 const tur = activity.turtles.ithTurtle(turtle);
@@ -1197,9 +1197,14 @@ function setupActionBlocks(activity) {
             if (args.length !== 1) return;
 
             // If the event is not in the event list, add it.
-            if (!(args[0] in logo.eventList)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.eventList, args[0])) {
                 const event = new Event(args[0]);
-                logo.eventList[args[0]] = event;
+                Object.defineProperty(logo.eventList, args[0], {
+                    configurable: true,
+                    enumerable: true,
+                    writable: true,
+                    value: event
+                });
             }
 
             // Trigger the event on the activity's stage.
@@ -1383,7 +1388,7 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args.length === 0) return;
 
-            if (args[0] in logo.actions) {
+            if (Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 if (activity.turtles.ithTurtle(turtle).singer.justCounting.length === 0) {
                     logo.notation.notationLineBreak(turtle);
                 }
@@ -1451,8 +1456,9 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const name = activity.blocks.blockList[blk].privateData;
 
-            if (!(name in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, name)) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, name);
+                return;
             }
 
             const tur = activity.turtles.ithTurtle(turtle);
