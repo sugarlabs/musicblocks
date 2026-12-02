@@ -83,10 +83,10 @@ const GitTutorial = (() => {
                             _("Think of it like a %s that remembers everything you do."),
                             _strong(_("scrapbook"))
                         ),
-                    _("Each time you save a moment, it gets kept forever.") +
+                    _("Each time you save a moment, it is kept forever.") +
                         " " +
                         _(
-                            "When you are ready, you can share your project with others and even work on it together!"
+                            "When you are ready, you can share your project with others and work on it together!"
                         )
                 ].join("<br><br>"),
                 tip: _(
@@ -106,7 +106,7 @@ const GitTutorial = (() => {
                         _strong(_("Mark this moment"))
                     ),
                     _(
-                        "Write a short note about what you did. That note helps you remember your changes, and helps you figure out what went wrong if something breaks later. That is how programmers find and fix bugs!"
+                        "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
                     )
                 ].join("<br><br>"),
                 tip: _('Type a short note like "added drums" so you remember what you changed!'),
@@ -165,11 +165,19 @@ const GitTutorial = (() => {
     const TOTAL = 4;
     let STEPS = [];
 
-    function _stepLabel(index) {
+    /**
+     * "Step 2 of 4". The first %s is the step number, the second the total.
+     * @param {number} stepNumber  1-based step number
+     */
+    function _stepLabel(stepNumber) {
         return _("Step %s of %s")
-            .replace("%s", () => String(index + 1))
+            .replace("%s", () => String(stepNumber))
             .replace("%s", () => String(TOTAL));
     }
+
+    // Escapes text for use inside a double-quoted HTML attribute.
+    const _escapeAttr = text =>
+        String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
     // ── State ─────────────────────────────────────────────────────────────────
     let current = 0;
@@ -266,7 +274,7 @@ const GitTutorial = (() => {
             </div>
 
             <div id="gt-title-bar">
-                <div id="gt-step-num">${_stepLabel(0)}</div>
+                <div id="gt-step-num">${_stepLabel(1)}</div>
                 <div id="gt-step-title"></div>
             </div>
 
@@ -319,7 +327,7 @@ const GitTutorial = (() => {
                     </div>
                 </div>`;
         }
-        return `<img class="gt-img" src="${media.src}" alt="${media.alt || ""}">`;
+        return `<img class="gt-img" src="${media.src}" alt="${_escapeAttr(media.alt || "")}">`;
     }
 
     // ── Wire all events ────────────────────────────────────────────────────────
@@ -599,7 +607,7 @@ const GitTutorial = (() => {
             .forEach((d, i) => d.classList.toggle("gt-dot-active", i === current));
 
         // Title bar
-        document.getElementById("gt-step-num").textContent = _stepLabel(current);
+        document.getElementById("gt-step-num").textContent = _stepLabel(current + 1);
         document.getElementById("gt-step-title").textContent = STEPS[current].title;
 
         // Progress

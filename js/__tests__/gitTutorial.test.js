@@ -238,6 +238,15 @@ describe("GitTutorial translations", () => {
         );
     });
 
+    test("keeps quotes in a translated image alt text inside the attribute", () => {
+        global._ = text => (text === "Remix from Planet" ? 'Remix "Planet" & <more>' : text);
+        GitTutorial.open({});
+
+        const img = document.querySelector(".gt-img");
+        expect(img.getAttribute("alt")).toBe('Remix "Planet" & <more>');
+        expect(img.getAttribute("src")).toBe("images/fork_planet.png");
+    });
+
     test("uses the new language when the tutorial is opened again", () => {
         GitTutorial.open({});
         GitTutorial.close();
