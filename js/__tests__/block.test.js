@@ -2714,6 +2714,84 @@ describe("Block Foundation", () => {
                 window.hasMouse = origHasMouse;
             }
         });
+
+        it.each([true, false])(
+            "cancels longPressTimeout on small pressmove jitter so context menu does not replace editor (hasMouse=%s)",
+            mouseMode => {
+                const origHasMouse = window.hasMouse;
+                window.hasMouse = mouseMode;
+                jest.useFakeTimers();
+                try {
+                    const { block, handlers } = makeClickBlock(false);
+                    block.name = "customNote";
+                    block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                    block._changeLabel = jest.fn();
+                    block.blocks.triggerLongPress = jest.fn();
+                    block.blocks.clearLongPress = jest.fn();
+                    block.blocks.moveBlockRelativeBatched = jest.fn();
+                    block.blocks.cacheDragGroup = jest.fn();
+                    block.blocks.clearCachedDragGroup = jest.fn();
+                    block.blocks.invalidateTopBlockCache = jest.fn();
+                    block.blocks.raiseStackToTop = jest.fn();
+                    block.blocks.unhighlight = jest.fn();
+                    block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                    block.blocks._updateViewportCulling = jest.fn();
+                    block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                    block.activity.blocksContainer = { y: 0 };
+                    block.activity.scrollBlockContainer = false;
+                    block.activity.refreshCanvas = jest.fn();
+                    block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                    block._setDragGroupTrashHoverScale = jest.fn();
+                    block.isCollapsible = jest.fn().mockReturnValue(false);
+                    global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                    global.hideDOMLabel = jest.fn();
+                    block._checkWidgets = jest.fn();
+
+                    handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                    handlers.pressmove({
+                        stageX: 103,
+                        stageY: 102,
+                        nativeEvent: { preventDefault: jest.fn() }
+                    });
+                    jest.advanceTimersByTime(2000);
+
+                    expect(block.blocks.triggerLongPress).not.toHaveBeenCalled();
+                    expect(block.blocks.longPressTimeout).toBeNull();
+                    expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+
+                    handlers.pressup({ stageX: 103, stageY: 102 });
+                    handlers.click({ stageX: 103, stageY: 102, nativeEvent: { button: 0 } });
+                    expect(block._changeLabel).toHaveBeenCalledTimes(1);
+                } finally {
+                    window.hasMouse = origHasMouse;
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        it("_recordValueChange records customNote octave changes even when value string matches", () => {
+            const { block } = makeClickBlock(false);
+            block.name = "customNote";
+            block.blocks.actionHistory = [];
+            block.blocks.redoActionHistory = ["stale"];
+
+            block._recordValueChange("C", "C", "C", "C", "custom", "custom", 4, 5);
+            expect(block.blocks.actionHistory).toEqual([
+                {
+                    type: "value_change",
+                    blockId: block.blockIndex,
+                    oldValue: "C",
+                    newValue: "C",
+                    oldText: "C",
+                    newText: "C",
+                    oldCustomID: "custom",
+                    newCustomID: "custom",
+                    oldOctave: 4,
+                    newOctave: 5
+                }
+            ]);
+            expect(block.blocks.redoActionHistory).toEqual([]);
+        });
     });
 
     describe("_checkWidgets()", () => {

@@ -3648,4 +3648,108 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
         expect(mockBlock.activity.errorMsg).toHaveBeenCalledWith("Not a valid pitch name", 5);
         expect(synth.trigger).not.toHaveBeenCalled();
     });
+
+    test("opening menu on out-of-range octave does not emit error or mutate block octave", () => {
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "custompitch" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(9);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 1,
+                0: [1, "C", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C");
+
+        expect(mockBlock.activity.errorMsg).not.toHaveBeenCalled();
+        expect(mockBlock.blocks.setPitchOctave).not.toHaveBeenCalled();
+        // Displays closest valid slice (8 -> index 0) without altering the stored block octave
+        expect(mockBlock._octavesWheel.navigateWheel).toHaveBeenCalledWith(0);
+    });
+
+    test("re-tapping the currently selected note preserves its cents offset", async () => {
+        mockBlock.value = "D♯(+14¢)";
+        mockBlock.text.text = "D♯(+14¢)";
+        synth.getCustomFrequency.mockReturnValue([311.13]);
+
+        const noteLabels = {
+            my_temperament: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.189, "D#", 4]
+            }
+        };
+        // Labels order is reversed: index 0 -> "D#", index 1 -> "C"
+        piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "D♯(+14¢)");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.navItems[0].title = "D#";
+        await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.value).toBe("D#(+14¢)");
+        expect(mockBlock.text.text).toBe("D#(+14¢)");
+        const triggeredFreqs = synth.trigger.mock.calls[0][1];
+        expect(triggeredFreqs[0]).toBeCloseTo(311.13 * Math.pow(2, 14 / 1200), 4);
+    });
+
+    test("cancelling menu without making a selection restores customID and records no undo step", () => {
+        mockBlock.customID = null;
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock._recordValueChange = jest.fn();
+
+        const noteLabels = {
+            custom: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.189, "D#", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["custom"], "custom", "C");
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock.customID).toBeNull();
+        expect(mockBlock._recordValueChange).not.toHaveBeenCalled();
+    });
+
+    test("records initialOctave and updated octave when octave wheel changes on close", async () => {
+        mockBlock.customID = "temp_a";
+        mockBlock.value = "C";
+        mockBlock.text.text = "C";
+        mockBlock.connections = [0];
+        mockBlock.blocks.blockList = [{ name: "custompitch" }];
+        mockBlock.blocks.findPitchOctave = jest.fn().mockReturnValue(4);
+        mockBlock._recordValueChange = jest.fn();
+        synth.getCustomFrequency.mockReturnValue([523.25]);
+
+        const noteLabels = {
+            temp_a: {
+                pitchNumber: 2,
+                0: [1, "C", 4],
+                1: [1.125, "D", 4]
+            }
+        };
+        piemenuCustomNotes(mockBlock, noteLabels, ["temp_a"], "temp_a", "C");
+
+        mockBlock._customWheel.selectedNavItemIndex = 0;
+        mockBlock._cusNoteWheel.selectedNavItemIndex = 1;
+        mockBlock._octavesWheel.selectedNavItemIndex = 3; // "5"
+        await mockBlock._octavesWheel.navItems[3].navigateFunction();
+
+        mockBlock._exitWheel.navItems[0].navigateFunction();
+
+        expect(mockBlock._recordValueChange).toHaveBeenCalledWith(
+            "C",
+            "C",
+            "C",
+            "C",
+            "temp_a",
+            "temp_a",
+            4,
+            5
+        );
+    });
 });
