@@ -1485,6 +1485,22 @@ describe("transcribeMidi", () => {
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
 
+        it("starts in 4/4 and changes meter at a file's first time signature", async () => {
+            const { flow, blocks } = await importFlow(
+                midiFile({
+                    names: ["C4", "D4", "E4", "F4"],
+                    timeSignatures: [[2 * PPQ, [3, 4]]]
+                })
+            );
+
+            expect(flow).toEqual(["C", "D", "meter 3/4", "E", "F"]);
+            const byIndex = new Map(blocks.map(block => [block[0], block]));
+            const startMeter = blocks.filter(block => blockName(block) === "meter").pop();
+            expect(byIndex.get(startMeter[4][1])[1][1].value).toBe(4);
+            expect(byIndex.get(byIndex.get(startMeter[4][2])[4][2])[1][1].value).toBe(4);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
         it("writes tempo, meter and key changes at the same note in that order", async () => {
             const { flow, blocks } = await importFlow(
                 midiFile({

@@ -212,13 +212,16 @@ class MidiTranscriber {
                 ? Math.round(this.tempos[0].bpm)
                 : defaultTempo;
 
+        // Likewise the project starts in the meter in force when the file starts, which is 4/4
+        // until the first time signature.
         const defaultTimeSignature = [4, 4];
-        this.currentMidiTimeSignature = this.midi.header.timeSignatures;
-        if (this.currentMidiTimeSignature && this.currentMidiTimeSignature.length > 0) {
-            this.currentMidiTimeSignature = this.currentMidiTimeSignature[0].timeSignature;
-        } else {
-            this.currentMidiTimeSignature = defaultTimeSignature;
-        }
+        const firstTimeSignature = [...(this.midi.header.timeSignatures || [])].sort(
+            (a, b) => a.ticks - b.ticks
+        )[0];
+        this.currentMidiTimeSignature =
+            firstTimeSignature && firstTimeSignature.ticks === 0
+                ? firstTimeSignature.timeSignature
+                : defaultTimeSignature;
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
@@ -242,7 +245,7 @@ class MidiTranscriber {
         const timeSignatures = [...(this.midi.header.timeSignatures || [])].sort(
             (a, b) => a.ticks - b.ticks
         );
-        for (const { ticks, timeSignature } of timeSignatures.slice(1)) {
+        for (const { ticks, timeSignature } of timeSignatures) {
             const previous = segments[segments.length - 1].timeSignature;
             if (timeSignature[0] === previous[0] && timeSignature[1] === previous[1]) continue;
             segments.push({ start: this.tickSeconds(ticks), timeSignature });
