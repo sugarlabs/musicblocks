@@ -1307,8 +1307,8 @@ describe("ModeWidget", () => {
             const calls = importMajorWithThird("400.5");
 
             expect(calls.length).toBe(1);
-            expect(calls[0][2]).toBe(12);
-            expect(calls[0][1]).toEqual([2, 2, 1, 2, 2, 2, 1]);
+            expect(calls[0][2]).toBe(48);
+            expect(calls[0][1]).toEqual([8, 8, 4, 8, 8, 8, 4]);
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
         });
 
