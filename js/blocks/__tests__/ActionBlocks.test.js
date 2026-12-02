@@ -1110,6 +1110,17 @@ describe("ActionBlocks", () => {
             expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("toString");
         });
 
+        test("Dispatch stores a broadcast named '__proto__' as an own event entry", () => {
+            const block = getBlock("dispatch");
+            block.flow(["__proto__"], logo, 0, 16);
+            block.flow(["__proto__"], logo, 0, 16);
+            expect(Object.prototype.hasOwnProperty.call(logo.eventList, "__proto__")).toBe(true);
+            expect(logo.eventList["__proto__"]).toBeInstanceOf(Event);
+            expect(Object.getPrototypeOf(logo.eventList)).toBe(Object.prototype);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledTimes(2);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith("__proto__");
+        });
+
         test("NamedDo reports a missing action and runs nothing for 'toString'", () => {
             const block = activity.registeredBlocks["nameddo"];
             activity.blocks.blockList[100] = { privateData: "toString" };

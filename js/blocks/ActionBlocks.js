@@ -1160,7 +1160,15 @@ function setupActionBlocks(activity) {
             // If the event is not in the event list, add it.
             if (!Object.prototype.hasOwnProperty.call(logo.eventList, args[0])) {
                 const event = new Event(args[0]);
-                logo.eventList[args[0]] = event;
+                // defineProperty, not assignment: for a name like "__proto__",
+                // assignment would invoke the inherited setter and change the
+                // registry's prototype instead of adding an own entry.
+                Object.defineProperty(logo.eventList, args[0], {
+                    value: event,
+                    writable: true,
+                    enumerable: true,
+                    configurable: true
+                });
             }
 
             // Trigger the event on the activity's stage.
