@@ -43,8 +43,10 @@ class CallGraphWidget {
         };
         this.isPanning = false;
         this.startPanPoint = { x: 0, y: 0 };
+        this._waitingForProjectLoad = Number(this.activity?.blocks?._loadCounter) > 0;
 
         this._onProjectLoadComplete = () => {
+            this._waitingForProjectLoad = false;
             if (this.isOpen) {
                 this.refresh();
             }
@@ -57,19 +59,11 @@ class CallGraphWidget {
                 pubsub.on("finishedLoading", this._onProjectLoadComplete);
                 pubsub.on("loadFailed", this._onProjectLoadComplete);
             }
-            const isProjectLoading = Number(this.activity?.blocks?._loadCounter) > 0;
-            if (!isProjectLoading) {
-                this.refresh();
-            } else if (this.summaryBadge) {
-                this.summaryBadge.textContent =
-                    typeof _ === "function" ? _("Loading project...") : "Loading project...";
-            }
+            this.refresh();
             if (typeof this.widgetWindow?.sendToCenter === "function") {
                 this.widgetWindow.sendToCenter();
             }
-            if (!isProjectLoading) {
-                this.fitToView();
-            }
+            this.fitToView();
         } catch (err) {
             this.destroy();
             throw err;
@@ -315,6 +309,13 @@ class CallGraphWidget {
      * Re-analyzes the current workspace blocks and renders the updated graph.
      */
     refresh() {
+        if (this._waitingForProjectLoad) {
+            if (this.summaryBadge) {
+                this.summaryBadge.textContent =
+                    typeof _ === "function" ? _("Loading project...") : "Loading project...";
+            }
+            return;
+        }
         const blocks = this.activity?.blocks?.blockList || [];
         const Analyzer =
             typeof CallGraphAnalyzer !== "undefined"

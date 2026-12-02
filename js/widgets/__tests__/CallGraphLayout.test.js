@@ -320,31 +320,147 @@ describe("CallGraphLayout", () => {
             ]
         };
 
+        const samplePathPoints = (d, stepsPerSeg = 20) => {
+            const tokens = d.match(/[MLC]|-?\d+(?:\.\d+)?/g) || [];
+            const points = [];
+            let i = 0;
+            let cx = 0;
+            let cy = 0;
+            while (i < tokens.length) {
+                const cmd = tokens[i++];
+                if (cmd === "M") {
+                    cx = Number(tokens[i++]);
+                    cy = Number(tokens[i++]);
+                    points.push({ x: cx, y: cy });
+                } else if (cmd === "L") {
+                    const nx = Number(tokens[i++]);
+                    const ny = Number(tokens[i++]);
+                    for (let s = 1; s <= stepsPerSeg; s++) {
+                        const t = s / stepsPerSeg;
+                        points.push({ x: cx + (nx - cx) * t, y: cy + (ny - cy) * t });
+                    }
+                    cx = nx;
+                    cy = ny;
+                } else if (cmd === "C") {
+                    const x1 = Number(tokens[i++]);
+                    const y1 = Number(tokens[i++]);
+                    const x2 = Number(tokens[i++]);
+                    const y2 = Number(tokens[i++]);
+                    const nx = Number(tokens[i++]);
+                    const ny = Number(tokens[i++]);
+                    for (let s = 1; s <= stepsPerSeg; s++) {
+                        const t = s / stepsPerSeg;
+                        const u = 1 - t;
+                        points.push({
+                            x:
+                                u * u * u * cx +
+                                3 * u * u * t * x1 +
+                                3 * u * t * t * x2 +
+                                t * t * t * nx,
+                            y:
+                                u * u * u * cy +
+                                3 * u * u * t * y1 +
+                                3 * u * t * t * y2 +
+                                t * t * t * ny
+                        });
+                    }
+                    cx = nx;
+                    cy = ny;
+                }
+            }
+            return points;
+        };
+
+        const assertAvoidsCards = (pathD, cards) => {
+            const pts = samplePathPoints(pathD);
+            expect(pts.length).toBeGreaterThan(2);
+            for (const card of cards) {
+                const left = card.x - card.width / 2;
+                const right = card.x + card.width / 2;
+                const top = card.y - card.height / 2;
+                const bottom = card.y + card.height / 2;
+                for (const pt of pts) {
+                    if (pt.y >= top && pt.y <= bottom) {
+                        expect(pt.x < left || pt.x > right).toBe(true);
+                    }
+                }
+            }
+        };
+
         const layout = CallGraphLayout.compute(graph);
         const backEdge = layout.routedEdges.find(
             e => e.source === "action:C" && e.target === "action:A"
         );
         expect(backEdge).toBeDefined();
-
-        const match = backEdge.pathD.match(
-            /^M (-?\d+) (-?\d+) C (-?\d+) (-?\d+), (-?\d+) (-?\d+), (-?\d+) (-?\d+)$/
-        );
-        expect(match).not.toBeNull();
-        const [, sx, , c1x, , c2x, , tx] = match.map(Number);
-
-        // Evaluate cubic Bezier X(0.5) at midpoint rank (where B and D sit)
-        const midX = 0.125 * sx + 0.375 * c1x + 0.375 * c2x + 0.125 * tx;
         const cardB = layout.positionedNodes.find(n => n.id === "action:B");
         const cardD = layout.positionedNodes.find(n => n.id === "action:D");
+        assertAvoidsCards(backEdge.pathD, [cardB, cardD]);
 
-        for (const card of [cardB, cardD]) {
-            const left = card.x - card.width / 2;
-            const right = card.x + card.width / 2;
-            expect(midX < left || midX > right).toBe(true);
+        // 1. Long back-edge (41-Action ring) with a wide card right below the target stays outside full height
+        const longNodes = [];
+        const longEdges = [];
+        for (let i = 0; i < 41; i++) {
+            longNodes.push({
+                id: `action:r${i}`,
+                type: "action",
+                label: i === 1 ? "very_wide_intermediate_action_card_label" : `r${i}`,
+                rank: i,
+                width: i === 1 ? 220 : 140,
+                isRecursive: true
+            });
+            if (i < 40) {
+                longEdges.push({
+                    source: `action:r${i}`,
+                    target: `action:r${i + 1}`,
+                    isRecursive: true
+                });
+            }
         }
+        longEdges.push({ source: "action:r40", target: "action:r0", isRecursive: true });
+        const longLayout = CallGraphLayout.compute(
+            { nodes: longNodes, edges: longEdges },
+            { assignRanks: false }
+        );
+        const longBack = longLayout.routedEdges.find(
+            e => e.source === "action:r40" && e.target === "action:r0"
+        );
+        const wideRank1Card = longLayout.positionedNodes.find(n => n.id === "action:r1");
+        expect(wideRank1Card.width).toBe(220);
+        assertAvoidsCards(longBack.pathD, [wideRank1Card]);
 
-        // One-sided obstruction: rank 1 has single card "midRight" slightly right of src/tgt (which share left alignment via sibling ranks)
-        // Here C (x=-100, rank 2) -> A (x=-100, rank 0) prefers right, sees obstacle slightly right, switches to clear left corridor
+        // 2. Endpoint-rank neighbors on both source and target ranks (F -> D across A..I grid)
+        const gridGraph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", rank: 0 },
+                { id: "action:D", type: "action", label: "D", rank: 0, isRecursive: true },
+                { id: "action:G", type: "action", label: "G", rank: 0 },
+                { id: "action:B", type: "action", label: "B", rank: 1 },
+                { id: "action:E", type: "action", label: "E", rank: 1, isRecursive: true },
+                { id: "action:H", type: "action", label: "H", rank: 1 },
+                { id: "action:C", type: "action", label: "C", rank: 2 },
+                { id: "action:F", type: "action", label: "F", rank: 2, isRecursive: true },
+                { id: "action:I", type: "action", label: "I", rank: 2 }
+            ],
+            edges: [
+                { source: "action:A", target: "action:B", isRecursive: false },
+                { source: "action:B", target: "action:C", isRecursive: false },
+                { source: "action:D", target: "action:E", isRecursive: true },
+                { source: "action:E", target: "action:F", isRecursive: true },
+                { source: "action:F", target: "action:D", isRecursive: true },
+                { source: "action:G", target: "action:H", isRecursive: false },
+                { source: "action:H", target: "action:I", isRecursive: false }
+            ]
+        };
+        const gridLayout = CallGraphLayout.compute(gridGraph, { assignRanks: false });
+        const gridBack = gridLayout.routedEdges.find(
+            e => e.source === "action:F" && e.target === "action:D"
+        );
+        const nonEndpointCards = gridLayout.positionedNodes.filter(
+            n => n.id !== "action:F" && n.id !== "action:D"
+        );
+        assertAvoidsCards(gridBack.pathD, nonEndpointCards);
+
+        // 3. One-sided obstruction switches to clear simple side corridor
         const oneSidedGraph = {
             nodes: [
                 { id: "action:A", type: "action", label: "A", rank: 0, isRecursive: true },
@@ -360,9 +476,7 @@ describe("CallGraphLayout", () => {
         const aNode1 = oneSidedLayout.positionedNodes.find(n => n.id === "action:A");
         expect(oneSidedEdge.pathD).toContain(` ${aNode1.x - aNode1.width / 2} ${aNode1.y}`);
 
-        // Asymmetric two-sided obstruction picks the side with smaller excursion
-        // A and C sit left of center (paired with Z0/Z2) while rank 1 spans 3 cards (B, D, E),
-        // obstructing both sides with a much shorter detour on the left.
+        // 4. Asymmetric two-sided obstruction picks the side with smaller excursion
         const asymmetricGraph = {
             nodes: [
                 { id: "action:A", type: "action", label: "A", rank: 0, isRecursive: true },

@@ -1007,13 +1007,19 @@ describe("CallGraphAnalyzer", () => {
         expect(truncatedRes.truncated).toBe(true);
         expect(truncatedRes.edges).toHaveLength(0);
 
-        // Missing or trashed blocks do not consume visit budget or trigger truncated by themselves
-        // Both trashed block 99 and live call 2 sit in the same visit queue under block 1
+        // Missing, dangling, or trashed blocks do not consume visit budget or trigger truncated
+        // Trashed block 99, dangling block 888, and live call 2 share one visit queue under block 1
         const missingBudgetBlocks = [
             { id: 0, name: "start", connections: [null, 1], trash: false },
-            { id: 1, name: "forward", connections: [0, 99, 2], trash: false },
+            { id: 1, name: "forward", connections: [0, 99, 888, 2], trash: false },
             { id: 99, name: "forward", connections: [1], trash: true },
-            { id: 2, name: "nameddo", privateData: "target", connections: [1, 3], trash: false },
+            {
+                id: 2,
+                name: "nameddo",
+                privateData: "target",
+                connections: [1, 3, 777],
+                trash: false
+            },
             { id: 3, name: "forward", connections: [2], trash: true },
             { id: 10, name: "action", connections: [null, 11, null], trash: false },
             { id: 11, name: "text", value: "target", connections: [10], trash: false }

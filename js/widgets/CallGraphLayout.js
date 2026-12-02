@@ -261,107 +261,161 @@ class CallGraphLayout {
                 const archH = 32;
                 pathD = `M ${sx} ${sy} C ${sx} ${sy - archH}, ${tx} ${ty - archH}, ${tx} ${ty}`;
             } else {
-                // Back-edge / upward cycle call: choose a corridor that avoids intervening cards
-                const intervening = [];
-                for (let r = tgt.rank + 1; r < src.rank; r++) {
+                // Back-edge / upward cycle call: keep simple side cubic when clear across all ranks
+                // in [tgt.rank .. src.rank] (including endpoint-rank neighbors), otherwise use an
+                // outside lane stepping through rank gaps if endpoint neighbors block the side.
+                const rangeCards = [];
+                for (let r = tgt.rank; r <= src.rank; r++) {
                     const group = rankGroups.get(r);
                     if (group) {
-                        intervening.push(...group);
+                        for (const n of group) {
+                            if (n !== src && n !== tgt) {
+                                rangeCards.push(n);
+                            }
+                        }
                     }
                 }
 
-                const evalCorridor = isRight => {
+                const clearancePad = 6;
+                const cubicHitsCard = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, card) => {
+                    const left = card.x - card.width / 2 - clearancePad;
+                    const right = card.x + card.width / 2 + clearancePad;
+                    const top = card.y - card.height / 2 - clearancePad;
+                    const bottom = card.y + card.height / 2 + clearancePad;
+                    const steps = 40;
+                    for (let i = 1; i < steps; i++) {
+                        const t = i / steps;
+                        const u = 1 - t;
+                        const x =
+                            u * u * u * sx +
+                            3 * u * u * t * c1x +
+                            3 * u * t * t * c2x +
+                            t * t * t * tx;
+                        const y =
+                            u * u * u * sy +
+                            3 * u * u * t * c1y +
+                            3 * u * t * t * c2y +
+                            t * t * t * ty;
+                        if (x >= left && x <= right && y >= top && y <= bottom) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
+                const defaultPad = 54;
+                const buildSimpleCandidate = isRight => {
                     const sx = src.x + (isRight ? src.width / 2 : -src.width / 2);
                     const tx = tgt.x + (isRight ? tgt.width / 2 : -tgt.width / 2);
-                    const defaultPad = 54;
-                    if (isRight) {
-                        const bandMin = Math.min(sx, tx) - 8;
-                        const bandMax = Math.max(sx, tx) + defaultPad;
-                        const hasObs = intervening.some(
-                            n => n.x + n.width / 2 > bandMin && n.x - n.width / 2 < bandMax
-                        );
-                        if (!hasObs) {
-                            return {
-                                sx,
-                                tx,
-                                c1x: sx + defaultPad,
-                                c2x: tx + defaultPad,
-                                clear: true,
-                                excursion: defaultPad
-                            };
-                        }
-                        const maxEdgeR = Math.max(
-                            ...intervening
-                                .filter(n => n.x + n.width / 2 > bandMin)
-                                .map(n => n.x + n.width / 2)
-                        );
-                        const targetClearX = maxEdgeR + 28;
-                        const ctrlX = Math.round(
-                            Math.max(bandMax, (targetClearX - 0.4375 * Math.min(sx, tx)) / 0.5625)
-                        );
-                        return {
-                            sx,
-                            tx,
-                            c1x: ctrlX,
-                            c2x: ctrlX,
-                            clear: false,
-                            excursion: ctrlX - Math.min(sx, tx)
-                        };
-                    }
-
-                    const bandMin = Math.min(sx, tx) - defaultPad;
-                    const bandMax = Math.max(sx, tx) + 8;
-                    const hasObs = intervening.some(
-                        n => n.x + n.width / 2 > bandMin && n.x - n.width / 2 < bandMax
-                    );
-                    if (!hasObs) {
-                        return {
-                            sx,
-                            tx,
-                            c1x: sx - defaultPad,
-                            c2x: tx - defaultPad,
-                            clear: true,
-                            excursion: defaultPad
-                        };
-                    }
-                    const minEdgeL = Math.min(
-                        ...intervening
-                            .filter(n => n.x - n.width / 2 < bandMax)
-                            .map(n => n.x - n.width / 2)
-                    );
-                    const targetClearX = minEdgeL - 28;
-                    const ctrlX = Math.round(
-                        Math.min(bandMin, (targetClearX - 0.4375 * Math.max(sx, tx)) / 0.5625)
+                    const offset = isRight ? defaultPad : -defaultPad;
+                    const c1x = sx + offset;
+                    const c2x = tx + offset;
+                    const clear = rangeCards.every(
+                        card => !cubicHitsCard(sx, src.y, c1x, src.y, c2x, tgt.y, tx, tgt.y, card)
                     );
                     return {
-                        sx,
-                        tx,
-                        c1x: ctrlX,
-                        c2x: ctrlX,
-                        clear: false,
-                        excursion: Math.max(sx, tx) - ctrlX
+                        clear,
+                        minX: Math.min(c1x, c2x),
+                        maxX: Math.max(c1x, c2x),
+                        pathD: `M ${sx} ${src.y} C ${c1x} ${src.y}, ${c2x} ${tgt.y}, ${tx} ${tgt.y}`
                     };
                 };
 
                 const preferRight = src.x <= tgt.x;
-                const rightCand = evalCorridor(true);
-                const leftCand = evalCorridor(false);
+                const simpleRight = buildSimpleCandidate(true);
+                const simpleLeft = buildSimpleCandidate(false);
+
                 let chosen;
-                if (preferRight && rightCand.clear) {
-                    chosen = rightCand;
-                } else if (!preferRight && leftCand.clear) {
-                    chosen = leftCand;
-                } else if (rightCand.clear !== leftCand.clear) {
-                    chosen = rightCand.clear ? rightCand : leftCand;
-                } else if (rightCand.excursion !== leftCand.excursion) {
-                    chosen = rightCand.excursion < leftCand.excursion ? rightCand : leftCand;
+                if (preferRight && simpleRight.clear) {
+                    chosen = simpleRight;
+                } else if (!preferRight && simpleLeft.clear) {
+                    chosen = simpleLeft;
+                } else if (simpleRight.clear !== simpleLeft.clear) {
+                    chosen = simpleRight.clear ? simpleRight : simpleLeft;
                 } else {
-                    chosen = preferRight ? rightCand : leftCand;
+                    const gutter = Math.min(18, Math.max(8, Math.floor(colGap * 0.4)));
+                    const gapOffset = Math.min(16, Math.max(8, Math.floor(rankGap * 0.3)));
+                    const cornerR = Math.min(12, Math.floor(gapOffset * 0.75));
+                    const lanePad = 28;
+                    const srcNeighbors = (rankGroups.get(src.rank) || []).filter(n => n !== src);
+                    const tgtNeighbors = (rankGroups.get(tgt.rank) || []).filter(n => n !== tgt);
+
+                    const buildOutsideLane = isRight => {
+                        const dir = isRight ? 1 : -1;
+                        const sx = src.x + dir * (src.width / 2);
+                        const tx = tgt.x + dir * (tgt.width / 2);
+                        const allCards = [src, tgt, ...rangeCards];
+                        const laneX = isRight
+                            ? Math.round(
+                                  Math.max(...allCards.map(n => n.x + n.width / 2)) + lanePad
+                              )
+                            : Math.round(
+                                  Math.min(...allCards.map(n => n.x - n.width / 2)) - lanePad
+                              );
+
+                        const spansTowardLane = (n, edgeX) =>
+                            isRight
+                                ? n.x + n.width / 2 > edgeX - clearancePad &&
+                                  n.x - n.width / 2 < laneX + clearancePad
+                                : n.x - n.width / 2 < edgeX + clearancePad &&
+                                  n.x + n.width / 2 > laneX - clearancePad;
+
+                        const srcBlocked = srcNeighbors.some(n => spansTowardLane(n, sx));
+                        const tgtBlocked = tgtNeighbors.some(n => spansTowardLane(n, tx));
+
+                        const parts = [`M ${sx} ${src.y}`];
+                        if (srcBlocked) {
+                            const gx = sx + dir * gutter;
+                            const gapSrcY = src.y - src.height / 2 - gapOffset;
+                            parts.push(
+                                `C ${gx} ${src.y}, ${gx} ${gapSrcY}, ${gx + dir * cornerR} ${gapSrcY}`,
+                                `L ${laneX - dir * cornerR} ${gapSrcY}`,
+                                `C ${laneX} ${gapSrcY}, ${laneX} ${gapSrcY}, ${laneX} ${gapSrcY - cornerR}`
+                            );
+                        } else {
+                            parts.push(
+                                `L ${laneX - dir * cornerR} ${src.y}`,
+                                `C ${laneX} ${src.y}, ${laneX} ${src.y}, ${laneX} ${src.y - cornerR}`
+                            );
+                        }
+
+                        if (tgtBlocked) {
+                            const gx = tx + dir * gutter;
+                            const gapTgtY = tgt.y + tgt.height / 2 + gapOffset;
+                            parts.push(
+                                `L ${laneX} ${gapTgtY + cornerR}`,
+                                `C ${laneX} ${gapTgtY}, ${laneX} ${gapTgtY}, ${laneX - dir * cornerR} ${gapTgtY}`,
+                                `L ${gx + dir * cornerR} ${gapTgtY}`,
+                                `C ${gx} ${gapTgtY}, ${gx} ${tgt.y}, ${tx} ${tgt.y}`
+                            );
+                        } else {
+                            parts.push(
+                                `L ${laneX} ${tgt.y + cornerR}`,
+                                `C ${laneX} ${tgt.y}, ${laneX} ${tgt.y}, ${laneX - dir * cornerR} ${tgt.y}`,
+                                `L ${tx} ${tgt.y}`
+                            );
+                        }
+
+                        return {
+                            excursion: Math.abs(laneX - sx) + Math.abs(laneX - tx),
+                            minX: Math.min(laneX, sx, tx),
+                            maxX: Math.max(laneX, sx, tx),
+                            pathD: parts.join(" ")
+                        };
+                    };
+
+                    const laneRight = buildOutsideLane(true);
+                    const laneLeft = buildOutsideLane(false);
+                    if (laneRight.excursion !== laneLeft.excursion) {
+                        chosen = laneRight.excursion < laneLeft.excursion ? laneRight : laneLeft;
+                    } else {
+                        chosen = preferRight ? laneRight : laneLeft;
+                    }
                 }
 
-                routeMinX = Math.min(routeMinX, chosen.c1x, chosen.c2x);
-                routeMaxX = Math.max(routeMaxX, chosen.c1x, chosen.c2x);
-                pathD = `M ${chosen.sx} ${src.y} C ${chosen.c1x} ${src.y}, ${chosen.c2x} ${tgt.y}, ${chosen.tx} ${tgt.y}`;
+                routeMinX = Math.min(routeMinX, chosen.minX);
+                routeMaxX = Math.max(routeMaxX, chosen.maxX);
+                pathD = chosen.pathD;
             }
 
             routedEdges.push({
