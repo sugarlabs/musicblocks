@@ -617,6 +617,18 @@ msgstr "À propos de Music Blocks"
 msgid "Play"
 msgstr "Jouer"
 
+msgid "edit"
+msgstr "modifier"
+
+msgid "Place"
+msgstr "Placer"
+
+msgid "The selected connection is no longer available."
+msgstr "La connexion sélectionnée n’est plus disponible."
+
+msgid "Please wait for blocks to finish loading."
+msgstr "Attendez que le chargement des blocs soit terminé."
+
 #: js/toolbar-ui.js:129
 #: js/toolbar-ui.js:209
 #: js/turtledefs.js:457
@@ -10547,9 +10559,6 @@ msgstr "publier"
 #~msgstr "retour à l'espace d'octave 2:1"
 
 #: js/widgets/temperament.js:534
-
-#~msgid "edit"
-#~msgstr "modifier"
 
 #: js/widgets/temperament.js:657
 

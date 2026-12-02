@@ -168,7 +168,6 @@
     color: #ffffff !important;
     font-size: 14px;
     line-height: 1;
-    text-transform: capitalize;
     cursor: pointer;
 }
 
@@ -183,6 +182,12 @@
 .compact-screen #compactModeToggle:focus-visible {
     outline: 2px solid #ffffff !important;
     outline-offset: 2px !important;
+}
+
+.compact-screen.highcontrast #compactModeToggle:hover,
+.compact-screen.highcontrast #compactModeToggle:focus-visible {
+    background-color: var(--color-text-primary) !important;
+    color: var(--color-text-inverse) !important;
 }
 
 .compact-edit #palette {
