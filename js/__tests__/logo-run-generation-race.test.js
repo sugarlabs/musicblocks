@@ -394,4 +394,45 @@ describe("Logo runGeneration race conditions", () => {
         expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
         expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 1, 0, null);
     });
+
+    test("runLogoCommands startBlocks skips only turtles superseded by initTurtle while keeping others", () => {
+        const turtle1 = {
+            ...createMockTurtle(),
+            id: 1,
+            name: "1",
+            singer: { ...createMockTurtle().singer }
+        };
+        const blockList = [
+            { name: "status", value: 0, trash: false },
+            { name: "start", value: 0, trash: false },
+            { name: "start", value: 1, trash: false }
+        ];
+        const activity = createMockActivity(turtle0, blockList);
+        activity.turtles.turtleList = [turtle0, turtle1];
+        activity.turtles.turtleCount = jest.fn(() => 2);
+        activity.turtles.getTurtleCount = jest.fn(() => 2);
+        activity.turtles.getTurtle = jest.fn(i => (Number(i) === 1 ? turtle1 : turtle0));
+        activity.turtles.ithTurtle = jest.fn(i => (Number(i) === 1 ? turtle1 : turtle0));
+
+        logo = new Logo(activity);
+        logo.prepSynths = jest.fn();
+        logo.runFromBlock = jest.fn();
+
+        logo.runLogoCommands(null, null);
+        logo.runFromBlock.mockClear();
+
+        // Simulate RunBlockBlock.flow restarting turtle 0 before the 250ms timer fires
+        logo.initTurtle(0);
+        turtle0.queue = [{ blk: 99 }];
+        turtle0.parentFlowQueue = [98];
+
+        jest.advanceTimersByTime(250);
+
+        // Turtle 0 was superseded so its queues are untouched and block 1 does not run;
+        // Turtle 1 was not superseded so block 2 still runs.
+        expect(turtle0.queue).toEqual([{ blk: 99 }]);
+        expect(turtle0.parentFlowQueue).toEqual([98]);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 1, 2, 0, null);
+    });
 });
