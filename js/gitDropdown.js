@@ -381,7 +381,7 @@ class GitDropdownUI {
 
         const desc = await window.MBDialog.prompt({
             title: _("About Your Project"),
-            message: _("Write a short description about what your project does:"),
+            message: _("Write a short description of your project"),
             defaultValue: "",
             okText: _("Start Tracking"),
             cancelText: _("Cancel")
