@@ -1008,16 +1008,18 @@ describe("CallGraphAnalyzer", () => {
         expect(truncatedRes.edges).toHaveLength(0);
 
         // Missing or trashed blocks do not consume visit budget or trigger truncated by themselves
+        // Both trashed block 99 and live call 2 sit in the same visit queue under block 1
         const missingBudgetBlocks = [
-            { id: 0, name: "start", connections: [null, 99, 1], trash: false },
-            { id: 99, name: "forward", connections: [0], trash: true },
-            { id: 1, name: "nameddo", privateData: "target", connections: [0, 2], trash: false },
-            { id: 2, name: "forward", connections: [1], trash: true },
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "forward", connections: [0, 99, 2], trash: false },
+            { id: 99, name: "forward", connections: [1], trash: true },
+            { id: 2, name: "nameddo", privateData: "target", connections: [1, 3], trash: false },
+            { id: 3, name: "forward", connections: [2], trash: true },
             { id: 10, name: "action", connections: [null, 11, null], trash: false },
             { id: 11, name: "text", value: "target", connections: [10], trash: false }
         ];
         const cleanBudgetRes = CallGraphAnalyzer.analyze(missingBudgetBlocks, {
-            maxVisitedBlocks: 1
+            maxVisitedBlocks: 2
         });
         expect(cleanBudgetRes.truncated).toBe(false);
         expect(cleanBudgetRes.edges).toEqual([
@@ -1027,5 +1029,82 @@ describe("CallGraphAnalyzer", () => {
                 isMissing: false
             })
         ]);
+
+        // Root shares a single visit budget across all of its connected children
+        const multiChildRootBlocks = [
+            { id: 0, name: "start", connections: [null, 1, 2], trash: false },
+            { id: 1, name: "nameddo", privateData: "first", connections: [0], trash: false },
+            { id: 2, name: "nameddo", privateData: "second", connections: [0], trash: false },
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "first", connections: [10], trash: false },
+            { id: 12, name: "action", connections: [null, 13, null], trash: false },
+            { id: 13, name: "text", value: "second", connections: [12], trash: false }
+        ];
+        const sharedBudgetRes = CallGraphAnalyzer.analyze(multiChildRootBlocks, {
+            maxVisitedBlocks: 1
+        });
+        expect(sharedBudgetRes.truncated).toBe(true);
+        expect(sharedBudgetRes.edges).toHaveLength(1);
+        expect(sharedBudgetRes.edges[0].target).toBe("action:first");
+    });
+
+    test("handles deep workspace Action chains and large rings without call-stack overflow", () => {
+        const depth = 10000;
+        const chainBlocks = [];
+        for (let i = 0; i < depth; i++) {
+            const actId = i * 3 + 1;
+            const nameId = i * 3 + 2;
+            const callId = i * 3 + 3;
+            chainBlocks.push({
+                id: actId,
+                name: "action",
+                connections: [null, nameId, i + 1 < depth ? callId : null],
+                trash: false
+            });
+            chainBlocks.push({
+                id: nameId,
+                name: "text",
+                value: `act_${String(i).padStart(5, "0")}`,
+                connections: [actId],
+                trash: false
+            });
+            if (i + 1 < depth) {
+                chainBlocks.push({
+                    id: callId,
+                    name: "nameddo",
+                    privateData: `act_${String(i + 1).padStart(5, "0")}`,
+                    connections: [actId],
+                    trash: false
+                });
+            }
+        }
+
+        const chainRes = CallGraphAnalyzer.analyze(chainBlocks);
+        expect(chainRes.nodes.filter(n => n.type === "action")).toHaveLength(depth);
+        expect(chainRes.cycles).toHaveLength(0);
+        expect(chainRes.nodes.every(n => !n.isRecursive)).toBe(true);
+
+        // Close into a large 10,000-node ring to also exercise iterative representative-cycle DFS
+        const lastAct = chainBlocks[(depth - 1) * 3];
+        const closingCallId = depth * 3 + 10;
+        lastAct.connections[2] = closingCallId;
+        chainBlocks.push({
+            id: closingCallId,
+            name: "nameddo",
+            privateData: "act_00000",
+            connections: [lastAct.id],
+            trash: false
+        });
+
+        const ringRes = CallGraphAnalyzer.analyze(chainBlocks);
+        expect(ringRes.cycles).toHaveLength(1);
+        expect(ringRes.cycles[0]).toHaveLength(depth + 1);
+        expect(ringRes.summary.recursiveActionsCount).toBe(depth);
+
+        // Defensive fallback: _extractRepresentativeCycle returns null when no cycle exists in sccSet
+        const emptyAdj = new Map([["a", new Set()]]);
+        expect(
+            new CallGraphAnalyzer()._extractRepresentativeCycle("a", new Set(["a"]), emptyAdj)
+        ).toBeNull();
     });
 });

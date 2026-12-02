@@ -3820,6 +3820,10 @@ body.highcontrast .codemap-node.codemap-node-recursive .codemap-node-rect {
 }
 
 /* Neutral disconnected style for missing action targets (avoids yellow Action/Start ambiguity) */
+.codemap-node-missing {
+    cursor: default;
+}
+
 .codemap-node-missing .codemap-node-rect {
     fill: #e5e7eb;
     stroke: #6b7280;
@@ -3883,7 +3887,7 @@ body.highcontrast .codemap-node-dynamic .codemap-node-text {
     pointer-events: none;
 }
 
-.codemap-node:hover .codemap-node-rect {
+.codemap-node:not(.codemap-node-missing):hover .codemap-node-rect {
     filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.15));
 }
 

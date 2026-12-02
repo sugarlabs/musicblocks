@@ -90,11 +90,17 @@ describe("CallGraphLayout", () => {
 
         const layout = CallGraphLayout.compute(graph);
         expect(layout.routedEdges).toHaveLength(2);
+        const nodeA = layout.positionedNodes.find(n => n.id === "action:A");
+        const nodeB = layout.positionedNodes.find(n => n.id === "action:B");
         const backEdge = layout.routedEdges.find(
             e => e.source === "action:B" && e.target === "action:A"
         );
         expect(backEdge).toBeDefined();
-        expect(backEdge.pathD).toMatch(/^M \d+ \d+ C/);
+        const bSideX = nodeB.x + nodeB.width / 2;
+        const aSideX = nodeA.x + nodeA.width / 2;
+        expect(backEdge.pathD).toMatch(
+            new RegExp(`^M ${bSideX} ${nodeB.y} C .* ${aSideX} ${nodeA.y}$`)
+        );
         expect(backEdge.markerType).toBe("arrow-recursive");
     });
 
@@ -296,5 +302,82 @@ describe("CallGraphLayout", () => {
         expect(layout.positionedNodes).toHaveLength(chainLength);
         expect(layout.positionedNodes[0].rank).toBe(0);
         expect(layout.positionedNodes[chainLength - 1].rank).toBe(chainLength - 1);
+    });
+
+    test("routes recursive back-edges around unrelated cards on intervening ranks", () => {
+        const graph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", isRecursive: true },
+                { id: "action:B", type: "action", label: "B", isRecursive: true },
+                { id: "action:D", type: "action", label: "D", isRecursive: false },
+                { id: "action:C", type: "action", label: "C", isRecursive: true }
+            ],
+            edges: [
+                { source: "action:A", target: "action:B", isRecursive: true },
+                { source: "action:A", target: "action:D", isRecursive: false },
+                { source: "action:B", target: "action:C", isRecursive: true },
+                { source: "action:C", target: "action:A", isRecursive: true }
+            ]
+        };
+
+        const layout = CallGraphLayout.compute(graph);
+        const backEdge = layout.routedEdges.find(
+            e => e.source === "action:C" && e.target === "action:A"
+        );
+        expect(backEdge).toBeDefined();
+
+        const match = backEdge.pathD.match(
+            /^M (-?\d+) (-?\d+) C (-?\d+) (-?\d+), (-?\d+) (-?\d+), (-?\d+) (-?\d+)$/
+        );
+        expect(match).not.toBeNull();
+        const [, sx, , c1x, , c2x, , tx] = match.map(Number);
+
+        // Evaluate cubic Bezier X(0.5) at midpoint rank (where B and D sit)
+        const midX = 0.125 * sx + 0.375 * c1x + 0.375 * c2x + 0.125 * tx;
+        const cardB = layout.positionedNodes.find(n => n.id === "action:B");
+        const cardD = layout.positionedNodes.find(n => n.id === "action:D");
+
+        for (const card of [cardB, cardD]) {
+            const left = card.x - card.width / 2;
+            const right = card.x + card.width / 2;
+            expect(midX < left || midX > right).toBe(true);
+        }
+
+        // One-sided obstruction: rank 1 has single card "midRight" slightly right of src/tgt (which share left alignment via sibling ranks)
+        // Here C (x=-100, rank 2) -> A (x=-100, rank 0) prefers right, sees obstacle slightly right, switches to clear left corridor
+        const oneSidedGraph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", rank: 0, isRecursive: true },
+                { id: "action:Z", type: "action", label: "Z", rank: 0, isRecursive: false },
+                { id: "action:mid", type: "action", label: "mid", rank: 1, isRecursive: true },
+                { id: "action:C", type: "action", label: "C", rank: 2, isRecursive: true },
+                { id: "action:W", type: "action", label: "W", rank: 2, isRecursive: false }
+            ],
+            edges: [{ source: "action:C", target: "action:A", isRecursive: true }]
+        };
+        const oneSidedLayout = CallGraphLayout.compute(oneSidedGraph, { assignRanks: false });
+        const oneSidedEdge = oneSidedLayout.routedEdges[0];
+        const aNode1 = oneSidedLayout.positionedNodes.find(n => n.id === "action:A");
+        expect(oneSidedEdge.pathD).toContain(` ${aNode1.x - aNode1.width / 2} ${aNode1.y}`);
+
+        // Asymmetric two-sided obstruction picks the side with smaller excursion
+        // A and C sit left of center (paired with Z0/Z2) while rank 1 spans 3 cards (B, D, E),
+        // obstructing both sides with a much shorter detour on the left.
+        const asymmetricGraph = {
+            nodes: [
+                { id: "action:A", type: "action", label: "A", rank: 0, isRecursive: true },
+                { id: "action:Z0", type: "action", label: "Z0", rank: 0, isRecursive: false },
+                { id: "action:B", type: "action", label: "B", rank: 1, isRecursive: false },
+                { id: "action:D", type: "action", label: "D", rank: 1, isRecursive: false },
+                { id: "action:E", type: "action", label: "E", rank: 1, isRecursive: false },
+                { id: "action:C", type: "action", label: "C", rank: 2, isRecursive: true },
+                { id: "action:Z2", type: "action", label: "Z2", rank: 2, isRecursive: false }
+            ],
+            edges: [{ source: "action:C", target: "action:A", isRecursive: true }]
+        };
+        const asymLayout = CallGraphLayout.compute(asymmetricGraph, { assignRanks: false });
+        const asymEdge = asymLayout.routedEdges[0];
+        const cardAAsym = asymLayout.positionedNodes.find(n => n.id === "action:A");
+        expect(asymEdge.pathD).toContain(` ${cardAAsym.x - cardAAsym.width / 2} ${cardAAsym.y}`);
     });
 });
