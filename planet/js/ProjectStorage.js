@@ -523,8 +523,9 @@ class ProjectStorage {
                     }
                 }
 
-                await this.set(this.LocalStorageKey, this.data);
-                this.baseData = JSON.parse(JSON.stringify(this.data));
+                const writtenData = JSON.parse(JSON.stringify(this.data));
+                await this.set(this.LocalStorageKey, writtenData);
+                this.baseData = writtenData;
                 this.TimeLastSaved = Date.now();
             } finally {
                 this._saveInProgress = false;
