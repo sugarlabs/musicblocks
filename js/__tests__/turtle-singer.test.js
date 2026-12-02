@@ -2889,6 +2889,196 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         expect(activityMock.logo.updateNotation.mock.calls[0][0][0]).toBe(450);
     });
 
+    describe("Issue #10423 — MIDI export in non-12-EDO and microtonal temperaments", () => {
+        test.each([
+            {
+                temperament: "equal31",
+                pitch: "D♯♯",
+                octave: 4,
+                freq: 307.67,
+                expected12: "E♭4",
+                desc: "maps 31-EDO D♯♯4 (307.67 Hz) to nearest 12-EDO pitch E♭4"
+            },
+            {
+                temperament: "equal31",
+                pitch: "E♭♭",
+                octave: 4,
+                freq: 314.62,
+                expected12: "E♭4",
+                desc: "maps 31-EDO E♭♭4 (314.62 Hz) to nearest 12-EDO pitch E♭4 rather than D4"
+            },
+            {
+                temperament: "meantone",
+                pitch: "F♭",
+                octave: 4,
+                freq: 336.87,
+                expected12: "E4",
+                desc: "maps meantone F♭4 (336.87 Hz) to nearest 12-EDO pitch E4"
+            },
+            {
+                temperament: "meantone",
+                pitch: "E♯",
+                octave: 4,
+                freq: 343.75,
+                expected12: "F4",
+                desc: "maps meantone E♯4 (343.75 Hz) to nearest 12-EDO pitch F4"
+            }
+        ])("$desc", ({ temperament, pitch, octave, freq, expected12 }) => {
+            const blk = "microNoteBlk";
+            turtleMock.singer.inNoteBlock = [blk];
+            turtleMock.singer.notePitches = { [blk]: [pitch] };
+            turtleMock.singer.noteOctaves = { [blk]: [octave] };
+            turtleMock.singer.noteCents = { [blk]: [0] };
+            turtleMock.singer.noteHertz = { [blk]: [0] };
+            turtleMock.singer.noteDrums = { [blk]: [] };
+            turtleMock.singer.noteBeatValues = { [blk]: [1] };
+            turtleMock.singer.instrumentNames = ["piano"];
+            turtleMock.singer.oscList = { [blk]: [] };
+            turtleMock.singer.bpm = [90];
+            turtleMock.singer.keySignature = "C major";
+
+            activityMock.logo.synth.inTemperament = temperament;
+            Singer.clearPitchToFrequencyCache();
+
+            const savedParse = global.parseNoteString;
+            const savedPitchToFreq = global.pitchToFrequency;
+            const savedFreqToPitch = global.frequencyToPitch;
+
+            global.parseNoteString = jest.fn(() => [pitch, octave]);
+            global.pitchToFrequency = jest.fn((p, o, c, k, temp) => {
+                if (temp === temperament && p === pitch && o === octave) {
+                    return freq;
+                }
+                return 440;
+            });
+
+            const receivedFreqToPitchArgs = [];
+            global.frequencyToPitch = jest.fn((f, t) => {
+                receivedFreqToPitchArgs.push({ f, t });
+                if (t === "equal") {
+                    const match = expected12.match(/^([A-G][♯♭]?)([0-9]+)$/);
+                    if (match) return [match[1], parseInt(match[2], 10), 0];
+                }
+                return ["A", 4, 0];
+            });
+
+            try {
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            } finally {
+                global.parseNoteString = savedParse;
+                global.pitchToFrequency = savedPitchToFreq;
+                global.frequencyToPitch = savedFreqToPitch;
+                activityMock.logo.synth.inTemperament = "equal";
+                Singer.clearPitchToFrequencyCache();
+            }
+
+            expect(receivedFreqToPitchArgs).toEqual([{ f: freq, t: "equal" }]);
+            expect(activityMock.logo.notationMIDI).toHaveBeenCalledWith(
+                [expected12],
+                [],
+                4,
+                0,
+                90,
+                "piano",
+                [4, 4]
+            );
+        });
+
+        test("strips trailing courtesy natural before parsing a chord note for MIDI", () => {
+            const blk = "courtesyNaturalBlk";
+            turtleMock.singer.inNoteBlock = [blk];
+            turtleMock.singer.notePitches = { [blk]: ["C", "C♯"] };
+            turtleMock.singer.noteOctaves = { [blk]: [4, 4] };
+            turtleMock.singer.noteCents = { [blk]: [0, 0] };
+            turtleMock.singer.noteHertz = { [blk]: [0, 0] };
+            turtleMock.singer.noteDrums = { [blk]: [] };
+            turtleMock.singer.noteBeatValues = { [blk]: [1, 1] };
+            turtleMock.singer.instrumentNames = ["piano"];
+            turtleMock.singer.oscList = { [blk]: [] };
+            turtleMock.singer.bpm = [90];
+            turtleMock.singer.keySignature = "C major";
+
+            activityMock.logo.synth.inTemperament = "equal31";
+            Singer.clearPitchToFrequencyCache();
+
+            const savedGetNote = global.getNote;
+            const savedParse = global.parseNoteString;
+            const savedPitchToFreq = global.pitchToFrequency;
+            const savedFreqToPitch = global.frequencyToPitch;
+
+            // Preserve input pitches in getNote so courtesy detection fires
+            global.getNote = jest.fn((pitch, oct) => [pitch, oct]);
+
+            const parseArgs = [];
+            global.parseNoteString = jest.fn(n => {
+                parseArgs.push(n);
+                return [n.slice(0, -1), parseInt(n.slice(-1), 10)];
+            });
+            global.pitchToFrequency = jest.fn(() => 277.18);
+            global.frequencyToPitch = jest.fn((freq, t) => {
+                expect(t).toBe("equal");
+                return ["C#", 4, 0];
+            });
+
+            try {
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            } finally {
+                global.getNote = savedGetNote;
+                global.parseNoteString = savedParse;
+                global.pitchToFrequency = savedPitchToFreq;
+                global.frequencyToPitch = savedFreqToPitch;
+                activityMock.logo.synth.inTemperament = "equal";
+                Singer.clearPitchToFrequencyCache();
+            }
+
+            // Courtesy natural is present in chordNotes for notation:
+            expect(activityMock.logo.updateNotation).toHaveBeenCalled();
+            const notationCall = activityMock.logo.updateNotation.mock.calls[0];
+            expect(notationCall[0]).toContain("C4♮");
+
+            // But MIDI conversion receives the stripped note:
+            expect(parseArgs).toContain("C4");
+            expect(parseArgs.some(arg => String(arg).includes("♮"))).toBe(false);
+            expect(activityMock.logo.notationMIDI).toHaveBeenCalledWith(
+                ["C#4", "C#4"],
+                [],
+                4,
+                expect.anything(),
+                90,
+                "piano",
+                [4, 4]
+            );
+        });
+
+        test("preserves standard 12-EDO note names without conversion when inTemperament is equal", () => {
+            const blk = "standardNoteBlk";
+            turtleMock.singer.inNoteBlock = [blk];
+            turtleMock.singer.notePitches = { [blk]: ["C"] };
+            turtleMock.singer.noteOctaves = { [blk]: [4] };
+            turtleMock.singer.noteCents = { [blk]: [0] };
+            turtleMock.singer.noteHertz = { [blk]: [0] };
+            turtleMock.singer.noteDrums = { [blk]: [] };
+            turtleMock.singer.noteBeatValues = { [blk]: [1] };
+            turtleMock.singer.instrumentNames = ["piano"];
+            turtleMock.singer.oscList = { [blk]: [] };
+            turtleMock.singer.bpm = [90];
+
+            activityMock.logo.synth.inTemperament = "equal";
+
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+            expect(activityMock.logo.notationMIDI).toHaveBeenCalledWith(
+                ["C4"],
+                [],
+                4,
+                0,
+                90,
+                "piano",
+                [4, 4]
+            );
+        });
+    });
+
     test.each([
         { bpm: [], masterBPM: 180, recorded: 180 },
         { bpm: [120], masterBPM: 180, recorded: 120 }
@@ -3222,6 +3412,144 @@ describe("scalarDistance edge cases", () => {
     test("should return negative distance when lastNote < firstNote", () => {
         const result = Singer.scalarDistance(logoMock, turtleMock, 65, 60);
         expect(result).toBeLessThanOrEqual(0);
+    });
+});
+
+describe("scalarDistance beyond 100 steps and boundary conditions", () => {
+    let turtleMock;
+    let activityMock;
+    let logoMock;
+    const saved = {};
+
+    beforeEach(() => {
+        for (const name of [
+            "getStepSizeUp",
+            "getStepSizeDown",
+            "numberToPitch",
+            "pitchToNumber",
+            "getCurrentEDO",
+            "getNote",
+            "normalizeEDO"
+        ]) {
+            saved[name] = global[name];
+            global[name] = musicUtils[name];
+        }
+
+        turtleMock = createTurtleMock();
+        turtleMock.singer = new Singer(turtleMock);
+        turtleMock.singer.pitchNumberOffset = 0;
+        activityMock = createActivityMock(turtleMock);
+        logoMock = createLogoMock(activityMock);
+        activityMock.logo = logoMock;
+        logoMock.synth.inTemperament = "equal";
+        turtleMock.singer.keySignature = "C chromatic";
+    });
+
+    afterEach(() => {
+        Object.assign(global, saved);
+        jest.restoreAllMocks();
+    });
+
+    test.each([
+        [100, 100, -100],
+        [101, 101, -101],
+        [102, 102, -102],
+        [103, 103, -103],
+        [108, 108, -108]
+    ])(
+        "calculates correct distance for %i scale steps in both directions",
+        (steps, expectedAsc, expectedDesc) => {
+            const pC1 = musicUtils.pitchToNumber("C", 1, "C chromatic", "equal");
+            const targetPitch = pC1 + steps;
+
+            const asc = Singer.scalarDistance(logoMock, turtleMock, pC1, targetPitch);
+            const desc = Singer.scalarDistance(logoMock, turtleMock, targetPitch, pC1);
+
+            expect(asc).toBe(expectedAsc);
+            expect(desc).toBe(expectedDesc);
+        }
+    );
+
+    test("calculates correct distance across 9 octaves in 19-EDO", () => {
+        logoMock.synth.inTemperament = "equal19";
+        activityMock.logo.synth.inTemperament = "equal19";
+
+        // In 19-EDO C chromatic, each octave has 12 scale degrees spanning 19 EDO units.
+        // Across 9 octaves (C1 to C10), the total pitch distance is 171 EDO units,
+        // traversed in 9 * 12 = 108 scale steps.
+        const pC1 = musicUtils.pitchToNumber("C", 1, "C chromatic", "equal19");
+        const pC10 = musicUtils.pitchToNumber("C", 10, "C chromatic", "equal19");
+
+        const dist = Singer.scalarDistance(logoMock, turtleMock, pC1, pC10);
+        expect(dist).toBe(108);
+    });
+
+    describe("invalid step size handling", () => {
+        test("stops immediately and returns 0 when getStepSizeUp returns 0", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValue(0);
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 60, 72);
+            expect(dist).toBe(0);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(1);
+        });
+
+        test("stops immediately and returns 0 when getStepSizeUp returns a negative value", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValue(-2);
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 60, 72);
+            expect(dist).toBe(0);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(1);
+        });
+
+        test("stops immediately and returns 0 when getStepSizeUp returns NaN", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValue(NaN);
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 60, 72);
+            expect(dist).toBe(0);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(1);
+        });
+
+        test("stops immediately and returns 0 when getStepSizeUp returns Infinity", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValue(Infinity);
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 60, 72);
+            expect(dist).toBe(0);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(1);
+        });
+
+        test("preserves completed step count when an invalid step follows a valid step (ascending)", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValueOnce(2).mockReturnValueOnce(0);
+
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 60, 72);
+            expect(dist).toBe(1);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(2);
+        });
+
+        test("preserves completed step count when an invalid step follows a valid step (descending)", () => {
+            global.getStepSizeUp = jest.fn().mockReturnValueOnce(2).mockReturnValueOnce(-1);
+
+            const dist = Singer.scalarDistance(logoMock, turtleMock, 72, 60);
+            expect(dist).toBe(-1);
+            expect(global.getStepSizeUp).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    test("inversion across 108 steps calculates correct transposition", () => {
+        turtleMock.singer.invertList = [["C", 1, "scalar", 0]];
+
+        // Invert C10 around axis C1 in C chromatic:
+        // C10 is pitch 111, C1 is pitch 3 (108 semitones apart).
+        // Reflected note is C1 (pitch 3).
+        // Delta = (3 - 111) / 2 = -54 semitones.
+        const delta = Singer.calculateInvert(logoMock, turtleMock, "C", 10, 0);
+        expect(delta).toBe(-54);
+    });
+
+    test("returns 0 for non-finite inputs", () => {
+        expect(Singer.scalarDistance(logoMock, turtleMock, NaN, 60)).toBe(0);
+        expect(Singer.scalarDistance(logoMock, turtleMock, 60, Infinity)).toBe(0);
+    });
+
+    test("caps runaway inputs at maxSteps without hanging", () => {
+        const pC1 = musicUtils.pitchToNumber("C", 1, "C chromatic", "equal");
+        const runaway = Singer.scalarDistance(logoMock, turtleMock, pC1, 1e308);
+        expect(runaway).toBe(1000);
     });
 });
 

@@ -17,6 +17,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+const fs = require("fs");
+const path = require("path");
+
 global.Midi = jest.fn().mockImplementation(() => ({
     header: {
         ticksPerBeat: 480,
@@ -751,6 +754,141 @@ describe("afterSaveMIDI", () => {
             duration: 0.6666666666666666,
             velocity: 0.8
         });
+    });
+
+    it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["D##4"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(instrumentTrack.addNote).toHaveBeenCalledWith({
+            name: "Dx4",
+            time: 0,
+            duration: 0.6666666666666666,
+            velocity: 0.8
+        });
+    });
+
+    it("should safely fall back to sounding pitch when addNote throws on unparseable accidentals (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["D###4"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        const savedParseNoteString = global.parseNoteString;
+        const savedMidi = global.Midi;
+
+        global.parseNoteString = jest.fn(() => ["D###", 4]);
+
+        let firstCall = true;
+        const mockTrack = {
+            addNote: jest.fn(arg => {
+                if (firstCall) {
+                    firstCall = false;
+                    throw new TypeError("Cannot read properties of null (reading '1')");
+                }
+            }),
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+
+        global.Midi = jest.fn(() => ({
+            header: {
+                ticksPerBeat: 480,
+                tempos: [],
+                timeSignatures: [],
+                secondsToTicks: jest.fn(() => 0),
+                update: jest.fn()
+            },
+            addTrack: jest.fn(() => mockTrack),
+            toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
+        }));
+
+        try {
+            instance.afterSaveMIDI();
+            jest.runAllTimers();
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+            global.Midi = savedMidi;
+        }
+
+        expect(mockTrack.addNote).toHaveBeenCalledTimes(2);
+        // D + 3 semitones = F4
+        expect(mockTrack.addNote).toHaveBeenLastCalledWith({
+            name: "F4",
+            time: 0,
+            duration: 0.6666666666666666,
+            velocity: 0.8
+        });
+    });
+
+    it("should handle failed recovery gracefully when addNote throws on unparseable input (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["invalidNote"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        const savedParseNoteString = global.parseNoteString;
+        const savedMidi = global.Midi;
+
+        global.parseNoteString = jest.fn(() => null);
+
+        const mockTrack = {
+            addNote: jest.fn(() => {
+                throw new TypeError("Cannot read properties of null (reading '1')");
+            }),
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+
+        global.Midi = jest.fn(() => ({
+            header: {
+                ticksPerBeat: 480,
+                tempos: [],
+                timeSignatures: [],
+                secondsToTicks: jest.fn(() => 0),
+                update: jest.fn()
+            },
+            addTrack: jest.fn(() => mockTrack),
+            toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
+        }));
+
+        try {
+            instance.afterSaveMIDI();
+            jest.runAllTimers();
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+            global.Midi = savedMidi;
+        }
+
+        // Export finishes without unhandled exception
+        expect(mockActivity.save.download).toHaveBeenCalled();
     });
 
     it("should skip notes with zero or invalid duration and not corrupt globalTime with Infinity", () => {
@@ -1862,6 +2000,7 @@ describe("saveLilypond Methods", () => {
 
     beforeEach(() => {
         jest.useRealTimers();
+        global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAccessible;
         originalClipboard = navigator.clipboard;
         originalSecureContext = window.isSecureContext;
         // Set up the DOM structure
@@ -2039,6 +2178,89 @@ describe("saveLilypond Methods", () => {
 
         expect(activity.logo.runningLilypond).toBe(false);
         expect(docById("lilypondModal").style.display).toBe("none");
+    });
+
+    it("closes with its own close control even when a widget window close button comes first", () => {
+        document.body.insertAdjacentHTML(
+            "afterbegin",
+            '<div id="floatingWindows"><div class="wftButton close"></div></div>'
+        );
+        const widgetClose = document.querySelector(".wftButton.close");
+        const widgetOnClick = jest.fn();
+        widgetClose.onclick = widgetOnClick;
+
+        instance.saveLilypond(activity);
+
+        expect(widgetClose.onclick).toBe(widgetOnClick);
+        document.querySelector("#lilypondModal .close").click();
+        expect(docById("lilypondModal").style.display).toBe("none");
+        expect(widgetOnClick).not.toHaveBeenCalled();
+    });
+
+    it("closes from the keyboard with Enter or Space on the close control, or Escape", () => {
+        const pressKey = (element, key) =>
+            element.dispatchEvent(
+                new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+            );
+        const modal = docById("lilypondModal");
+        const closeControl = modal.querySelector(".close");
+
+        for (const [target, key] of [
+            [closeControl, "Enter"],
+            [closeControl, " "],
+            [docById("fileName"), "Escape"]
+        ]) {
+            instance.saveLilypond(activity);
+            expect(modal.style.display).toBe("block");
+
+            pressKey(target, key);
+
+            expect(modal.style.display).toBe("none");
+            expect(activity.logo.runningLilypond).toBe(false);
+        }
+    });
+
+    it("does not pass Enter or Space from the close control on to the app's key handler", () => {
+        const documentKeydown = jest.fn();
+        document.addEventListener("keydown", documentKeydown);
+        try {
+            instance.saveLilypond(activity);
+            const closeControl = docById("lilypondModal").querySelector(".close");
+
+            for (const key of ["Enter", " "]) {
+                instance.saveLilypond(activity);
+                closeControl.dispatchEvent(
+                    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+                );
+            }
+
+            expect(documentKeydown).not.toHaveBeenCalled();
+        } finally {
+            document.removeEventListener("keydown", documentKeydown);
+        }
+    });
+
+    it("ignores Escape once the dialog is already closed", () => {
+        instance.saveLilypond(activity);
+        const modal = docById("lilypondModal");
+        modal.style.display = "none";
+        activity.logo.runningLilypond = true;
+
+        docById("fileName").dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+        );
+
+        expect(activity.logo.runningLilypond).toBe(true);
+    });
+
+    it("moves focus into the dialog and makes the close control a named button", () => {
+        instance.saveLilypond(activity);
+
+        expect(document.activeElement).toBe(docById("fileName"));
+        const closeControl = docById("lilypondModal").querySelector(".close");
+        expect(closeControl.getAttribute("role")).toBe("button");
+        expect(closeControl.getAttribute("tabindex")).toBe("0");
+        expect(closeControl.getAttribute("aria-label")).toBe("Close");
     });
 
     it("should call saveLYFile when save button is clicked", () => {
@@ -2559,6 +2781,22 @@ describe("Notation-state preparation across exporters", () => {
 
             // Logo commands executed
             expect(mockActivity.logo.runLogoCommands).toHaveBeenCalled();
+        });
+    });
+});
+
+describe("index.html Lilypond dialog markup", () => {
+    it("lets keyboard and screen reader users reach and name every control", () => {
+        const html = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
+        const page = new DOMParser().parseFromString(html, "text/html");
+        const modal = page.getElementById("lilypondModal");
+        const inputs = modal.querySelectorAll("input");
+
+        expect(inputs).toHaveLength(5);
+        inputs.forEach(input => {
+            expect(input.getAttribute("tabindex")).not.toBe("-1");
+            const label = page.getElementById(input.getAttribute("aria-labelledby"));
+            expect(modal.contains(label)).toBe(true);
         });
     });
 });

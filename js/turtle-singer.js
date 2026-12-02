@@ -644,6 +644,7 @@ class Singer {
      */
     static scalarDistance(logo, turtle, firstNote, lastNote) {
         if (lastNote === firstNote) return 0;
+        if (!Number.isFinite(firstNote) || !Number.isFinite(lastNote)) return 0;
 
         const activity = logo.activity;
 
@@ -663,15 +664,24 @@ class Singer {
 
         const temp = activity.logo.synth.inTemperament;
         const edo = getCurrentEDO(temp);
+        const maxSteps = Math.max(1000, 10 * edo);
 
         let i = 0;
         let noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
-        while (i++ < 100) {
-            n2 += getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
-            if (n2 >= n1) break;
+        while (n2 < n1 && i < maxSteps) {
+            const stepSize = getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
+            if (stepSize <= 0 || !Number.isFinite(stepSize)) {
+                break;
+            }
+            n2 += stepSize;
+            i++;
+            if (n2 >= n1) {
+                break;
+            }
             noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
         }
 
+        if (i === 0) return 0;
         return positive ? i : -i;
     }
 
@@ -2656,15 +2666,57 @@ class Singer {
                                             note => typeof note === "number" || !note.includes("R")
                                         );
                                     // A note with cents or set in hertz is a frequency; MIDI
-                                    // takes the nearest 12-EDO note name.
+                                    // takes the nearest 12-EDO note name. Notes played outside
+                                    // 12-EDO are also converted to their nearest 12-EDO note so
+                                    // MIDI export accurately reflects the sounding pitch and
+                                    // never fails on non-12-EDO accidental spellings (issue #10423).
                                     activity.logo.notationMIDI(
                                         playedBySetDrum
                                             ? ["R"]
                                             : chordNotes.map(note => {
                                                   if (typeof note !== "number") {
+                                                      if (
+                                                          note !== "R" &&
+                                                          activity.logo.synth &&
+                                                          activity.logo.synth.inTemperament &&
+                                                          activity.logo.synth.inTemperament !==
+                                                              "equal"
+                                                      ) {
+                                                          const cleanNote =
+                                                              typeof note === "string"
+                                                                  ? note.replace(/[♮]/gu, "")
+                                                                  : note;
+                                                          const parsed = parseNoteString(cleanNote);
+                                                          if (parsed && parsed[0]) {
+                                                              const freq =
+                                                                  getCachedPitchToFrequency(
+                                                                      parsed[0],
+                                                                      parsed[1],
+                                                                      0,
+                                                                      tur.singer.keySignature,
+                                                                      activity.logo.synth
+                                                                          .inTemperament
+                                                                  );
+                                                              if (
+                                                                  typeof freq === "number" &&
+                                                                  isFinite(freq) &&
+                                                                  freq > 0
+                                                              ) {
+                                                                  const [name12, octave12] =
+                                                                      frequencyToPitch(
+                                                                          freq,
+                                                                          "equal"
+                                                                      );
+                                                                  return name12 + octave12;
+                                                              }
+                                                          }
+                                                      }
                                                       return note;
                                                   }
-                                                  const [name, octave] = frequencyToPitch(note);
+                                                  const [name, octave] = frequencyToPitch(
+                                                      note,
+                                                      "equal"
+                                                  );
                                                   return name + octave;
                                               }),
                                         playedBySetDrum ? [last(tur.singer.drumStyle)] : chordDrums,

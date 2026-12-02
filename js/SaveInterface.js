@@ -12,7 +12,7 @@
 /*
    globals
 
-   TITLESTRING, GUIDEURL, docById, docByClass, doSVG,
+   TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
    Midi, activity, normalizeNoteAccidentals
@@ -882,12 +882,83 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
-                            instrumentTrack.addNote({
-                                name: normalizeNoteAccidentals(pitch),
-                                time: globalTime,
-                                duration: duration,
-                                velocity: 0.8
-                            });
+                            let noteName = normalizeNoteAccidentals(pitch);
+                            if (noteName.includes("##")) {
+                                noteName = noteName.replace(/##/g, "x");
+                            }
+                            try {
+                                instrumentTrack.addNote({
+                                    name: noteName,
+                                    time: globalTime,
+                                    duration: duration,
+                                    velocity: 0.8
+                                });
+                            } catch (e) {
+                                try {
+                                    if (typeof parseNoteString === "function") {
+                                        const parsed = parseNoteString(pitch);
+                                        if (parsed && parsed[0]) {
+                                            const clean =
+                                                typeof normalizeNoteAccidentals === "function"
+                                                    ? normalizeNoteAccidentals(parsed[0])
+                                                    : String(parsed[0]);
+                                            const letter = clean.charAt(0).toUpperCase();
+                                            const naturalSteps = {
+                                                C: 0,
+                                                D: 2,
+                                                E: 4,
+                                                F: 5,
+                                                G: 7,
+                                                A: 9,
+                                                B: 11
+                                            };
+                                            if (naturalSteps[letter] !== undefined) {
+                                                let semitones = naturalSteps[letter];
+                                                for (const char of clean.slice(1)) {
+                                                    if (char === "#" || char === "♯")
+                                                        semitones += 1;
+                                                    else if (char === "b" || char === "♭")
+                                                        semitones -= 1;
+                                                    else if (char === "x" || char === "𝄪")
+                                                        semitones += 2;
+                                                    else if (char === "𝄫") semitones -= 2;
+                                                }
+                                                const oct =
+                                                    typeof parsed[1] === "number" &&
+                                                    !isNaN(parsed[1])
+                                                        ? parsed[1]
+                                                        : 4;
+                                                const midiNumber = (oct + 1) * 12 + semitones;
+                                                const noteNames = [
+                                                    "C",
+                                                    "C#",
+                                                    "D",
+                                                    "Eb",
+                                                    "E",
+                                                    "F",
+                                                    "F#",
+                                                    "G",
+                                                    "Ab",
+                                                    "A",
+                                                    "Bb",
+                                                    "B"
+                                                ];
+                                                const fallbackName =
+                                                    noteNames[((midiNumber % 12) + 12) % 12] +
+                                                    (Math.floor(midiNumber / 12) - 1);
+                                                instrumentTrack.addNote({
+                                                    name: fallbackName,
+                                                    time: globalTime,
+                                                    duration: duration,
+                                                    velocity: 0.8
+                                                });
+                                            }
+                                        }
+                                    }
+                                } catch (fallbackErr) {
+                                    // Ignore fallback error
+                                }
+                            }
                         });
                     }
                     globalTime += duration;
@@ -1198,10 +1269,25 @@ class SaveInterface {
         // } else {
         //     docById('submitPDF').disabled = true;
         // }
-        docByClass("close")[0].onclick = () => {
+
+        // Look the close control up inside the dialog: the first element with the
+        // class "close" on the page can be an open widget window's close button.
+        const modal = docById("lilypondModal");
+        const closeLilypond = () => {
             activity.logo.runningLilypond = false;
-            docById("lilypondModal").style.display = "none";
+            modal.style.display = "none";
         };
+        const closeControl = modal.querySelector(".close");
+        closeControl.onclick = closeLilypond;
+        // Enter and Space click it. The helper also stops the key reaching the
+        // document, where it would start the project once the dialog is hidden.
+        makeKeyboardAccessible(closeControl, _("Close"));
+        modal.onkeydown = event => {
+            if (event.key === "Escape" && modal.style.display === "block") {
+                closeLilypond();
+            }
+        };
+        docById("fileName").focus();
     }
     /**
      * Save Lilypond file with optional PDF conversion.
