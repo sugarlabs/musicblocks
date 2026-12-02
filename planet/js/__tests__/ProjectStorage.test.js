@@ -1909,5 +1909,55 @@ describe("ProjectStorage", () => {
             // Tab B's unrelated change should be preserved.
             expect(persistedData.Projects["proj1"].ProjectName).toEqual("Changed Name");
         });
+
+        it("preserves a draft added while a prior save is suspended writing to storage", async () => {
+            const sharedStore = createMockLocalforage();
+            const storage = new ProjectStorage(createMockPlanet());
+            storage.LocalStorage = sharedStore;
+
+            storage.data = JSON.parse(JSON.stringify(initialData));
+            await storage.save();
+
+            let releasePrimaryWrite;
+            const originalSetItem = sharedStore.setItem.bind(sharedStore);
+            let intercepted = false;
+            sharedStore.setItem = async (key, val) => {
+                if (!intercepted && key === storage.LocalStorageKey) {
+                    intercepted = true;
+                    await new Promise(resolve => {
+                        releasePrimaryWrite = resolve;
+                    });
+                }
+                return originalSetItem(key, val);
+            };
+
+            const firstSave = storage.save();
+            while (!releasePrimaryWrite) {
+                await Promise.resolve();
+            }
+
+            const addPromise = storage.addCommitDraft("proj1", {
+                id: "draft-during-write",
+                message: "Added mid-save",
+                data: {},
+                timestamp: 100,
+                status: "pending"
+            });
+
+            releasePrimaryWrite();
+            const [added] = await Promise.all([addPromise, firstSave]);
+            expect(added).toBe(true);
+
+            const persistedData = JSON.parse(await sharedStore.getItem(storage.LocalStorageKey));
+            expect(persistedData.Projects["proj1"].commitDrafts).toEqual([
+                {
+                    id: "draft-during-write",
+                    message: "Added mid-save",
+                    data: {},
+                    timestamp: 100,
+                    status: "pending"
+                }
+            ]);
+        });
     });
 });
