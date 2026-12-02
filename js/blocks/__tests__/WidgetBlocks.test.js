@@ -86,6 +86,7 @@ class DummyValueBlock extends DummyFlowBlock {
 }
 
 global.FlowBlock = DummyFlowBlock;
+global.FlowClampBlock = DummyStackClampBlock;
 global.StackClampBlock = DummyStackClampBlock;
 global.ValueBlock = DummyValueBlock;
 
@@ -348,6 +349,245 @@ describe("setupWidgetBlocks", () => {
 
     const getBlock = type => activity.blockInstances[type];
 
+    it("collects multiple chord cards and lets their notes play independently", () => {
+        const played = jest.fn();
+        const blockStyle = {
+            PALETTEFILLCOLORS: { widgets: "#285577", pitch: "#327833" },
+            PALETTESTROKECOLORS: { widgets: "#174466", pitch: "#216722" },
+            platformColor: { blockText: "#ffffff" }
+        };
+        const originalStyle = Object.fromEntries(
+            Object.keys(blockStyle).map(key => [key, global[key]])
+        );
+        Object.assign(global, blockStyle);
+        const previousSinger = global.Singer;
+        const previousNormalize = global.normalizeNoteAccidentals;
+        const singer = {
+            notePitches: { 11: ["C", "E", "G"], 12: ["D", "F", "A"] },
+            noteOctaves: { 11: [4, 4, 4], 12: [4, 4, 4] },
+            instrumentNames: ["piano"],
+            justCounting: [],
+            inNoteBlock: [],
+            delayedNotes: []
+        };
+        const tur = { singer, listeners: {} };
+        activity.turtles.ithTurtle = () => tur;
+        const releaseChord = jest.fn();
+        logo.synth = {
+            trigger: played,
+            playChordOnce: jest.fn((...args) => played(...args, null, null)),
+            sustainChord: jest.fn().mockReturnValue(releaseChord)
+        };
+        logo.setTurtleListener = (turtle, name, listener) => {
+            tur.listeners[name] = listener;
+        };
+        const render = (block, voice) => {
+            expect(getBlock("chords").flow([voice, 1], logo, 0, block)).toEqual([1, 1]);
+            tur.listeners["_playnote_0_" + block]();
+        };
+        global.normalizeNoteAccidentals = value => value;
+        global.Singer = {
+            ToneActions: { setTimbre: voice => singer.instrumentNames.push(voice) },
+            RhythmActions: {
+                playNote: (value, name, turtle, block) => {
+                    tur.listeners["_playnote_0_" + block] = jest.fn();
+                }
+            }
+        };
+        try {
+            render(11, "piano");
+            render(12, "guitar");
+            const panel = document.querySelector('[aria-label="Chords"]');
+            expect(panel.querySelectorAll("details")).toHaveLength(2);
+            const buttons = [...panel.querySelectorAll("button")];
+            expect(panel.style.fontFamily).toBe("sans-serif");
+            expect(panel.firstElementChild.style.display).toBe("flex");
+            expect(panel.firstElementChild.style.backgroundColor).toBe("rgb(40, 85, 119)");
+            const pitchButton = buttons.find(button => button.textContent === "E4");
+            expect(pitchButton.style.backgroundColor).toBe("rgb(50, 120, 51)");
+            expect(pitchButton.style.textTransform).toBe("none");
+            buttons.find(button => button.textContent === "E4").click();
+            expect(played).toHaveBeenLastCalledWith(0, "E4", 0.5, "piano", null, null);
+            buttons.filter(button => button.textContent === "Play once")[1].click();
+            expect(played).toHaveBeenLastCalledWith(
+                0,
+                ["D4", "F4", "A4"],
+                0.5,
+                "guitar",
+                null,
+                null
+            );
+            let sustain = buttons.find(button => button.textContent === "Sustain");
+            sustain.click();
+            expect(logo.synth.sustainChord).toHaveBeenLastCalledWith(
+                0,
+                ["C4", "E4", "G4"],
+                "piano",
+                expect.any(Function)
+            );
+            expect(sustain.getAttribute("aria-pressed")).toBe("true");
+            sustain.click();
+            expect(releaseChord).toHaveBeenCalledTimes(1);
+            expect(sustain.getAttribute("aria-pressed")).toBe("false");
+            sustain.click();
+            sustain.focus();
+            render(11, "piano");
+            expect(document.activeElement).toBe(sustain);
+            sustain = [...panel.querySelectorAll("button")].find(
+                button => button.textContent === "Sustain"
+            );
+            expect(sustain.getAttribute("aria-pressed")).toBe("true");
+            expect(logo.synth.sustainChord).toHaveBeenCalledTimes(2);
+            render(11, "guitar");
+            expect(logo.synth.sustainChord).toHaveBeenLastCalledWith(
+                0,
+                ["C4", "E4", "G4"],
+                "guitar",
+                expect.any(Function)
+            );
+            expect(releaseChord).toHaveBeenCalledTimes(2);
+            expect(
+                [...panel.querySelectorAll("button")]
+                    .find(button => button.textContent === "Sustain")
+                    .getAttribute("aria-pressed")
+            ).toBe("true");
+            buttons[0].click();
+            expect(buttons[0].getAttribute("aria-expanded")).toBe("false");
+            buttons[0].click();
+            expect(buttons[0].getAttribute("aria-expanded")).toBe("true");
+            const handle = panel.lastElementChild;
+            Object.defineProperties(panel, {
+                offsetWidth: { value: 360 },
+                offsetHeight: { value: 300 }
+            });
+            const send = (type, pointerId, pointerType, clientX, clientY, target = handle) => {
+                const event = new Event(type, { cancelable: true });
+                Object.assign(event, { pointerId, pointerType, clientX, clientY, button: 0 });
+                (type === "pointerdown" ? target : window).dispatchEvent(event);
+            };
+            for (const [id, type] of [
+                [1, "mouse"],
+                [2, "touch"]
+            ]) {
+                send("pointerdown", id, type, 120, 100);
+                send("pointermove", id, type, 100, 160);
+                send("pointercancel", id, type);
+                send("pointermove", id, type, 0, 0);
+                expect(panel.style.width).toBe("380px");
+                expect(panel.style.height).toBe("360px");
+            }
+            const header = panel.firstElementChild;
+            jest.spyOn(panel, "getBoundingClientRect").mockReturnValue({
+                top: 90,
+                right: window.innerWidth - 8
+            });
+            send("pointerdown", 3, "mouse", 100, 100, header);
+            send("pointermove", 3, "mouse", 40, 140);
+            send("pointerup", 3, "mouse");
+            expect(panel.style.right).toBe("68px");
+            expect(panel.style.top).toBe("130px");
+            send("pointerdown", 4, "touch", 100, 100, header);
+            send("pointermove", 4, "touch", 40, -500);
+            send("pointercancel", 4, "touch");
+            expect(panel.style.right).toBe("68px");
+            expect(panel.style.top).toBe("8px");
+            expect(buttons[0].getAttribute("aria-expanded")).toBe("true");
+
+            panel.querySelector("details summary").click();
+            expect(panel.querySelector("details").open).toBe(false);
+            panel.querySelector('[aria-label="Close Chords panel"]').click();
+            expect(panel.isConnected).toBe(false);
+            expect(releaseChord).toHaveBeenCalledTimes(3);
+            render(11, "piano");
+            expect(panel.isConnected).toBe(false);
+            logo.chordsPanel.clear();
+            render(11, "piano");
+            expect(panel.querySelector("details").open).toBe(false);
+            singer.inNoteBlock.push(10);
+            render(11, "piano");
+            render(12, "guitar");
+            expect(singer.delayedNotes).toEqual([
+                [11, 1 / 4],
+                [12, 1 / 4]
+            ]);
+        } finally {
+            document.querySelector('[aria-label="Chords"]')?.remove();
+            Object.assign(global, originalStyle);
+            global.Singer = previousSinger;
+            global.normalizeNoteAccidentals = previousNormalize;
+        }
+    });
+
+    it("makes a standalone Chords block available without executing its stack", () => {
+        const previousStyle = {
+            Singer: global.Singer,
+            getNote: global.getNote,
+            normalizeNoteAccidentals: global.normalizeNoteAccidentals,
+            platformColor: global.platformColor,
+            PALETTEFILLCOLORS: global.PALETTEFILLCOLORS,
+            PALETTESTROKECOLORS: global.PALETTESTROKECOLORS
+        };
+        Object.assign(global, {
+            Singer: { masterBPM: 120 },
+            getNote: (note, octave) => [note, octave],
+            normalizeNoteAccidentals: value => value,
+            platformColor: { blockText: "#fff" },
+            PALETTEFILLCOLORS: {},
+            PALETTESTROKECOLORS: {}
+        });
+        activity.turtles.ithTurtle = () => ({ singer: { bpm: [] } });
+        activity.blocks.blockList = [
+            { name: "chords", connections: [null, 1, 2, null] },
+            { name: "voicename", value: "guitar" },
+            { name: "pitch", connections: [0, 3, 4, 5] },
+            { name: "notename", value: "D" },
+            { name: "number", value: 4 },
+            { name: "pitch", connections: [2, 6, 7, null] },
+            { name: "notename", value: "A" },
+            { name: "plus", connections: [5, 8, 9] },
+            { name: "number", value: 2 },
+            { name: "number", value: 2 }
+        ];
+        const trigger = jest.fn();
+        logo.synth = {
+            inTemperament: "equal",
+            trigger,
+            playChordOnce: (...args) => trigger(...args, null, null)
+        };
+        logo.parseArg = jest.fn((_, __, index) => {
+            const block = activity.blocks.blockList[index];
+            return block.name === "plus" ? 4 : block.value;
+        });
+        try {
+            getBlock("chords").showStandalone(logo, 0, 0);
+            expect(logo.synth.trigger).not.toHaveBeenCalled();
+            const panel = document.querySelector('[aria-label="Chords"]');
+            expect(panel.querySelector("summary").textContent).toContain("guitar");
+            [...panel.querySelectorAll("button")]
+                .find(button => button.textContent === "Play once")
+                .click();
+            expect(logo.synth.trigger).toHaveBeenCalledWith(
+                0,
+                ["D4", "A4"],
+                0.5,
+                "guitar",
+                null,
+                null
+            );
+            logo.chordsPanel.clear();
+            activity.blocks.blockList[7] = { name: "box", connections: [5] };
+            getBlock("chords").showStandalone(logo, 0, 0);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Connect this Chords block to a Start stack to use its computed inputs.",
+                0
+            );
+            expect(panel.isConnected).toBe(false);
+        } finally {
+            logo.chordsPanel?.clear();
+            Object.assign(global, previousStyle);
+        }
+    });
+
     describe("Block Registration", () => {
         it("registers widget blocks", () => {
             expect(Object.keys(activity.blockInstances).length).toBeGreaterThan(0);
@@ -368,6 +608,7 @@ describe("setupWidgetBlocks", () => {
                 "temperament",
                 "modewidget",
                 "chordbuilder",
+                "chords",
                 "meterwidget",
                 "tempo",
                 "sampler",
