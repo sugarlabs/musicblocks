@@ -85,28 +85,32 @@ class CallGraphLayout {
             const onStack = new Set();
             const backEdges = new Map();
 
-            const dfsCycles = u => {
-                visitedDfs.add(u);
-                onStack.add(u);
-
-                const neighbors = rawAdj.get(u) || [];
-                for (const v of neighbors) {
-                    if (onStack.has(v)) {
-                        if (!backEdges.has(u)) {
-                            backEdges.set(u, new Set());
-                        }
-                        backEdges.get(u).add(v);
-                    } else if (!visitedDfs.has(v)) {
-                        dfsCycles(v);
-                    }
+            for (const startId of searchOrder) {
+                if (visitedDfs.has(startId)) {
+                    continue;
                 }
+                visitedDfs.add(startId);
+                onStack.add(startId);
+                const dfsStack = [{ u: startId, neighbors: rawAdj.get(startId) || [], i: 0 }];
 
-                onStack.delete(u);
-            };
-
-            for (const id of searchOrder) {
-                if (!visitedDfs.has(id)) {
-                    dfsCycles(id);
+                while (dfsStack.length > 0) {
+                    const frame = dfsStack[dfsStack.length - 1];
+                    if (frame.i < frame.neighbors.length) {
+                        const v = frame.neighbors[frame.i++];
+                        if (onStack.has(v)) {
+                            if (!backEdges.has(frame.u)) {
+                                backEdges.set(frame.u, new Set());
+                            }
+                            backEdges.get(frame.u).add(v);
+                        } else if (!visitedDfs.has(v)) {
+                            visitedDfs.add(v);
+                            onStack.add(v);
+                            dfsStack.push({ u: v, neighbors: rawAdj.get(v) || [], i: 0 });
+                        }
+                    } else {
+                        onStack.delete(frame.u);
+                        dfsStack.pop();
+                    }
                 }
             }
 
@@ -142,8 +146,9 @@ class CallGraphLayout {
                 }
             }
 
-            while (queue.length > 0) {
-                const u = queue.shift();
+            let qHead = 0;
+            while (qHead < queue.length) {
+                const u = queue[qHead++];
                 const uNode = nodeMap.get(u);
                 const uRank = uNode ? uNode.rank : 0;
 

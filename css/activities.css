@@ -3782,7 +3782,7 @@ body.highcontrast .codemap-node-root-oscilloscope .codemap-node-text {
 }
 
 .codemap-node-action .codemap-node-rect {
-    fill: var(--codemap-action-fill, #ffe391);
+    fill: var(--codemap-action-fill, #f3c800);
     stroke: var(--codemap-action-stroke, #daaf30);
 }
 
@@ -3791,12 +3791,12 @@ body.highcontrast .codemap-node-root-oscilloscope .codemap-node-text {
 }
 
 body.dark .codemap-node-action .codemap-node-rect {
-    fill: var(--codemap-action-fill, #ffe082);
+    fill: var(--codemap-action-fill, #ff8f00);
     stroke: var(--codemap-action-stroke, #ff6f00);
 }
 
 body.highcontrast .codemap-node-action .codemap-node-rect {
-    fill: var(--codemap-action-fill, #ffff66);
+    fill: var(--codemap-action-fill, #ffff00);
     stroke: var(--codemap-action-stroke, #cccc00);
 }
 
