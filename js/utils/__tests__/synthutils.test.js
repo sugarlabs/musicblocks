@@ -755,6 +755,20 @@ describe("Utility Functions (logic-only)", () => {
             Synth.inTemperament = originalInTemp;
             temperamentChanged("equal", "C4");
         });
+
+        it("should leave 1/4 comma meantone on D where its table puts it", () => {
+            const temperament = "1/4 comma meantone";
+            const originalInTemp = Synth.inTemperament;
+            Synth.inTemperament = temperament;
+            temperamentChanged(temperament, "D4");
+            expect(_getFrequency("D4", false)).toBeCloseTo(
+                pitchToFrequency("D", 4, 0, "C major", temperament),
+                4
+            );
+            expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            Synth.inTemperament = originalInTemp;
+            temperamentChanged("equal", "C4");
+        });
     });
 
     describe("resume", () => {
