@@ -2861,10 +2861,14 @@ class Logo {
 
             // Start blocks waiting behind a status block have not run yet. Check
             // again after they launch, or after none does (e.g. a start block
-            // deleted during the delay), so the run can still finish.
+            // deleted during the delay), so the run can still finish. A run
+            // stopped by an error never launches them, so it finishes now.
             if (logo._startBlocksPending) {
-                logo._timerManager.setTimeout(__checkCompletionState, 100);
-                return;
+                if (!logo.stopTurtle) {
+                    logo._timerManager.setTimeout(__checkCompletionState, 100);
+                    return;
+                }
+                logo._startBlocksPending = false;
             }
 
             if (

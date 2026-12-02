@@ -3441,6 +3441,32 @@ describe("Logo runFromBlockNow", () => {
             expect(logo.runningLilypond).toBe(false);
         });
 
+        test("finishes an export stopped by an error before the start blocks launch", () => {
+            const queued = [];
+            timeoutSpy.mockImplementation(fn => {
+                queued.push(fn);
+                return 11;
+            });
+            const runQueued = () => queued.splice(0).forEach(fn => fn());
+            logo.runningLilypond = true;
+            logo.collectingStats = false;
+            logo._startBlocksPending = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).not.toHaveBeenCalled();
+
+            // An unknown block at the end of the status stack sets stopTurtle,
+            // which suppresses the delayed launch that would clear the flag.
+            logo.stopTurtle = true;
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+            expect(logo._startBlocksPending).toBe(false);
+            expect(logo.runningLilypond).toBe(false);
+        });
+
         test("does not buffer notation on interactive completion if staging is empty", () => {
             logo._exportNotationFinished = false;
             logo.runningLilypond = false;
