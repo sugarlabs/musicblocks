@@ -205,6 +205,35 @@ describe("MusicBlocks box methods", () => {
         expect(Object.prototype.hasOwnProperty.call(boxes, "prototype")).toBe(false);
         expect(boxes.constructor).toBe(Object);
     });
+
+    test("incrementBox refuses __proto__ and does not touch the prototype", () => {
+        musicBlocks.incrementBox("__proto__", 1);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "__proto__")).toBe(false);
+        expect(Object.getPrototypeOf(boxes)).toBe(Object.prototype);
+        expect(JSEditor.logConsole).toHaveBeenCalledWith("The box name is reserved.", "maroon");
+        expect(musicBlocks.getBox("__proto__")).toBe(0);
+    });
+
+    test("incrementBox refuses constructor and prototype", () => {
+        musicBlocks.incrementBox("constructor", 1);
+        musicBlocks.incrementBox("prototype", 1);
+        const boxes = globalActivity.logo.boxes;
+        expect(Object.prototype.hasOwnProperty.call(boxes, "constructor")).toBe(false);
+        expect(Object.prototype.hasOwnProperty.call(boxes, "prototype")).toBe(false);
+        expect(boxes.constructor).toBe(Object);
+    });
+
+    test("incrementBox still increments ordinary and inherited names from zero", () => {
+        musicBlocks.incrementBox("counter", 2);
+        musicBlocks.incrementBox("counter", 3);
+        expect(musicBlocks.getBox("counter")).toBe(5);
+        musicBlocks.incrementBox("toString", 4);
+        expect(Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, "toString")).toBe(
+            true
+        );
+        expect(musicBlocks.getBox("toString")).toBe(4);
+    });
 });
 
 describe("MusicBlocks Class", () => {

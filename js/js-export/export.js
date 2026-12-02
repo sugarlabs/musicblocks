@@ -478,6 +478,10 @@ class MusicBlocks {
     }
 
     incrementBox(name, delta) {
+        if (isUnsafeObjectKey(name)) {
+            JSEditor.logConsole("The box name is reserved.", "maroon");
+            return;
+        }
         const current = Object.prototype.hasOwnProperty.call(globalActivity.logo.boxes, name)
             ? globalActivity.logo.boxes[name]
             : 0;
