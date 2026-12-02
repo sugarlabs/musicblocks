@@ -223,6 +223,8 @@ class CallGraphLayout {
 
         // 3. Route Edges
         const routedEdges = [];
+        let routeMinX = Infinity;
+        let routeMaxX = -Infinity;
         for (const edge of edges) {
             const src = nodeMap.get(edge.source);
             const tgt = nodeMap.get(edge.target);
@@ -239,6 +241,7 @@ class CallGraphLayout {
                 const sy = src.y;
                 const loopW = 36;
                 const loopH = 28;
+                routeMaxX = Math.max(routeMaxX, sx + loopW);
                 pathD = `M ${sx} ${sy - 8} C ${sx + loopW} ${sy - loopH}, ${sx + loopW} ${sy + loopH}, ${sx} ${sy + 8}`;
             } else if (tgt.rank > src.rank) {
                 // Forward call (downwards)
@@ -258,14 +261,107 @@ class CallGraphLayout {
                 const archH = 32;
                 pathD = `M ${sx} ${sy} C ${sx} ${sy - archH}, ${tx} ${ty - archH}, ${tx} ${ty}`;
             } else {
-                // Back-edge / upward cycle call
-                const isLeftToRight = src.x <= tgt.x;
-                const sideOffset = isLeftToRight ? 54 : -54;
-                const sx = src.x + (isLeftToRight ? src.width / 2 : -src.width / 2);
-                const sy = src.y;
-                const tx = tgt.x + (isLeftToRight ? tgt.width / 2 : -tgt.width / 2);
-                const ty = tgt.y;
-                pathD = `M ${sx} ${sy} C ${sx + sideOffset} ${sy}, ${tx + sideOffset} ${ty}, ${tx} ${ty}`;
+                // Back-edge / upward cycle call: choose a corridor that avoids intervening cards
+                const intervening = [];
+                for (let r = tgt.rank + 1; r < src.rank; r++) {
+                    const group = rankGroups.get(r);
+                    if (group) {
+                        intervening.push(...group);
+                    }
+                }
+
+                const evalCorridor = isRight => {
+                    const sx = src.x + (isRight ? src.width / 2 : -src.width / 2);
+                    const tx = tgt.x + (isRight ? tgt.width / 2 : -tgt.width / 2);
+                    const defaultPad = 54;
+                    if (isRight) {
+                        const bandMin = Math.min(sx, tx) - 8;
+                        const bandMax = Math.max(sx, tx) + defaultPad;
+                        const hasObs = intervening.some(
+                            n => n.x + n.width / 2 > bandMin && n.x - n.width / 2 < bandMax
+                        );
+                        if (!hasObs) {
+                            return {
+                                sx,
+                                tx,
+                                c1x: sx + defaultPad,
+                                c2x: tx + defaultPad,
+                                clear: true,
+                                excursion: defaultPad
+                            };
+                        }
+                        const maxEdgeR = Math.max(
+                            ...intervening
+                                .filter(n => n.x + n.width / 2 > bandMin)
+                                .map(n => n.x + n.width / 2)
+                        );
+                        const targetClearX = maxEdgeR + 28;
+                        const ctrlX = Math.round(
+                            Math.max(bandMax, (targetClearX - 0.4375 * Math.min(sx, tx)) / 0.5625)
+                        );
+                        return {
+                            sx,
+                            tx,
+                            c1x: ctrlX,
+                            c2x: ctrlX,
+                            clear: false,
+                            excursion: ctrlX - Math.min(sx, tx)
+                        };
+                    }
+
+                    const bandMin = Math.min(sx, tx) - defaultPad;
+                    const bandMax = Math.max(sx, tx) + 8;
+                    const hasObs = intervening.some(
+                        n => n.x + n.width / 2 > bandMin && n.x - n.width / 2 < bandMax
+                    );
+                    if (!hasObs) {
+                        return {
+                            sx,
+                            tx,
+                            c1x: sx - defaultPad,
+                            c2x: tx - defaultPad,
+                            clear: true,
+                            excursion: defaultPad
+                        };
+                    }
+                    const minEdgeL = Math.min(
+                        ...intervening
+                            .filter(n => n.x - n.width / 2 < bandMax)
+                            .map(n => n.x - n.width / 2)
+                    );
+                    const targetClearX = minEdgeL - 28;
+                    const ctrlX = Math.round(
+                        Math.min(bandMin, (targetClearX - 0.4375 * Math.max(sx, tx)) / 0.5625)
+                    );
+                    return {
+                        sx,
+                        tx,
+                        c1x: ctrlX,
+                        c2x: ctrlX,
+                        clear: false,
+                        excursion: Math.max(sx, tx) - ctrlX
+                    };
+                };
+
+                const preferRight = src.x <= tgt.x;
+                const rightCand = evalCorridor(true);
+                const leftCand = evalCorridor(false);
+                let chosen;
+                if (preferRight && rightCand.clear) {
+                    chosen = rightCand;
+                } else if (!preferRight && leftCand.clear) {
+                    chosen = leftCand;
+                } else if (rightCand.clear !== leftCand.clear) {
+                    chosen = rightCand.clear ? rightCand : leftCand;
+                } else if (rightCand.excursion !== leftCand.excursion) {
+                    chosen = rightCand.excursion < leftCand.excursion ? rightCand : leftCand;
+                } else {
+                    chosen = preferRight ? rightCand : leftCand;
+                }
+
+                routeMinX = Math.min(routeMinX, chosen.c1x, chosen.c2x);
+                routeMaxX = Math.max(routeMaxX, chosen.c1x, chosen.c2x);
+                pathD = `M ${chosen.sx} ${src.y} C ${chosen.c1x} ${src.y}, ${chosen.c2x} ${tgt.y}, ${chosen.tx} ${tgt.y}`;
             }
 
             routedEdges.push({
@@ -276,9 +372,9 @@ class CallGraphLayout {
         }
 
         // 4. Compute overall bounds
-        let minX = Infinity;
+        let minX = routeMinX;
         let minY = Infinity;
-        let maxX = -Infinity;
+        let maxX = routeMaxX;
         let maxY = -Infinity;
 
         for (const n of nodeMap.values()) {

@@ -158,12 +158,15 @@ class CallGraphAnalyzer {
         };
 
         // 4. Traverse reachable blocks from caller contexts
-        const traverseContext = (startBlockId, callerNodeId) => {
-            if (startBlockId === null || startBlockId === undefined) {
+        const traverseContext = (startBlockIds, callerNodeId) => {
+            const queue = (Array.isArray(startBlockIds) ? startBlockIds : [startBlockIds]).filter(
+                id => id !== null && id !== undefined
+            );
+            if (queue.length === 0) {
                 return;
             }
+            const startSet = new Set(queue);
             const visited = new Set();
-            const queue = [startBlockId];
 
             let head = 0;
             while (head < queue.length && visited.size < this.options.maxVisitedBlocks) {
@@ -232,7 +235,7 @@ class CallGraphAnalyzer {
 
                 // Push connected children to queue
                 // Note: If block is an action definition, do not traverse into another action stack
-                if (block.name === "action" && currId !== startBlockId) {
+                if (block.name === "action" && !startSet.has(currId)) {
                     continue;
                 }
 
@@ -279,15 +282,13 @@ class CallGraphAnalyzer {
             }
         };
 
-        // 5. Traverse from all Roots
+        // 5. Traverse from all Roots (share one queue and visited budget across root children)
         if (this.options.includeRoots) {
             for (const root of roots) {
                 const callerNodeId = `start:${root.id}`;
                 const rootBlock = root.block;
                 if (rootBlock && Array.isArray(rootBlock.connections)) {
-                    for (let i = 1; i < rootBlock.connections.length; i++) {
-                        traverseContext(rootBlock.connections[i], callerNodeId);
-                    }
+                    traverseContext(rootBlock.connections.slice(1), callerNodeId);
                 }
             }
         }
@@ -682,57 +683,70 @@ class CallGraphAnalyzer {
         const cyclicSccs = [];
         const cycles = [];
 
-        const strongconnect = u => {
+        const pushTarjanNode = u => {
             indices.set(u, index);
             lowlinks.set(u, index);
             index++;
             stack.push(u);
             onStack.add(u);
-
-            const neighbors = adj.get(u) || new Set();
-            for (const v of neighbors) {
-                if (!indices.has(v)) {
-                    strongconnect(v);
-                    lowlinks.set(u, Math.min(lowlinks.get(u), lowlinks.get(v)));
-                } else if (onStack.has(v)) {
-                    lowlinks.set(u, Math.min(lowlinks.get(u), indices.get(v)));
-                }
-            }
-
-            if (lowlinks.get(u) === indices.get(u)) {
-                const scc = [];
-                let w;
-                do {
-                    w = stack.pop();
-                    onStack.delete(w);
-                    scc.push(w);
-                } while (w !== u);
-
-                const hasSelfLoop = scc.length === 1 && selfLoops.has(u);
-                const isCyclic = scc.length > 1 || hasSelfLoop;
-
-                if (isCyclic) {
-                    const sccSet = new Set(scc);
-                    cyclicSccs.push(sccSet);
-
-                    if (hasSelfLoop) {
-                        cycles.push([u, u]);
-                    }
-
-                    if (scc.length > 1) {
-                        const cyclePath = this._extractRepresentativeCycle(scc[0], sccSet, adj);
-                        if (cyclePath) {
-                            cycles.push(cyclePath);
-                        }
-                    }
-                }
-            }
+            return { u, neighbors: Array.from(adj.get(u) || []), ni: 0 };
         };
 
         const sortedNodeIds = Array.from(adj.keys()).sort();
-        for (const node of sortedNodeIds) {
-            if (!indices.has(node)) {
-                strongconnect(node);
+        for (const startNode of sortedNodeIds) {
+            if (indices.has(startNode)) {
+                continue;
+            }
+
+            const tarjanStack = [pushTarjanNode(startNode)];
+            while (tarjanStack.length > 0) {
+                const frame = tarjanStack[tarjanStack.length - 1];
+                const { u, neighbors } = frame;
+
+                if (frame.ni < neighbors.length) {
+                    const v = neighbors[frame.ni++];
+                    if (!indices.has(v)) {
+                        tarjanStack.push(pushTarjanNode(v));
+                    } else if (onStack.has(v)) {
+                        lowlinks.set(u, Math.min(lowlinks.get(u), indices.get(v)));
+                    }
+                    continue;
+                }
+
+                tarjanStack.pop();
+                if (tarjanStack.length > 0) {
+                    const parent = tarjanStack[tarjanStack.length - 1];
+                    lowlinks.set(parent.u, Math.min(lowlinks.get(parent.u), lowlinks.get(u)));
+                }
+
+                if (lowlinks.get(u) === indices.get(u)) {
+                    const scc = [];
+                    let w;
+                    do {
+                        w = stack.pop();
+                        onStack.delete(w);
+                        scc.push(w);
+                    } while (w !== u);
+
+                    const hasSelfLoop = scc.length === 1 && selfLoops.has(u);
+                    const isCyclic = scc.length > 1 || hasSelfLoop;
+
+                    if (isCyclic) {
+                        const sccSet = new Set(scc);
+                        cyclicSccs.push(sccSet);
+
+                        if (hasSelfLoop) {
+                            cycles.push([u, u]);
+                        }
+
+                        if (scc.length > 1) {
+                            const cyclePath = this._extractRepresentativeCycle(scc[0], sccSet, adj);
+                            if (cyclePath) {
+                                cycles.push(cyclePath);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -740,7 +754,7 @@ class CallGraphAnalyzer {
     }
 
     /**
-     * Extracts a representative simple cycle within a strongly connected component using DFS.
+     * Extracts a representative simple cycle within a strongly connected component using explicit-stack DFS.
      *
      * @private
      * @param {string} startNode
@@ -749,40 +763,46 @@ class CallGraphAnalyzer {
      * @returns {Array<string>|null}
      */
     _extractRepresentativeCycle(startNode, sccSet, adj) {
-        const visited = new Set();
-        const path = [];
-        const onPath = new Set();
-        let foundCycle = null;
+        const visited = new Set([startNode]);
+        const path = [startNode];
+        const onPath = new Set([startNode]);
+        const dfsStack = [
+            {
+                node: startNode,
+                neighbors: Array.from(adj.get(startNode) || []).sort(),
+                ni: 0
+            }
+        ];
 
-        const dfs = curr => {
-            path.push(curr);
-            onPath.add(curr);
-            visited.add(curr);
-
-            const neighbors = Array.from(adj.get(curr) || []).sort();
-            for (const next of neighbors) {
+        while (dfsStack.length > 0) {
+            const frame = dfsStack[dfsStack.length - 1];
+            if (frame.ni < frame.neighbors.length) {
+                const next = frame.neighbors[frame.ni++];
                 if (!sccSet.has(next)) {
                     continue;
                 }
                 if (onPath.has(next)) {
                     const cycleStartIdx = path.indexOf(next);
-                    foundCycle = path.slice(cycleStartIdx).concat([next]);
-                    return;
+                    return path.slice(cycleStartIdx).concat([next]);
                 }
                 if (!visited.has(next)) {
-                    dfs(next);
-                    if (foundCycle !== null) {
-                        return;
-                    }
+                    visited.add(next);
+                    path.push(next);
+                    onPath.add(next);
+                    dfsStack.push({
+                        node: next,
+                        neighbors: Array.from(adj.get(next) || []).sort(),
+                        ni: 0
+                    });
                 }
+            } else {
+                dfsStack.pop();
+                path.pop();
+                onPath.delete(frame.node);
             }
+        }
 
-            path.pop();
-            onPath.delete(curr);
-        };
-
-        dfs(startNode);
-        return foundCycle;
+        return null;
     }
 
     /**

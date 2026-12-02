@@ -12,7 +12,7 @@
 /*
    global
 
-   docById, _, CallGraphAnalyzer, CallGraphLayout, PALETTEFILLCOLORS, PALETTESTROKECOLORS
+   docById, _, pubsub, CallGraphAnalyzer, CallGraphLayout, PALETTEFILLCOLORS, PALETTESTROKECOLORS
  */
 
 /* exported CallGraphWidget */
@@ -44,13 +44,36 @@ class CallGraphWidget {
         this.isPanning = false;
         this.startPanPoint = { x: 0, y: 0 };
 
-        this._setupWindow();
-        this._buildUI();
-        this.refresh();
-        if (typeof this.widgetWindow?.sendToCenter === "function") {
-            this.widgetWindow.sendToCenter();
+        this._onProjectLoadComplete = () => {
+            if (this.isOpen) {
+                this.refresh();
+            }
+        };
+
+        try {
+            this._setupWindow();
+            this._buildUI();
+            if (typeof pubsub !== "undefined" && typeof pubsub.on === "function") {
+                pubsub.on("finishedLoading", this._onProjectLoadComplete);
+                pubsub.on("loadFailed", this._onProjectLoadComplete);
+            }
+            const isProjectLoading = Number(this.activity?.blocks?._loadCounter) > 0;
+            if (!isProjectLoading) {
+                this.refresh();
+            } else if (this.summaryBadge) {
+                this.summaryBadge.textContent =
+                    typeof _ === "function" ? _("Loading project...") : "Loading project...";
+            }
+            if (typeof this.widgetWindow?.sendToCenter === "function") {
+                this.widgetWindow.sendToCenter();
+            }
+            if (!isProjectLoading) {
+                this.fitToView();
+            }
+        } catch (err) {
+            this.destroy();
+            throw err;
         }
-        this.fitToView();
     }
 
     /**
@@ -535,9 +558,13 @@ class CallGraphWidget {
                 .join(" ");
 
             const typeLabel = this._getNodeTypeLabel(node);
+            const hasWorkspaceTarget =
+                node.type !== "missing" && node.blockId !== null && node.blockId !== undefined;
             nodeG.setAttribute("class", nodeClasses);
-            nodeG.setAttribute("tabindex", "0");
-            nodeG.setAttribute("role", "button");
+            if (hasWorkspaceTarget) {
+                nodeG.setAttribute("tabindex", "0");
+                nodeG.setAttribute("role", "button");
+            }
             nodeG.setAttribute("aria-label", `${typeLabel}: ${node.label}`);
             nodeG.dataset.nodeId = node.id;
             nodeG.dataset.label = (node.label || "").toLowerCase();
@@ -599,8 +626,7 @@ class CallGraphWidget {
 
             // Accessibility tooltip
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-            const hasBlock = node.blockId !== null && node.blockId !== undefined;
-            const focusHint = hasBlock
+            const focusHint = hasWorkspaceTarget
                 ? typeof _ === "function"
                     ? _("Click to focus block in workspace")
                     : "Click to focus block in workspace"
@@ -610,20 +636,22 @@ class CallGraphWidget {
             title.textContent = `${node.label} (${typeLabel})\n${focusHint}`;
             nodeG.appendChild(title);
 
-            // Click and keyboard focus handlers
-            nodeG.onclick = () => {
-                this.focusNode(node);
-            };
-
-            nodeG.onkeydown = e => {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    if (typeof e.stopPropagation === "function") {
-                        e.stopPropagation();
-                    }
+            // Click and keyboard focus handlers (only for nodes backed by a workspace block)
+            if (hasWorkspaceTarget) {
+                nodeG.onclick = () => {
                     this.focusNode(node);
-                }
-            };
+                };
+
+                nodeG.onkeydown = e => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (typeof e.stopPropagation === "function") {
+                            e.stopPropagation();
+                        }
+                        this.focusNode(node);
+                    }
+                };
+            }
 
             nodesGroup.appendChild(nodeG);
         }
@@ -989,6 +1017,14 @@ class CallGraphWidget {
         }
         if (this.viewport && this._onWheel) {
             this.viewport.removeEventListener("wheel", this._onWheel);
+        }
+        if (
+            this._onProjectLoadComplete &&
+            typeof pubsub !== "undefined" &&
+            typeof pubsub.off === "function"
+        ) {
+            pubsub.off("finishedLoading", this._onProjectLoadComplete);
+            pubsub.off("loadFailed", this._onProjectLoadComplete);
         }
 
         if (this.widgetWindow && typeof this.widgetWindow.destroy === "function") {

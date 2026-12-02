@@ -18,10 +18,27 @@ global.CallGraphLayout = CallGraphLayout;
 global._ = msg => msg;
 
 describe("CallGraphWidget", () => {
-    let activity, widgetWin, body, frame, createdWidgets;
+    let activity, widgetWin, body, frame, createdWidgets, pubsubHandlers;
 
     beforeEach(() => {
         createdWidgets = [];
+        pubsubHandlers = new Map();
+        global.pubsub = {
+            on: jest.fn((event, fn) => {
+                if (!pubsubHandlers.has(event)) {
+                    pubsubHandlers.set(event, new Set());
+                }
+                pubsubHandlers.get(event).add(fn);
+            }),
+            off: jest.fn((event, fn) => {
+                pubsubHandlers.get(event)?.delete(fn);
+            }),
+            emit: jest.fn((event, payload) => {
+                for (const fn of pubsubHandlers.get(event) || []) {
+                    fn(payload);
+                }
+            })
+        };
         body = document.createElement("div");
         frame = document.createElement("div");
 
@@ -208,6 +225,11 @@ describe("CallGraphWidget", () => {
         widget.transform.scale = initialScale;
 
         // Drag to pan
+        const dragStartX = widget.transform.x;
+        const dragStartY = widget.transform.y;
+        const dragStartScale = widget.transform.scale;
+        const transformBeforeDrag = widget.graphRoot.getAttribute("transform");
+
         widget.svg.dispatchEvent(
             new MouseEvent("mousedown", { clientX: 100, clientY: 100, bubbles: true })
         );
@@ -221,6 +243,13 @@ describe("CallGraphWidget", () => {
 
         expect(widget.isPanning).toBe(false);
         expect(widget.svg.style.cursor).toBe("grab");
+        expect(widget.transform.x).toBe(dragStartX + 50);
+        expect(widget.transform.y).toBe(dragStartY + 20);
+        expect(widget.transform.scale).toBe(dragStartScale);
+        expect(widget.graphRoot.getAttribute("transform")).not.toBe(transformBeforeDrag);
+        expect(widget.graphRoot.getAttribute("transform")).toBe(
+            `translate(${dragStartX + 50}, ${dragStartY + 20}) scale(${dragStartScale})`
+        );
     });
 
     test("destroy removes listeners and cleans up references", () => {
@@ -835,5 +864,96 @@ describe("CallGraphWidget", () => {
         expect(widget.focusNode(actionNode)).toBe(true);
         widget.destroy();
         expect(targetBlock.unhighlight).not.toHaveBeenCalled();
+    });
+
+    test("omits button role, tabindex, and activation handlers on missing targets", () => {
+        activity.blocks.blockList = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            { id: 1, name: "nameddo", privateData: "unimplemented", connections: [0], trash: false }
+        ];
+        const widget = new CallGraphWidget(activity);
+
+        const missingEl = widget.graphRoot.querySelector('[data-node-id="missing:unimplemented"]');
+        expect(missingEl).not.toBeNull();
+        expect(missingEl.getAttribute("role")).toBeNull();
+        expect(missingEl.getAttribute("tabindex")).toBeNull();
+        expect(missingEl.onclick).toBeNull();
+        expect(missingEl.onkeydown).toBeNull();
+        expect(missingEl.getAttribute("aria-label")).toContain("unimplemented");
+
+        const startEl = widget.graphRoot.querySelector('[data-node-id="start:0"]');
+        expect(startEl.getAttribute("role")).toBe("button");
+        expect(startEl.getAttribute("tabindex")).toBe("0");
+        expect(typeof startEl.onclick).toBe("function");
+        expect(typeof startEl.onkeydown).toBe("function");
+    });
+
+    test("rolls back window and global listeners if constructor refresh throws", () => {
+        const removeSpy = jest.spyOn(window, "removeEventListener");
+        const analyzeSpy = jest.spyOn(CallGraphAnalyzer, "analyze").mockImplementationOnce(() => {
+            throw new Error("analysis failed");
+        });
+
+        expect(() => new CallGraphWidget(activity)).toThrow("analysis failed");
+        expect(widgetWin.destroy).toHaveBeenCalledTimes(1);
+        expect(removeSpy).toHaveBeenCalledWith("mousemove", expect.any(Function));
+        expect(removeSpy).toHaveBeenCalledWith("mouseup", expect.any(Function));
+        expect(global.pubsub.off).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        expect(activity.codeMapWidget).toBeNull();
+
+        analyzeSpy.mockRestore();
+        removeSpy.mockRestore();
+    });
+
+    test("defers initial analysis until finishedLoading when project is loading and handles deep Action chains", () => {
+        const analyzeSpy = jest.spyOn(CallGraphAnalyzer, "analyze");
+        activity.blocks._loadCounter = 2;
+        activity.blocks.blockList = [];
+
+        const widget = new CallGraphWidget(activity);
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(widget.summaryBadge.textContent).toBe("Loading project...");
+
+        activity.blocks._loadCounter = 0;
+        const chainLength = 500;
+        const blocks = [];
+        for (let i = 0; i < chainLength; i++) {
+            const actId = i * 3 + 1;
+            const nameId = i * 3 + 2;
+            const callId = i * 3 + 3;
+            blocks.push({
+                id: actId,
+                name: "action",
+                connections: [null, nameId, i + 1 < chainLength ? callId : null],
+                trash: false
+            });
+            blocks.push({
+                id: nameId,
+                name: "text",
+                value: `step_${String(i).padStart(4, "0")}`,
+                connections: [actId],
+                trash: false
+            });
+            if (i + 1 < chainLength) {
+                blocks.push({
+                    id: callId,
+                    name: "nameddo",
+                    privateData: `step_${String(i + 1).padStart(4, "0")}`,
+                    connections: [actId],
+                    trash: false
+                });
+            }
+        }
+        activity.blocks.blockList = blocks;
+
+        global.pubsub.emit("finishedLoading");
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(widget.currentAnalysis.nodes.filter(n => n.type === "action")).toHaveLength(
+            chainLength
+        );
+
+        widget.destroy();
+        expect(global.pubsub.off).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        analyzeSpy.mockRestore();
     });
 });
