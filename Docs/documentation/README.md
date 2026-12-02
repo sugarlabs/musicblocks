@@ -192,8 +192,9 @@ the canvas.
 
 - **Show Grids**: Displays a grid overlay on the canvas for alignment
       and organization.
-- **Clear Screen**: Clears the entire canvas, removing all blocks and
-      drawings.
+- **Clear Screen**: Clears drawings, grids, overlays, and temporary canvas
+      state, resets turtles, and clears box values, heaps, and dictionaries.
+      Block programs remain in the workspace.
 - **Toggle Display Size**: Adjusts the size of the canvas or blocks
       for a better viewing experience.
 
