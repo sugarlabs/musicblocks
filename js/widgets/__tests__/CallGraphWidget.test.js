@@ -512,7 +512,7 @@ describe("CallGraphWidget", () => {
             const widget = new CallGraphWidget(activity);
             expect(widget.svg.style.getPropertyValue("--codemap-start-fill")).toBe("#FF8F00");
             expect(widget.svg.style.getPropertyValue("--codemap-start-stroke")).toBe("#FF6F00");
-            expect(widget.svg.style.getPropertyValue("--codemap-action-fill")).toBe("#FFE082");
+            expect(widget.svg.style.getPropertyValue("--codemap-action-fill")).toBe("#FF8F00");
             expect(widget.svg.style.getPropertyValue("--codemap-drum-fill")).toBe("#00838F");
             expect(widget.svg.style.getPropertyValue("--codemap-drum-text")).toBe("#ffffff");
             expect(widget.svg.style.getPropertyValue("--codemap-widgets-fill")).toBe("#2E7D32");
@@ -622,8 +622,10 @@ describe("CallGraphWidget", () => {
         expect(verseAfterRefresh.classList.contains("codemap-node-dimmed")).toBe(true);
         expect(longAfterRefresh.classList.contains("codemap-node-dimmed")).toBe(false);
 
-        // refreshThemeColors preserves custom viewport transform
+        // refreshThemeColors preserves custom viewport transform and rendered SVG transform
         widget.transform = { x: 77, y: -33, scale: 0.85 };
+        widget._updateTransform();
+        expect(widget.graphRoot.getAttribute("transform")).toBe("translate(77, -33) scale(0.85)");
         window.platformColor = {
             paletteColors: {
                 action: ["#FF8F00", "#FF6F00", "#FF6F00", "#FFE082"],
@@ -634,7 +636,11 @@ describe("CallGraphWidget", () => {
         try {
             widget.refreshThemeColors();
             expect(widget.svg.style.getPropertyValue("--codemap-start-fill")).toBe("#FF8F00");
+            expect(widget.svg.style.getPropertyValue("--codemap-action-fill")).toBe("#FF8F00");
             expect(widget.transform).toEqual({ x: 77, y: -33, scale: 0.85 });
+            expect(widget.graphRoot.getAttribute("transform")).toBe(
+                "translate(77, -33) scale(0.85)"
+            );
         } finally {
             delete window.platformColor;
         }
@@ -731,7 +737,7 @@ describe("CallGraphWidget", () => {
         });
 
         activity.blocks.blockList = [
-            { id: 0, name: "start", connections: [null, 52], trash: false },
+            { id: 0, name: "start", connections: [null, null], trash: false },
             collapsedParent,
             { id: 51, name: "text", value: "collapsedAct", connections: [50], trash: false },
             nestedCall,
@@ -740,6 +746,11 @@ describe("CallGraphWidget", () => {
 
         const widget = new CallGraphWidget(activity);
         const dynNode = widget.currentLayout.positionedNodes.find(n => n.type === "dynamic");
+        expect(widget.currentLayout.routedEdges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "action:collapsedAct", target: dynNode.id })
+            ])
+        );
         expect(widget.focusNode(dynNode)).toBe(true);
         expect(collapsedParent.collapseToggle).toHaveBeenCalledTimes(1);
         expect(nestedCall.highlight).toHaveBeenCalledTimes(1);
@@ -772,5 +783,57 @@ describe("CallGraphWidget", () => {
         widget.isOpen = false;
         jest.advanceTimersByTime(1600);
         expect(startBlk.unhighlight).not.toHaveBeenCalled();
+    });
+
+    test("truncates long Unicode/emoji labels on grapheme boundaries without surrogate corruption", () => {
+        const emojiName = "abcdefghijklmnopqrstu🎵extraText";
+        activity.blocks.blockList = [
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: emojiName, connections: [10], trash: false }
+        ];
+        const widget = new CallGraphWidget(activity);
+        const nodeEl = widget.graphRoot.querySelector(`[data-node-id="action:${emojiName}"]`);
+        const labelText = nodeEl.querySelector(".codemap-node-text").textContent;
+
+        expect(labelText).toBe("abcdefghijklmnopqrstu🎵…");
+        expect(labelText).not.toContain("\uFFFD");
+        expect(nodeEl.getAttribute("aria-label")).toContain(emojiName);
+        expect(nodeEl.querySelector("title").textContent).toContain(emojiName);
+
+        // Verify fallback when Intl.Segmenter is unavailable
+        const origSegmenter = Intl.Segmenter;
+        Intl.Segmenter = undefined;
+        try {
+            const fallbackText = widget._formatNodeLabel("", emojiName, 220);
+            expect(fallbackText).toBe("abcdefghijklmnopqrstu🎵…");
+            expect(fallbackText).not.toContain("\uFFFD");
+        } finally {
+            Intl.Segmenter = origSegmenter;
+        }
+    });
+
+    test("preserves playback-owned highlights across focus timer expiry and widget destroy, and ignores idle mousemove", () => {
+        jest.useFakeTimers();
+        const widget = new CallGraphWidget(activity);
+        const beforeTransform = { ...widget.transform };
+
+        // Idle mousemove (not panning) leaves transform unchanged
+        window.dispatchEvent(new MouseEvent("mousemove", { clientX: 250, clientY: 180 }));
+        expect(widget.transform).toEqual(beforeTransform);
+
+        const actionNode = widget.currentLayout.positionedNodes.find(n => n.id === "action:melody");
+        const targetBlock = activity.blocks.blockList.find(b => b.id === 10);
+        targetBlock.unhighlight.mockClear();
+
+        expect(widget.focusNode(actionNode)).toBe(true);
+        activity.logo = { _currentlyHighlightedBlock: targetBlock };
+
+        jest.advanceTimersByTime(1600);
+        expect(targetBlock.unhighlight).not.toHaveBeenCalled();
+
+        // Also protected on widget destroy while playback owns the highlight
+        expect(widget.focusNode(actionNode)).toBe(true);
+        widget.destroy();
+        expect(targetBlock.unhighlight).not.toHaveBeenCalled();
     });
 });

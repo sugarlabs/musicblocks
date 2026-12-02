@@ -6,11 +6,11 @@ Code Map is an interactive call-graph visualizer built into Music Blocks that in
 
 ## Opening Code Map (Toolbar Location)
 
-The **Code Map** button lives in the **Inspection group** of the Auxiliary Toolbar alongside **Display Statistics** and **JavaScript Editor** and is available in **Advanced Mode**:
+The **Code Map** button lives in the **Inspection group** of the Auxiliary Toolbar alongside **Display Statistics** (`📊`) and **JavaScript Editor** (`<>`). Because the Inspection group is an **Advanced Mode** feature, the button is hidden in Beginner Mode until you switch to Advanced Mode:
 
-1. Click the **Auxiliary Menu** toggle (`⋮`) at the far right of the top main toolbar.
-2. Click the **Switch to Advanced Mode** star button (`☆` → `★`) if Music Blocks is currently in Beginner Mode.
-3. Click the **Code Map** branching-tree icon at the right end of the **Inspection group** (next to `<>`).
+1. Click the **Auxiliary Menu** toggle (`⋮`) at the far right of the top main toolbar to open the secondary toolbar row.
+2. Click the **Switch to Advanced Mode** star button (`☆` → `★`) near the right end of the Auxiliary Toolbar (if Music Blocks is currently in Beginner Mode). The Inspection group appears on the Auxiliary Toolbar.
+3. Click the **Code Map** branching-tree icon (`#codeMapIcon`) at the right end of the **Inspection group** (immediately to the right of **JavaScript Editor** `<>`).
 
 ![Code Map button highlighted in the Auxiliary Toolbar Inspection group](./documentation/codemap-toolbar.png "Code Map button in Auxiliary Toolbar (Advanced Mode)")
 
@@ -42,7 +42,7 @@ Code Map derives its node palette directly from Music Blocks' active theme (`win
 | **Start Root**                 | `▶`         | `#F3C800` / `#DAAF30`                 | `#FF8F00` / `#FF6F00`                 | `#FFFF00` / `#CCCC00`                 | Matches Music Blocks `action` (`yellowAction`) palette used by `Start` blocks                                                 |
 | **Drum Root**                  | `▶`         | `#3EDCDD` / `#1DBCBD`                 | `#00838F` / `#005662`                 | `#00FFFF` / `#00CCCC`                 | Matches Music Blocks `drum` (`cyan`) palette for `Start Drum` (`start` + `set drum`) stacks                                   |
 | **Status / Oscilloscope Root** | `▶`         | `#7CD622` / `#57AD02`                 | `#2E7D32` / `#1B5E20`                 | `#00FF00` / `#00CC00`                 | Matches Music Blocks `widgets` (`green`) palette for `Status` / `Oscilloscope` roots                                          |
-| **Action Definition**          | —           | `#FFE391` / `#DAAF30`                 | `#FFE082` / `#FF6F00`                 | `#FFFF66` / `#CCCC00`                 | Lighter `yellowAction` tint sharing the `action` family while remaining distinct from `▶ Start` roots                         |
+| **Action Definition**          | —           | `#F3C800` / `#DAAF30`                 | `#FF8F00` / `#FF6F00`                 | `#FFFF00` / `#CCCC00`                 | Matches Music Blocks `action` (`yellowAction`) normal fill used by `action` definition blocks                                 |
 | **Recursive Action**           | `↻`         | Action fill + dashed `#dc2626` border | Action fill + dashed `#ef4444` border | Action fill + dashed `#ff0000` border | Preserves `Action` yellow fill; marks cycles using crimson dashed outline, `↻` icon, crimson dashed arrows, and warning badge |
 | **Missing Action**             | `?`         | `#E5E7EB` / dashed `#6B7280`          | `#374151` / dashed `#9CA3AF`          | `#000000` / dashed `#FFFFFF`          | Neutral disconnected style indicating an unresolved call target with no matching `action` definition                          |
 | **Dynamic Call**               | `~`         | `#F3E8FF` / dashed `#9333EA`          | `#4C1D95` / dashed `#C084FC`          | `#FFD1FF` / dashed `#FF29FF`          | Call whose target is computed dynamically (e.g., via a `box` variable or expression)                                          |

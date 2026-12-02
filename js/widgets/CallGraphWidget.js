@@ -405,7 +405,7 @@ class CallGraphWidget {
 
         const categoryMappings = [
             { prefix: "start", key: "action", fillIdx: 0 },
-            { prefix: "action", key: "action", fillIdx: 3 },
+            { prefix: "action", key: "action", fillIdx: 0 },
             { prefix: "drum", key: "drum", fillIdx: 0 },
             { prefix: "widgets", key: "widgets", fillIdx: 0 }
         ];
@@ -721,10 +721,17 @@ class CallGraphWidget {
         const fullText = `${iconText || ""}${label || ""}`;
         const availableWidth = Math.max(80, (cardWidth || 160) - 24);
         const maxChars = Math.max(8, Math.floor(availableWidth / 8.5));
-        if (fullText.length <= maxChars) {
+        const graphemes =
+            typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+                ? Array.from(
+                      new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(fullText),
+                      s => s.segment
+                  )
+                : Array.from(fullText);
+        if (graphemes.length <= maxChars) {
             return fullText;
         }
-        return `${fullText.slice(0, maxChars - 1)}…`;
+        return `${graphemes.slice(0, maxChars - 1).join("")}…`;
     }
 
     /**
@@ -863,6 +870,9 @@ class CallGraphWidget {
                 if (!this.isOpen) {
                     return;
                 }
+                if (this.activity?.logo?._currentlyHighlightedBlock === block) {
+                    return;
+                }
                 if (typeof block.unhighlight === "function") {
                     block.unhighlight();
                     this._refreshStage();
@@ -953,7 +963,11 @@ class CallGraphWidget {
             let released = false;
             for (const [block, timerId] of this._highlightTimers.entries()) {
                 clearTimeout(timerId);
-                if (block && typeof block.unhighlight === "function") {
+                if (
+                    block &&
+                    typeof block.unhighlight === "function" &&
+                    this.activity?.logo?._currentlyHighlightedBlock !== block
+                ) {
                     block.unhighlight();
                     released = true;
                 }

@@ -171,12 +171,12 @@ class CallGraphAnalyzer {
                 if (currId === null || currId === undefined || visited.has(currId)) {
                     continue;
                 }
-                visited.add(currId);
 
                 const block = blocks.get(currId);
                 if (!block || block.trash) {
                     continue;
                 }
+                visited.add(currId);
 
                 // If block is an Action Call block, inspect and record the call
                 if (this._isActionCallBlock(block)) {
@@ -203,7 +203,7 @@ class CallGraphAnalyzer {
                             : "Missing Target";
                         targetNodeId = callInfo.targetName
                             ? `missing:${callInfo.targetName}`
-                            : `missing:__unnamed__:${currId}`;
+                            : `unnamed-missing:${currId}`;
                         if (!nodesMap.has(targetNodeId)) {
                             nodesMap.set(targetNodeId, {
                                 id: targetNodeId,
@@ -267,11 +267,11 @@ class CallGraphAnalyzer {
             if (visited.size >= this.options.maxVisitedBlocks) {
                 for (let k = head; k < queue.length; k++) {
                     const remainingId = queue[k];
-                    if (
-                        remainingId !== null &&
-                        remainingId !== undefined &&
-                        !visited.has(remainingId)
-                    ) {
+                    const remainingBlock =
+                        remainingId !== null && remainingId !== undefined
+                            ? blocks.get(remainingId)
+                            : null;
+                    if (remainingBlock && !remainingBlock.trash && !visited.has(remainingId)) {
                         truncated = true;
                         break;
                     }
@@ -432,7 +432,7 @@ class CallGraphAnalyzer {
                 continue;
             }
 
-            const nameInfo = this._resolveActionDefinitionName(block, blocks);
+            const nameInfo = this._resolveActionDefinitionName(block, blocks, id);
             const actionName = nameInfo.name;
             const isIncomplete =
                 nameInfo.isIncomplete ||
@@ -477,21 +477,22 @@ class CallGraphAnalyzer {
      * @private
      * @param {Object} actionBlock
      * @param {Map<number, Object>} blocks
+     * @param {number|string} [blockId=actionBlock.id]
      * @returns {{ name: string, isIncomplete: boolean, isUnnamed: boolean }}
      */
-    _resolveActionDefinitionName(actionBlock, blocks) {
+    _resolveActionDefinitionName(actionBlock, blocks, blockId = actionBlock.id) {
         if (
             !Array.isArray(actionBlock.connections) ||
             actionBlock.connections[1] === null ||
             actionBlock.connections[1] === undefined
         ) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
+            return { name: `unnamed_${blockId}`, isIncomplete: true, isUnnamed: true };
         }
 
         const nameChildId = actionBlock.connections[1];
         const nameBlock = blocks.get(nameChildId);
         if (!nameBlock || nameBlock.trash) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
+            return { name: `unnamed_${blockId}`, isIncomplete: true, isUnnamed: true };
         }
 
         let name = "";
@@ -502,7 +503,7 @@ class CallGraphAnalyzer {
         }
 
         if (!name.trim()) {
-            return { name: `unnamed_${actionBlock.id}`, isIncomplete: true, isUnnamed: true };
+            return { name: `unnamed_${blockId}`, isIncomplete: true, isUnnamed: true };
         }
 
         return { name, isIncomplete: false, isUnnamed: false };
@@ -631,7 +632,7 @@ class CallGraphAnalyzer {
             targetChildBlock.value !== null;
 
         if (isStaticText) {
-            const targetName = String(targetChildBlock.value || "");
+            const targetName = String(targetChildBlock.value);
             if (!targetName.trim()) {
                 return { targetName: "", isMissing: true, isDynamic: false };
             }

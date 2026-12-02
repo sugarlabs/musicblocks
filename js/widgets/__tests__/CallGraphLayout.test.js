@@ -245,6 +245,7 @@ describe("CallGraphLayout", () => {
     test("tracks feedback edges by endpoint pair without colliding on '->action:' in action names", () => {
         const graph = {
             nodes: [
+                { id: "start:0", type: "start", label: "Start" },
                 { id: "action:A", type: "action", label: "A", isRecursive: true },
                 {
                     id: "action:B->action:C",
@@ -261,6 +262,7 @@ describe("CallGraphLayout", () => {
                 { id: "action:C", type: "action", label: "C", isRecursive: false }
             ],
             edges: [
+                { source: "start:0", target: "action:B->action:C", isRecursive: false },
                 { source: "action:B->action:C", target: "action:A", isRecursive: true },
                 { source: "action:A", target: "action:B->action:C", isRecursive: true },
                 { source: "action:A->action:B", target: "action:C", isRecursive: false }
@@ -273,5 +275,26 @@ describe("CallGraphLayout", () => {
 
         expect(forwardSrc.rank).toBeLessThan(forwardDst.rank);
         expect(forwardSrc.y).toBeLessThan(forwardDst.y);
+    });
+
+    test("handles deep chains iteratively without stack overflow", () => {
+        const chainLength = 15000;
+        const nodes = [];
+        const edges = [];
+        for (let i = 0; i < chainLength; i++) {
+            nodes.push({ id: `action:n${i}`, type: "action", label: `n${i}` });
+            if (i > 0) {
+                edges.push({
+                    source: `action:n${i - 1}`,
+                    target: `action:n${i}`,
+                    isRecursive: false
+                });
+            }
+        }
+
+        const layout = CallGraphLayout.compute({ nodes, edges });
+        expect(layout.positionedNodes).toHaveLength(chainLength);
+        expect(layout.positionedNodes[0].rank).toBe(0);
+        expect(layout.positionedNodes[chainLength - 1].rank).toBe(chainLength - 1);
     });
 });
