@@ -2250,7 +2250,7 @@ class Activity {
                 this.showBlocksAfterRun = false;
             }
 
-            this.toolbar.resetStop();
+            if (!this.logo.chordsPanel?.hasSustain()) this.toolbar.resetStop();
 
             const saveBtn = document.getElementById("saveButton");
             const saveBtnAdv = document.getElementById("saveButtonAdvanced");

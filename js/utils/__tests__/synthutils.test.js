@@ -5586,7 +5586,7 @@ describe("Chord playback", () => {
         const sampleRate = 48000;
         const period = 120;
         const wave = Float32Array.from({ length: sampleRate }, (_, i) =>
-            Math.sin((2 * Math.PI * i) / period)
+            i < sampleRate / 4 ? 0 : Math.sin((2 * Math.PI * i) / period)
         );
         const decoded = {
             get: () => ({
@@ -5638,6 +5638,7 @@ describe("Chord playback", () => {
         for (const voice of voices) {
             const { loop, loopEnd, loopStart } = voice.options;
             expect(loop).toBe(true);
+            expect(loopStart).toBeGreaterThan(0.24);
             expect(loopEnd - loopStart).toBeCloseTo(period / sampleRate, 6);
             expect(voice.start).toHaveBeenCalledTimes(1);
         }
@@ -5651,6 +5652,20 @@ describe("Chord playback", () => {
             expect(voice.stop).toHaveBeenCalledTimes(1);
             expect(voice.dispose).toHaveBeenCalledTimes(1);
         }
+        wave.fill(0);
+        synthInstruments[turtle].piano = synth._createSampleSynth(turtle, "piano", "piano");
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(voices).toHaveLength(2);
+    });
+
+    test("notifies the panel when instrument disposal cancels sustain setup", async () => {
+        const onError = jest.fn();
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        synth.disposeAllInstruments();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledWith(true);
     });
 
     test("cancels a sustain requested before audio is ready", async () => {

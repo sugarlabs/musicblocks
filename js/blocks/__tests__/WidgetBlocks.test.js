@@ -465,16 +465,20 @@ describe("setupWidgetBlocks", () => {
                 Object.assign(event, { pointerId, pointerType, clientX, clientY, button: 0 });
                 (type === "pointerdown" ? target : window).dispatchEvent(event);
             };
-            for (const [id, type] of [
-                [1, "mouse"],
-                [2, "touch"]
+            for (const [id, type, dx, dy] of [
+                [1, "mouse", 20, 60],
+                [2, "touch", 30, 40]
             ]) {
                 send("pointerdown", id, type, 120, 100);
-                send("pointermove", id, type, 100, 160);
+                send("pointermove", id, type, 120 - dx, 100 + dy);
+                const width = `${360 + dx}px`;
+                const height = `${300 + dy}px`;
+                expect(panel.style.width).toBe(width);
+                expect(panel.style.height).toBe(height);
                 send("pointercancel", id, type);
                 send("pointermove", id, type, 0, 0);
-                expect(panel.style.width).toBe("380px");
-                expect(panel.style.height).toBe("360px");
+                expect(panel.style.width).toBe(width);
+                expect(panel.style.height).toBe(height);
             }
             const header = panel.firstElementChild;
             jest.spyOn(panel, "getBoundingClientRect").mockReturnValue({
@@ -503,6 +507,21 @@ describe("setupWidgetBlocks", () => {
             logo.chordsPanel.clear();
             render(11, "piano");
             expect(panel.querySelector("details").open).toBe(false);
+            singer.noteCents = { 11: [25, 0, 0] };
+            singer.noteHertz = { 11: [265, 0, 0] };
+            render(11, "piano");
+            [...panel.querySelectorAll("button")]
+                .find(button => button.textContent === "C4")
+                .click();
+            expect(played).toHaveBeenLastCalledWith(0, 265, 0.5, "piano", null, null);
+            const pendingSustain = [...panel.querySelectorAll("button")].find(
+                button => button.textContent === "Sustain"
+            );
+            pendingSustain.click();
+            expect(logo.chordsPanel.hasSustain()).toBe(true);
+            logo.synth.sustainChord.mock.lastCall[3](true);
+            expect(pendingSustain.getAttribute("aria-pressed")).toBe("false");
+            expect(logo.chordsPanel.hasSustain()).toBe(false);
             singer.inNoteBlock.push(10);
             render(11, "piano");
             render(12, "guitar");
@@ -511,7 +530,7 @@ describe("setupWidgetBlocks", () => {
                 [12, 1 / 4]
             ]);
         } finally {
-            document.querySelector('[aria-label="Chords"]')?.remove();
+            logo.chordsPanel?.clear();
             Object.assign(global, originalStyle);
             global.Singer = previousSinger;
             global.normalizeNoteAccidentals = previousNormalize;
@@ -529,7 +548,7 @@ describe("setupWidgetBlocks", () => {
         };
         Object.assign(global, {
             Singer: { masterBPM: 120 },
-            getNote: (note, octave) => [note, octave],
+            getNote: (note, octave) => (note === "rest" ? ["R", ""] : [note, octave]),
             normalizeNoteAccidentals: value => value,
             platformColor: { blockText: "#fff" },
             PALETTEFILLCOLORS: {},
@@ -544,8 +563,8 @@ describe("setupWidgetBlocks", () => {
             { name: "number", value: 4 },
             { name: "pitch", connections: [2, 6, 7, null] },
             { name: "notename", value: "A" },
-            { name: "plus", connections: [5, 8, 9] },
-            { name: "number", value: 2 },
+            { name: "divide", connections: [5, 8, 9] },
+            { name: "number", value: 8 },
             { name: "number", value: 2 }
         ];
         const trigger = jest.fn();
@@ -554,10 +573,7 @@ describe("setupWidgetBlocks", () => {
             trigger,
             playChordOnce: (...args) => trigger(...args, null, null)
         };
-        logo.parseArg = jest.fn((_, __, index) => {
-            const block = activity.blocks.blockList[index];
-            return block.name === "plus" ? 4 : block.value;
-        });
+        logo.parseArg = jest.fn();
         try {
             getBlock("chords").showStandalone(logo, 0, 0);
             expect(logo.synth.trigger).not.toHaveBeenCalled();
@@ -575,6 +591,25 @@ describe("setupWidgetBlocks", () => {
                 null
             );
             logo.chordsPanel.clear();
+            expect(logo.parseArg).not.toHaveBeenCalled();
+            const blocks = activity.blocks.blockList;
+            blocks[3].value = "C";
+            blocks[6].value = "rest";
+            getBlock("chords").showStandalone(logo, 0, 0);
+            expect(
+                [...panel.querySelectorAll("button")].map(button => button.textContent)
+            ).toContain("C4");
+            expect(panel.querySelector("details").querySelectorAll("button")).toHaveLength(3);
+            logo.chordsPanel.clear();
+            blocks[3].value = "rest";
+            getBlock("chords").showStandalone(logo, 0, 0);
+            expect(panel.isConnected).toBe(false);
+            blocks[8].value = 1;
+            blocks[9].value = 0;
+            getBlock("chords").showStandalone(logo, 0, 0);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(logo.parseArg).not.toHaveBeenCalled();
+            expect(panel.isConnected).toBe(false);
             activity.blocks.blockList[7] = { name: "box", connections: [5] };
             getBlock("chords").showStandalone(logo, 0, 0);
             expect(activity.errorMsg).toHaveBeenCalledWith(

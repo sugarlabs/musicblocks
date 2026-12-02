@@ -2683,9 +2683,35 @@ function Synth() {
             const expected = Math.min(Math.round(rate / centerFrequency), sample.length - 1);
             const minPeriod = Math.max(1, Math.floor(expected * 0.94));
             const maxPeriod = Math.min(Math.ceil(expected * 1.06), sample.length - 1);
-            const start = Math.min(Math.round(rate * 0.14), sample.length - maxPeriod - 1);
             const input = sample.getChannelData(0);
-            const windowSize = Math.min(expected * 3, sample.length - start - maxPeriod);
+            const windowSize = Math.min(expected * 3, sample.length - maxPeriod);
+            const stride = Math.max(1, expected);
+            let start = -1;
+            let peakEnergy = 0;
+            const preferred = Math.round(rate * 0.14);
+            for (
+                let offset = 0;
+                offset + windowSize + maxPeriod <= sample.length;
+                offset += stride
+            ) {
+                let energy = 0;
+                for (let i = offset; i < offset + windowSize; i++) energy += input[i] ** 2;
+                if (energy > peakEnergy) {
+                    peakEnergy = energy;
+                    start = offset;
+                }
+                if (
+                    offset >= preferred &&
+                    energy > windowSize * 1e-6 &&
+                    energy >= peakEnergy * 0.01
+                ) {
+                    start = offset;
+                    break;
+                }
+            }
+            if (start < 0 || peakEnergy <= windowSize * 1e-6) {
+                throw new Error("No voiced sustain region");
+            }
             let period = expected;
             let bestError = Infinity;
             for (let candidate = minPeriod; candidate <= maxPeriod; candidate++) {
@@ -2704,6 +2730,7 @@ function Synth() {
                 }
             }
 
+            if (!Number.isFinite(bestError)) throw new Error("No sustain period");
             const end = start + period;
             const overlap = Math.min(start, Math.floor(period / 4));
             const buffer = Tone.getContext().rawContext.createBuffer(
@@ -2761,7 +2788,7 @@ function Synth() {
         }));
     };
 
-    this.playChordOnce = (turtle, notes, duration, instrumentName) => {
+    this.playOscillatorChord = (turtle, notes, duration, instrumentName, future, output) => {
         const name = this.resolveInstrumentName(instrumentName);
         const oscillator = [
             "sine",
@@ -2773,9 +2800,14 @@ function Synth() {
             "simple 3",
             "simple 4"
         ].includes(name);
-        if (notes.length > 1 && oscillator) {
-            this.sustainChord(turtle, notes, name, () => {}, duration);
-        } else {
+        if (notes.length < 2 || !oscillator) return false;
+        this.sustainChord(turtle, notes, name, () => {}, duration, future, output);
+        return true;
+    };
+
+    this.playChordOnce = (turtle, notes, duration, instrumentName) => {
+        if (!this.playOscillatorChord(turtle, notes, duration, instrumentName)) {
+            const name = this.resolveInstrumentName(instrumentName);
             this.trigger(turtle, notes, duration, name, null, null);
         }
     };
@@ -2783,7 +2815,7 @@ function Synth() {
     /**
      * Holds the selected instrument on independent audio sources until released.
      */
-    this.sustainChord = (turtle, notes, instrumentName, onError, duration) => {
+    this.sustainChord = (turtle, notes, instrumentName, onError, duration, future, destination) => {
         const releaseSeconds = 0.18;
         const epoch = this._instrumentEpoch;
         const name = this.resolveInstrumentName(instrumentName);
@@ -2795,7 +2827,12 @@ function Synth() {
             voices.forEach(voice => voice.dispose());
             output?.dispose();
         };
-        const cancelled = () => stopped || epoch !== this._instrumentEpoch;
+        const cancelled = () => {
+            if (stopped) return true;
+            if (epoch === this._instrumentEpoch) return false;
+            onError(true);
+            return true;
+        };
 
         this.startAudio()
             .then(async () => {
@@ -2805,12 +2842,16 @@ function Synth() {
                 if (cancelled()) return;
                 if (!instrument || instrument.disposed) throw new Error("Instrument unavailable");
 
-                let pitches = notes;
-                if (isCustomTemperament(this.inTemperament)) {
-                    pitches = this.getCustomFrequency(notes, this.inTemperament) ?? notes;
-                } else if (this.inTemperament !== "equal") {
-                    pitches = this.getFrequency(notes, this.changeInTemperament) ?? notes;
-                }
+                const pitches = notes.map(note => {
+                    if (typeof note === "number") return note;
+                    if (isCustomTemperament(this.inTemperament)) {
+                        return this.getCustomFrequency(note, this.inTemperament) ?? note;
+                    }
+                    if (this.inTemperament !== "equal") {
+                        return this.getFrequency(note, this.changeInTemperament) ?? note;
+                    }
+                    return note;
+                });
 
                 if (samplerPitches.has(instrument)) {
                     const sourceName = instrumentsSource[name][1];
@@ -2853,13 +2894,16 @@ function Synth() {
                         maxPolyphony: pitches.length,
                         volume: instrument.volume.value,
                         options: { ...options, volume: 0 }
-                    }).toDestination();
+                    });
+                    if (destination) voice.connect(destination);
+                    else voice.toDestination();
                     voices.push(voice);
                     if (duration === undefined) {
                         voice.triggerAttack(pitches);
                         release = () => voice.releaseAll();
                     } else {
-                        voice.triggerAttackRelease(pitches, duration);
+                        if (future === undefined) voice.triggerAttackRelease(pitches, duration);
+                        else voice.triggerAttackRelease(pitches, duration, Tone.now() + future);
                         this._trackVoice(turtle, voice);
                         setTimeout(
                             () => {
@@ -2868,7 +2912,7 @@ function Synth() {
                                     ?.singer.activeVoices.delete(voice);
                                 dispose();
                             },
-                            (duration + releaseSeconds + 0.1) * 1000
+                            (duration + (future ?? 0) + releaseSeconds + 0.1) * 1000
                         );
                     }
                 }
