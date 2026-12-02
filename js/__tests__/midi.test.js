@@ -1852,4 +1852,175 @@ describe("transcribeMidi", () => {
             expect(importedNames()).toEqual(["7 2", "0 2"]);
         });
     });
+
+    describe("malformed tempo, meter, note name, and channel-9 percussion guards", () => {
+        it("guards zero, negative, sub-0.5, and NaN BPM tempo events without emitting zero-duration notes", async () => {
+            const malformedTemposMidi = {
+                header: {
+                    ppq: 480,
+                    tempos: [
+                        { ticks: 0, bpm: 0 },
+                        { ticks: 480, bpm: 0.2 },
+                        { ticks: 960, bpm: NaN },
+                        { ticks: 1440, bpm: -120 }
+                    ],
+                    timeSignatures: [{ timeSignature: [4, 4], ticks: 0 }]
+                },
+                tracks: [
+                    {
+                        instrument: { name: "acoustic grand piano", percussion: false },
+                        channel: 0,
+                        notes: [
+                            {
+                                name: "C4",
+                                midi: 60,
+                                time: 0,
+                                duration: 0.5,
+                                ticks: 0,
+                                durationTicks: 480
+                            },
+                            {
+                                name: "D4",
+                                midi: 62,
+                                time: 0.5,
+                                duration: 0.5,
+                                ticks: 480,
+                                durationTicks: 480
+                            },
+                            {
+                                name: "E4",
+                                midi: 64,
+                                time: 1.0,
+                                duration: 0.5,
+                                ticks: 960,
+                                durationTicks: 480
+                            },
+                            {
+                                name: "F4",
+                                midi: 65,
+                                time: 1.5,
+                                duration: 0.5,
+                                ticks: 1440,
+                                durationTicks: 480
+                            }
+                        ]
+                    }
+                ]
+            };
+
+            await transcribeMidi(malformedTemposMidi);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+
+            const bpms = blocks
+                .filter(b => Array.isArray(b[1]) && b[1][0] === "setbpm3")
+                .map(b => blocks[b[4][1]][1][1].value);
+            expect(bpms.length).toBeGreaterThan(0);
+            bpms.forEach(bpm => {
+                expect(Number.isFinite(bpm)).toBe(true);
+                expect(bpm).toBeGreaterThan(0);
+            });
+
+            const durations = blocks
+                .filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")
+                .map(b => {
+                    const div = blocks[b[4][1]];
+                    return [blocks[div[4][1]][1][1].value, blocks[div[4][2]][1][1].value];
+                });
+            expect(durations).toHaveLength(4);
+            durations.forEach(([num, den]) => {
+                expect(Number.isFinite(num)).toBe(true);
+                expect(Number.isFinite(den)).toBe(true);
+                expect(num).toBeGreaterThan(0);
+                expect(den).toBeGreaterThan(0);
+            });
+        });
+
+        it("handles delayed first tempo with missing durationTicks and invalid ppq/timeSignature safely", async () => {
+            const badHeaderMidi = {
+                header: {
+                    ppq: 0,
+                    tempos: [
+                        { ticks: 960, bpm: 90 },
+                        { ticks: 480, bpm: 150 }
+                    ],
+                    timeSignatures: [{ timeSignature: [0, 0], ticks: 0 }]
+                },
+                tracks: [
+                    {
+                        instrument: { name: "acoustic grand piano", percussion: false },
+                        channel: 0,
+                        notes: [
+                            { name: "C4", midi: 60, time: 0, duration: 0.5, ticks: 0 },
+                            { name: "G4", midi: 67, time: 0.5, duration: 0.5, ticks: 480 }
+                        ]
+                    }
+                ]
+            };
+
+            await transcribeMidi(badHeaderMidi);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const meters = blocks.filter(b => b[1] === "meter");
+            expect(meters.length).toBe(1);
+            expect(blocks[meters[0][4][1]][1][1].value).toBe(4);
+            const noteBlocks = blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "newnote");
+            expect(noteBlocks).toHaveLength(2);
+        });
+
+        it("treats MIDI channel 9 as percussion even when track.instrument is missing or percussion is false", async () => {
+            const ch9Midi = {
+                header: {
+                    ppq: 480,
+                    tempos: [{ ticks: 0, bpm: 120 }],
+                    timeSignatures: [{ timeSignature: [4, 4], ticks: 0 }]
+                },
+                tracks: [
+                    {
+                        channel: 9,
+                        notes: [{ name: "Snare Drum", midi: 38, time: 0, duration: 0.5 }]
+                    },
+                    {
+                        instrument: { name: "standard kit", percussion: false },
+                        channel: 9,
+                        notes: [{ name: "Kick Drum", midi: 36, time: 0, duration: 0.5 }]
+                    }
+                ]
+            };
+
+            await transcribeMidi(ch9Midi);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const drumBlocks = blocks.filter(b => b[1] === "playdrum");
+            const pitchBlocks = blocks.filter(b => b[1] === "pitch");
+            expect(drumBlocks).toHaveLength(2);
+            expect(pitchBlocks).toHaveLength(0);
+        });
+
+        it("falls back safely when a melodic note has no octave suffix", async () => {
+            const bareNoteMidi = {
+                header: {
+                    ppq: 480,
+                    tempos: [{ ticks: 0, bpm: 120 }],
+                    timeSignatures: [{ timeSignature: [4, 4], ticks: 0 }]
+                },
+                tracks: [
+                    {
+                        instrument: { name: "acoustic grand piano", percussion: false },
+                        channel: 0,
+                        notes: [
+                            { name: "C", midi: 60, time: 0, duration: 0.5 },
+                            { name: "", midi: 60, time: 0.5, duration: 0.5 }
+                        ]
+                    }
+                ]
+            };
+
+            await transcribeMidi(bareNoteMidi);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const pitchBlocks = blocks.filter(b => b[1] === "pitch");
+            expect(pitchBlocks).toHaveLength(2);
+            pitchBlocks.forEach(pb => {
+                const octave = blocks[pb[4][2]][1][1].value;
+                expect(Number.isFinite(octave)).toBe(true);
+            });
+        });
+    });
 });
