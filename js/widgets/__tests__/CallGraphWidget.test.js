@@ -918,33 +918,59 @@ describe("CallGraphWidget", () => {
         removeSpy.mockRestore();
     });
 
-    test("defers initial and manual refresh until finishedLoading or loadFailed and cleans up subscriptions", () => {
+    test("defers refresh across in-flight, queued, and failed loads using Blocks loader state and cleans up subscriptions", async () => {
         const analyzeSpy = jest.spyOn(CallGraphAnalyzer, "analyze");
-        activity.blocks._loadCounter = 2;
-        activity.blocks.blockList = [
-            { id: 0, name: "start", connections: [null, null], trash: false }
-        ];
+        const makeLoaderBlocks = (loadingInitially = false) => {
+            let loading = loadingInitially;
+            const afterLoadCbs = new Set();
+            return {
+                blockList: [{ id: 0, name: "start", connections: [null, null], trash: false }],
+                _loadCounter: 0,
+                isLoading: jest.fn(() => loading),
+                runAfterLoad: jest.fn(cb => {
+                    if (!loading) {
+                        cb();
+                    } else {
+                        afterLoadCbs.add(cb);
+                    }
+                }),
+                setLoading: val => {
+                    loading = val;
+                },
+                flushAfterLoad: () => {
+                    loading = false;
+                    const cbs = [...afterLoadCbs];
+                    afterLoadCbs.clear();
+                    cbs.forEach(cb => cb());
+                },
+                clearAfterLoad: () => {
+                    afterLoadCbs.clear();
+                }
+            };
+        };
 
-        const widget = new CallGraphWidget(activity);
-        const finishedCb = global.pubsub.on.mock.calls.find(c => c[0] === "finishedLoading")[1];
-        const failedCb = global.pubsub.on.mock.calls.find(c => c[0] === "loadFailed")[1];
-
-        expect(analyzeSpy).not.toHaveBeenCalled();
-        expect(widget.summaryBadge.textContent).toBe("Loading project...");
-
-        // Manual refresh while initial load is in flight preserves Loading state
-        widget.refresh();
-        expect(analyzeSpy).not.toHaveBeenCalled();
-        expect(widget.summaryBadge.textContent).toBe("Loading project...");
-
-        // loadFailed (which leaves _loadCounter > 0) still ends the loading guard and unblocks refresh
-        global.pubsub.emit("loadFailed");
+        // 1. Opening AFTER a failed load whose _loadCounter stayed > 0 must NOT get stuck waiting
+        activity.blocks = makeLoaderBlocks(false);
+        activity.blocks._loadCounter = 3;
+        const staleCounterWidget = new CallGraphWidget(activity);
         expect(analyzeSpy).toHaveBeenCalledTimes(1);
-        expect(widget.summaryBadge.textContent).not.toBe("Loading project...");
+        expect(staleCounterWidget.summaryBadge.textContent).not.toBe("Loading project...");
+        staleCounterWidget.destroy();
 
-        // Re-test full finishedLoading flow with a deep Action chain
+        // 2. Fresh widget opened during load stays in Loading until finishedLoading triggers runAfterLoad
         analyzeSpy.mockClear();
-        activity.blocks._loadCounter = 0;
+        const loaderBlocks = makeLoaderBlocks(true);
+        activity.blocks = loaderBlocks;
+        const freshWidget = new CallGraphWidget(activity);
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(freshWidget.summaryBadge.textContent).toBe("Loading project...");
+        expect(loaderBlocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        // Manual refresh during active load still preserves Loading state
+        freshWidget.refresh();
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(freshWidget.summaryBadge.textContent).toBe("Loading project...");
+
         const chainLength = 500;
         const blocks = [];
         for (let i = 0; i < chainLength; i++) {
@@ -974,17 +1000,60 @@ describe("CallGraphWidget", () => {
                 });
             }
         }
-        activity.blocks.blockList = blocks;
+        loaderBlocks.blockList = blocks;
 
         global.pubsub.emit("finishedLoading");
+        loaderBlocks.flushAfterLoad();
+        await Promise.resolve();
         expect(analyzeSpy).toHaveBeenCalledTimes(1);
-        expect(widget.currentAnalysis.nodes.filter(n => n.type === "action")).toHaveLength(
+        expect(freshWidget.currentAnalysis.nodes.filter(n => n.type === "action")).toHaveLength(
             chainLength
         );
 
-        widget.destroy();
+        // 3. Subsequent queued load while idle: Refresh during new load defers until load completes;
+        //    failed earlier load with queued follow-up stays deferred until follow-up settles
+        analyzeSpy.mockClear();
+        loaderBlocks.setLoading(true);
+        freshWidget.refresh();
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(freshWidget.summaryBadge.textContent).toBe("Loading project...");
+
+        // Simulate earlier load failure while queued load keeps isLoading() === true
+        loaderBlocks.clearAfterLoad();
+        global.pubsub.emit("loadFailed");
+        await Promise.resolve();
+        expect(analyzeSpy).not.toHaveBeenCalled();
+
+        // Queued follow-up completes
+        loaderBlocks.flushAfterLoad();
+        await Promise.resolve();
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+
+        const finishedCb = global.pubsub.on.mock.calls.find(c => c[0] === "finishedLoading")[1];
+        const failedCb = global.pubsub.on.mock.calls.find(c => c[0] === "loadFailed")[1];
+        freshWidget.destroy();
         expect(pubsubHandlers.get("finishedLoading").has(finishedCb)).toBe(false);
         expect(pubsubHandlers.get("loadFailed").has(failedCb)).toBe(false);
+
+        // 4. Standalone loadFailed with idle loader ends wait and refreshes once;
+        //    destroying before deferred microtask runs skips refresh cleanly
+        analyzeSpy.mockClear();
+        loaderBlocks.setLoading(true);
+        const failedWidget = new CallGraphWidget(activity);
+        expect(failedWidget.summaryBadge.textContent).toBe("Loading project...");
+        loaderBlocks.clearAfterLoad();
+        loaderBlocks.setLoading(false);
+        global.pubsub.emit("loadFailed");
+        await Promise.resolve();
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(failedWidget.summaryBadge.textContent).not.toBe("Loading project...");
+
+        analyzeSpy.mockClear();
+        global.pubsub.emit("finishedLoading");
+        failedWidget.destroy();
+        await Promise.resolve();
+        expect(analyzeSpy).not.toHaveBeenCalled();
+
         analyzeSpy.mockRestore();
     });
 });

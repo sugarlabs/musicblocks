@@ -277,27 +277,57 @@ class CallGraphLayout {
                 }
 
                 const clearancePad = 6;
-                const cubicHitsCard = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, card) => {
-                    const left = card.x - card.width / 2 - clearancePad;
-                    const right = card.x + card.width / 2 + clearancePad;
-                    const top = card.y - card.height / 2 - clearancePad;
-                    const bottom = card.y + card.height / 2 + clearancePad;
-                    const steps = 40;
-                    for (let i = 1; i < steps; i++) {
-                        const t = i / steps;
-                        const u = 1 - t;
-                        const x =
+                const endpointCards = [src, tgt];
+                const evalCubic = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, t) => {
+                    const u = 1 - t;
+                    return {
+                        x:
                             u * u * u * sx +
                             3 * u * u * t * c1x +
                             3 * u * t * t * c2x +
-                            t * t * t * tx;
-                        const y =
+                            t * t * t * tx,
+                        y:
                             u * u * u * sy +
                             3 * u * u * t * c1y +
                             3 * u * t * t * c2y +
-                            t * t * t * ty;
-                        if (x >= left && x <= right && y >= top && y <= bottom) {
+                            t * t * t * ty
+                    };
+                };
+
+                const cubicHitsCard = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, card, isEndpoint) => {
+                    const left = isEndpoint
+                        ? card.x - card.width / 2 + 1
+                        : card.x - card.width / 2 - clearancePad;
+                    const right = isEndpoint
+                        ? card.x + card.width / 2 - 1
+                        : card.x + card.width / 2 + clearancePad;
+                    const top = card.y - card.height / 2 - clearancePad;
+                    const bottom = card.y + card.height / 2 + clearancePad;
+                    const pointHits = (t, pt) =>
+                        t > 0 &&
+                        t < 1 &&
+                        pt.y >= top &&
+                        pt.y <= bottom &&
+                        pt.x >= left &&
+                        pt.x <= right;
+                    const stack = [[0, 1, 0]];
+                    while (stack.length > 0) {
+                        const [t0, t1, depth] = stack.pop();
+                        const p0 = evalCubic(sx, sy, c1x, c1y, c2x, c2y, tx, ty, t0);
+                        const p1 = evalCubic(sx, sy, c1x, c1y, c2x, c2y, tx, ty, t1);
+                        if (pointHits(t0, p0) || pointHits(t1, p1)) {
                             return true;
+                        }
+                        const minLocalY = Math.min(p0.y, p1.y);
+                        const maxLocalY = Math.max(p0.y, p1.y);
+                        if (
+                            depth < 4 ||
+                            (maxLocalY >= top && minLocalY <= bottom && Math.abs(p1.y - p0.y) > 4)
+                        ) {
+                            if (depth < 12) {
+                                const mid = (t0 + t1) / 2;
+                                stack.push([mid, t1, depth + 1], [t0, mid, depth + 1]);
+                            }
                         }
                     }
                     return false;
@@ -310,9 +340,37 @@ class CallGraphLayout {
                     const offset = isRight ? defaultPad : -defaultPad;
                     const c1x = sx + offset;
                     const c2x = tx + offset;
-                    const clear = rangeCards.every(
-                        card => !cubicHitsCard(sx, src.y, c1x, src.y, c2x, tgt.y, tx, tgt.y, card)
-                    );
+                    const clear =
+                        rangeCards.every(
+                            card =>
+                                !cubicHitsCard(
+                                    sx,
+                                    src.y,
+                                    c1x,
+                                    src.y,
+                                    c2x,
+                                    tgt.y,
+                                    tx,
+                                    tgt.y,
+                                    card,
+                                    false
+                                )
+                        ) &&
+                        endpointCards.every(
+                            card =>
+                                !cubicHitsCard(
+                                    sx,
+                                    src.y,
+                                    c1x,
+                                    src.y,
+                                    c2x,
+                                    tgt.y,
+                                    tx,
+                                    tgt.y,
+                                    card,
+                                    true
+                                )
+                        );
                     return {
                         clear,
                         minX: Math.min(c1x, c2x),

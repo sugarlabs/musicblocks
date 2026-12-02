@@ -43,13 +43,25 @@ class CallGraphWidget {
         };
         this.isPanning = false;
         this.startPanPoint = { x: 0, y: 0 };
-        this._waitingForProjectLoad = Number(this.activity?.blocks?._loadCounter) > 0;
+        this._pendingLoadRefresh = false;
 
-        this._onProjectLoadComplete = () => {
-            this._waitingForProjectLoad = false;
-            if (this.isOpen) {
+        this._flushDeferredRefresh = () => {
+            if (!this.isOpen) {
+                return;
+            }
+            if (this._isProjectLoading()) {
+                this._deferRefreshAfterLoad();
+                return;
+            }
+            if (this._pendingLoadRefresh) {
+                this._pendingLoadRefresh = false;
                 this.refresh();
             }
+        };
+
+        this._onProjectLoadComplete = () => {
+            this._pendingLoadRefresh = true;
+            Promise.resolve().then(this._flushDeferredRefresh);
         };
 
         try {
@@ -67,6 +79,29 @@ class CallGraphWidget {
         } catch (err) {
             this.destroy();
             throw err;
+        }
+    }
+
+    /**
+     * Checks whether the block loader currently reports an active project load.
+     *
+     * @private
+     * @returns {boolean}
+     */
+    _isProjectLoading() {
+        const blocks = this.activity?.blocks;
+        return typeof blocks?.isLoading === "function" ? Boolean(blocks.isLoading()) : false;
+    }
+
+    /**
+     * Registers a deferred refresh callback via the loader when available.
+     *
+     * @private
+     */
+    _deferRefreshAfterLoad() {
+        this._pendingLoadRefresh = true;
+        if (typeof this.activity?.blocks?.runAfterLoad === "function") {
+            this.activity.blocks.runAfterLoad(this._flushDeferredRefresh);
         }
     }
 
@@ -309,13 +344,15 @@ class CallGraphWidget {
      * Re-analyzes the current workspace blocks and renders the updated graph.
      */
     refresh() {
-        if (this._waitingForProjectLoad) {
+        if (this._isProjectLoading()) {
             if (this.summaryBadge) {
                 this.summaryBadge.textContent =
                     typeof _ === "function" ? _("Loading project...") : "Loading project...";
             }
+            this._deferRefreshAfterLoad();
             return;
         }
+        this._pendingLoadRefresh = false;
         const blocks = this.activity?.blocks?.blockList || [];
         const Analyzer =
             typeof CallGraphAnalyzer !== "undefined"
