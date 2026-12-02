@@ -1,4 +1,4 @@
-/* global generateNoteNames */
+/* global generateNoteNames, normalizeEDO */
 
 /**
  * Copyright (c) 2025 Anvita Prasad DMP'25
@@ -110,8 +110,11 @@ TunerDisplay.prototype.draw = function () {
     ctx.fillRect(meterX + meterWidth / 2 - 1, meterY, 2, meterHeight);
 
     // Draw the indicator
-    const indicatorX = meterX + meterWidth / 2 + (this.cents / 50) * (meterWidth / 2);
-    ctx.fillStyle = this._indicatorColor(this.cents, { successColor, errorColor });
+    const safeCents = Number.isFinite(this.cents) ? this.cents : 0;
+    const safeFrequency = Number.isFinite(this.frequency) ? this.frequency : 0;
+    const clampedCents = Math.max(-50, Math.min(50, safeCents));
+    const indicatorX = meterX + meterWidth / 2 + (clampedCents / 50) * (meterWidth / 2);
+    ctx.fillStyle = this._indicatorColor(safeCents, { successColor, errorColor });
     ctx.fillRect(indicatorX - 2, meterY - 5, 4, meterHeight + 10);
 
     // Position text much lower in the canvas
@@ -124,20 +127,32 @@ TunerDisplay.prototype.draw = function () {
     // Draw the cents deviation
     ctx.font = "24px Arial";
     ctx.fillText(
-        (this.cents >= 0 ? "+" : "") + Math.round(this.cents) + "¢",
+        (safeCents >= 0 ? "+" : "") + Math.round(safeCents) + "¢",
         width / 2,
         height - 160
     ); // Much lower position
 
     // Draw the frequency
     ctx.font = "18px Arial";
-    ctx.fillText(this.frequency.toFixed(1) + " Hz", width / 2, height - 40); // Near bottom
+    ctx.fillText(safeFrequency.toFixed(1) + " Hz", width / 2, height - 40); // Near bottom
 };
 
 /**
  * TunerUtils class for pitch detection and calculation
  */
 const TunerUtils = {
+    /**
+     * Normalizes an EDO value to a supported integer range (1..256), defaulting to 12.
+     * @param {number} edo - The requested divisions per octave.
+     * @returns {number} A valid integer EDO.
+     */
+    _resolveEDO: function (edo) {
+        if (typeof normalizeEDO === "function") {
+            return normalizeEDO(edo);
+        }
+        return Number.isInteger(edo) && edo >= 1 && edo <= 256 ? edo : 12;
+    },
+
     /**
      * Converts a frequency to pitch information
      * @param {number} frequency - The frequency to convert
@@ -146,15 +161,14 @@ const TunerUtils = {
     frequencyToPitch: function (frequency, edo) {
         const A4 = 440;
         const C0 = A4 * Math.pow(2, -4.75);
-        const currentEDO = edo || 12;
+        const currentEDO = this._resolveEDO(edo);
         const noteNames = generateNoteNames(currentEDO);
 
-        if (frequency < C0) {
+        if (!Number.isFinite(frequency) || frequency < C0) {
             return ["C", 0, C0];
         }
 
         const h = Math.round(currentEDO * Math.log2(frequency / C0));
-        const octave = Math.floor(h / currentEDO);
         const steppedN = ((h % currentEDO) + currentEDO) % currentEDO;
         const cents = Math.round(1200 * Math.log2(frequency / (C0 * Math.pow(2, h / currentEDO))));
 
@@ -168,7 +182,7 @@ const TunerUtils = {
      * @returns {{note: string, cents: number}}
      */
     frequencyToNote: function (frequency, edo) {
-        if (frequency <= 0) return { note: "---", cents: 0 };
+        if (!Number.isFinite(frequency) || frequency <= 0) return { note: "---", cents: 0 };
 
         const result = this.frequencyToPitch(frequency, edo);
         return { note: result[0], cents: result[1] };
@@ -181,6 +195,9 @@ const TunerUtils = {
      * @returns {number} The calculated playback rate
      */
     calculatePlaybackRate: function (baseCents, adjustment) {
+        if (!Number.isFinite(baseCents) || !Number.isFinite(adjustment)) {
+            return 1;
+        }
         return Math.pow(2, (baseCents + adjustment) / 1200);
     }
 };
@@ -422,7 +439,8 @@ function Tuner() {
         const YIN = (sampleRate, bufferSize = 2048, threshold = 0.1) => {
             // Low-Pass Filter to remove high-frequency noise
             const lowPassFilter = (buffer, cutoff = 500) => {
-                const alpha = (2 * Math.PI * cutoff) / sampleRate;
+                const rawAlpha = (2 * Math.PI * cutoff) / sampleRate;
+                const alpha = Number.isFinite(rawAlpha) ? Math.min(1, Math.max(0, rawAlpha)) : 1;
                 return buffer.map((sample, i, arr) =>
                     i > 0 ? alpha * sample + (1 - alpha) * arr[i - 1] : sample
                 );
@@ -449,7 +467,7 @@ function Tuner() {
                 let runningSum = 0;
                 return diff.map((value, tau) => {
                     runningSum += value;
-                    return tau === 0 ? 1 : value / (runningSum / tau);
+                    return tau === 0 || runningSum === 0 ? 1 : value / (runningSum / tau);
                 });
             };
 
@@ -477,13 +495,25 @@ function Tuner() {
                 const s0 = cmnDiff[x0],
                     s1 = cmnDiff[tau],
                     s2 = cmnDiff[x2];
-                const adjustment = (s0 - s2) / (2 * (s0 - 2 * s1 + s2));
+                const denom = 2 * (s0 - 2 * s1 + s2);
+                if (!Number.isFinite(denom) || denom === 0) {
+                    return tau;
+                }
+                const adjustment = (s0 - s2) / denom;
 
                 return tau + adjustment;
             };
 
             // Main Pitch Detection Function
             return buffer => {
+                if (
+                    !Number.isFinite(sampleRate) ||
+                    sampleRate <= 0 ||
+                    !buffer ||
+                    buffer.length < 4
+                ) {
+                    return -1;
+                }
                 buffer = lowPassFilter(buffer, 300);
                 const diff = difference(buffer);
                 const cmnDiff = cumulativeMeanNormalizedDifference(diff);
@@ -492,6 +522,9 @@ function Tuner() {
                 if (tau === -1) return -1;
 
                 const tauInterp = parabolicInterpolation(cmnDiff, tau);
+                if (!Number.isFinite(tauInterp) || tauInterp <= 0) {
+                    return -1;
+                }
                 return sampleRate / tauInterp;
             };
         };
@@ -1237,7 +1270,7 @@ function Tuner() {
     };
 
     const frequencyToNote = frequency => {
-        if (frequency <= 0) return { note: "---", cents: 0 };
+        if (!Number.isFinite(frequency) || frequency <= 0) return { note: "---", cents: 0 };
 
         const A4 = 440;
         const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -1277,7 +1310,7 @@ function Tuner() {
         const pitch = this.detectPitch(buffer);
 
         // Return detected pitch or default to A4
-        return pitch > 0 ? pitch : 440;
+        return Number.isFinite(pitch) && pitch > 0 ? pitch : 440;
     };
 }
 

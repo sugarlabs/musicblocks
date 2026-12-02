@@ -238,6 +238,35 @@ describe("Tuner Widget", () => {
 
                 expect(result[2]).toBe(freq);
             });
+
+            test.each([NaN, Infinity, -Infinity, 0, -440])(
+                "handles non-finite or non-positive frequency %p safely",
+                badFreq => {
+                    const result = TunerUtils.frequencyToPitch(badFreq);
+
+                    expect(result[0]).toBe("C");
+                    expect(result[1]).toBe(0);
+                    expect(Number.isFinite(result[2])).toBe(true);
+                }
+            );
+
+            test.each([-12, 0, 1.5, NaN, Infinity, 500, null, "12"])(
+                "normalizes invalid EDO %p to 12-EDO without undefined note names",
+                badEdo => {
+                    const result = TunerUtils.frequencyToPitch(440, badEdo);
+
+                    expect(result[0]).toBe("A");
+                    expect(result[1]).toBe(0);
+                }
+            );
+
+            test("supports valid non-12 EDO values like 19-EDO", () => {
+                const result = TunerUtils.frequencyToPitch(440, 19);
+
+                expect(typeof result[0]).toBe("string");
+                expect(result[0]).toBeDefined();
+                expect(Number.isFinite(result[1])).toBe(true);
+            });
         });
     });
 
@@ -246,9 +275,18 @@ describe("Tuner Widget", () => {
             [440, { note: "A", cents: 0 }],
             [438, { note: "A", cents: -8 }],
             [442, { note: "A", cents: 8 }],
-            [0, { note: "---", cents: 0 }]
-        ])("returns the note and cents for %d Hz", (frequency, expected) => {
+            [0, { note: "---", cents: 0 }],
+            [-440, { note: "---", cents: 0 }],
+            [NaN, { note: "---", cents: 0 }],
+            [Infinity, { note: "---", cents: 0 }],
+            [-Infinity, { note: "---", cents: 0 }]
+        ])("returns the note and cents for %p Hz", (frequency, expected) => {
             expect(TunerUtils.frequencyToNote(frequency)).toEqual(expected);
+        });
+
+        test("handles invalid EDO without returning undefined note", () => {
+            expect(TunerUtils.frequencyToNote(440, -5)).toEqual({ note: "A", cents: 0 });
+            expect(TunerUtils.frequencyToNote(440, NaN)).toEqual({ note: "A", cents: 0 });
         });
     });
 
@@ -350,6 +388,11 @@ describe("Tuner Widget", () => {
 
                 expect(rate).toBeGreaterThan(1);
                 expect(rate).toBeLessThan(Math.pow(2, 1 / 12));
+            });
+
+            test("returns 1 for non-finite inputs", () => {
+                expect(TunerUtils.calculatePlaybackRate(NaN, 0)).toBe(1);
+                expect(TunerUtils.calculatePlaybackRate(0, Infinity)).toBe(1);
             });
         });
     });
@@ -596,6 +639,42 @@ describe("Tuner Widget", () => {
                 display.cents = -6;
                 display.draw();
                 expect(fillStyles[2]).toBe("#ef4444");
+            });
+
+            test("safely renders fallback values when cents or frequency are non-finite", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+                display.note = "A";
+                display.cents = NaN;
+                display.frequency = Infinity;
+
+                display.draw();
+
+                expect(mockCtx.fillText).toHaveBeenCalledWith(
+                    "+0¢",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+                expect(mockCtx.fillText).toHaveBeenCalledWith(
+                    "0.0 Hz",
+                    expect.any(Number),
+                    expect.any(Number)
+                );
+                const indicatorCall = mockCtx.fillRect.mock.calls[2];
+                expect(Number.isFinite(indicatorCall[0])).toBe(true);
+            });
+
+            test("clamps indicator position within the meter bar for extreme cents", () => {
+                const display = new TunerDisplay(mockCanvas, 400, 300);
+                display.cents = 500;
+                display.draw();
+                const sharpX = mockCtx.fillRect.mock.calls[2][0];
+
+                mockCtx.fillRect.mockClear();
+                display.cents = 50;
+                display.draw();
+                const maxEdgeX = mockCtx.fillRect.mock.calls[2][0];
+
+                expect(sharpX).toBe(maxEdgeX);
             });
         });
 

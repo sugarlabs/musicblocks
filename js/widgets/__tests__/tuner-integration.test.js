@@ -53,12 +53,18 @@ describe("Tuner", () => {
             expect(tuner.getTunerFrequency()).toBe(440);
         });
 
-        it("should return 440 when detected pitch is zero or negative", () => {
+        it("should return 440 when detected pitch is zero, negative, or non-finite", () => {
             tuner.audioInput.analyser = { getValue: jest.fn(() => new Float32Array(16)) };
             tuner.detectPitch = jest.fn(() => 0);
             expect(tuner.getTunerFrequency()).toBe(440);
 
             tuner.detectPitch = jest.fn(() => -1);
+            expect(tuner.getTunerFrequency()).toBe(440);
+
+            tuner.detectPitch = jest.fn(() => NaN);
+            expect(tuner.getTunerFrequency()).toBe(440);
+
+            tuner.detectPitch = jest.fn(() => Infinity);
             expect(tuner.getTunerFrequency()).toBe(440);
         });
 
@@ -645,6 +651,45 @@ describe("Tuner with the real Synth", () => {
         expect(tuner.displayText).toBeNull();
         expect(document.getElementById("centsText").textContent).toMatch(/cents/);
         expect(document.getElementById("centsText").textContent).not.toBe("+1 octave");
+    });
+
+    test("detectPitch returns -1 or finite frequency on degenerate inputs without NaN", async () => {
+        jest.spyOn(tuner.audioInput, "getSampleRate").mockReturnValue(44100);
+        await tuner.startTuner();
+        tuner.stopTuner();
+
+        expect(tuner.detectPitch(null)).toBe(-1);
+        expect(tuner.detectPitch(new Float32Array(0))).toBe(-1);
+        expect(tuner.detectPitch(new Float32Array(3))).toBe(-1);
+
+        // Flat-bottom periodic square wave produces zero-curvature troughs where
+        // s0 === s1 === s2 in parabolic interpolation.
+        const square = new Float32Array(2048);
+        for (let i = 0; i < square.length; i++) {
+            square[i] = i % 100 < 50 ? 1 : -1;
+        }
+        const squarePitch = tuner.detectPitch(square);
+        expect(Number.isFinite(squarePitch)).toBe(true);
+        expect(squarePitch).toBeGreaterThan(0);
+
+        // Constant non-zero DC signal
+        const dc = new Float32Array(2048).fill(0.5);
+        const dcPitch = tuner.detectPitch(dc);
+        expect(Number.isFinite(dcPitch)).toBe(true);
+    });
+
+    test("detectPitch guards invalid sampleRate and clamps filter alpha at low sampleRate", async () => {
+        jest.spyOn(tuner.audioInput, "getSampleRate").mockReturnValue(0);
+        await tuner.startTuner();
+        tuner.stopTuner();
+        expect(tuner.detectPitch(bufferForFrequency(440))).toBe(-1);
+
+        jest.spyOn(tuner.audioInput, "getSampleRate").mockReturnValue(1000);
+        await tuner.startTuner();
+        tuner.stopTuner();
+        const lowRatePitch = tuner.detectPitch(bufferForFrequency(100, 1000));
+        expect(Number.isFinite(lowRatePitch)).toBe(true);
+        expect(lowRatePitch).toBeGreaterThan(0);
     });
 });
 
