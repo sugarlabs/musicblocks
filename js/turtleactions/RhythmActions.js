@@ -82,7 +82,12 @@ function setupRhythmActions(activity) {
             const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
             const storedNoteValue = 1 / scaledNoteBeatValue;
             if (!Number.isFinite(scaledNoteBeatValue) || !Number.isFinite(1 / storedNoteValue)) {
-                activity.errorMsg(_("Note value is too large."), blk);
+                activity.errorMsg(
+                    _(
+                        "Note value is too large: the scaled note value or its reciprocal would overflow."
+                    ),
+                    blk
+                );
                 return;
             }
 
@@ -472,7 +477,12 @@ function setupRhythmActions(activity) {
             // values (a 128th note is 128; 1024 leaves ample headroom).
             const newBeatFactor = tur.singer.beatFactor / factor;
             if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
-                activity.errorMsg(_("Multiply note value factor is too small."), blk);
+                activity.errorMsg(
+                    _(
+                        "Multiply note value factor is too small: it would push the beat factor past the maximum supported value."
+                    ),
+                    blk
+                );
                 return;
             }
 

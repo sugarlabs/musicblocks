@@ -1285,7 +1285,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.beatFactor).toBe(1);
         expect(targetTurtle.singer.beatFactorValues).toEqual([]);
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Multiply note value factor is too small.",
+            "Multiply note value factor is too small: it would push the beat factor past the maximum supported value.",
             1
         );
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
@@ -1302,7 +1302,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.beatFactor).toBe(1);
         expect(targetTurtle.singer.beatFactorValues).toEqual([]);
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Multiply note value factor is too small.",
+            "Multiply note value factor is too small: it would push the beat factor past the maximum supported value.",
             1
         );
 
@@ -1353,7 +1353,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 512);
         expect(targetTurtle.singer.beatFactorValues).toEqual([]);
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Multiply note value factor is too small.",
+            "Multiply note value factor is too small: it would push the beat factor past the maximum supported value.",
             1
         );
         expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
@@ -1370,7 +1370,10 @@ describe("setupRhythmActions", () => {
         targetTurtle.singer.beatFactor = 1.5e305;
         Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
 
-        expect(activity.errorMsg).toHaveBeenCalledWith("Note value is too large.", 1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Note value is too large: the scaled note value or its reciprocal would overflow.",
+            1
+        );
         expect(targetTurtle.singer.inNoteBlock).toEqual([]);
         expect(targetTurtle.singer.noteValue).toEqual({});
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
@@ -1393,7 +1396,10 @@ describe("setupRhythmActions", () => {
         targetTurtle.singer.beatFactor = 1.5e305;
         Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
 
-        expect(activity.errorMsg).toHaveBeenCalledWith("Note value is too large.", 1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Note value is too large: the scaled note value or its reciprocal would overflow.",
+            1
+        );
         expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
         expect(activity.logo.clearNoteParams).not.toHaveBeenCalled();
         expect(targetTurtle.singer.currentBeat).toBeNull();
@@ -1411,7 +1417,10 @@ describe("setupRhythmActions", () => {
         targetTurtle.singer.beatFactor = Number.MAX_VALUE / 2048;
         Singer.RhythmActions.playNote(2048, "osctime", 0, 1);
 
-        expect(activity.errorMsg).toHaveBeenCalledWith("Note value is too large.", 1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Note value is too large: the scaled note value or its reciprocal would overflow.",
+            1
+        );
         expect(targetTurtle.singer.inNoteBlock).toEqual([]);
         expect(targetTurtle.singer.noteValue).toEqual({});
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
