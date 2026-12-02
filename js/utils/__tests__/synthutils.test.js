@@ -6013,8 +6013,9 @@ describe("Chord playback", () => {
         isCustomTemperament = global.isCustomTemperament;
         global.isCustomTemperament = require("../musicutils").isCustomTemperament;
         sourceTypes = {
-            piano: synthInstrumentsSource.piano,
-            square: synthInstrumentsSource.square
+            "piano": synthInstrumentsSource.piano,
+            "square": synthInstrumentsSource.square,
+            "chord-test-lead": synthInstrumentsSource["chord-test-lead"]
         };
         synth = new SynthClass();
         synth.startAudio = jest.fn().mockResolvedValue();
@@ -6032,29 +6033,47 @@ describe("Chord playback", () => {
         }
     });
 
-    test("plays all pitches of an oscillator chord once and disposes its voice", async () => {
-        const voice = {
-            toDestination: jest.fn().mockReturnThis(),
-            triggerAttackRelease: jest.fn(),
-            dispose: jest.fn()
-        };
-        global.Tone = { ...tone, PolySynth: jest.fn(() => voice) };
-        const oscillator = new tone.Synth({});
-        oscillator.get = () => ({ oscillator: { type: "square" }, envelope: { sustain: 0.5 } });
-        oscillator.volume = { value: -10 };
-        synthInstruments[turtle].square = oscillator;
+    test.each(["square", "chord-test-lead"])(
+        "plays every pitch for %s and keeps the voice for the full duration",
+        async name => {
+            const voice = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                dispose: jest.fn()
+            };
+            global.Tone = { ...tone, PolySynth: jest.fn(() => voice) };
+            const oscillator = new tone.Synth({});
+            oscillator.get = () => ({ oscillator: { type: "square" }, envelope: { sustain: 0.5 } });
+            oscillator.volume = { value: -10 };
+            if (name !== "square") {
+                synthInstrumentsSource[name] = [3, "square"];
+            }
+            synthInstruments[turtle][name] = oscillator;
 
-        synth.playChordOnce(turtle, ["C4", "E4", "G4"], 0.25, "square");
-        await jest.advanceTimersByTimeAsync(0);
-        expect(voice.triggerAttackRelease).toHaveBeenCalledWith(["C4", "E4", "G4"], 0.25);
-        expect(voice.dispose).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(600);
-        expect(voice.dispose).toHaveBeenCalledTimes(1);
+            synth.playChordOnce(turtle, ["C4", "E4", "G4"], 0.25, name);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(voice.triggerAttackRelease).toHaveBeenCalledWith(["C4", "E4", "G4"], 0.25);
+            await jest.advanceTimersByTimeAsync(249);
+            expect(voice.dispose).not.toHaveBeenCalled();
+            await jest.advanceTimersByTimeAsync(600);
+            expect(voice.dispose).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    test("ignores empty chords without starting audio or triggering notes", () => {
+        const onError = jest.fn();
+        jest.spyOn(synth, "trigger");
+        synth.playChordOnce(turtle, [], 0.25, "piano");
+        synth.sustainChord(turtle, [], "piano", onError)();
+        expect(synth.trigger).not.toHaveBeenCalled();
+        expect(synth.startAudio).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
     });
 
     test("holds sampled pitches on one-cycle loops and releases and disposes every source", async () => {
         const sampleRate = 48000;
-        const period = 120;
+        const midiToHz = midi => 440 * 2 ** ((midi - 69) / 12);
+        const period = Math.round(sampleRate / midiToHz(60));
         const wave = Float32Array.from({ length: sampleRate }, (_, i) =>
             i < sampleRate / 4 ? 0 : Math.sin((2 * Math.PI * i) / period)
         );
@@ -6072,10 +6091,10 @@ describe("Chord playback", () => {
         global.Tone = {
             ...tone,
             ToneAudioBuffer: { fromUrl: jest.fn().mockResolvedValue(decoded) },
-            Frequency: value => ({
-                toMidi: () => (value === "E4" ? 64 : 60),
-                toFrequency: () => (value === "E4" ? 500 : 400)
-            }),
+            Frequency: (value, unit) => {
+                const midi = unit === "midi" ? value : { C4: 60, E4: 64 }[value];
+                return { toMidi: () => midi, toFrequency: () => midiToHz(midi) };
+            },
             getContext: () => ({
                 rawContext: {
                     createBuffer: (_, size) => ({ getChannelData: () => new Float32Array(size) })
@@ -6099,20 +6118,33 @@ describe("Chord playback", () => {
         synthInstruments[turtle].piano = synth._createSampleSynth(turtle, "piano", "piano");
         const onError = jest.fn();
 
+        const fromUrl = Tone.ToneAudioBuffer.fromUrl;
+        fromUrl.mockRejectedValueOnce(new Error("Sample decode failed"));
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(Tone.Volume).not.toHaveBeenCalled();
+        expect(voices).toHaveLength(0);
+        onError.mockClear();
+
         const release = synth.sustainChord(turtle, ["C4", "E4"], "piano", onError);
         await jest.advanceTimersByTimeAsync(0);
         expect(onError).not.toHaveBeenCalled();
-        expect(Tone.ToneAudioBuffer.fromUrl).toHaveBeenCalledTimes(1);
+        expect(fromUrl).toHaveBeenCalledTimes(2);
         expect(decoded.dispose).toHaveBeenCalledTimes(1);
         expect(voices).toHaveLength(2);
         for (const voice of voices) {
             const { loop, loopEnd, loopStart } = voice.options;
             expect(loop).toBe(true);
             expect(loopStart).toBeGreaterThan(0.24);
-            expect(loopEnd - loopStart).toBeCloseTo(period / sampleRate, 6);
+            expect(Math.abs((loopEnd - loopStart) * sampleRate - period)).toBeLessThan(3);
             expect(voice.start).toHaveBeenCalledTimes(1);
         }
-        expect(voices[1].options.playbackRate / voices[0].options.playbackRate).toBeCloseTo(1.25);
+        const [cRate, eRate] = voices.map(voice => voice.options.playbackRate);
+        const { loopStart, loopEnd } = voices[0].options;
+        expect(cRate).toBeCloseTo(midiToHz(60) * (loopEnd - loopStart), 6);
+        expect(eRate).toBeCloseTo(midiToHz(64) * (loopEnd - loopStart), 6);
+        expect(eRate / cRate).toBeCloseTo(2 ** (4 / 12), 6);
 
         release();
         release();
