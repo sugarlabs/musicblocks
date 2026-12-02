@@ -5537,6 +5537,146 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
     });
 });
 
+describe("Chord playback", () => {
+    const turtle = "chord-test";
+    let synth;
+    let tone;
+    let sourceTypes;
+    let isCustomTemperament;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        tone = global.Tone;
+        isCustomTemperament = global.isCustomTemperament;
+        global.isCustomTemperament = require("../musicutils").isCustomTemperament;
+        sourceTypes = {
+            piano: synthInstrumentsSource.piano,
+            square: synthInstrumentsSource.square
+        };
+        synth = new SynthClass();
+        synth.startAudio = jest.fn().mockResolvedValue();
+        synthInstruments[turtle] = {};
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.Tone = tone;
+        global.isCustomTemperament = isCustomTemperament;
+        delete synthInstruments[turtle];
+        for (const [name, source] of Object.entries(sourceTypes)) {
+            if (source) synthInstrumentsSource[name] = source;
+            else delete synthInstrumentsSource[name];
+        }
+    });
+
+    test("plays all pitches of an oscillator chord once and disposes its voice", async () => {
+        const voice = {
+            toDestination: jest.fn().mockReturnThis(),
+            triggerAttackRelease: jest.fn(),
+            dispose: jest.fn()
+        };
+        global.Tone = { ...tone, PolySynth: jest.fn(() => voice) };
+        const oscillator = new tone.Synth({});
+        oscillator.get = () => ({ oscillator: { type: "square" }, envelope: { sustain: 0.5 } });
+        oscillator.volume = { value: -10 };
+        synthInstruments[turtle].square = oscillator;
+
+        synth.playChordOnce(turtle, ["C4", "E4", "G4"], 0.25, "square");
+        await jest.advanceTimersByTimeAsync(0);
+        expect(voice.triggerAttackRelease).toHaveBeenCalledWith(["C4", "E4", "G4"], 0.25);
+        expect(voice.dispose).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(600);
+        expect(voice.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    test("holds sampled pitches on one-cycle loops and releases and disposes every source", async () => {
+        const sampleRate = 48000;
+        const period = 120;
+        const wave = Float32Array.from({ length: sampleRate }, (_, i) =>
+            Math.sin((2 * Math.PI * i) / period)
+        );
+        const decoded = {
+            get: () => ({
+                sampleRate,
+                length: wave.length,
+                numberOfChannels: 1,
+                getChannelData: () => wave
+            }),
+            dispose: jest.fn()
+        };
+        const output = { toDestination: jest.fn().mockReturnThis(), dispose: jest.fn() };
+        const voices = [];
+        global.Tone = {
+            ...tone,
+            ToneAudioBuffer: { fromUrl: jest.fn().mockResolvedValue(decoded) },
+            Frequency: value => ({
+                toMidi: () => (value === "E4" ? 64 : 60),
+                toFrequency: () => (value === "E4" ? 500 : 400)
+            }),
+            getContext: () => ({
+                rawContext: {
+                    createBuffer: (_, size) => ({ getChannelData: () => new Float32Array(size) })
+                }
+            }),
+            Volume: jest.fn(() => output),
+            ToneBufferSource: jest.fn(options => {
+                const voice = {
+                    options,
+                    connect: jest.fn().mockReturnThis(),
+                    start: jest.fn(),
+                    stop: jest.fn(),
+                    dispose: jest.fn()
+                };
+                voices.push(voice);
+                return voice;
+            })
+        };
+        synth.loadSamples();
+        synth.samples.voice.piano = "piano-sample";
+        synthInstruments[turtle].piano = synth._createSampleSynth(turtle, "piano", "piano");
+        const onError = jest.fn();
+
+        const release = synth.sustainChord(turtle, ["C4", "E4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).not.toHaveBeenCalled();
+        expect(Tone.ToneAudioBuffer.fromUrl).toHaveBeenCalledTimes(1);
+        expect(decoded.dispose).toHaveBeenCalledTimes(1);
+        expect(voices).toHaveLength(2);
+        for (const voice of voices) {
+            const { loop, loopEnd, loopStart } = voice.options;
+            expect(loop).toBe(true);
+            expect(loopEnd - loopStart).toBeCloseTo(period / sampleRate, 6);
+            expect(voice.start).toHaveBeenCalledTimes(1);
+        }
+        expect(voices[1].options.playbackRate / voices[0].options.playbackRate).toBeCloseTo(1.25);
+
+        release();
+        release();
+        await jest.advanceTimersByTimeAsync(300);
+        expect(output.dispose).toHaveBeenCalledTimes(1);
+        for (const voice of voices) {
+            expect(voice.stop).toHaveBeenCalledTimes(1);
+            expect(voice.dispose).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    test("cancels a sustain requested before audio is ready", async () => {
+        let ready;
+        synth.startAudio.mockReturnValue(
+            new Promise(resolve => {
+                ready = resolve;
+            })
+        );
+        const onError = jest.fn();
+        const release = synth.sustainChord(turtle, ["C4"], "piano", onError);
+        release();
+        ready();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(synthInstruments[turtle]).toEqual({});
+        expect(onError).not.toHaveBeenCalled();
+    });
+});
+
 describe("DRUMNAMES Lilypond symbols", () => {
     const { DRUMNAMES } = synthutilsModule;
 
