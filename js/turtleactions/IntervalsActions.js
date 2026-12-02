@@ -280,21 +280,30 @@ function setupIntervalsActions(activity) {
             let semitones = this.GetIntervalSemitones(firstNote, secondNote, octave);
 
             let octavesRemoved = 0;
+            let stepOctavesRemoved = 0;
             if (semitones > 21) {
                 while (semitones > 12) {
                     semitones -= 12;
                     if (totalIntervals >= temperamentLength) {
                         totalIntervals -= temperamentLength;
+                        stepOctavesRemoved += 1;
                     }
                     octavesRemoved += 1;
                 }
             }
 
+            const mapEntry = SEMITONETOINTERVALMAP[semitones];
+            const hasMappedName = Boolean(mapEntry && mapEntry[letterGap] !== undefined);
+            const intervalName = hasMappedName
+                ? mapEntry[letterGap]
+                : `${totalIntervals} ${_("steps")}`;
+            const activeOctavesRemoved = hasMappedName ? octavesRemoved : stepOctavesRemoved;
+
             // Count only the octaves taken off above: smaller intervals already
             // have a compound name (e.g. tenth), and so does "diminished octave".
-            if (octavesRemoved > 0) {
-                const count = numberToStringMap[octavesRemoved - 1] || octavesRemoved;
-                const unit = octavesRemoved > 1 ? _("octaves") : _("octave");
+            if (activeOctavesRemoved > 0) {
+                const count = numberToStringMap[activeOctavesRemoved - 1] || activeOctavesRemoved;
+                const unit = activeOctavesRemoved > 1 ? _("octaves") : _("octave");
                 lastWord = octave < 0 ? `,  ${count} ${unit}` : `, ${_("plus")} ${count} ${unit}`;
             }
 
@@ -302,11 +311,6 @@ function setupIntervalsActions(activity) {
                 lastWord += ` ${_("below")}`;
             }
 
-            const mapEntry = SEMITONETOINTERVALMAP[semitones];
-            const intervalName =
-                mapEntry && mapEntry[letterGap] !== undefined
-                    ? mapEntry[letterGap]
-                    : `${totalIntervals} ${_("steps")}`;
             const interval =
                 totalIntervals % temperamentLength === 0 && letterGap === 0
                     ? intervalName

@@ -529,6 +529,22 @@ describe("setupIntervalsActions", () => {
             expect(check("C", "C", 1)).toBe("Perfect octave");
             expect(check("C", "D", 1)).toBe("Major ninth");
             expect(check("G", "C", -1)).toBe("Perfect fifth below");
+            // Regression: C##6 down to Dbb4 in 31-EDO reduces two semitone octaves (26 -> 2)
+            // for SEMITONETOINTERVALMAP lookup, which has no entry for letterGap=6; the
+            // step fallback must pair with the single 31-step octave removed (61 -> 30).
+            expect(check("C##", "Dbb", -2)).toBe("30 steps,  one octave below");
+        });
+
+        test("31-EDO unmapped fallback counts active-step octaves rather than semitone octaves (C##6 to Dbb4)", () => {
+            logo.synth.inTemperament = "equal31";
+
+            const notes = { firstNote: "C##", secondNote: "Dbb", octave: -2 };
+            GetNotesForInterval.mockReturnValueOnce(notes);
+            GetNotesForInterval.mockReturnValueOnce(notes);
+
+            expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe(
+                "30 steps,  one octave below"
+            );
         });
 
         test("1/4 comma meantone recognizes diatonic intervals", () => {
