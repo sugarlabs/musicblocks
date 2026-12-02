@@ -2820,13 +2820,21 @@ describe("_setupFileHandlers inner callbacks", () => {
         }
         global.FileReader = MockFR;
 
+        const stageListeners = {};
         const stage = {
             update: jest.fn(),
             addEventListener: jest.fn((event, listener) => {
-                if (event === "trashsignal") listener();
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
             }),
-            removeAllEventListeners: jest.fn(),
-            dispatchEvent: jest.fn()
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
         };
         const blocks = {
             ...makeActivity().blocks,
@@ -3725,13 +3733,21 @@ describe("_setupFileHandlers inner callbacks", () => {
         global.FileReader = MockFR;
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
+        const stageListeners = {};
         const stage = {
             update: jest.fn(),
             addEventListener: jest.fn((event, listener) => {
-                if (event === "trashsignal") listener();
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
             }),
-            removeAllEventListeners: jest.fn(),
-            dispatchEvent: jest.fn()
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
         };
         const blocks = {
             ...makeActivity().blocks,
