@@ -498,6 +498,28 @@ class Logo {
     }
 
     /**
+     * A block that stops the run on an error leaves it running, so end it as Stop does.
+     * @param {boolean} stopTurtle
+     */
+    set stopTurtle(stopTurtle) {
+        if (stopTurtle && !this._stopTurtle) {
+            setTimeout(() => {
+                if (this._stopTurtle && (this._alreadyRunning || this.turtles.running())) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+        }
+        this._stopTurtle = stopTurtle;
+    }
+
+    /**
+     * @returns {boolean}
+     */
+    get stopTurtle() {
+        return this._stopTurtle;
+    }
+
+    /**
      * @returns {Object} object of Notation
      */
     get notation() {
@@ -1643,7 +1665,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
-        this.stopTurtle = true;
+        this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
@@ -1685,6 +1707,47 @@ class Logo {
         // interrupt an in-progress WAV recording.
         if (this.synth.recorder && this.synth.recorder.state === "recording")
             this.synth.recorder.stop();
+
+        // Stop Sampler microphone recording if active or starting on explicit stop
+        if (
+            (this.synth.micRecorder && this.synth.micRecorder.state === "started") ||
+            this.synth.mic ||
+            (typeof this.synth.isRecordingStarting === "function" &&
+                this.synth.isRecordingStarting())
+        ) {
+            const stopPromise = this.synth.stopRecording();
+            if (this.sample && stopPromise && typeof stopPromise.then === "function") {
+                stopPromise.then(url => {
+                    if (url && this.sample) {
+                        this.sample.recordingURL = url;
+                        if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
+                            this.sample._playbackBtn.classList.remove("disabled");
+                        }
+                    }
+                });
+            }
+        }
+        if (
+            this.sample &&
+            (this.sample.is_recording ||
+                this.sample.is_recording_starting ||
+                (typeof this.sample.isRecordingStarting === "function" &&
+                    this.sample.isRecordingStarting()))
+        ) {
+            this.sample._recordingStartToken = (this.sample._recordingStartToken || 0) + 1;
+            this.sample.is_recording = false;
+            this.sample.is_recording_starting = false;
+            if (this.sample._recordBtn) {
+                const img = this.sample._recordBtn.getElementsByTagName("img")[0];
+                if (img) {
+                    img.src = "header-icons/mic.svg";
+                }
+            }
+            if (this.sample.drawVisualIDs && this.sample.drawVisualIDs[0]) {
+                cancelAnimationFrame(this.sample.drawVisualIDs[0]);
+                this.sample.drawVisualIDs[0] = null;
+            }
+        }
 
         this.onStopTurtle();
         if (
@@ -2023,6 +2086,16 @@ class Logo {
                     }
                 }
             }
+        }
+
+        if (this.stopTurtle) {
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+            return;
         }
 
         this.svgOutput = "";
@@ -2557,6 +2630,9 @@ class Logo {
                             logo._valueBarTimeout = null;
                             if (logo.activity) logo.activity.valueBarVisible = false;
                         }, 3000);
+                    }
+                    while (tur.queue.length > queueStart) {
+                        Queue.recycle(tur.queue.pop());
                     }
                 } else {
                     logo.deps.errorHandler("I do not know how to " + blockName + ".", blk);
