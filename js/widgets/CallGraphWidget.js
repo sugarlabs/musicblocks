@@ -44,6 +44,7 @@ class CallGraphWidget {
         this.isPanning = false;
         this.startPanPoint = { x: 0, y: 0 };
         this._pendingLoadRefresh = false;
+        this._lastLoadFailed = false;
 
         this._flushDeferredRefresh = () => {
             if (!this.isOpen) {
@@ -55,11 +56,22 @@ class CallGraphWidget {
             }
             if (this._pendingLoadRefresh) {
                 this._pendingLoadRefresh = false;
-                this.refresh();
+                if (this._lastLoadFailed) {
+                    this._renderLoadFailedState();
+                } else {
+                    this.refresh();
+                }
             }
         };
 
-        this._onProjectLoadComplete = () => {
+        this._onProjectLoadFinished = () => {
+            this._lastLoadFailed = false;
+            this._pendingLoadRefresh = true;
+            Promise.resolve().then(this._flushDeferredRefresh);
+        };
+
+        this._onProjectLoadFailed = () => {
+            this._lastLoadFailed = true;
             this._pendingLoadRefresh = true;
             Promise.resolve().then(this._flushDeferredRefresh);
         };
@@ -68,8 +80,8 @@ class CallGraphWidget {
             this._setupWindow();
             this._buildUI();
             if (typeof pubsub !== "undefined" && typeof pubsub.on === "function") {
-                pubsub.on("finishedLoading", this._onProjectLoadComplete);
-                pubsub.on("loadFailed", this._onProjectLoadComplete);
+                pubsub.on("finishedLoading", this._onProjectLoadFinished);
+                pubsub.on("loadFailed", this._onProjectLoadFailed);
             }
             this.refresh();
             if (typeof this.widgetWindow?.sendToCenter === "function") {
@@ -353,6 +365,7 @@ class CallGraphWidget {
             return;
         }
         this._pendingLoadRefresh = false;
+        this._lastLoadFailed = false;
         const blocks = this.activity?.blocks?.blockList || [];
         const Analyzer =
             typeof CallGraphAnalyzer !== "undefined"
@@ -492,6 +505,38 @@ class CallGraphWidget {
     }
 
     /**
+     * Renders a centered status/empty message inside the graph SVG.
+     *
+     * @private
+     * @param {string} msg
+     */
+    _renderEmptyMessage(msg) {
+        this.graphRoot.replaceChildren();
+        const emptyText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        emptyText.setAttribute("x", "300");
+        emptyText.setAttribute("y", "200");
+        emptyText.setAttribute("text-anchor", "middle");
+        emptyText.setAttribute("class", "codemap-empty-text");
+        emptyText.textContent = msg;
+        this.graphRoot.appendChild(emptyText);
+    }
+
+    /**
+     * Displays a load-error state instead of analyzing a partial blockList after load failure.
+     *
+     * @private
+     */
+    _renderLoadFailedState() {
+        const failedMsg =
+            typeof _ === "function" ? _("Project load failed.") : "Project load failed.";
+        this._syncThemeColors();
+        if (this.summaryBadge) {
+            this.summaryBadge.textContent = failedMsg;
+        }
+        this._renderEmptyMessage(failedMsg);
+    }
+
+    /**
      * Resolves a human-readable, localized category label for a graph node.
      *
      * @private
@@ -536,16 +581,11 @@ class CallGraphWidget {
 
         // Render Empty State if no nodes exist
         if (positionedNodes.length === 0) {
-            const emptyText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-            emptyText.setAttribute("x", "300");
-            emptyText.setAttribute("y", "200");
-            emptyText.setAttribute("text-anchor", "middle");
-            emptyText.setAttribute("class", "codemap-empty-text");
-            emptyText.textContent =
+            this._renderEmptyMessage(
                 typeof _ === "function"
                     ? _("No action definitions or start stacks found in workspace.")
-                    : "No action definitions or start stacks found in workspace.";
-            this.graphRoot.appendChild(emptyText);
+                    : "No action definitions or start stacks found in workspace."
+            );
             return;
         }
 
@@ -1056,13 +1096,13 @@ class CallGraphWidget {
         if (this.viewport && this._onWheel) {
             this.viewport.removeEventListener("wheel", this._onWheel);
         }
-        if (
-            this._onProjectLoadComplete &&
-            typeof pubsub !== "undefined" &&
-            typeof pubsub.off === "function"
-        ) {
-            pubsub.off("finishedLoading", this._onProjectLoadComplete);
-            pubsub.off("loadFailed", this._onProjectLoadComplete);
+        if (typeof pubsub !== "undefined" && typeof pubsub.off === "function") {
+            if (this._onProjectLoadFinished) {
+                pubsub.off("finishedLoading", this._onProjectLoadFinished);
+            }
+            if (this._onProjectLoadFailed) {
+                pubsub.off("loadFailed", this._onProjectLoadFailed);
+            }
         }
 
         if (this.widgetWindow && typeof this.widgetWindow.destroy === "function") {

@@ -961,7 +961,13 @@ describe("CallGraphWidget", () => {
         analyzeSpy.mockClear();
         const loaderBlocks = makeLoaderBlocks(true);
         activity.blocks = loaderBlocks;
+        const callsBeforeFresh = global.pubsub.on.mock.calls.length;
         const freshWidget = new CallGraphWidget(activity);
+        const freshCalls = global.pubsub.on.mock.calls.slice(callsBeforeFresh);
+        const finishedCb = freshCalls.find(c => c[0] === "finishedLoading")[1];
+        const failedCb = freshCalls.find(c => c[0] === "loadFailed")[1];
+        expect(pubsubHandlers.get("finishedLoading").has(finishedCb)).toBe(true);
+        expect(pubsubHandlers.get("loadFailed").has(failedCb)).toBe(true);
         expect(analyzeSpy).not.toHaveBeenCalled();
         expect(freshWidget.summaryBadge.textContent).toBe("Loading project...");
         expect(loaderBlocks.runAfterLoad).toHaveBeenCalledTimes(1);
@@ -1010,8 +1016,21 @@ describe("CallGraphWidget", () => {
             chainLength
         );
 
+        // 2b. Idle open widget updates automatically after finishedLoading without manual refresh/flush
+        analyzeSpy.mockClear();
+        loaderBlocks.blockList = [
+            { id: 50, name: "action", connections: [null, 51, null], trash: false },
+            { id: 51, name: "text", value: "idleUpdated", connections: [50], trash: false }
+        ];
+        global.pubsub.emit("finishedLoading");
+        await Promise.resolve();
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(
+            freshWidget.graphRoot.querySelector('[data-node-id="action:idleUpdated"]')
+        ).not.toBeNull();
+
         // 3. Subsequent queued load while idle: Refresh during new load defers until load completes;
-        //    failed earlier load with queued follow-up stays deferred until follow-up settles
+        //    failed earlier load with queued follow-up stays deferred until follow-up succeeds
         analyzeSpy.mockClear();
         loaderBlocks.setLoading(true);
         freshWidget.refresh();
@@ -1024,20 +1043,35 @@ describe("CallGraphWidget", () => {
         await Promise.resolve();
         expect(analyzeSpy).not.toHaveBeenCalled();
 
-        // Queued follow-up completes
+        // Queued follow-up completes successfully -> resets failure flag and renders workspace
+        loaderBlocks.blockList = [
+            { id: 60, name: "action", connections: [null, 61, null], trash: false },
+            { id: 61, name: "text", value: "queuedRecovered", connections: [60], trash: false }
+        ];
+        global.pubsub.emit("finishedLoading");
         loaderBlocks.flushAfterLoad();
         await Promise.resolve();
         expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(
+            freshWidget.graphRoot.querySelector('[data-node-id="action:queuedRecovered"]')
+        ).not.toBeNull();
 
-        const finishedCb = global.pubsub.on.mock.calls.find(c => c[0] === "finishedLoading")[1];
-        const failedCb = global.pubsub.on.mock.calls.find(c => c[0] === "loadFailed")[1];
         freshWidget.destroy();
         expect(pubsubHandlers.get("finishedLoading").has(finishedCb)).toBe(false);
         expect(pubsubHandlers.get("loadFailed").has(failedCb)).toBe(false);
 
-        // 4. Standalone loadFailed with idle loader ends wait and refreshes once;
-        //    destroying before deferred microtask runs skips refresh cleanly
+        // 4. Standalone loadFailed with idle loader does NOT analyze partial blocks; renders load error state
         analyzeSpy.mockClear();
+        loaderBlocks.blockList = [
+            { id: 70, name: "start", connections: [null, 71], trash: false },
+            {
+                id: 71,
+                name: "nameddo",
+                privateData: "notYetLoadedAction",
+                connections: [70],
+                trash: false
+            }
+        ];
         loaderBlocks.setLoading(true);
         const failedWidget = new CallGraphWidget(activity);
         expect(failedWidget.summaryBadge.textContent).toBe("Loading project...");
@@ -1045,8 +1079,11 @@ describe("CallGraphWidget", () => {
         loaderBlocks.setLoading(false);
         global.pubsub.emit("loadFailed");
         await Promise.resolve();
-        expect(analyzeSpy).toHaveBeenCalledTimes(1);
-        expect(failedWidget.summaryBadge.textContent).not.toBe("Loading project...");
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(failedWidget.summaryBadge.textContent).toBe("Project load failed.");
+        expect(failedWidget.graphRoot.querySelector(".codemap-empty-text").textContent).toBe(
+            "Project load failed."
+        );
 
         analyzeSpy.mockClear();
         global.pubsub.emit("finishedLoading");

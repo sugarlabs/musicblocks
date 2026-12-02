@@ -371,6 +371,42 @@ describe("CallGraphLayout", () => {
             };
         };
 
+        const lineIntersectsRect = (x0, y0, x1, y1, left, right, top, bottom) => {
+            const dx = x1 - x0;
+            const dy = y1 - y0;
+            let tMin = 0;
+            let tMax = 1;
+            const clip = (p, q) => {
+                if (p === 0) {
+                    return q >= 0;
+                }
+                const r = q / p;
+                if (p < 0) {
+                    if (r > tMax) {
+                        return false;
+                    }
+                    if (r > tMin) {
+                        tMin = r;
+                    }
+                } else {
+                    if (r < tMin) {
+                        return false;
+                    }
+                    if (r < tMax) {
+                        tMax = r;
+                    }
+                }
+                return true;
+            };
+            return (
+                clip(-dx, x0 - left) &&
+                clip(dx, right - x0) &&
+                clip(-dy, y0 - top) &&
+                clip(dy, bottom - y0) &&
+                tMin <= tMax
+            );
+        };
+
         const assertAvoidsCards = (pathD, cards, allowEndpointInterior = false) => {
             const segments = parseSegments(pathD);
             expect(segments.length).toBeGreaterThan(0);
@@ -389,14 +425,8 @@ describe("CallGraphLayout", () => {
                     if (p1.y >= top && p1.y <= bottom && p1.x >= left && p1.x <= right) {
                         throw new Error(`Path intersects card ${card.id} at (${p1.x}, ${p1.y})`);
                     }
-                    const minSegY =
-                        seg.type === "L"
-                            ? Math.min(p0.y, p1.y)
-                            : Math.min(seg.y0, seg.y1, seg.y2, seg.y3);
-                    const maxSegY =
-                        seg.type === "L"
-                            ? Math.max(p0.y, p1.y)
-                            : Math.max(seg.y0, seg.y1, seg.y2, seg.y3);
+                    const minSegY = Math.min(seg.y0, seg.y1, seg.y2, seg.y3);
+                    const maxSegY = Math.max(seg.y0, seg.y1, seg.y2, seg.y3);
                     if (maxSegY < top || minSegY > bottom) {
                         return;
                     }
@@ -412,10 +442,34 @@ describe("CallGraphLayout", () => {
                 };
 
                 for (const seg of segments) {
-                    checkInterval(seg, 0, 1, 0);
+                    if (seg.type === "L") {
+                        if (
+                            lineIntersectsRect(
+                                seg.x0,
+                                seg.y0,
+                                seg.x1,
+                                seg.y1,
+                                left,
+                                right,
+                                top,
+                                bottom
+                            )
+                        ) {
+                            throw new Error(`Line segment intersects card ${card.id}`);
+                        }
+                    } else {
+                        checkInterval(seg, 0, 1, 0);
+                    }
                 }
             }
         };
+
+        // Sanity regression: horizontal line crossing a card between samples throws, control line above passes
+        const testCard = { id: "card:H", x: 100, y: 0, width: 140, height: 44 };
+        expect(() => assertAvoidsCards("M 0 0 L 3200 0", [testCard])).toThrow(
+            "Line segment intersects card card:H"
+        );
+        expect(() => assertAvoidsCards("M 0 -50 L 3200 -50", [testCard])).not.toThrow();
 
         const layout = CallGraphLayout.compute(graph);
         const backEdge = layout.routedEdges.find(
