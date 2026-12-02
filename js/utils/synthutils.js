@@ -2877,12 +2877,9 @@ function Synth() {
                     }
                 }
             })
-            .catch(error => {
+            .catch(() => {
                 dispose();
-                if (!stopped) {
-                    console.debug("Error sustaining chord:", error);
-                    onError();
-                }
+                if (!stopped) onError();
             });
 
         return () => {
