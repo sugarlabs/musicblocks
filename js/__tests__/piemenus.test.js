@@ -3163,7 +3163,7 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
     });
 
     test("resets _triggerLock in finally block even when getCustomFrequency throws", async () => {
-        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.ErrorHandler.capture.mockClear();
         jest.useFakeTimers();
         try {
             synth.getCustomFrequency.mockImplementation(() => {
@@ -3189,19 +3189,17 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
             expect(mockBlock._triggerLock).toBe(true);
             jest.advanceTimersByTime(150);
             expect(mockBlock._triggerLock).toBe(false);
-            expect(consoleErrorSpy).toHaveBeenCalledWith(
-                "Error during custom note preview:",
-                expect.any(Error)
-            );
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(expect.any(Error), {
+                operation: "customNotePreview"
+            });
         } finally {
-            consoleErrorSpy.mockRestore();
             jest.useRealTimers();
         }
     });
 
     test("logs warning and does not deadlock when loadSynth rejects", async () => {
         global.instruments = [];
-        const consoleWarnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        global.ErrorHandler.recoverable.mockClear();
         synth.loadSynth.mockRejectedValue(new Error("Network sound load error"));
 
         const noteLabels = {
@@ -3221,11 +3219,9 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
 
         await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
 
-        expect(consoleWarnSpy).toHaveBeenCalledWith(
-            "Failed to load synth for preview:",
-            expect.any(Error)
-        );
-        consoleWarnSpy.mockRestore();
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(expect.any(Error), {
+            operation: "loadCustomNotePreviewSynth"
+        });
     });
 
     test("awaits audio readiness and plays sound right away on first preview after page load", async () => {
@@ -3751,5 +3747,70 @@ describe("piemenuCustomNotes preview sound and frequency resolution", () => {
             4,
             5
         );
+    });
+
+    test("routes preview debug and error paths through debugLog and ErrorHandler", async () => {
+        const originalToneStart = global.Tone.start;
+        const originalBufferLoaded = global.Tone.ToneAudioBuffer.loaded;
+        const originalDebugLog = global.debugLog;
+        const originalInstruments = global.instruments;
+        const toneErr = new Error("audio blocked");
+        const bufferErr = new Error("buffer timeout");
+        const stopErr = new Error("stop failed");
+        const volErr = new Error("volume failed");
+        const triggerErr = new Error("trigger failed");
+
+        global.debugLog = jest.fn();
+        global.Tone.start = jest.fn().mockRejectedValue(toneErr);
+        global.Tone.ToneAudioBuffer.loaded = jest.fn().mockRejectedValue(bufferErr);
+        global.instruments = [{ [global.DEFAULTVOICE]: { loaded: false } }];
+        synth.stopSound = jest.fn(() => {
+            throw stopErr;
+        });
+        global.ErrorHandler.recoverable.mockClear();
+        global.ErrorHandler.capture.mockClear();
+
+        try {
+            const noteLabels = {
+                my_temperament: {
+                    pitchNumber: 1,
+                    0: [1, "C(+0¢)", 4]
+                }
+            };
+            piemenuCustomNotes(mockBlock, noteLabels, ["my_temperament"], "my_temperament", "C");
+            mockBlock._customWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 0;
+            mockBlock._cusNoteWheel.navItems[0].title = "C(+0¢)";
+
+            // Volume setup throws -> logs Tone.start + buffer wait debug and reports recoverable error
+            synth.setVolume.mockImplementationOnce(() => {
+                throw volErr;
+            });
+            await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+            expect(global.debugLog).toHaveBeenCalledWith("Tone.start() skipped or failed", toneErr);
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Error waiting for buffer load:",
+                bufferErr
+            );
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(volErr, {
+                operation: "setCustomNotePreviewVolume"
+            });
+
+            // stopSound + Trigger throw -> logs stop debug, captures error via ErrorHandler
+            synth.trigger.mockRejectedValueOnce(triggerErr);
+            await mockBlock._cusNoteWheel.navItems[0].navigateFunction();
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Failed to stop previous preview sound:",
+                stopErr
+            );
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(triggerErr, {
+                operation: "triggerCustomNotePreview"
+            });
+        } finally {
+            global.Tone.start = originalToneStart;
+            global.Tone.ToneAudioBuffer.loaded = originalBufferLoaded;
+            global.debugLog = originalDebugLog;
+            global.instruments = originalInstruments;
+        }
     });
 });
