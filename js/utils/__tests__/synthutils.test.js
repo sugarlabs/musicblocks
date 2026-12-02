@@ -3125,16 +3125,6 @@ describe("Utility Functions (logic-only)", () => {
     });
 
     describe("microphone analyser and recording player lifecycle", () => {
-        let previousDebugLog;
-
-        beforeEach(() => {
-            previousDebugLog = global.debugLog;
-            global.debugLog = jest.fn();
-        });
-
-        afterEach(() => {
-            global.debugLog = previousDebugLog;
-        });
         let savedPlayer, savedTimeout, savedAnalyser, savedMic;
 
         beforeEach(() => {
@@ -4117,7 +4107,7 @@ describe("Utility Functions (logic-only)", () => {
 
         it("safely catches and logs errors when disposing session resources during teardown", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = global.debugLog;
+            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
 
             const throwingAnalyser = {
                 dispose: jest.fn(() => {
@@ -4166,6 +4156,8 @@ describe("Utility Functions (logic-only)", () => {
                 "Error disposing sampler recorder:",
                 expect.any(Error)
             );
+
+            debugSpy.mockRestore();
         });
 
         it("returns null if an in-flight stop promise rejects", async () => {
@@ -4181,7 +4173,7 @@ describe("Utility Functions (logic-only)", () => {
 
         it("returns null and logs debug without throwing if URL.createObjectURL fails", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = global.debugLog;
+            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
             const origCreate = global.URL.createObjectURL;
             global.URL.createObjectURL = jest.fn(() => {
                 throw new Error("createObjectURL failed");
@@ -4202,6 +4194,7 @@ describe("Utility Functions (logic-only)", () => {
                 );
             } finally {
                 global.URL.createObjectURL = origCreate;
+                debugSpy.mockRestore();
             }
         });
 
