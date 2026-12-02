@@ -1138,9 +1138,19 @@ function setupWidgetBlocks(activity) {
             window.addEventListener("pointercancel", endDrag, true);
             window.addEventListener("blur", stopDrag);
         };
+        const updateStop = () => {
+            if (sustained.size) {
+                activity.toolbar?.highlightStop(window.platformColor.stopIconcolor);
+            } else if (!activity.turtles.running?.()) {
+                activity.toolbar?.resetStop();
+            }
+        };
         const removePanel = () => {
             for (const state of sustained.values()) state.release();
-            sustained.clear();
+            if (sustained.size) {
+                sustained.clear();
+                updateStop();
+            }
             for (const [key, { card }] of cards) collapsed.set(key, !card.open);
             cards.clear();
             body.replaceChildren();
@@ -1194,15 +1204,21 @@ function setupWidgetBlocks(activity) {
         panel.append(header, body, handle);
 
         return {
+            hasSustain: () => sustained.size > 0,
             clear() {
                 dismissed = false;
                 removePanel();
             },
-            show(turtle, block, pitches, instrument, duration) {
+            show(turtle, block, pitches, instrument, duration, labels = pitches) {
                 if (dismissed) return;
                 const key = turtle + ":" + block;
                 const entry = cards.get(key);
-                if (sameChord(entry, pitches, instrument) && entry.duration === duration) return;
+                if (
+                    sameChord(entry, pitches, instrument) &&
+                    entry.duration === duration &&
+                    labels.every((label, i) => label === entry.labels[i])
+                )
+                    return;
                 let card = entry?.card;
                 if (!card) {
                     card = document.createElement("details");
@@ -1210,7 +1226,7 @@ function setupWidgetBlocks(activity) {
                     card.style.marginBottom = "8px";
                     body.append(card);
                 }
-                cards.set(key, { card, pitches, instrument, duration });
+                cards.set(key, { card, pitches, labels, instrument, duration });
                 const title = document.createElement("summary");
                 title.style.minHeight = "44px";
                 title.style.cursor = "pointer";
@@ -1219,9 +1235,9 @@ function setupWidgetBlocks(activity) {
                 Object.assign(controls.style, { display: "flex", flexWrap: "wrap", gap: "6px" });
                 const play = notes =>
                     logo.synth.trigger(turtle, notes, duration, instrument, null, null);
-                for (const pitch of pitches) {
-                    controls.append(makeButton(pitch, () => play(pitch), "pitch"));
-                }
+                pitches.forEach((pitch, i) => {
+                    controls.append(makeButton(labels[i], () => play(pitch), "pitch"));
+                });
                 controls.append(
                     makeButton(_("Play once"), () =>
                         logo.synth.playChordOnce(turtle, pitches, duration, instrument)
@@ -1233,14 +1249,22 @@ function setupWidgetBlocks(activity) {
                 };
                 const startSustain = () => {
                     const next = { button: sustain, pitches, instrument };
-                    next.release = logo.synth.sustainChord(turtle, pitches, instrument, () => {
-                        if (sustained.get(key) !== next) return;
-                        sustained.delete(key);
-                        setSustainPressed(next.button, false);
-                        activity.errorMsg(_("Could not sustain the chord."), block);
-                    });
+                    next.release = logo.synth.sustainChord(
+                        turtle,
+                        pitches,
+                        instrument,
+                        cancelled => {
+                            if (sustained.get(key) !== next) return;
+                            sustained.delete(key);
+                            setSustainPressed(next.button, false);
+                            updateStop();
+                            if (!cancelled)
+                                activity.errorMsg(_("Could not sustain the chord."), block);
+                        }
+                    );
                     sustained.set(key, next);
                     setSustainPressed(sustain, true);
+                    updateStop();
                 };
                 const sustain = makeButton(_("Sustain"), () => {
                     const state = sustained.get(key);
@@ -1250,6 +1274,7 @@ function setupWidgetBlocks(activity) {
                         state.release();
                         sustained.delete(key);
                         setSustainPressed(sustain, false);
+                        updateStop();
                     }
                 });
                 const held = sustained.get(key);
@@ -1308,28 +1333,29 @@ function setupWidgetBlocks(activity) {
                 );
             };
             // Evaluate only arithmetic whose inputs are known before the run.
-            const arity = {
-                plus: 2,
-                minus: 2,
-                multiply: 2,
-                divide: 2,
-                power: 2,
-                mod: 2,
-                sqrt: 1,
-                neg: 1
+            const arithmetic = {
+                plus: (a, b) => a + b,
+                minus: (a, b) => a - b,
+                multiply: (a, b) => a * b,
+                divide: (a, b) => a / b,
+                power: (a, b) => a ** b,
+                mod: (a, b) => a % b,
+                sqrt: a => Math.sqrt(a),
+                neg: a => -a
             };
             const visiting = new Set();
-            const isNumericExpression = index => {
+            const evaluateOctave = index => {
                 const block = blocks[index];
-                if (!block || block.trash || visiting.has(index)) return false;
-                if (block.name === "number") return Number.isFinite(block.value);
-                if (!Object.hasOwn(arity, block.name)) return false;
+                if (!block || block.trash || visiting.has(index)) return NaN;
+                if (block.name === "number") return block.value;
+                if (!Object.hasOwn(arithmetic, block.name)) return NaN;
+                const operation = arithmetic[block.name];
                 visiting.add(index);
-                const inputs = block.connections.slice(1, arity[block.name] + 1);
-                const valid =
-                    inputs.length === arity[block.name] && inputs.every(isNumericExpression);
+                const inputs = block.connections.slice(1, operation.length + 1).map(evaluateOctave);
                 visiting.delete(index);
-                return valid;
+                if (inputs.length !== operation.length || !inputs.every(Number.isFinite))
+                    return NaN;
+                return operation(...inputs);
             };
 
             if (instrument && !["voicename", "text"].includes(instrument.name)) {
@@ -1353,21 +1379,14 @@ function setupWidgetBlocks(activity) {
                 }
                 const [, noteIndex, octaveIndex, next] = block.connections;
                 const note = blocks[noteIndex];
-                if (
-                    (note && !["notename", "solfege", "text"].includes(note.name)) ||
-                    (octaveIndex !== null &&
-                        octaveIndex !== undefined &&
-                        !isNumericExpression(octaveIndex))
-                ) {
+                if (note && !["notename", "solfege", "text"].includes(note.name)) {
                     unsupported();
                     return;
                 }
                 const octave =
-                    blocks[octaveIndex]?.name === "number"
-                        ? blocks[octaveIndex].value
-                        : octaveIndex === null || octaveIndex === undefined
-                          ? 4
-                          : logo.parseArg(logo, turtle, octaveIndex, index);
+                    octaveIndex === null || octaveIndex === undefined
+                        ? 4
+                        : evaluateOctave(octaveIndex);
                 if (!Number.isFinite(octave)) {
                     unsupported();
                     return;
@@ -1382,7 +1401,7 @@ function setupWidgetBlocks(activity) {
                     undefined,
                     logo.synth.inTemperament
                 );
-                if (name && name !== "rest") {
+                if (name && name !== "R" && name !== "rest") {
                     pitches.push(normalizeNoteAccidentals(name) + register);
                 }
                 index = next;
@@ -1390,11 +1409,11 @@ function setupWidgetBlocks(activity) {
             this.showChord(logo, turtle, blk, pitches, instrumentName, singer);
         }
 
-        showChord(logo, turtle, blk, pitches, instrument, singer) {
+        showChord(logo, turtle, blk, pitches, instrument, singer, labels) {
             if (!pitches.length || logo.stopTurtle) return;
             logo.chordsPanel ??= createChordsPanel(logo);
             const bpm = last(singer.bpm || []) || Singer.masterBPM || 120;
-            logo.chordsPanel.show(turtle, blk, pitches, instrument, 60 / bpm);
+            logo.chordsPanel.show(turtle, blk, pitches, instrument, 60 / bpm, labels);
         }
 
         flow(args, logo, turtle, blk) {
@@ -1413,16 +1432,34 @@ function setupWidgetBlocks(activity) {
             const playNote = tur.listeners[name];
             const instrument = last(tur.singer.instrumentNames);
             logo.setTurtleListener(turtle, name, () => {
-                const pitches = (tur.singer.notePitches[blk] || [])
-                    .map((pitch, i) =>
-                        pitch === "rest"
-                            ? null
-                            : normalizeNoteAccidentals(pitch) + tur.singer.noteOctaves[blk][i]
-                    )
-                    .filter(Boolean);
+                const singer = tur.singer;
+                const pitches = [];
+                const labels = [];
+                (singer.notePitches[blk] || []).forEach((pitch, i) => {
+                    if (pitch === "rest" || pitch === "R") return;
+                    const octave = singer.noteOctaves[blk][i];
+                    const label = normalizeNoteAccidentals(pitch) + octave;
+                    const cents = singer.noteCents?.[blk]?.[i];
+                    const hertz = singer.noteHertz?.[blk]?.[i];
+                    labels.push(label);
+                    pitches.push(
+                        cents
+                            ? hertz ||
+                                  Math.floor(
+                                      Singer.getCachedPitchToFrequency(
+                                          pitch,
+                                          octave,
+                                          cents,
+                                          singer.keySignature,
+                                          logo.synth.inTemperament
+                                      )
+                                  )
+                            : label
+                    );
+                });
                 playNote();
                 if (!tur.singer.suppressOutput && !tur.singer.justCounting.length) {
-                    this.showChord(logo, turtle, blk, pitches, instrument, tur.singer);
+                    this.showChord(logo, turtle, blk, pitches, instrument, tur.singer, labels);
                 }
             });
             return [args[1], 1];
