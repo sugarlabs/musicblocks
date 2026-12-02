@@ -2150,6 +2150,19 @@ class Logo {
                 }
             }
 
+            const turtleGenerations = new Map();
+            for (let b = 0; b < startBlocksLength; b++) {
+                if (!["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name)) {
+                    const turtle = this.blockList[startBlocks[b]].value;
+                    if (!turtleGenerations.has(turtle)) {
+                        const tur = this.turtles.ithTurtle(turtle);
+                        if (tur) {
+                            turtleGenerations.set(turtle, tur.runGeneration);
+                        }
+                    }
+                }
+            }
+
             this._timerManager.setGuardedTimeout(
                 () => {
                     if (delayStart !== 0) {
@@ -2167,6 +2180,13 @@ class Logo {
                         ) {
                             const turtle = this.blockList[startBlocks[b]].value;
                             const tur = this.turtles.ithTurtle(turtle);
+                            if (
+                                !tur ||
+                                (turtleGenerations.has(turtle) &&
+                                    tur.runGeneration !== turtleGenerations.get(turtle))
+                            ) {
+                                continue;
+                            }
 
                             tur.queue = [];
                             tur.parentFlowQueue = [];
