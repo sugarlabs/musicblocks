@@ -26,7 +26,8 @@
     FIXEDSOLFEGE, NOTENAMES, numberToPitch,
     nthDegreeToPitch, SOLFEGENAMES, buildScale, getCurrentEDO, generateNoteNames,
     _THIS_IS_TURTLE_BLOCKS_,
-    CHORDNAMES, Synth, Tone, activity, announceToScreenReader
+    CHORDNAMES, Synth, Tone, activity, announceToScreenReader,
+    debugLog, ErrorHandler
 */
 
 /*
@@ -71,6 +72,16 @@
  * @returns void
  */
 let lastWheelSize = 400;
+
+function logPreviewDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
+}
+
+function logPreviewError(level, error, operation) {
+    if (typeof ErrorHandler !== "undefined" && typeof ErrorHandler[level] === "function") {
+        ErrorHandler[level](error, { operation });
+    }
+}
 
 /**
  * Sets the dimensions of the pie menu container (`#wheelDiv`)
@@ -1573,7 +1584,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             try {
                 that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
             } catch (e) {
-                console.debug(errorContext, e);
+                logPreviewDebug(errorContext, e);
             }
         }
     };
@@ -1721,7 +1732,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             try {
                 await Tone.start();
             } catch (e) {
-                console.debug("Tone.start() skipped or failed", e);
+                logPreviewDebug("Tone.start() skipped or failed", e);
             }
             if (isStalePreview()) {
                 return;
@@ -1734,7 +1745,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                 that.activity.logo.synth.createDefaultSynth(0);
                 await that.activity.logo.synth.loadSynth(0, DEFAULTVOICE);
             } catch (e) {
-                console.warn("Failed to load synth for preview:", e);
+                logPreviewError("recoverable", e, "loadCustomNotePreviewSynth");
                 return;
             }
             if (isStalePreview()) {
@@ -1758,7 +1769,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                     await Tone.ToneAudioBuffer.loaded();
                 }
             } catch (e) {
-                console.debug("Error waiting for buffer load:", e);
+                logPreviewDebug("Error waiting for buffer load:", e);
             }
             if (isStalePreview()) {
                 return;
@@ -1775,7 +1786,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             that.activity.logo.synth.setMasterVolume(PREVIEWVOLUME);
             that.activity.logo.synth.setVolume(0, DEFAULTVOICE, PREVIEWVOLUME);
         } catch (e) {
-            console.warn("Failed to set preview volume:", e);
+            logPreviewError("recoverable", e, "setCustomNotePreviewVolume");
             return;
         }
 
@@ -1811,7 +1822,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                             false
                         );
                     } catch (e) {
-                        console.error("Synth trigger error:", e);
+                        logPreviewError("capture", e, "triggerCustomNotePreview");
                     }
                 }
                 if (isStalePreview()) {
@@ -1827,7 +1838,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                 reportPreviewError(_("Not a valid pitch name"));
             }
         } catch (err) {
-            console.error("Error during custom note preview:", err);
+            logPreviewError("capture", err, "customNotePreview");
         } finally {
             if (menuClosed) {
                 triggerUnlockTimer = null;
