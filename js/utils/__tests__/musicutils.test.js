@@ -5209,6 +5209,39 @@ describe("getNoteFromInterval edge intervals", () => {
         ]);
     });
 
+    it("normalizes repeated and equivalent accidentals for diminished 2nds", () => {
+        expect(getNoteFromInterval("E" + SHARP + SHARP + "4", "diminished 2")).toEqual([
+            "F" + SHARP,
+            4
+        ]);
+        expect(getNoteFromInterval("E##4", "diminished 2")).toEqual(["F" + SHARP, 4]);
+        expect(getNoteFromInterval("Ex4", "diminished 2")).toEqual(["F" + SHARP, 4]);
+        expect(getNoteFromInterval("E" + FLAT + FLAT + "4", "diminished 2")).toEqual([
+            "F" + DOUBLEFLAT + FLAT,
+            4
+        ]);
+        expect(getNoteFromInterval("C" + DOUBLEFLAT + FLAT + "4", "diminished 2")).toEqual([
+            "D" + DOUBLEFLAT + FLAT + FLAT + FLAT,
+            4
+        ]);
+    });
+
+    it("handles B-to-C octave transitions at high and negative octave boundaries", () => {
+        const highResult = getNoteFromInterval("B10", "diminished 2");
+        expect(highResult).toEqual(["C" + FLAT, 11]);
+        expect(pitchToNumber(highResult[0], highResult[1], "C major")).toBe(
+            pitchToNumber("B", 10, "C major")
+        );
+
+        const lowResult = getNoteFromInterval("B-1", "diminished 2");
+        expect(lowResult).toEqual(["C" + FLAT, 0]);
+        expect(pitchToNumber(lowResult[0], lowResult[1], "C major")).toBe(
+            pitchToNumber("B", -1, "C major")
+        );
+
+        expect(getNoteFromInterval("C10", "diminished 2")).toEqual(["D" + DOUBLEFLAT, 10]);
+    });
+
     it.each(Object.keys(INTERVALVALUES))("spells %s from any root", interval => {
         for (const root of ["C4", "E" + FLAT + "4", "F" + SHARP + "4", "B4"]) {
             const [note, octave] = getNoteFromInterval(root, interval);

@@ -593,12 +593,20 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
 
         // A diminished 2nd sounds the same as the unison but is a second, so it
         // takes the next letter name spelled at the root's pitch: C to D𝄫, E to F♭,
-        // E𝄪 to F♯. Work this out from the pitch numbers rather than from the major
+        // E𝄪 to F♯. Work this out from pitch numbers in a fixed reference octave
+        // (since getNumber clamps octaves outside 0..10) rather than from the major
         // 2nd, which can need more accidentals than priorAttrs holds (F𝄪♯ from E𝄪).
         else if (interval === "diminished 2") {
             const letter = pitches[(pitches.indexOf(pitch1.toUpperCase()) + 1) % 7];
             const octave = letter === "C" ? octave1 + 1 : octave1;
-            const offset = getNumber(note1, octave1, "equal") - getNumber(letter, octave, "equal");
+            const normalizedRoot = note1
+                .replaceAll(SHARP + SHARP, DOUBLESHARP)
+                .replaceAll(FLAT + FLAT, DOUBLEFLAT);
+            const refOctave = 4;
+            const nextRefOctave = letter === "C" ? refOctave + 1 : refOctave;
+            const offset =
+                getNumber(normalizedRoot, refOctave, "equal") -
+                getNumber(letter, nextRefOctave, "equal");
             const naturalIndex = priorAttrs.indexOf("");
             if (offset < -2) {
                 accidental = DOUBLEFLAT + FLAT.repeat(-offset - 2);
