@@ -56,10 +56,14 @@ const standardDurations = [
  * @returns {[string, number]}
  */
 const splitNoteName = name => {
+    if (typeof name !== "string" || name.length === 0) {
+        return ["C", 4];
+    }
     const match = /^(.*?)(-?\d+)$/.exec(name);
-    return match
-        ? [match[1], parseInt(match[2], 10)]
-        : [name.substring(0, name.length - 1), parseInt(name[name.length - 1], 10)];
+    if (match && match[1]) {
+        return [match[1], parseInt(match[2], 10)];
+    }
+    return [name, 4];
 };
 
 const getClosestStandardNoteValue = duration => {
@@ -79,9 +83,22 @@ const getClosestStandardNoteValue = duration => {
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
+// MeterActions.setBPM enforces a 30-1000 quarter-note BPM range at playback; keep MIDI
+// tempo normalization within the same bounds so imported note lengths match playback speed.
+const minMidiTempoBpm = 30;
+const maxMidiTempoBpm = 1000;
+
+const sanitizeBpm = (bpm, fallback = defaultTempo) =>
+    typeof bpm === "number" && Number.isFinite(bpm) && bpm > 0
+        ? Math.min(maxMidiTempoBpm, Math.max(minMidiTempoBpm, Math.round(bpm)))
+        : fallback;
+
 // A length no single value fits within a thirty-second note, such as a tied note or a rest of
 // several bars, is written as the largest plain value that fits plus the value of the rest.
 const getNoteValue = length => {
+    if (!Number.isFinite(length) || length <= 0) {
+        return [1, 128];
+    }
     const error = ([n, d]) => Math.abs(n / d - length);
     const closest = getClosestStandardNoteValue(length);
     if (length <= 1 / 128 || error(closest) <= 1 / 32) return closest;
@@ -96,24 +113,27 @@ const getNoteValue = length => {
 };
 
 /**
- * Seconds at a tick under MIDI timing, where 120 beats per minute applies until the first
- * tempo event.
- * @param {number} ticks
- * @param {Array<{ticks: number, bpm: number}>} tempos - midi.header.tempos, in tick order
- * @param {number} ppq - ticks per quarter note
+ * Binary-searches sorted ascending segments for the last entry with `getter(item) <= target`.
+ * @template T
+ * @param {Array<T>} segments
+ * @param {number} target
+ * @param {function(T): number} getter
  * @returns {number}
  */
-const midiTicksToSeconds = (ticks, tempos, ppq) => {
-    let seconds = 0;
-    let lastTicks = 0;
-    let bpm = defaultTempo;
-    for (const tempo of tempos) {
-        if (tempo.ticks >= ticks) break;
-        seconds += ((tempo.ticks - lastTicks) / ppq) * (60 / bpm);
-        lastTicks = tempo.ticks;
-        bpm = tempo.bpm;
+const findSegmentIndex = (segments, target, getter) => {
+    let lo = 0;
+    let hi = segments.length - 1;
+    let ans = 0;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (getter(segments[mid]) <= target) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
     }
-    return seconds + ((ticks - lastTicks) / ppq) * (60 / bpm);
+    return ans;
 };
 
 class MidiTranscriber {
@@ -135,22 +155,40 @@ class MidiTranscriber {
         this.instruments = [];
         this.trackNames = [];
 
-        this.tempos = this.midi.header.tempos || [];
+        const rawTempos = Array.isArray(this.midi.header.tempos) ? this.midi.header.tempos : [];
+        this.tempos = rawTempos
+            .filter(t => t && Number.isFinite(t.ticks) && t.ticks >= 0)
+            .slice()
+            .sort((a, b) => a.ticks - b.ticks);
         // The project plays at the tempo in force when the file starts, which is 120 bpm until
-        // the first tempo event.
+        // the first tempo event; multiple events at tick 0 resolve to the last effective one.
         this.firstTempoIsDelayed = this.tempos.length > 0 && this.tempos[0].ticks > 0;
-        this.currentMidiTempoBpm =
-            this.tempos.length > 0 && !this.firstTempoIsDelayed
-                ? Math.round(this.tempos[0].bpm)
-                : defaultTempo;
+        let tickZeroBpm = defaultTempo;
+        for (const tempo of this.tempos) {
+            if (tempo.ticks > 0) break;
+            tickZeroBpm = sanitizeBpm(tempo.bpm, tickZeroBpm);
+        }
+        this.currentMidiTempoBpm = this.firstTempoIsDelayed ? defaultTempo : tickZeroBpm;
 
         const defaultTimeSignature = [4, 4];
-        this.currentMidiTimeSignature = this.midi.header.timeSignatures;
-        if (this.currentMidiTimeSignature && this.currentMidiTimeSignature.length > 0) {
-            this.currentMidiTimeSignature = this.currentMidiTimeSignature[0].timeSignature;
+        const rawTimeSigs = this.midi.header.timeSignatures;
+        if (
+            Array.isArray(rawTimeSigs) &&
+            rawTimeSigs.length > 0 &&
+            Array.isArray(rawTimeSigs[0]?.timeSignature) &&
+            Number.isFinite(rawTimeSigs[0].timeSignature[0]) &&
+            rawTimeSigs[0].timeSignature[0] > 0 &&
+            Number.isFinite(rawTimeSigs[0].timeSignature[1]) &&
+            rawTimeSigs[0].timeSignature[1] > 0
+        ) {
+            this.currentMidiTimeSignature = rawTimeSigs[0].timeSignature;
         } else {
             this.currentMidiTimeSignature = defaultTimeSignature;
         }
+
+        // Cumulative tick-to-seconds timeline collapsed by distinct tick position for O(log T)
+        // lookup in noteSeconds() and consistent segment generation in buildTempoSegments().
+        this.tempoTimeline = this.buildTempoTimeline();
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
@@ -158,33 +196,71 @@ class MidiTranscriber {
         this.tempoSegments = this.buildTempoSegments();
     }
 
+    buildTempoTimeline() {
+        const ppq = this.midi.header.ppq;
+        const timeline = [
+            {
+                ticks: 0,
+                rawBpm: defaultTempo,
+                normBpm: defaultTempo,
+                rawSeconds: 0,
+                normSeconds: 0
+            }
+        ];
+        if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
+            timeline[0].normBpm = this.currentMidiTempoBpm;
+            return timeline;
+        }
+
+        let rawBpm = defaultTempo;
+        let normBpm = defaultTempo;
+        for (const tempo of this.tempos) {
+            if (typeof tempo.bpm === "number" && Number.isFinite(tempo.bpm) && tempo.bpm > 0) {
+                rawBpm = tempo.bpm;
+            }
+            normBpm = sanitizeBpm(tempo.bpm, normBpm);
+
+            const last = timeline[timeline.length - 1];
+            if (tempo.ticks === last.ticks) {
+                // Equal-tick tempo events overwrite in order so the final event at that tick wins.
+                last.rawBpm = rawBpm;
+                last.normBpm = normBpm;
+            } else {
+                const deltaTicks = tempo.ticks - last.ticks;
+                timeline.push({
+                    ticks: tempo.ticks,
+                    rawBpm,
+                    normBpm,
+                    rawSeconds: last.rawSeconds + (deltaTicks * 60) / ppq / last.rawBpm,
+                    normSeconds: last.normSeconds + (deltaTicks * 60) / ppq / last.normBpm
+                });
+            }
+        }
+        return timeline;
+    }
+
+    normSecondsAtTick(ticks) {
+        const idx = findSegmentIndex(this.tempoTimeline, ticks, entry => entry.ticks);
+        const seg = this.tempoTimeline[idx];
+        return seg.normSeconds + ((ticks - seg.ticks) / this.midi.header.ppq) * (60 / seg.normBpm);
+    }
+
     buildTempoSegments() {
         const ppq = this.midi.header.ppq;
-        const segments = [];
-        if (this.tempos.length === 0) {
-            segments.push({ start: 0, bpm: defaultTempo });
-            return segments;
+        // Without a valid PPQ, tick-based tempo positions cannot be mapped to seconds; keep
+        // only the effective starting tempo (default 120 if delayed, else last tick-zero BPM).
+        if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
+            return [{ start: 0, bpm: this.currentMidiTempoBpm }];
         }
-        if (this.firstTempoIsDelayed) {
-            segments.push({ start: 0, bpm: defaultTempo });
-        }
-        for (const tempo of this.tempos) {
-            segments.push({
-                start: Math.round(midiTicksToSeconds(tempo.ticks, this.tempos, ppq) * 100) / 100,
-                bpm: Math.round(tempo.bpm)
-            });
-        }
-        return segments;
+        return this.tempoTimeline.map(entry => ({
+            start: Math.round(entry.normSeconds * 100) / 100,
+            bpm: entry.normBpm
+        }));
     }
 
     // Index into this.tempoSegments of the tempo in force at a given point in the file.
     tempoSegmentIndexAt(seconds) {
-        let idx = 0;
-        for (let i = 0; i < this.tempoSegments.length; i++) {
-            if (this.tempoSegments[i].start > seconds + 1e-9) break;
-            idx = i;
-        }
-        return idx;
+        return findSegmentIndex(this.tempoSegments, seconds + 1e-9, seg => seg.start);
     }
 
     // Every note and rest is written relative to the tempo passed in, which the caller picks
@@ -195,20 +271,45 @@ class MidiTranscriber {
         return (seconds * bpm) / 240;
     }
 
-    // @tonejs/midi times notes before a delayed first tempo event at 120 bpm, but times the
-    // event itself as if its tempo applied from the start, shifting every note after it. For
-    // such files notes are timed from their ticks instead.
+    // Derive note timestamps from ticks in O(log T) whenever valid tick & PPQ metadata exist so
+    // notes and tempoSegments share the exact same sanitized tempo clock. If durationTicks is
+    // missing or non-positive while a valid onset tick exists, map the end time through the
+    // cumulative raw->normalized tempo timeline so equal-tick and mid-note changes align.
     noteSeconds(note) {
-        return this.firstTempoIsDelayed && Number.isFinite(note.ticks)
-            ? [
-                  midiTicksToSeconds(note.ticks, this.tempos, this.midi.header.ppq),
-                  midiTicksToSeconds(
-                      note.ticks + note.durationTicks,
-                      this.tempos,
-                      this.midi.header.ppq
-                  )
-              ]
-            : [note.time, note.time + note.duration];
+        const ppq = this.midi.header.ppq;
+        const hasValidPpq = Number.isFinite(ppq) && ppq > 0;
+        const hasValidOnsetTick = Number.isFinite(note.ticks) && note.ticks >= 0;
+
+        if (hasValidPpq && hasValidOnsetTick) {
+            const start = this.normSecondsAtTick(note.ticks);
+            if (Number.isFinite(note.durationTicks) && note.durationTicks > 0) {
+                return [start, this.normSecondsAtTick(note.ticks + note.durationTicks)];
+            }
+            if (!Number.isFinite(note.duration) || note.duration <= 0) {
+                return [note.time, note.time + note.duration];
+            }
+            const startSegIdx = findSegmentIndex(
+                this.tempoTimeline,
+                note.ticks,
+                entry => entry.ticks
+            );
+            const startSeg = this.tempoTimeline[startSegIdx];
+            const rawStart =
+                startSeg.rawSeconds + ((note.ticks - startSeg.ticks) * 60) / ppq / startSeg.rawBpm;
+            const rawEnd = rawStart + note.duration;
+            const endSegIdx = findSegmentIndex(
+                this.tempoTimeline,
+                rawEnd,
+                entry => entry.rawSeconds
+            );
+            const endSeg = this.tempoTimeline[endSegIdx];
+            const end =
+                endSeg.normSeconds +
+                ((rawEnd - endSeg.rawSeconds) * endSeg.rawBpm) / endSeg.normBpm;
+            return [start, end];
+        }
+
+        return [note.time, note.time + note.duration];
     }
 
     buildSchedules(track) {
@@ -364,9 +465,10 @@ class MidiTranscriber {
         this.trackNames[this.trackCount] = trackName;
         const r = this.jsONON.length;
         const isPercussionTrack =
-            track.instrument.percussion && (track.channel === 9 || track.channel === 10);
+            track.channel === 9 ||
+            Boolean(track.instrument?.percussion && (track.channel === 9 || track.channel === 10));
         let instrument = "electronic synth";
-        if (!track.instrument.percussion) {
+        if (track.instrument && !track.instrument.percussion && !isPercussionTrack) {
             const midiInstruments =
                 typeof getMidiInstrument !== "undefined" ? getMidiInstrument() : {};
             const program = track.instrument.number;
