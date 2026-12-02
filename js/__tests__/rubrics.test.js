@@ -543,5 +543,94 @@ describe("rubrics.js test suite", () => {
                 getTemperament.mockReturnValue([]);
             }
         });
+
+        it("ignores rests and non-finite or non-positive frequencies in lowestNote and highestNote", () => {
+            const freqMap = {
+                R: 0,
+                R4: 440,
+                C4: Infinity,
+                D4: -10,
+                E4: 329.63,
+                G4: 392.0
+            };
+            const activity = {
+                logo: {
+                    notation: {
+                        notationStaging: {
+                            0: [
+                                [["R"], 4],
+                                [["R4"], 4],
+                                [["C4"], 4],
+                                [["D4"], 4],
+                                [["E4"], 4],
+                                [["G4"], 4]
+                            ]
+                        }
+                    },
+                    synth: {
+                        inTemperament: false,
+                        _getFrequency: jest.fn(note => freqMap[note] ?? NaN)
+                    }
+                },
+                blocks: { blockList: [] }
+            };
+
+            const stats = getStatsFromNotation(activity);
+
+            expect(stats.lowestNote).toEqual(["E4", 4, 329.63]);
+            expect(stats.highestNote).toEqual(["G4", 5, 392.0]);
+            expect(stats.numberOfNotes).toBe(6);
+        });
+
+        it("leaves lowestNote and highestNote undefined when notation contains only rests or invalid frequencies", () => {
+            const activity = {
+                logo: {
+                    notation: {
+                        notationStaging: {
+                            0: [[["R"], 4], null, [{ bad: true }, 4], [[42, "C4"], 4]]
+                        }
+                    },
+                    synth: {
+                        inTemperament: false,
+                        _getFrequency: jest.fn(() => NaN)
+                    }
+                },
+                blocks: { blockList: [] }
+            };
+
+            const stats = getStatsFromNotation(activity);
+
+            expect(stats.lowestNote).toBeUndefined();
+            expect(stats.highestNote).toBeUndefined();
+            expect(stats.numberOfNotes).toBe(2);
+        });
+
+        it("handles blocks without protoblock or palette metadata and missing notationStaging cleanly", () => {
+            const activity = {
+                logo: {
+                    notation: {},
+                    synth: { inTemperament: false, _getFrequency: jest.fn(() => 440) }
+                },
+                blocks: {
+                    blockList: [
+                        null,
+                        { name: "rest2", trash: false },
+                        { name: "slur", trash: false, protoblock: {} },
+                        { name: "trill", trash: false, protoblock: { palette: null } },
+                        {
+                            name: "mordent",
+                            trash: false,
+                            protoblock: { palette: { name: "ornaments" } }
+                        }
+                    ]
+                }
+            };
+
+            const stats = getStatsFromNotation(activity);
+
+            expect(stats.rests).toBe(1);
+            expect(stats.ornaments).toBe(1);
+            expect(stats.numberOfNotes).toBe(0);
+        });
     });
 });
