@@ -4093,5 +4093,12 @@
     "actor": "Pyara-Singh",
     "branch": "fix/10713-practice-rhythm",
     "headRepo": "Pyara-Singh/musicblocks"
+  },
+  "10717": {
+    "pushedAt": "2026-12-02T13:24:00.681Z",
+    "sha": "23824e66f78ce24e15ecbde2d1dffda5fa05b62e",
+    "actor": "walterbender",
+    "branch": "fix/modewidget_test",
+    "headRepo": "sugarlabs/musicblocks"
   }
 }
