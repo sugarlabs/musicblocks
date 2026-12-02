@@ -2865,7 +2865,9 @@ class Activity {
 
             // Show help on startup if first-time user.
             if (this.firstTimeUser) {
-                this.showHelp();
+                Promise.resolve(this.showHelp()).catch(err => {
+                    console.error("Music Blocks: failed to open initial help", err);
+                });
             }
 
             try {

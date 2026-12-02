@@ -474,6 +474,7 @@ describe("HelpController.showProjectChecker", () => {
         resolveLazyLoad();
         await Promise.all([call1, call2]);
 
+        expect(ProjectCheckerWindowMock.instances).toHaveLength(1);
         expect(activity.projectCheckerWindow).toBeInstanceOf(ProjectCheckerWindowMock);
     });
 
