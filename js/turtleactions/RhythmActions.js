@@ -49,7 +49,8 @@ function setupRhythmActions(activity) {
          * @param {String} blkName - note block type name
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {Boolean} true if the note was accepted; false if the scaled-value
+         * guard rejected it (the caller then queues no child flow for the note)
          */
         static playNote(value, blkName, turtle, blk) {
             /**
@@ -95,7 +96,7 @@ function setupRhythmActions(activity) {
                     ),
                     blk
                 );
-                return;
+                return false;
             }
 
             // Use the outer most note when nesting to determine the beat and triggering
@@ -228,6 +229,7 @@ function setupRhythmActions(activity) {
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**

@@ -1380,7 +1380,7 @@ describe("setupRhythmActions", () => {
 
         // The same note at an ordinary beatFactor is stored finite.
         targetTurtle.singer.beatFactor = 1;
-        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+        expect(Singer.RhythmActions.playNote(2000, "osctime", 0, 1)).toBe(true);
         expect(targetTurtle.singer.noteValue[1]).toBe(1 / 2000);
         expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
     });
@@ -1437,7 +1437,7 @@ describe("setupRhythmActions", () => {
         Singer.RhythmActions.multiplyNoteValue(1e308, 0, 1);
         expect(targetTurtle.singer.beatFactor).toBe(1e-308);
         activity.logo.setTurtleListener.mockClear();
-        Singer.RhythmActions.playNote(4, "newnote", 0, 1);
+        expect(Singer.RhythmActions.playNote(4, "newnote", 0, 1)).toBe(false);
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
             "Note value is too large: the scaled note value or its reciprocal would overflow.",
