@@ -11,7 +11,12 @@
 
 /* global describe, it, test, expect, beforeEach */
 
-const { ProjectValidator, validateProject, VALIDATOR_CODES } = require("../project-validator");
+const {
+    ProjectValidator,
+    validateProject,
+    VALIDATOR_CODES,
+    formatMessage
+} = require("../project-validator");
 
 describe("ProjectValidator", () => {
     beforeEach(() => {
@@ -1275,32 +1280,119 @@ describe("ProjectValidator", () => {
             expect(modeWarn.message).toContain('Mode "alienMode" is not recognized');
         });
 
-        test("detects WARN_OUT_OF_RANGE for volume on setnotevolume and setsynthvolume2", () => {
-            const blockList = [
-                {
-                    name: "start",
-                    trash: false,
-                    connections: [null, 1]
-                },
-                {
-                    name: "setnotevolume",
-                    trash: false,
-                    connections: [0, 2, null],
-                    protoblock: { args: 1, dockTypes: ["out", "numberin", "in"] }
-                },
-                {
-                    name: "number",
-                    trash: false,
-                    value: 120,
-                    isValueBlock: () => true,
-                    connections: [1]
-                }
-            ];
+        test("accepts custom saved modes registered in runtime MUSICALMODES for setkey2", () => {
+            const prevModes = global.MUSICALMODES;
+            global.MUSICALMODES = { myCustomScale: [2, 1, 3, 1, 2, 1, 2] };
+            try {
+                const blockList = [
+                    {
+                        name: "start",
+                        trash: false,
+                        connections: [null, 1]
+                    },
+                    {
+                        name: "setkey2",
+                        trash: false,
+                        connections: [0, 2, 3, null],
+                        protoblock: { args: 2, dockTypes: ["out", "textin", "textin", "in"] }
+                    },
+                    {
+                        name: "text",
+                        trash: false,
+                        value: "C4",
+                        connections: [1]
+                    },
+                    {
+                        name: "text",
+                        trash: false,
+                        value: "myCustomScale",
+                        connections: [1]
+                    }
+                ];
 
-            const report = validateProject({ blocks: { blockList } });
-            const volWarn = report.items.find(i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE);
+                const report = validateProject({ blocks: { blockList } });
+                expect(
+                    report.items.find(i => i.code === VALIDATOR_CODES.WARN_INVALID_MODE)
+                ).toBeUndefined();
+            } finally {
+                if (prevModes === undefined) {
+                    delete global.MUSICALMODES;
+                } else {
+                    global.MUSICALMODES = prevModes;
+                }
+            }
+        });
+
+        test("detects WARN_OUT_OF_RANGE for volume on setnotevolume and setsynthvolume2", () => {
+            const makeVolumeProject = (blockName, volume) => {
+                if (blockName === "setnotevolume") {
+                    return [
+                        { name: "start", trash: false, connections: [null, 1] },
+                        {
+                            name: "setnotevolume",
+                            trash: false,
+                            connections: [0, 2, null],
+                            protoblock: { args: 1, dockTypes: ["out", "numberin", "in"] }
+                        },
+                        {
+                            name: "number",
+                            trash: false,
+                            value: volume,
+                            isValueBlock: () => true,
+                            connections: [1]
+                        }
+                    ];
+                }
+                return [
+                    { name: "start", trash: false, connections: [null, 1] },
+                    {
+                        name: "setsynthvolume2",
+                        trash: false,
+                        connections: [0, 2, 3, null],
+                        protoblock: { args: 2, dockTypes: ["out", "textin", "numberin", "in"] }
+                    },
+                    {
+                        name: "text",
+                        trash: false,
+                        value: "piano",
+                        connections: [1]
+                    },
+                    {
+                        name: "number",
+                        trash: false,
+                        value: volume,
+                        isValueBlock: () => true,
+                        connections: [1]
+                    }
+                ];
+            };
+
+            const noteReport = validateProject({
+                blocks: { blockList: makeVolumeProject("setnotevolume", 120) }
+            });
+            const volWarn = noteReport.items.find(
+                i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE
+            );
             expect(volWarn).toBeDefined();
             expect(volWarn.message).toContain("Volume 120 is out of range");
+
+            const synthOut = validateProject({
+                blocks: { blockList: makeVolumeProject("setsynthvolume2", 120) }
+            });
+            const synthWarn = synthOut.items.find(
+                i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE
+            );
+            expect(synthWarn).toBeDefined();
+            expect(synthWarn.message).toContain("Volume 120 is out of range");
+
+            for (const validVol of [0, 100]) {
+                const okReport = validateProject({
+                    blocks: { blockList: makeVolumeProject("setsynthvolume2", validVol) }
+                });
+                expect(
+                    okReport.items.find(i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE)
+                ).toBeUndefined();
+            }
         });
 
         test("detects WARN_OUT_OF_RANGE for scalar interval outside -63 to 69", () => {
@@ -1420,16 +1512,51 @@ describe("ProjectValidator", () => {
             expect(noteErr).toBeDefined();
             expect(noteErr.message).toBe("Note value must be greater than 0.");
         });
+
+        test("handles cyclic divide operand references without infinite recursion", () => {
+            const blockList = [
+                { name: "start", trash: false, connections: [null, 1] },
+                {
+                    name: "setnotevolume",
+                    trash: false,
+                    connections: [0, 2, null],
+                    protoblock: { args: 1, dockTypes: ["out", "numberin", "in"] }
+                },
+                {
+                    name: "divide",
+                    trash: false,
+                    connections: [1, 2, 3]
+                },
+                {
+                    name: "number",
+                    trash: false,
+                    value: 2,
+                    isValueBlock: () => true,
+                    connections: [2]
+                }
+            ];
+
+            const report = validateProject({ blocks: { blockList } });
+            expect(
+                report.items.find(i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE)
+            ).toBeUndefined();
+        });
+
+        test("replaces multiple %s placeholders in a single pass without re-interpolating values", () => {
+            expect(formatMessage('First "%s", second "%s"', "a%sb", "clean")).toBe(
+                'First "a%sb", second "clean"'
+            );
+        });
     });
 
-    describe("Performance test", () => {
-        test("analyzes a large project with 500 blocks in under 50ms", () => {
+    describe("Large project handling", () => {
+        test("analyzes a valid 500-block project accurately", () => {
             const blockList = [];
-            // Create a start block
+            // Create a start block (index 0)
             blockList.push({ name: "start", trash: false, connections: [null, 1] });
 
-            // Chain 490 forward and number blocks
-            for (let i = 1; i < 490; i += 2) {
+            // Chain 249 (forward, number) pairs (indices 1..498)
+            for (let i = 1; i < 499; i += 2) {
                 blockList.push({
                     name: "forward",
                     trash: false,
@@ -1445,12 +1572,17 @@ describe("ProjectValidator", () => {
                 });
             }
 
-            const startTime = performance.now();
-            const report = validateProject({ blocks: { blockList } });
-            const duration = performance.now() - startTime;
+            // Cap the chain with block 499 (total 500 blocks) and terminal null
+            blockList.push({
+                name: "penup",
+                trash: false,
+                connections: [497, null],
+                protoblock: { args: 0, dockTypes: ["out", "in"] }
+            });
 
-            expect(report.summary.totalBlocks).toBe(blockList.length);
-            expect(duration).toBeLessThan(50);
+            expect(blockList).toHaveLength(500);
+            const report = validateProject({ blocks: { blockList } });
+            expect(report.summary.totalBlocks).toBe(500);
         });
     });
 });

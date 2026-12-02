@@ -1930,3 +1930,30 @@ table.black > tbody > tr > td.spacer {
     color: #000000 !important;
     outline: 2px solid #ffff00 !important;
 }
+
+.project-checker-severity-error {
+    --project-checker-severity-color: var(--color-error, #ef4444);
+}
+
+.project-checker-severity-warning {
+    --project-checker-severity-color: var(--color-warning, #f59e0b);
+}
+
+.project-checker-severity-notice {
+    --project-checker-severity-color: var(--color-info, #3b82f6);
+}
+
+.project-checker-summary-issues.project-checker-severity-error,
+.project-checker-summary-issues.project-checker-severity-warning,
+.project-checker-summary-issues.project-checker-severity-notice {
+    border-left: 5px solid var(--project-checker-severity-color) !important;
+}
+
+.project-checker-item.project-checker-severity-error,
+.project-checker-item.project-checker-severity-warning,
+.project-checker-item.project-checker-severity-notice,
+.project-checker-item.project-checker-severity-error:hover,
+.project-checker-item.project-checker-severity-warning:hover,
+.project-checker-item.project-checker-severity-notice:hover {
+    border-left: 4px solid var(--project-checker-severity-color) !important;
+}
