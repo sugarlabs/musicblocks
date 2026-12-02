@@ -102,3 +102,11 @@ window.scrollToTop = () => {
 
 document.addEventListener("scroll", updateScrollUi);
 document.addEventListener("DOMContentLoaded", updateScrollUi);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        SCROLL_THRESHOLD,
+        isScrolledPastThreshold,
+        updateScrollUi
+    };
+}
