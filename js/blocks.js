@@ -24,7 +24,7 @@
    getNoiseSynthName, getTemperamentsList, getTextWidth,
    getVoiceSynthName, i18nSolfege, last, MathUtility, mixedNumber,
    piemenuBlockContext, prepareMacroExports, ProtoBlock,
-    setOctaveRatio, splitScaleDegree, splitSolfege, updateTemperaments,
+    splitScaleDegree, splitSolfege, updateTemperaments,
     docById, define, BlocksDependencies, deepClone, pubsub,
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
@@ -59,8 +59,7 @@
         addTemperamentToDictionary,
         getDrumSynthName, getNoiseName, getNoiseSynthName,
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
-        setOctaveRatio, splitScaleDegree, splitSolfege,
-        updateTemperaments
+        splitScaleDegree, splitSolfege, updateTemperaments
 */
 // Constants moved to js/block-constants.js
 
@@ -213,6 +212,8 @@ class Blocks {
         this.isUndoingOrRedoing = false;
         /** We keep a list of previews of stacks in the trash. */
         this.trashPreviews = {};
+        /** We keep the pre-trash workspace positions of blocks in the trash. */
+        this.trashPositions = {};
 
         /** When true, checkBounds() calls are suppressed until
          *  _endDeferCheckBounds() runs one final check. */
@@ -6702,19 +6703,17 @@ class Blocks {
                                 customName = value.customName;
                             }
                             if (value.customTemperamentNotes !== undefined) {
+                                const notes = {
+                                    octaveRatio: value.octaveSpace,
+                                    ...value.customTemperamentNotes
+                                };
                                 deleteTemperamentFromList(customName);
-                                addTemperamentToDictionary(
-                                    customName,
-                                    value.customTemperamentNotes
-                                );
+                                addTemperamentToDictionary(customName, notes);
                                 updateTemperaments();
                             }
                             /** Is this correct? */
                             if (value.startingPitch !== undefined) {
                                 that.activity.logo.synth.startingPitch = value.startingPitch;
-                            }
-                            if (value.octaveSpace !== undefined) {
-                                setOctaveRatio(value.octaveSpace);
                             }
                             that.activity.logo.customTemperamentDefined = true;
                             that.protoBlockDict["custompitch"].hidden = false;
@@ -8022,6 +8021,9 @@ class Blocks {
             if (this.blockCollapseArt && this.blockCollapseArt[blkIdx]) {
                 delete this.blockCollapseArt[blkIdx];
             }
+            if (this.trashPositions && this.trashPositions[blkIdx]) {
+                delete this.trashPositions[blkIdx];
+            }
             // The block is gone for good, so drop it from the spatial grid too --
             // otherwise _getNearbyBlocks keeps handing out this index after
             // blockList[blkIdx] has been nulled out below (issue #8610).
@@ -8047,12 +8049,147 @@ class Blocks {
         };
 
         /**
+         * Where a block is docked: its parent and the connection it uses there.
+         * @param {Block} myBlock
+         * @public
+         * @returns {{parent: number|null, slot: number|null}}
+         */
+        this.dockOf = myBlock => {
+            const parent = myBlock.connections[0];
+            return {
+                parent,
+                slot:
+                    parent === null
+                        ? null
+                        : this.blockList[parent].connections.indexOf(myBlock.blockIndex)
+            };
+        };
+
+        /**
+         * Take the stack a move history entry is about (its block down to its
+         * bottom) out of the stack it is docked in, then dock it onto dock or
+         * leave it loose at x, y. The blocks below it close the gap, or filler
+         * takes its place when it sits in an argument slot. The blocks it left
+         * are resized once it is docked again, so a stack going back into the
+         * same clamp does not redraw that clamp twice.
+         * @param {object} action
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @param {number} x
+         * @param {number} y
+         * @param {number|null} filler
+         * @private
+         * @returns {Promise}
+         */
+        this._moveStack = async (action, dock, x, y, filler = null) => {
+            const { blockId: blk, bottom = null } = action;
+            const parent = this.blockList[blk].connections[0];
+            const parentBlock = this.blockList[parent];
+            const container = parentBlock ? this.insideExpandableBlock(blk) : null;
+            if (parentBlock) {
+                const next = bottom === null ? filler : last(this.blockList[bottom].connections);
+                parentBlock.connections[parentBlock.connections.indexOf(blk)] = next;
+                this.blockList[blk].connections[0] = null;
+                if (next !== null) {
+                    this.blockList[next].connections[0] = parent;
+                }
+                if (bottom !== null) {
+                    this.blockList[bottom].connections.splice(-1, 1, null);
+                }
+                if (parentBlock.name === "action" && filler !== null) {
+                    const name = this.blockList[blk].value;
+                    const restored = this.blockList[filler].value;
+                    const { hasReturn, hasArgs } = this.actionMetadata(parent);
+                    const palette = this.activity.palettes.dict["action"];
+                    const proto = palette.protoList.find(
+                        p => p.name === "nameddo" && p.staticLabels[0] === name
+                    );
+                    if (proto) {
+                        palette.remove(proto, name);
+                    }
+                    delete this.protoBlockDict["myDo_" + name];
+                    this.newNameddoBlock(restored, hasReturn, hasArgs);
+                    this.renameNameddos(name, restored);
+                    this.renameDos(name, restored);
+                    this.activity.palettes.updatePalettes("action");
+                }
+                this.addDefaultBlock(container, blk);
+                this.adjustDocks(this.findTopBlock(parent), true);
+            }
+
+            if (!(await this._dockStack(blk, dock))) {
+                this.moveBlock(blk, x, y);
+            }
+
+            if (!parentBlock) {
+                return;
+            }
+
+            if (parentBlock.isArgClamp()) {
+                this._adjustArgClampBlock([parent]);
+            } else if (
+                parentBlock.isTwoArgBlock() ||
+                (parentBlock.isArgBlock() && parentBlock.isExpandableBlock())
+            ) {
+                this._adjustExpandableTwoArgBlock([parent]);
+            }
+            for (let clamp = container; clamp !== null; clamp = this.insideExpandableBlock(clamp)) {
+                this.clampBlocksToCheck.push([clamp, 0]);
+                if (this.blockList[clamp].name === "ifthenelse") {
+                    this.clampBlocksToCheck.push([clamp, 1]);
+                }
+            }
+            this.adjustExpandableClampBlock();
+            this.adjustDocks(this.findTopBlock(parent), true);
+        };
+
+        /**
+         * Dock a loose stack onto a connection, wherever that connection is now.
+         * @param {number} blk
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @private
+         * @returns {Promise<boolean>} false when there is nothing to dock onto
+         */
+        this._dockStack = async (blk, { parent, slot } = {}) => {
+            const myBlock = this.blockList[blk];
+            const parentBlock = this.blockList[parent];
+            if (!parentBlock || parentBlock.trash || !parentBlock.docks[slot] || myBlock.trash) {
+                return false;
+            }
+
+            this.moveBlock(
+                blk,
+                parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
+                parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
+            );
+            await this.blockMoved(blk);
+            return true;
+        };
+
+        /**
+         * Run undo and redo steps one at a time, so a stack that is still
+         * docking is in place before the next step reads the connections.
+         * @param {Function} step
+         * @private
+         * @returns {Promise}
+         */
+        this._historyQueue = Promise.resolve();
+        this._queueHistoryStep = step => {
+            this._historyQueue = this._historyQueue.then(step, step).finally(() => {
+                this.isUndoingOrRedoing = false;
+            });
+            return this._historyQueue;
+        };
+
+        this.undoAction = () => this._queueHistoryStep(this._undoStep);
+        this.redoAction = () => this._queueHistoryStep(this._redoStep);
+
+        /**
          * Send a stack of blocks to the trash.
          * @param - myBlock
          * @public
          * @returns {void}
          */
-        this.undoAction = () => {
+        this._undoStep = async () => {
             if (!this.actionHistory || this.actionHistory.length === 0) {
                 this.activity.textMsg(_("Nothing to undo."), 3000);
                 return;
@@ -8062,11 +8199,21 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                this.moveBlock(action.blockId, action.oldX, action.oldY);
-                this.blockMoved(action.blockId);
+                const displaced = this.blockList[action.displaced];
+                if (displaced && displaced.trash) {
+                    this.activity._restoreTrashById(action.displaced);
+                }
+                await this._moveStack(
+                    action,
+                    action.from,
+                    action.oldX,
+                    action.oldY,
+                    action.displaced
+                );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
@@ -8104,7 +8251,7 @@ class Blocks {
             }
         };
 
-        this.redoAction = () => {
+        this._redoStep = async () => {
             if (!this.redoActionHistory || this.redoActionHistory.length === 0) {
                 this.activity.textMsg(_("Nothing to redo."), 3000);
                 return;
@@ -8114,8 +8261,7 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                this.moveBlock(action.blockId, action.newX, action.newY);
-                this.blockMoved(action.blockId);
+                await this._moveStack(action, action.to, action.newX, action.newY);
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
@@ -8149,7 +8295,7 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = myBlock => {
+        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -8158,6 +8304,20 @@ class Blocks {
             this.activity.refreshCanvas();
 
             const thisBlock = myBlock.blockIndex;
+            let dragDx = 0;
+            let dragDy = 0;
+            if (
+                this.dragStartX !== undefined &&
+                this.dragStartY !== undefined &&
+                myBlock.container &&
+                typeof myBlock.container.x === "number" &&
+                typeof myBlock.container.y === "number"
+            ) {
+                dragDx = myBlock.container.x - this.dragStartX;
+                dragDy = myBlock.container.y - this.dragStartY;
+            }
+            this.dragStartX = undefined;
+            this.dragStartY = undefined;
 
             /** Capture a preview of the stack before hiding/uncaching. */
             const preview = this.captureStackPreview(thisBlock);
@@ -8167,8 +8327,12 @@ class Blocks {
 
             /** Add this block to the list of blocks in the trash so we can undo this action. */
             this.trashStacks.push(thisBlock);
-            if (!this.isUndoingOrRedoing) {
-                this.actionHistory.push({ type: "trash", blockId: thisBlock });
+            if (addToHistory && !this.isUndoingOrRedoing) {
+                this.actionHistory.push({
+                    type: "trash",
+                    blockId: thisBlock,
+                    from
+                });
                 this.redoActionHistory = [];
             }
 
@@ -8232,6 +8396,16 @@ class Blocks {
             this.findDragGroup(thisBlock);
             for (let b = 0; b < this.dragGroup.length; b++) {
                 const blk = this.dragGroup[b];
+                if (
+                    this.blockList[blk].container &&
+                    typeof this.blockList[blk].container.x === "number" &&
+                    typeof this.blockList[blk].container.y === "number"
+                ) {
+                    this.trashPositions[blk] = {
+                        x: this.blockList[blk].container.x - dragDx,
+                        y: this.blockList[blk].container.y - dragDy
+                    };
+                }
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);
                 this.blockList[blk].hide();
