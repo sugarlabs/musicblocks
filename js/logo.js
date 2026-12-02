@@ -2855,7 +2855,15 @@ class Logo {
         // ensured that the turtle is really finished running
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
-            if (logo._exportNotationFinished || logo._startBlocksPending) {
+            if (logo._exportNotationFinished) {
+                return;
+            }
+
+            // Start blocks waiting behind a status block have not run yet. Check
+            // again after they launch, or after none does (e.g. a start block
+            // deleted during the delay), so the run can still finish.
+            if (logo._startBlocksPending) {
+                logo._timerManager.setTimeout(__checkCompletionState, 100);
                 return;
             }
 

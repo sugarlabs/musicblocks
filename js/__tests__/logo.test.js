@@ -3415,17 +3415,27 @@ describe("Logo runFromBlockNow", () => {
         });
 
         test("does not finish an export while start blocks wait behind a status block", () => {
+            const queued = [];
+            timeoutSpy.mockImplementation(fn => {
+                queued.push(fn);
+                return 11;
+            });
+            const runQueued = () => queued.splice(0).forEach(fn => fn());
             logo.runningLilypond = true;
             logo.collectingStats = false;
             logo._startBlocksPending = true;
 
             logo.runFromBlockNow(logo, 0, 0, 0, null);
+            runQueued();
+            runQueued();
 
             expect(mockActivity.save.afterSaveLilypond).not.toHaveBeenCalled();
             expect(logo.runningLilypond).toBe(true);
 
+            // The delayed launch starts no stack, e.g. its start block was deleted.
+            // The completion check is still scheduled, so the export finishes.
             logo._startBlocksPending = false;
-            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            runQueued();
 
             expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
             expect(logo.runningLilypond).toBe(false);
