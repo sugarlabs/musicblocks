@@ -4713,6 +4713,15 @@ describe("Logo updateNotation", () => {
             expect(ties).toBe(0);
         });
 
+        test("does not split the last of five 1/5 notes in 4/4", () => {
+            // 1 - 4/5 leaves 0.19999999999999996, a hair less than 1/5.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 4 / 5, 1 / 5);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 5);
+            expect(ties).toBe(0);
+        });
+
         test("does not tie rests", () => {
             Object.assign(singer, { beatsPerMeasure: 2, noteValuePerBeat: 4 });
             expect(stage(["R"], 0.25, 1)).toEqual({ pieces: [0.25, 0.5, 0.25], ties: 0 });
