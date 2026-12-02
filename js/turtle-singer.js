@@ -2841,6 +2841,7 @@ class Singer {
                                         );
                                     }
                                 } else {
+                                    let glideOverrideUpdated = false;
                                     for (let d = 0; d < notes.length; d++) {
                                         if (
                                             notes[d] in tur.singer.pitchDrumTable &&
@@ -2897,8 +2898,19 @@ class Singer {
                                                                 future,
                                                                 tur.singer.panner
                                                             );
+                                                            tur.singer.glideOverride = 0;
+                                                        } else if (!glideOverrideUpdated) {
+                                                            const stepBeats =
+                                                                noteBeatValue > 0
+                                                                    ? 1 / noteBeatValue
+                                                                    : 0;
+                                                            const remaining =
+                                                                tur.singer.glideOverride -
+                                                                stepBeats;
+                                                            tur.singer.glideOverride =
+                                                                remaining > 1e-9 ? remaining : 0;
+                                                            glideOverrideUpdated = true;
                                                         }
-                                                        tur.singer.glideOverride = 0;
                                                     }
                                                 } else if (!tur.muted) {
                                                     activity.logo.synth.trigger(

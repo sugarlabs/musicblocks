@@ -2283,19 +2283,43 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(turtleMock.doWait).toHaveBeenCalledTimes(4);
     });
 
-    test("a muted mouse still moves through a glide", () => {
-        // The first note of a glide holds for the whole glissando and clears
-        // glideOverride, so the next notes of the glide use setNote.
+    test("unmuting mid-glide starts an audible attack for remaining glide duration", () => {
+        // When a glide begins while muted, the initial note does not trigger a synth voice,
+        // so glideOverride retains the remaining glissando duration instead of clearing to 0.
+        // Unmuting on the next note starts an audible attack (setNote=false) before any
+        // subsequent note glides with setNote=true.
         seedNoteBlock(singer, "note1", "C", 4, 4);
-        singer.inNoteBlock = ["note1"];
+        seedNoteBlock(singer, "note2", "E", 4, 4);
+        seedNoteBlock(singer, "note3", "G", 4, 4);
+        singer.instrumentNames = ["piano"];
         singer.glide = [0.5];
-        singer.glideOverride = 2;
+        singer.glideOverride = 0.75; // three quarter notes
         turtleMock.muted = true;
 
+        singer.inNoteBlock = ["note1"];
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
         expect(getScheduledEvents()).toHaveLength(0);
+        expect(singer.glideOverride).toBe(0.5);
+
+        // Unmute before the second note in the glide
+        turtleMock.muted = false;
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+        const eventsAfterUnmute = getScheduledEvents();
+        expect(eventsAfterUnmute).toHaveLength(1);
+        expect(activityMock.logo.synth.trigger.mock.calls[0][6]).toBe(false);
+        expect(eventsAfterUnmute[0].beatValue).toBe(0.5);
         expect(singer.glideOverride).toBe(0);
+
+        // Third note now bends the active sustaining voice
+        singer.inNoteBlock = ["note3"];
+        Singer.processNote(activityMock, 4, false, "note3", 0, jest.fn());
+
+        const allEvents = getScheduledEvents();
+        expect(allEvents).toHaveLength(2);
+        expect(activityMock.logo.synth.trigger.mock.calls[1][6]).toBe(true);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {

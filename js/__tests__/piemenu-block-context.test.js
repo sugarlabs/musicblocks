@@ -596,4 +596,25 @@ describe("piemenuBlockContext Mute and Solo", () => {
             );
         }
     });
+
+    test.each([null, undefined])(
+        "omits Mute and Solo when a Start block has value %p",
+        missingValue => {
+            global._THIS_IS_MUSIC_BLOCKS_ = true;
+            const block = startBlock({ muted: false });
+            block.value = missingValue;
+
+            piemenuBlockContext(block);
+
+            const wheel = global.wheelnav.mock.instances[0];
+            for (const icon of [
+                "imgsrc:header-icons/headphones.svg",
+                "imgsrc:header-icons/volume-off.svg",
+                "imgsrc:header-icons/volume-up.svg"
+            ]) {
+                expect(wheel.initWheel).toHaveBeenCalledWith(expect.not.arrayContaining([icon]));
+            }
+            expect(block.activity.turtles.getTurtle).not.toHaveBeenCalled();
+        }
+    );
 });
