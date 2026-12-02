@@ -906,6 +906,50 @@ describe("MeterBlocks setup", () => {
         expect(Singer.MeterActions.onStrongBeatDo).not.toHaveBeenCalled();
     });
 
+    it("everybeatdonew shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
+    });
+
+    it("everybeatdonew still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdonew");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
+    it("everybeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("everybeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onEveryNoteDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
     it("offbeatdo still runs an action actually named 'toString'", () => {
         const block = getBlock("offbeatdo");
         logo.actions = { toString: 7 };
