@@ -1570,21 +1570,22 @@ class ModeWidget {
             candidates.unshift(this._activeEDO);
         }
 
-        const matches = [];
+        // Candidates run from the wheel's EDO, then coarsest to finest, so the first
+        // grid that holds every pitch wins. A pitch on the tolerance boundary is just as
+        // far from a finer grid's step as from the coarser one's (400.5 cents is 0.5 off
+        // a step of 12 EDO and of 48 EDO alike), so preferring the finer grid there would
+        // switch a 12-EDO project to 48 EDO over half a cent.
         for (const edo of candidates) {
             const step = 1200 / edo;
             const steps = [];
             let prevStepCount = 0;
-            let maxDeviation = 0;
             let valid = true;
             for (let i = 0; i < pitches.length; i++) {
                 const stepCount = Math.round(pitches[i].cents / step);
-                const deviation = Math.abs(pitches[i].cents - stepCount * step);
-                if (deviation > 0.5) {
+                if (Math.abs(pitches[i].cents - stepCount * step) > 0.5) {
                     valid = false;
                     break;
                 }
-                maxDeviation = Math.max(maxDeviation, deviation);
                 if (stepCount <= prevStepCount) {
                     valid = false;
                     break;
@@ -1593,31 +1594,10 @@ class ModeWidget {
                 prevStepCount = stepCount;
             }
             if (valid && steps.length === pitches.length && prevStepCount === edo) {
-                matches.push({ edo, pattern: steps, maxDeviation });
+                return { edo, pattern: steps };
             }
         }
-
-        if (matches.length === 0) return null;
-
-        const currentMatch = matches.find(match => match.edo === this._activeEDO);
-        if (currentMatch && currentMatch.maxDeviation < 0.5 - 1e-9) {
-            return { edo: currentMatch.edo, pattern: currentMatch.pattern };
-        }
-        if (currentMatch) {
-            // At the tolerance boundary, preserve the finer compatible division
-            // instead of rounding an ambiguous pitch down to the current EDO.
-            const finestMatch = matches.reduce(
-                (best, match) => (match.edo > best.edo ? match : best),
-                matches[0]
-            );
-            return { edo: finestMatch.edo, pattern: finestMatch.pattern };
-        }
-
-        const coarsestMatch = matches.reduce(
-            (best, match) => (match.edo < best.edo ? match : best),
-            matches[0]
-        );
-        return { edo: coarsestMatch.edo, pattern: coarsestMatch.pattern };
+        return null;
     }
 
     _modeExportData() {

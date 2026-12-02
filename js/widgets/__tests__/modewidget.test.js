@@ -1312,6 +1312,18 @@ describe("ModeWidget", () => {
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
         });
 
+        test("keeps the wheel's own EDO when the file fits it, even at the boundary", () => {
+            // Every grid that holds 400.5 holds it 0.5 cents off, so none is a better fit:
+            // the wheel's EDO wins if it fits, and otherwise the coarsest, as without the
+            // boundary pitch. A project on 48 EDO stays there; one on 12 EDO isn't moved to 48.
+            modeWidget._activeEDO = 48;
+            const calls = importMajorWithThird("400.5");
+
+            expect(calls.length).toBe(1);
+            expect(calls[0][2]).toBe(48);
+            expect(calls[0][1]).toEqual([8, 8, 4, 8, 8, 8, 4]);
+        });
+
         test("a pitch just past 0.5 cents off fits no EDO and is refused", () => {
             const pitches = [200, 400.6, 500, 700, 900, 1100, 1200].map(cents => ({
                 cents,
