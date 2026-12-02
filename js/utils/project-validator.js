@@ -10,7 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 /*
-   globals _
+   globals _, MUSICALMODES
 */
 
 /* exported ProjectValidator, validateProject */
@@ -208,9 +208,12 @@ function extractLiteralName(blkId, blockList) {
  * @param {Array} blockList - The blocks list
  * @returns {number|null} Evaluated numeric value or null
  */
-function extractLiteralNumber(blkId, blockList) {
+function extractLiteralNumber(blkId, blockList, ancestors = new Set()) {
+    if (blkId !== null && blkId !== undefined && ancestors.has(blkId)) return null;
     const unwrappedId = unwrapSpacers(blkId, blockList);
-    if (unwrappedId === null || unwrappedId === undefined) return null;
+    if (unwrappedId === null || unwrappedId === undefined || ancestors.has(unwrappedId)) {
+        return null;
+    }
     const blk = blockList[unwrappedId];
     if (!blk || blk.trash) return null;
 
@@ -227,8 +230,13 @@ function extractLiteralNumber(blkId, blockList) {
         return Number.isFinite(val) ? val : null;
     }
     if (blk.name === "divide" && Array.isArray(blk.connections)) {
-        const num = extractLiteralNumber(blk.connections[1], blockList);
-        const den = extractLiteralNumber(blk.connections[2], blockList);
+        const nextAncestors = new Set(ancestors);
+        if (blkId !== null && blkId !== undefined) {
+            nextAncestors.add(blkId);
+        }
+        nextAncestors.add(unwrappedId);
+        const num = extractLiteralNumber(blk.connections[1], blockList, nextAncestors);
+        const den = extractLiteralNumber(blk.connections[2], blockList, nextAncestors);
         if (num !== null && den !== null && den !== 0) {
             return num / den;
         }
@@ -352,11 +360,13 @@ function isValueOrArgBlock(blk) {
  * @returns {string} The formatted message
  */
 function formatMessage(template, ...args) {
-    let result = template;
-    for (let i = 0; i < args.length; i++) {
-        result = result.replace("%s", () => String(args[i] ?? ""));
-    }
-    return result;
+    let idx = 0;
+    return String(template).replace(/%s/g, match => {
+        if (idx >= args.length) {
+            return match;
+        }
+        return String(args[idx++] ?? "");
+    });
 }
 
 /**
@@ -817,7 +827,11 @@ function validateProject(activity) {
             const modeVal = extractLiteralName(modeId, blockList);
             if (modeVal !== null && !isDynamicBlock(modeId, blockList) && modeVal.trim() !== "") {
                 const lowerMode = modeVal.trim().toLowerCase();
-                if (!VALID_MUSICAL_MODES.has(lowerMode)) {
+                const inRuntimeModes =
+                    typeof MUSICALMODES === "object" &&
+                    MUSICALMODES !== null &&
+                    Object.keys(MUSICALMODES).some(key => key.toLowerCase() === lowerMode);
+                if (!VALID_MUSICAL_MODES.has(lowerMode) && !inRuntimeModes) {
                     items.push({
                         severity: "warning",
                         code: VALIDATOR_CODES.WARN_INVALID_MODE,
@@ -1010,6 +1024,7 @@ if (typeof module !== "undefined" && module.exports) {
     module.exports = {
         ProjectValidator,
         validateProject,
-        VALIDATOR_CODES
+        VALIDATOR_CODES,
+        formatMessage
     };
 }

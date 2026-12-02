@@ -214,6 +214,64 @@ describe("ProjectCheckerWindow", () => {
         expect(checker.isOpen).toBe(false);
         expect(unhighlightMock).toHaveBeenCalled();
         expect(widgetWin.destroy).toHaveBeenCalled();
-        expect(activity.blocks.showBlocks).toHaveBeenCalled();
+        expect(activity.blocks.showBlocks).not.toHaveBeenCalled();
+    });
+
+    test("applies severity classes to summary and issue rows and avoids inline hover overrides", () => {
+        activity.blocks.blockList = [
+            { name: "start", trash: false, connections: [null, 1] },
+            {
+                name: "nameddo",
+                trash: false,
+                privateData: "missingAct",
+                connections: [0, null],
+                highlight: jest.fn()
+            }
+        ];
+
+        new ProjectCheckerWindow(activity);
+
+        const summary = body.querySelector(".project-checker-summary-issues");
+        const itemRow = body.querySelector(".project-checker-item");
+        const locateBtn = body.querySelector(".project-checker-locate-btn");
+
+        expect(summary.classList.contains("project-checker-severity-error")).toBe(true);
+        expect(itemRow.classList.contains("project-checker-severity-error")).toBe(true);
+
+        locateBtn.dispatchEvent(new MouseEvent("mouseenter"));
+        expect(locateBtn.style.boxShadow).toBe("");
+        expect(locateBtn.style.transform).toBe("");
+    });
+
+    test("scrolls off-screen target block into view when Locate is clicked", () => {
+        const highlightMock = jest.fn();
+        const updateCullingMock = jest.fn();
+        activity.canvas = { width: 800, height: 600 };
+        activity.turtleBlocksScale = 1;
+        activity.blocksContainer = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+        activity.blocks._updateViewportCulling = updateCullingMock;
+        activity.blocks.blockList = [
+            { name: "start", trash: false, connections: [null, 1] },
+            {
+                name: "nameddo",
+                trash: false,
+                privateData: "farAction",
+                connections: [0, null],
+                container: { x: 2000, y: 1500, scaleX: 1, scaleY: 1 },
+                width: 120,
+                height: 40,
+                highlight: highlightMock
+            }
+        ];
+
+        new ProjectCheckerWindow(activity);
+        const locateBtn = body.querySelector("button");
+        locateBtn.click();
+
+        expect(activity.blocksContainer.x).toBe(-(2060 - 400));
+        expect(activity.blocksContainer.y).toBe(-(1520 - 300));
+        expect(updateCullingMock).toHaveBeenCalled();
+        expect(highlightMock).toHaveBeenCalled();
+        expect(activity.refreshCanvas).toHaveBeenCalled();
     });
 });
