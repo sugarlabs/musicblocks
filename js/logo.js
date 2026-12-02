@@ -2154,6 +2154,7 @@ class Logo {
         logo.runningLilypond = false;
         logo.runningAbc = false;
         logo.runningMxml = false;
+        logo.collectingStats = false;
     }
 
     // True while headlessly exporting notation.
