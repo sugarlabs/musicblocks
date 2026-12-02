@@ -868,7 +868,15 @@ describe("CallGraphWidget", () => {
 
     test("omits button role, tabindex, and activation handlers on missing targets", () => {
         activity.blocks.blockList = [
-            { id: 0, name: "start", connections: [null, 1], trash: false },
+            {
+                id: 0,
+                name: "start",
+                connections: [null, 1],
+                trash: false,
+                container: { x: 100, y: 120 },
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            },
             { id: 1, name: "nameddo", privateData: "unimplemented", connections: [0], trash: false }
         ];
         const widget = new CallGraphWidget(activity);
@@ -884,8 +892,9 @@ describe("CallGraphWidget", () => {
         const startEl = widget.graphRoot.querySelector('[data-node-id="start:0"]');
         expect(startEl.getAttribute("role")).toBe("button");
         expect(startEl.getAttribute("tabindex")).toBe("0");
-        expect(typeof startEl.onclick).toBe("function");
-        expect(typeof startEl.onkeydown).toBe("function");
+        startEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        expect(startEl.classList.contains("codemap-node-selected")).toBe(true);
+        expect(activity.blocks.blockList[0].highlight).toHaveBeenCalledTimes(1);
     });
 
     test("rolls back window and global listeners if constructor refresh throws", () => {
@@ -895,25 +904,46 @@ describe("CallGraphWidget", () => {
         });
 
         expect(() => new CallGraphWidget(activity)).toThrow("analysis failed");
+
+        const finishedCb = global.pubsub.on.mock.calls.find(c => c[0] === "finishedLoading")[1];
+        const failedCb = global.pubsub.on.mock.calls.find(c => c[0] === "loadFailed")[1];
         expect(widgetWin.destroy).toHaveBeenCalledTimes(1);
         expect(removeSpy).toHaveBeenCalledWith("mousemove", expect.any(Function));
         expect(removeSpy).toHaveBeenCalledWith("mouseup", expect.any(Function));
-        expect(global.pubsub.off).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        expect(pubsubHandlers.get("finishedLoading").has(finishedCb)).toBe(false);
+        expect(pubsubHandlers.get("loadFailed").has(failedCb)).toBe(false);
         expect(activity.codeMapWidget).toBeNull();
 
         analyzeSpy.mockRestore();
         removeSpy.mockRestore();
     });
 
-    test("defers initial analysis until finishedLoading when project is loading and handles deep Action chains", () => {
+    test("defers initial and manual refresh until finishedLoading or loadFailed and cleans up subscriptions", () => {
         const analyzeSpy = jest.spyOn(CallGraphAnalyzer, "analyze");
         activity.blocks._loadCounter = 2;
-        activity.blocks.blockList = [];
+        activity.blocks.blockList = [
+            { id: 0, name: "start", connections: [null, null], trash: false }
+        ];
 
         const widget = new CallGraphWidget(activity);
+        const finishedCb = global.pubsub.on.mock.calls.find(c => c[0] === "finishedLoading")[1];
+        const failedCb = global.pubsub.on.mock.calls.find(c => c[0] === "loadFailed")[1];
+
         expect(analyzeSpy).not.toHaveBeenCalled();
         expect(widget.summaryBadge.textContent).toBe("Loading project...");
 
+        // Manual refresh while initial load is in flight preserves Loading state
+        widget.refresh();
+        expect(analyzeSpy).not.toHaveBeenCalled();
+        expect(widget.summaryBadge.textContent).toBe("Loading project...");
+
+        // loadFailed (which leaves _loadCounter > 0) still ends the loading guard and unblocks refresh
+        global.pubsub.emit("loadFailed");
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(widget.summaryBadge.textContent).not.toBe("Loading project...");
+
+        // Re-test full finishedLoading flow with a deep Action chain
+        analyzeSpy.mockClear();
         activity.blocks._loadCounter = 0;
         const chainLength = 500;
         const blocks = [];
@@ -953,7 +983,8 @@ describe("CallGraphWidget", () => {
         );
 
         widget.destroy();
-        expect(global.pubsub.off).toHaveBeenCalledWith("finishedLoading", expect.any(Function));
+        expect(pubsubHandlers.get("finishedLoading").has(finishedCb)).toBe(false);
+        expect(pubsubHandlers.get("loadFailed").has(failedCb)).toBe(false);
         analyzeSpy.mockRestore();
     });
 });
