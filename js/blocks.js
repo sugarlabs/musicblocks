@@ -8115,7 +8115,7 @@ class Blocks {
             this.blockList[blkIdx] = null;
         };
 
-        const applyValueChange = (blockId, value, text, customID) => {
+        const applyValueChange = (blockId, value, text, customID, octave = undefined) => {
             const block = this.blockList[blockId];
             if (!block) {
                 return;
@@ -8132,6 +8132,24 @@ class Blocks {
             }
             if (text !== null && block.text) {
                 block.text.text = text;
+            }
+            if (
+                octave !== undefined &&
+                block.connections &&
+                block.connections[0] !== null &&
+                typeof this.setPitchOctave === "function"
+            ) {
+                this.setPitchOctave(block.connections[0], octave);
+                const parentBlock = this.blockList[block.connections[0]];
+                const octaveBlockIdx =
+                    parentBlock && parentBlock.connections ? parentBlock.connections[2] : null;
+                const octaveBlock =
+                    octaveBlockIdx !== null && octaveBlockIdx !== undefined
+                        ? this.blockList[octaveBlockIdx]
+                        : null;
+                if (octaveBlock && typeof octaveBlock._updateAccessibleElement === "function") {
+                    octaveBlock._updateAccessibleElement();
+                }
             }
             if (block.name === "media" && typeof block.loadThumbnail === "function") {
                 block.loadThumbnail(null);
@@ -8319,7 +8337,8 @@ class Blocks {
                     action.blockId,
                     action.oldValue,
                     action.oldText,
-                    action.oldCustomID
+                    action.oldCustomID,
+                    action.oldOctave
                 );
             }
 
@@ -8356,7 +8375,8 @@ class Blocks {
                     action.blockId,
                     action.newValue,
                     action.newText,
-                    action.newCustomID
+                    action.newCustomID,
+                    action.newOctave
                 );
             }
 

@@ -1653,6 +1653,52 @@ describe("Utility Functions (logic-only)", () => {
             expect(getCustomFrequency("A4", "equal")).toBe("A");
             expect(getCustomFrequency("Bb3", "equal")).toBe("B♭");
         });
+
+        it("resolves default custom ASCII accidentals, custom labels, missing ref octaves, and cents", () => {
+            const origStartingPitch = Synth.startingPitch;
+            Synth.startingPitch = "C4";
+            global.TEMPERAMENT.defaultCustomProbe = {
+                pitchNumber: 5,
+                0: [1, "C", 4],
+                1: [1.189, "D#", 4],
+                2: [1.25, "M3", 4],
+                3: [1.5, "NoOct"],
+                4: [1.781, "A#", 4]
+            };
+            try {
+                const cFreq = getCustomFrequency("C4", "defaultCustomProbe");
+                expect(cFreq).toBeGreaterThan(0);
+
+                // ASCII sharp entries ("D#", "A#") match after getCustomNote Unicode normalization
+                expect(getCustomFrequency("D#4", "defaultCustomProbe")).toBeCloseTo(
+                    cFreq * 1.189,
+                    5
+                );
+                expect(getCustomFrequency("A#4", "defaultCustomProbe")).toBeCloseTo(
+                    cFreq * 1.781,
+                    5
+                );
+                expect(getCustomFrequency("D#(+14.5¢)4", "defaultCustomProbe")).toBeCloseTo(
+                    cFreq * 1.189,
+                    5
+                );
+
+                // Non-standard label with trailing octave digit resolves safely
+                expect(getCustomFrequency("M35", "defaultCustomProbe")).toBeCloseTo(
+                    cFreq * 1.25 * 2,
+                    5
+                );
+
+                // Missing reference octave defaults octaveDiff to 0 instead of producing NaN
+                expect(getCustomFrequency("NoOct4", "defaultCustomProbe")).toBeCloseTo(
+                    cFreq * 1.5,
+                    5
+                );
+            } finally {
+                delete global.TEMPERAMENT.defaultCustomProbe;
+                Synth.startingPitch = origStartingPitch;
+            }
+        });
     });
 
     describe("octave ratio of each temperament", () => {

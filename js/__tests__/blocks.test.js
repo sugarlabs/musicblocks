@@ -2222,6 +2222,60 @@ describe("Blocks Foundation", () => {
             expect(mockCustomBlock.text.text).toBe("D(+20¢)");
             expect(mockCustomBlock._updateAccessibleElement).toHaveBeenCalledTimes(2);
         });
+
+        it("restores connected pitch octave on undoAction and redoAction for customNote edits", async () => {
+            const blocks = new Blocks(mockActivity);
+            const mockOctaveBlock = {
+                name: "number",
+                value: 5,
+                text: { text: "5" },
+                container: {
+                    children: [{}],
+                    setChildIndex: jest.fn(),
+                    updateCache: jest.fn()
+                },
+                _updateAccessibleElement: jest.fn()
+            };
+            const mockCustomPitchParent = {
+                name: "custompitch",
+                connections: [null, 2, 1]
+            };
+            const mockCustomBlock = {
+                name: "customNote",
+                value: "D",
+                customID: "custom",
+                connections: [0],
+                text: { text: "D" },
+                updateCache: jest.fn(),
+                _updateAccessibleElement: jest.fn()
+            };
+            blocks.blockList = [mockCustomPitchParent, mockOctaveBlock, mockCustomBlock];
+
+            blocks.actionHistory.push({
+                type: "value_change",
+                blockId: 2,
+                oldValue: "C",
+                newValue: "D",
+                oldText: "C",
+                newText: "D",
+                oldCustomID: "custom",
+                newCustomID: "custom",
+                oldOctave: 4,
+                newOctave: 5
+            });
+
+            await blocks.undoAction();
+            expect(mockCustomBlock.value).toBe("C");
+            expect(mockOctaveBlock.value).toBe(4);
+            expect(mockOctaveBlock.text.text).toBe("4");
+            expect(mockOctaveBlock._updateAccessibleElement).toHaveBeenCalledTimes(1);
+
+            await blocks.redoAction();
+            expect(mockCustomBlock.value).toBe("D");
+            expect(mockOctaveBlock.value).toBe(5);
+            expect(mockOctaveBlock.text.text).toBe("5");
+            expect(mockOctaveBlock._updateAccessibleElement).toHaveBeenCalledTimes(2);
+        });
     });
 
     describe("Stack Copying", () => {
