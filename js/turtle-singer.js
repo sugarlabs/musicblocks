@@ -51,14 +51,26 @@
 
 const pitchToFrequencyCache = new Map();
 
-const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperament) => {
-    const cacheKey = `${temperament ?? "equal"}|${pitch}|${octave}|${cents}|${keySignature ?? ""}`;
+// The frequency a note plays at. The synth tunes a ratio temperament (just intonation,
+// Pythagorean, meantone) up from Set temperament's starting pitch, but pitchToFrequency reads
+// the temperament's table, which is rooted on C, so ask the synth where it tunes the note.
+const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, synth) => {
+    const temperament = synth.inTemperament;
+    const cacheKey = `${temperament ?? "equal"}|${synth.startingPitch ?? ""}|${pitch}|${octave}|${cents}|${keySignature ?? ""}`;
 
     if (!pitchToFrequencyCache.has(cacheKey)) {
-        pitchToFrequencyCache.set(
-            cacheKey,
-            pitchToFrequency(pitch, octave, cents, keySignature, temperament)
-        );
+        let frequency = pitchToFrequency(pitch, octave, cents, keySignature, temperament);
+        if (
+            temperament !== "equal" &&
+            !isCustomTemperament(temperament) &&
+            temperamentHasRatios(temperament)
+        ) {
+            const tuned = synth.getFrequency(pitch + octave, synth.changeInTemperament);
+            if (Number.isFinite(tuned)) {
+                frequency *= tuned / pitchToFrequency(pitch, octave, 0, keySignature, temperament);
+            }
+        }
+        pitchToFrequencyCache.set(cacheKey, frequency);
     }
 
     return pitchToFrequencyCache.get(cacheKey);
@@ -1515,7 +1527,7 @@ class Singer {
                         noteObj[1],
                         noteObj[2],
                         tur.singer.keySignature,
-                        activity.logo.synth.inTemperament
+                        activity.logo.synth
                     );
                     noteObj = frequencyToPitch(hertz * ratio);
                 }
@@ -1552,7 +1564,7 @@ class Singer {
                               noteObj[1],
                               cents,
                               tur.singer.keySignature,
-                              activity.logo.synth.inTemperament
+                              activity.logo.synth
                           )
                 );
 
@@ -1617,7 +1629,7 @@ class Singer {
                 noteObj1[1],
                 noteObj1[2],
                 tur.singer.keySignature,
-                activity.logo.synth.inTemperament
+                activity.logo.synth
             );
             for (let i = 0, len = ratioIntervals.length; i < len; i++) {
                 // Now that we have the note, we need to:
@@ -1655,7 +1667,7 @@ class Singer {
                 octave,
                 0,
                 tur.singer.keySignature,
-                activity.logo.synth.inTemperament
+                activity.logo.synth
             );
             const noteObj1 = getNote(
                 note,
@@ -1757,7 +1769,7 @@ class Singer {
                               noteObj[1],
                               cents,
                               tur.singer.keySignature,
-                              activity.logo.synth.inTemperament
+                              activity.logo.synth
                           )
                 );
 
@@ -2551,7 +2563,7 @@ class Singer {
                                             noteObj[1],
                                             tur.singer.noteCents[thisBlk][i],
                                             tur.singer.keySignature,
-                                            activity.logo.synth.inTemperament
+                                            activity.logo.synth
                                         )
                                     );
                                 }
@@ -2574,12 +2586,12 @@ class Singer {
                             if (p > 0) {
                                 const parsed = parseNoteString(note);
                                 note =
-                                    pitchToFrequency(
+                                    getCachedPitchToFrequency(
                                         parsed[0],
                                         parsed[1],
                                         0,
                                         tur.singer.keySignature,
-                                        activity.logo.synth.inTemperament
+                                        activity.logo.synth
                                     ) *
                                     (p + 1);
                             }
@@ -2695,7 +2707,6 @@ class Singer {
                                                                       0,
                                                                       tur.singer.keySignature,
                                                                       activity.logo.synth
-                                                                          .inTemperament
                                                                   );
                                                               if (
                                                                   typeof freq === "number" &&

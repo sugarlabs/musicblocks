@@ -5575,3 +5575,63 @@ describe("processNote neighbor effect when the neighbor note value was rejected"
         expect(effectsSentToSynth().doNeighbor).toBe(false);
     });
 });
+
+describe("getCachedPitchToFrequency follows Set temperament's starting pitch", () => {
+    // Just intonation's table, rooted on C: E4 is 330 Hz. Started on D, the synth builds the
+    // scale up from D (297 Hz), so it plays E4 a pure 9/8 above D, at 334.125 Hz.
+    const table = { E: 330, A: 440 };
+    const tuned = { E4: 334.125, A4: 445.5 };
+    const centsRatio = cents => Math.pow(2, cents / 1200);
+    let synth;
+
+    beforeEach(() => {
+        Singer.clearPitchToFrequencyCache();
+        global.pitchToFrequency = jest.fn((p, o, c) => table[p] * centsRatio(c));
+        global.temperamentHasRatios.mockImplementation(t => t === "just intonation");
+        global.isCustomTemperament.mockReturnValue(false);
+        synth = {
+            inTemperament: "just intonation",
+            startingPitch: "D4",
+            changeInTemperament: false,
+            getFrequency: jest.fn(note => tuned[note])
+        };
+    });
+
+    afterEach(() => {
+        global.pitchToFrequency = jest.fn().mockReturnValue(440);
+        global.temperamentHasRatios.mockReset();
+        global.temperamentHasRatios.mockReturnValue(false);
+        global.isCustomTemperament.mockReset();
+        Singer.clearPitchToFrequencyCache();
+    });
+
+    test("tunes a note with cents from where the synth plays the note", () => {
+        expect(Singer.getCachedPitchToFrequency("E", 4, 50, "C major", synth)).toBeCloseTo(
+            334.125 * centsRatio(50),
+            6
+        );
+        expect(synth.getFrequency).toHaveBeenCalledWith("E4", false);
+    });
+
+    test("tunes a note without cents to the synth's frequency", () => {
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBeCloseTo(445.5, 6);
+    });
+
+    test("keeps a separate cached value for each starting pitch", () => {
+        Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth);
+        synth.startingPitch = "C4";
+        synth.getFrequency.mockReturnValue(440);
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBeCloseTo(440, 6);
+    });
+
+    test("leaves equal temperament and custom temperaments to the table", () => {
+        synth.inTemperament = "equal";
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBe(440);
+
+        global.isCustomTemperament.mockReturnValue(true);
+        synth.inTemperament = "just intonation";
+        synth.startingPitch = "D3";
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBe(440);
+        expect(synth.getFrequency).not.toHaveBeenCalled();
+    });
+});
