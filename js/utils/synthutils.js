@@ -817,6 +817,9 @@ function logRecordingDebug(...args) {
  * @constructor
  */
 function Synth() {
+    const samplerPitches = new WeakMap();
+    const sustainedSampleLoops = new WeakMap();
+
     // Isolate synth functions here.
     /**
      * Built-in synth types.
@@ -1631,6 +1634,7 @@ function Synth() {
                 noteDict["C4"] = this.samples.voice[sourceName];
             }
             tempSynth = new Tone.Sampler(noteDict);
+            samplerPitches.set(tempSynth, noteDict);
         } else if (sourceName in this.samples.drum) {
             instrumentsSource[instrumentName] = [1, sourceName];
             tempSynth = new Tone.Player(this.samples.drum[sourceName]);
@@ -1650,6 +1654,7 @@ function Synth() {
 
             noteDict[center] = params[0];
             tempSynth = new Tone.Sampler(noteDict);
+            samplerPitches.set(tempSynth, noteDict);
         } else {
             // default drum sample
             instrumentsSource[instrumentName] = [1, "drum"];
@@ -2670,6 +2675,223 @@ function Synth() {
         } catch (e) {
             console.error("Error in trigger:", e);
         }
+    };
+
+    // Keep the instrument's original attack, then loop one phase-matched
+    // cycle from its body. Repeating a longer section replays the sample's decay.
+    const createSustainLoop = async (source, centerFrequency) => {
+        const decoded = await Tone.ToneAudioBuffer.fromUrl(source);
+        try {
+            const sample = decoded.get();
+            const rate = sample.sampleRate;
+            const expected = Math.min(Math.round(rate / centerFrequency), sample.length - 1);
+            const minPeriod = Math.max(1, Math.floor(expected * 0.94));
+            const maxPeriod = Math.min(Math.ceil(expected * 1.06), sample.length - 1);
+            const start = Math.min(Math.round(rate * 0.14), sample.length - maxPeriod - 1);
+            const input = sample.getChannelData(0);
+            const windowSize = Math.min(expected * 3, sample.length - start - maxPeriod);
+            let period = expected;
+            let bestError = Infinity;
+            for (let candidate = minPeriod; candidate <= maxPeriod; candidate++) {
+                let error = 0;
+                let energy = 0;
+                for (let i = start; i < start + windowSize; i++) {
+                    const first = input[i];
+                    const second = input[i + candidate];
+                    error += (first - second) ** 2;
+                    energy += first ** 2 + second ** 2;
+                }
+                const score = energy ? error / energy : Infinity;
+                if (score < bestError) {
+                    bestError = score;
+                    period = candidate;
+                }
+            }
+
+            const end = start + period;
+            const overlap = Math.min(start, Math.floor(period / 4));
+            const buffer = Tone.getContext().rawContext.createBuffer(
+                sample.numberOfChannels,
+                end,
+                rate
+            );
+            for (let channel = 0; channel < sample.numberOfChannels; channel++) {
+                const wave = sample.getChannelData(channel);
+                const output = buffer.getChannelData(channel);
+                output.set(wave.subarray(0, end));
+                for (let i = 0; i < overlap; i++) {
+                    const mix = (i + 1) / overlap;
+                    const tail = end - overlap + i;
+                    output[tail] = wave[tail] * (1 - mix) + wave[start - overlap + i] * mix;
+                }
+            }
+            return {
+                buffer,
+                loopStart: start / rate,
+                loopEnd: end / rate,
+                frequency: rate / period
+            };
+        } finally {
+            decoded.dispose();
+        }
+    };
+
+    const getSustainSample = (sampler, note, cents) => {
+        const midi = Tone.Frequency(note).toMidi();
+        const centers = Object.entries(samplerPitches.get(sampler)).map(([center, source]) => ({
+            midi: /^\d+$/.test(center) ? Number(center) : Tone.Frequency(center).toMidi(),
+            source
+        }));
+        const nearest = centers.reduce((best, center) =>
+            Math.abs(center.midi - midi) < Math.abs(best.midi - midi) ? center : best
+        );
+        let loops = sustainedSampleLoops.get(sampler);
+        if (!loops) {
+            loops = new Map();
+            sustainedSampleLoops.set(sampler, loops);
+        }
+        if (!loops.has(nearest.source)) {
+            const centerFrequency = Tone.Frequency(nearest.midi, "midi").toFrequency();
+            const pending = createSustainLoop(nearest.source, centerFrequency).catch(error => {
+                loops.delete(nearest.source);
+                throw error;
+            });
+            loops.set(nearest.source, pending);
+        }
+        const frequency = Tone.Frequency(note).toFrequency() * Math.pow(2, cents / 1200);
+        return loops.get(nearest.source).then(loop => ({
+            ...loop,
+            playbackRate: frequency / loop.frequency
+        }));
+    };
+
+    this.playChordOnce = (turtle, notes, duration, instrumentName) => {
+        const name = this.resolveInstrumentName(instrumentName);
+        const oscillator = [
+            "sine",
+            "triangle",
+            "square",
+            "sawtooth",
+            "simple 1",
+            "simple 2",
+            "simple 3",
+            "simple 4"
+        ].includes(name);
+        if (notes.length > 1 && oscillator) {
+            this.sustainChord(turtle, notes, name, () => {}, duration);
+        } else {
+            this.trigger(turtle, notes, duration, name, null, null);
+        }
+    };
+
+    /**
+     * Holds the selected instrument on independent audio sources until released.
+     */
+    this.sustainChord = (turtle, notes, instrumentName, onError, duration) => {
+        const releaseSeconds = 0.18;
+        const epoch = this._instrumentEpoch;
+        const name = this.resolveInstrumentName(instrumentName);
+        let stopped = false;
+        let output;
+        const voices = [];
+        let release;
+        const dispose = () => {
+            voices.forEach(voice => voice.dispose());
+            output?.dispose();
+        };
+        const cancelled = () => stopped || epoch !== this._instrumentEpoch;
+
+        this.startAudio()
+            .then(async () => {
+                if (cancelled()) return;
+                const instrument =
+                    instruments[turtle]?.[name] || (await this.loadSynth(turtle, name));
+                if (cancelled()) return;
+                if (!instrument || instrument.disposed) throw new Error("Instrument unavailable");
+
+                let pitches = notes;
+                if (isCustomTemperament(this.inTemperament)) {
+                    pitches = this.getCustomFrequency(notes, this.inTemperament) ?? notes;
+                } else if (this.inTemperament !== "equal") {
+                    pitches = this.getFrequency(notes, this.changeInTemperament) ?? notes;
+                }
+
+                if (samplerPitches.has(instrument)) {
+                    const sourceName = instrumentsSource[name][1];
+                    const cents = this.sampleCentAdjustments[sourceName] || 0;
+                    const samples = await Promise.all(
+                        pitches.map(pitch => getSustainSample(instrument, pitch, cents))
+                    );
+                    if (cancelled()) return;
+                    output = new Tone.Volume(instrument.volume.value).toDestination();
+                    const now = Tone.now();
+                    for (const { buffer, loopStart, loopEnd, playbackRate } of samples) {
+                        const voice = new Tone.ToneBufferSource({
+                            url: buffer,
+                            loop: true,
+                            loopStart,
+                            loopEnd,
+                            playbackRate,
+                            fadeIn: 0.04,
+                            fadeOut: releaseSeconds
+                        }).connect(output);
+                        voices.push(voice);
+                        voice.start(now, 0);
+                    }
+                    release = () => voices.forEach(voice => voice.stop());
+                } else {
+                    const polyphonic = instrument instanceof Tone.PolySynth;
+                    const options = instrument.get();
+                    const voiceType = polyphonic ? Tone.AMSynth : instrument.constructor;
+                    if (
+                        ![Tone.Synth, Tone.AMSynth, Tone.FMSynth, Tone.DuoSynth].includes(voiceType)
+                    ) {
+                        throw new Error("Instrument cannot sustain pitched notes");
+                    }
+                    if (options.envelope) {
+                        options.envelope.sustain = Math.max(0.5, options.envelope.sustain ?? 0);
+                        options.envelope.release = releaseSeconds;
+                    }
+                    const voice = new Tone.PolySynth({
+                        voice: voiceType,
+                        maxPolyphony: pitches.length,
+                        volume: instrument.volume.value,
+                        options: { ...options, volume: 0 }
+                    }).toDestination();
+                    voices.push(voice);
+                    if (duration === undefined) {
+                        voice.triggerAttack(pitches);
+                        release = () => voice.releaseAll();
+                    } else {
+                        voice.triggerAttackRelease(pitches, duration);
+                        this._trackVoice(turtle, voice);
+                        setTimeout(
+                            () => {
+                                this.activity?.turtles
+                                    ?.ithTurtle(turtle)
+                                    ?.singer.activeVoices.delete(voice);
+                                dispose();
+                            },
+                            (duration + releaseSeconds + 0.1) * 1000
+                        );
+                    }
+                }
+            })
+            .catch(error => {
+                dispose();
+                if (!stopped) {
+                    console.debug("Error sustaining chord:", error);
+                    onError();
+                }
+            });
+
+        return () => {
+            if (stopped) return;
+            stopped = true;
+            if (!release) return;
+            release();
+            setTimeout(dispose, (releaseSeconds + 0.1) * 1000);
+        };
     };
 
     this.startSound = (turtle, instrumentName, note) => {
