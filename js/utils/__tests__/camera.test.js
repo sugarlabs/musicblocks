@@ -429,7 +429,7 @@ describe("doStopVideoCam", () => {
     });
 
     describe("still-photo idle release", () => {
-        const setupStill = async () => {
+        const setupCamera = async (isVideo = false) => {
             const { video } = makeDom();
             const track = { stop: jest.fn() };
             const stream = { getTracks: () => [track] };
@@ -438,13 +438,13 @@ describe("doStopVideoCam", () => {
                 value: { getUserMedia: jest.fn(() => Promise.resolve(stream)) }
             });
             CameraManager.reset();
-            const { turtles } = makeTurtles();
+            const { turtles, doShowImage } = makeTurtles();
             const setCameraID = jest.fn();
-            doUseCamera(["x"], turtles, 0, false, null, setCameraID, jest.fn());
+            doUseCamera(["x"], turtles, 0, isVideo, null, setCameraID, jest.fn());
             await Promise.resolve();
             await Promise.resolve();
             video.fireCanplay();
-            return { video, track, turtles, setCameraID };
+            return { video, track, turtles, setCameraID, doShowImage };
         };
 
         beforeEach(() => jest.useFakeTimers());
@@ -454,7 +454,7 @@ describe("doStopVideoCam", () => {
         });
 
         test("releases the webcam by itself once the photo has been taken and the camera is idle", async () => {
-            const { video, track } = await setupStill();
+            const { video, track } = await setupCamera();
 
             expect(track.stop).not.toHaveBeenCalled();
             jest.advanceTimersByTime(2000);
@@ -464,7 +464,7 @@ describe("doStopVideoCam", () => {
         });
 
         test("a further Camera call inside the idle window keeps the stream open", async () => {
-            const { track, turtles, setCameraID } = await setupStill();
+            const { track, turtles, setCameraID } = await setupCamera();
 
             jest.advanceTimersByTime(1500);
             doUseCamera(["x"], turtles, 0, false, null, setCameraID, jest.fn());
@@ -476,8 +476,45 @@ describe("doStopVideoCam", () => {
             expect(track.stop).toHaveBeenCalledTimes(1);
         });
 
+        test("starting Video before the still-photo deadline cancels the idle release", async () => {
+            const { track, turtles, setCameraID, doShowImage } = await setupCamera(false);
+
+            jest.advanceTimersByTime(1000);
+            doUseCamera(["x"], turtles, 0, true, null, setCameraID, jest.fn());
+            expect(CameraManager.idleTimer).toBeNull();
+
+            // Run well past the original 2000 ms deadline of the still photo.
+            jest.advanceTimersByTime(2000);
+            expect(track.stop).not.toHaveBeenCalled();
+
+            // Video frames keep being drawn.
+            const framesBefore = doShowImage.mock.calls.length;
+            jest.advanceTimersByTime(500);
+            expect(doShowImage.mock.calls.length).toBeGreaterThan(framesBefore);
+        });
+
+        test("a still photo taken while Video is running does not release the stream", async () => {
+            const { track, turtles, setCameraID, doShowImage } = await setupCamera(true);
+            expect(CameraManager.intervalId).not.toBeNull();
+
+            // Take a still photo while the video capture interval is active.
+            doUseCamera(["x"], turtles, 0, false, null, setCameraID, jest.fn());
+            expect(CameraManager.idleTimer).not.toBeNull();
+
+            // Run past the photo's 2000 ms release deadline: the intervalId
+            // guard must keep the stream open.
+            jest.advanceTimersByTime(2500);
+            expect(track.stop).not.toHaveBeenCalled();
+            expect(CameraManager.intervalId).not.toBeNull();
+
+            // Video frames continue.
+            const framesBefore = doShowImage.mock.calls.length;
+            jest.advanceTimersByTime(500);
+            expect(doShowImage.mock.calls.length).toBeGreaterThan(framesBefore);
+        });
+
         test("Stop cancels the pending idle release so it cannot fire twice", async () => {
-            const { track, setCameraID } = await setupStill();
+            const { track, setCameraID } = await setupCamera();
 
             doStopVideoCam(null, setCameraID);
             expect(track.stop).toHaveBeenCalledTimes(1);
