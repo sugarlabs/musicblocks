@@ -2980,7 +2980,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 0,
                 90,
                 "piano",
-                [4, 4]
+                [4, 4],
+                "C major"
             );
         });
 
@@ -3046,7 +3047,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 expect.anything(),
                 90,
                 "piano",
-                [4, 4]
+                [4, 4],
+                "C major"
             );
         });
 
@@ -3074,7 +3076,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 0,
                 90,
                 "piano",
-                [4, 4]
+                [4, 4],
+                "C major"
             );
         });
     });
