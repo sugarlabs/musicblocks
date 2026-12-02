@@ -1304,7 +1304,7 @@ describe("Palettes Class", () => {
             const target = {
                 docks: [[0, 0, "out"]],
                 container: { localToGlobal: () => ({ x: 120, y: 80 }), x: 120, y: 80 },
-                protoblock: { staticLabels: ["start"] },
+                protoblock: {},
                 name: "start"
             };
             const candidates = [{ targetBlock: 0, connectionIndex: 0 }];
@@ -1328,8 +1328,10 @@ describe("Palettes Class", () => {
             };
             const image = document.createElement("img");
             const row = document.createElement("tr");
+            row.tabIndex = -1;
             row.appendChild(image);
             document.body.appendChild(row);
+            row.focus();
             const buttonRect = { left: 120, top: 80, right: 184, bottom: 128 };
             const originalRect = HTMLElement.prototype.getBoundingClientRect;
             HTMLElement.prototype.getBoundingClientRect = function () {
@@ -1341,22 +1343,34 @@ describe("Palettes Class", () => {
             palette._makeBlockFromProtoblock = jest.fn();
             palette.hideMenu = jest.fn();
             try {
-                expect(
+                const select = () =>
                     palette._selectForPlacement(
                         { dockTypes: ["in"] },
                         { staticLabels: ["note"], docks: [[0, 0]], modname: "note" },
                         image
-                    )
-                ).toBe(true);
+                    );
+                expect(select()).toBe(true);
                 const button = document.querySelector("[data-tap-placement] button");
                 expect(button.getAttribute("aria-label")).toBe("Place note — start");
-                button.click();
+                expect(document.activeElement).toBe(button);
+                const escape = new KeyboardEvent("keydown", {
+                    key: "Escape",
+                    bubbles: true,
+                    cancelable: true
+                });
+                button.dispatchEvent(escape);
+                expect(escape.defaultPrevented).toBe(true);
+                expect(button.isConnected).toBe(false);
+                expect(document.activeElement).toBe(row);
+
+                expect(select()).toBe(true);
+                document.activeElement.click();
                 expect(palette._makeBlockFromProtoblock).toHaveBeenCalled();
             } finally {
                 HTMLElement.prototype.getBoundingClientRect = originalRect;
                 delete HTMLButtonElement.prototype.getBoundingClientRect;
+                palettes._cancelPlacement?.();
                 row.remove();
-                document.querySelector("[data-tap-placement]")?.remove();
             }
         });
 

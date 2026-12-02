@@ -519,6 +519,18 @@ msgstr "Acerca de los Bloques de Música"
 msgid "Play"
 msgstr "Tocar"
 
+msgid "edit"
+msgstr "editar"
+
+msgid "Place"
+msgstr "Colocar"
+
+msgid "The selected connection is no longer available."
+msgstr "La conexión seleccionada ya no está disponible."
+
+msgid "Please wait for blocks to finish loading."
+msgstr "Espera a que los bloques terminen de cargarse."
+
 #: js/toolbar-ui.js:129
 #: js/toolbar-ui.js:209
 #: js/turtledefs.js:457
@@ -10454,9 +10466,6 @@ msgstr "publicar"
 #~msgstr "volver al espacio de octava 2: 1"
 
 #: js/widgets/temperament.js:534
-
-#~msgid "edit"
-#~msgstr "editar"
 
 #: js/widgets/temperament.js:657
 
