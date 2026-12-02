@@ -54,9 +54,6 @@ class ProjectCheckerWindow {
         this.widgetWindow.onclose = () => {
             this.isOpen = false;
             this._clearHighlight();
-            if (this.activity && this.activity.blocks) {
-                this.activity.blocks.showBlocks();
-            }
             this.widgetWindow.destroy();
             if (this.activity) {
                 this.activity.projectCheckerWindow = null;
@@ -178,10 +175,13 @@ class ProjectCheckerWindow {
             summaryCard.style.border = "1px solid var(--color-border-primary, #d1d5db)";
 
             if (report.summary.errors > 0) {
+                summaryCard.classList.add("project-checker-severity-error");
                 summaryCard.style.borderLeft = "5px solid var(--color-error, #ef4444)";
             } else if (report.summary.warnings > 0) {
+                summaryCard.classList.add("project-checker-severity-warning");
                 summaryCard.style.borderLeft = "5px solid var(--color-warning, #f59e0b)";
             } else {
+                summaryCard.classList.add("project-checker-severity-notice");
                 summaryCard.style.borderLeft = "5px solid var(--color-info, #3b82f6)";
             }
 
@@ -273,10 +273,13 @@ class ProjectCheckerWindow {
                 itemRow.style.boxShadow = "var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.04))";
 
                 if (item.severity === "error") {
+                    itemRow.classList.add("project-checker-severity-error");
                     itemRow.style.borderLeft = "4px solid var(--color-error, #ef4444)";
                 } else if (item.severity === "warning") {
+                    itemRow.classList.add("project-checker-severity-warning");
                     itemRow.style.borderLeft = "4px solid var(--color-warning, #f59e0b)";
                 } else {
+                    itemRow.classList.add("project-checker-severity-notice");
                     itemRow.style.borderLeft = "4px solid var(--color-info, #3b82f6)";
                 }
 
@@ -337,19 +340,6 @@ class ProjectCheckerWindow {
                     locateBtn.style.backgroundColor = "#2563eb";
                     locateBtn.style.color = "#ffffff";
                     locateBtn.style.whiteSpace = "nowrap";
-                    locateBtn.style.boxShadow = "0 1px 3px rgba(0, 0, 0, 0.15)";
-                    locateBtn.style.transition = "all 0.15s ease";
-
-                    locateBtn.addEventListener("mouseenter", () => {
-                        locateBtn.style.backgroundColor = "#1d4ed8";
-                        locateBtn.style.transform = "translateY(-1px)";
-                        locateBtn.style.boxShadow = "0 3px 6px rgba(0, 0, 0, 0.25)";
-                    });
-                    locateBtn.addEventListener("mouseleave", () => {
-                        locateBtn.style.backgroundColor = "#2563eb";
-                        locateBtn.style.transform = "translateY(0)";
-                        locateBtn.style.boxShadow = "0 1px 3px rgba(0, 0, 0, 0.15)";
-                    });
 
                     locateBtn.addEventListener("click", () => {
                         this._highlightBlock(item.blockId);
@@ -413,10 +403,81 @@ class ProjectCheckerWindow {
         }
 
         if (targetBlock && !targetBlock.trash && typeof targetBlock.highlight === "function") {
+            this._scrollBlockIntoView(targetBlock);
             targetBlock.highlight();
             this._highlightedBlockId = targetBlockId;
             if (typeof this.activity.refreshCanvas === "function") {
                 this.activity.refreshCanvas();
+            }
+        }
+    }
+
+    /**
+     * Pans the blocks container so the target block is visible within the canvas viewport.
+     * @param {Object} targetBlock
+     * @private
+     */
+    _scrollBlockIntoView(targetBlock) {
+        if (!this.activity || !targetBlock || !targetBlock.container) {
+            return;
+        }
+        const { canvas, blocksContainer, stage, turtleBlocksScale } = this.activity;
+        if (
+            !canvas ||
+            !canvas.width ||
+            !canvas.height ||
+            !blocksContainer ||
+            typeof blocksContainer.x !== "number" ||
+            typeof blocksContainer.y !== "number" ||
+            typeof targetBlock.container.x !== "number" ||
+            typeof targetBlock.container.y !== "number"
+        ) {
+            return;
+        }
+
+        const stageScaleX = (stage && stage.scaleX) || turtleBlocksScale || 1;
+        const stageScaleY = (stage && stage.scaleY) || turtleBlocksScale || 1;
+        const containerScaleX = blocksContainer.scaleX || 1;
+        const containerScaleY = blocksContainer.scaleY || 1;
+        const scaleX = stageScaleX * containerScaleX;
+        const scaleY = stageScaleY * containerScaleY;
+        if (scaleX <= 0 || scaleY <= 0) {
+            return;
+        }
+
+        const blockScaleX = Math.abs(targetBlock.container.scaleX || 1);
+        const blockScaleY = Math.abs(targetBlock.container.scaleY || 1);
+        const blockWidth = (targetBlock.width || 120) * blockScaleX;
+        const blockHeight = (targetBlock.height || 40) * blockScaleY;
+        const blockLeft = targetBlock.container.x;
+        const blockTop = targetBlock.container.y;
+        const blockRight = blockLeft + blockWidth;
+        const blockBottom = blockTop + blockHeight;
+
+        const viewportWidth = canvas.width / scaleX;
+        const viewportHeight = canvas.height / scaleY;
+        const visibleLeft = -blocksContainer.x / containerScaleX;
+        const visibleTop = -blocksContainer.y / containerScaleY;
+        const visibleRight = visibleLeft + viewportWidth;
+        const visibleBottom = visibleTop + viewportHeight;
+        const margin = 40;
+
+        const isVisible =
+            blockLeft >= visibleLeft + margin &&
+            blockRight <= visibleRight - margin &&
+            blockTop >= visibleTop + margin &&
+            blockBottom <= visibleBottom - margin;
+
+        if (!isVisible) {
+            const centerX = blockLeft + blockWidth / 2;
+            const centerY = blockTop + blockHeight / 2;
+            blocksContainer.x = -(centerX - viewportWidth / 2) * containerScaleX;
+            blocksContainer.y = -(centerY - viewportHeight / 2) * containerScaleY;
+            if (
+                this.activity.blocks &&
+                typeof this.activity.blocks._updateViewportCulling === "function"
+            ) {
+                this.activity.blocks._updateViewportCulling();
             }
         }
     }
