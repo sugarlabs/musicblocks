@@ -1302,4 +1302,318 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(document.querySelector(".git-tt-frame").textContent).toContain("[Saved moment]");
         });
     });
+
+    describe("What changed between saved moments", () => {
+        const project = (...names) => JSON.stringify(names.map((name, i) => [i, name, 0, 0, []]));
+        const withAction = (actionName, ...names) =>
+            JSON.stringify([
+                [0, ["action", { collapsed: false }], 0, 0, [null, 1, null, null]],
+                [1, ["text", { value: actionName }], 0, 0, [0]],
+                ...names.map((name, i) => [i + 2, name, 0, 0, []])
+            ]);
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+        const changes = () =>
+            [...document.querySelectorAll(".git-tt-changes")].map(el => el.textContent);
+
+        beforeEach(() => {
+            localStorage.setItem("mbGitRepoName", "my-song");
+        });
+
+        afterEach(() => {
+            gitDropdown._closeHistoryPanel();
+        });
+
+        describe("compareProjects", () => {
+            test("counts added and removed blocks by name", () => {
+                const result = GitDropdownUI.compareProjects(
+                    project("start", "forward", "forward"),
+                    project("start", "forward", "newnote", "newnote", "pitch")
+                );
+
+                expect(result.added).toEqual([
+                    { name: "newnote", count: 2 },
+                    { name: "pitch", count: 1 }
+                ]);
+                expect(result.removed).toEqual([{ name: "forward", count: 1 }]);
+                expect(result.addedCount).toBe(3);
+                expect(result.removedCount).toBe(1);
+                expect(result.newActions).toEqual([]);
+            });
+
+            test("finds nothing when no blocks changed", () => {
+                const data = project("start", "newnote");
+                const result = GitDropdownUI.compareProjects(data, data);
+
+                expect(result.addedCount).toBe(0);
+                expect(result.removedCount).toBe(0);
+                expect(gitDropdown._momentChangesText(result)).toBe("");
+            });
+
+            test("finds new action names, including renamed ones", () => {
+                const result = GitDropdownUI.compareProjects(
+                    withAction("verse", "start"),
+                    JSON.stringify([
+                        ...JSON.parse(withAction("verse", "start")),
+                        [3, ["action", {}], 0, 0, [null, 4, null, null]],
+                        [4, ["text", { value: "chorus" }], 0, 0, [3]]
+                    ])
+                );
+                expect(result.newActions).toEqual(["chorus"]);
+
+                const renamed = GitDropdownUI.compareProjects(
+                    withAction("action"),
+                    withAction("bridge")
+                );
+                expect(renamed.addedCount).toBe(0);
+                expect(renamed.newActions).toEqual(["bridge"]);
+            });
+
+            test("ignores invisible hidden blocks", () => {
+                const result = GitDropdownUI.compareProjects(
+                    project("start"),
+                    project("start", "hidden", "hiddennoflow")
+                );
+
+                expect(result.addedCount).toBe(0);
+            });
+
+            test("reads parsed arrays as well as JSON strings", () => {
+                const result = GitDropdownUI.compareProjects(
+                    JSON.parse(project("start")),
+                    project("start", "newnote")
+                );
+
+                expect(result.addedCount).toBe(1);
+            });
+
+            test("returns null when a project cannot be read", () => {
+                expect(GitDropdownUI.compareProjects(null, project("start"))).toBeNull();
+                expect(GitDropdownUI.compareProjects(project("start"), "{not json")).toBeNull();
+                expect(GitDropdownUI.compareProjects(project("start"), { success: true })).toBe(
+                    null
+                );
+            });
+        });
+
+        describe("summary text", () => {
+            const identity = global._;
+
+            afterEach(() => {
+                global._ = identity;
+            });
+
+            test("goes through _() with singular and plural forms", () => {
+                global._ = text => `[${text}]`;
+                const text = gitDropdown._momentChangesText.bind(gitDropdown);
+                const none = { addedCount: 0, removedCount: 0, newActions: [] };
+
+                expect(
+                    text({ ...none, addedCount: 4, removedCount: 1, newActions: ["chorus"] })
+                ).toBe("[+4 blocks], [-1 block], [new action: chorus]");
+                expect(text({ ...none, addedCount: 1, removedCount: 2 })).toBe(
+                    "[+1 block], [-2 blocks]"
+                );
+                expect(text({ ...none, newActions: ["verse", "chorus"] })).toBe(
+                    "[new actions: verse, chorus]"
+                );
+            });
+
+            test("keeps $ patterns in action names as typed", () => {
+                expect(
+                    gitDropdown._momentChangesText({
+                        addedCount: 0,
+                        removedCount: 0,
+                        newActions: ["$&"]
+                    })
+                ).toBe("new action: $&");
+            });
+        });
+
+        describe("in the Time Travel panel", () => {
+            test("a moment that adds blocks shows how many", async () => {
+                gitDropdown._renderHistoryPanel([
+                    {
+                        sha: "chorus-sha",
+                        message: "Chorus",
+                        projectData: withAction("chorus", "start", "newnote", "newnote", "pitch")
+                    },
+                    { sha: "riff-sha", message: "Riff", projectData: project("start", "forward") }
+                ]);
+                await flush();
+
+                expect(changes()).toEqual(["+5 blocks, -1 block, new action: chorus"]);
+                const line = document.querySelector(".git-tt-changes");
+                expect(line.closest(".git-tt-stop").textContent).toContain("Chorus");
+            });
+
+            test("a moment with no block changes shows nothing extra", async () => {
+                gitDropdown._renderHistoryPanel([
+                    { sha: "b-sha", message: "Same", projectData: project("start", "newnote") },
+                    { sha: "a-sha", message: "First", projectData: project("start", "newnote") }
+                ]);
+                await flush();
+
+                expect(changes()).toEqual([]);
+            });
+
+            test("the start point shows no comparison", async () => {
+                gitDropdown._renderHistoryPanel([
+                    { sha: "b-sha", message: "Second", projectData: project("start", "pitch") },
+                    { sha: "a-sha", message: "First", projectData: project("start") }
+                ]);
+                await flush();
+
+                // Only "Second" (compared with "First"); "First" is the start point here.
+                expect(changes()).toEqual(["+1 block"]);
+                const flag = [...document.querySelectorAll(".git-tt-stop")].pop();
+                expect(flag.querySelector(".git-tt-changes")).toBeNull();
+            });
+
+            test("the oldest moment is compared with the project's start", async () => {
+                gitDropdown._renderHistoryPanel([
+                    { sha: "a-sha", message: "First", projectData: project("start", "pitch") },
+                    { sha: "meta-sha", message: "Add metaData.json", projectData: project("start") }
+                ]);
+                await flush();
+
+                expect(changes()).toEqual(["+1 block"]);
+            });
+
+            test("clicking the line lists the added and removed blocks", async () => {
+                mockActivity.blocks.protoBlockDict = { newnote: { staticLabels: ["note"] } };
+                gitDropdown._renderHistoryPanel([
+                    { sha: "b-sha", message: "Notes", projectData: project("newnote", "newnote") },
+                    { sha: "a-sha", message: "Move", projectData: project("forward") }
+                ]);
+                await flush();
+
+                const line = document.querySelector(".git-tt-changes");
+                const list = document.querySelector(".git-tt-changes-list");
+                expect(list.hidden).toBe(true);
+                expect(line.getAttribute("aria-expanded")).toBe("false");
+
+                line.click();
+
+                expect(list.hidden).toBe(false);
+                expect(line.getAttribute("aria-expanded")).toBe("true");
+                expect([...list.children].map(li => li.textContent)).toEqual([
+                    "+2 note",
+                    "-1 forward"
+                ]);
+            });
+
+            test("block and action names are shown as text, not parsed as HTML", async () => {
+                gitDropdown._renderHistoryPanel([
+                    {
+                        sha: "b-sha",
+                        message: "Tricky",
+                        projectData: withAction("<img src=x>", "<b>odd</b>")
+                    },
+                    { sha: "a-sha", message: "Empty", projectData: project() }
+                ]);
+                await flush();
+
+                document.querySelector(".git-tt-changes").click();
+                const panel = document.querySelector(".git-tt-frame");
+                expect(panel.querySelector("img, b")).toBeNull();
+                expect(panel.textContent).toContain("new action: <img src=x>");
+                expect(panel.textContent).toContain("+1 <b>odd</b>");
+            });
+
+            test("fetches each moment from the server once, even across openings", async () => {
+                const versions = {
+                    "b-sha": project("start", "newnote", "pitch"),
+                    "a-sha": project("start")
+                };
+                global.fetch = jest.fn(url =>
+                    Promise.resolve({
+                        ok: true,
+                        json: () => Promise.resolve(versions[new URL(url).searchParams.get("sha")])
+                    })
+                );
+                const commits = [
+                    { sha: "b-sha", message: "Second" },
+                    { sha: "a-sha", message: "First" }
+                ];
+
+                gitDropdown._renderHistoryPanel(commits);
+                await flush();
+                expect(changes()).toEqual(["+2 blocks"]);
+                expect(global.fetch).toHaveBeenCalledTimes(2);
+                expect(global.fetch).toHaveBeenCalledWith(
+                    expect.stringContaining("getProjectDataAtCommit?repoName=my-song&sha=b-sha")
+                );
+
+                gitDropdown._renderHistoryPanel(commits);
+                await flush();
+                expect(changes()).toEqual(["+2 blocks"]);
+                expect(global.fetch).toHaveBeenCalledTimes(2);
+            });
+
+            test("a failed fetch hides the line and is retried next time", async () => {
+                global.fetch = jest.fn(() => Promise.resolve({ ok: false, status: 500 }));
+                const commits = [
+                    { sha: "b-sha", message: "Second" },
+                    { sha: "a-sha", message: "First", projectData: project("start") }
+                ];
+
+                gitDropdown._renderHistoryPanel(commits);
+                await flush();
+                expect(changes()).toEqual([]);
+                expect(document.querySelectorAll(".git-tt-stop")).toHaveLength(3);
+
+                global.fetch = jest.fn(() =>
+                    Promise.resolve({
+                        ok: true,
+                        json: () => Promise.resolve(project("start", "pitch"))
+                    })
+                );
+                gitDropdown._renderHistoryPanel(commits);
+                await flush();
+                expect(changes()).toEqual(["+1 block"]);
+            });
+
+            test("offline, uses local drafts and hides the line when data is missing", async () => {
+                jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+                global.fetch = jest.fn();
+
+                gitDropdown._renderHistoryPanel(
+                    [
+                        {
+                            draftId: "d1",
+                            message: "Draft",
+                            projectData: project("start", "newnote"),
+                            _pending: true
+                        },
+                        { sha: "c-sha", message: "Cached", projectData: project("start") },
+                        { sha: "b-sha", message: "Not cached" },
+                        { sha: "a-sha", message: "Old", projectData: project("start") }
+                    ],
+                    true
+                );
+                await flush();
+
+                expect(global.fetch).not.toHaveBeenCalled();
+                // Draft vs Cached is known; Cached vs Not cached and Not cached vs Old are not.
+                expect(changes()).toEqual(["+1 block"]);
+                expect(document.querySelectorAll(".git-tt-stop")).toHaveLength(5);
+            });
+
+            test("stops comparing once the panel is closed", async () => {
+                global.fetch = jest.fn(() =>
+                    Promise.resolve({ ok: true, json: () => Promise.resolve(project("pitch")) })
+                );
+
+                gitDropdown._renderHistoryPanel([
+                    { sha: "c-sha", message: "Third" },
+                    { sha: "b-sha", message: "Second" },
+                    { sha: "a-sha", message: "First" }
+                ]);
+                gitDropdown._closeHistoryPanel();
+                await flush();
+
+                expect(global.fetch.mock.calls.length).toBeLessThanOrEqual(2);
+            });
+        });
+    });
 });
