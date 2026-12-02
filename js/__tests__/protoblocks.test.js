@@ -1030,6 +1030,15 @@ describe("BaseBlock.formBlock", () => {
             expect(lastMockSvgInstance.basicBlock).toHaveBeenCalled();
         });
 
+        it("LeftBlock generator expands the first slot for a nested arg block", () => {
+            const block = new ProtoBlock.LeftBlock("plus");
+            block.formBlock({ name: "+", args: 2 });
+            block.generator(2, 1);
+            // LeftBlock sets flows.type to null; expandY = 2 -> ey1 = (2 - 1) * 20 / 2 = 10
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 10, 0, 0);
+            expect(lastMockSvgInstance.setClampSlots).not.toHaveBeenCalled();
+        });
+
         it("BaseBlock formBlock generator configures clamp slots when flow has clamp labels", () => {
             const block = form({
                 name: "repeat",
