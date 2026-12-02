@@ -890,6 +890,36 @@ describe("MeterBlocks setup", () => {
         expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
     });
 
+    it("offbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = {};
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onWeakBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("onbeatdo shows error for 'toString' with no such action", () => {
+        const block = getBlock("onbeatdo");
+        logo.actions = {};
+        block.flow([1, "toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, "blk", "toString");
+        expect(Singer.MeterActions.onStrongBeatDo).not.toHaveBeenCalled();
+    });
+
+    it("offbeatdo still runs an action actually named 'toString'", () => {
+        const block = getBlock("offbeatdo");
+        logo.actions = { toString: 7 };
+        block.flow(["toString"], logo, 0, "blk", null, [], false);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(Singer.MeterActions.onWeakBeatDo).toHaveBeenCalledWith(
+            "toString",
+            false,
+            null,
+            0,
+            "blk"
+        );
+    });
+
     it("setter clamps BPM to 60 when value is not a number", () => {
         const block = getBlock("bpmfactor");
         const tur = { singer: { bpm: [120] } };
