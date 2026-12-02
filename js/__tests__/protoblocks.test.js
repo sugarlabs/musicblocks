@@ -1039,6 +1039,14 @@ describe("BaseBlock.formBlock", () => {
             expect(lastMockSvgInstance.setClampSlots).not.toHaveBeenCalled();
         });
 
+        it("LeftBlock generator keeps single-row slots at their default height", () => {
+            const block = new ProtoBlock.LeftBlock("plus");
+            block.formBlock({ name: "+", args: 2 });
+            block.generator(1, 1);
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 0, 0, 0);
+            expect(lastMockSvgInstance.setClampSlots).not.toHaveBeenCalled();
+        });
+
         it("BaseBlock formBlock generator configures clamp slots when flow has clamp labels", () => {
             const block = form({
                 name: "repeat",
