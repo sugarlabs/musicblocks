@@ -2528,7 +2528,9 @@ class Block {
         oldText = null,
         newText = null,
         oldCustomID = undefined,
-        newCustomID = undefined
+        newCustomID = undefined,
+        oldOctave = undefined,
+        newOctave = undefined
     ) {
         const valuesMatch =
             oldValue === newValue ||
@@ -2539,9 +2541,11 @@ class Block {
 
         const customIDChanged =
             oldCustomID !== undefined && newCustomID !== undefined && oldCustomID !== newCustomID;
+        const octaveChanged =
+            oldOctave !== undefined && newOctave !== undefined && oldOctave !== newOctave;
 
         if (
-            (valuesMatch && !customIDChanged) ||
+            (valuesMatch && !customIDChanged && !octaveChanged) ||
             !this.blocks.actionHistory ||
             this.blocks.isUndoingOrRedoing ||
             this.blockIndex < 0
@@ -2563,6 +2567,10 @@ class Block {
         ) {
             action.oldCustomID = oldCustomID;
             action.newCustomID = newCustomID;
+        }
+        if (this.name === "customNote" && octaveChanged) {
+            action.oldOctave = oldOctave;
+            action.newOctave = newOctave;
         }
         this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
@@ -3778,6 +3786,9 @@ class Block {
             const stageScale = that.activity.getStageScale();
             const movedDx = Math.abs(event.stageX / stageScale - that.original.x);
             const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
+            if (movedDx > 0 || movedDy > 0) {
+                that._clearLongPress();
+            }
             const hasValueLabel =
                 typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
             const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
@@ -3868,15 +3879,7 @@ class Block {
                 }
             }
 
-            if (that.blocks.longPressTimeout !== null) {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
-            }
+            that._clearLongPress(true);
 
             if (!moved && that.label !== null) {
                 that.label.style.display = "none";
@@ -3963,16 +3966,7 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
-                    if (typeof that.blocks.clearTimeout === "function") {
-                        that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                    } else {
-                        clearTimeout(that.blocks.longPressTimeout);
-                    }
-                    that.blocks.longPressTimeout = null;
-                }
-                that.blocks.clearLongPress();
+                that._clearLongPress();
                 return;
             }
 
@@ -3983,13 +3977,7 @@ class Block {
             if (!that.blocks.getLongPressStatus()) {
                 that._mouseoutCallback(event, moved, haveClick, false, false, false, getInput);
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
             if (!that.blocks.selectionModeOn) {
                 that.blocks.unhighlight(thisBlock, true);
@@ -4030,13 +4018,7 @@ class Block {
                     getInput
                 );
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
 
             that.blocks.unhighlight(thisBlock, true);
@@ -4051,6 +4033,34 @@ class Block {
             moved = false;
             that._announced = false;
         });
+    }
+
+    /**
+     * Cancels any pending long-press timer and resets long-press state.
+     * @private
+     * @param {boolean} [onlyWhenActive=false] - Skip clearLongPress when no timer was pending.
+     * @returns {void}
+     */
+    _clearLongPress(onlyWhenActive = false) {
+        if (!this.blocks) {
+            return;
+        }
+        // eslint-disable-next-line eqeqeq
+        const hasPendingTimeout = this.blocks.longPressTimeout != null;
+        if (hasPendingTimeout) {
+            if (typeof this.blocks.clearTimeout === "function") {
+                this.blocks.clearTimeout(this.blocks.longPressTimeout);
+            } else {
+                clearTimeout(this.blocks.longPressTimeout);
+            }
+            this.blocks.longPressTimeout = null;
+        }
+        if (
+            (!onlyWhenActive || hasPendingTimeout) &&
+            typeof this.blocks.clearLongPress === "function"
+        ) {
+            this.blocks.clearLongPress();
+        }
     }
 
     /**
@@ -4095,15 +4105,7 @@ class Block {
             this.activity.trashcan.hide();
         }
 
-        if (this.blocks.longPressTimeout !== null) {
-            if (typeof this.blocks.clearTimeout === "function") {
-                this.blocks.clearTimeout(this.blocks.longPressTimeout);
-            } else {
-                clearTimeout(this.blocks.longPressTimeout);
-            }
-            this.blocks.longPressTimeout = null;
-            this.blocks.clearLongPress();
-        }
+        this._clearLongPress(true);
 
         if (moved && dragEnded) {
             // Check if block is in the trash.

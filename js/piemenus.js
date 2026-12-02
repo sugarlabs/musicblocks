@@ -1531,26 +1531,32 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         }
     };
 
-    const clampOctaveWithWarning = rawOctave => {
+    const clampOctave = (rawOctave, warn = true) => {
         const numericOctave = Number(rawOctave);
         if (!Number.isFinite(numericOctave)) {
-            reportPreviewError(_("Octave value must be between 1 and 8."));
+            if (warn) {
+                reportPreviewError(_("Octave value must be between 1 and 8."));
+            }
             return 4;
         }
         const rounded = Math.round(numericOctave);
         if (numericOctave < 1 || numericOctave > 8 || rounded !== numericOctave) {
-            reportPreviewError(_("Octave value must be between 1 and 8."));
+            if (warn) {
+                reportPreviewError(_("Octave value must be between 1 and 8."));
+            }
             return Math.min(8, Math.max(1, rounded));
         }
         return rounded;
     };
 
-    const readClampedPitchOctave = () => {
-        const raw =
-            that.connections[0] !== null && typeof that.blocks.findPitchOctave === "function"
-                ? that.blocks.findPitchOctave(that.connections[0])
-                : 4;
-        return { raw, clamped: clampOctaveWithWarning(raw) };
+    const readRawPitchOctave = () =>
+        that.connections[0] !== null && typeof that.blocks.findPitchOctave === "function"
+            ? that.blocks.findPitchOctave(that.connections[0])
+            : 4;
+
+    const readClampedPitchOctave = (warn = true) => {
+        const raw = readRawPitchOctave();
+        return { raw, clamped: clampOctave(raw, warn) };
     };
 
     const stopPreviewSound = errorContext => {
@@ -1568,20 +1574,18 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         }
     };
 
+    const initialOctave = hasOctaveWheel ? readRawPitchOctave() : undefined;
+    let currentOctave = initialOctave;
     if (hasOctaveWheel) {
-        // Use the octave associated with the block, if available.
-        const { raw: rawPitchOctave, clamped: pitchOctave } = readClampedPitchOctave();
-        if (pitchOctave !== rawPitchOctave && typeof block.blocks.setPitchOctave === "function") {
-            block.blocks.setPitchOctave(block.connections[0], pitchOctave);
-        }
-
-        // Navigate to current octave
-        block._octavesWheel.navigateWheel(8 - pitchOctave);
+        // Highlight the closest valid octave slice on open without warning or mutating the block.
+        const displayOctave = clampOctave(initialOctave, false);
+        block._octavesWheel.navigateWheel(8 - displayOctave);
     }
 
     const initialValue = block.value;
     const initialText = block.text ? block.text.text : null;
     const initialCustomID = block.customID;
+    let hasUserSelection = false;
     let prevPitch = 0;
     let menuClosed = false;
     let previewRequestId = 0;
@@ -1592,21 +1596,54 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     const centsGlobalRegex = new RegExp(centsPatternSource, "g");
     const stripNoteCents = value => (value || "").replace(centsGlobalRegex, "");
     const normalizeNoteCents = value => (value || "").replace(centsGlobalRegex, "($1¢)");
+    const normalizeNoteComparison = value => {
+        if (typeof value !== "string") {
+            return "";
+        }
+        return value
+            .trim()
+            .replace(
+                /^([\^v]*(?:do|re|mi|fa|sol|la|ti|si|ut|sa|ga|ma|pa|dha|ni|[a-g]))(bb|##|x|\*|#|b|([#b♯♭𝄪𝄫♮]+))?((?:\s*\([^)]*\))?)$/iu,
+                (_, stem, acc = "", _grp, suffix = "") => {
+                    const accMap = {
+                        "bb": "𝄫",
+                        "##": "𝄪",
+                        "x": "𝄪",
+                        "*": "𝄪",
+                        "#": "♯",
+                        "b": "♭"
+                    };
+                    return stem + (accMap[acc] || acc) + suffix.trim();
+                }
+            );
+    };
 
-    const __selectionChanged = async (fromOctaveWheel = false, wheelOctave = null) => {
+    const __selectionChanged = async (
+        fromOctaveWheel = false,
+        wheelOctave = null,
+        fromTemperamentChange = false
+    ) => {
         if (menuClosed) {
             return;
         }
+        hasUserSelection = true;
         const currentRequestId = ++previewRequestId;
         const isStalePreview = () => menuClosed || currentRequestId !== previewRequestId;
         const label = that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
         that.customID = label;
-        const rawNote = that._cusNoteWheel.navItems[that._cusNoteWheel.selectedNavItemIndex].title;
+        const selectedIndex = that._cusNoteWheel.selectedNavItemIndex;
+        const rawNote = that._cusNoteWheel.navItems[selectedIndex].title;
         const rawCentsMatch = (rawNote || "").match(centsRegex);
         const existingCentsMatch = (that.value || "").match(centsRegex);
-        const activeCentsMatch = fromOctaveWheel
-            ? existingCentsMatch || rawCentsMatch
-            : rawCentsMatch;
+        const isSameNoteSelection =
+            !fromTemperamentChange &&
+            selectedIndex === prevPitch &&
+            normalizeNoteComparison(stripNoteCents(rawNote)) ===
+                normalizeNoteComparison(stripNoteCents(that.value));
+        const activeCentsMatch =
+            fromOctaveWheel || isSameNoteSelection
+                ? existingCentsMatch || rawCentsMatch
+                : rawCentsMatch;
         const note = stripNoteCents(rawNote);
         const updatedValue = activeCentsMatch ? note + activeCentsMatch[0] : note;
         const cents = activeCentsMatch ? parseFloat(activeCentsMatch[1]) : 0;
@@ -1622,12 +1659,13 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             that._octavesWheel.selectedNavItemIndex !== undefined &&
             that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex]
         ) {
-            octave = clampOctaveWithWarning(
-                that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title
+            octave = clampOctave(
+                that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title,
+                true
             );
         }
 
-        const i = that._cusNoteWheel.selectedNavItemIndex;
+        const i = selectedIndex;
         const currentLabels = labelsDict[label] || labels.filter(l => l.length > 0);
         const noteCount = currentLabels.length;
         let deltaOctave = 0;
@@ -1662,9 +1700,10 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             if (deltaOctave !== 0) {
                 that._octavesWheel.navigateWheel(8 - octave);
                 that.blocks.setPitchOctave(that.connections[0], octave);
+                currentOctave = octave;
             }
         } else if (that.connections[0] !== null) {
-            octave = readClampedPitchOctave().clamped;
+            octave = readClampedPitchOctave(true).clamped;
         }
 
         // Make sure text is on top and update accessible label immediately.
@@ -1845,7 +1884,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             that._cusNoteWheel.navigateWheel(0);
             prevPitch = 0;
             if (temperamentChanged) {
-                void __selectionChanged(false);
+                void __selectionChanged(false, null, true);
             }
         };
     };
@@ -1872,13 +1911,18 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     that.customID = customLabels[ii] ?? selectedCustom;
     block._customWheel.navigateWheel(ii);
 
-    const cleanSelectedNote = stripNoteCents(selectedNote);
-    const normalizedSelectedNote = normalizeNoteCents(selectedNote);
+    const cleanSelectedNote = normalizeNoteComparison(stripNoteCents(selectedNote));
+    const normalizedSelectedNote = normalizeNoteComparison(normalizeNoteCents(selectedNote));
     let initialIndex = labels.findIndex(
-        l => l && (l === selectedNote || normalizeNoteCents(l) === normalizedSelectedNote)
+        l =>
+            l &&
+            (l === selectedNote ||
+                normalizeNoteComparison(normalizeNoteCents(l)) === normalizedSelectedNote)
     );
     if (initialIndex === -1) {
-        initialIndex = labels.findIndex(l => l && stripNoteCents(l) === cleanSelectedNote);
+        initialIndex = labels.findIndex(
+            l => l && normalizeNoteComparison(stripNoteCents(l)) === cleanSelectedNote
+        );
     }
     if (initialIndex === -1) {
         initialIndex = 0;
@@ -1899,15 +1943,30 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         }
         that._triggerLock = false;
         stopPreviewSound("Failed to stop preview sound on close:");
-        if (typeof that._recordValueChange === "function") {
-            that._recordValueChange(
-                initialValue,
-                that.value,
-                initialText,
-                that.text ? that.text.text : null,
-                initialCustomID,
-                that.customID
-            );
+        if (!hasUserSelection) {
+            that.customID = initialCustomID;
+        } else if (typeof that._recordValueChange === "function") {
+            if (hasOctaveWheel && currentOctave !== initialOctave) {
+                that._recordValueChange(
+                    initialValue,
+                    that.value,
+                    initialText,
+                    that.text ? that.text.text : null,
+                    initialCustomID,
+                    that.customID,
+                    initialOctave,
+                    currentOctave
+                );
+            } else {
+                that._recordValueChange(
+                    initialValue,
+                    that.value,
+                    initialText,
+                    that.text ? that.text.text : null,
+                    initialCustomID,
+                    that.customID
+                );
+            }
         }
         delete that._capturedInitialValue;
         delete that._capturedInitialText;
@@ -1934,10 +1993,11 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     const __selectionChangedOctave = () => {
         const rawOctave =
             that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title;
-        const octave = clampOctaveWithWarning(rawOctave);
+        const octave = clampOctave(rawOctave, true);
         if (octave !== Number(rawOctave)) {
             that._octavesWheel.navigateWheel(8 - octave);
         }
+        currentOctave = octave;
         that.blocks.setPitchOctave(that.connections[0], octave);
         return __selectionChanged(true, octave);
     };
