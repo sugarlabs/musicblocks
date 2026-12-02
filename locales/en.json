@@ -2074,5 +2074,6 @@
   "Missing Action": "Missing Action",
   "Dynamic Call": "Dynamic Call",
   "No definition block in workspace": "No definition block in workspace",
-  "Loading project...": "Loading project..."
+  "Loading project...": "Loading project...",
+  "Project load failed.": "Project load failed."
 }
