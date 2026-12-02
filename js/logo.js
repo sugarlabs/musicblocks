@@ -1665,6 +1665,9 @@ class Logo {
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
 
+        // clearAll() above also cancels the delayed launch of the start blocks.
+        this._startBlocksPending = false;
+
         // clearAll() above cancels the value-bar timeout without running its
         // callback, so reset both directly to avoid valueBarVisible getting
         // stuck true (and hotkeys stuck blocked) if a stop happens mid-window.
@@ -2089,6 +2092,12 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            // Whether a start or drum stack will be launched after the delay.
+            const hasMainStack = startBlocks.some(
+                blk =>
+                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
+            );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
@@ -2108,7 +2117,7 @@ class Logo {
                     delayStart = 250;
                     // A short status stack can finish before the start blocks
                     // below begin; the run is not over until they have.
-                    this._startBlocksPending = true;
+                    this._startBlocksPending = hasMainStack;
                     this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                 }
             }

@@ -1327,6 +1327,14 @@ describe("Logo doStopTurtles", () => {
         expect(clearTimeoutSpy).toHaveBeenCalledWith(TIMER_ID);
     });
 
+    test("clears start blocks left pending behind a status block on stop", () => {
+        logo._startBlocksPending = true;
+
+        logo.doStopTurtles();
+
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
     test("timerManager.clearAll is invoked during stop", () => {
         const clearAllSpy = jest.spyOn(logo.timerManager, "clearAll");
 
@@ -2362,6 +2370,20 @@ describe("Logo runLogoCommands", () => {
 
         logo.runLogoCommands(null, null);
 
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
+    test("leaves no start blocks pending when a status block is the only stack", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 1);
+        logo.runFromBlock = jest.fn();
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [{ name: "status", value: 0, trash: false, connections: [] }];
+
+        logo.runLogoCommands(null, null);
+
+        // Nothing is launched after the delay, so the status stack's own
+        // completion check has to be able to finish the run.
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, null);
         expect(logo._startBlocksPending).toBe(false);
     });
 
