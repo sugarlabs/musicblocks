@@ -1738,13 +1738,45 @@ describe("ProjectStorage", () => {
             DefaultCreatorName: "anonymous"
         };
 
-        it("stale tab save preserves a newer persisted draft and unrelated field changes", async () => {
+        const createTabPair = (seed = initialData) => {
             const sharedStore = createMockLocalforage();
             const storageA = new ProjectStorage(createMockPlanet());
             const storageB = new ProjectStorage(createMockPlanet());
             storageA.LocalStorage = storageB.LocalStorage = sharedStore;
-            storageA.data = JSON.parse(JSON.stringify(initialData));
-            storageB.data = JSON.parse(JSON.stringify(initialData));
+            storageA.data = JSON.parse(JSON.stringify(seed));
+            storageB.data = JSON.parse(JSON.stringify(seed));
+            return { sharedStore, storageA, storageB };
+        };
+
+        const withMockWebLocks = async fn => {
+            const locks = new Map();
+            const originalLocks = navigator.locks;
+            Object.defineProperty(navigator, "locks", {
+                configurable: true,
+                value: {
+                    request: (name, cb) => {
+                        const prev = locks.get(name) || Promise.resolve();
+                        const next = prev.then(() => cb());
+                        locks.set(
+                            name,
+                            next.catch(() => {})
+                        );
+                        return next;
+                    }
+                }
+            });
+            try {
+                return await fn();
+            } finally {
+                Object.defineProperty(navigator, "locks", {
+                    configurable: true,
+                    value: originalLocks
+                });
+            }
+        };
+
+        it("stale tab save preserves a newer persisted draft and unrelated field changes", async () => {
+            const { sharedStore, storageA, storageB } = createTabPair();
 
             await storageA.save();
 
@@ -1765,12 +1797,7 @@ describe("ProjectStorage", () => {
         });
 
         it("independent draft additions from two tabs both survive", async () => {
-            const sharedStore = createMockLocalforage();
-            const storageA = new ProjectStorage(createMockPlanet());
-            const storageB = new ProjectStorage(createMockPlanet());
-            storageA.LocalStorage = storageB.LocalStorage = sharedStore;
-            storageA.data = JSON.parse(JSON.stringify(initialData));
-            storageB.data = JSON.parse(JSON.stringify(initialData));
+            const { sharedStore, storageA, storageB } = createTabPair();
 
             // Tab A adds draft-A
             storageA.data.Projects["proj1"].commitDrafts.push({
@@ -1804,16 +1831,9 @@ describe("ProjectStorage", () => {
         });
 
         it("stale pending state cannot regress a persisted synced draft", async () => {
-            const sharedStore = createMockLocalforage();
-            const storageA = new ProjectStorage(createMockPlanet());
-            const storageB = new ProjectStorage(createMockPlanet());
-            storageA.LocalStorage = storageB.LocalStorage = sharedStore;
-
             const dataWithDraft = JSON.parse(JSON.stringify(initialData));
             dataWithDraft.Projects["proj1"].commitDrafts = [{ id: "draft-A", status: "pending" }];
-
-            storageA.data = JSON.parse(JSON.stringify(dataWithDraft));
-            storageB.data = JSON.parse(JSON.stringify(dataWithDraft));
+            const { sharedStore, storageA, storageB } = createTabPair(dataWithDraft);
             await storageA.save();
 
             // Tab A syncs draft
@@ -1834,19 +1854,12 @@ describe("ProjectStorage", () => {
         });
 
         it("a draft intentionally removed by the current tab is not resurrected on save", async () => {
-            const sharedStore = createMockLocalforage();
-            const storageA = new ProjectStorage(createMockPlanet());
-            const storageB = new ProjectStorage(createMockPlanet());
-            storageA.LocalStorage = storageB.LocalStorage = sharedStore;
-
             // Start with a synced draft
             const dataWithDraft = JSON.parse(JSON.stringify(initialData));
             dataWithDraft.Projects["proj1"].commitDrafts = [
                 { id: "draft-A", status: "synced", message: "A", timestamp: 1, date: "2023-01-01" }
             ];
-
-            storageA.data = JSON.parse(JSON.stringify(dataWithDraft));
-            storageB.data = JSON.parse(JSON.stringify(dataWithDraft));
+            const { sharedStore, storageA, storageB } = createTabPair(dataWithDraft);
             // Tab A establishes baseData and persists
             await storageA.save();
             // Tab B establishes baseData
@@ -1875,19 +1888,12 @@ describe("ProjectStorage", () => {
         });
 
         it("a remote deletion is not undone by a stale local save", async () => {
-            const sharedStore = createMockLocalforage();
-            const storageA = new ProjectStorage(createMockPlanet());
-            const storageB = new ProjectStorage(createMockPlanet());
-            storageA.LocalStorage = storageB.LocalStorage = sharedStore;
-
             // Start with a synced draft
             const dataWithDraft = JSON.parse(JSON.stringify(initialData));
             dataWithDraft.Projects["proj1"].commitDrafts = [
                 { id: "draft-A", status: "synced", message: "A", timestamp: 1, date: "2023-01-01" }
             ];
-
-            storageA.data = JSON.parse(JSON.stringify(dataWithDraft));
-            storageB.data = JSON.parse(JSON.stringify(dataWithDraft));
+            const { sharedStore, storageA, storageB } = createTabPair(dataWithDraft);
             // Tab A establishes baseData and persists
             await storageA.save();
             // Tab B establishes baseData
@@ -1958,6 +1964,78 @@ describe("ProjectStorage", () => {
                     status: "pending"
                 }
             ]);
+        });
+
+        it("serializes overlapping saves across tabs via navigator.locks and preserves both drafts", async () => {
+            await withMockWebLocks(async () => {
+                const { sharedStore, storageA, storageB } = createTabPair();
+                await storageA.save();
+                await storageB.save();
+
+                storageA.data.Projects["proj1"].commitDrafts.push({
+                    id: "draft-A",
+                    status: "pending",
+                    timestamp: 1
+                });
+                storageB.data.Projects["proj1"].commitDrafts.push({
+                    id: "draft-B",
+                    status: "pending",
+                    timestamp: 2
+                });
+
+                await Promise.all([storageA.save(), storageB.save()]);
+
+                const persistedData = JSON.parse(
+                    await sharedStore.getItem(storageA.LocalStorageKey)
+                );
+                expect(persistedData.Projects["proj1"].commitDrafts).toEqual([
+                    { id: "draft-A", status: "pending", timestamp: 1 },
+                    { id: "draft-B", status: "pending", timestamp: 2 }
+                ]);
+            });
+        });
+
+        it("enforces the 5-pending-draft cap against the persisted union across concurrent tabs", async () => {
+            await withMockWebLocks(async () => {
+                const seeded = JSON.parse(JSON.stringify(initialData));
+                seeded.Projects["proj1"].commitDrafts = [
+                    { id: "d1", status: "pending", timestamp: 1 },
+                    { id: "d2", status: "pending", timestamp: 2 },
+                    { id: "d3", status: "pending", timestamp: 3 },
+                    { id: "d4", status: "pending", timestamp: 4 }
+                ];
+                const { sharedStore, storageA, storageB } = createTabPair(seeded);
+                await storageA.save();
+                await storageB.save();
+
+                const [addedA, addedB] = await Promise.all([
+                    storageA.addCommitDraft("proj1", {
+                        id: "d5",
+                        status: "pending",
+                        timestamp: 5
+                    }),
+                    storageB.addCommitDraft("proj1", {
+                        id: "d6",
+                        status: "pending",
+                        timestamp: 6
+                    })
+                ]);
+
+                expect(addedA).toBe(true);
+                expect(addedB).toBe(false);
+
+                const persistedData = JSON.parse(
+                    await sharedStore.getItem(storageA.LocalStorageKey)
+                );
+                expect(persistedData.Projects["proj1"].commitDrafts).toHaveLength(5);
+                expect(persistedData.Projects["proj1"].commitDrafts.map(d => d.id)).toEqual([
+                    "d1",
+                    "d2",
+                    "d3",
+                    "d4",
+                    "d5"
+                ]);
+            });
         });
     });
 });
