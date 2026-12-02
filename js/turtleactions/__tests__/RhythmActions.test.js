@@ -1426,6 +1426,28 @@ describe("setupRhythmActions", () => {
         expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
     });
 
+    it("rejects a note whose stored value is Infinity from a subnormal scaled value", () => {
+        activity.errorMsg = jest.fn();
+
+        // multiplyNoteValue accepts 1e308 (beatFactor becomes 1e-308,
+        // inside the cap). A new note of value 4 then scales to
+        // 0.25 * 1e-308 = 2.5e-309, subnormal, so the stored reciprocal
+        // 1 / 2.5e-309 is Infinity. The reciprocal check alone misses
+        // this: 1 / Infinity is 0, which is finite.
+        Singer.RhythmActions.multiplyNoteValue(1e308, 0, 1);
+        expect(targetTurtle.singer.beatFactor).toBe(1e-308);
+        activity.logo.setTurtleListener.mockClear();
+        Singer.RhythmActions.playNote(4, "newnote", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Note value is too large: the scaled note value or its reciprocal would overflow.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
     it("adds swing when not suppressed", () => {
         targetTurtle.singer.suppressOutput = false;
         targetTurtle.singer.swing = [];

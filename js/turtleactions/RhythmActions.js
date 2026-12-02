@@ -76,12 +76,19 @@ function setupRhythmActions(activity) {
             // never advances the turtle clock. A product just below the
             // overflow point fails the other way: the stored reciprocal
             // is subnormal, and reciprocating it when the note is handed
-            // off overflows back to Infinity. Validate before the beat
-            // actions dispatch or any singer state changes, so a
-            // rejected note leaves no trace.
+            // off overflows back to Infinity. A product below the
+            // subnormal range fails a third way: the stored value itself
+            // is Infinity, which the reciprocal check alone would miss
+            // (1 / Infinity is 0). Validate before the beat actions
+            // dispatch or any singer state changes, so a rejected note
+            // leaves no trace.
             const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
             const storedNoteValue = 1 / scaledNoteBeatValue;
-            if (!Number.isFinite(scaledNoteBeatValue) || !Number.isFinite(1 / storedNoteValue)) {
+            if (
+                !Number.isFinite(scaledNoteBeatValue) ||
+                !Number.isFinite(storedNoteValue) ||
+                !Number.isFinite(1 / storedNoteValue)
+            ) {
                 activity.errorMsg(
                     _(
                         "Note value is too large: the scaled note value or its reciprocal would overflow."
