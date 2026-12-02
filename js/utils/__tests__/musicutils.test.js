@@ -1541,6 +1541,11 @@ describe("keySignatureToMode", () => {
         expect(minor31[1]).toEqual(buildScale("C minor", 31)[1]);
     });
 
+    it("still falls back to C major outside 12 EDO when there is no key", () => {
+        expect(buildScale(null, 19)).toEqual(buildScale("C major", 19));
+        expect(buildScale(undefined, 31)).toEqual(buildScale("C major", 31));
+    });
+
     beforeEach(() => {
         global.MAQAMTABLE = {};
         global.BTOFLAT = {};
