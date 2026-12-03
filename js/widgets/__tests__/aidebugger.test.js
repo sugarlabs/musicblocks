@@ -1530,6 +1530,10 @@ describe("AIDebuggerWidget", () => {
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(
+                debuggerWidget.messageInput.parentElement.nextElementSibling.style.flexWrap
+            ).toBe("wrap");
 
             expect(mockWidgetWindow.addButton).toHaveBeenCalledWith(
                 "reload.svg",
@@ -2109,6 +2113,23 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 80px)");
+        });
+
+        test("bounds the fixed width on narrow viewports", () => {
+            const originalWidth = window.innerWidth;
+            window.innerWidth = 375;
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.width).toBe("343px");
+                expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+                expect(mockWidgetWindow.getWidgetBody().style.boxSizing).toBe("border-box");
+            } finally {
+                window.innerWidth = originalWidth;
+            }
         });
 
         test("limits the body height to the viewport space below the window title bar", () => {

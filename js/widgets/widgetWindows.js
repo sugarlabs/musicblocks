@@ -319,7 +319,7 @@ window.widgetWindows = {
         const restorePosition = win._toolbarRestorePosition;
 
         if (restorePosition) {
-            if (rect.top !== restorePosition.clampedTop) {
+            if (Math.abs(rect.top - restorePosition.clampedTop) > 1) {
                 win._toolbarRestorePosition = null;
             } else if (toolbarBottom < restorePosition.clampedTop) {
                 top = restorePosition.top;
@@ -1089,6 +1089,7 @@ class WidgetWindow {
         this._frame.style.maxWidth = "100vw";
         this._frame.style.minWidth =
             window.innerWidth && window.innerWidth <= 600 ? "0px" : "470px";
+        this.onresize();
     }
 
     /**
@@ -1367,6 +1368,7 @@ class WidgetWindow {
             this._rollButton.setAttribute("aria-label", _("Roll up window"));
             this._rollButton.title = _("Minimize");
         }
+        this.onresize();
         return this;
     }
 }

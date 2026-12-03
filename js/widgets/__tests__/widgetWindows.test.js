@@ -918,6 +918,37 @@ describe("widgetWindows", () => {
             }
         });
 
+        test("restores toolbar-clamped positions with subpixel layout differences", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow("Subpixel toolbar restore");
+                win.setPosition(100, 64);
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: parseFloat(win._frame.style.top) + 0.5,
+                    width: 300,
+                    height: 300
+                });
+
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("128px");
+
+                auxToolbar.style.display = "none";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("64.5px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
         test("repositions hidden windows when they are shown after a resize", () => {
             const single = createTestWindow("Single");
             const all = createTestWindow("All");
@@ -1211,6 +1242,19 @@ describe("widgetWindows", () => {
 
             expect(win._frame.style.width).toBe("auto");
             expect(win._frame.style.height).toBe("auto");
+        });
+
+        test("_restore runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow();
+            win._maximize();
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+
+            win._restore();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
         });
 
         test("_restore clears _savedPos", () => {
@@ -1527,6 +1571,19 @@ describe("widgetWindows", () => {
             win.unroll();
             expect(win._frame.style.minHeight).toBe("420px");
             expect(win._frame.style.minWidth).toBe("470px");
+        });
+
+        test("unroll runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow("testUnrollResizeCallback");
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+            win._rollup();
+
+            win.unroll();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
         });
 
         test("unroll on narrow screens (<= 600px) does not force minWidth 470px", () => {

@@ -390,6 +390,7 @@ function AIDebuggerWidget() {
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
         this.messageInput.style.flex = "1";
+        this.messageInput.style.minWidth = "0";
         this.messageInput.style.padding = "12px";
         this.messageInput.style.backgroundColor = "var(--color-bg-primary)";
         this.messageInput.style.color = "var(--color-text-primary)";
@@ -444,6 +445,7 @@ function AIDebuggerWidget() {
 
         const actionRow = document.createElement("div");
         actionRow.style.display = "flex";
+        actionRow.style.flexWrap = "wrap";
         actionRow.style.gap = "10px";
 
         this._borrowButton = document.createElement("button");
@@ -2235,9 +2237,18 @@ function AIDebuggerWidget() {
             const body = this.widgetWindow.getWidgetBody();
             body.style.width = "100%";
             body.style.height = "100%";
+            body.style.maxWidth = "";
+            body.style.maxHeight = "";
         } else {
             const body = this.widgetWindow.getWidgetBody();
-            body.style.width = CHATWIDTH + "px";
+            const toolbar = body.parentElement?.querySelector(".wfbToolbar");
+            const toolbarWidth =
+                window.innerWidth > 600 ? toolbar?.getBoundingClientRect().width || 0 : 0;
+            const availableWidth = Math.max(0, window.innerWidth - toolbarWidth - 32);
+            body.style.width = `${Math.min(CHATWIDTH, availableWidth)}px`;
+            body.style.maxWidth = "calc(100vw - 32px)";
+            body.style.maxHeight = "calc(100vh - 80px)";
+            body.style.boxSizing = "border-box";
             const frameTop = frame.getBoundingClientRect().top;
             const titleBar = this.widgetWindow.getDragElement();
             const titleBarHeight =
