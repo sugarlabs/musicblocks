@@ -120,6 +120,54 @@ function setupWidgetBlocks(activity) {
     }
 
     /**
+     * Nesting depths for shared boolean widget-collection flags on each `logo` instance.
+     * Keyed by `logo` so multiple interpreter instances stay isolated without leaking properties.
+     *
+     * @type {WeakMap<object, Object.<string, number>>}
+     */
+    const _widgetFlagDepths = new WeakMap();
+
+    /**
+     * Increments the nesting depth for a shared `logo` widget-collection flag.
+     * Resets depth to 0 first if the flag is currently false (e.g. after a stop or fresh run).
+     *
+     * @param {object} logo - The logo object.
+     * @param {string} flagName - Property name of the boolean flag on `logo`.
+     * @returns {boolean} True when entering at the outermost level.
+     */
+    function _enterWidgetFlag(logo, flagName) {
+        let depths = _widgetFlagDepths.get(logo);
+        if (!depths) {
+            depths = Object.create(null);
+            _widgetFlagDepths.set(logo, depths);
+        }
+        const current = logo[flagName] ? depths[flagName] || 0 : 0;
+        depths[flagName] = current + 1;
+        logo[flagName] = true;
+        return current === 0;
+    }
+
+    /**
+     * Decrements the nesting depth for a shared `logo` widget-collection flag and
+     * clears the flag only when the outermost active clamp exits.
+     *
+     * @param {object} logo - The logo object.
+     * @param {string} flagName - Property name of the boolean flag on `logo`.
+     * @returns {boolean} True when exiting the outermost active clamp.
+     */
+    function _exitWidgetFlag(logo, flagName) {
+        const depths = _widgetFlagDepths.get(logo);
+        const current = depths && depths[flagName] ? depths[flagName] : 0;
+        if (current <= 1) {
+            if (depths) depths[flagName] = 0;
+            logo[flagName] = false;
+            return true;
+        }
+        depths[flagName] = current - 1;
+        return false;
+    }
+
+    /**
      * Blocks waiting for each widget to load, by widget key. Each entry holds the
      * run that asked for the widget and a function that resumes its block.
      *
@@ -603,14 +651,18 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inSample = true;
+            _enterWidgetFlag(logo, "inSample");
 
             const listenerName = "_sampler_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = event => {
-                logo.sample.init(activity);
-                logo.inSample = false;
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inSample")) {
+                    logo.sample.init(activity);
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -748,6 +800,7 @@ function setupWidgetBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
+                logo.timbre.blockNo = blk;
                 logo.timbre.init(activity);
             };
 
@@ -796,19 +849,24 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The processed arguments.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideMeterWidget = true;
-            logo._meterBlock = null;
+            const isOutermost = _enterWidgetFlag(logo, "insideMeterWidget");
+            if (isOutermost) {
+                logo._meterBlock = null;
+            }
 
             const listenerName = "_meterwidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const resetFlag = () => {
-                logo.insideMeterWidget = false;
+                if (exited) return false;
+                exited = true;
+                return _exitWidgetFlag(logo, "insideMeterWidget");
             };
 
             const __listener = () => {
                 if (!_hasValidMeterWidgetInput(logo)) {
-                    logo.insideMeterWidget = false;
+                    resetFlag();
                     return;
                 }
 
@@ -891,14 +949,19 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The processed arguments.
          */
         flow(args, logo, turtle, blk) {
-            logo.oscilloscopeTurtles = [];
-            logo.inOscilloscope = true;
+            const isOutermost = _enterWidgetFlag(logo, "inOscilloscope");
+            if (isOutermost) {
+                logo.oscilloscopeTurtles = [];
+            }
 
             const listenerName = "_oscilloscope_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const resetFlag = () => {
-                logo.inOscilloscope = false;
+                if (exited) return false;
+                exited = true;
+                return _exitWidgetFlag(logo, "inOscilloscope");
             };
 
             const __listener = () => {
@@ -963,13 +1026,16 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideModeWidget = true;
+            _enterWidgetFlag(logo, "insideModeWidget");
 
             const listenerName = "_modewidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const resetFlag = () => {
-                logo.insideModeWidget = false;
+                if (exited) return false;
+                exited = true;
+                return _exitWidgetFlag(logo, "insideModeWidget");
             };
 
             const __listener = () => {
@@ -986,7 +1052,11 @@ function setupWidgetBlocks(activity) {
                     _getWidgetDependencies(typeof ModeWidget !== "undefined" ? ModeWidget : null, [
                         "widgets/modewidget"
                     ]),
-                    () => new ModeWidget(activity)
+                    () => new ModeWidget(activity),
+                    () => {
+                        if (!resetFlag()) logo.insideModeWidget = true;
+                    },
+                    resetFlag
                 );
             };
 
@@ -1038,13 +1108,16 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            logo.insideChordBuilder = true;
+            _enterWidgetFlag(logo, "insideChordBuilder");
 
             const listenerName = "_chordbuilder_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const resetFlag = () => {
-                logo.insideChordBuilder = false;
+                if (exited) return false;
+                exited = true;
+                return _exitWidgetFlag(logo, "insideChordBuilder");
             };
 
             const cleanupOnError = () => {
@@ -1074,7 +1147,9 @@ function setupWidgetBlocks(activity) {
                         ["widgets/ChordBuilderAudio", "widgets/chordbuilder"]
                     ),
                     () => new ChordBuilderWidget(activity, { turtle }),
-                    () => resetFlag(),
+                    () => {
+                        if (!resetFlag()) logo.insideChordBuilder = true;
+                    },
                     cleanupOnError
                 );
             };
@@ -1150,18 +1225,24 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inTempo = true;
-            logo.tempo.BPMBlocks = [];
-            logo.tempo.BPMs = [];
-            logo.tempo.BPMTurtles = [];
-            logo.tempo.beatValues = [];
+            const isOutermost = _enterWidgetFlag(logo, "inTempo");
+            if (isOutermost) {
+                logo.tempo.BPMBlocks = [];
+                logo.tempo.BPMs = [];
+                logo.tempo.BPMTurtles = [];
+                logo.tempo.beatValues = [];
+            }
 
             const listenerName = "_tempo_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                logo.tempo.init(activity);
-                logo.inTempo = false;
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inTempo")) {
+                    logo.tempo.init(activity);
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1327,18 +1408,25 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inPitchDrumMatrix = true;
+            const isOutermost = _enterWidgetFlag(logo, "inPitchDrumMatrix");
             logo.pitchDrumMatrix.blockNo = blk;
-            logo.pitchDrumMatrix.rowLabels = [];
-            logo.pitchDrumMatrix.rowArgs = [];
-            logo.pitchDrumMatrix.drums = [];
-            logo.pitchDrumMatrix.clearBlocks();
+            if (isOutermost) {
+                logo.pitchDrumMatrix.rowLabels = [];
+                logo.pitchDrumMatrix.rowArgs = [];
+                logo.pitchDrumMatrix.drums = [];
+                logo.pitchDrumMatrix.clearBlocks();
+            }
 
             const listenerName = "_pitchdrummatrix_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                logo.inPitchDrumMatrix = false;
+                if (!exited) {
+                    exited = true;
+                    _exitWidgetFlag(logo, "inPitchDrumMatrix");
+                }
+                logo.pitchDrumMatrix.blockNo = blk;
                 if (
                     logo.pitchDrumMatrix.drums.length === 0 ||
                     !logo.pitchDrumMatrix.hasPitchRows()
@@ -1413,15 +1501,21 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inPitchSlider = true;
-            logo.pitchSlider.frequencies = [];
+            const isOutermost = _enterWidgetFlag(logo, "inPitchSlider");
+            if (isOutermost) {
+                logo.pitchSlider.frequencies = [];
+            }
 
             const listenerName = "_pitchslider_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                logo.pitchSlider.init(activity);
-                logo.inPitchSlider = false;
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inPitchSlider")) {
+                    logo.pitchSlider.init(activity);
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1675,17 +1769,22 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.pitchStaircase.Stairs = [];
-            logo.pitchStaircase.stairPitchBlocks = [];
-
-            logo.inPitchStaircase = true;
+            const isOutermost = _enterWidgetFlag(logo, "inPitchStaircase");
+            if (isOutermost) {
+                logo.pitchStaircase.Stairs = [];
+                logo.pitchStaircase.stairPitchBlocks = [];
+            }
 
             const listenerName = "_pitchstaircase_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                logo.pitchStaircase.init(activity);
-                logo.inPitchStaircase = false;
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inPitchStaircase")) {
+                    logo.pitchStaircase.init(activity);
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1808,6 +1907,7 @@ function setupWidgetBlocks(activity) {
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
+                logo.rhythmRuler.rulerBlock = blk;
                 logo.rhythmRuler.init(activity);
             };
 
@@ -2260,20 +2360,25 @@ function setupWidgetBlocks(activity) {
             };
 
             const structuralFields = collectStatusFields();
-            logo.statusFields = []; // Clear for the actual interpreter run
-
-            logo.inStatusMatrix = true;
+            const isOutermost = _enterWidgetFlag(logo, "inStatusMatrix");
+            if (isOutermost) {
+                logo.statusFields = []; // Clear for the actual interpreter run
+            }
 
             const listenerName = "_status_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                if (logo.statusFields.length === 0) {
-                    logo.statusFields = structuralFields.slice();
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inStatusMatrix")) {
+                    if (logo.statusFields.length === 0) {
+                        logo.statusFields = structuralFields.slice();
+                    }
+                    dedupeStatusFields();
+                    logo.statusMatrix.init(activity);
                 }
-                dedupeStatusFields();
-                logo.statusMatrix.init(activity);
-                logo.inStatusMatrix = false;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -2404,14 +2509,18 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.inReflectionMatrix = true;
+            _enterWidgetFlag(logo, "inReflectionMatrix");
 
             const listenerName = "_reflection_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
-                logo.reflection.init(activity);
-                logo.inReflectionMatrix = false;
+                if (exited) return;
+                exited = true;
+                if (_exitWidgetFlag(logo, "inReflectionMatrix")) {
+                    logo.reflection.init(activity);
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -2496,17 +2605,20 @@ function setupWidgetBlocks(activity) {
 
             // Same ordering as the matrix flow above: the flag must not be
             // raised while logo.legoWidget is still the "loading" placeholder.
-            logo.inLegoWidget = true;
+            const isOutermost = _enterWidgetFlag(logo, "inLegoWidget");
 
             logo.legoWidget.blockNo = blk;
 
-            logo.legoWidget.rowLabels = [];
-            logo.legoWidget.rowArgs = [];
-            logo.legoWidget.clearBlocks();
+            if (isOutermost) {
+                logo.legoWidget.rowLabels = [];
+                logo.legoWidget.rowArgs = [];
+                logo.legoWidget.clearBlocks();
+            }
 
             const listenerName = "_legobricks_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            let exited = false;
             const __listener = () => {
                 if (logo.legoWidget.rowLabels.length === 0) {
                     activity.errorMsg(
@@ -2517,7 +2629,10 @@ function setupWidgetBlocks(activity) {
                     logo.legoWidget.blockNo = blk;
                     logo.legoWidget.init(activity);
                 }
-                logo.inLegoWidget = false;
+                if (!exited) {
+                    exited = true;
+                    _exitWidgetFlag(logo, "inLegoWidget");
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
