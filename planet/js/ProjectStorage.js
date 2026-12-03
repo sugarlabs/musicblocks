@@ -537,7 +537,6 @@ class ProjectStorage {
                 }
             } catch (backupError) {
                 console.error("[ProjectStorage] Backup restore also failed:", backupError);
-                this.data = null;
             }
         }
     }

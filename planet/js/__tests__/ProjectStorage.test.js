@@ -279,6 +279,20 @@ describe("ProjectStorage", () => {
             expect(storage.data).toEqual(backup);
         });
 
+        it("keeps recovered data in memory when writing the primary fails", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.LocalStorageKey, { Projects: null });
+            await storage.set(storage.BackupStorageKey, backup);
+            jest.spyOn(storage, "set").mockRejectedValueOnce(new Error("storage unavailable"));
+
+            await storage.restore();
+
+            expect(storage.data).toEqual(backup);
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
         it("keeps recovered projects and backup after full initialization", async () => {
             jest.spyOn(console, "warn").mockImplementation();
             const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
