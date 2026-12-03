@@ -277,10 +277,9 @@ describe("ai-widget-lifecycle", () => {
 
             expect(banner.classList.contains("reflection-consent-banner")).toBe(true);
             expect(banner.getAttribute("role")).toBe("region");
-            expect(banner.getAttribute("aria-labelledby")).toBe("reflection-consent-title");
-            expect(banner.querySelector("#reflection-consent-title").textContent).toBe(
-                "Before we start"
-            );
+            const titleId = banner.getAttribute("aria-labelledby");
+            expect(titleId).toMatch(/^reflection-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`).textContent).toBe("Before we start");
             expect(acceptBtn.type).toBe("button");
             expect(acceptBtn.classList.contains("reflection-accept-btn")).toBe(true);
             expect(acceptBtn.style.outline).toBe("2px solid transparent");
@@ -298,9 +297,34 @@ describe("ai-widget-lifecycle", () => {
                 onDecline: jest.fn()
             });
 
+            const titleId = banner.getAttribute("aria-labelledby");
             expect(banner.classList.contains("ai-consent-banner")).toBe(true);
-            expect(banner.getAttribute("aria-labelledby")).toBe("ai-consent-title");
-            expect(banner.querySelector("#ai-consent-title")).not.toBeNull();
+            expect(titleId).toMatch(/^ai-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`)).not.toBeNull();
+        });
+
+        it("assigns unique title IDs across separate consent banners with the same prefix", () => {
+            const otherContainer = document.createElement("div");
+            const first = lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            const second = lifecycle.showConsentBanner(otherContainer, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(first.getAttribute("aria-labelledby")).not.toBe(
+                second.getAttribute("aria-labelledby")
+            );
+            expect(first.querySelector("div").id).toBe(first.getAttribute("aria-labelledby"));
+            expect(second.querySelector("div").id).toBe(second.getAttribute("aria-labelledby"));
         });
     });
 });

@@ -39,6 +39,7 @@
  * @type {{given: boolean}}
  */
 const aiWidgetConsent = { given: false };
+let consentTitleCounter = 0;
 
 /**
  * Creates the shared lifecycle tracker for a widget.
@@ -156,7 +157,7 @@ function createWidgetLifecycle(widget, isActive) {
                 old.remove();
             }
 
-            const titleId = `${prefix}-consent-title`;
+            const titleId = `${prefix}-consent-title-${++consentTitleCounter}`;
 
             const banner = document.createElement("div");
             banner.className = `ai-consent-banner ${prefix}-consent-banner`;
