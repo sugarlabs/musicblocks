@@ -2732,6 +2732,29 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents()[1].note).toBe("D4");
         expect(getScheduledEvents()[1].beatValue).toBe(0.25);
     });
+
+    test("Harmonic multiplies a note that is already a frequency", () => {
+        // A note with cents, and a Hertz pitch, reach the synth as a frequency.
+        seedNoteBlock(singer, "note1", "A", 3, 4);
+        singer.noteCents.note1 = [50];
+        singer.noteHertz.note1 = [226.45];
+        singer.inHarmonic = ["harmonic"];
+        singer.partials = [[0, 1]];
+        singer.inNoteBlock = ["note1"];
+
+        const saved = {};
+        for (const name of ["parseNoteString", "frequencyToPitch"]) {
+            saved[name] = global[name];
+            global[name] = musicUtils[name];
+        }
+        try {
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        } finally {
+            Object.assign(global, saved);
+        }
+
+        expect(getScheduledEvents()[0].note).toBeCloseTo(226.45 * 2, 6);
+    });
 });
 
 describe("processNote notation and MIDI emission guards against non-positive durations", () => {
