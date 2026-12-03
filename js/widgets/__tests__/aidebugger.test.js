@@ -1506,7 +1506,7 @@ describe("AIDebuggerWidget", () => {
             originalWidgetWindows = window.widgetWindows;
             window.widgetWindows = {
                 windowFor: jest.fn(() => mockWidgetWindow),
-                _handleResize: jest.fn()
+                _handleWindowResize: jest.fn()
             };
 
             debuggerWidget = new AIDebuggerWidget();
@@ -1525,7 +1525,7 @@ describe("AIDebuggerWidget", () => {
             expect(mockWidgetWindow.clear).toHaveBeenCalled();
             expect(mockWidgetWindow.show).toHaveBeenCalled();
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
-            expect(window.widgetWindows._handleResize).toHaveBeenCalled();
+            expect(window.widgetWindows._handleWindowResize).toHaveBeenCalledWith(mockWidgetWindow);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("Debugger initialized");
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");

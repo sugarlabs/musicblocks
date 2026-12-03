@@ -253,8 +253,8 @@ function AIDebuggerWidget() {
         this._createLayout();
         this._showStart();
         widgetWindow.sendToCenter();
-        if (typeof window.widgetWindows._handleResize === "function") {
-            window.widgetWindows._handleResize();
+        if (typeof window.widgetWindows._handleWindowResize === "function") {
+            window.widgetWindows._handleWindowResize(widgetWindow);
         }
         this.activity.textMsg(_("Debugger initialized"));
     };
