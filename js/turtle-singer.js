@@ -1266,7 +1266,10 @@ class Singer {
         // label it in solfege, as they do in 12 EDO, where the note itself is kept.
         let reflectedFromSolfege = false;
         const invertInEdoSteps = () => {
-            if (delta !== 0 && edo !== 12) {
+            // A rest has no pitch to reflect, and reflecting it would turn it into the
+            // note "R", which the Phrase Maker and LEGO rows don't recognise as a rest.
+            const isRest = typeof note === "string" && ["rest", "r"].includes(note.toLowerCase());
+            if (delta !== 0 && edo !== 12 && !isRest) {
                 reflectedFromSolfege = noteIsSolfege(note);
                 [note, octave, cents] = Singer.moveByEdoSteps(
                     activity,
