@@ -1089,7 +1089,7 @@ describe("widgetWindows", () => {
         });
 
         test("reflows only the requested window when individually resized", () => {
-            const { toolbars } = createToolbarLayout("block");
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
             const originalWidth = window.innerWidth;
             const originalHeight = window.innerHeight;
             window.innerWidth = 1024;
@@ -1101,6 +1101,8 @@ describe("widgetWindows", () => {
 
                 target.setPosition(100, 64);
                 other.setPosition(100, 200);
+                target.onresize = jest.fn();
+                other.onresize = jest.fn();
                 for (const win of [target, other]) {
                     win._frame.getBoundingClientRect = () => ({
                         left: 100,
@@ -1110,10 +1112,14 @@ describe("widgetWindows", () => {
                     });
                 }
 
+                expect(target._frame.style.top).toBe("64px");
+                auxToolbar.style.display = "block";
                 window.widgetWindows._handleWindowResize(target);
 
                 expect(target._frame.style.top).toBe("128px");
                 expect(other._frame.style.top).toBe("200px");
+                expect(target.onresize).toHaveBeenCalledTimes(1);
+                expect(other.onresize).not.toHaveBeenCalled();
             } finally {
                 window.innerWidth = originalWidth;
                 window.innerHeight = originalHeight;
