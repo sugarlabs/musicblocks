@@ -2220,7 +2220,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         s.notePitches[blk] = [pitch];
         s.noteOctaves[blk] = [octave];
         s.noteCents[blk] = [0];
-        s.noteHertz[blk] = [261.63];
+        s.noteHertz[blk] = [0];
         s.oscList[blk] = false;
         s.noteBeat[blk] = 1;
         s.noteBeatValues[blk] = beatValue;
@@ -2293,6 +2293,23 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
     afterEach(() => {
         global.getNote = savedGetNote;
         global.TONEBPM = 60;
+    });
+
+    test("plays a note at its stored frequency even with zero cents", () => {
+        // A ratio can land exactly on a 12-EDO note: no cents, but a frequency of its own.
+        seedNoteBlock(singer, "note1", "A", 4, 4);
+        singer.noteHertz.note1 = [437.5];
+        singer.inNoteBlock = ["note1"];
+
+        const savedFrequencyToPitch = global.frequencyToPitch;
+        global.frequencyToPitch = musicUtils.frequencyToPitch;
+        try {
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        } finally {
+            global.frequencyToPitch = savedFrequencyToPitch;
+        }
+
+        expect(getScheduledEvents()[0].note).toBe(437.5);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
@@ -2539,7 +2556,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
 
         // D4 is preserved in carryover as the first note for the next pair
         expect(singer.tieCarryOver).toBe(4);
-        expect(singer.tieNotePitches).toEqual([["D", 4, 0, 261.63]]);
+        expect(singer.tieNotePitches).toEqual([["D", 4, 0, 0]]);
 
         // Outer clamp exits -> flushes D4 at its original duration (0.25s)
         outerCleanupListener();
@@ -2666,7 +2683,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
         expect(singer.tie).toBe(true);
         expect(singer.tieCarryOver).toBe(4);
-        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 261.63]]);
+        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 0]]);
         expect(singer.tieNoteExtras[0]).toBe("note1");
         expect(getScheduledEvents()).toHaveLength(0);
 
@@ -2679,14 +2696,14 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(activityMock.logo.setTurtleListener).not.toHaveBeenCalled();
         expect(singer.tie).toBe(true);
         expect(singer.tieCarryOver).toBe(4);
-        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 261.63]]);
+        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 0]]);
         expect(singer.tieNoteExtras[0]).toBe("note1");
 
         // 4. Exit the inner Tie clamp (non-owning: no cleanup listener fires because none was attached)
         // 5. Verify the outer Tie remains active
         expect(singer.tie).toBe(true);
         expect(singer.tieCarryOver).toBe(4);
-        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 261.63]]);
+        expect(singer.tieNotePitches).toEqual([["C", 4, 0, 0]]);
         expect(singer.tieNoteExtras[0]).toBe("note1");
         expect(getScheduledEvents()).toHaveLength(0);
 
@@ -4106,6 +4123,20 @@ describe("processPitch shifts the notes of an interval only once", () => {
             playC4({ ratioIntervals: [1.5] });
 
             expect(turtleMock.singer.noteHertz.note[1]).toBeCloseTo(1.5 * tuned.C4, 6);
+        });
+
+        test("a ratio interval multiplies the transposed note", () => {
+            playC4({ transpositionRatios: [2], ratioIntervals: [1.5] });
+
+            expect(turtleMock.singer.noteHertz.note[1]).toBeCloseTo(3 * tuned.C4, 6);
+        });
+
+        test("keeps the frequency of a ratio that lands on a 12-EDO note", () => {
+            playC4({ transpositionRatios: [440 / tuned.C4] });
+
+            expect(notesOf(turtleMock.singer, "note")).toEqual(["A4"]);
+            expect(turtleMock.singer.noteCents.note[0]).toBe(0);
+            expect(turtleMock.singer.noteHertz.note[0]).toBeCloseTo(440, 6);
         });
     });
 

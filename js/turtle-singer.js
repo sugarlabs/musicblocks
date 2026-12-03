@@ -1557,23 +1557,24 @@ class Singer {
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
-                // A ratio sets the frequency itself. Rebuilding it from the nearest 12-EDO
-                // note and its cents would add that offset again to the tuned note.
+                // A ratio sets the frequency itself, even when it lands on a 12-EDO note.
+                // Rebuilding it from the nearest 12-EDO note and its cents would add that
+                // offset again to the tuned note.
                 tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(
-                    cents === 0
-                        ? 0
-                        : hertz ||
-                              getCachedPitchToFrequency(
+                    hertz ||
+                        (cents === 0
+                            ? 0
+                            : getCachedPitchToFrequency(
                                   noteObj[0],
                                   noteObj[1],
                                   cents,
                                   tur.singer.keySignature,
                                   activity.logo.synth
-                              )
+                              ))
                 );
 
-                // Return the cents too, so the interval notes can keep them.
-                return [noteObj[0], noteObj[1], cents];
+                // Return the cents and any frequency a ratio set, for the interval notes.
+                return [noteObj[0], noteObj[1], cents, hertz];
             };
 
             const noteObj1 = addPitch(note, octave, cents);
@@ -1628,13 +1629,15 @@ class Singer {
             }
 
             const ratioIntervals = tur.singer.ratioIntervals;
-            const baseFrequency = getCachedPitchToFrequency(
-                noteObj1[0],
-                noteObj1[1],
-                noteObj1[2],
-                tur.singer.keySignature,
-                activity.logo.synth
-            );
+            const baseFrequency =
+                noteObj1[3] ||
+                getCachedPitchToFrequency(
+                    noteObj1[0],
+                    noteObj1[1],
+                    noteObj1[2],
+                    tur.singer.keySignature,
+                    activity.logo.synth
+                );
             for (let i = 0, len = ratioIntervals.length; i < len; i++) {
                 // Now that we have the note, we need to:
                 // (1) convert it to Hertz
@@ -2557,21 +2560,20 @@ class Singer {
                                 activity.errorMsg,
                                 activity.logo.synth.inTemperament
                             );
-                            // If the cents for this note != 0, then we need to convert to frequency and add in the cents
-                            if (tur.singer.noteCents[thisBlk][i] !== 0) {
-                                if (tur.singer.noteHertz[thisBlk][i] !== 0) {
-                                    note = tur.singer.noteHertz[thisBlk][i];
-                                } else {
-                                    note = Math.floor(
-                                        getCachedPitchToFrequency(
-                                            noteObj[0],
-                                            noteObj[1],
-                                            tur.singer.noteCents[thisBlk][i],
-                                            tur.singer.keySignature,
-                                            activity.logo.synth
-                                        )
-                                    );
-                                }
+                            // A note with a frequency already set (a ratio, a Hertz pitch or
+                            // cents) plays at it; otherwise convert a note with cents.
+                            if (tur.singer.noteHertz[thisBlk][i]) {
+                                note = tur.singer.noteHertz[thisBlk][i];
+                            } else if (tur.singer.noteCents[thisBlk][i] !== 0) {
+                                note = Math.floor(
+                                    getCachedPitchToFrequency(
+                                        noteObj[0],
+                                        noteObj[1],
+                                        tur.singer.noteCents[thisBlk][i],
+                                        tur.singer.keySignature,
+                                        activity.logo.synth
+                                    )
+                                );
                             } else {
                                 note = noteObj[0] + noteObj[1];
                             }
