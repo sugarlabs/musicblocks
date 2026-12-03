@@ -216,6 +216,8 @@ class Blocks {
         this.isUndoingOrRedoing = false;
         /** We keep a list of previews of stacks in the trash. */
         this.trashPreviews = {};
+        /** We keep the pre-trash workspace positions of blocks in the trash. */
+        this.trashPositions = {};
 
         /** When true, checkBounds() calls are suppressed until
          *  _endDeferCheckBounds() runs one final check. */
@@ -5676,7 +5678,7 @@ class Blocks {
          * (see "finishedLoading"/"loadFailed" in _loadNewBlocksNow) should
          * keep this token rather than assuming whatever is currently active
          * when the request eventually runs is still this one (issue #8855).
-         * @param - blockObj - Block Objects
+         * @param {*} blockObjs - Block Objects
          * @public
          * @returns {number} this request's load token
          */
@@ -5699,6 +5701,7 @@ class Blocks {
             }
 
             this._loadInProgress = true;
+            this._activeLoadToken = loadToken;
             this._loadNewBlocksNow(blockObjs, loadToken);
             return loadToken;
         };
@@ -5708,10 +5711,20 @@ class Blocks {
          * queued while it ran, starts that one. Otherwise runs whatever
          * was waiting on runAfterLoad().
          * @private
+         * @param {number} [token] - Optional token of the completing request.
+         * Stale tokens (superseded by a newer load) are ignored.
          * @returns {void}
          */
-        this._advanceLoadQueue = () => {
+        this._advanceLoadQueue = token => {
+            if (
+                token !== undefined &&
+                this._activeLoadToken !== null &&
+                this._activeLoadToken !== token
+            ) {
+                return;
+            }
             this._loadInProgress = false;
+            this._activeLoadToken = null;
 
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
@@ -5818,13 +5831,41 @@ class Blocks {
                      * successful path leaves it.
                      */
                     document.body.style.cursor = "default";
+                    const loadContainer = document.getElementById("load-container");
+                    if (loadContainer) {
+                        loadContainer.style.display = "none";
+                    }
                     if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
                         this.activity.stopLoadAnimation();
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
+                    this._lastLoadFailed = true;
                     this._afterLoadCallbacks.clear();
-                    this._advanceLoadQueue();
+                    // Keep the loader non-idle while requests remain queued so
+                    // that runAfterLoad() does not fire prematurely before the
+                    // next queued request starts. _advanceLoadQueue sets
+                    // _loadInProgress = false once the queue is drained.
+                    if (this._loadQueue.length === 0) {
+                        this._loadInProgress = false;
+                    }
+                    this._activeLoadToken = null;
+                    if (
+                        typeof pubsub !== "undefined" &&
+                        pubsub &&
+                        typeof pubsub.emit === "function"
+                    ) {
+                        const err = new Error(warning);
+                        this.setTimeout(() => {
+                            pubsub.emit("loadFailed", {
+                                token: loadToken,
+                                error: err
+                            });
+                            this._advanceLoadQueue(loadToken);
+                        }, 0);
+                    } else {
+                        this._advanceLoadQueue(loadToken);
+                    }
                 };
 
                 if (!Array.isArray(blockObjs)) {
@@ -8096,6 +8137,9 @@ class Blocks {
             if (this.blockCollapseArt && this.blockCollapseArt[blkIdx]) {
                 delete this.blockCollapseArt[blkIdx];
             }
+            if (this.trashPositions && this.trashPositions[blkIdx]) {
+                delete this.trashPositions[blkIdx];
+            }
             // The block is gone for good, so drop it from the spatial grid too --
             // otherwise _getNearbyBlocks keeps handing out this index after
             // blockList[blkIdx] has been nulled out below (issue #8610).
@@ -8376,6 +8420,20 @@ class Blocks {
             this.activity.refreshCanvas();
 
             const thisBlock = myBlock.blockIndex;
+            let dragDx = 0;
+            let dragDy = 0;
+            if (
+                this.dragStartX !== undefined &&
+                this.dragStartY !== undefined &&
+                myBlock.container &&
+                typeof myBlock.container.x === "number" &&
+                typeof myBlock.container.y === "number"
+            ) {
+                dragDx = myBlock.container.x - this.dragStartX;
+                dragDy = myBlock.container.y - this.dragStartY;
+            }
+            this.dragStartX = undefined;
+            this.dragStartY = undefined;
 
             /** Capture a preview of the stack before hiding/uncaching. */
             const preview = this.captureStackPreview(thisBlock);
@@ -8454,6 +8512,16 @@ class Blocks {
             this.findDragGroup(thisBlock);
             for (let b = 0; b < this.dragGroup.length; b++) {
                 const blk = this.dragGroup[b];
+                if (
+                    this.blockList[blk].container &&
+                    typeof this.blockList[blk].container.x === "number" &&
+                    typeof this.blockList[blk].container.y === "number"
+                ) {
+                    this.trashPositions[blk] = {
+                        x: this.blockList[blk].container.x - dragDx,
+                        y: this.blockList[blk].container.y - dragDy
+                    };
+                }
                 this.blockList[blk].trash = true;
                 this._updateViewportGrid(blk);
                 this.blockList[blk].hide();
