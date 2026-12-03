@@ -2128,6 +2128,135 @@ describe("Logo doStopTurtles", () => {
     });
 });
 
+// ─── Logo stopTurtle set by a block ──────────────────────────────────────────
+
+describe("Logo stopTurtle set by a block", () => {
+    let logo;
+    let turtle;
+    let mockActivity;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        setupLogoEnv();
+        turtle = createMockTurtle();
+        mockActivity = createMockActivity(turtle);
+        logo = new Logo(mockActivity);
+        mockActivity.logo = logo;
+        logo.sounds = [];
+        logo.synth = makeSynth();
+        logo._restoreConnections = jest.fn();
+        logo.deps.instruments = { 0: {} };
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    const startRun = () => {
+        logo.stopTurtle = false;
+        logo._alreadyRunning = true;
+        turtle.running = true;
+        mockActivity.turtles.running.mockReturnValue(true);
+    };
+
+    test("ends the run the way Stop does once the block returns", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        expect(stop).not.toHaveBeenCalled();
+
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo._alreadyRunning).toBe(false);
+        expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+    });
+
+    test("ends the run once when several blocks stop it", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        logo.stopTurtle = true;
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    test("ends a run whose turtles are still running after Play was released", () => {
+        startRun();
+        logo._alreadyRunning = false;
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    test("does nothing when the run already ended", () => {
+        logo.stopTurtle = false;
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).not.toHaveBeenCalled();
+    });
+
+    test("leaves a new run alone if Play starts one before the stop is handled", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        logo.stopTurtle = false;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).not.toHaveBeenCalled();
+        expect(logo._alreadyRunning).toBe(true);
+    });
+
+    test("does not stop a second time after the Stop button", () => {
+        startRun();
+        mockActivity.turtles.markAllAsStopped.mockImplementation(() => {
+            turtle.running = false;
+            mockActivity.turtles.running.mockReturnValue(false);
+        });
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.doStopTurtles();
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo.stopTurtle).toBe(true);
+    });
+
+    test("frees Play and shows the blocks after a block reports an error", () => {
+        const next = makeFlowBlock("print");
+        const failing = makeFlowBlock("broken");
+        failing.connections = [null, 1];
+        failing.protoblock.flow = jest.fn(() => {
+            mockActivity.errorMsg("Cannot divide by zero.", 0);
+            logo.stopTurtle = true;
+        });
+        logo.blockList = [failing, next];
+        logo.deps.config.showBlocksAfterRun = true;
+        startRun();
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+        jest.runOnlyPendingTimers();
+
+        expect(next.protoblock.flow).not.toHaveBeenCalled();
+        expect(logo._alreadyRunning).toBe(false);
+        expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
+        expect(mockActivity.blocks.showBlocks).toHaveBeenCalled();
+    });
+});
+
 // ─── Logo runLogoCommands ─────────────────────────────────────────────────────
 
 describe("Logo runLogoCommands", () => {
@@ -2528,6 +2657,52 @@ describe("Logo runLogoCommands", () => {
         logo.runLogoCommands(null, null);
 
         expect(logo.actions["my-action"]).toBe(2);
+    });
+
+    test("ends the run when an action name stops it", () => {
+        mockActivity.blocks.stackList = [0, 3];
+        logo.blockList = [
+            { name: "action", connections: [null, 1, 2], trash: false },
+            { name: "divide" },
+            { name: "print", connections: [null] },
+            { name: "start", value: 0, trash: false, connections: [] }
+        ];
+        logo.parseArg = jest.fn(() => {
+            logo.stopTurtle = true;
+        });
+        logo.runFromBlock = jest.fn();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        expect(mockActivity.onRunTurtle).not.toHaveBeenCalled();
+        expect(logo.runFromBlock).not.toHaveBeenCalled();
+    });
+
+    test("does not stop again when Stop ends the run first", () => {
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [
+            { name: "action", connections: [null, 1, 2], trash: false },
+            { name: "divide" },
+            { name: "print", connections: [null] }
+        ];
+        logo.parseArg = jest.fn(() => {
+            logo.stopTurtle = true;
+        });
+        const stop = jest.spyOn(logo, "doStopTurtles");
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        logo.doStopTurtles();
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
     });
 
     test("fires _cleanupAfterCompletion when _lastNoteTimeout is cancelled on re-run", () => {
@@ -3100,6 +3275,41 @@ describe("Logo runFromBlockNow", () => {
             jest.useRealTimers();
         });
 
+        test("a value block with an input ends its run without a full stop", () => {
+            jest.useFakeTimers();
+            logo.parseArg = jest.fn(() => 3);
+            logo.blockList = [
+                {
+                    name: "plus",
+                    value: 3,
+                    protoblock: { args: 2, dockTypes: ["numberout", "numberin", "numberin"] },
+                    connections: [null, 1, 2],
+                    isValueBlock: () => false,
+                    isArgBlock: () => true
+                },
+                { name: "number", value: 1, connections: [0] },
+                { name: "number", value: 2, connections: [0] }
+            ];
+            const stop = jest.spyOn(logo, "doStopTurtles");
+            logo._alreadyRunning = true;
+            turtle0.running = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            jest.advanceTimersByTime(0);
+            expect(mockActivity.valueBarVisible).toBe(true);
+            jest.advanceTimersByTime(2999);
+            expect(mockActivity.valueBarVisible).toBe(true);
+            jest.advanceTimersByTime(1);
+            expect(mockActivity.valueBarVisible).toBe(false);
+            jest.useRealTimers();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("3");
+            expect(stop).not.toHaveBeenCalled();
+            expect(turtle0.queue).toHaveLength(0);
+            expect(logo._alreadyRunning).toBe(false);
+            expect(turtle0.running).toBe(false);
+        });
+
         test("doStopTurtles resets valueBarVisible even if it interrupts the window", () => {
             jest.useFakeTimers();
             logo.parseArg = jest.fn(() => 77);
@@ -3540,6 +3750,109 @@ describe("Logo runFromBlockNow", () => {
             logo._cleanupAfterCompletion();
 
             expect(recorderStop).not.toHaveBeenCalled();
+            expect(logo.synth.recorder).not.toBeNull();
+        });
+
+        test("doStopTurtles stops project WAV recorder on explicit Stop", () => {
+            const recorderStop = jest.fn();
+            logo.synth = makeSynth();
+            logo.synth.recorder = { state: "recording", stop: recorderStop };
+
+            logo.doStopTurtles();
+
+            expect(recorderStop).toHaveBeenCalledTimes(1);
+        });
+
+        test("doStopTurtles stops active Sampler microphone recording and resets Sampler UI", async () => {
+            logo.synth = makeSynth();
+            logo.synth.micRecorder = { state: "started" };
+            logo.synth.mic = { close: jest.fn() };
+            logo.synth.stopRecording = jest
+                .fn()
+                .mockResolvedValue("blob:http://localhost/new-audio");
+
+            const img = document.createElement("img");
+            img.src = "header-icons/record.svg";
+            const btn = document.createElement("button");
+            btn.appendChild(img);
+
+            const playbackBtn = document.createElement("button");
+            playbackBtn.classList.add("disabled");
+
+            logo.sample = {
+                is_recording: true,
+                _recordBtn: btn,
+                _playbackBtn: playbackBtn,
+                drawVisualIDs: { 0: 42 }
+            };
+
+            const cancelSpy = jest.spyOn(global, "cancelAnimationFrame");
+
+            logo.doStopTurtles();
+            await Promise.resolve();
+
+            expect(logo.synth.stopRecording).toHaveBeenCalledTimes(1);
+            expect(logo.sample.is_recording).toBe(false);
+            expect(logo.sample.recordingURL).toBe("blob:http://localhost/new-audio");
+            expect(playbackBtn.classList.contains("disabled")).toBe(false);
+            expect(img.src).toContain("header-icons/mic.svg");
+            expect(cancelSpy).toHaveBeenCalledWith(42);
+            expect(logo.sample.drawVisualIDs[0]).toBeNull();
+
+            cancelSpy.mockRestore();
+        });
+
+        test("project WAV recorder and Sampler recorder have independent ownership and do not overwrite", () => {
+            logo.synth = makeSynth();
+            const projectRecorder = { state: "recording", stop: jest.fn() };
+            const micRecorder = { state: "started", stop: jest.fn() };
+
+            logo.synth.recorder = projectRecorder;
+            logo.synth.micRecorder = micRecorder;
+            logo.synth.stopRecording = jest.fn();
+
+            // Natural completion does not stop either
+            logo._cleanupAfterCompletion();
+            expect(projectRecorder.stop).not.toHaveBeenCalled();
+            expect(micRecorder.stop).not.toHaveBeenCalled();
+            expect(logo.synth.recorder).toBe(projectRecorder);
+            expect(logo.synth.micRecorder).toBe(micRecorder);
+
+            // Explicit Stop stops both independently
+            logo.doStopTurtles();
+            expect(projectRecorder.stop).toHaveBeenCalledTimes(1);
+            expect(logo.synth.stopRecording).toHaveBeenCalledTimes(1);
+        });
+
+        test("explicit Stop cancels pending in-flight Sampler startup and resets UI", () => {
+            logo.synth = makeSynth();
+            logo.synth.isRecordingStarting = jest.fn(() => true);
+            logo.synth.stopRecording = jest.fn();
+
+            const img = document.createElement("img");
+            img.src = "header-icons/record.svg";
+            const btn = document.createElement("button");
+            btn.appendChild(img);
+
+            logo.sample = {
+                is_recording: false,
+                is_recording_starting: true,
+                _recordBtn: btn,
+                drawVisualIDs: { 0: 99 }
+            };
+
+            const cancelSpy = jest.spyOn(global, "cancelAnimationFrame");
+
+            logo.doStopTurtles();
+
+            expect(logo.synth.stopRecording).toHaveBeenCalledTimes(1);
+            expect(logo.sample.is_recording).toBe(false);
+            expect(logo.sample.is_recording_starting).toBe(false);
+            expect(img.src).toContain("header-icons/mic.svg");
+            expect(cancelSpy).toHaveBeenCalledWith(99);
+            expect(logo.sample.drawVisualIDs[0]).toBeNull();
+
+            cancelSpy.mockRestore();
         });
     });
 

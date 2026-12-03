@@ -3133,6 +3133,31 @@ describe("Block Foundation", () => {
             expect(el.id).toBe("accessible-block-0");
         });
 
+        it.each(["hidden", "hiddennoflow"])(
+            "_setupAccessibleElement skips the invisible %s connector block",
+            name => {
+                const hiddenBlock = new Block(
+                    { name, staticLabels: [], image: "", docks: [] },
+                    testBlocks
+                );
+                hiddenBlock.blockIndex = 5;
+                hiddenBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+
+                expect(hiddenBlock._setupAccessibleElement()).toBeNull();
+                expect(hiddenBlock.accessibleElement).toBeFalsy();
+                expect(document.getElementById("accessible-block-5")).toBeNull();
+            }
+        );
+
+        it("_setupAccessibleElement removes a stale element when the block becomes hidden", () => {
+            block._setupAccessibleElement();
+            expect(document.getElementById("accessible-block-0")).not.toBeNull();
+
+            block.name = "hidden";
+            expect(block._setupAccessibleElement()).toBeNull();
+            expect(document.getElementById("accessible-block-0")).toBeNull();
+        });
+
         it("activate dispatches synthetic click event to container", () => {
             block.activate();
             expect(block.container.dispatchEvent).toHaveBeenCalledWith(
@@ -3178,6 +3203,119 @@ describe("Block Foundation", () => {
             const spaceEvent = new KeyboardEvent("keydown", { key: " ", bubbles: true });
             el.dispatchEvent(spaceEvent);
             expect(activateSpy).toHaveBeenCalledTimes(2);
+        });
+
+        describe("keyboard collapse and expand", () => {
+            const press = (el, key, init = {}) =>
+                el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+
+            beforeEach(() => {
+                block.isCollapsible = jest.fn().mockReturnValue(true);
+                block.collapseToggle = jest.fn();
+                block.activate = jest.fn();
+            });
+
+            it("Shift+Enter and Shift+Space toggle collapse instead of activating", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                press(el, " ", { shiftKey: true });
+
+                expect(block.collapseToggle).toHaveBeenCalledTimes(2);
+                expect(block.activate).not.toHaveBeenCalled();
+            });
+
+            it("plain Enter and Space still activate a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter");
+                press(el, " ");
+
+                expect(block.activate).toHaveBeenCalledTimes(2);
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+            });
+
+            it("Shift+Enter on a block that cannot collapse just activates it", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+                expect(block.activate).toHaveBeenCalledTimes(1);
+            });
+
+            it("reports aria-expanded for a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapsed = true;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                block.collapsed = false;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("leaves aria-expanded off a block that cannot collapse", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                expect(el.hasAttribute("aria-expanded")).toBe(false);
+            });
+
+            it("collapseToggle keeps aria-expanded in step with the visible state", () => {
+                const realToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = { visible: true };
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("Shift+Enter does nothing until the collapse artwork is ready, then toggles", () => {
+                // Use the real keyboard listener and the real collapseToggle().
+                block.collapseToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = null;
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(false);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapseBlockBitmap = { visible: true };
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(true);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+            });
         });
 
         it("arrow keys navigate between sibling block elements", () => {
@@ -3500,6 +3638,109 @@ describe("Block Foundation", () => {
             const block = new Block({ ...mockProtoBlock, style: "argclamp" }, mockBlocks);
             expect(block.isArgClamp()).toBe(true);
             expect(block.isClampBlock()).toBe(false);
+        });
+    });
+
+    describe("dragStart coordinate cleanup", () => {
+        const makeDragEventBlock = () => {
+            const handlers = {};
+            const block = new Block(mockProtoBlock, mockBlocks);
+
+            block.blockIndex = 0;
+            block.connections = [null, null];
+            block.container = {
+                x: 120,
+                y: 180,
+                children: [],
+                on: jest.fn((type, handler) => {
+                    handlers[type] = handler;
+                }),
+                globalToLocal: jest.fn().mockReturnValue({ x: 5, y: 5 }),
+                setChildIndex: jest.fn()
+            };
+            block._calculateBlockHitArea = jest.fn();
+            block._setDragGroupTrashHoverScale = jest.fn();
+            block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+
+            mockBlocks.blockList = [block];
+            mockBlocks.longPressTimeout = null;
+            mockBlocks.raiseStackToTop = jest.fn();
+            mockBlocks.cacheDragGroup = jest.fn();
+            mockBlocks.clearCachedDragGroup = jest.fn();
+            mockBlocks.invalidateTopBlockCache = jest.fn();
+            mockBlocks.triggerLongPress = jest.fn();
+            mockBlocks.clearLongPress = jest.fn();
+            mockBlocks.syncDragGroupSpatialGrid = jest.fn();
+            mockBlocks._updateViewportCulling = jest.fn();
+
+            block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.blocksContainer = { x: 0, y: 0, children: [] };
+            block.activity.trashcan = {
+                show: jest.fn(),
+                hide: jest.fn(),
+                isVisible: false,
+                overTrashcan: jest.fn().mockReturnValue(false)
+            };
+
+            block._loadEventHandlers();
+            global.docById.mockReturnValue({ style: {} });
+            return { block, handlers };
+        };
+
+        it("clears dragStartX and dragStartY when long press triggers", () => {
+            let scheduledLongPress = null;
+            mockBlocks.setTimeout = jest.fn(cb => {
+                scheduledLongPress = cb;
+                return 1;
+            });
+            const { handlers } = makeDragEventBlock();
+
+            handlers.mousedown({ stageX: 120, stageY: 180, nativeEvent: { button: 0 } });
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+            expect(scheduledLongPress).toBeInstanceOf(Function);
+
+            scheduledLongPress();
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(mockBlocks.triggerLongPress).toHaveBeenCalledTimes(1);
+        });
+
+        it("clears dragStartX and dragStartY on collapse/expand button clicks", () => {
+            mockBlocks.setTimeout = jest.fn(() => 1);
+            const { block, handlers } = makeDragEventBlock();
+            block.collapseButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(true)
+                })
+            };
+            block.expandButtonBitmap = {
+                getBounds: jest.fn().mockReturnValue({
+                    contains: jest.fn().mockReturnValue(false)
+                })
+            };
+
+            handlers.mousedown({ stageX: 125, stageY: 185 });
+
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
+            expect(block.activity.trashcan.hide).toHaveBeenCalledTimes(1);
+            expect(block.activity.trashcan.show).not.toHaveBeenCalled();
+        });
+
+        it("clears dragStartX and dragStartY on _mouseoutCallback only when dragEnded is true", () => {
+            const { block } = makeDragEventBlock();
+            mockBlocks.dragStartX = 120;
+            mockBlocks.dragStartY = 180;
+
+            block._mouseoutCallback({}, false, false, false, false, false);
+            expect(mockBlocks.dragStartX).toBe(120);
+            expect(mockBlocks.dragStartY).toBe(180);
+
+            block._mouseoutCallback({}, false, false, false, true, false);
+            expect(mockBlocks.dragStartX).toBeUndefined();
+            expect(mockBlocks.dragStartY).toBeUndefined();
         });
     });
 });

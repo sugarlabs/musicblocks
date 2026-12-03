@@ -108,10 +108,13 @@ describe("SamplerFiles", () => {
 
             if (accepted) {
                 expect(widget.sampleName).toBe("sample.wav");
+                expect(widget._isRecordedSample).toBe(false);
+                expect(widget._sampleSelectionRevision).toBe(1);
                 expect(widget._addSample).toHaveBeenCalledTimes(1);
                 expect(widget.activity.errorMsg).not.toHaveBeenCalled();
             } else {
                 expect(widget._addSample).not.toHaveBeenCalled();
+                expect(widget._sampleSelectionRevision).toBeUndefined();
                 expect(widget.activity.errorMsg).toHaveBeenCalledWith(
                     "Upload failed: Sample is not a .wav file.",
                     undefined
