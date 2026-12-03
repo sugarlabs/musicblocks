@@ -1399,6 +1399,18 @@ describe("setupNumberBlocks", () => {
             expect(run("divide", [" 9 ", "0.25"])).toBe(run("divide", [9, 0.25]));
         });
 
+        it("keeps a zero given as text as a real result", () => {
+            expect(run("multiply", ["0", 2])).toBe(0);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(logo.stopTurtle).toBe(false);
+        });
+
+        it("stops with the division by zero error for a zero given as text", () => {
+            expect(run("divide", ["1", "0"])).toBe(0);
+            expect(activity.errorMsg).toHaveBeenCalledWith(global.ZERODIVIDEERRORMSG, 900);
+            expect(logo.stopTurtle).toBe(true);
+        });
+
         it.each([
             ["multiply", ["3 apples", 2]],
             ["divide", ["7.5x", 2]],
