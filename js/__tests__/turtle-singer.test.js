@@ -1760,6 +1760,44 @@ describe("processPitch widget-row definition adds one row per visit", () => {
         expect(activityMock.logo.pitchStaircase.stairPitchBlocks).toEqual([101, 102]);
     });
 
+    test("pitch staircase tunes a solfege pitch like its letter name", () => {
+        const PitchStaircaseSteps = require("../widgets/PitchStaircaseSteps");
+        activityMock.logo.inPitchStaircase = true;
+        activityMock.logo.pitchStaircase = {
+            Stairs: [],
+            stairPitchBlocks: [],
+            addStair: PitchStaircaseSteps.prototype.addStair
+        };
+        const synth = activityMock.logo.synth;
+        Object.assign(synth, {
+            inTemperament: "just intonation",
+            startingPitch: "D4",
+            changeInTemperament: false,
+            // The synth knows letter names only: just intonation started on D tunes E4 here.
+            getFrequency: jest.fn(note => ({ E4: 334.125 })[note])
+        });
+        global.temperamentHasRatios.mockReturnValue(true);
+        global.isCustomTemperament.mockReturnValue(false);
+        Singer.clearPitchToFrequencyCache();
+        global.pitchToFrequency.mockReturnValue(330);
+        global.getNote = jest.fn().mockReturnValue(["E", 4]);
+
+        try {
+            Singer.processPitch(activityMock, "mi", 4, 0, 0, 101);
+
+            expect(activityMock.logo.pitchStaircase.Stairs[0][2]).toBeCloseTo(334.125, 6);
+        } finally {
+            delete synth.inTemperament;
+            delete synth.startingPitch;
+            delete synth.changeInTemperament;
+            delete synth.getFrequency;
+            global.temperamentHasRatios.mockReturnValue(false);
+            global.isCustomTemperament.mockReset();
+            global.pitchToFrequency.mockReturnValue(440);
+            Singer.clearPitchToFrequencyCache();
+        }
+    });
+
     test("a setdrum clamp overrides the pitch-drum matrix row", () => {
         activityMock.logo.inPitchDrumMatrix = true;
         turtleMock.singer.drumStyle = ["kick drum"];
@@ -4035,6 +4073,42 @@ describe("processPitch shifts the notes of an interval only once", () => {
         expect(hertz[1] / hertz[0]).toBeCloseTo(1.5, 3);
     });
 
+    describe("in a ratio temperament started away from C", () => {
+        // Just intonation started on D: the synth tunes C4 to 260.74 Hz, not the table's 264.
+        const tuned = { C4: 260.74, C5: 521.48, G4: 391.11 };
+
+        beforeEach(() => {
+            global.temperamentHasRatios.mockImplementation(t => t === "just intonation");
+            global.isCustomTemperament.mockReturnValue(false);
+            activityMock.logo.synth = {
+                inTemperament: "just intonation",
+                startingPitch: "D4",
+                changeInTemperament: false,
+                getFrequency: jest.fn(note => tuned[note])
+            };
+            FreshSinger.clearPitchToFrequencyCache();
+        });
+
+        afterEach(() => {
+            global.temperamentHasRatios.mockReset();
+            global.temperamentHasRatios.mockReturnValue(false);
+            global.isCustomTemperament.mockReset();
+            FreshSinger.clearPitchToFrequencyCache();
+        });
+
+        test("a ratio transposition multiplies the tuned note", () => {
+            playC4({ transpositionRatios: [2] });
+
+            expect(turtleMock.singer.noteHertz.note[0]).toBeCloseTo(2 * tuned.C4, 6);
+        });
+
+        test("a ratio interval multiplies the tuned note", () => {
+            playC4({ ratioIntervals: [1.5] });
+
+            expect(turtleMock.singer.noteHertz.note[1]).toBeCloseTo(1.5 * tuned.C4, 6);
+        });
+    });
+
     test("uses one arpeggio step for the whole note, not one per interval note", () => {
         const state = {
             arpeggio: [[0, 0], ...majorChord],
@@ -5622,6 +5696,27 @@ describe("getCachedPitchToFrequency follows Set temperament's starting pitch", (
         synth.startingPitch = "C4";
         synth.getFrequency.mockReturnValue(440);
         expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBeCloseTo(440, 6);
+    });
+
+    test.each([undefined, NaN])("keeps the table frequency when the synth returns %s", value => {
+        synth.getFrequency.mockReturnValue(value);
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBe(440);
+    });
+
+    test("caches the value looked up while the synth rebuilds its scale", () => {
+        // A pending temperament change makes the synth rebuild its scale and clear this cache
+        // in the middle of the lookup.
+        synth.changeInTemperament = true;
+        synth.getFrequency.mockImplementation(() => {
+            Singer.clearPitchToFrequencyCache();
+            synth.changeInTemperament = false;
+            return 445.5;
+        });
+
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBeCloseTo(445.5);
+        expect(Singer.getCachedPitchToFrequency("A", 4, 0, "C major", synth)).toBeCloseTo(445.5);
+        expect(synth.getFrequency).toHaveBeenCalledTimes(1);
+        expect(synth.getFrequency).toHaveBeenCalledWith("A4", true);
     });
 
     test("leaves equal temperament and custom temperaments to the table", () => {

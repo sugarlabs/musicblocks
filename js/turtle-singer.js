@@ -1459,7 +1459,7 @@ class Singer {
                 activity.logo.legoWidget.rowArgs.push(noteObj[1]);
             }
         } else if (tur.singer.inNoteBlock.length > 0) {
-            const addPitch = (note, octave, cents, isInterval, direction) => {
+            const addPitch = (note, octave, cents, isInterval, direction, hertz) => {
                 // Apply transpositions, but only to the base note of an
                 // interval: the interval notes are built from it.
                 const transposition = isInterval ? 0 : 2 * delta + tur.singer.transposition;
@@ -1522,14 +1522,15 @@ class Singer {
                     ratio *= transpositionRatios[i];
                 }
                 if (ratio !== 1) {
-                    const hertz = getCachedPitchToFrequency(
-                        noteObj[0],
-                        noteObj[1],
-                        noteObj[2],
-                        tur.singer.keySignature,
-                        activity.logo.synth
-                    );
-                    noteObj = frequencyToPitch(hertz * ratio);
+                    hertz =
+                        getCachedPitchToFrequency(
+                            noteObj[0],
+                            noteObj[1],
+                            noteObj[2] + cents,
+                            tur.singer.keySignature,
+                            activity.logo.synth
+                        ) * ratio;
+                    noteObj = frequencyToPitch(hertz);
                 }
 
                 // Cents may have been added through a transposition.
@@ -1556,16 +1557,19 @@ class Singer {
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
+                // A ratio sets the frequency itself. Rebuilding it from the nearest 12-EDO
+                // note and its cents would add that offset again to the tuned note.
                 tur.singer.noteHertz[last(tur.singer.inNoteBlock)].push(
                     cents === 0
                         ? 0
-                        : getCachedPitchToFrequency(
-                              noteObj[0],
-                              noteObj[1],
-                              cents,
-                              tur.singer.keySignature,
-                              activity.logo.synth
-                          )
+                        : hertz ||
+                              getCachedPitchToFrequency(
+                                  noteObj[0],
+                                  noteObj[1],
+                                  cents,
+                                  tur.singer.keySignature,
+                                  activity.logo.synth
+                              )
                 );
 
                 // Return the cents too, so the interval notes can keep them.
@@ -1638,7 +1642,7 @@ class Singer {
                 // (3) convert it to pitch, octave, cents
                 const hertz = baseFrequency * ratioIntervals[i];
                 const noteObj2 = frequencyToPitch(hertz);
-                addPitch(noteObj2[0], noteObj2[1], noteObj2[2], true);
+                addPitch(noteObj2[0], noteObj2[1], noteObj2[2], true, undefined, hertz);
             }
 
             if (tur.singer.inNoteBlock.length > 0) {
@@ -1662,13 +1666,6 @@ class Singer {
             );
             tur.singer.pitchDrumTable[noteObj1[0] + noteObj1[1]] = drumname;
         } else if (activity.logo.inPitchStaircase) {
-            const frequency = getCachedPitchToFrequency(
-                note,
-                octave,
-                0,
-                tur.singer.keySignature,
-                activity.logo.synth
-            );
             const noteObj1 = getNote(
                 note,
                 octave,
@@ -1678,6 +1675,14 @@ class Singer {
                 null,
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
+            );
+            // Resolve solfege first: the synth only knows letter names.
+            const frequency = getCachedPitchToFrequency(
+                noteObj1[0],
+                noteObj1[1],
+                0,
+                tur.singer.keySignature,
+                activity.logo.synth
             );
 
             activity.logo.pitchStaircase.addStair(
