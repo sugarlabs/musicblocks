@@ -1123,6 +1123,37 @@ class Logo {
     }
 
     /**
+     * Runs the action of a Calculate block inside the caller's flow, leaving
+     * the caller's clamps and action boundaries alone.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - First block of the action.
+     * @param {Array} actionArgs - Arguments passed to the action.
+     * @returns {*} The value given by the action's Return block.
+     */
+    runCalculation(turtle, blk, actionArgs) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const { actionBoundaries, butNotThese } = tur;
+
+        tur.actionBoundaries = [];
+        tur.butNotThese = {};
+        for (const b in tur.endOfClampSignals) {
+            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
+        }
+
+        tur.calculating++;
+        try {
+            this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
+        } finally {
+            tur.calculating--;
+            tur.actionBoundaries = actionBoundaries;
+            tur.butNotThese = butNotThese;
+        }
+
+        return this.returns[turtle].pop();
+    }
+
+    /**
      * Dispatches the end-of-clamp signals a finished flow never reached,
      * except the ones listed by index in butNotThese.
      *
@@ -2844,9 +2875,10 @@ class Logo {
                     }
                     return;
                 }
-            } else if (tur.singer.justCounting.length > 0) {
-                // A note counter's silent run ends here, but the turtle is still
-                // running its program, so only flush the counted flow's signals.
+            } else if (tur.singer.justCounting.length > 0 || tur.calculating > 0) {
+                // A note counter's silent run or a calculated action ends here,
+                // but the turtle is still running its program, so only flush
+                // the nested flow's signals.
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }

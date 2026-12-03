@@ -244,6 +244,7 @@ function createMockTurtle(overrides = {}) {
         listeners: {},
         endOfClampSignals: {},
         butNotThese: {},
+        calculating: 0,
         embeddedGraphicsPending: 0,
         embeddedGraphicsGeneration: 0,
         running: false,
@@ -3904,6 +3905,113 @@ describe("Logo runFromBlockNow", () => {
 
         expect(mockActivity.blocks.updateParameterBlock).toHaveBeenCalledWith(logo, 0, 10);
         expect(mockActivity.refreshCanvas).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ─── Logo runCalculation ──────────────────────────────────────────────────────
+
+describe("Logo runCalculation", () => {
+    let logo;
+    let mockActivity;
+    let turtle0;
+
+    const returnBlock = (value, next = null) => {
+        const block = makeFlowBlock("return");
+        block.connections = [null, null, next];
+        block.protoblock.flow = jest.fn(() => {
+            logo.returns[0].push(value);
+            return [null, null, true];
+        });
+        return block;
+    };
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        mockActivity = createMockActivity(turtle0);
+        logo = new Logo(mockActivity);
+        mockActivity.logo = logo;
+        logo.returns = { 0: [] };
+        logo.onStopTurtle = jest.fn();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test("returns the value given by the action's Return block", () => {
+        logo.blockList = [returnBlock(0.25)];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(0.25);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("passes the action args to the action", () => {
+        const spy = jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            logo.returns[0].push(1);
+        });
+
+        logo.runCalculation(0, 3, [7, 8]);
+
+        expect(spy).toHaveBeenCalledWith(logo, 0, 3, true, [7, 8], 0);
+    });
+
+    test("a Return in the action leaves the caller's queue and action boundaries alone", () => {
+        const after = makeFlowBlock("after");
+        logo.blockList = [returnBlock(1, 1), after];
+        const caller = [new Queue(5, 1, null, null), new Queue(6, 3, 5, null)];
+        turtle0.queue = [...caller];
+        turtle0.actionBoundaries = [1];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(1);
+
+        expect(after.protoblock.flow).not.toHaveBeenCalled();
+        expect(turtle0.queue).toEqual(caller);
+        expect(turtle0.actionBoundaries).toEqual([1]);
+    });
+
+    test("leaves the caller's clamps open but closes the ones the action left open", () => {
+        const action = makeFlowBlock("settransposition");
+        action.protoblock.flow = jest.fn(() => {
+            turtle0.endOfClampSignals[7].push("_transposition_0");
+        });
+        logo.blockList = [action];
+        turtle0.endOfClampSignals = { 7: ["_settimbre_3"] };
+
+        logo.runCalculation(0, 0, []);
+
+        expect(mockActivity.stage.dispatchEvent).toHaveBeenCalledWith("_transposition_0");
+        expect(mockActivity.stage.dispatchEvent).not.toHaveBeenCalledWith("_settimbre_3");
+        expect(turtle0.endOfClampSignals[7]).toEqual(["_settimbre_3", null]);
+        expect(turtle0.butNotThese).toEqual({});
+    });
+
+    test("does not finish the turtle when the action ends", () => {
+        logo.blockList = [returnBlock(2)];
+        logo._alreadyRunning = true;
+
+        logo.runCalculation(0, 0, []);
+
+        expect(turtle0.running).toBe(true);
+        expect(logo._alreadyRunning).toBe(true);
+        expect(turtle0.painter.closeSVG).not.toHaveBeenCalled();
+        expect(logo.onStopTurtle).not.toHaveBeenCalled();
+        expect(turtle0.calculating).toBe(0);
+    });
+
+    test("restores the caller's state if the action throws", () => {
+        const actionBoundaries = [1];
+        const butNotThese = { 4: [0] };
+        turtle0.actionBoundaries = actionBoundaries;
+        turtle0.butNotThese = butNotThese;
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            throw new Error("bad action");
+        });
+
+        expect(() => logo.runCalculation(0, 0, [])).toThrow("bad action");
+        expect(turtle0.calculating).toBe(0);
+        expect(turtle0.actionBoundaries).toBe(actionBoundaries);
+        expect(turtle0.butNotThese).toBe(butNotThese);
     });
 });
 
