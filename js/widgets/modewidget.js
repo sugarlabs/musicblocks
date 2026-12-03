@@ -1574,21 +1574,14 @@ class ModeWidget {
             const step = 1200 / edo;
             const steps = [];
             let prevStepCount = 0;
-            let valid = true;
-            for (let i = 0; i < pitches.length; i++) {
-                const stepCount = Math.round(pitches[i].cents / step);
-                if (Math.abs(pitches[i].cents - stepCount * step) > 0.5) {
-                    valid = false;
-                    break;
-                }
-                if (stepCount <= prevStepCount) {
-                    valid = false;
-                    break;
-                }
+            for (const pitch of pitches) {
+                const stepCount = Math.round(pitch.cents / step);
+                const deviation = Math.abs(pitch.cents - stepCount * step);
+                if (deviation > 0.5 || stepCount <= prevStepCount) break;
                 steps.push(stepCount - prevStepCount);
                 prevStepCount = stepCount;
             }
-            if (valid && steps.length === pitches.length && prevStepCount === edo) {
+            if (steps.length === pitches.length && prevStepCount === edo) {
                 return { edo, pattern: steps };
             }
         }

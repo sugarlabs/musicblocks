@@ -244,7 +244,8 @@ describe("Sampler Widget", () => {
                 _toolbar: toolbar,
                 addButton: jest.fn((icon, size, tip) => {
                     const btn = document.createElement("button");
-                    btn.getElementsByTagName = jest.fn(() => [{ src: "" }]);
+                    const img = { src: icon };
+                    btn.getElementsByTagName = jest.fn(tag => (tag === "img" ? [img] : []));
                     btn.classList = { add: jest.fn(), remove: jest.fn() };
                     btn.tip = tip;
                     buttons.push(btn);
@@ -984,6 +985,367 @@ describe("Sampler Widget", () => {
             expect(widget.tuner.startTuner).toHaveBeenCalledTimes(2);
         });
 
+        test("record button starts waveform draw loop when not running", async () => {
+            widget.init(mockActivity, 1);
+            widget.drawVisualIDs = { 0: null };
+            widget._drawLoop = jest.fn();
+
+            await widget._recordBtn.onclick();
+
+            expect(mockActivity.logo.synth.startRecording).toHaveBeenCalled();
+            expect(widget.is_recording).toBe(true);
+            expect(mockActivity.logo.synth.LiveWaveForm).toHaveBeenCalled();
+            expect(widget._drawLoop).toHaveBeenCalled();
+        });
+
+        test("global synth teardown during recording terminates loop and resets state cleanly", async () => {
+            widget.init(mockActivity, 1);
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording).toBe(true);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain("record.svg");
+
+            // Synth disposed (returns null from getWaveFormValues)
+            mockActivity.logo.synth.getWaveFormValues.mockReturnValue(null);
+
+            expect(() => {
+                if (typeof widget._drawLoop === "function") {
+                    widget._drawLoop();
+                }
+            }).not.toThrow();
+
+            // Loop terminates and state resets
+            expect(widget.is_recording).toBe(false);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain("mic.svg");
+            expect(widget.drawVisualIDs[0]).toBeNull();
+            expect(mockActivity.logo.synth.stopRecording).toHaveBeenCalled();
+
+            // Can recover and cleanly record again
+            mockActivity.logo.synth.getWaveFormValues.mockReturnValue(
+                new Float32Array([0.1, -0.1])
+            );
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording).toBe(true);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain("record.svg");
+        });
+
+        test("concurrent stop: global Stop and canvas null detection trigger stopRecording concurrently without state corruption", async () => {
+            let resolveStop;
+            const stopPromise = new Promise(resolve => {
+                resolveStop = resolve;
+            });
+            mockActivity.logo.synth.stopRecording = jest.fn(() => stopPromise);
+
+            widget.init(mockActivity, 1);
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording).toBe(true);
+
+            // 1. Global stop starts asynchronous Sampler stop
+            mockActivity.logo.synth.stopRecording();
+
+            // 2. Before stop resolves, canvas draw loop detects null analyser while still in recording state
+            mockActivity.logo.synth.getWaveFormValues.mockReturnValue(null);
+            if (typeof widget._drawLoop === "function") {
+                widget._drawLoop();
+            }
+
+            // 3. Resolve the in-flight stop
+            resolveStop("blob:http://localhost/test");
+            await stopPromise;
+
+            expect(widget.is_recording).toBe(false);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain("mic.svg");
+            expect(widget.drawVisualIDs[0]).toBeNull();
+        });
+
+        test("reopening widget after close reinitializes cleanly without errors", async () => {
+            widget.init(mockActivity, 1);
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording).toBe(true);
+
+            widgetWindow.onclose();
+            expect(widget.running).toBe(false);
+            expect(widget.is_recording).toBe(false);
+            expect(widget._drawLoop).toBeNull();
+
+            // Reopen
+            const reWidget = new SampleWidget();
+            reWidget.init(mockActivity, 1);
+            expect(reWidget.running).toBe(true);
+            expect(typeof reWidget._drawLoop).toBe("function");
+
+            await reWidget._recordBtn.onclick();
+            expect(reWidget.is_recording).toBe(true);
+        });
+
+        test("closing widget while startRecording is pending cancels startup and prevents recording activation", async () => {
+            let resolveStart;
+            const pendingStart = new Promise(resolve => {
+                resolveStart = resolve;
+            });
+            mockActivity.logo.synth.startRecording = jest.fn(() => pendingStart);
+            mockActivity.logo.synth.isRecordingStarting = jest.fn(() => true);
+
+            widget.init(mockActivity, 1);
+
+            // User clicks Record: startup begins
+            const clickPromise = widget._recordBtn.onclick();
+            expect(widget.is_recording_starting).toBe(true);
+            expect(widget.is_recording).toBe(false);
+
+            // User closes widget before startup completes
+            widgetWindow.onclose();
+            expect(widget.running).toBe(false);
+            expect(mockActivity.logo.synth.stopRecording).toHaveBeenCalled();
+
+            // Startup resolves
+            resolveStart();
+            await clickPromise;
+
+            // Widget must NOT transition to recording, and icon must remain mic.svg
+            expect(widget.is_recording).toBe(false);
+            expect(widget.is_recording_starting).toBe(false);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain(
+                "header-icons/mic.svg"
+            );
+            expect(mockActivity.logo.synth.LiveWaveForm).not.toHaveBeenCalled();
+        });
+
+        test("stopping via global Stop updates recordingURL from synth.audioURL on playback", async () => {
+            widget.init(mockActivity, 1);
+            widget._addSample = jest.fn();
+            mockActivity.logo.synth.playRecording = jest.fn();
+
+            // Simulate global stop completing a recording and publishing synth.audioURL
+            mockActivity.logo.synth.audioURL = "blob:http://localhost/global-stopped-url";
+            widget.recordingURL = "blob:http://localhost/old-url";
+
+            widget._playbackBtn.onclick();
+
+            expect(widget.recordingURL).toBe("blob:http://localhost/global-stopped-url");
+            expect(widget.sampleData).toBe("blob:http://localhost/global-stopped-url");
+            expect(widget._addSample).toHaveBeenCalled();
+            expect(mockActivity.logo.synth.playRecording).toHaveBeenCalled();
+        });
+
+        test("rapid start-cancel-start prevents stale request rejection from clearing active start request", async () => {
+            let rejectA;
+            const pendingA = new Promise((_, reject) => {
+                rejectA = reject;
+            });
+            let resolveB;
+            const pendingB = new Promise(resolve => {
+                resolveB = resolve;
+            });
+
+            let callCount = 0;
+            mockActivity.logo.synth.startRecording = jest.fn(() => {
+                callCount++;
+                return callCount === 1 ? pendingA : pendingB;
+            });
+
+            widget.init(mockActivity, 1);
+
+            // 1. User clicks Record (Request A starts)
+            const promiseA = widget._recordBtn.onclick();
+            expect(widget.is_recording_starting).toBe(true);
+            expect(widget._recordingStartToken).toBe(1);
+
+            // 2. User clicks Record again to cancel Request A
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording_starting).toBe(false);
+            expect(widget._recordingStartToken).toBe(2);
+            expect(mockActivity.logo.synth.stopRecording).toHaveBeenCalled();
+
+            // 3. User clicks Record again (Request B starts)
+            const promiseB = widget._recordBtn.onclick();
+            expect(widget.is_recording_starting).toBe(true);
+            expect(widget._recordingStartToken).toBe(3);
+
+            // 4. Request A rejects in the background (e.g. AbortError)
+            const abortErr = new Error("Aborted");
+            abortErr.name = "AbortError";
+            rejectA(abortErr);
+            await promiseA;
+
+            // Crucial assertion: Request A's finally block must NOT clear Request B's pending flag!
+            expect(widget.is_recording_starting).toBe(true);
+            expect(widget.is_recording).toBe(false);
+
+            // 5. Request B resolves successfully
+            resolveB();
+            await promiseB;
+
+            // Request B successfully transitions to active recording
+            expect(widget.is_recording).toBe(true);
+            expect(widget.is_recording_starting).toBe(false);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain("record.svg");
+            expect(mockActivity.logo.synth.LiveWaveForm).toHaveBeenCalled();
+        });
+
+        test("isRecordingStarting reflects is_recording_starting state", () => {
+            widget.init(mockActivity, 1);
+            expect(widget.isRecordingStarting()).toBe(false);
+            widget.is_recording_starting = true;
+            expect(widget.isRecordingStarting()).toBe(true);
+            widget.is_recording_starting = false;
+            expect(widget.isRecordingStarting()).toBe(false);
+        });
+
+        test("opening prompt while recording stops recording and resets record button icon", () => {
+            widget.init(mockActivity, 1);
+            widget.is_recording = true;
+            widget.drawVisualIDs = { 0: 77 };
+            const img = widget._recordBtn.getElementsByTagName("img")[0];
+            img.src = "header-icons/record.svg";
+
+            widget._promptBtn.onclick();
+
+            expect(mockActivity.logo.synth.stopRecording).toHaveBeenCalled();
+            expect(widget.is_recording).toBe(false);
+            expect(widget.is_recording_starting).toBe(false);
+            expect(widget.drawVisualIDs[0]).toBeNull();
+            expect(global.cancelAnimationFrame).toHaveBeenCalledWith(77);
+            expect(img.src).toContain("header-icons/mic.svg");
+        });
+
+        test("preserves sample imported via handleFiles while stopRecording is pending", async () => {
+            let resolveStop;
+            const stopPromise = new Promise(resolve => {
+                resolveStop = resolve;
+            });
+            mockActivity.logo.synth.stopRecording = jest.fn(() => stopPromise);
+            mockActivity.blocks = { loadNewBlocks: jest.fn() };
+
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(file) {
+                    this.result = `data:${file.type};base64,UklGRmZvbw==`;
+                    queueMicrotask(() => this.onload());
+                }
+            };
+
+            try {
+                widget.init(mockActivity, 1);
+                widget._setWidgetTimeout = fn => fn();
+
+                // 1. Start recording
+                await widget._recordBtn.onclick();
+                expect(widget.is_recording).toBe(true);
+
+                // 2. Click Stop while stopRecording() stays pending
+                const stopClickPromise = widget._recordBtn.onclick();
+                expect(widget.is_recording).toBe(false);
+
+                // 3. Import piano.wav before stopRecording resolves
+                widget.handleFiles({ name: "piano.wav", type: "audio/wav" });
+                await Promise.resolve();
+
+                expect(widget.sampleName).toBe("piano.wav");
+                expect(widget.sampleData).toBe("data:audio/wav;base64,UklGRmZvbw==");
+                expect(widget._isRecordedSample).toBe(false);
+
+                // 4. Resolve stopRecording() afterward
+                mockActivity.logo.synth.audioURL = "blob:http://localhost/delayed-recording";
+                resolveStop("blob:http://localhost/delayed-recording");
+                await stopClickPromise;
+
+                // Imported sample selection must remain intact
+                expect(widget.sampleName).toBe("piano.wav");
+                expect(widget.sampleData).toBe("data:audio/wav;base64,UklGRmZvbw==");
+                expect(widget._isRecordedSample).toBe(false);
+
+                // 5. Generated block must use the imported file, not the delayed recording
+                widget.__save();
+                const generatedStack = mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
+                expect(generatedStack[1][1][1].value[0]).toBe("piano.wav");
+                expect(generatedStack[1][1][1].value[1]).toBe("data:audio/wav;base64,UklGRmZvbw==");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        test("preserves imported 'Recorded Audio piano.wav' after a prior recording take when saved", async () => {
+            mockActivity.blocks = { loadNewBlocks: jest.fn() };
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(file) {
+                    this.result = `data:${file.type};base64,UklGRmZvbw==`;
+                    queueMicrotask(() => this.onload());
+                }
+            };
+
+            try {
+                widget.init(mockActivity, 1);
+                widget._setWidgetTimeout = fn => fn();
+
+                // Record and stop Take A
+                await widget._recordBtn.onclick();
+                mockActivity.logo.synth.audioURL = "blob:http://localhost/take-a";
+                mockActivity.logo.synth.stopRecording.mockResolvedValue(
+                    "blob:http://localhost/take-a"
+                );
+                await widget._recordBtn.onclick();
+                expect(widget._isRecordedSample).toBe(true);
+
+                // Import a WAV file prefixed with "Recorded Audio"
+                widget.handleFiles({ name: "Recorded Audio piano.wav", type: "audio/wav" });
+                await Promise.resolve();
+                expect(widget._isRecordedSample).toBe(false);
+
+                // Saving must preserve the imported file and NOT adopt synth.audioURL
+                widget.__save();
+                const generatedStack = mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
+                expect(generatedStack[1][1][1].value[0]).toBe("Recorded Audio piano.wav");
+                expect(generatedStack[1][1][1].value[1]).toBe("data:audio/wav;base64,UklGRmZvbw==");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        test("stopRecording rejection in record button handler leaves UI cleanly stopped", async () => {
+            widget.init(mockActivity, 1);
+            await widget._recordBtn.onclick();
+            expect(widget.is_recording).toBe(true);
+
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockActivity.logo.synth.stopRecording.mockRejectedValueOnce(new Error("Stop error"));
+
+            await expect(widget._recordBtn.onclick()).resolves.not.toThrow();
+
+            expect(widget.is_recording).toBe(false);
+            expect(widget._recordBtn.getElementsByTagName("img")[0].src).toContain(
+                "header-icons/mic.svg"
+            );
+            expect(errorSpy).toHaveBeenCalled();
+            errorSpy.mockRestore();
+        });
+
+        test("playback without a recorded URL does not overwrite sampleName with undefined", () => {
+            widget.init(mockActivity, 1);
+            widget.sampleName = "electronic synth";
+            widget.sampleData = "";
+            widget.recordingURL = undefined;
+            mockActivity.logo.synth.audioURL = null;
+
+            widget._playbackBtn.onclick();
+
+            expect(widget.sampleName).toBe("electronic synth");
+            expect(widget._isRecordedSample).toBe(false);
+        });
+
+        test("handles AbortError during recording startup gracefully without showing error message", async () => {
+            widget.init(mockActivity, 1);
+            const abortErr = new Error("The operation was aborted");
+            abortErr.name = "AbortError";
+            mockActivity.logo.synth.startRecording.mockRejectedValue(abortErr);
+
+            await widget._recordBtn.onclick();
+
+            expect(widget.is_recording).toBe(false);
+            expect(widget.is_recording_starting).toBe(false);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
             widget.init(mockActivity, 1);
 
@@ -1502,7 +1864,8 @@ describe("Sampler Widget", () => {
                 _toolbar: toolbar,
                 addButton: jest.fn((icon, size, tip) => {
                     const btn = document.createElement("button");
-                    btn.getElementsByTagName = jest.fn(() => [{ src: "" }]);
+                    const img = { src: icon };
+                    btn.getElementsByTagName = jest.fn(tag => (tag === "img" ? [img] : []));
                     btn.classList = { add: jest.fn(), remove: jest.fn() };
                     btn.tip = tip;
                     buttons.push(btn);
