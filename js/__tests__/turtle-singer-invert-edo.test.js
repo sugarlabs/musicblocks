@@ -217,6 +217,19 @@ describe("Singer.moveByEdoSteps", () => {
     test("moves up across the octave", () => {
         expect(Singer.moveByEdoSteps(activity, tur, "B", 4, 0, 2, 19)).toEqual(["C", 5, 0]);
     });
+
+    test("stays inside the octaves getNote allows", () => {
+        // getNote clamps octaves to 1-10, so a move past either end stays at the limit.
+        expect(Singer.moveByEdoSteps(activity, tur, "C", 10, 0, 40, 19)[1]).toBe(10);
+        expect(Singer.moveByEdoSteps(activity, tur, "C", 1, 0, -40, 19)[1]).toBe(1);
+    });
+
+    test("reports a note it can't read and returns a rest", () => {
+        const errorMsg = jest.fn();
+        const withErrors = { errorMsg, logo: { synth: { inTemperament: "equal19" } } };
+        expect(Singer.moveByEdoSteps(withErrors, tur, "H", 4, 0, 2, 19)).toEqual(["R", "", 0]);
+        expect(errorMsg).toHaveBeenCalled();
+    });
 });
 
 describe("an inverted solfege note keeps its solfege label in the Phrase Maker", () => {
@@ -254,6 +267,14 @@ describe("an inverted solfege note keeps its solfege label in the Phrase Maker",
         const label = rowLabelFor("equal19");
         expect(noteIsSolfege(label)).toBe(true);
         expect(label).toBe(rowLabelFor("equal"));
+    });
+});
+
+describe("a numeric note inside an inversion outside 12 EDO", () => {
+    test("is reflected without throwing", () => {
+        // A custom pitch can hand processPitch a number; noteIsSolfege only takes strings.
+        const queued = playInverted("equal19", 60, 4, [["E", 4, "even"]]);
+        expect(queued.pitches).toHaveLength(1);
     });
 });
 
