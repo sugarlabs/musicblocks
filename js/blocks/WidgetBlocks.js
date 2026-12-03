@@ -132,7 +132,7 @@ function setupWidgetBlocks(activity) {
     function _enterWidgetScope(logo, flag, prefix, turtle, blk) {
         let run = _widgetScopes.get(logo);
         if (!run || run.generation !== logo.runGeneration) {
-            run = { generation: logo.runGeneration, flags: new Map(), serial: 0 };
+            run = { generation: logo.runGeneration, flags: new Map() };
             _widgetScopes.set(logo, run);
         }
         let scopes = run.flags.get(flag);
@@ -143,12 +143,14 @@ function setupWidgetBlocks(activity) {
         const baseName = prefix + turtle + "_" + blk;
         const first = scopes.size === 0;
         let name = baseName;
-        if (Array.from(scopes).some(scope => scope.name === name)) {
-            name += "_activation_" + ++run.serial;
+        let activation = 0;
+        while (Array.from(scopes).some(scope => scope.name === name)) {
+            name = baseName + "_activation_" + ++activation;
         }
         const scope = {
             first,
             name,
+            latest: () => last(Array.from(scopes)),
             sync: () => {
                 if (_widgetScopes.get(logo) === run && logo.runGeneration === run.generation) {
                     logo[flag] = run.flags.get(flag).size > 0;
@@ -748,9 +750,9 @@ function setupWidgetBlocks(activity) {
             if (interruption) return interruption;
 
             const scope = _enterWidgetScope(logo, "inTimbre", "_timbre_", turtle, blk);
-            const parentTimbre = logo.timbre;
             if (!scope.first) logo.timbre = new TimbreWidget();
             const timbre = logo.timbre;
+            scope.timbre = timbre;
 
             if (typeof args[0] === "string") {
                 // CLear out the instrument because we will recreate it in the widget.
@@ -799,7 +801,7 @@ function setupWidgetBlocks(activity) {
             const __listener = () => {
                 const last = scope.leave();
                 if (last === null) return;
-                if (!last && logo.timbre === timbre) logo.timbre = parentTimbre;
+                if (!last) logo.timbre = scope.latest().timbre;
                 timbre.init(activity);
                 scope.sync();
             };

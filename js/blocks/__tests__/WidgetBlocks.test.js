@@ -417,6 +417,56 @@ describe("setupWidgetBlocks", () => {
             expect(logo.tempo.init).toHaveBeenCalledTimes(1);
         });
 
+        it("bounds retained listeners when a live outer Tempo repeatedly recurses", () => {
+            const outer = enter("tempo", 10);
+            const firstInner = enter("tempo", 10);
+            const deeper = enter("tempo", 10);
+            expect(new Set([outer, firstInner, deeper]).size).toBe(3);
+            listeners[firstInner]();
+            const reused = enter("tempo", 10);
+            expect(reused).toBe(firstInner);
+            listeners[reused]();
+            listeners[deeper]();
+            for (let i = 0; i < 100; i++) {
+                const inner = enter("tempo", 10);
+                listeners[inner]();
+            }
+            expect(Object.keys(listeners)).toHaveLength(3);
+            expect(logo.inTempo).toBe(true);
+            listeners[outer]();
+            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            [1, 2, 0],
+            [0, 2, 1],
+            [2, 1, 0]
+        ])("restores only live Timbre scopes for completion order %j", (...order) => {
+            global.instrumentsEffects[1] = {};
+            global.instrumentsFilters[1] = {};
+            const names = [];
+            const timbres = [];
+            ["piano", "flute", "violin"].forEach((instrument, i) => {
+                names.push(enter("timbre", 10 + i, [instrument, "child"], i === 2 ? 1 : 0));
+                timbres.push(logo.timbre);
+            });
+            const active = new Set([0, 1, 2]);
+            const envelopes = [[], [], []];
+            order.forEach(i => {
+                listeners[names[i]]();
+                active.delete(i);
+                if (active.size) {
+                    const current = Array.from(active).at(-1);
+                    expect(logo.timbre).toBe(timbres[current]);
+                    logo.timbre.env.push("after " + i);
+                    envelopes[current].push("after " + i);
+                }
+                expect(logo.inTimbre).toBe(active.size > 0);
+            });
+            timbres.forEach(timbre => expect(timbre.init).toHaveBeenCalledTimes(1));
+            timbres.forEach((timbre, i) => expect(timbre.env).toEqual(envelopes[i]));
+        });
+
         it("ignores completions from a replaced run", () => {
             logo.runGeneration = 1;
             const outer = enter("tempo", 10);
