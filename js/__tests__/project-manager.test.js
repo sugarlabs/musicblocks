@@ -59,7 +59,7 @@ beforeAll(() => {
     global.base64Encode = jest.fn(x => x);
     global.debugLog = jest.fn();
     global.getTemperament = jest.fn(() => [440]);
-    global.getOctaveRatio = jest.fn(() => 2);
+    global.getEffectiveOctaveRatio = jest.fn(() => 2);
     global.transcribeMidi = jest.fn();
     // AMD-style require stub so _midiImportBlocks confirm button doesn't crash
     global.amdRequire = jest.fn((deps, cb) => cb && cb());
@@ -149,6 +149,7 @@ const makeActivity = (overrides = {}) => ({
     loadStartWrapper: jest.fn(),
     sendAllToTrash: jest.fn(),
     _doHardStopButton: jest.fn(),
+    _cancelPendingRun: jest.fn(),
     _allClear: jest.fn(),
     _toggleCollapsibleStacks: jest.fn(),
     _changeBlockVisibility: jest.fn(),
@@ -514,6 +515,48 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
+    it("recovers from corrupt, non-array saved-session data and triggers session recovery", async () => {
+        const sessionData = JSON.stringify({ invalid: "not an array of blocks" });
+        const removeItem = jest.fn();
+        const activity = makeActivity({
+            storage: {
+                currentProject: "CorruptProject",
+                ["SESSIONCorruptProject"]: sessionData,
+                removeItem
+            }
+        });
+        activity.sessionData = sessionData;
+
+        activity.blocks.loadNewBlocks = jest.fn(data => {
+            const token = 42;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", {
+                    token,
+                    error: new Error("Invalid block data: expected an array of blocks.")
+                });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith({
+            invalid: "not an array of blocks"
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+            expect.objectContaining({ message: expect.stringContaining("Invalid block data") }),
+            { operation: "loadSessionData" }
+        );
+        expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
     it("deletes the session key when removeItem is not a function", async () => {
         const storage = {
             currentProject: "Bad",
@@ -808,6 +851,26 @@ describe("_loadProject", () => {
         global.pubsub.emit("finishedLoading");
         jest.advanceTimersByTime(1000);
         expect(activity._changeBlockVisibility).toHaveBeenCalledTimes(callsAfterFirst);
+        jest.useRealTimers();
+    });
+
+    it("turns keyboard input on once the project from Planet has loaded", () => {
+        const planet = {
+            getCurrentProjectName: jest.fn(() => "Test"),
+            openProjectFromPlanet: jest.fn(),
+            initialiseNewProject: jest.fn()
+        };
+        const activity = makeActivity({ planet });
+        delete activity.keyboardEnableFlag;
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+
+        pm._loadProject("proj-1", { run: true, show: false, collapse: false });
+        jest.advanceTimersByTime(2500);
+        expect(activity.keyboardEnableFlag).toBeFalsy();
+
+        global.pubsub.emit("finishedLoading");
+        expect(activity.keyboardEnableFlag).toBe(1);
         jest.useRealTimers();
     });
 
@@ -1435,6 +1498,16 @@ describe("newProject / _afterDelete", () => {
         jest.useFakeTimers();
         pm._afterDelete();
         expect(activity._doHardStopButton).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    it("cancels a run still waiting for the old project to load", () => {
+        const activity = makeActivity();
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+        pm._afterDelete();
+        expect(activity._doHardStopButton).not.toHaveBeenCalled();
+        expect(activity._cancelPendingRun).toHaveBeenCalled();
         jest.useRealTimers();
     });
 
@@ -2217,6 +2290,53 @@ describe("prepareExport additional block types", () => {
         const pm = new ProjectManager(activity);
         const result = JSON.parse(pm.prepareExport());
         expect(result[0][1][1].customName).toBe("myScale");
+    });
+
+    it("exports each custom temperament with its own octave space", () => {
+        const temperaments = require("../utils/musicutils-temperament");
+        const tritave = { pitchNumber: 1, octaveRatio: 3, 0: [1, "C", 4] };
+        const octave = { pitchNumber: 1, octaveRatio: 2, 0: [1, "C", 4] };
+        temperaments.TEMPERAMENT.tritave = tritave;
+        temperaments.TEMPERAMENT.octave = octave;
+        global.getTemperament = temperaments.getTemperament;
+        global.getEffectiveOctaveRatio = temperaments.getEffectiveOctaveRatio;
+        try {
+            const activity = makeActivity();
+            activity.blocks.customTemperamentDefined = true;
+            const block = (name, connections, value = null) => ({
+                name,
+                trash: false,
+                value,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections,
+                isValueBlock: () => name === "text"
+            });
+            activity.blocks.blockList = [
+                block("temperament1", [null, 1]),
+                block("text", [0], "tritave"),
+                block("temperament1", [null, 3]),
+                block("text", [2], "octave")
+            ];
+
+            const result = JSON.parse(new ProjectManager(activity).prepareExport());
+
+            expect(result[0][1][1]).toMatchObject({
+                customName: "tritave",
+                customTemperamentNotes: tritave,
+                octaveSpace: 3
+            });
+            expect(result[2][1][1]).toMatchObject({
+                customName: "octave",
+                customTemperamentNotes: octave,
+                octaveSpace: 2
+            });
+        } finally {
+            delete temperaments.TEMPERAMENT.tritave;
+            delete temperaments.TEMPERAMENT.octave;
+            global.getTemperament = jest.fn(() => [440]);
+            global.getEffectiveOctaveRatio = jest.fn(() => 2);
+        }
     });
 
     const makeStandIn = (name, unknownBlock, isValueBlock, connections = [null]) => ({
