@@ -2733,27 +2733,37 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents()[1].beatValue).toBe(0.25);
     });
 
-    test("Harmonic multiplies a note that is already a frequency", () => {
+    // pitchToFrequency gives 220 Hz for A3 and 226.45 Hz for A3 + 50 cents.
+    test.each([
         // A note with cents, and a Hertz pitch, reach the synth as a frequency.
+        ["a note with a stored frequency", 50, 226.45, 226.45 * 2],
+        ["a note with cents and no stored frequency", 50, 0, 226 * 2],
+        ["a plain note", 0, 0, 220 * 2]
+    ])("Harmonic multiplies %s by its partial", (_, cents, hertz, expected) => {
         seedNoteBlock(singer, "note1", "A", 3, 4);
-        singer.noteCents.note1 = [50];
-        singer.noteHertz.note1 = [226.45];
+        singer.noteCents.note1 = [cents];
+        singer.noteHertz.note1 = [hertz];
         singer.inHarmonic = ["harmonic"];
         singer.partials = [[0, 1]];
         singer.inNoteBlock = ["note1"];
 
-        const saved = {};
-        for (const name of ["parseNoteString", "frequencyToPitch"]) {
-            saved[name] = global[name];
-            global[name] = musicUtils[name];
-        }
+        const saved = {
+            parseNoteString: global.parseNoteString,
+            frequencyToPitch: global.frequencyToPitch,
+            pitchToFrequency: global.pitchToFrequency
+        };
+        global.parseNoteString = musicUtils.parseNoteString;
+        global.frequencyToPitch = musicUtils.frequencyToPitch;
+        global.pitchToFrequency = jest.fn((pitch, octave, c) => (c === 50 ? 226.45 : 220));
+        Singer.clearPitchToFrequencyCache();
         try {
             Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
         } finally {
             Object.assign(global, saved);
+            Singer.clearPitchToFrequencyCache();
         }
 
-        expect(getScheduledEvents()[0].note).toBeCloseTo(226.45 * 2, 6);
+        expect(getScheduledEvents()[0].note).toBeCloseTo(expected, 6);
     });
 });
 
