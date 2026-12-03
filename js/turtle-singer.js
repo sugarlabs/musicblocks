@@ -1270,7 +1270,9 @@ class Singer {
             // note "R", which the Phrase Maker and LEGO rows don't recognise as a rest.
             const isRest = typeof note === "string" && ["rest", "r"].includes(note.toLowerCase());
             if (delta !== 0 && edo !== 12 && !isRest) {
-                reflectedFromSolfege = noteIsSolfege(note);
+                // A numeric note (from a custom pitch) is never solfege, and noteIsSolfege
+                // only takes strings.
+                reflectedFromSolfege = typeof note === "string" && noteIsSolfege(note);
                 [note, octave, cents] = Singer.moveByEdoSteps(
                     activity,
                     tur,
