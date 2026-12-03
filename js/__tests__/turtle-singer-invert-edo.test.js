@@ -202,6 +202,21 @@ describe("Singer.moveByEdoSteps", () => {
         expect([note, octave]).toEqual(["D♭", 4]);
         expect(cents).toBeCloseTo(-600 / 19, 6);
     });
+
+    test("keeps the note and its cents when it doesn't move", () => {
+        expect(Singer.moveByEdoSteps(activity, tur, "C", 4, 25, 0, 19)).toEqual(["C", 4, 25]);
+    });
+
+    test("moves down by a fraction of a step, across the octave", () => {
+        const [note, octave, cents] = Singer.moveByEdoSteps(activity, tur, "C", 4, 0, -1.5, 19);
+        // -1.5 rounds to -1 step (B♯3, just below C4), less half a step more.
+        expect([note, octave]).toEqual(["B♯", 3]);
+        expect(cents).toBeCloseTo(-600 / 19, 6);
+    });
+
+    test("moves up across the octave", () => {
+        expect(Singer.moveByEdoSteps(activity, tur, "B", 4, 0, 2, 19)).toEqual(["C", 5, 0]);
+    });
 });
 
 describe("an inverted solfege note keeps its solfege label in the Phrase Maker", () => {
@@ -239,5 +254,57 @@ describe("an inverted solfege note keeps its solfege label in the Phrase Maker",
         const label = rowLabelFor("equal19");
         expect(noteIsSolfege(label)).toBe(true);
         expect(label).toBe(rowLabelFor("equal"));
+    });
+});
+
+describe("an empty invert list", () => {
+    test("leaves the note as it is", () => {
+        expect(playInverted("equal19", "C", 4, [])).toEqual({
+            pitches: ["C"],
+            octaves: [4],
+            cents: [0]
+        });
+    });
+});
+
+describe("a rest inside an inversion stays a rest outside 12 EDO", () => {
+    const phraseMakerRowsAdded = (temperament, note) => {
+        const turtle = { singer: null };
+        turtle.singer = new Singer(turtle);
+        Object.assign(turtle.singer, {
+            inNoteBlock: [],
+            transposition: 0,
+            register: 0,
+            invertList: [["E", 4, "even"]],
+            arpeggio: [],
+            keySignature: "C major",
+            movable: false,
+            pitchNumberOffset: 0
+        });
+        const phraseMaker = { addRowBlock: jest.fn(), rowLabels: [], rowArgs: [] };
+        const activity = {
+            turtles: { ithTurtle: () => turtle },
+            blocks: { blockList: {} },
+            errorMsg: jest.fn()
+        };
+        activity.logo = {
+            activity,
+            synth: { inTemperament: temperament },
+            inMatrix: true,
+            phraseMaker,
+            pitchBlocks: []
+        };
+        Singer.processPitch(activity, note, 4, 0, 0, 0);
+        return phraseMaker.addRowBlock.mock.calls.length;
+    };
+
+    test("a rest adds no Phrase Maker row in 19 EDO, as in 12 EDO", () => {
+        // Reflecting it in steps turned it into the note "R", which the rest check misses.
+        expect(phraseMakerRowsAdded("equal", "rest")).toBe(0);
+        expect(phraseMakerRowsAdded("equal19", "rest")).toBe(0);
+    });
+
+    test("a pitched note is still reflected and adds its row", () => {
+        expect(phraseMakerRowsAdded("equal19", "C")).toBe(1);
     });
 });
