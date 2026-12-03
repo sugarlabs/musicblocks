@@ -2285,7 +2285,6 @@ class Logo {
             this.runFromBlock(this, turtle, startHere, 0, env);
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
-            const runGen = this.runGeneration;
             const startBlocksLength = startBlocks.length;
             // Whether a start or drum stack will be launched after the delay.
             const hasMainStack = startBlocks.some(
@@ -2372,7 +2371,7 @@ class Logo {
                     }
                 },
                 delayStart,
-                () => this.stopTurtle || this.runGeneration !== runGen
+                () => this.stopTurtle
             );
         } else {
             Logo._resetNotationExportFlags(this);

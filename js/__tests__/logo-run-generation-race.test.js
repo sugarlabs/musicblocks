@@ -162,7 +162,7 @@ function createMockTurtle(id = 0) {
 
 function createMockActivity(turtleOrList, blockList = []) {
     const turtleList = Array.isArray(turtleOrList) ? turtleOrList : [turtleOrList];
-    const getByIndex = i => turtleList[Number(i)] || turtleList[0];
+    const getByIndex = i => turtleList[Number(i)];
     return {
         blocks: {
             blockList,
@@ -487,5 +487,31 @@ describe("Logo runGeneration race conditions", () => {
 
         expect(activity.onRunTurtle).not.toHaveBeenCalled();
         expect(logo.runFromBlock).toHaveBeenCalledTimes(1); // only the status block ran
+    });
+
+    test("runLogoCommands(startHere) for turtle 1 preserves turtle 0 pending start at 250ms and skips missing turtles", () => {
+        const turtle1 = createMockTurtle(1);
+        const blockList = [
+            { name: "status", value: 0, trash: false },
+            { name: "start", value: 0, trash: false },
+            { name: "start", value: 99, trash: false },
+            { name: "start", value: 1, trash: false }
+        ];
+        const activity = createMockActivity([turtle0, turtle1], blockList);
+        logo = new Logo(activity);
+        logo.prepSynths = jest.fn();
+        logo.runFromBlock = jest.fn();
+
+        logo.runLogoCommands(null, null);
+        logo.runFromBlock.mockClear();
+
+        // Explicit restart on turtle 1 must not cancel turtle 0's pending start at 250ms
+        logo.runLogoCommands(3, null);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 1, 3, 0, null);
+        logo.runFromBlock.mockClear();
+
+        jest.advanceTimersByTime(250);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 1, 0, null);
     });
 });
