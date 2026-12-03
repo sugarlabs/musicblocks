@@ -265,5 +265,23 @@ describe("SamplerFiles", () => {
 
             expect(widget.activity.errorMsg).not.toHaveBeenCalled();
         });
+
+        test("ignores a pending upload after a recording selection invalidates it", () => {
+            const widget = makeUploadWidget();
+            widget.sampleName = "recorded.wav";
+            widget.sampleData = "data:audio/wav;base64,UkVDT1JERUQ=";
+
+            widget.handleFiles({ name: "pending.wav", type: "audio/wav" });
+            // SamplerUI bumps this counter when a recording is selected or stopped.
+            widget._latestSampleUpload = (widget._latestSampleUpload || 0) + 1;
+
+            readers[0].result = "data:audio/wav;base64,UEVORElORw==";
+            readers[0].onload();
+
+            expect(widget.sampleName).toBe("recorded.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,UkVDT1JERUQ=");
+            expect(widget._addSample).not.toHaveBeenCalled();
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
     });
 });
