@@ -1494,15 +1494,7 @@ class Logo {
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
 
-        tur.runGeneration += 1;
-        if (tur.delayTimeout !== null) {
-            this._timerManager.clearTimeout(tur.delayTimeout);
-            tur.delayTimeout = null;
-        }
-        if (tur._transportEventId !== null) {
-            this.synth.transport.clear(tur._transportEventId);
-            tur._transportEventId = null;
-        }
+        this._invalidateTurtleRun(tur);
         delete this.stepQueue[turtle];
 
         if (tur.running) {
@@ -1528,6 +1520,27 @@ class Logo {
     }
 
     /**
+     * Advances a turtle's runGeneration and cancels any pending delay timer
+     * or Tone.Transport event so stale callbacks from an earlier run cannot
+     * execute into a replacement run.
+     *
+     * @param {Object} tur - Turtle instance.
+     * @returns {void}
+     */
+    _invalidateTurtleRun(tur) {
+        if (!tur) return;
+        tur.runGeneration += 1;
+        if (tur.delayTimeout !== null) {
+            this._timerManager.clearTimeout(tur.delayTimeout);
+            tur.delayTimeout = null;
+        }
+        if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
+            this.synth.transport.clear(tur._transportEventId);
+            tur._transportEventId = null;
+        }
+    }
+
+    /**
      * Initialises a turtle.
      *
      * @param turtle
@@ -1547,11 +1560,7 @@ class Logo {
 
         const tur = this.turtles.ithTurtle(turtle);
         if (tur) {
-            tur.runGeneration += 1;
-            if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
-                this.synth.transport.clear(tur._transportEventId);
-                tur._transportEventId = null;
-            }
+            this._invalidateTurtleRun(tur);
             tur.initTurtle(this._exportingNotation);
         }
     }
@@ -1972,8 +1981,26 @@ class Logo {
         }
 
         // Each turtle needs to keep its own wait time and music states.
+        // When starting a specific stack (startHere != null), only invalidate
+        // that stack's turtle so other running turtles keep playing.
+        let targetTurtle = null;
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null && this.turtles.turtleCount() > 0) {
+            targetTurtle = 0;
+            while (
+                this.turtles.getTurtle(targetTurtle).inTrash &&
+                targetTurtle < this.turtles.getTurtleCount()
+            ) {
+                ++targetTurtle;
+            }
+            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+                targetTurtle = this.blockList[startHere].value;
+            }
+        }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.initTurtle(turtle);
+            if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
+                this.initTurtle(turtle);
+            }
         }
 
         this.inPitchDrumMatrix = false;
@@ -2101,19 +2128,7 @@ class Logo {
             document.body.style.cursor = "default";
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
-            // If a block to start from was passed, find its associated
-            // turtle, i.e., which turtle should we use?
-            let turtle = 0;
-            while (
-                this.turtles.getTurtle(turtle).inTrash &&
-                turtle < this.turtles.getTurtleCount()
-            ) {
-                ++turtle;
-            }
-
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                turtle = this.blockList[startHere].value;
-            }
+            const turtle = targetTurtle !== null ? targetTurtle : 0;
 
             const tur = this.turtles.ithTurtle(turtle);
 
@@ -2165,11 +2180,7 @@ class Logo {
 
             this._timerManager.setGuardedTimeout(
                 () => {
-                    if (delayStart !== 0) {
-                        // Launching status/oscilloscope block would have hidden the
-                        // Stop Button so show it again.
-                        this.onRunTurtle();
-                    }
+                    let showedStopButton = false;
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
@@ -2195,6 +2206,12 @@ class Logo {
                             tur.actionBoundaries = [];
 
                             if (!tur.inTrash) {
+                                if (delayStart !== 0 && !showedStopButton) {
+                                    // Launching status/oscilloscope block would have hidden the
+                                    // Stop Button so show it again.
+                                    this.onRunTurtle();
+                                    showedStopButton = true;
+                                }
                                 tur.running = true;
                                 this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                             }

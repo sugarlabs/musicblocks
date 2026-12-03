@@ -113,10 +113,10 @@ global.DEFAULT_TEMPERAMENT = "equal";
 
 const { Logo } = require("../logo");
 
-function createMockTurtle() {
+function createMockTurtle(id = 0) {
     const tur = {
-        id: 0,
-        name: "0",
+        id,
+        name: String(id),
         x: 0,
         y: 0,
         container: { x: 0, y: 0 },
@@ -160,7 +160,9 @@ function createMockTurtle() {
     return tur;
 }
 
-function createMockActivity(turtle0, blockList = []) {
+function createMockActivity(turtleOrList, blockList = []) {
+    const turtleList = Array.isArray(turtleOrList) ? turtleOrList : [turtleOrList];
+    const getByIndex = i => turtleList[Number(i)] || turtleList[0];
     return {
         blocks: {
             blockList,
@@ -174,18 +176,20 @@ function createMockActivity(turtle0, blockList = []) {
             unhighlight: jest.fn()
         },
         turtles: {
-            turtleList: [turtle0],
-            turtleCount: jest.fn(() => 1),
-            getTurtleCount: jest.fn(() => 1),
-            getTurtle: jest.fn(() => turtle0),
-            ithTurtle: jest.fn(() => turtle0),
+            turtleList,
+            turtleCount: jest.fn(() => turtleList.length),
+            getTurtleCount: jest.fn(() => turtleList.length),
+            getTurtle: jest.fn(getByIndex),
+            ithTurtle: jest.fn(getByIndex),
             addTurtle: jest.fn(),
             turtleX2screenX: jest.fn(x => x),
             turtleY2screenY: jest.fn(y => y),
-            running: jest.fn(() => turtle0.running),
+            running: jest.fn(() => turtleList.some(t => t.running)),
             markAllAsStopped: jest.fn(() => {
-                turtle0.running = false;
-                turtle0.runGeneration += 1;
+                for (const t of turtleList) {
+                    t.running = false;
+                    t.runGeneration += 1;
+                }
             })
         },
         stage: { dispatchEvent: jest.fn() },
@@ -396,23 +400,13 @@ describe("Logo runGeneration race conditions", () => {
     });
 
     test("runLogoCommands startBlocks skips only turtles superseded by initTurtle while keeping others", () => {
-        const turtle1 = {
-            ...createMockTurtle(),
-            id: 1,
-            name: "1",
-            singer: { ...createMockTurtle().singer }
-        };
+        const turtle1 = createMockTurtle(1);
         const blockList = [
             { name: "status", value: 0, trash: false },
             { name: "start", value: 0, trash: false },
             { name: "start", value: 1, trash: false }
         ];
-        const activity = createMockActivity(turtle0, blockList);
-        activity.turtles.turtleList = [turtle0, turtle1];
-        activity.turtles.turtleCount = jest.fn(() => 2);
-        activity.turtles.getTurtleCount = jest.fn(() => 2);
-        activity.turtles.getTurtle = jest.fn(i => (Number(i) === 1 ? turtle1 : turtle0));
-        activity.turtles.ithTurtle = jest.fn(i => (Number(i) === 1 ? turtle1 : turtle0));
+        const activity = createMockActivity([turtle0, turtle1], blockList);
 
         logo = new Logo(activity);
         logo.prepSynths = jest.fn();
@@ -434,5 +428,64 @@ describe("Logo runGeneration race conditions", () => {
         expect(turtle0.parentFlowQueue).toEqual([98]);
         expect(logo.runFromBlock).toHaveBeenCalledTimes(1);
         expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 1, 2, 0, null);
+    });
+
+    test("runLogoCommands(startHere) only invalidates the target turtle and leaves other turtles playing", () => {
+        const scheduledCallbacks = setupToneTransport();
+        const turtle1 = createMockTurtle(1);
+        const blockList = [
+            { name: "start", value: 0, trash: false },
+            { name: "start", value: 1, trash: false }
+        ];
+        const activity = createMockActivity([turtle0, turtle1], blockList);
+
+        logo = new Logo(activity);
+        logo.prepSynths = jest.fn();
+        logo.runFromBlockNow = jest.fn();
+
+        // Both turtle 0 and turtle 1 have pending Transport events
+        logo.turtleDelay = 0;
+        turtle0.waitTime = 500;
+        turtle0._transportTime = 10;
+        turtle1.waitTime = 500;
+        turtle1._transportTime = 10;
+        logo.runFromBlock(logo, 0, 10, 1, null);
+        logo.runFromBlock(logo, 1, 20, 1, null);
+
+        const prevGen0 = turtle0.runGeneration;
+        const prevGen1 = turtle1.runGeneration;
+
+        // Clicking stack 1 (for turtle 1) must NOT invalidate turtle 0
+        logo.runLogoCommands(1, null);
+
+        expect(turtle1.runGeneration).toBe(prevGen1 + 1);
+        expect(turtle0.runGeneration).toBe(prevGen0);
+        expect(global.Tone.Transport.clear).toHaveBeenCalledWith("evt-2");
+        expect(global.Tone.Transport.clear).not.toHaveBeenCalledWith("evt-1");
+
+        // Turtle 0's pending Transport event still executes normally
+        scheduledCallbacks[0](10.5);
+        expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 10, 1, null);
+    });
+
+    test("runLogoCommands startBlocks does not call onRunTurtle when all delayed starts are superseded", () => {
+        const blockList = [
+            { name: "status", value: 0, trash: false },
+            { name: "start", value: 0, trash: false }
+        ];
+        const activity = createMockActivity(turtle0, blockList);
+        logo = new Logo(activity);
+        logo.prepSynths = jest.fn();
+        logo.runFromBlock = jest.fn();
+
+        logo.runLogoCommands(null, null);
+        activity.onRunTurtle.mockClear();
+
+        // Supersede turtle 0 before the 250ms timer fires
+        logo.initTurtle(0);
+        jest.advanceTimersByTime(250);
+
+        expect(activity.onRunTurtle).not.toHaveBeenCalled();
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(1); // only the status block ran
     });
 });
