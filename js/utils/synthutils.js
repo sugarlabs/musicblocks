@@ -1335,7 +1335,7 @@ function Synth() {
             try {
                 Tone.Destination.disconnect(dest);
             } catch (e) {
-                console.debug("Could not disconnect recorder destination:", e);
+                logRecordingDebug("Could not disconnect recorder destination:", e);
             }
             if (!chunks.length) return;
             // Firefox clears recorder.mimeType on stop, so take the type from the data.
@@ -1416,7 +1416,7 @@ function Synth() {
             try {
                 Tone.Destination.disconnect(this.recorderDest);
             } catch (e) {
-                console.debug("Could not disconnect recorder destination:", e);
+                logRecordingDebug("Could not disconnect recorder destination:", e);
             }
             this.recorderDest = null;
         }

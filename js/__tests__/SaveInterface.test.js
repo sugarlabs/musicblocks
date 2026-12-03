@@ -1776,7 +1776,9 @@ describe("saveWAV & saveABC methods", () => {
     });
 
     it("should not throw and ignore abort failure when abortRecorder throws after setupRecorder throws in saveWAV", () => {
-        const consoleDebugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        const hadDebugLog = Object.prototype.hasOwnProperty.call(global, "debugLog");
+        const prevDebugLog = global.debugLog;
+        global.debugLog = jest.fn();
         const activity = {
             logo: {
                 recording: false,
@@ -1799,6 +1801,10 @@ describe("saveWAV & saveABC methods", () => {
             expect(() => instance.saveWAV(activity)).not.toThrow();
             expect(document.body.style.cursor).toBe("default");
             expect(activity.logo.recording).toBe(false);
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Could not abort recorder after start failure:",
+                expect.any(Error)
+            );
             expect(activity.errorMsg).toHaveBeenCalledWith(
                 expect.stringContaining("Setup failure")
             );
@@ -1807,7 +1813,11 @@ describe("saveWAV & saveABC methods", () => {
             );
             expect(activity.textMsg).not.toHaveBeenCalled();
         } finally {
-            consoleDebugSpy.mockRestore();
+            if (hadDebugLog) {
+                global.debugLog = prevDebugLog;
+            } else {
+                delete global.debugLog;
+            }
         }
     });
 

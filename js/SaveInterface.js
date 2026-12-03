@@ -15,7 +15,7 @@
    TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
-   Midi, activity, normalizeNoteAccidentals
+   Midi, activity, normalizeNoteAccidentals, debugLog
  */
 
 /**
@@ -893,7 +893,9 @@ class SaveInterface {
             try {
                 activity.logo.synth.abortRecorder();
             } catch (abortErr) {
-                console.debug("Could not abort recorder after start failure:", abortErr);
+                if (typeof debugLog === "function") {
+                    debugLog("Could not abort recorder after start failure:", abortErr);
+                }
             }
             activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
         }
