@@ -616,9 +616,13 @@ function setupNumberBlocks(activity) {
             }
 
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            // Words stay as text so doNegate can reverse them. Blank text and text that starts
+            // Words stay as text so doNegate can reverse them. Numbers given as text, such as
+            // "Infinity", are negated like in the other blocks. Blank text and text that starts
             // like a number, such as "2.7x", go through toNumber and stop with the NaN error.
-            if (typeof a === "string" && (a.trim() === "" || /^\s*[-+]?\.?\d/.test(a))) {
+            if (
+                typeof a === "string" &&
+                (isNumericText(a) || a.trim() === "" || /^\s*[-+]?\.?\d/.test(a))
+            ) {
                 a = toNumber(logo, a, blk);
                 if (a === null) return 0;
             }

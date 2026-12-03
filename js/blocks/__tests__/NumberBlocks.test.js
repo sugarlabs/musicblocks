@@ -1417,6 +1417,15 @@ describe("setupNumberBlocks", () => {
             expect(logo.stopTurtle).toBe(true);
         });
 
+        it.each([
+            ["Infinity", -Infinity],
+            ["-Infinity", Infinity]
+        ])("neg negates %j like the other blocks read it", (value, expected) => {
+            expect(run("neg", [value])).toBe(expected);
+            expect(run("multiply", [value, 1])).toBe(-expected);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
         it("neg reverses a word instead of stopping", () => {
             expect(run("neg", ["hello"])).toBe("olleh");
             expect(activity.errorMsg).not.toHaveBeenCalled();
