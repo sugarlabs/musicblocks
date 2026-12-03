@@ -5513,6 +5513,8 @@ class Blocks {
                         value[1] = "";
                     }
                     blockItem = [b, [myBlock.name, { value: value }], x, y, []];
+                } else if (myBlock.name === "newnote" && myBlock.abcTempoContinuation === true) {
+                    blockItem = [b, [myBlock.name, { abcTempoContinuation: true }], x, y, []];
                 } else {
                     blockItem = [b, myBlock.name, x, y, []];
                 }
@@ -6720,6 +6722,17 @@ class Blocks {
                             blkData[4],
                             postProcess,
                             [thisBlock, blkInfo[1]]
+                        );
+                        break;
+                    case "newnote":
+                        this._makeNewBlockWithConnections(
+                            name,
+                            blockOffset,
+                            blkData[4],
+                            args => {
+                                that.blockList[args[0]].abcTempoContinuation = args[1] === true;
+                            },
+                            [thisBlock, blkInfo[1]?.abcTempoContinuation]
                         );
                         break;
                     case "action":

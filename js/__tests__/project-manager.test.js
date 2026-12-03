@@ -1047,6 +1047,23 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
     });
 
+    it("preserves imported sustained-note continuation when saving", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            {
+                name: "newnote",
+                trash: false,
+                collapsed: true,
+                abcTempoContinuation: true,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const result = JSON.parse(new ProjectManager(activity).prepareExport());
+        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+    });
+
     it("exports namedbox with privateData", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [

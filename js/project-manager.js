@@ -1049,8 +1049,13 @@ class ProjectManager {
                             };
                         }
                         break;
-                    case "interval":
                     case "newnote":
+                        args = { collapsed: myBlock.collapsed };
+                        if (myBlock.abcTempoContinuation === true) {
+                            args.abcTempoContinuation = true;
+                        }
+                        break;
+                    case "interval":
                     case "action":
                     case "timbre":
                     case "pitchstaircase":
