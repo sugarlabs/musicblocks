@@ -996,7 +996,8 @@ class ProjectManager {
                         }
                         if (myBlock.name === "modename") {
                             customModes ??= getSavedCustomModes();
-                            const mode = customModes.find(m => m.name === myBlock.value);
+                            const lower = String(myBlock.value).toLowerCase();
+                            const mode = customModes.find(m => m.name.toLowerCase() === lower);
                             if (mode) {
                                 args.customMode = {
                                     pattern: mode.pattern,

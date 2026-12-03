@@ -29,7 +29,7 @@
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
     announceToScreenReader, MUSICALMODES, getSavedCustomModes,
-    isUnsafeObjectKey
+    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -62,6 +62,8 @@
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
         splitScaleDegree, splitSolfege, updateTemperaments,
         MUSICALMODES, getSavedCustomModes
+   - js/utils/musicutils-constants.js
+        PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
    - js/utils/utils-logic.js
         isUnsafeObjectKey
 */
@@ -5605,6 +5607,7 @@ class Blocks {
          * @returns {void}
          */
         this._restoreCustomModes = blockObjs => {
+            let builtIn = null;
             let saved = null;
             let changed = false;
             for (const blkData of blockObjs) {
@@ -5632,15 +5635,14 @@ class Blocks {
                     continue;
                 }
 
-                saved ??= getSavedCustomModes();
+                builtIn ??= [
+                    ...Object.values(PITCH_COLLECTIONS).flatMap(Object.keys),
+                    ...Object.keys(PITCH_COLLECTION_ALIASES)
+                ].map(k => k.toLowerCase());
                 const lower = name.toLowerCase();
-                if (
-                    lower !== "custom" &&
-                    !saved.some(m => m.name.toLowerCase() === lower) &&
-                    Object.keys(MUSICALMODES).some(k => k.toLowerCase() === lower)
-                ) {
-                    continue;
-                }
+                if (builtIn.includes(lower)) continue;
+
+                saved ??= getSavedCustomModes();
 
                 const mode = { name, pattern, edo };
                 if (typeof customMode.temperamentKey === "string") {
@@ -5652,6 +5654,9 @@ class Blocks {
                     changed = true;
                 }
 
+                for (const key of Object.keys(MUSICALMODES)) {
+                    if (key.toLowerCase() === lower) delete MUSICALMODES[key];
+                }
                 MUSICALMODES[name] = pattern;
                 MUSICALMODES[lower] = pattern;
             }

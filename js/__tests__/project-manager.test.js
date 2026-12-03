@@ -1423,6 +1423,33 @@ describe("prepareExport", () => {
 
             expect(getSavedCustomModes).toHaveBeenCalledTimes(1);
         });
+
+        it("matches the saved mode whatever the letter case", () => {
+            expect(exportModes("zelda")).toEqual([
+                ["modename", { value: "zelda", customMode: zelda }]
+            ]);
+        });
+
+        describe("with the real saved mode reader", () => {
+            beforeEach(() => {
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                localStorage.clear();
+            });
+
+            it("saves just the name when no mode is saved", () => {
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+            });
+
+            it("saves just the name when storage cannot be read", () => {
+                const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                    throw new Error("SecurityError");
+                });
+
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+                getItem.mockRestore();
+            });
+        });
     });
 
     it("remaps connections to dense indices", () => {

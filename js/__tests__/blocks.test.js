@@ -3572,6 +3572,10 @@ describe("Blocks Foundation", () => {
                 global.getSavedCustomModes =
                     require("../utils/musicutils-modewheel").getSavedCustomModes;
                 global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                ({
+                    PITCH_COLLECTIONS: global.PITCH_COLLECTIONS,
+                    PITCH_COLLECTION_ALIASES: global.PITCH_COLLECTION_ALIASES
+                } = require("../utils/musicutils-constants"));
                 localStorage.clear();
             });
 
@@ -3579,6 +3583,8 @@ describe("Blocks Foundation", () => {
                 delete global.MUSICALMODES;
                 delete global.getSavedCustomModes;
                 delete global.isUnsafeObjectKey;
+                delete global.PITCH_COLLECTIONS;
+                delete global.PITCH_COLLECTION_ALIASES;
                 localStorage.clear();
             });
 
@@ -3623,6 +3629,15 @@ describe("Blocks Foundation", () => {
                 expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
             });
 
+            it("drops the old pattern kept under another letter case", () => {
+                MUSICALMODES.Zelda = [2, 2, 1, 2, 2, 2, 1];
+
+                open(setKey("zelda", zelda));
+
+                expect(Object.keys(MUSICALMODES)).toEqual(["major", "custom", "zelda"]);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+            });
+
             it("tells the user when storage is full but still plays the mode", () => {
                 const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
                     throw new Error("QuotaExceededError");
@@ -3656,6 +3671,19 @@ describe("Blocks Foundation", () => {
                 expect(savedModes()).toEqual([]);
             });
 
+            it("never replaces a built-in mode found in storage", () => {
+                const stored = [{ name: "major", pattern: [6, 6], edo: 12 }];
+                localStorage.setItem("customModes", JSON.stringify(stored));
+
+                open(setKey("Major", { pattern: [3, 4, 5], edo: 12 }));
+                open(setKey("Ionian", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(MUSICALMODES.ionian).toBeUndefined();
+                expect(savedModes()).toEqual(stored);
+            });
+
             it("restores a mode named custom", () => {
                 open(setKey("custom", { pattern: [3, 4, 5], edo: 12 }));
 
@@ -3675,6 +3703,29 @@ describe("Blocks Foundation", () => {
                 expect(MUSICALMODES.Tiny).toBeUndefined();
                 expect(Object.getPrototypeOf(MUSICALMODES)).toBe(Object.prototype);
                 expect(savedModes()).toEqual([]);
+            });
+
+            it("accepts an EDO from 5 to 55 only", () => {
+                open(setKey("Empty", { pattern: [] }));
+                open(setKey("Four", { pattern: [1, 3], edo: 4 }));
+                open(setKey("Five", { pattern: [2, 3], edo: 5 }));
+                open(setKey("Fiftyfive", { pattern: [27, 28], edo: 55 }));
+                open(setKey("Fiftysix", { pattern: [28, 28], edo: 56 }));
+
+                expect(Object.keys(MUSICALMODES)).toEqual([
+                    "major",
+                    "custom",
+                    "Five",
+                    "five",
+                    "Fiftyfive",
+                    "fiftyfive"
+                ]);
+                expect(MUSICALMODES.five).toEqual([2, 3]);
+                expect(MUSICALMODES.fiftyfive).toEqual([27, 28]);
+                expect(savedModes()).toEqual([
+                    { name: "Five", pattern: [2, 3], edo: 5 },
+                    { name: "Fiftyfive", pattern: [27, 28], edo: 55 }
+                ]);
             });
 
             it("leaves a mode name without a definition alone", () => {
