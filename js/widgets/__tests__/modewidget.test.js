@@ -1275,7 +1275,7 @@ describe("ModeWidget", () => {
         // A major scale with its third moved off 400 cents. Every other pitch is a whole
         // semitone, so within the tolerance the coarsest fit is 12 EDO (#9615).
         const importMajorWithThird = third => {
-            modeWidget._activeEDO = 48;
+            modeWidget._activeEDO = 5;
             const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode").mockReturnValue(true);
             jest.spyOn(modeWidget, "_temperamentKeyForEDO").mockReturnValue("equal");
             jest.spyOn(modeWidget, "_cacheState").mockImplementation(() => {});
