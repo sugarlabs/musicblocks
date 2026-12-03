@@ -275,17 +275,22 @@ describe("GraphicsBlocks", () => {
             block.flow([-50, -75], logo, turtle, 1);
             expect(turtleObj.painter.doBezier).toHaveBeenCalledWith(-50, -75);
         });
-        test("flow reports error and does not call doBezier when args contain NaN", () => {
-            const block = new activity.blocks.bezier();
-            block.flow([NaN, 100], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.doBezier).not.toHaveBeenCalled();
+        test.each([NaN, null, undefined])(
+            "flow reports error and does not call doBezier when args contain %s",
+            invalid => {
+                const block = new activity.blocks.bezier();
+                block.flow([invalid, 100], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.doBezier).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
 
-            activity.errorMsg.mockClear();
-            block.flow([100, NaN], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.doBezier).not.toHaveBeenCalled();
-        });
+                activity.errorMsg.mockClear();
+                block.flow([100, invalid], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.doBezier).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
+            }
+        );
     });
 
     // ── ControlPoint1Block ───────────────────────────
@@ -303,17 +308,22 @@ describe("GraphicsBlocks", () => {
             block.flow([0, 0], logo, turtle, 1);
             expect(turtleObj.painter.setControlPoint1).toHaveBeenCalledWith([0, 0]);
         });
-        test("flow reports error and does not call setControlPoint1 when args contain NaN", () => {
-            const block = new activity.blocks.controlpoint1();
-            block.flow([NaN, 50], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.setControlPoint1).not.toHaveBeenCalled();
+        test.each([NaN, null, undefined])(
+            "flow reports error and does not call setControlPoint1 when args contain %s",
+            invalid => {
+                const block = new activity.blocks.controlpoint1();
+                block.flow([invalid, 50], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.setControlPoint1).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
 
-            activity.errorMsg.mockClear();
-            block.flow([50, NaN], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.setControlPoint1).not.toHaveBeenCalled();
-        });
+                activity.errorMsg.mockClear();
+                block.flow([50, invalid], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.setControlPoint1).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
+            }
+        );
     });
 
     // ── ControlPoint2Block ───────────────────────────
@@ -331,17 +341,22 @@ describe("GraphicsBlocks", () => {
             block.flow([-30, -40], logo, turtle, 1);
             expect(turtleObj.painter.setControlPoint2).toHaveBeenCalledWith([-30, -40]);
         });
-        test("flow reports error and does not call setControlPoint2 when args contain NaN", () => {
-            const block = new activity.blocks.controlpoint2();
-            block.flow([NaN, 50], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.setControlPoint2).not.toHaveBeenCalled();
+        test.each([NaN, null, undefined])(
+            "flow reports error and does not call setControlPoint2 when args contain %s",
+            invalid => {
+                const block = new activity.blocks.controlpoint2();
+                block.flow([invalid, 50], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.setControlPoint2).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
 
-            activity.errorMsg.mockClear();
-            block.flow([50, NaN], logo, turtle, 1);
-            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
-            expect(turtleObj.painter.setControlPoint2).not.toHaveBeenCalled();
-        });
+                activity.errorMsg.mockClear();
+                block.flow([50, invalid], logo, turtle, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(turtleObj.painter.setControlPoint2).not.toHaveBeenCalled();
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
+            }
+        );
     });
 
     // ── WrapModeBlock ────────────────────────────────
@@ -626,11 +641,50 @@ describe("GraphicsBlocks", () => {
                 }
             );
 
-            test.each(args.map((_, index) => [index]))(
-                "rejects NaN at argument %i before recording or painting",
-                index => {
+            test.each(
+                [NaN, Infinity, -Infinity, null, undefined].flatMap(invalidValue =>
+                    args.map((_, index) => [index, invalidValue])
+                )
+            )("rejects argument %i = %s before recording or painting", (index, invalidValue) => {
+                const invalidArgs = [...args];
+                invalidArgs[index] = invalidValue;
+                block.flow(invalidArgs, logo, turtle, 1);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
+                expect(logo.phraseMaker.addRowBlock).not.toHaveBeenCalled();
+                expect(logo.pitchBlocks).toEqual([]);
+                expect(logo.phraseMaker.rowLabels).toEqual([]);
+                expect(logo.phraseMaker.rowArgs).toEqual([]);
+                expect(turtleObj.painter[painterMethod]).not.toHaveBeenCalled();
+            });
+        });
+
+        describe.each([
+            ["arc", [90, 100], "doArc"],
+            ["setxy", [30, 40], "doSetXY"],
+            ["back", [25], "doForward"],
+            ["forward", [50], "doForward"]
+        ])("%s bounded infinity rejection across wrap modes", (name, args, painterMethod) => {
+            let block;
+
+            beforeEach(() => {
+                logo.inMatrix = true;
+                activity.blocks.blockList[1] = { name };
+                block = new activity.blocks[name]();
+            });
+
+            test.each(
+                [false, true, null].flatMap(wrap =>
+                    [Infinity, -Infinity].flatMap(nonFinite =>
+                        args.map((_, index) => [wrap, index, nonFinite])
+                    )
+                )
+            )(
+                "rejects wrap=%s arg %i = %s with NANERRORMSG before bounds check",
+                (wrap, index, nonFinite) => {
+                    turtleObj.painter.wrap = wrap;
                     const invalidArgs = [...args];
-                    invalidArgs[index] = NaN;
+                    invalidArgs[index] = nonFinite;
                     block.flow(invalidArgs, logo, turtle, 1);
 
                     expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, 1);
