@@ -350,6 +350,46 @@ describe("PracticeUI.renderLevelMenu", () => {
         expect(container.textContent).toContain("Lesson 2");
     });
 
+    test("asks before a lesson chosen from the list clears work the learner added", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        PracticeUI.hasExtraBlocks = () => true;
+        global.confirm = jest.fn(() => false);
+
+        container.querySelector('.level-btn[data-level="1"]').onclick();
+
+        expect(global.confirm).toHaveBeenCalledWith(
+            "Opening this lesson will clear the blocks on your canvas. Continue?"
+        );
+        expect(PracticeUI.currentLevel).toBeNull();
+        delete PracticeUI.hasExtraBlocks;
+    });
+
+    test("opens the chosen lesson once the learner accepts losing their blocks", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        PracticeUI.hasExtraBlocks = () => true;
+        global.confirm = jest.fn(() => true);
+
+        container.querySelector('.level-btn[data-level="1"]').onclick();
+
+        expect(PracticeUI.currentLevel).toBe(1);
+        delete PracticeUI.hasExtraBlocks;
+    });
+
+    test("does not ask when the canvas holds only the starter blocks", () => {
+        const container = mountPracticeContent();
+        PracticeUI.renderLevelMenu();
+        PracticeUI.hasExtraBlocks = () => false;
+        global.confirm = jest.fn();
+
+        container.querySelector('.level-btn[data-level="2"]').onclick();
+
+        expect(global.confirm).not.toHaveBeenCalled();
+        expect(PracticeUI.currentLevel).toBe(2);
+        delete PracticeUI.hasExtraBlocks;
+    });
+
     test("escapes theme title, subtitle, and lesson titles to prevent XSS", () => {
         const originalTheme = PracticeTheme;
         const originalProblems = PracticeProblems;
