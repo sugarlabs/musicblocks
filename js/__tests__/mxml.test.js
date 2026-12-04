@@ -1900,6 +1900,28 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(measures[0].querySelectorAll("time-modification")).toHaveLength(3);
     });
 
+    it("writes print text inside a nested note with that note", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4"),
+            "markup",
+            "inside",
+            "voice one",
+            note("C5", 2),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        const children = Array.from(measures[0].children);
+        const words = children.find(element => element.tagName === "direction");
+        const after = children[children.indexOf(words) + 1];
+        expect(measures[0].querySelectorAll("words")).toHaveLength(1);
+        expect(words.querySelector("words").textContent).toBe("inside");
+        expect(children[children.indexOf(words) - 1].tagName).toBe("backup");
+        expect(after.querySelector("step").textContent).toBe("E");
+        expect(after.querySelector("voice").textContent).toBe("2");
+    });
+
     it("reads print text that matches a voice marker as text", () => {
         const measures = measuresOf([note("C4"), "markup", "voice two", note("D4")]);
 
