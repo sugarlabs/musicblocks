@@ -1439,6 +1439,7 @@ class Logo {
         // Look for a parent loopBlock in queue and set its count to 1
         let parentLoopBlock = null;
         let loopBlkIdx = -1;
+        let loopQueueIdx = -1;
 
         const queueLength = turtle.queue.length;
         for (let i = queueLength - 1; i > -1; i--) {
@@ -1450,8 +1451,7 @@ class Logo {
                 // while or until
                 loopBlkIdx = turtle.queue[i].blk;
                 parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
+                loopQueueIdx = i;
                 break;
             } else if (
                 ["forever", "repeat", "while", "until"].includes(
@@ -1461,8 +1461,7 @@ class Logo {
                 // repeat or forever
                 loopBlkIdx = turtle.queue[i].parentBlk;
                 parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
+                loopQueueIdx = i;
                 break;
             }
         }
@@ -1473,6 +1472,26 @@ class Logo {
             turtle.queue.pop();
             return;
         }
+
+        // Entries above the loop's own were queued from inside the loop body, e.g. the
+        // block below an enclosing "if". They must not run after the break. Flush them,
+        // and fire the end-of-clamp signals that were waiting on them so clamp effects
+        // (volume, transposition, etc.) are still undone.
+        while (turtle.queue.length > loopQueueIdx + 1) {
+            const flushed = turtle.queue.pop();
+            const signals = turtle.endOfClampSignals && turtle.endOfClampSignals[flushed.blk];
+            while (signals && signals.length > 0) {
+                const signal = signals.pop();
+                // eslint-disable-next-line eqeqeq
+                if (signal != null) {
+                    this.stage.dispatchEvent(signal);
+                }
+            }
+            Queue.recycle(flushed);
+        }
+
+        // Flush the parent from the queue
+        turtle.queue.splice(loopQueueIdx, 1);
 
         // For while and until, we need to add any childflow from the parent to the queue
         if (parentLoopBlock.name === "while" || parentLoopBlock.name === "until") {
