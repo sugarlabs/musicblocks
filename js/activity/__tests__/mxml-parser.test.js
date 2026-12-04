@@ -3381,6 +3381,26 @@ describe("Test 18: Transposing parts are imported at sounding pitch", () => {
         ]);
     });
 
+    it("moves every note of a chord, not only the first", async () => {
+        // A part written in chords (two horns on one staff, a clarinet double stop).
+        const chordNote = (step, octave, alter = "") =>
+            `<note><chord/><pitch><step>${step}</step>${alter}<octave>${octave}</octave></pitch><duration>8</duration><type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter") +
+                    chordNote("F", 5, "<alter>1</alter>") +
+                    chordNote("A", 5),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 5 },
+            { name: "E", octave: 5 },
+            { name: "G", octave: 5 }
+        ]);
+    });
+
     it("moves the written key signature to the sounding key", async () => {
         const { blocks } = await parseAndCapture(
             scorePartwise(
