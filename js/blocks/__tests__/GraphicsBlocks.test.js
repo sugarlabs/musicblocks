@@ -785,26 +785,30 @@ describe("GraphicsBlocks", () => {
         });
         test("WrapBlock registers listener on mouse when MusicBlocks.isRun is true and blk is not in blockList", () => {
             const origIsRun = MusicBlocks.isRun;
-            MusicBlocks.isRun = true;
-            const fakeMouse = { MB: { listeners: [] } };
-            Mouse.getMouseFromTurtle.mockReturnValueOnce(fakeMouse);
+            try {
+                MusicBlocks.isRun = true;
+                const fakeMouse = { MB: { listeners: [] } };
+                Mouse.getMouseFromTurtle.mockReturnValueOnce(fakeMouse);
 
-            const block = new activity.blocks.wrap();
-            block.flow(["on", 2], logo, turtle);
-            expect(fakeMouse.MB.listeners).toContain("_wrap_" + turtle);
-
-            MusicBlocks.isRun = origIsRun;
+                const block = new activity.blocks.wrap();
+                block.flow(["on", 2], logo, turtle);
+                expect(fakeMouse.MB.listeners).toContain("_wrap_" + turtle);
+            } finally {
+                MusicBlocks.isRun = origIsRun;
+            }
         });
         test("WrapBlock handles MusicBlocks.isRun true when Mouse.getMouseFromTurtle returns null", () => {
             const origIsRun = MusicBlocks.isRun;
-            MusicBlocks.isRun = true;
-            Mouse.getMouseFromTurtle.mockReturnValueOnce(null);
+            try {
+                MusicBlocks.isRun = true;
+                Mouse.getMouseFromTurtle.mockReturnValueOnce(null);
 
-            const block = new activity.blocks.wrap();
-            block.flow(["on", 2], logo, turtle);
-            expect(turtleObj.painter.wrap).toBe(true);
-
-            MusicBlocks.isRun = origIsRun;
+                const block = new activity.blocks.wrap();
+                block.flow(["on", 2], logo, turtle);
+                expect(turtleObj.painter.wrap).toBe(true);
+            } finally {
+                MusicBlocks.isRun = origIsRun;
+            }
         });
     });
 
@@ -1370,11 +1374,31 @@ describe("GraphicsBlocks", () => {
                 const wrapBlock = new realActivity.blocks.wrap();
                 const forwardBlock = new realActivity.blocks.forward();
 
+                // Register an unrelated persistent Listen handler and another clamp listener to ensure
+                // Stop restores Wrap baseline without dispatching unrelated clamp signals.
+                const persistentListener = jest.fn();
+                const unrelatedClampListener = jest.fn();
+                realLogo.setTurtleListener(0, "click_listen", persistentListener, true);
+                realLogo.setTurtleListener(0, "_volume_0_99", unrelatedClampListener, false);
+
                 // Run 1: enter Wrap "on", then press Stop before the clamp finishes
                 wrapBlock.flow(["on", 20], realLogo, 0, 10);
                 expect(tur0.painter.wrap).toBe(true);
                 realLogo.doStopTurtles();
-                expect(tur0.listeners).toEqual({});
+
+                expect(tur0.painter.wrap).toBeNull();
+                expect(unrelatedClampListener).not.toHaveBeenCalled();
+                expect(persistentListener).not.toHaveBeenCalled();
+                expect(tur0.listeners).toEqual({ click_listen: persistentListener });
+
+                // Immediate unclamped Forward(6000) BEFORE any subsequent Wrap must be rejected
+                forwardBlock.flow([6000], realLogo, 0, 40);
+                expect(realActivity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(realActivity.errorMsg).toHaveBeenCalledWith(
+                    "Value must be within -5000 to 5000 when Wrap Mode is off.",
+                    40
+                );
+                expect(tur0.painter.doForward).not.toHaveBeenCalled();
 
                 // Run 2: run Wrap "off" without manually resetting painter.wrap
                 wrapBlock.flow(["off", 31], realLogo, 0, 30);
@@ -1383,13 +1407,141 @@ describe("GraphicsBlocks", () => {
                 stage.dispatchEvent("_wrap_0_30");
                 expect(tur0.painter.wrap).toBeNull();
 
-                // Unclamped Forward(6000) must now be rejected (wrap is null, not true)
+                // Subsequent unclamped Forward(6000) is still rejected
                 forwardBlock.flow([6000], realLogo, 0, 40);
+                expect(realActivity.errorMsg).toHaveBeenCalledTimes(2);
+                expect(tur0.painter.doForward).not.toHaveBeenCalled();
+            });
+        });
+
+        test("step mode carries clamp signal count per scheduled continuation across interleaved events", () => {
+            withRealLogo(RealLogo => {
+                const tur0 = {
+                    ...createTurtleState(null),
+                    waitTime: 0,
+                    doWait: jest.fn(),
+                    painter: {
+                        wrap: null,
+                        doForward: jest.fn(),
+                        closeSVG: jest.fn()
+                    }
+                };
+                const makeLogoBlock = (
+                    name,
+                    connections,
+                    flowFn,
+                    args = 0,
+                    dockTypes = [null]
+                ) => ({
+                    name,
+                    connections,
+                    protoblock: { args, dockTypes, flow: flowFn },
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                });
+                const realActivity = {
+                    blocks: {
+                        blockList: {},
+                        sameGeneration: jest.fn(() => false),
+                        visible: false,
+                        unhighlight: jest.fn(),
+                        highlight: jest.fn()
+                    },
+                    turtles: {
+                        turtleList: [tur0],
+                        ithTurtle: jest.fn(() => tur0),
+                        getTurtle: jest.fn(() => tur0),
+                        companionTurtle: jest.fn(() => 0),
+                        running: jest.fn(() => false)
+                    },
+                    stage,
+                    errorMsg: jest.fn(),
+                    onStopTurtle: jest.fn()
+                };
+
+                setupGraphicsBlocks(realActivity);
+                const wrapInstance = new realActivity.blocks.wrap();
+                const forwardInstance = new realActivity.blocks.forward();
+
+                realActivity.blocks.blockList = {
+                    10: makeLogoBlock(
+                        "wrap",
+                        [null, 11, 12, 15],
+                        (args, l, t, b) => wrapInstance.flow([args[0], args[1]], l, t, b),
+                        2,
+                        [null, "textin", "in"]
+                    ),
+                    11: {
+                        name: "wrapmode",
+                        value: "on",
+                        connections: [10],
+                        protoblock: { args: 0, dockTypes: ["textout"] },
+                        isValueBlock: () => true,
+                        isArgBlock: () => true
+                    },
+                    12: makeLogoBlock("noop", [10, null], () => undefined),
+                    15: makeLogoBlock("hidden", [10, null], () => undefined),
+                    20: makeLogoBlock("eventAction", [null, 21], () => undefined),
+                    21: makeLogoBlock("eventEnd", [20, null], () => undefined),
+                    40: makeLogoBlock("forward", [15, 41, null], (args, l, t, b) =>
+                        forwardInstance.flow([6000], l, t, b)
+                    )
+                };
+
+                const realLogo = new RealLogo(realActivity);
+                realLogo.turtleDelay = global.TURTLESTEP;
+
+                // Start Wrap("on") with isflow = 0 so hidden continuation (15) is scheduled on stepQueue
+                realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
+                expect(tur0.painter.wrap).toBe(true);
+                expect(realLogo.stepQueue[0]).toHaveLength(1);
+
+                // Step child (12): finishes child and schedules Wrap's hidden continuation (15) with count 1
+                realLogo.step();
+                expect(realLogo.stepQueue[0]).toHaveLength(1);
+                expect(realLogo.stepQueue[0][0].blk).toBe(15);
+
+                // Interleaved persistent Listen event runs directly on the same turtle before next step
+                // and schedules its own non-clamp continuation (21) with count 0
+                realLogo.runFromBlockNow(realLogo, 0, 20, 0, null, 0);
+                expect(realLogo.stepQueue[0]).toHaveLength(2);
+
+                // Step Wrap's hidden continuation (15): must still pop its own signal and restore baseline
+                realLogo.step();
+                expect(tur0.painter.wrap).toBeNull();
+                expect(tur0.listeners).toEqual({});
+
+                // Verify Forward(6000) is rejected now that baseline is restored
+                forwardInstance.flow([6000], realLogo, 0, 40);
                 expect(realActivity.errorMsg).toHaveBeenCalledWith(
                     "Value must be within -5000 to 5000 when Wrap Mode is off.",
                     40
                 );
                 expect(tur0.painter.doForward).not.toHaveBeenCalled();
+
+                // Step the interleaved event continuation (21) to also exercise step item pool recycling
+                realLogo.step();
+                expect(realLogo.stepQueue[0]).toEqual([]);
+
+                // Sync-counter yield and _exportingNotation yield both preserve invocation arguments
+                realActivity.blocks.blockList[22] = makeLogoBlock("childOnly", [null, null], () => [
+                    21, 1
+                ]);
+                jest.useFakeTimers();
+                try {
+                    realLogo._syncCounter = realLogo._YIELD_AFTER_SYNC_RUNS - 1;
+                    realLogo.turtleDelay = 0;
+                    realLogo.runFromBlockNow(realLogo, 0, 22, 1, null, 0);
+                    jest.runOnlyPendingTimers();
+
+                    realLogo.runningLilypond = true;
+                    realLogo._syncCounter = realLogo._EXPORT_YIELD_AFTER_SYNC_RUNS - 1;
+                    realLogo.runFromBlock(realLogo, 0, 21, 0, null, 0);
+                    jest.runOnlyPendingTimers();
+                    realLogo.runningLilypond = false;
+                } finally {
+                    jest.useRealTimers();
+                }
             });
         });
 

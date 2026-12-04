@@ -1323,6 +1323,9 @@ function setupGraphicsBlocks(activity) {
                 }
             };
             entry.listener = __listener;
+            // Cancel hook allows clearTurtleListeners() (e.g. on Stop) to restore
+            // the pre-clamp baseline without dispatching unrelated clamp signals.
+            __listener._onCancel = __listener;
             logo.setTurtleListener(turtle, listenerName, __listener);
             entry.trackedInTurtleListeners = Boolean(
                 tur.listeners && tur.listeners[listenerName] === __listener
