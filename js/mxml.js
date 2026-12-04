@@ -366,6 +366,37 @@ const _noteLength = (obj, divisionsPerWholeNote) => {
     return { preciseDur, dur, timeModification };
 };
 
+/**
+ * The note values that make up a length, for the part of a note on one side of a barline,
+ * which is written as tied notes. Longest first, and a value half the one before it becomes
+ * a dot on that one, so three quarters of a whole note is a dotted half.
+ * @param {number} length - in divisions
+ * @param {number} divisionsPerWholeNote - the voice's grid
+ * @returns {?Array<[number, number]>} [note value, dots] for each note, or null when no notes
+ *   MusicXML has a type for add up to the length exactly.
+ */
+const _tiedNoteValues = (length, divisionsPerWholeNote) => {
+    const values = [];
+    // The shortest value the last note covers, counting its dots.
+    let lastValue = null;
+    let left = length;
+    for (const noteValue of MXML_NOTE_TYPES.keys()) {
+        const size = divisionsPerWholeNote / noteValue;
+        if (!Number.isInteger(size)) break;
+        // Only whole notes can repeat; anything shorter fits at most once in what's left.
+        while (left > size - DIVISIONS_EPSILON) {
+            if (values.length > 0 && lastValue * 2 === noteValue) {
+                values[values.length - 1][1]++;
+            } else {
+                values.push([noteValue, 0]);
+            }
+            lastValue = noteValue;
+            left -= size;
+        }
+    }
+    return values.length > 0 && Math.abs(left) < DIVISIONS_EPSILON ? values : null;
+};
+
 const _musicXmlPitch = note => {
     const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?$/u.exec(note);
     if (!match) return null;
@@ -862,7 +893,9 @@ class MusicXMLExporter {
                         });
                     });
                 };
-                // Writes the waiting notes that start before `until`.
+                // Writes the waiting notes that start before `until`, the end of the measure.
+                // A note that goes on past it is cut there and tied over the barline, and the
+                // rest of it waits for the next measure.
                 const writeVoices = until => {
                     const due = voiceNotes.filter(note => note.start < until - DIVISIONS_EPSILON);
                     voiceNotes = voiceNotes.filter(note => !due.includes(note));
@@ -878,18 +911,86 @@ class MusicXMLExporter {
                             note.entry[0].length === 0 && !part.isPercussion
                                 ? ["R"]
                                 : note.entry[0];
-                        pitches.forEach((p, index) =>
-                            this.addNote(
-                                part,
-                                p,
-                                note.entry,
-                                note.length.dur,
-                                note.length.timeModification,
-                                note.marks,
-                                index > 0
+
+                        const length = note.length.preciseDur;
+                        const crosses = length > until - note.start + DIVISIONS_EPSILON;
+                        const fits = crosses ? until - note.start : length;
+                        let pieces = [
+                            { entry: note.entry, length: note.length, marks: note.marks }
+                        ];
+                        // A tuplet is left whole: its parts would be tuplets of their own.
+                        const values =
+                            (crosses || note.isRemainder) && !note.length.timeModification
+                                ? _tiedNoteValues(fits, divisionsPerWholeNote)
+                                : null;
+                        const restValues = crosses
+                            ? _tiedNoteValues(length - fits, divisionsPerWholeNote)
+                            : [];
+                        if (values !== null && restValues !== null) {
+                            // Rests are cut the same way, but never tied.
+                            const tie = part.isPercussion
+                                ? Boolean(note.entry[MXML_DRUM])
+                                : pitches[0] !== "R";
+                            pieces = values.map(([noteValue, dots], k) => {
+                                const first = k === 0;
+                                const last = k === values.length - 1;
+                                const entry = note.entry.slice();
+                                entry[1] = noteValue;
+                                entry[2] = dots;
+                                // The staccato is written on the first part only.
+                                if (!first) entry[6] = false;
+                                return {
+                                    entry,
+                                    length: _noteLength(entry, divisionsPerWholeNote),
+                                    marks: {
+                                        ...note.marks,
+                                        tieStop: first ? note.marks.tieStop : tie,
+                                        tieStart: last && !crosses ? note.marks.tieStart : tie,
+                                        slurStart: first && note.marks.slurStart,
+                                        slurStop: last && !crosses && note.marks.slurStop,
+                                        accent: first && note.marks.accent
+                                    }
+                                };
+                            });
+                            if (crosses) {
+                                const entry = note.entry.slice();
+                                entry[6] = false;
+                                voiceNotes.push({
+                                    start: until,
+                                    entry,
+                                    length: {
+                                        preciseDur: length - fits,
+                                        dur: Math.round(length - fits),
+                                        timeModification: null
+                                    },
+                                    words: [],
+                                    isRemainder: true,
+                                    marks: {
+                                        ...note.marks,
+                                        tieStop: tie,
+                                        slurStart: false,
+                                        accent: false
+                                    }
+                                });
+                            }
+                        }
+
+                        pieces.forEach(piece =>
+                            pitches.forEach((p, index) =>
+                                this.addNote(
+                                    part,
+                                    p,
+                                    piece.entry,
+                                    piece.length.dur,
+                                    piece.length.timeModification,
+                                    piece.marks,
+                                    index > 0
+                                )
                             )
                         );
-                        position = offset + note.length.preciseDur;
+                        position =
+                            offset +
+                            pieces.reduce((total, piece) => total + piece.length.preciseDur, 0);
                     });
                 };
 
