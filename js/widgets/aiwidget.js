@@ -163,7 +163,28 @@ function AIWidget() {
         pauseImg.style.verticalAlign = "middle";
         this.playBtn.textContent = "";
         this.playBtn.appendChild(pauseImg);
+        this.playBtn.setAttribute("aria-label", _("Pause"));
         this.isMoving = true;
+    };
+
+    /**
+     * Resets the play button to the Play state and clears the moving flag.
+     * @returns {void}
+     */
+    this._resetPlayButton = function () {
+        if (this.playBtn) {
+            const playImg = document.createElement("img");
+            playImg.src = "header-icons/play-button.svg";
+            playImg.title = _("Play");
+            playImg.alt = _("Play");
+            playImg.height = ICONSIZE;
+            playImg.width = ICONSIZE;
+            playImg.style.verticalAlign = "middle";
+            this.playBtn.textContent = "";
+            this.playBtn.appendChild(playImg);
+            this.playBtn.setAttribute("aria-label", _("Play"));
+        }
+        this.isMoving = false;
     };
 
     /**
@@ -326,16 +347,7 @@ function AIWidget() {
         this.playBtn.onclick = () => {
             if (this.isMoving) {
                 this.pause();
-                const playImg = document.createElement("img");
-                playImg.src = "header-icons/play-button.svg";
-                playImg.title = _("Play");
-                playImg.alt = _("Play");
-                playImg.height = ICONSIZE;
-                playImg.width = ICONSIZE;
-                playImg.style.verticalAlign = "middle";
-                this.playBtn.textContent = "";
-                this.playBtn.appendChild(playImg);
-                this.isMoving = false;
+                this._resetPlayButton();
             } else {
                 if (!(abcNotationSong === "")) {
                     this.resume();
@@ -408,16 +420,16 @@ function AIWidget() {
      * @returns {void}
      */
     this._playABCSong = async function () {
-        await ensureABCJS();
-        const abc = abcNotationSong;
+        try {
+            await ensureABCJS();
+            const abc = abcNotationSong;
 
-        const visualObj = ABCJS.renderAbc("*", abc, {
-            responsive: "resize"
-        })[0];
+            const visualObj = ABCJS.renderAbc("*", abc, {
+                responsive: "resize"
+            })[0];
 
-        if (ABCJS.synth.supportsAudio()) {
-            const audioContext = this.activity.logo.synth.tone.context;
-            try {
+            if (ABCJS.synth.supportsAudio()) {
+                const audioContext = this.activity.logo.synth.tone.context;
                 await audioContext.resume();
 
                 if (this.midiBuffer) {
@@ -435,12 +447,14 @@ function AIWidget() {
 
                 await this.midiBuffer.prime();
                 this.midiBuffer.start();
-            } catch (error) {
-                console.warn("synth error", error);
-                this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, error.message));
+            } else {
+                this.activity.errorMsg(_("Audio not supported in this browser."));
+                this._resetPlayButton();
             }
-        } else {
-            this.activity.errorMsg(_("Audio not supported in this browser."));
+        } catch (error) {
+            console.warn("synth error", error);
+            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, error.message));
+            this._resetPlayButton();
         }
     };
 
