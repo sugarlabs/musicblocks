@@ -606,7 +606,8 @@ class GlobalPlanet {
                         remixedName,
                         data,
                         this.cache[id].ProjectImage
-                    ).then(newId => {
+                    ).then(async newId => {
+                        await this._saveRemixCredit(newId, id);
                         // Remix has no GitHub repo yet — clear git state in parent toolbar.
                         Planet._postGitState(newId);
                     });
@@ -617,7 +618,8 @@ class GlobalPlanet {
                         remixedName = `${this.remixPrefix}  ${_("My Project")}`;
                     }
                     Planet.ProjectStorage.initialiseNewProject(remixedName, data, null).then(
-                        newId => {
+                        async newId => {
+                            await this._saveRemixCredit(newId, id);
                             Planet._postGitState(newId);
                         }
                     );
@@ -627,6 +629,22 @@ class GlobalPlanet {
             },
             error
         );
+    }
+
+    /**
+     * Saves which Planet project a remix came from. A failed save is only
+     * logged, so the remix still opens and the toolbar still gets its git state.
+     *
+     * @param {string} newId  project ID of the remix
+     * @param {string} id     repo name of the original project
+     */
+    async _saveRemixCredit(newId, id) {
+        const originalName = (this.cache[id] && this.cache[id].ProjectName) || "";
+        try {
+            await this.Planet.ProjectStorage.setRemixedFrom(newId, id, originalName);
+        } catch (err) {
+            console.error("[GlobalPlanet] Could not save the remix credit:", err);
+        }
     }
 
     /**
@@ -703,6 +721,7 @@ class GlobalPlanet {
                         forkDescription,
                         forkTags
                     );
+                    await this._saveRemixCredit(newId, id);
                     // Notify parent toolbar of the forked project's git state so
                     // Time Travel is available immediately after fork.
                     Planet._postGitState(newId);
@@ -724,6 +743,7 @@ class GlobalPlanet {
                                 forkDescription,
                                 forkTags
                             );
+                            await this._saveRemixCredit(newId, id);
                             Planet._postGitState(newId);
                         });
                         Planet.loadProjectFromData(data);
