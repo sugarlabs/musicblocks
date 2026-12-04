@@ -2038,6 +2038,20 @@ describe("Grace notes", () => {
         expect(tempos).toBe(withoutGraces.tempos);
     });
 
+    test("leads into a staccato note, which alone is staccato", async () => {
+        const blocks = await parse("{g}.c2 d");
+
+        expect(notes(blocks)).toEqual([
+            ["G5", "1/8"],
+            ["C5", "1/8"],
+            ["D5", "1/8"]
+        ]);
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        expect(staccatos).toHaveLength(1);
+        const c = blocksOfType(blocks, "newnote")[1];
+        expect(blocks[staccatos[0][4][2]][4][1]).toBe(c[0]);
+    });
+
     test("leads into a chord, and is not played before a rest", async () => {
         const blocks = await parse("{g}[CE]2 {g}z2");
 
