@@ -1762,9 +1762,11 @@ describe("saveMxmlOutput - nested notes", () => {
 
     // Each note in a measure as "pitch voice@start", the start in quarter notes, following
     // <backup> and <forward> the way a reader does. A rest is "R" and a tied note ends in "~".
+    // A note of a chord starts with the note before it.
     const notesOf = measure => {
         const divisions = Number(measure.ownerDocument.querySelector("divisions").textContent);
-        let position = 0;
+        let position = 0,
+            chordStart = 0;
         const notes = [];
         for (const element of measure.children) {
             if (element.tagName === "backup" || element.tagName === "forward") {
@@ -1779,6 +1781,11 @@ describe("saveMxmlOutput - nested notes", () => {
                   element.querySelector("octave").textContent;
             const voice = element.querySelector("voice")?.textContent ?? "-";
             const tied = element.querySelector('tie[type="start"]') ? "~" : "";
+            if (element.querySelector("chord")) {
+                position = chordStart;
+            } else {
+                chordStart = position;
+            }
             const start = Math.round((position / divisions) * 1000) / 1000;
             notes.push(`${pitch} ${voice}@${start}${tied}`);
             position += Number(element.querySelector("duration").textContent);
@@ -1897,7 +1904,98 @@ describe("saveMxmlOutput - nested notes", () => {
             "R 2@0.333",
             "G4 2@0.667"
         ]);
-        expect(measures[0].querySelectorAll("time-modification")).toHaveLength(3);
+        const divisions = Number(measures[0].querySelector("divisions").textContent);
+        const tuplets = Array.from(measures[0].querySelectorAll("note")).filter(element =>
+            element.querySelector("time-modification")
+        );
+        expect(tuplets).toHaveLength(3);
+        tuplets.forEach(element =>
+            expect(Number(element.querySelector("duration").textContent) * 3).toBe(divisions)
+        );
+    });
+
+    it("keeps short notes inside a note on the same beats", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4", 64),
+            note("F4", 64),
+            note("G4", 32, 1),
+            "voice one",
+            note("C5", 16),
+            "one voice",
+            note("D5", 16, 1)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual([
+            "C5 1@0",
+            "D5 1@0.25",
+            "E4 2@0",
+            "F4 2@0.063",
+            "G4 2@0.125"
+        ]);
+    });
+
+    it("starts every note of a chord in a nested passage together", () => {
+        const measures = measuresOf([
+            "voice two",
+            [["E4", "G4"], 4, 0, null, null, -1, false, null],
+            "voice one",
+            [["C5", "E5"], 2, 0, null, null, -1, false, null],
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "E5 1@0", "D5 1@2", "E4 2@0", "G4 2@0"]);
+    });
+
+    it("accents and plays as harmonics the notes the blocks are around", () => {
+        // An accent around a nested note is staged before its voice marker, since the marker
+        // is staged when the note plays.
+        const marked = staged =>
+            Array.from(measuresOf(staged)[0].querySelectorAll("note")).map(
+                element =>
+                    element.querySelector("step").textContent +
+                    (element.querySelector("accent") ? "!" : "") +
+                    (element.querySelector("harmonic") ? "o" : "")
+            );
+
+        expect(
+            marked([
+                "begin articulation",
+                "voice two",
+                note("E4"),
+                "end articulation",
+                "voice one",
+                note("C5", 2),
+                "one voice",
+                note("D5", 2)
+            ])
+        ).toEqual(["C", "D", "E!"]);
+        expect(
+            marked([
+                "voice two",
+                note("E4"),
+                "begin harmonics",
+                "voice two",
+                note("G4"),
+                "end harmonics",
+                "voice one",
+                note("C5", 2),
+                "one voice"
+            ])
+        ).toEqual(["C", "E", "Go"]);
+        expect(
+            marked([
+                "begin articulation",
+                "voice two",
+                note("E4"),
+                "voice one",
+                note("C5", 2),
+                "one voice",
+                "end articulation",
+                note("D5", 2)
+            ])
+        ).toEqual(["C!", "D", "E!"]);
     });
 
     it("writes print text inside a nested note with that note", () => {

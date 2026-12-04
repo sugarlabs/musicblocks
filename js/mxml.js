@@ -148,6 +148,30 @@ const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four
 const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
+/**
+ * Whether each staged note is accented or played as a harmonic. The staging is in the order the
+ * blocks ran, so the relative-volume and harmonic blocks around a note are counted here, before
+ * nested notes are taken apart into voices and their markers are moved.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {Map<Array, {accent: boolean, harmonic: boolean}>} keyed by staged note
+ */
+const _noteScopes = notes => {
+    const scopes = new Map();
+    let accents = 0,
+        harmonics = 0;
+    for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+        const entry = notes[i];
+        if (entry === "begin articulation") accents++;
+        if (entry === "end articulation") accents = Math.max(0, accents - 1);
+        if (entry === "begin harmonics") harmonics++;
+        if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
+        if (Array.isArray(entry)) {
+            scopes.set(entry, { accent: accents > 0, harmonic: harmonics > 0 });
+        }
+    }
+    return scopes;
+};
+
 // Markers that belong to the notes of one voice and move with them. Every other marker in a
 // passage of nested notes (key, meter, tempo, dynamics...) stays in the main line of notes.
 const MXML_VOICE_NOTE_MARKERS = ["tie", "begin slur", "end slur", "markup", "markdown"];
@@ -785,6 +809,7 @@ class MusicXMLExporter {
                 this.indent++;
 
                 const { flow: notes, hasVoices } = _splitVoices(part.notes);
+                const scopes = _noteScopes(part.notes);
                 // Scaled once per voice so every tuplet note in it gets an exact <duration>
                 // instead of a rounded one; identical to DIVISIONS_PER_WHOLE_NOTE (32, this
                 // file's long-standing resolution) when the voice has no tuplets at all.
@@ -799,7 +824,7 @@ class MusicXMLExporter {
                 // Notes of those voices not written yet, each with the position it starts at.
                 // They're written at the end of the measure they start in, after a <backup>.
                 let voiceNotes = [];
-                const queueVoices = ({ voices, accent, harmonic }, start) => {
+                const queueVoices = (voices, start) => {
                     voices.forEach((voice, index) => {
                         let position = start,
                             previous = -1;
@@ -828,8 +853,8 @@ class MusicXMLExporter {
                                     tieStart: after.includes("tie"),
                                     slurStart: before.includes("begin slur"),
                                     slurStop: after.includes("end slur"),
-                                    accent,
-                                    harmonic,
+                                    accent: scopes.get(entry).accent,
+                                    harmonic: scopes.get(entry).harmonic,
                                     voice: index + 2
                                 }
                             });
@@ -880,9 +905,6 @@ class MusicXMLExporter {
                     firstMeasure = true;
                 // Length of the pickup in divisions, or 0 when the first measure is a full one.
                 let pickupDivisions = 0;
-                // Nesting depth of the relative-volume and harmonic blocks around the current note.
-                let articulationDepth = 0,
-                    harmonicsDepth = 0;
                 // Index of the last staged note, or -1 before the first.
                 let previousNote = -1;
                 // Sharps, or flats as a negative, for the key this voice is in.
@@ -998,26 +1020,6 @@ class MusicXMLExporter {
                         continue;
                     }
 
-                    if (obj === "begin articulation") {
-                        articulationDepth++;
-                        continue;
-                    }
-
-                    if (obj === "end articulation") {
-                        articulationDepth = Math.max(0, articulationDepth - 1);
-                        continue;
-                    }
-
-                    if (obj === "begin harmonics") {
-                        harmonicsDepth++;
-                        continue;
-                    }
-
-                    if (obj === "end harmonics") {
-                        harmonicsDepth = Math.max(0, harmonicsDepth - 1);
-                        continue;
-                    }
-
                     if (obj === "begin repeat") {
                         if (i === repeatStart) repeatPending = true;
                         continue;
@@ -1026,11 +1028,7 @@ class MusicXMLExporter {
                     // The other voices of nested notes (see _splitVoices), held until the outer
                     // note after them is placed.
                     if (obj !== null && typeof obj === "object" && Array.isArray(obj.voices)) {
-                        pendingVoices = {
-                            voices: obj.voices,
-                            accent: articulationDepth > 0,
-                            harmonic: harmonicsDepth > 0
-                        };
+                        pendingVoices = obj.voices;
                         continue;
                     }
 
@@ -1171,8 +1169,8 @@ class MusicXMLExporter {
                                 tieStart,
                                 slurStart,
                                 slurStop,
-                                accent: articulationDepth > 0,
-                                harmonic: harmonicsDepth > 0,
+                                accent: scopes.get(obj).accent,
+                                harmonic: scopes.get(obj).harmonic,
                                 voice: hasVoices ? 1 : undefined
                             },
                             isChordNote
