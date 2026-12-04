@@ -555,10 +555,81 @@ describe("widgetWindows", () => {
                 getActivity: jest.fn(() => mockActivity)
             };
 
-            win.destroy();
+            try {
+                win.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+            }
+        });
 
-            expect(mockActivity.isInputON).toBe(false);
-            delete window.ActivityContext;
+        test("keeps activity.isInputON true when focus restores to a previously focused text input (#10570)", () => {
+            const prevInput = document.createElement("input");
+            document.body.appendChild(prevInput);
+            const win = createTestWindow();
+            win._previouslyFocused = prevInput;
+
+            const innerInput = document.createElement("input");
+            win._frame.appendChild(innerInput);
+            innerInput.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                win.destroy();
+                expect(document.activeElement).toBe(prevInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                delete window.ActivityContext;
+                prevInput.remove();
+            }
+        });
+
+        test("leaves activity.isInputON unchanged when destroyed while focus is outside (#10570)", () => {
+            const outsideInput = document.createElement("input");
+            document.body.appendChild(outsideInput);
+            outsideInput.focus();
+
+            const win = createTestWindow();
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                win.destroy();
+                expect(mockActivity.isInputON).toBe(true);
+                expect(document.body.contains(win._frame)).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+                outsideInput.remove();
+            }
+        });
+
+        test("still removes frame and registration when ActivityContext.getActivity throws (#10570)", () => {
+            const win = createTestWindow();
+            const key = win._key;
+            window.widgetWindows.openWindows[key] = win;
+            const input = document.createElement("input");
+            win._frame.appendChild(input);
+            input.focus();
+
+            window.ActivityContext = {
+                getActivity: jest.fn(() => {
+                    throw new Error("not initialized");
+                })
+            };
+
+            try {
+                expect(() => win.destroy()).not.toThrow();
+                expect(document.body.contains(win._frame)).toBe(false);
+                expect(window.widgetWindows.openWindows[key]).toBeUndefined();
+            } finally {
+                delete window.ActivityContext;
+            }
         });
     });
 

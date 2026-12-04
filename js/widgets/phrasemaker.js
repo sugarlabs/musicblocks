@@ -1235,6 +1235,25 @@ class PhraseMaker {
             this._rowMap[i] = i;
         }
 
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const frame =
+            this.widgetWindow &&
+            (typeof this.widgetWindow.getWidgetFrame === "function"
+                ? this.widgetWindow.getWidgetFrame()
+                : this.widgetWindow._frame);
+        const activeInPhraseMaker = Boolean(
+            active &&
+            ((Array.isArray(this._lyricsInputs) && this._lyricsInputs.includes(active)) ||
+                (frame && typeof frame.contains === "function" && frame.contains(active)))
+        );
+        const externalEditableActive = Boolean(
+            active &&
+            !activeInPhraseMaker &&
+            (active.tagName === "INPUT" ||
+                active.tagName === "TEXTAREA" ||
+                active.isContentEditable)
+        );
+
         // Clean up lyrics input event listeners
         if (this._lyricsInputs && this._lyricsInputs.length > 0) {
             this._lyricsInputs.forEach(input => {
@@ -1245,7 +1264,7 @@ class PhraseMaker {
             this._lyricsInputs = [];
         }
 
-        if (this.activity) {
+        if (this.activity && !externalEditableActive) {
             this.activity.isInputON = false;
         }
 

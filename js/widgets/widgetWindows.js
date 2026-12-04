@@ -1177,7 +1177,13 @@ class WidgetWindow {
                     act = globalActivity;
                 }
                 if (act && typeof act.isInputON !== "undefined") {
-                    act.isInputON = false;
+                    const active = document.activeElement;
+                    act.isInputON = Boolean(
+                        active &&
+                        (active.tagName === "INPUT" ||
+                            active.tagName === "TEXTAREA" ||
+                            active.isContentEditable)
+                    );
                 }
             } catch (e) {
                 // Ignore if ActivityContext is not initialized
