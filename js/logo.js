@@ -97,6 +97,7 @@ class Queue {
         this.count = count;
         this.parentBlk = parentBlk;
         this.args = args;
+        this._clampSignalCount = undefined;
     }
 
     /**
@@ -116,6 +117,7 @@ class Queue {
             item.count = count;
             item.parentBlk = parentBlk;
             item.args = args;
+            item._clampSignalCount = undefined;
             return item;
         }
         return new Queue(blk, count, parentBlk, args);
@@ -129,6 +131,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
+            item._clampSignalCount = undefined;
             Queue._pool.push(item);
         }
     }
@@ -1515,6 +1518,7 @@ class Logo {
         tur.singer.dropPendingNotes();
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
+        tur._nextBlockSignalCount = undefined;
 
         tur.runGeneration += 1;
         if (tur.delayTimeout !== null) {
@@ -1568,6 +1572,7 @@ class Logo {
         this.notation.pickupPOW2[turtle] = false;
 
         this.turtles.ithTurtle(turtle).initTurtle(this._exportingNotation);
+        this.turtles.ithTurtle(turtle)._nextBlockSignalCount = undefined;
     }
 
     /**
@@ -1762,6 +1767,7 @@ class Logo {
                 turtle.singer.tieFirstDrums = [];
             }
             turtle.endOfClampSignals = {};
+            turtle._nextBlockSignalCount = undefined;
             if (turtle.delayTimeout !== null) {
                 clearTimeout(turtle.delayTimeout);
                 turtle.delayTimeout = null;
@@ -2408,6 +2414,8 @@ class Logo {
 ===========================================================================
 */
             const tur = logo.turtles.ithTurtle(turtle);
+            const expectedClampSignals = tur._nextBlockSignalCount;
+            tur._nextBlockSignalCount = undefined;
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
             const args = [];
 
@@ -2441,6 +2449,7 @@ class Logo {
         */
 
             let nextFlow = null;
+            let pushedContinuation = null;
             if (!currentBlock.isValueBlock()) {
                 // nextFlow remains null for value blocks.
 
@@ -2492,7 +2501,8 @@ class Logo {
                 }
 
                 if (nextFlow !== null && nextFlow !== undefined) {
-                    tur.queue.push(Queue.obtain(nextFlow, 1, blk, receivedArg));
+                    pushedContinuation = Queue.obtain(nextFlow, 1, blk, receivedArg);
+                    tur.queue.push(pushedContinuation);
                 }
             }
 
@@ -2530,6 +2540,10 @@ class Logo {
                 (!(currentBlock.name in logo.evalFlowDict) && typeof proto.flow !== "function");
 
             if (!returnsValue) {
+                const prevContinuationSignals =
+                    pushedContinuation && nextFlow in tur.endOfClampSignals
+                        ? tur.endOfClampSignals[nextFlow].length
+                        : 0;
                 let res = null;
                 // Is it a plugin?
                 if (currentBlock.name in logo.evalFlowDict) {
@@ -2549,6 +2563,12 @@ class Logo {
                 } else {
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
                 }
+                if (pushedContinuation) {
+                    pushedContinuation._clampSignalCount =
+                        nextFlow in tur.endOfClampSignals
+                            ? tur.endOfClampSignals[nextFlow].length - prevContinuationSignals
+                            : 0;
+                }
 
                 if (res) {
                     const [cf, cfc, ret] = res;
@@ -2563,8 +2583,14 @@ class Logo {
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
+                                    const signals = tur.endOfClampSignals[popped.blk];
+                                    let remaining =
+                                        typeof popped._clampSignalCount === "number"
+                                            ? popped._clampSignalCount
+                                            : signals.length;
+                                    while (signals.length > 0 && remaining > 0) {
+                                        const signal = signals.pop();
+                                        remaining--;
                                         if (signal !== null && signal !== undefined) {
                                             logo.stage.dispatchEvent(signal);
                                         }
@@ -2639,8 +2665,14 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    while (tur.endOfClampSignals[blk].length > 0) {
-                        const signal = tur.endOfClampSignals[blk].pop();
+                    const signals = tur.endOfClampSignals[blk];
+                    let remaining =
+                        typeof expectedClampSignals === "number"
+                            ? expectedClampSignals
+                            : signals.length;
+                    while (signals.length > 0 && remaining > 0) {
+                        const signal = signals.pop();
+                        remaining--;
                         // eslint-disable-next-line eqeqeq
                         if (signal != null) {
                             logo.stage.dispatchEvent(signal);
@@ -2699,6 +2731,7 @@ class Logo {
                 passArg = lastQueue.args;
 
                 if (lastQueue.count === 1) {
+                    tur._nextBlockSignalCount = lastQueue._clampSignalCount;
                     tur.queue.pop();
                     Queue.recycle(lastQueue);
                 } else {

@@ -1172,19 +1172,57 @@ describe("GraphicsBlocks", () => {
             delete realTurtle.listeners[abortedKey];
             stage.removeEventListener(abortedKey, abortedListener, false);
 
-            // New run starts with wrap === false; stale entry must be pruned and new baseline captured
-            realTurtle.painter.wrap = false;
-            block.flow(["on", 2], logo, 0, 10);
+            // New run starts with wrap stuck true from aborted run; stale entry is pruned
+            // and pre-first-activation baseline (null) MUST be preserved, not overwritten with true
+            block.flow(["off", 2], logo, 0, 10);
             const newKey = Object.keys(realTurtle.listeners)[0];
             expect(newKey).toBe("_wrap_0_10");
 
             // Firing a retained reference to the aborted listener must not alter the new run
             abortedListener();
-            expect(realTurtle.painter.wrap).toBe(true);
-
-            // Completing the new run restores its fresh baseline (false)
-            stage.dispatchEvent(newKey);
             expect(realTurtle.painter.wrap).toBe(false);
+
+            // Completing the new run restores the pre-first-activation baseline (null)
+            stage.dispatchEvent(newKey);
+            expect(realTurtle.painter.wrap).toBeNull();
+        });
+
+        test("allocates consecutive suffixes cleanly without colliding when outer completes before inner", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            // Enter 3 recursive activations of blk 10
+            block.flow(["on", 2], logo, 0, 10);
+            block.flow(["off", 2], logo, 0, 10);
+            block.flow(["on", 2], logo, 0, 10);
+
+            expect(Object.keys(realTurtle.listeners)).toEqual([
+                "_wrap_0_10",
+                "_wrap_0_10_1",
+                "_wrap_0_10_2"
+            ]);
+
+            // Complete middle (_1) while base and _2 are still active; next activation advances to _3
+            stage.dispatchEvent("_wrap_0_10_1");
+            expect(realTurtle.painter.wrap).toBe(true);
+            // Complete base while _2 is active; base name becomes available again
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(true);
+            block.flow(["off", 2], logo, 0, 10);
+            expect(realTurtle.listeners["_wrap_0_10"]).toBeDefined();
+            // Pre-existing _wrap_0_10_3 in tur.listeners causes allocator to skip past _3 to _4
+            const externalFn = jest.fn();
+            realTurtle.listeners["_wrap_0_10_3"] = externalFn;
+            block.flow(["on", 2], logo, 0, 10);
+            expect(realTurtle.listeners["_wrap_0_10_4"]).toBeDefined();
+            expect(realTurtle.listeners["_wrap_0_10_3"]).toBe(externalFn);
+
+            stage.dispatchEvent("_wrap_0_10_4");
+            stage.dispatchEvent("_wrap_0_10");
+            stage.dispatchEvent("_wrap_0_10_2");
+            delete realTurtle.listeners["_wrap_0_10_3"];
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
         });
 
         test("concurrent activations with undefined blk allocate unique fallback names and restore cleanly", () => {
@@ -1219,31 +1257,372 @@ describe("GraphicsBlocks", () => {
             expect(stage.removeEventListener).toHaveBeenCalledWith("_wrap_0_10", listener, false);
         });
 
-        test("run termination via real Logo.dispatchUnissuedSignals and Logo.stopTurtleRun restores baseline wrap state", () => {
-            const origNotation = global.Notation;
-            const origSynth = global.Synth;
-            const origSinger = global.Singer;
-            const origEmbedded = global.EmbeddedGraphicsScheduler;
-            global.Notation = jest.fn().mockImplementation(() => ({
-                notationStaging: {},
-                notationDrumStaging: {},
-                pickupPoint: {},
-                pickupPOW2: {}
-            }));
-            global.Synth = jest.fn().mockImplementation(() => ({
-                transport: { isAvailable: false }
-            }));
-            global.Singer = {};
-            global.EmbeddedGraphicsScheduler =
-                require("../../embedded-graphics-scheduler").EmbeddedGraphicsScheduler;
-            Object.assign(global, require("../../logoconstants"));
+        function withRealLogo(fn) {
+            const savedGlobals = new Map();
+            const installGlobal = (key, value) => {
+                if (!savedGlobals.has(key)) {
+                    savedGlobals.set(key, {
+                        existed: Object.prototype.hasOwnProperty.call(global, key),
+                        value: global[key]
+                    });
+                }
+                global[key] = value;
+            };
 
             try {
+                installGlobal(
+                    "Notation",
+                    jest.fn().mockImplementation(() => ({
+                        notationStaging: {},
+                        notationDrumStaging: {},
+                        pickupPoint: {},
+                        pickupPOW2: {}
+                    }))
+                );
+                installGlobal(
+                    "Synth",
+                    jest.fn().mockImplementation(() => ({
+                        stop: jest.fn(),
+                        stopSound: jest.fn(),
+                        disposeAllInstruments: jest.fn(),
+                        recorder: null,
+                        transport: { isAvailable: false }
+                    }))
+                );
+                installGlobal("Singer", {});
+                installGlobal(
+                    "EmbeddedGraphicsScheduler",
+                    require("../../embedded-graphics-scheduler").EmbeddedGraphicsScheduler
+                );
+                const logoConstants = require("../../logoconstants");
+                for (const [key, value] of Object.entries(logoConstants)) {
+                    installGlobal(key, value);
+                }
+
                 let RealLogo;
                 jest.isolateModules(() => {
                     RealLogo = require("../../logo").Logo;
                 });
 
+                fn(RealLogo);
+            } finally {
+                for (const [key, snapshot] of savedGlobals.entries()) {
+                    if (snapshot.existed) {
+                        global[key] = snapshot.value;
+                    } else {
+                        delete global[key];
+                    }
+                }
+            }
+        }
+
+        test("Stop inside Wrap on clamp preserves pre-clamp baseline for subsequent Wrap off + Forward(6000)", () => {
+            withRealLogo(RealLogo => {
+                const tur0 = {
+                    ...createTurtleState(null),
+                    painter: {
+                        wrap: null,
+                        doForward: jest.fn(),
+                        closeSVG: jest.fn()
+                    },
+                    singer: {
+                        inNoteBlock: [],
+                        inDuplicate: false,
+                        backward: [],
+                        suppressOutput: false,
+                        justCounting: [],
+                        embeddedGraphics: [[]],
+                        runningFromEvent: false,
+                        dropPendingNotes: jest.fn(),
+                        killAllVoices: jest.fn()
+                    }
+                };
+                const realActivity = {
+                    blocks: {
+                        blockList: {
+                            10: { name: "wrap", connections: [null, null, 20, 15] },
+                            15: { name: "hidden", connections: [10, null] },
+                            20: { name: "forward", connections: [10, null, null] },
+                            30: { name: "wrap", connections: [null, null, 31, 35] },
+                            31: { name: "forward", connections: [30, null, null] },
+                            35: { name: "hidden", connections: [30, null] },
+                            40: { name: "forward", connections: [35, null, null] }
+                        },
+                        sameGeneration: jest.fn(() => false),
+                        visible: false,
+                        bringToTop: jest.fn()
+                    },
+                    turtles: {
+                        turtleList: [tur0],
+                        ithTurtle: jest.fn(() => tur0),
+                        getTurtle: jest.fn(() => tur0),
+                        companionTurtle: jest.fn(() => 0),
+                        running: jest.fn(() => false),
+                        markAllAsStopped: jest.fn()
+                    },
+                    stage,
+                    errorMsg: jest.fn(),
+                    onStopTurtle: jest.fn()
+                };
+
+                setupGraphicsBlocks(realActivity);
+                const realLogo = new RealLogo(realActivity);
+                const wrapBlock = new realActivity.blocks.wrap();
+                const forwardBlock = new realActivity.blocks.forward();
+
+                // Run 1: enter Wrap "on", then press Stop before the clamp finishes
+                wrapBlock.flow(["on", 20], realLogo, 0, 10);
+                expect(tur0.painter.wrap).toBe(true);
+                realLogo.doStopTurtles();
+                expect(tur0.listeners).toEqual({});
+
+                // Run 2: run Wrap "off" without manually resetting painter.wrap
+                wrapBlock.flow(["off", 31], realLogo, 0, 30);
+                expect(tur0.painter.wrap).toBe(false);
+                // Exit Wrap "off" clamp -> must restore pre-Run-1 baseline (null), NOT true
+                stage.dispatchEvent("_wrap_0_30");
+                expect(tur0.painter.wrap).toBeNull();
+
+                // Unclamped Forward(6000) must now be rejected (wrap is null, not true)
+                forwardBlock.flow([6000], realLogo, 0, 40);
+                expect(realActivity.errorMsg).toHaveBeenCalledWith(
+                    "Value must be within -5000 to 5000 when Wrap Mode is off.",
+                    40
+                );
+                expect(tur0.painter.doForward).not.toHaveBeenCalled();
+            });
+        });
+
+        test("recursive action with nested Wrap blocks preserves outer wrap state after inner exit through real Logo execution", () => {
+            withRealLogo(RealLogo => {
+                const tur0 = {
+                    ...createTurtleState(null),
+                    painter: {
+                        wrap: null,
+                        doForward: jest.fn(),
+                        closeSVG: jest.fn()
+                    }
+                };
+                const observations = [];
+                let depth = 0;
+
+                const makeLogoBlock = (
+                    name,
+                    connections,
+                    flowFn,
+                    args = 0,
+                    dockTypes = [null]
+                ) => ({
+                    name,
+                    connections,
+                    protoblock: {
+                        args,
+                        dockTypes,
+                        flow: flowFn
+                    },
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                });
+
+                const realActivity = {
+                    blocks: {
+                        blockList: {},
+                        sameGeneration: jest.fn(() => false),
+                        visible: false,
+                        unhighlight: jest.fn(),
+                        highlight: jest.fn()
+                    },
+                    turtles: {
+                        turtleList: [tur0],
+                        ithTurtle: jest.fn(() => tur0),
+                        getTurtle: jest.fn(() => tur0),
+                        companionTurtle: jest.fn(() => 0),
+                        running: jest.fn(() => false)
+                    },
+                    stage,
+                    errorMsg: jest.fn(),
+                    onStopTurtle: jest.fn()
+                };
+
+                setupGraphicsBlocks(realActivity);
+                const wrapInstance = new realActivity.blocks.wrap();
+                const forwardInstance = new realActivity.blocks.forward();
+
+                realActivity.blocks.blockList = {
+                    10: makeLogoBlock(
+                        "wrap",
+                        [null, 11, 20, 15],
+                        (args, l, t, b) => {
+                            const mode = depth === 0 ? "on" : "off";
+                            const myDepth = depth;
+                            depth += 1;
+                            const res = wrapInstance.flow([mode, args[1]], l, t, b);
+                            observations.push({
+                                event: "enter",
+                                depth: myDepth,
+                                wrap: tur0.painter.wrap
+                            });
+                            return res;
+                        },
+                        2,
+                        [null, "textin", "in"]
+                    ),
+                    11: {
+                        name: "wrapmode",
+                        value: "on",
+                        connections: [10],
+                        protoblock: { args: 0, dockTypes: ["textout"] },
+                        isValueBlock: () => true,
+                        isArgBlock: () => true
+                    },
+                    15: makeLogoBlock("hidden", [10, null], () => undefined),
+                    20: makeLogoBlock("if", [10, null, 25, null], () => {
+                        if (depth === 1) {
+                            return [25, 1];
+                        }
+                        return undefined;
+                    }),
+                    25: makeLogoBlock("do", [20, 40], () => [10, 1]),
+                    40: makeLogoBlock(
+                        "forward",
+                        [25, 41, null],
+                        (args, l, t, b) => {
+                            observations.push({
+                                event: "afterInnerBeforeOuter",
+                                wrap: tur0.painter.wrap
+                            });
+                            return forwardInstance.flow([6000], l, t, b);
+                        },
+                        1,
+                        [null, "numberin"]
+                    ),
+                    41: {
+                        name: "number",
+                        value: 6000,
+                        connections: [40],
+                        protoblock: { args: 0, dockTypes: ["numberout"] },
+                        isValueBlock: () => true,
+                        isArgBlock: () => true
+                    }
+                };
+
+                const realLogo = new RealLogo(realActivity);
+                realLogo.turtleDelay = 0;
+                realLogo.runFromBlockNow(realLogo, 0, 10, 1, null, 0);
+
+                expect(observations).toEqual([
+                    { event: "enter", depth: 0, wrap: true },
+                    { event: "enter", depth: 1, wrap: false },
+                    { event: "afterInnerBeforeOuter", wrap: true }
+                ]);
+                expect(tur0.painter.wrap).toBeNull();
+                expect(realActivity.errorMsg).not.toHaveBeenCalled();
+                expect(tur0.painter.doForward).toHaveBeenCalledTimes(1);
+                expect(tur0.painter.doForward).toHaveBeenCalledWith(6000);
+                expect(tur0.listeners).toEqual({});
+                expect(stage._listeners).toEqual({});
+            });
+        });
+
+        test("return inside recursive nested Wrap action unwinds only the inner activation's signal", () => {
+            withRealLogo(RealLogo => {
+                const tur0 = {
+                    ...createTurtleState(null),
+                    painter: {
+                        wrap: null,
+                        doForward: jest.fn(),
+                        closeSVG: jest.fn()
+                    }
+                };
+                let depth = 0;
+                let wrapAfterReturn = "unset";
+
+                const makeLogoBlock = (
+                    name,
+                    connections,
+                    flowFn,
+                    args = 0,
+                    dockTypes = [null]
+                ) => ({
+                    name,
+                    connections,
+                    protoblock: { args, dockTypes, flow: flowFn },
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                });
+
+                const realActivity = {
+                    blocks: {
+                        blockList: {},
+                        sameGeneration: jest.fn(() => false),
+                        visible: false,
+                        unhighlight: jest.fn(),
+                        highlight: jest.fn()
+                    },
+                    turtles: {
+                        turtleList: [tur0],
+                        ithTurtle: jest.fn(() => tur0),
+                        getTurtle: jest.fn(() => tur0),
+                        companionTurtle: jest.fn(() => 0),
+                        running: jest.fn(() => false)
+                    },
+                    stage,
+                    errorMsg: jest.fn(),
+                    onStopTurtle: jest.fn()
+                };
+
+                setupGraphicsBlocks(realActivity);
+                const wrapInstance = new realActivity.blocks.wrap();
+
+                realActivity.blocks.blockList = {
+                    10: makeLogoBlock(
+                        "wrap",
+                        [null, 11, 20, 15],
+                        (args, l, t, b) => {
+                            const mode = depth === 0 ? "on" : "off";
+                            depth += 1;
+                            return wrapInstance.flow([mode, args[1]], l, t, b);
+                        },
+                        2,
+                        [null, "textin", "in"]
+                    ),
+                    11: {
+                        name: "wrapmode",
+                        value: "on",
+                        connections: [10],
+                        protoblock: { args: 0, dockTypes: ["textout"] },
+                        isValueBlock: () => true,
+                        isArgBlock: () => true
+                    },
+                    15: makeLogoBlock("hidden", [10, null], () => undefined),
+                    20: makeLogoBlock("if", [10, null, 25, null], () => {
+                        if (depth === 1) {
+                            return [25, 1];
+                        }
+                        return [30, 1];
+                    }),
+                    25: makeLogoBlock("do", [20, 40], () => [10, 1]),
+                    30: makeLogoBlock("return", [20, null], () => [null, null, true]),
+                    40: makeLogoBlock("noop", [25, null], () => {
+                        if (wrapAfterReturn === "unset") {
+                            wrapAfterReturn = tur0.painter.wrap;
+                        }
+                    })
+                };
+
+                const realLogo = new RealLogo(realActivity);
+                realLogo.turtleDelay = 0;
+                realLogo.runFromBlockNow(realLogo, 0, 10, 1, null, 0);
+
+                expect(wrapAfterReturn).toBe(true);
+                expect(tur0.painter.wrap).toBeNull();
+                expect(tur0.listeners).toEqual({});
+                expect(stage._listeners).toEqual({});
+            });
+        });
+
+        test("run termination via real Logo.dispatchUnissuedSignals and Logo.stopTurtleRun restores baseline wrap state", () => {
+            withRealLogo(RealLogo => {
                 const tur0 = createTurtleState(null);
                 const realActivity = {
                     blocks: {
@@ -1300,12 +1679,7 @@ describe("GraphicsBlocks", () => {
                 expect(tur0.endOfClampSignals).toEqual({});
                 expect(tur0.listeners).toEqual({});
                 expect(stage._listeners).toEqual({});
-            } finally {
-                global.Notation = origNotation;
-                global.Synth = origSynth;
-                global.Singer = origSinger;
-                global.EmbeddedGraphicsScheduler = origEmbedded;
-            }
+            });
         });
     });
 

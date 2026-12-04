@@ -1208,23 +1208,34 @@ function setupGraphicsBlocks(activity) {
 
         /**
          * Retrieves or initializes per-turtle active wrap state, pruning any
-         * stale entries whose listeners were cleared externally (e.g. on Stop).
+         * stale entries whose listeners were cleared externally (e.g. on Stop)
+         * while preserving the pre-activation baseline.
          * @param {object} tur - The turtle object.
-         * @returns {{ baseline: (boolean|null), entries: Array<object> }}
+         * @returns {{ baseline: (boolean|null), entries: Array<object>, activeNames: Set<string>, nextSuffix: Map<string, number> }}
          */
         _acquireWrapState(tur) {
             let wrapState = activeWrapStates.get(tur);
             if (!wrapState) {
-                wrapState = { baseline: tur.painter.wrap, entries: [] };
+                wrapState = {
+                    baseline: tur.painter.wrap,
+                    entries: [],
+                    activeNames: new Set(),
+                    nextSuffix: new Map()
+                };
                 activeWrapStates.set(tur, wrapState);
                 return wrapState;
             }
             if (tur.listeners) {
-                wrapState.entries = wrapState.entries.filter(
-                    e => !e.trackedInTurtleListeners || tur.listeners[e.listenerName] === e.listener
-                );
+                wrapState.entries = wrapState.entries.filter(e => {
+                    const alive =
+                        !e.trackedInTurtleListeners || tur.listeners[e.listenerName] === e.listener;
+                    if (!alive) {
+                        wrapState.activeNames.delete(e.listenerName);
+                    }
+                    return alive;
+                });
                 if (wrapState.entries.length === 0) {
-                    wrapState.baseline = tur.painter.wrap;
+                    wrapState.nextSuffix.clear();
                 }
             }
             return wrapState;
@@ -1241,14 +1252,17 @@ function setupGraphicsBlocks(activity) {
          */
         _allocateWrapListenerName(wrapState, tur, turtle, blk) {
             const baseListenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
-            let listenerName = baseListenerName;
-            let suffix = 1;
-            const hasCollision = name =>
-                wrapState.entries.some(e => e.listenerName === name) ||
-                Boolean(tur.listeners && name in tur.listeners);
-            while (hasCollision(listenerName)) {
+            const isTaken = name =>
+                wrapState.activeNames.has(name) || Boolean(tur.listeners && name in tur.listeners);
+            if (!isTaken(baseListenerName)) {
+                return baseListenerName;
+            }
+            let suffix = wrapState.nextSuffix.get(baseListenerName) || 1;
+            let listenerName = baseListenerName + "_" + suffix++;
+            while (isTaken(listenerName)) {
                 listenerName = baseListenerName + "_" + suffix++;
             }
+            wrapState.nextSuffix.set(baseListenerName, suffix);
             return listenerName;
         }
 
@@ -1277,6 +1291,7 @@ function setupGraphicsBlocks(activity) {
                 trackedInTurtleListeners: false
             };
             wrapState.entries.push(entry);
+            wrapState.activeNames.add(listenerName);
             tur.painter.wrap = mode;
 
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -1298,6 +1313,7 @@ function setupGraphicsBlocks(activity) {
                 const idx = wrapState.entries.indexOf(entry);
                 if (idx === -1) return;
                 wrapState.entries.splice(idx, 1);
+                wrapState.activeNames.delete(listenerName);
 
                 if (wrapState.entries.length > 0) {
                     tur.painter.wrap = wrapState.entries[wrapState.entries.length - 1].mode;
