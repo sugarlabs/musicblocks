@@ -1374,10 +1374,19 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
 
     // Some blocks have both pitch and octave, so we can modify
     // both at once.
+    const getParentBlockId = b => {
+        if (!Array.isArray(b.connections)) {
+            return null;
+        }
+        const id = b.connections[0];
+        return id !== null && id !== undefined ? id : null;
+    };
+    const parentId = getParentBlockId(block);
+    const parentBlock = parentId !== null ? block.blocks?.blockList?.[parentId] : null;
     const hasOctaveWheel =
-        block.connections[0] !== null &&
+        Boolean(parentBlock) &&
         ["pitch", "setpitchnumberoffset", "invert1", "tofrequency", "custompitch"].includes(
-            block.blocks.blockList[block.connections[0]].name
+            parentBlock.name
         );
 
     // Use advanced constructor for more wheelnav on same div
@@ -1560,10 +1569,12 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         return rounded;
     };
 
-    const readRawPitchOctave = () =>
-        that.connections[0] !== null && typeof that.blocks.findPitchOctave === "function"
-            ? that.blocks.findPitchOctave(that.connections[0])
+    const readRawPitchOctave = () => {
+        const currentParentId = getParentBlockId(that);
+        return currentParentId !== null && typeof that.blocks?.findPitchOctave === "function"
+            ? that.blocks.findPitchOctave(currentParentId)
             : 4;
+    };
 
     const readClampedPitchOctave = (warn = true) => {
         const raw = readRawPitchOctave();
@@ -1713,7 +1724,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
                 that.blocks.setPitchOctave(that.connections[0], octave);
                 currentOctave = octave;
             }
-        } else if (that.connections[0] !== null) {
+        } else if (getParentBlockId(that) !== null) {
             octave = readClampedPitchOctave(true).clamped;
         }
 
