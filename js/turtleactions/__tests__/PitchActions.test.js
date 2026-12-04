@@ -71,6 +71,10 @@ describe("Tests for Singer.PitchActions setup", () => {
         global.isCustomTemperament = musicUtils.isCustomTemperament;
         global.isTrueEDO = musicUtils.isTrueEDO;
         global.TEMPERAMENT = musicUtils.TEMPERAMENT;
+        global.getOctaveInterval = act =>
+            musicUtils.getCurrentEDO(
+                (act && act.logo && act.logo.synth && act.logo.synth.inTemperament) || "equal"
+            );
 
         blkId = 1;
         turtle = {
@@ -78,12 +82,14 @@ describe("Tests for Singer.PitchActions setup", () => {
                 inNoteBlock: [],
                 justCounting: [],
                 lastNotePlayed: null,
+                lastNoteOffsets: null,
                 previousNotePlayed: null,
                 inDefineMode: false,
                 defineMode: [],
                 pitchNumberOffset: 0,
                 scalarTransposition: 0,
                 transposition: 0,
+                register: 0,
                 scalarTranspositionValues: [],
                 transpositionValues: [],
                 transpositionRatios: [],
@@ -136,6 +142,7 @@ describe("Tests for Singer.PitchActions setup", () => {
         delete global.isCustomTemperament;
         delete global.isTrueEDO;
         delete global.TEMPERAMENT;
+        delete global.getOctaveInterval;
     });
 
     test("playPitch → always calls processPitch", () => {
@@ -371,6 +378,152 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.stepPitch(2, 0, blkId);
             expect(spy).toHaveBeenCalledWith(440);
             spy.mockRestore();
+        });
+
+        test("undoes active semitone transposition before stepping so stepPitch does not double-transpose", () => {
+            Singer.addScalarTransposition.mockClear();
+            Singer.processPitch.mockClear();
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = -2;
+            // Previous note C4 transposed down by -2 semitones played as A#3 / Bb3
+            turtle.singer.lastNotePlayed = ["A#3", 4];
+
+            Singer.PitchActions.stepPitch(2, 0, blkId);
+
+            // Undoing -2 semitones recovers C4 before stepping by +2 scale steps
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "C", 4, 2);
+            expect(Singer.processPitch).toHaveBeenCalledTimes(1);
+        });
+
+        test("undoes active scalar transposition before stepping so stepPitch does not double-step", () => {
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition
+                .mockReturnValueOnce(["C", 4]) // undo scalarTransposition = -2 from A3
+                .mockReturnValueOnce(["E", 4]); // stepPitch(+2) from C4
+            Singer.processPitch.mockClear();
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 0;
+            turtle.singer.scalarTransposition = -2;
+            turtle.singer.lastNotePlayed = ["A3", 4];
+
+            Singer.PitchActions.stepPitch(2, 0, blkId);
+
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                1,
+                activity.logo,
+                0,
+                "A",
+                3,
+                2
+            );
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                2,
+                activity.logo,
+                0,
+                "C",
+                4,
+                2
+            );
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+
+            // Restore default mock behavior for subsequent tests
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+        });
+
+        test.each([
+            [1, "C5"],
+            [-1, "C3"]
+        ])(
+            "undoes nonzero register=%i (%s -> C4) before stepping",
+            (registerValue, recordedPitch) => {
+                Singer.addScalarTransposition.mockReset();
+                Singer.addScalarTransposition.mockReturnValueOnce(["E", 4]);
+                Singer.processPitch.mockClear();
+                turtle.singer.inNoteBlock = [1];
+                turtle.singer.register = registerValue;
+                turtle.singer.lastNotePlayed = [recordedPitch, 4];
+
+                Singer.PitchActions.stepPitch(2, 0, blkId);
+
+                expect(Singer.addScalarTransposition).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    "C",
+                    4,
+                    2
+                );
+                expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+
+                Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            }
+        );
+
+        test("uses offsets recorded on lastNotePlayed when register changes between notes", () => {
+            // Case 1: Note recorded at register 0, then register changes to 1 before stepPitch(0).
+            // stepPitch must NOT subtract the new register 1 from C4; processPitch applies register 1 -> C5.
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockImplementation((_logo, _t, note, octave) => [
+                note,
+                octave
+            ]);
+            Singer.processPitch.mockClear();
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.register = 1;
+            turtle.singer.lastNotePlayed = ["C4", 4];
+            turtle.singer.lastNoteOffsets = {
+                note: "C4",
+                transposition: 0,
+                register: 0,
+                octaveInterval: 12,
+                scalarTransposition: 0,
+                temperament: "equal"
+            };
+
+            Singer.PitchActions.stepPitch(0, 0, blkId);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "C", 4, 0, 0, blkId);
+
+            // Case 2: Note recorded at register 1 (C5), then register exits to 0 before stepPitch(2).
+            // stepPitch must undo recorded register 1 (C5 -> C4) before stepping +2 to E4.
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValueOnce(["E", 4]);
+            Singer.processPitch.mockClear();
+            turtle.singer.register = 0;
+            turtle.singer.lastNotePlayed = ["C5", 4];
+            turtle.singer.lastNoteOffsets = {
+                note: "C5",
+                transposition: 0,
+                register: 1,
+                octaveInterval: 12,
+                scalarTransposition: 0,
+                temperament: "equal"
+            };
+
+            Singer.PitchActions.stepPitch(2, 0, blkId);
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "C", 4, 2);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+        });
+
+        test("negates resolved EDO displacement in 19-EDO so asymmetric rounding does not drift", () => {
+            activity.logo.synth.inTemperament = "equal19";
+            const forward = musicUtils.getNote("C", 4, 6, "C", false, null, undefined, "equal19");
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockImplementation((_logo, _t, note, octave) => [
+                note,
+                octave
+            ]);
+            Singer.processPitch.mockClear();
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 6;
+            turtle.singer.lastNotePlayed = [forward[0] + forward[1], 4];
+
+            Singer.PitchActions.stepPitch(0, 0, blkId);
+
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "C", 4, 0);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "C", 4, 0, 0, blkId);
+
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
         });
     });
 

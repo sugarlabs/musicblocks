@@ -5575,3 +5575,121 @@ describe("processNote neighbor effect when the neighbor note value was rejected"
         expect(effectsSentToSynth().doNeighbor).toBe(false);
     });
 });
+
+describe("lastNoteOffsets tracking for stepPitch across register changes", () => {
+    let singer;
+    let activityMock;
+    let turtleMock;
+    let savedGlobals;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.useFakeTimers();
+        savedGlobals = {
+            getNote: global.getNote,
+            frequencyToPitch: global.frequencyToPitch
+        };
+        global.getNote = musicUtils.getNote;
+        global.frequencyToPitch = musicUtils.frequencyToPitch;
+
+        turtleMock = createTurtleMock();
+        singer = new Singer(turtleMock);
+        turtleMock.singer = singer;
+        turtleMock.doWait = jest.fn();
+        turtleMock.blink = jest.fn();
+        turtleMock.painter = { closeSVG: jest.fn() };
+
+        activityMock = createActivityMock(turtleMock);
+        activityMock.blocks.blockList[10] = { name: "newnote", connections: [0, 0] };
+        activityMock.blocks.blockList[11] = { name: "newnote", connections: [0, 0] };
+        Object.assign(activityMock.logo, {
+            inMatrix: false,
+            inMusicKeyboard: false,
+            inLegoWidget: false,
+            inPitchDrumMatrix: false,
+            inPitchStaircase: false,
+            inTimbre: false,
+            inArpeggio: false,
+            runningMxml: false,
+            runningLilypond: false,
+            runningAbc: false,
+            runningMIDI: false,
+            pitchBlocks: [],
+            specialArgs: [],
+            dispatchTurtleSignals: jest.fn(),
+            clearNoteParams: (tur, blk) => {
+                tur.singer.oscList[blk] = [];
+                tur.singer.noteBeat[blk] = [];
+                tur.singer.noteValue[blk] = [];
+                tur.singer.noteDrums[blk] = [];
+                tur.singer.notePitches[blk] = [];
+                tur.singer.noteOctaves[blk] = [];
+                tur.singer.noteCents[blk] = [];
+                tur.singer.noteHertz[blk] = [];
+                tur.singer.noteBeatValues[blk] = [];
+                tur.singer.embeddedGraphics[blk] = [];
+            }
+        });
+        Object.assign(activityMock.logo.synth, {
+            inTemperament: "equal",
+            changeInTemperament: false,
+            startingPitch: "A0",
+            getFrequency: jest.fn(() => [261.63]),
+            getCustomFrequency: jest.fn(() => [261.63])
+        });
+        activityMock.stage = { update: jest.fn() };
+        activityMock.errorMsg = jest.fn();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.getNote = savedGlobals.getNote;
+        global.frequencyToPitch = savedGlobals.frequencyToPitch;
+    });
+
+    test("records applied register and transposition offsets on lastNotePlayed", () => {
+        singer.suppressOutput = true;
+        singer.register = 1;
+        singer.transposition = -2;
+        singer.scalarTransposition = 0;
+
+        activityMock.logo.clearNoteParams(turtleMock, 10);
+        singer.inNoteBlock.push(10);
+        Singer.processPitch(activityMock, "C", 4, 0, 0, 10);
+        Singer.processNote(activityMock, 4, false, 10, 0, () => {
+            singer.inNoteBlock.pop();
+        });
+
+        expect(singer.lastNotePlayed[0]).toBe("A♯4");
+        expect(singer.lastNoteOffsets).toEqual({
+            note: "A♯4",
+            transposition: -2,
+            register: 1,
+            octaveInterval: 12,
+            scalarTransposition: 0,
+            temperament: "equal"
+        });
+    });
+
+    test("resets lastNoteOffsets to null on drum-only note fallback", () => {
+        singer.suppressOutput = true;
+        singer.lastNoteOffsets = {
+            note: "C4",
+            transposition: 2,
+            register: 1,
+            octaveInterval: 12,
+            scalarTransposition: 0,
+            temperament: "equal"
+        };
+        activityMock.logo.clearNoteParams(turtleMock, 11);
+        singer.noteDrums[11] = ["snare"];
+        singer.noteBeatValues[11] = [4];
+        singer.inNoteBlock.push(11);
+        Singer.processNote(activityMock, 4, false, 11, 0, () => {
+            singer.inNoteBlock.pop();
+        });
+
+        expect(singer.lastNotePlayed[0]).toBe("C2");
+        expect(singer.lastNoteOffsets).toBeNull();
+    });
+});

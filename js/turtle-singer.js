@@ -314,6 +314,8 @@ class Singer {
         this.embeddedGraphics = {};
         this.delayedNotes = [];
         this.lastNotePlayed = null;
+        this.lastNoteOffsets = null;
+        this.pendingNoteOffsets = {};
         this.lastPitchPlayed = {}; // for a stand-alone pitch block
         this.previousNotePlayed = null;
         this.noteStatus = null;
@@ -1154,12 +1156,32 @@ class Singer {
     static processPitch(activity, note, octave, cents, turtle, blk) {
         const tur = activity.turtles.ithTurtle(turtle);
         const edo = getCurrentEDO(activity.logo.synth.inTemperament);
+        const buildNoteOffsets = (registerOverride = null) => ({
+            transposition: tur.singer.transposition || 0,
+            register: registerOverride !== null ? registerOverride : tur.singer.register || 0,
+            octaveInterval: getOctaveInterval(activity),
+            scalarTransposition: tur.singer.scalarTransposition || 0,
+            temperament: activity.logo.synth.inTemperament
+        });
+        const recordLastNoteOffsets = (noteValue, offsets) => {
+            tur.singer.lastNoteOffsets = { ...offsets, note: noteValue };
+        };
+        const recordPendingNoteOffsets = isInterval => {
+            const thisNoteBlk = last(tur.singer.inNoteBlock);
+            if (!isInterval && tur.singer.notePitches[thisNoteBlk].length === 0) {
+                if (!tur.singer.pendingNoteOffsets) {
+                    tur.singer.pendingNoteOffsets = {};
+                }
+                tur.singer.pendingNoteOffsets[thisNoteBlk] = buildNoteOffsets();
+            }
+        };
+        const scalarTransposition = tur.singer.scalarTransposition || 0;
         let noteObj = Singer.addScalarTransposition(
             activity.logo,
             turtle,
             note,
             octave,
-            tur.singer.scalarTransposition
+            scalarTransposition
         );
         [note, octave] = noteObj;
 
@@ -1290,6 +1312,7 @@ class Singer {
             ) {
                 tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                 tur.singer.lastNotePlayed = [nnote[0] + nnote[1], 4];
+                recordLastNoteOffsets(tur.singer.lastNotePlayed[0], buildNoteOffsets(0));
             }
             nnote[0] =
                 anote !== "rest" && noteIsSolfege(note)
@@ -1344,6 +1367,7 @@ class Singer {
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
+            recordLastNoteOffsets(tur.singer.lastNotePlayed[0], buildNoteOffsets(0));
 
             const isCMajor = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature[0] === "C" &&
@@ -1419,6 +1443,7 @@ class Singer {
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
+            recordLastNoteOffsets(tur.singer.lastNotePlayed[0], buildNoteOffsets(0));
 
             const isCMajor = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature[0] === "C" &&
@@ -1541,6 +1566,7 @@ class Singer {
                     noteObj[1],
                     !activity.logo.runningMxml || pitchTransform !== 0 || ratio !== 1
                 );
+                recordPendingNoteOffsets(isInterval);
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
@@ -1706,6 +1732,10 @@ class Singer {
                 musicKeyboard.octaves.push(nnote[1]);
                 musicKeyboard.addRowBlock(blk);
                 tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
+                recordLastNoteOffsets(tur.singer.lastNotePlayed[0], {
+                    ...buildNoteOffsets(0),
+                    transposition: 0
+                });
             }
         } else {
             // Play a stand-alone pitch block as a quarter note.
@@ -1746,6 +1776,7 @@ class Singer {
                     noteObj[1],
                     !activity.logo.runningMxml || pitchTransform !== 0
                 );
+                recordPendingNoteOffsets(isInterval);
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
                 tur.singer.noteCents[last(tur.singer.inNoteBlock)].push(cents);
@@ -1949,6 +1980,17 @@ class Singer {
             }
         }
 
+        const commitLastNoteOffsets = (blkId, notePlayed) => {
+            const pending =
+                blkId !== undefined &&
+                tur.singer.pendingNoteOffsets &&
+                tur.singer.pendingNoteOffsets[blkId];
+            tur.singer.lastNoteOffsets = pending ? { ...pending, note: notePlayed } : null;
+            if (blkId !== undefined && tur.singer.pendingNoteOffsets) {
+                delete tur.singer.pendingNoteOffsets[blkId];
+            }
+        };
+
         if (activity.logo.inTimbre) {
             const noteObj = getNote(
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)][0],
@@ -1962,6 +2004,7 @@ class Singer {
             activity.logo.timbre.notesToPlay.push([noteObj[0] + noteObj[1], 1 / noteBeatValue]);
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], noteBeatValue];
+            commitLastNoteOffsets(last(tur.singer.inNoteBlock), tur.singer.lastNotePlayed[0]);
         } else if (activity.logo.inArpeggio) {
             const noteObj = getNote(
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)][0],
@@ -1975,6 +2018,7 @@ class Singer {
             activity.logo.arpeggio.notesToPlay.push([noteObj[0] + noteObj[1], 1 / noteBeatValue]);
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], noteBeatValue];
+            commitLastNoteOffsets(last(tur.singer.inNoteBlock), tur.singer.lastNotePlayed[0]);
         } else if (activity.logo.inLegoWidget && !activity.logo.inMatrix) {
             // For LEGO widget, we don't need to handle rhythm blocks currently
             // Just store the note information
@@ -2947,6 +2991,7 @@ class Singer {
 
                         tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                         tur.singer.lastNotePlayed = [notes[0], noteBeatValue];
+                        commitLastNoteOffsets(thisBlk, notes[0]);
                         tur.singer.noteStatus = [notes, noteBeatValue];
                         // Record what is heard as pitch, for the Status widget. A zero-length
                         // note (the first half of a tie) is not played, and counting passes
@@ -3063,6 +3108,10 @@ class Singer {
                         if (notes.length === 0) {
                             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                             tur.singer.lastNotePlayed = ["C2", noteBeatValue];
+                            tur.singer.lastNoteOffsets = null;
+                            if (tur.singer.pendingNoteOffsets) {
+                                delete tur.singer.pendingNoteOffsets[thisBlk];
+                            }
                             tur.singer.noteStatus = [["C2"], noteBeatValue];
                             tur.singer.lastPitchPlayed = tur.singer.lastNotePlayed;
                         }

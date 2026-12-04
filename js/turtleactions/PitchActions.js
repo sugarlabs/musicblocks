@@ -25,7 +25,8 @@
    nthDegreeToPitch, SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    numberToPitch, ACCIDENTALNAMES, ACCIDENTALVALUES, NOTESFLAT, NOTESSHARP, NOTESTEP,
    keySignatureToMode, getInterval, EFFECTSNAMES, NANERRORMSG, frequencyToPitch,
-   MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj
+   MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj,
+   getOctaveInterval
 */
 
 /*
@@ -99,6 +100,7 @@ function setupPitchActions(activity) {
          */
         static stepPitch(value, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
+            let initializedDefault = false;
 
             // Similar to pitch but calculated from previous note played.
             if (
@@ -109,6 +111,8 @@ function setupPitchActions(activity) {
             ) {
                 // If there was no previous pitch, use default.
                 tur.singer.lastNotePlayed = ["G4", 4];
+                tur.singer.lastNoteOffsets = null;
+                initializedDefault = true;
             }
 
             if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -121,12 +125,17 @@ function setupPitchActions(activity) {
             if (tur.singer.justCounting.length > 0 && tur.singer.lastNotePlayed === null) {
                 tur.singer.previousNotePlayed = ["G4", 4];
                 tur.singer.lastNotePlayed = ["G4", 4];
+                tur.singer.lastNoteOffsets = null;
+                initializedDefault = true;
             }
 
             if (tur.singer.lastNotePlayed === null) {
                 tur.singer.lastNotePlayed = ["G4", 4];
+                tur.singer.lastNoteOffsets = null;
+                initializedDefault = true;
             }
 
+            const recordedNoteValue = tur.singer.lastNotePlayed[0];
             let lastNotePlayed = tur.singer.lastNotePlayed;
             let pitchName;
             let octave;
@@ -145,6 +154,65 @@ function setupPitchActions(activity) {
                 const noteObj = noteToObj(lastNotePlayed[0]);
                 pitchName = noteObj[0];
                 octave = noteObj[1];
+            }
+
+            let appliedScalar = 0;
+            if (!initializedDefault) {
+                const recordedOffsets =
+                    tur.singer.lastNoteOffsets &&
+                    tur.singer.lastNoteOffsets.note === recordedNoteValue
+                        ? tur.singer.lastNoteOffsets
+                        : null;
+                const appliedTransposition = recordedOffsets
+                    ? recordedOffsets.transposition || 0
+                    : tur.singer.transposition || 0;
+                const appliedRegister = recordedOffsets
+                    ? recordedOffsets.register || 0
+                    : tur.singer.register || 0;
+                appliedScalar = recordedOffsets
+                    ? recordedOffsets.scalarTransposition || 0
+                    : tur.singer.scalarTransposition || 0;
+                const appliedTemperament =
+                    recordedOffsets && recordedOffsets.temperament !== undefined
+                        ? recordedOffsets.temperament
+                        : activity.logo.synth.inTemperament;
+                const edoStepsPerOctave =
+                    typeof getCurrentEDO === "function" ? getCurrentEDO(appliedTemperament) : 12;
+                const appliedOctaveInterval =
+                    recordedOffsets && recordedOffsets.octaveInterval
+                        ? recordedOffsets.octaveInterval
+                        : typeof getOctaveInterval === "function"
+                          ? getOctaveInterval(activity)
+                          : edoStepsPerOctave;
+
+                const forwardTransform =
+                    appliedTransposition + appliedRegister * appliedOctaveInterval;
+                if (forwardTransform !== 0) {
+                    const isNon12Edo = edoStepsPerOctave !== 12;
+                    // Negate the resolved forward EDO step count so asymmetric
+                    // Math.round ties (e.g. +9.5 -> +10 vs -9.5 -> -9) cannot drift.
+                    const undoArg = isNon12Edo
+                        ? -Math.round((forwardTransform * edoStepsPerOctave) / 12)
+                        : -forwardTransform;
+                    if (undoArg !== 0) {
+                        const untransposedNote = getNote(
+                            pitchName,
+                            octave,
+                            undoArg,
+                            tur.singer.keySignature,
+                            tur.singer.movable,
+                            null,
+                            activity.errorMsg,
+                            appliedTemperament,
+                            isNon12Edo
+                        );
+                        pitchName = untransposedNote[0];
+                        octave = untransposedNote[1];
+                        if (!isNon12Edo && untransposedNote[2]) {
+                            cents += untransposedNote[2];
+                        }
+                    }
+                }
             }
             if (tur.singer.invertList.length > 0) {
                 // If the last note is inverted then inverting it
@@ -169,6 +237,17 @@ function setupPitchActions(activity) {
                 );
                 pitchName = invertedNote[0];
                 octave = invertedNote[1];
+            }
+            if (appliedScalar) {
+                const unscalarNote = Singer.addScalarTransposition(
+                    activity.logo,
+                    turtle,
+                    pitchName,
+                    octave,
+                    -appliedScalar
+                );
+                pitchName = unscalarNote[0];
+                octave = unscalarNote[1];
             }
 
             const noteObj = Singer.addScalarTransposition(
