@@ -538,8 +538,8 @@ class PlanetInterface {
 
         /**
          * Retrieves the GitHub repo linked to the current project.
-         * @returns {Object|null} - The project ID, repo name, key and project name, or null
-         * when Planet storage is not ready.
+         * @returns {Object|null} - The project ID, repo name, key, project name and the
+         * project it was remixed from, or null when Planet storage is not ready.
          */
         this.getCurrentGitRepoData = () => {
             const projectStorage = this._getProjectStorage();
@@ -557,7 +557,8 @@ class PlanetInterface {
                 hashedKey: repoName
                     ? gitData.hashedKey || localStorage.getItem("mb_git_key_" + repoName) || ""
                     : "",
-                displayName: project ? project.ProjectName : ""
+                displayName: project ? project.ProjectName : "",
+                remixedFrom: (project && project.RemixedFrom) || null
             };
         };
 
