@@ -19,6 +19,30 @@
 /* exported setupRhythmBlocks */
 
 function setupRhythmBlocks(activity) {
+    const isPositiveFiniteReciprocal = val =>
+        typeof val === "number" && Number.isFinite(val) && val > 0 && Number.isFinite(1 / val);
+
+    const resolveNoteValue = (raw, blk) => {
+        if (raw === null || typeof raw !== "number") {
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return 1 / 4;
+        }
+        if (!Number.isFinite(raw)) {
+            activity.errorMsg(NANERRORMSG, blk);
+            return 1 / 4;
+        }
+        if (raw <= 0) {
+            activity.errorMsg(_("Note value must be greater than 0."), blk);
+            const abs = Math.abs(raw);
+            return isPositiveFiniteReciprocal(abs) ? abs : 1 / 4;
+        }
+        if (!Number.isFinite(1 / raw)) {
+            activity.errorMsg(_("Note value must be greater than 0."), blk);
+            return 1 / 4;
+        }
+        return raw;
+    };
+
     /**
      * Represents a block that provides the value (e.g., 1/4 note) of the note being played.
      * @class
@@ -188,11 +212,7 @@ function setupRhythmBlocks(activity) {
         flow(args, logo, turtle, blk, receivedArg) {
             if (args[1] === undefined) return;
 
-            if (args[0] === null || typeof args[0] !== "number")
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-            else if (args[0] <= 0) activity.errorMsg(_("Note value must be greater than 0."), blk);
-            const value =
-                args[0] === null || typeof args[0] !== "number" ? 1 / 4 : Math.abs(args[0]);
+            const value = resolveNoteValue(args[0], blk);
 
             Singer.RhythmActions.playNote(value, "osctime", turtle, blk);
 
@@ -303,7 +323,8 @@ function setupRhythmBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.swing.push(1 / args[0]);
+            const swingValue = isPositiveFiniteReciprocal(args[0]) ? args[0] : 1 / 24;
+            tur.singer.swing.push(1 / swingValue);
             tur.singer.swingTarget.push(null);
 
             tur.singer.swingCarryOver = 0;
@@ -391,15 +412,15 @@ function setupRhythmBlocks(activity) {
                 typeof args[1] !== "number"
             ) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
-            } else if (args[0] <= 0) {
+            } else if (!Number.isFinite(args[0]) || !Number.isFinite(args[1])) {
+                activity.errorMsg(NANERRORMSG, blk);
+            } else if (args[0] <= 0 || !Number.isFinite(1 / args[0])) {
                 activity.errorMsg(_("Swing value must be greater than 0."), blk);
-            } else if (args[1] <= 0) {
+            } else if (args[1] <= 0 || !Number.isFinite(1 / args[1])) {
                 activity.errorMsg(_("Note value must be greater than 0."), blk);
             }
-            const arg0 =
-                args[0] === null || typeof args[0] !== "number" || args[0] <= 0 ? 1 / 24 : args[0];
-            const arg1 =
-                args[1] === null || typeof args[1] !== "number" || args[1] <= 0 ? 1 / 8 : args[1];
+            const arg0 = isPositiveFiniteReciprocal(args[0]) ? args[0] : 1 / 24;
+            const arg1 = isPositiveFiniteReciprocal(args[1]) ? args[1] : 1 / 8;
 
             Singer.RhythmActions.addSwing(arg0, arg1, turtle, blk);
 
@@ -1131,11 +1152,7 @@ function setupRhythmBlocks(activity) {
             // Should never happen, but if it does, nothing to do
             if (args[1] === undefined) return;
 
-            if (args[0] === null || typeof args[0] !== "number")
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-            else if (args[0] <= 0) activity.errorMsg(_("Note value must be greater than 0."), blk);
-            const value =
-                args[0] === null || typeof args[0] !== "number" ? 1 / 4 : Math.abs(args[0]);
+            const value = resolveNoteValue(args[0], blk);
 
             Singer.RhythmActions.playNote(value, "note", turtle, blk);
 
@@ -1202,12 +1219,7 @@ function setupRhythmBlocks(activity) {
             // Should never happen, but if it does, nothing to do
             if (args[1] === undefined) return;
 
-            if (args[0] === null || typeof args[0] !== "number")
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-            else if (args[0] <= 0) activity.errorMsg(_("Note value must be greater than 0."), blk);
-
-            const value =
-                args[0] === null || typeof args[0] !== "number" ? 1 / 4 : Math.abs(args[0]);
+            const value = resolveNoteValue(args[0], blk);
 
             const tur = activity.turtles.ithTurtle(turtle);
             if (tur.singer.inNoteBlock.length > 0) {
