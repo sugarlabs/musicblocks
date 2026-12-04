@@ -1761,9 +1761,9 @@ describe("saveMxmlOutput - nested notes", () => {
     };
 
     // Each note in a measure as "pitch voice@start", the start in quarter notes, following
-    // <backup> and <forward> the way a reader does. A tied note ends in "~".
+    // <backup> and <forward> the way a reader does. A rest is "R" and a tied note ends in "~".
     const notesOf = measure => {
-        const divisions = 8;
+        const divisions = Number(measure.ownerDocument.querySelector("divisions").textContent);
         let position = 0;
         const notes = [];
         for (const element of measure.children) {
@@ -1773,11 +1773,14 @@ describe("saveMxmlOutput - nested notes", () => {
                 expect(position).toBeGreaterThanOrEqual(0);
             }
             if (element.tagName !== "note") continue;
-            const step = element.querySelector("step").textContent;
-            const octave = element.querySelector("octave").textContent;
+            const pitch = element.querySelector("rest")
+                ? "R"
+                : element.querySelector("step").textContent +
+                  element.querySelector("octave").textContent;
             const voice = element.querySelector("voice")?.textContent ?? "-";
             const tied = element.querySelector('tie[type="start"]') ? "~" : "";
-            notes.push(`${step}${octave} ${voice}@${position / divisions}${tied}`);
+            const start = Math.round((position / divisions) * 1000) / 1000;
+            notes.push(`${pitch} ${voice}@${start}${tied}`);
             position += Number(element.querySelector("duration").textContent);
         }
         return notes;
@@ -1851,6 +1854,57 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3~", "E4 2@3~"]);
         expect(notesOf(measures[1])).toEqual(["G4 1@0", "D4 1@1", "E4 2@0"]);
         expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(2);
+    });
+
+    it("writes the measures a nested note goes on into after the last outer note", () => {
+        // A dotted half, then a quarter note holding a half note, split at the barline and
+        // tied, with nothing after it.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4"),
+            "tie",
+            note("E4"),
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0"]);
+        expect(measures[0].querySelector("barline")).toBeNull();
+        expect(measures[1].querySelector("barline bar-style").textContent).toBe("light-heavy");
+    });
+
+    it("keeps tuplets and rests inside a note on the same beats", () => {
+        const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+        const measures = measuresOf([
+            "voice two",
+            triplet("E4"),
+            triplet("R"),
+            triplet("G4"),
+            "voice one",
+            note("C5"),
+            "one voice",
+            note("D5")
+        ]);
+
+        expect(notesOf(measures[0])).toEqual([
+            "C5 1@0",
+            "D5 1@1",
+            "E4 2@0",
+            "R 2@0.333",
+            "G4 2@0.667"
+        ]);
+        expect(measures[0].querySelectorAll("time-modification")).toHaveLength(3);
+    });
+
+    it("reads print text that matches a voice marker as text", () => {
+        const measures = measuresOf([note("C4"), "markup", "voice two", note("D4")]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 -@0", "D4 -@1"]);
+        expect(measures[0].querySelector("words").textContent).toBe("voice two");
     });
 
     it("writes no voices for a part without nested notes", () => {

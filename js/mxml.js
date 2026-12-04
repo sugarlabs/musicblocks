@@ -140,6 +140,14 @@ const _markersUntilNextNote = (notes, start) => {
 
 const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four"];
 
+/**
+ * The number of staged entries a note or marker takes, its arguments included.
+ * @param {Array|string} entry
+ * @returns {number}
+ */
+const _entryLength = entry =>
+    Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
+
 // Markers that belong to the notes of one voice and move with them. Every other marker in a
 // passage of nested notes (key, meter, tempo, dynamics...) stays in the main line of notes.
 const MXML_VOICE_NOTE_MARKERS = ["tie", "begin slur", "end slur", "markup", "markdown"];
@@ -160,8 +168,9 @@ const _splitVoices = notes => {
     let i = 0;
     while (i < notes.length) {
         if (!MXML_VOICE_MARKERS.includes(notes[i])) {
-            flow.push(notes[i]);
-            i++;
+            const length = _entryLength(notes[i]);
+            flow.push(...notes.slice(i, i + length));
+            i += length;
             continue;
         }
 
@@ -174,7 +183,7 @@ const _splitVoices = notes => {
                 i++;
                 continue;
             }
-            const length = Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
+            const length = _entryLength(entry);
             const target =
                 Array.isArray(entry) || MXML_VOICE_NOTE_MARKERS.includes(entry)
                     ? voices[voices.length - 1]
@@ -828,12 +837,9 @@ class MusicXMLExporter {
                         });
                     });
                 };
-                // Writes the waiting notes that start before the end of the main line, or all
-                // of them at the end of the part.
-                const writeVoices = all => {
-                    const due = voiceNotes.filter(
-                        note => all || note.start < writtenPos - DIVISIONS_EPSILON
-                    );
+                // Writes the waiting notes that start before `until`.
+                const writeVoices = until => {
+                    const due = voiceNotes.filter(note => note.start < until - DIVISIONS_EPSILON);
                     voiceNotes = voiceNotes.filter(note => !due.includes(note));
                     due.sort((a, b) => a.marks.voice - b.marks.voice || a.start - b.start);
                     let position = writtenPos - measureStart;
@@ -1071,7 +1077,7 @@ class MusicXMLExporter {
                             !isChordNote
                         ) {
                             if (openedMeasureTag) {
-                                writeVoices(false);
+                                writeVoices(writtenPos);
                                 this.add("</measure>");
                                 currMeasure++;
                                 splitMeasure = divisionsLeft >= preciseDur - DIVISIONS_EPSILON;
@@ -1184,7 +1190,17 @@ class MusicXMLExporter {
                     // Markers staged after the last note still belong to the final measure.
                     flushPendingDirections();
                     if (pendingVoices !== null) queueVoices(pendingVoices, writtenPos);
-                    writeVoices(true);
+                    // Nested notes that go on past the last measure get measures of their own.
+                    let measureEnd = writtenPos + Math.max(divisionsLeft, 0);
+                    writeVoices(measureEnd);
+                    while (voiceNotes.length > 0) {
+                        this.add("</measure>");
+                        currMeasure++;
+                        this.add(`<measure number="${currMeasure}">`);
+                        measureStart = writtenPos = measureEnd;
+                        measureEnd = divisions > 0 ? measureEnd + divisions : Infinity;
+                        writeVoices(measureEnd);
+                    }
                     // A forever with no notes after it never opened a repeat.
                     if (repeatStart !== -1 && !repeatPending) {
                         this.addRepeatBarline("right", "light-heavy", "backward");
