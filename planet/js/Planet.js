@@ -33,6 +33,7 @@ class Planet {
         this.LocalStorage = storage;
         this.ConnectedToServer = null;
         this.TagsManifest = null;
+        this.serverActions = [];
         this.IsMusicBlocks = isMusicBlocks;
         this.UserIDCookie = "UserID";
         this.UserID = null;
@@ -98,6 +99,11 @@ class Planet {
 
     openProjectFromPlanet(id, error) {
         this.GlobalPlanet.openGlobalProject(id, error);
+    }
+
+    afterServerState(action) {
+        if (this.ConnectedToServer === null) this.serverActions.push(action);
+        else action();
     }
 
     /**
@@ -438,6 +444,12 @@ class Planet {
             }
         });
 
+        this.SaveInterface = new SaveInterface(this);
+        this.SaveInterface.init();
+        this.LocalPlanet = new LocalPlanet(this);
+        this.LocalPlanet.init();
+        this.GlobalPlanet = new GlobalPlanet(this);
+
         this.ServerInterface.getTagManifest(
             function (data) {
                 this.initPlanets(data);
@@ -477,13 +489,9 @@ class Planet {
         this.Converter = new Converter(this);
         this.Converter.init();
         this.onConverterLoad();
-        this.SaveInterface = new SaveInterface(this);
-        this.SaveInterface.init();
-        this.LocalPlanet = new LocalPlanet(this);
-        this.LocalPlanet.init();
-        if (this.GlobalPlanet) this.GlobalPlanet.destroy();
-        this.GlobalPlanet = new GlobalPlanet(this);
+        this.LocalPlanet.Publisher.init();
         this.GlobalPlanet.init();
+        this.serverActions.splice(0).forEach(action => action());
     }
 }
 

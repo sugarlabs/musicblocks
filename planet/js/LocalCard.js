@@ -251,8 +251,11 @@ class LocalCard {
             publishButton.dataset.tooltip = _("Unpublish project");
         }
         publishButton.addEventListener("click", () => {
-            if (this.ProjectData.PublishedData) this.unpublish();
-            else Planet.LocalPlanet.Publisher.open(this.id);
+            Planet.afterServerState(() => {
+                if (!Planet.LocalPlanet.ProjectTable[this.id]) return;
+                if (this.ProjectData.PublishedData) this.unpublish();
+                else Planet.LocalPlanet.Publisher.open(this.id);
+            });
         });
 
         // set download button listener
@@ -280,8 +283,11 @@ class LocalCard {
             cloudBadge.addEventListener("click", evt => {
                 const publishedId = this.ProjectData.PublishedData.repoName || this.id;
                 document.getElementById("global-tab").click();
-                Planet.GlobalPlanet.forceAddToCache(publishedId, () => {
-                    Planet.GlobalPlanet.ProjectViewer.open(publishedId);
+                Planet.afterServerState(() => {
+                    if (!Planet.ConnectedToServer) return;
+                    Planet.GlobalPlanet.forceAddToCache(publishedId, () => {
+                        Planet.GlobalPlanet.ProjectViewer.open(publishedId);
+                    });
                 });
             });
         }
