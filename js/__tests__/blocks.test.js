@@ -4462,12 +4462,22 @@ describe("Blocks Foundation", () => {
             }
         );
 
-        it("reports invalid data without queuing it behind a running load", () => {
+        it("queues non-array data behind a running load and aborts cleanly when its turn runs", async () => {
+            const nextLoadFailed = nextLoadEvent("loadFailed");
             blocks.loadNewBlocks(makeBatch(1));
 
-            expect(() => blocks.loadNewBlocks({})).not.toThrow();
+            let queuedToken;
+            expect(() => {
+                queuedToken = blocks.loadNewBlocks({});
+            }).not.toThrow();
             expect(blocks.isLoading()).toBe(true);
+            expect(blocks._loadQueue).toHaveLength(1);
+
+            const failedPayload = await nextLoadFailed;
+            expect(failedPayload.token).toBe(queuedToken);
+            expect(failedPayload.error.message).toContain("Invalid block data");
             expect(blocks._loadQueue).toHaveLength(0);
+            expect(blocks.isLoading()).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
                 "Cannot load project: invalid project structure."
             );
@@ -4508,6 +4518,148 @@ describe("Blocks Foundation", () => {
             await nextLoadEvent("finishedLoading");
             expect(blocks.isLoading()).toBe(false);
             expect(callbackB).toHaveBeenCalled();
+        });
+
+        it("autosave guard: _lastLoadFailed stays true after abortLoad until a valid load clears it", async () => {
+            blocks.loadNewBlocks({ bad: "data" });
+            expect(blocks._lastLoadFailed).toBe(true);
+            expect(blocks.isLoading()).toBe(false);
+
+            const finished = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(1));
+            expect(blocks._lastLoadFailed).toBe(false);
+
+            await finished;
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: valid → invalid → valid loads run in order without race", async () => {
+            const startedOrder = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                startedOrder.push(loadToken);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const events = [];
+            const allThreeDone = new Promise(resolve => {
+                const onEvent = (type, payload) => {
+                    events.push({ type, token: payload.token });
+                    if (events.length === 3) {
+                        resolve();
+                    }
+                };
+                global.pubsub.on("finishedLoading", p => onEvent("ok", p));
+                global.pubsub.on("loadFailed", p => onEvent("fail", p));
+            });
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            await allThreeDone;
+
+            expect(startedOrder).toEqual([t1, t2, t3]);
+            expect(events).toEqual(
+                expect.arrayContaining([
+                    { type: "ok", token: t1 },
+                    { type: "fail", token: t2 },
+                    { type: "ok", token: t3 }
+                ])
+            );
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._lastLoadFailed).toBe(false);
+        });
+
+        it("queue ordering: loadFailed fires before queued successor starts and runAfterLoad waits until successor finishes", async () => {
+            const timeline = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                timeline.push(`start:${loadToken}`);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const firstFinished = nextLoadEvent("finishedLoading");
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            await firstFinished;
+            expect(blocks.isLoading()).toBe(true);
+            const afterCallback = jest.fn(() => timeline.push("afterLoad"));
+            blocks.runAfterLoad(afterCallback);
+            expect(afterCallback).not.toHaveBeenCalled();
+
+            const allDone = new Promise(resolve => {
+                global.pubsub.on("loadFailed", p => {
+                    if (p.token === t2) {
+                        timeline.push(`loadFailed:${t2}`);
+                    }
+                });
+                global.pubsub.on("finishedLoading", p => {
+                    if (p.token === t3) {
+                        timeline.push(`finished:${t3}`);
+                        setTimeout(resolve, 0);
+                    }
+                });
+            });
+
+            await allDone;
+
+            expect(afterCallback).toHaveBeenCalledTimes(1);
+            expect(timeline).toEqual([
+                `start:${t1}`,
+                `start:${t2}`,
+                `loadFailed:${t2}`,
+                `start:${t3}`,
+                `finished:${t3}`,
+                "afterLoad"
+            ]);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: synchronous dispatch error in queued successor does not suppress predecessor loadFailed", async () => {
+            const events = [];
+            global.pubsub.on("loadFailed", p => events.push(`fail:${p.token}`));
+            global.pubsub.on("finishedLoading", p => events.push(`ok:${p.token}`));
+
+            const origLoadNow = blocks._loadNewBlocksNow;
+            let throwOnToken = null;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                if (loadToken === throwOnToken) {
+                    blocks._advanceLoadQueue();
+                    throw new Error("successor dispatch failure");
+                }
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+            throwOnToken = t3;
+            const t4 = blocks.loadNewBlocks(makeBatch(1));
+
+            const suppressConsoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const onWindowError = event => event.preventDefault();
+            window.addEventListener("error", onWindowError);
+
+            try {
+                await new Promise(resolve => {
+                    global.pubsub.on("finishedLoading", p => {
+                        if (p.token === t4) resolve();
+                    });
+                });
+            } finally {
+                window.removeEventListener("error", onWindowError);
+                suppressConsoleError.mockRestore();
+            }
+
+            expect(events).toEqual([`ok:${t1}`, `fail:${t2}`, `ok:${t4}`]);
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
         });
 
         it("runAfterLoad runs the callback right away when nothing is loading", () => {
