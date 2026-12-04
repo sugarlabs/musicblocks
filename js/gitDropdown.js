@@ -18,6 +18,12 @@ class GitDropdownUI {
         this._BASE_URL = "";
         this._prefetchPromise = null;
         this._prefetchRepo = null;
+        // sha -> Promise of the parsed project at that saved moment
+        this._commitDataCache = new Map();
+        this._changeSummaryPromise = null;
+        // Only the newest moments get a "what changed" line, to keep fetches low
+        this._MAX_CHANGE_SUMMARIES = 10;
+        this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
     }
 
     init(activity) {
@@ -1031,6 +1037,9 @@ class GitDropdownUI {
         // Capture the SHA/commit of the "Add metaData.json" commit to use as the project origin.
         // If not found (e.g. offline-created repo), fallback to the oldest commit in the list.
         const metaCommit = commits.find(c => /add metaData\.json/i.test(c.message));
+        // The commit that first stored the project, used as the "before" of the oldest moment.
+        const firstDataCommit = commits.find(c => /add projectData\.json/i.test(c.message)) || null;
+        const changeTargets = [];
         // Visible commits: strip the two infra entries
         const visibleCommits = commits.filter(c => !INFRA_PATTERN.test(c.message));
 
@@ -1115,6 +1124,18 @@ class GitDropdownUI {
             msgEl.className = "git-tt-msg";
             msgEl.textContent = commit.message;
 
+            // "+4 blocks, new action: chorus", filled in once both versions are loaded
+            const changesEl = document.createElement("div");
+            changesEl.className = "git-tt-changes";
+            changesEl.hidden = true;
+            if (idx < this._MAX_CHANGE_SUMMARIES) {
+                changeTargets.push({
+                    el: changesEl,
+                    commit,
+                    previous: visibleCommits[idx + 1] || firstDataCommit
+                });
+            }
+
             const dateSpan = document.createElement("span");
             dateSpan.className = "git-tt-date-text";
             dateSpan.textContent = commit.date ? this._relativeTime(commit.date) : "";
@@ -1171,12 +1192,15 @@ class GitDropdownUI {
             btnRow.appendChild(dateSpan);
 
             text.appendChild(msgEl);
+            text.appendChild(changesEl);
             text.appendChild(btnRow);
 
             stop.appendChild(node);
             stop.appendChild(text);
             wrap.appendChild(stop);
         });
+
+        this._changeSummaryPromise = this._fillChangeSummaries(changeTargets);
 
         // last stop — start flag (always shown; "Go back to this version" restores to origin)
         {
@@ -1708,6 +1732,153 @@ class GitDropdownUI {
         actions.appendChild(btnCancel);
         widget.appendChild(msg);
         widget.appendChild(actions);
+    }
+
+    /**
+     * Fills in the "what changed" line of each saved moment. Runs after the
+     * panel is shown, so a slow or failed fetch never holds the panel up;
+     * a moment whose versions can't be loaded just shows no line.
+     *
+     * @param {Array<{el: HTMLElement, commit: object, previous: object}>} targets
+     * @returns {Promise<void>}
+     */
+    async _fillChangeSummaries(targets) {
+        await Promise.all(
+            targets.map(async ({ el, commit, previous }) => {
+                if (!previous) return;
+                const [after, before] = await Promise.all([
+                    this._loadCommitData(commit),
+                    this._loadCommitData(previous)
+                ]);
+                if (!after || !before || !el.isConnected) return;
+                const summary = this._changeSummaryText(this._diffProjects(before, after));
+                el.textContent = summary;
+                el.hidden = !summary;
+            })
+        );
+    }
+
+    /**
+     * Returns the project blocks saved at a moment, or null when they can't
+     * be loaded. Drafts and cached moments carry their data; synced moments
+     * are fetched once per sha and kept for the session.
+     *
+     * @param {object} commit
+     * @returns {Promise<Array|null>}
+     */
+    async _loadCommitData(commit) {
+        if (!commit) return null;
+        if (commit.projectData) return this._parseProjectData(commit.projectData);
+
+        const sha = commit.sha;
+        if (!sha || this._isOffline() || typeof fetch !== "function") return null;
+
+        if (!this._commitDataCache.has(sha)) {
+            const repoName = this._getRepoName();
+            const request = fetch(
+                `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(sha)}`
+            )
+                .then(res => (res.ok ? res.json() : null))
+                .then(data => this._parseProjectData(data))
+                .catch(() => null)
+                .then(blocks => {
+                    // Don't keep a failure, so the next open can try again
+                    if (!blocks) this._commitDataCache.delete(sha);
+                    return blocks;
+                });
+            this._commitDataCache.set(sha, request);
+        }
+        return this._commitDataCache.get(sha);
+    }
+
+    _parseProjectData(data) {
+        let blocks = data;
+        if (typeof blocks === "string") {
+            try {
+                blocks = JSON.parse(blocks);
+            } catch (e) {
+                return null;
+            }
+        }
+        return Array.isArray(blocks) ? blocks : null;
+    }
+
+    /**
+     * Counts the blocks in a saved project by name and lists its action names.
+     * Hidden helper blocks aren't counted, since students never see them.
+     *
+     * @param {Array} blocks  saved project, one [id, name, x, y, connections] per block
+     * @returns {{counts: Map<string, number>, actions: Set<string>}}
+     */
+    _summarizeProject(blocks) {
+        const counts = new Map();
+        const actions = new Set();
+        const byId = new Map();
+        for (const block of blocks) {
+            if (Array.isArray(block)) byId.set(block[0], block);
+        }
+
+        const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+        const valueOf = block => {
+            const value = Array.isArray(block[1]) ? block[1][1] : null;
+            return value && typeof value === "object" ? value.value : value;
+        };
+
+        for (const block of byId.values()) {
+            const name = nameOf(block);
+            if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) continue;
+            counts.set(name, (counts.get(name) || 0) + 1);
+
+            if (name === "action" && Array.isArray(block[4])) {
+                const label = byId.get(block[4][1]);
+                const actionName = label ? valueOf(label) : null;
+                if (actionName !== null && actionName !== undefined && actionName !== "") {
+                    actions.add(String(actionName));
+                }
+            }
+        }
+        return { counts, actions };
+    }
+
+    /**
+     * Compares two saved projects.
+     * @returns {{added: number, removed: number, newActions: string[], removedActions: string[]}}
+     */
+    _diffProjects(beforeBlocks, afterBlocks) {
+        const before = this._summarizeProject(beforeBlocks);
+        const after = this._summarizeProject(afterBlocks);
+
+        let added = 0;
+        let removed = 0;
+        const names = new Set([...before.counts.keys(), ...after.counts.keys()]);
+        for (const name of names) {
+            const diff = (after.counts.get(name) || 0) - (before.counts.get(name) || 0);
+            if (diff > 0) added += diff;
+            else removed -= diff;
+        }
+
+        return {
+            added,
+            removed,
+            newActions: [...after.actions].filter(a => !before.actions.has(a)),
+            removedActions: [...before.actions].filter(a => !after.actions.has(a))
+        };
+    }
+
+    /**
+     * Turns a project diff into a short line, like "+4 blocks, -1 block,
+     * new action: chorus". Returns "" when nothing changed.
+     */
+    _changeSummaryText({ added, removed, newActions, removedActions }) {
+        const fill = (text, value) => text.replace(/%s/g, () => value);
+        const parts = [];
+        if (added === 1) parts.push(_("+1 block"));
+        else if (added > 1) parts.push(fill(_("+%s blocks"), added));
+        if (removed === 1) parts.push(_("-1 block"));
+        else if (removed > 1) parts.push(fill(_("-%s blocks"), removed));
+        newActions.forEach(name => parts.push(fill(_("new action: %s"), name)));
+        removedActions.forEach(name => parts.push(fill(_("removed action: %s"), name)));
+        return parts.join(", ");
     }
 
     _hasUnsavedChanges() {
