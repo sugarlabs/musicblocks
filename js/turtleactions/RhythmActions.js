@@ -92,7 +92,7 @@ function setupRhythmActions(activity) {
             ) {
                 activity.errorMsg(
                     _(
-                        "Note value is too large: the scaled note value or its reciprocal would overflow."
+                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
                     ),
                     blk
                 );
@@ -488,7 +488,7 @@ function setupRhythmActions(activity) {
             if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
                 activity.errorMsg(
                     _(
-                        "Multiply note value factor is too small: it would push the beat factor past the maximum supported value."
+                        "The number in the Multiply note value block is too small. Try a bigger number."
                     ),
                     blk
                 );
