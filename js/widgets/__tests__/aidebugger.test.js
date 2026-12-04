@@ -3188,6 +3188,60 @@ describe("AIDebuggerWidget", () => {
             expect(activity.blocks.blockList[3].highlight).not.toHaveBeenCalled();
         });
 
+        test("keeps focused block highlighted across pointer hover until blur", () => {
+            const makeBlock = (name, label) => ({
+                name: name,
+                trash: false,
+                protoblock: { staticLabels: [label] },
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            });
+            activity.refreshCanvas = jest.fn();
+            const repeatBlock = makeBlock("repeat", "repeat");
+            const pitchBlock = makeBlock("pitch", "pitch");
+            activity.blocks.blockList = [repeatBlock, pitchBlock];
+
+            const body = document.createElement("div");
+            body.innerHTML = "<p>Check <code>repeat 4</code> and <code>pitch name E</code>.</p>";
+            widget._linkBlockNames(body);
+            const [repeatLink, pitchLink] = body.querySelectorAll("code");
+
+            // Focus -> mouseenter -> mouseleave on the same reference keeps highlight until blur.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(1);
+
+            // Moving pointer over another link while focused temporarily switches, then restores focus.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(2);
+
+            pitchLink.dispatchEvent(new Event("mouseenter"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(2);
+            expect(pitchBlock.highlight).toHaveBeenCalledTimes(1);
+
+            pitchLink.dispatchEvent(new Event("mouseleave"));
+            expect(pitchBlock.unhighlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(3);
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+
+            // Blurring while still hovering keeps highlight until pointer exits.
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("focus"));
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(4);
+        });
+
         test("shows the backend's error and leaves the project alone", async () => {
             global.fetch.mockResolvedValueOnce({
                 ok: false,

@@ -155,6 +155,24 @@ function AIDebuggerWidget() {
     this._projectBeforeFixId = undefined;
 
     /**
+     * Currently hovered block reference link, if any.
+     * @type {HTMLElement|null}
+     */
+    this._hoveredBlockLink = null;
+
+    /**
+     * Currently focused block reference link, if any.
+     * @type {HTMLElement|null}
+     */
+    this._focusedBlockLink = null;
+
+    /**
+     * The block reference link whose highlight is currently shown on the canvas.
+     * @type {HTMLElement|null}
+     */
+    this._activeBlockLink = null;
+
+    /**
      * Shared mount tracking, request cancellation and consent for chat
      * widgets. No project data leaves the browser until the child agrees.
      * @type {object}
@@ -215,7 +233,7 @@ function AIDebuggerWidget() {
         this._applyWindowBounds(widgetWindow.getWidgetBody(), false);
 
         widgetWindow.onclose = () => {
-            this._clearBlockHighlights();
+            this._resetBlockLinkHighlights();
             this._lifecycle.unmount();
             this._lifecycle.abortPendingRequests();
             this._isProcessing = false;
@@ -1288,11 +1306,48 @@ function AIDebuggerWidget() {
                 "aria-label",
                 `${code.textContent}: ${_("Focus to highlight block in workspace")}`
             );
-            code.addEventListener("mouseenter", () => this._highlightBlocks(code.textContent));
-            code.addEventListener("mouseleave", () => this._clearBlockHighlights());
-            code.addEventListener("focus", () => this._highlightBlocks(code.textContent));
-            code.addEventListener("blur", () => this._clearBlockHighlights());
+            code.addEventListener("mouseenter", () => {
+                this._hoveredBlockLink = code;
+                this._syncBlockLinkHighlights(code);
+            });
+            code.addEventListener("mouseleave", () => {
+                if (this._hoveredBlockLink === code) this._hoveredBlockLink = null;
+                this._syncBlockLinkHighlights(this._focusedBlockLink);
+            });
+            code.addEventListener("focus", () => {
+                this._focusedBlockLink = code;
+                this._syncBlockLinkHighlights(code);
+            });
+            code.addEventListener("blur", () => {
+                if (this._focusedBlockLink === code) this._focusedBlockLink = null;
+                this._syncBlockLinkHighlights(this._hoveredBlockLink);
+            });
         });
+    };
+
+    /**
+     * Keeps the active block-link highlight synchronized across focus and hover transitions.
+     * @param {HTMLElement|null} target
+     * @private
+     */
+    this._syncBlockLinkHighlights = function (target) {
+        if (!target) {
+            this._clearBlockHighlights();
+            return;
+        }
+        if (target === this._activeBlockLink) return;
+        this._highlightBlocks(target.textContent);
+        this._activeBlockLink = target;
+    };
+
+    /**
+     * Clears tracked link interaction state along with canvas highlights.
+     * @private
+     */
+    this._resetBlockLinkHighlights = function () {
+        this._hoveredBlockLink = null;
+        this._focusedBlockLink = null;
+        this._clearBlockHighlights();
     };
 
     /**
@@ -1314,6 +1369,7 @@ function AIDebuggerWidget() {
      */
     this._clearBlockHighlights = function () {
         clearTimeout(this._changeGlowTimer);
+        this._activeBlockLink = null;
         const ids = this._highlightedBlocks || [];
         this._highlightedBlocks = [];
         if (ids.length === 0 || !this.activity || !this.activity.blocks) return;
@@ -1650,6 +1706,7 @@ function AIDebuggerWidget() {
         this.promptCount = 0; // Reset prompt count
         this.conversationId = this._generateConversationId();
         this._removeTypingIndicator(null);
+        this._resetBlockLinkHighlights();
         this.chatLog.replaceChildren();
 
         if (this._lifecycle.hasConsent()) {
@@ -1762,6 +1819,7 @@ function AIDebuggerWidget() {
      * @private
      */
     this._clearChat = function () {
+        this._resetBlockLinkHighlights();
         this.chatLog.replaceChildren();
         this.activity.textMsg(_("Chat cleared."));
     };
