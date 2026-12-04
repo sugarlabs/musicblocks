@@ -40,7 +40,7 @@ try {
    setupBlockScaleController,
    setupContextMenuController,
    requestClear,
-   setupActivityAbcParser, setupActivityIdleWatcher, SessionStorageManager,
+   setupActivityAbcParser, setupActivityMxmlParser, setupActivityIdleWatcher, SessionStorageManager,
    COLLAPSEBLOCKSBUTTON, COLLAPSEBUTTON, createDefaultStack,
    createHelpContent, createjs, DATAOBJS, DEFAULTBLOCKSCALE,
    DEFAULTDELAY, define, doBrowserCheck, docByClass,
@@ -114,6 +114,7 @@ let MYDEFINES = [
     "utils/error-handler",
     "utils/debugLog",
     "activity/artwork",
+    "widgets/HarmonyUtils",
     "widgets/status",
     "utils/munsell",
     "activity/toolbar",
@@ -249,11 +250,12 @@ function lazyLoad(modulePaths) {
 let globalActivity;
 
 /**
- * Performs analysis on the project using the global activity.
+ * Performs analysis on a project: the given blocks, or the open workspace if none.
+ * @param {{blockList: Array}} [blocks] - blocks parsed from a saved project.
  * @returns {object} - The analysis result.
  */
-const doAnalyzeProject = function () {
-    return analyzeProject(globalActivity);
+const doAnalyzeProject = function (blocks) {
+    return analyzeProject(blocks ? { blocks } : globalActivity);
 };
 
 /**
@@ -384,6 +386,7 @@ class Activity {
         this.stageDirty = false;
         this._renderLoopRafId = null;
         this._renderLoopRunning = false;
+        this.artworkRevision = 0;
         this.firefoxWarningShown = false;
 
         this.themes = ["light", "dark", "highcontrast"];
@@ -849,47 +852,124 @@ class Activity {
             activity._doFastButton(env);
         };
 
+        /**
+         * Runs a Play, Run slowly or Run step by step action now, or once the project has
+         * finished loading: until then the workspace holds only part of the project, with Start
+         * blocks that have no mouse yet and actions that are not there, so running it fails.
+         * Pressed several times while loading, only the last action runs, and only once.
+         * The action gets a function that tells it whether it is still the latest press, for
+         * an action that waits on something more before it runs (see _doFastButton).
+         * @private
+         * @param {function(function(): boolean): void} action
+         * @returns {void}
+         */
+        this._runWhenLoaded = action => {
+            this._runRequest = (this._runRequest || 0) + 1;
+            const request = this._runRequest;
+            const isLatest = () => request === this._runRequest;
+            this._afterLoad(() => action(isLatest));
+        };
+
+        // Runs callback now, or as the pending run once the load has finished.
+        this._afterLoad = callback => {
+            if (!this.blocks.isLoading()) {
+                callback();
+                return;
+            }
+
+            this._actionAfterLoad = callback;
+            this.blocks.runAfterLoad(this._runActionAfterLoad);
+        };
+
+        // Stop cancels a run that is still waiting for the load or for audio.
+        this._cancelPendingRun = () => {
+            this._actionAfterLoad = null;
+            this._runRequest = (this._runRequest || 0) + 1;
+        };
+
+        // Passed to runAfterLoad() as the same function every time, so it is queued once.
+        this._runActionAfterLoad = () => {
+            const action = this._actionAfterLoad;
+            this._actionAfterLoad = null;
+            if (action) {
+                action();
+            }
+        };
+
         this._doFastButton = env => {
             // Prevent spam-clicking by checking if already running
             if (this.logo._alreadyRunning) {
                 return;
             }
 
-            this._onResize();
-            this.blocks.activeBlock = null;
-            hideDOMLabel();
+            // The rest of the Play action starts the Transport, which touches
+            // the Web Audio context synchronously. Tone.start()/context.resume()
+            // are async, so running that logic in parallel (fire-and-forget)
+            // still hits Tone's suspended-context check before the context has
+            // actually resumed, logging a warning every time. Wait for the
+            // unlock to settle first so the Transport only starts once the
+            // context is (or is as close as it will get to) running.
+            const runPlayAction = () => {
+                this._onResize();
+                this.blocks.activeBlock = null;
+                hideDOMLabel();
 
-            // If music is currently playing, stop it first
-            if (this.turtles.running()) {
-                this.logo.doStopTurtles();
-            }
-
-            const currentDelay = this.logo.turtleDelay;
-
-            // Delegate logic / execution control to the ToolbarController
-            this.toolbarController.runFast(env, currentDelay);
-
-            // Keep DOM queries, colors, and block visibilities in activity.js
-            const tempoTitle = document.getElementById("tempoWidgetID");
-            if (tempoTitle) {
-                if (this.logo.tempo.isMoving) {
-                    this.logo.tempo.pause();
+                // If music is currently playing, stop it first
+                if (this.turtles.running()) {
+                    this.logo.doStopTurtles();
                 }
 
-                this.logo.tempo.resume();
-            }
+                const currentDelay = this.logo.turtleDelay;
 
-            if (!this.turtles.running()) {
-                if (!this.turtles.isShrunk()) {
-                    this.blocks.hideBlocks();
-                    this.showBlocksAfterRun = true;
+                // Delegate logic / execution control to the ToolbarController
+                this.toolbarController.runFast(env, currentDelay);
+
+                // Keep DOM queries, colors, and block visibilities in activity.js
+                const tempoTitle = document.getElementById("tempoWidgetID");
+                if (tempoTitle) {
+                    if (this.logo.tempo.isMoving) {
+                        this.logo.tempo.pause();
+                    }
+
+                    this.logo.tempo.resume();
                 }
 
-                this.toolbar.highlightStop(window.platformColor.stopIconcolor);
+                if (!this.turtles.running()) {
+                    if (!this.turtles.isShrunk()) {
+                        this.blocks.hideBlocks();
+                        this.showBlocksAfterRun = true;
+                    }
+
+                    this.toolbar.highlightStop(window.platformColor.stopIconcolor);
+                } else {
+                    if (currentDelay === 0) {
+                        this.toolbar.dimThenRestoreStop(window.platformColor.stopIconcolor);
+                    }
+                }
+            };
+
+            // Unlock the Web Audio context while the play click is still a user
+            // gesture, then run the rest of the Play action once that settles and
+            // the project has finished loading. The press is queued now, so a Run
+            // slowly or Run step by step pressed while audio starts replaces it.
+            if (this.logo.synth && typeof this.logo.synth.startAudio === "function") {
+                // Play runs whether or not audio starts, so a failure needs no handling
+                // beyond not being left unhandled while the press waits.
+                const audioStarted = this.logo.synth.startAudio().catch(() => {});
+                this._runWhenLoaded(isLatest => {
+                    audioStarted.then(() => {
+                        // Another load may have started while audio was starting.
+                        if (isLatest()) {
+                            this._afterLoad(() => {
+                                if (isLatest()) {
+                                    runPlayAction();
+                                }
+                            });
+                        }
+                    });
+                });
             } else {
-                if (currentDelay === 0) {
-                    this.toolbar.dimThenRestoreStop(window.platformColor.stopIconcolor);
-                }
+                this._runWhenLoaded(runPlayAction);
             }
         };
 
@@ -909,10 +989,12 @@ class Activity {
          * @private
          */
         this._doSlowButton = () => {
-            this.blocks.activeBlock = null;
-            hideDOMLabel();
+            this._runWhenLoaded(() => {
+                this.blocks.activeBlock = null;
+                hideDOMLabel();
 
-            this.toolbarController.runSlow();
+                this.toolbarController.runSlow();
+            });
         };
 
         /*
@@ -929,16 +1011,18 @@ class Activity {
          * @private
          */
         this._doStepButton = () => {
-            this.blocks.activeBlock = null;
-            hideDOMLabel();
+            this._runWhenLoaded(() => {
+                this.blocks.activeBlock = null;
+                hideDOMLabel();
 
-            const didRunStart = this.toolbarController.runStep();
+                const didRunStart = this.toolbarController.runStep();
 
-            if (didRunStart === "started") {
-                this.toolbar.highlightStop(this.toolbar.stopIconColorWhenPlaying);
-            } else if (didRunStart === "stopped") {
-                this.toolbar.resetStop();
-            }
+                if (didRunStart === "started") {
+                    this.toolbar.highlightStop(this.toolbar.stopIconColorWhenPlaying);
+                } else if (didRunStart === "stopped") {
+                    this.toolbar.resetStop();
+                }
+            });
         };
 
         /**
@@ -962,6 +1046,8 @@ class Activity {
             if (!stopped) {
                 return;
             }
+
+            this._cancelPendingRun();
 
             if (this.cleanupIdleWatcher) {
                 this.cleanupIdleWatcher();
@@ -1032,7 +1118,7 @@ class Activity {
             this.scrollBlockContainer = !this.scrollBlockContainer;
             const enableHorizScrollIcon = document.getElementById("enableHorizScrollIcon");
             const disableHorizScrollIcon = document.getElementById("disableHorizScrollIcon");
-            if (this.scrollBlockContainer && !this.beginnerMode) {
+            if (this.scrollBlockContainer) {
                 enableHorizScrollIcon.style.display = "none";
                 disableHorizScrollIcon.style.display = "block";
 
@@ -1732,7 +1818,9 @@ class Activity {
 
             // Reposition coordinate grids.
             const newX = this.canvas.width / (2 * this.turtleBlocksScale) - 600;
-            const newY = this.canvas.height / (2 * this.turtleBlocksScale) - 450;
+            const gridCenterY =
+                this.canvas.height / (2 * this.turtleBlocksScale) + this.toolbarHeight;
+            const newY = gridCenterY - 450;
             this.cartesianBitmap.x = newX;
             this.cartesianBitmap.y = newY;
             this.polarBitmap.x = newX;
@@ -1766,19 +1854,19 @@ class Activity {
             }
             // Position the sharps and flats
             this.grandSharpBitmap[0].y = newY;
-            this.grandSharpBitmap[1].y = this.canvas.height / (2 * this.turtleBlocksScale) - 412.5;
-            this.grandSharpBitmap[2].y = this.canvas.height / (2 * this.turtleBlocksScale) - 462.5;
-            this.grandSharpBitmap[3].y = this.canvas.height / (2 * this.turtleBlocksScale) - 425;
-            this.grandSharpBitmap[4].y = this.canvas.height / (2 * this.turtleBlocksScale) - 387.5;
-            this.grandSharpBitmap[5].y = this.canvas.height / (2 * this.turtleBlocksScale) - 437.5;
-            this.grandSharpBitmap[6].y = this.canvas.height / (2 * this.turtleBlocksScale) - 400;
+            this.grandSharpBitmap[1].y = gridCenterY - 412.5;
+            this.grandSharpBitmap[2].y = gridCenterY - 462.5;
+            this.grandSharpBitmap[3].y = gridCenterY - 425;
+            this.grandSharpBitmap[4].y = gridCenterY - 387.5;
+            this.grandSharpBitmap[5].y = gridCenterY - 437.5;
+            this.grandSharpBitmap[6].y = gridCenterY - 400;
             this.grandFlatBitmap[0].y = newY;
-            this.grandFlatBitmap[1].y = this.canvas.height / (2 * this.turtleBlocksScale) - 487.5;
-            this.grandFlatBitmap[2].y = this.canvas.height / (2 * this.turtleBlocksScale) - 437.5;
-            this.grandFlatBitmap[3].y = this.canvas.height / (2 * this.turtleBlocksScale) - 475;
-            this.grandFlatBitmap[4].y = this.canvas.height / (2 * this.turtleBlocksScale) - 425;
-            this.grandFlatBitmap[5].y = this.canvas.height / (2 * this.turtleBlocksScale) - 462.5;
-            this.grandFlatBitmap[6].y = this.canvas.height / (2 * this.turtleBlocksScale) - 412.5;
+            this.grandFlatBitmap[1].y = gridCenterY - 487.5;
+            this.grandFlatBitmap[2].y = gridCenterY - 437.5;
+            this.grandFlatBitmap[3].y = gridCenterY - 475;
+            this.grandFlatBitmap[4].y = gridCenterY - 425;
+            this.grandFlatBitmap[5].y = gridCenterY - 462.5;
+            this.grandFlatBitmap[6].y = gridCenterY - 412.5;
 
             for (let i = 0; i < 7; i++) {
                 this.trebleSharpBitmap[i].y = this.grandSharpBitmap[i].y;
@@ -2307,6 +2395,7 @@ class Activity {
 
         this._loadProject = (...args) => this.projectManager._loadProject(...args);
         setupActivityAbcParser(this);
+        setupActivityMxmlParser(this);
         this.loadStartWrapper = (...args) => this.projectManager.loadStartWrapper(...args);
 
         this.showContents = (...args) => this.projectManager.showContents(...args);
@@ -3232,8 +3321,7 @@ define(["domReady!", "activity/exporters"].concat(MYDEFINES), (doc, exportersMod
 
         if (globalsReady) {
             activity.setupDependencies();
-            activity.domReady(doc);
-            activity.doContextMenus();
+            activity.domReady(doc).then(() => activity.doContextMenus());
             activity.doPluginsAndPaletteCols();
         } else {
             // Race condition in Firefox: non-AMD scripts might not have
@@ -3243,8 +3331,7 @@ define(["domReady!", "activity/exporters"].concat(MYDEFINES), (doc, exportersMod
                 waitForReadiness(
                     () => {
                         activity.setupDependencies();
-                        activity.domReady(doc);
-                        activity.doContextMenus();
+                        activity.domReady(doc).then(() => activity.doContextMenus());
                         activity.doPluginsAndPaletteCols();
                     },
                     {

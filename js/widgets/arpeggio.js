@@ -17,12 +17,12 @@
 
    _, docById, getNote, setCustomChord, keySignatureToMode,
    getModeNumbers, getTemperament, normalizeNoteAccidentals, DEFAULTVOICE,
-   ManagedTimer
+   ManagedTimer, parseNoteString, announceToScreenReader
 */
 /*
    Global locations
    js/utils/musicutils.js
-       getNote, setCustomChord
+       getNote, setCustomChord, parseNoteString
    js/utils/utils.js
         _, docById
    js/utils/ManagedTimer.js
@@ -124,6 +124,7 @@ class Arpeggio {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Arpeggio opened"));
         if (typeof widgetWindow.takeFocus === "function") {
             widgetWindow.takeFocus();
         }
@@ -204,6 +205,7 @@ class Arpeggio {
 
             arpeggioTableDiv.style.visibility = "hidden";
             this._activity.hideMsgs();
+            announceToScreenReader(_("Arpeggio closed"));
             widgetWindow.destroy();
         };
 
@@ -485,6 +487,18 @@ class Arpeggio {
 
     /**
      * @private
+     * @param {number} row index
+     * @returns {string} color, e.g. "var(--color-brand-primary-hover)"
+     */
+    _getHoverColor(i) {
+        if (this._rowInMode(i)) {
+            return "var(--color-brand-primary-hover)";
+        }
+        return "var(--color-selector-selected)";
+    }
+
+    /**
+     * @private
      * @param {number} arpeggioIdx
      * @returns {void}
      */
@@ -493,11 +507,11 @@ class Arpeggio {
         const arpeggioTable = this._arpeggioTable;
         let table;
         let row;
-        let cell;
+        let headerCell;
         for (let i = 0; i < arpeggioTable.rows.length - 1; i++) {
             table = this._arpeggioCellTables[i];
             row = table.rows[0];
-            cell = row.insertCell();
+            const cell = row.insertCell();
             cell.style.height = Arpeggio.CELLSIZE + "px";
             cell.width = Arpeggio.CELLSIZE;
             cell.style.width = cell.width;
@@ -511,12 +525,12 @@ class Arpeggio {
 
             cell.onmouseover = () => {
                 if (cell.style.backgroundColor !== "black") {
-                    cell.style.backgroundColor = "var(--color-selector-selected)";
+                    cell.style.backgroundColor = this._getHoverColor(i);
                 }
             };
             cell.onmouseout = () => {
                 if (cell.style.backgroundColor !== "black") {
-                    cell.style.backgroundColor = "var(--color-selector-bg)";
+                    cell.style.backgroundColor = this._getBackgroundColor(i);
                 }
             };
         }
@@ -668,6 +682,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Stop"));
             }
         } else {
             if (icon && typeof icon.replaceChildren === "function") {
@@ -686,6 +701,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
             if (this._playTimeout) {
                 this._clearWidgetTimeout(this._playTimeout);
@@ -704,8 +720,7 @@ class Arpeggio {
         const notesToPlay = this.notesToPlay.length > 0 ? this.notesToPlay : [["C4", 1 / 16]];
         for (let n = 0; n < notesToPlay.length; n++) {
             const noteValue = notesToPlay[n][1];
-            const letter = notesToPlay[n][0].slice(0, -1);
-            const octave = Number(notesToPlay[n][0].slice(notesToPlay[n][0].length - 1));
+            const [letter, octave] = parseNoteString(notesToPlay[n][0]);
             for (let i = 0; i < pairs.length; i++) {
                 if (pairs[i][0] === -1) {
                     this._playList.push(["", noteValue]);
@@ -800,6 +815,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
             this._playing = false;
         }
@@ -896,8 +912,7 @@ class Arpeggio {
     __playCell(rowIndex, colIndex, cell, playNote) {
         if (playNote) {
             const noteData = this.notesToPlay[0] || ["C4", 1 / 16];
-            const letter = noteData[0].slice(0, -1);
-            const octave = Number(noteData[0].slice(-1));
+            const [letter, octave] = parseNoteString(noteData[0]);
             const noteObj = getNote(
                 letter,
                 octave,
@@ -975,6 +990,7 @@ class Arpeggio {
                     })(),
                     document.createTextNode("\u00a0\u00a0")
                 );
+                icon.setAttribute("aria-label", _("Play"));
             }
         }
         // "Unclick" every entry in the matrix.

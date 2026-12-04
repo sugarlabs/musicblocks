@@ -133,7 +133,8 @@ const {
     displayMsg,
     makeKeyboardAccessible,
     announceToScreenReader,
-    _
+    _,
+    _resetKanaCache
 } = require("../utils.js");
 
 const { processMacroData, prepareMacroExports } = require("../macro-utils.js");
@@ -509,6 +510,21 @@ describe("Utility Functions (logic-only)", () => {
             const result = format("Hello world", { name: "User" });
             expect(result).toBe("Hello world");
         });
+
+        it("should handle deeply nested missing properties without throwing", () => {
+            expect(format("Street: {user.address.street}", { user: {} })).toBe("Street: ");
+            expect(format("Value: {a.b.c.d}", {})).toBe("Value: ");
+        });
+
+        it("should handle null or undefined data safely", () => {
+            expect(format("Hello {name}!", null)).toBe("Hello !");
+            expect(format("Hello {name}!", undefined)).toBe("Hello !");
+        });
+
+        it("should handle non-string template input safely", () => {
+            expect(format(null, { name: "test" })).toBe("");
+            expect(format(undefined, { name: "test" })).toBe("");
+        });
     });
     describe("rationalSum()", () => {
         it("adds simple fractions", () => {
@@ -547,6 +563,26 @@ describe("Utility Functions (logic-only)", () => {
                 expect(result).toEqual([0, 1]);
                 expect(err).not.toBeNull();
                 expect(spy).toHaveBeenCalled();
+                spy.mockRestore();
+            });
+
+            it("rejects non-finite and NaN values", () => {
+                const spy = jest.spyOn(console, "warn").mockImplementation(() => {});
+                const [res1, err1] = rationalSum([1, NaN], [1, 4]);
+                expect(res1).toEqual([0, 1]);
+                expect(err1).not.toBeNull();
+
+                const [res2, err2] = rationalSum([1, 4], [1, NaN]);
+                expect(res2).toEqual([0, 1]);
+                expect(err2).not.toBeNull();
+
+                const [res3, err3] = rationalSum([NaN, 2], [1, 4]);
+                expect(res3).toEqual([0, 1]);
+                expect(err3).not.toBeNull();
+
+                const [res4, err4] = rationalSum([1, Infinity], [1, 4]);
+                expect(res4).toEqual([0, 1]);
+                expect(err4).not.toBeNull();
                 spy.mockRestore();
             });
 
@@ -729,6 +765,9 @@ describe("_() i18n translation", () => {
 
     afterEach(() => {
         getItemSpy.mockRestore();
+        if (typeof _resetKanaCache === "function") {
+            _resetKanaCache();
+        }
     });
 
     it("returns empty string for falsy input", () => {
@@ -801,6 +840,81 @@ describe("_() i18n translation", () => {
         i18next.t.mockReturnValue("bonjour");
         _("hello", { ns: "custom" });
         expect(i18next.t).toHaveBeenCalledWith("hello", { ns: "custom" });
+    });
+
+    it("caches kanaPreference so repeated calls do not query localStorage again", () => {
+        i18next.language = "ja";
+        getItemSpy.mockReturnValue("kana");
+        i18next.t.mockReturnValue({ kanji: "漢字テキスト", kana: "かなテキスト" });
+        expect(_("first")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledWith("kanaPreference");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+
+        expect(_("second")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("resets cached kanaPreference when _resetKanaCache is called directly or via window", () => {
+        i18next.language = "ja";
+        getItemSpy.mockReturnValue("kana");
+        i18next.t.mockReturnValue({ kanji: "漢字テキスト", kana: "かなテキスト" });
+        expect(_("first")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+
+        expect(typeof window._resetKanaCache).toBe("function");
+        window._resetKanaCache();
+
+        expect(_("second")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(2);
+
+        _resetKanaCache();
+        expect(_("third")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it("invalidates cached kanaPreference on storage event for kanaPreference", () => {
+        i18next.language = "ja";
+        getItemSpy.mockReturnValue("kana");
+        i18next.t.mockReturnValue({ kanji: "漢字テキスト", kana: "かなテキスト" });
+        expect(_("first")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+
+        const event = new Event("storage");
+        event.key = "kanaPreference";
+        window.dispatchEvent(event);
+
+        expect(_("second")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("invalidates cached kanaPreference on storage event with null key (clear)", () => {
+        i18next.language = "ja";
+        getItemSpy.mockReturnValue("kana");
+        i18next.t.mockReturnValue({ kanji: "漢字テキスト", kana: "かなテキスト" });
+        expect(_("first")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+
+        const event = new Event("storage");
+        event.key = null;
+        window.dispatchEvent(event);
+
+        expect(_("second")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not invalidate cache on storage event for an unrelated key", () => {
+        i18next.language = "ja";
+        getItemSpy.mockReturnValue("kana");
+        i18next.t.mockReturnValue({ kanji: "漢字テキスト", kana: "かなテキスト" });
+        expect(_("first")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
+
+        const event = new Event("storage");
+        event.key = "otherSetting";
+        window.dispatchEvent(event);
+
+        expect(_("second")).toBe("かなテキスト");
+        expect(getItemSpy).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -1324,27 +1438,108 @@ describe("importMembers() additional branches", () => {
 
 describe("announceToScreenReader()", () => {
     let mockElement;
+    let appendedRegion;
+    let freshAnnounceToScreenReader;
+
     beforeEach(() => {
+        appendedRegion = null;
         mockElement = { setAttribute: jest.fn(), style: {} };
-        document.getElementById = jest.fn(() => null);
+        // Mimic a real DOM: getElementById only finds the region once
+        // appendChild has actually inserted it.
+        document.getElementById = jest.fn(() => appendedRegion);
         document.createElement = jest.fn(() => mockElement);
-        document.body.appendChild = jest.fn();
+        document.body.appendChild = jest.fn(el => {
+            appendedRegion = el;
+        });
+        // Reset modules so each test gets its own live-region-ready state,
+        // instead of sharing it with whichever test ran first.
+        jest.resetModules();
+        freshAnnounceToScreenReader = require("../utils.js").announceToScreenReader;
     });
 
-    it("creates a live region and sets textContent", () => {
-        announceToScreenReader("Test message 1");
+    it("creates and appends a live region before setting its first textContent", () => {
+        jest.useFakeTimers();
+
+        freshAnnounceToScreenReader("Test message 1");
         expect(document.createElement).toHaveBeenCalledWith("div");
         expect(mockElement.id).toBe("mbA11yLiveRegion");
-        expect(mockElement.textContent).toBe("Test message 1");
         expect(mockElement.setAttribute).toHaveBeenCalledWith("aria-live", "polite");
         expect(document.body.appendChild).toHaveBeenCalledWith(mockElement);
+        // The region must exist in the DOM for at least a tick before its
+        // content changes, or some screen readers miss the announcement.
+        expect(mockElement.textContent).toBeUndefined();
+
+        jest.runAllTimers();
+        expect(mockElement.textContent).toBe("Test message 1");
+
+        jest.useRealTimers();
     });
 
-    it("reuses the existing live region", () => {
-        document.getElementById = jest.fn(() => mockElement);
-        announceToScreenReader("Second message");
+    it("announces back-to-back messages in order instead of dropping one", () => {
+        jest.useFakeTimers();
+
+        freshAnnounceToScreenReader("Help closed");
+        freshAnnounceToScreenReader("Start by dragging a block");
+        // Neither message is lost: the first call establishes the region,
+        // the second just joins the queue behind it.
+        expect(mockElement.textContent).toBeUndefined();
+
+        // The first tick registers the region and announces the first message.
+        jest.runOnlyPendingTimers();
+        expect(mockElement.textContent).toBe("Help closed");
+
+        // The second message replaces it only after the first had its turn.
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Start by dragging a block");
+
+        jest.useRealTimers();
+    });
+
+    it("re-announces an identical repeated message by clearing it first", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("Setup message");
+        jest.runAllTimers();
+
+        freshAnnounceToScreenReader("Repeat message");
+        freshAnnounceToScreenReader("Repeat message");
+        // The first write happens right away, since the region is ready and idle.
+        expect(mockElement.textContent).toBe("Repeat message");
+
+        // Some browsers won't re-announce a live region whose text doesn't
+        // actually change, so the identical repeat clears it first...
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("");
+
+        // ...then writes the message again on a later tick.
+        jest.runOnlyPendingTimers();
+        expect(mockElement.textContent).toBe("Repeat message");
+
+        jest.useRealTimers();
+    });
+
+    it("reuses the existing live region instead of creating a new one", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("First message");
+        jest.runAllTimers();
+        document.createElement.mockClear();
+
+        freshAnnounceToScreenReader("Second message");
+
         expect(document.createElement).not.toHaveBeenCalled();
         expect(mockElement.textContent).toBe("Second message");
+
+        jest.useRealTimers();
+    });
+
+    it("writes synchronously once the region is established and idle", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("First message");
+        jest.runAllTimers();
+
+        freshAnnounceToScreenReader("Next message");
+        expect(mockElement.textContent).toBe("Next message");
+
+        jest.useRealTimers();
     });
 });
 

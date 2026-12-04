@@ -16,7 +16,7 @@
 /*
    global
 
-   _, LegoWidget
+   _, LegoWidget, announceToScreenReader
 */
 /*
     Globals location
@@ -48,6 +48,7 @@ function LegoBricksLayout() {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("LEGO Bricks opened"));
 
         widgetWindow.onclose = () => {
             this._stopPlayback();
@@ -71,6 +72,7 @@ function LegoBricksLayout() {
             this._offscreenCtx = null;
             this._offscreenMediaElement = null;
             this.running = false;
+            announceToScreenReader(_("LEGO Bricks closed"));
             widgetWindow.destroy();
         };
 
@@ -92,8 +94,15 @@ function LegoBricksLayout() {
                 this._stopPlayback();
             } else {
                 this._playPhrase();
-                const img = this.playButton.querySelector("img");
-                if (img) img.src = "header-icons/stop-button.svg";
+                if (this.isPlaying) {
+                    const img = this.playButton.querySelector("img");
+                    if (img) {
+                        img.src = "header-icons/stop-button.svg";
+                        img.title = _("Stop");
+                        img.alt = _("Stop");
+                    }
+                    this.playButton.setAttribute("aria-label", _("Stop"));
+                }
             }
         };
 

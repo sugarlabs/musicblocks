@@ -73,10 +73,14 @@ function setupHeapBlocks(activity) {
                 logo.turtleHeaps[turtle] = [];
             }
 
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "heap"]);
                 return JSON.stringify([]);
@@ -214,11 +218,15 @@ function setupHeapBlocks(activity) {
                 logo.turtleHeaps[turtle] = [];
             }
 
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             // If in status matrix, push information to the status fields
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "heapLength"]);
                 return 0;
@@ -471,7 +479,7 @@ function setupHeapBlocks(activity) {
                 return 0;
             }
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            if (typeof a === "number") {
+            if (typeof a === "number" && !Number.isNaN(a)) {
                 if (!(turtle in logo.turtleHeaps)) {
                     logo.turtleHeaps[turtle] = [];
                 }
@@ -579,7 +587,7 @@ function setupHeapBlocks(activity) {
                 return;
             }
 
-            if (typeof args[0] !== "number") {
+            if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 return;
             }

@@ -45,6 +45,8 @@ var SOLFEGECONVERSIONTABLE = {
     "D♯": "re" + SHARP,
     "E♭": "mi" + FLAT,
     "E": "mi",
+    "E♯": "mi" + SHARP,
+    "F♭": "fa" + FLAT,
     "F": "fa",
     "F♯": "fa" + SHARP,
     "G♭": "sol" + FLAT,
@@ -183,6 +185,10 @@ var SELECTORSTRINGS = [
     _("jazz minor"),
     //.TRANS: bebop scale for music
     _("bebop"),
+    //.TRANS: major bebop scale for music
+    _("major bebop"),
+    //.TRANS: minor bebop scale for music, also known as the bebop dorian scale
+    _("minor bebop"),
     _("arabic"),
     _("byzantine"),
     //.TRANS: musical scale for music by Verdi
@@ -202,6 +208,10 @@ var SELECTORSTRINGS = [
     //.TRANS: major blues scale for music
     _("major blues"),
     _("whole tone"),
+    //.TRANS: augmented (hexatonic) scale for music: alternating minor thirds and semitones
+    _("augmented"),
+    //.TRANS: Prometheus scale for music, named after a work by Scriabin
+    _("prometheus"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
     _("minor pentatonic"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "major pentatonic"
@@ -273,19 +283,29 @@ var SELECTORSTRINGS = [
     _("pink noise"),
     _("custom"),
     _("snare drum"),
+    _("snare hard"),
+    _("snare soft"),
+    _("snare roll"),
     _("kick drum"),
-    _("tom tom"),
-    _("floor tom"),
+    _("heavy kick"),
     _("bass drum"),
+    _("tom tom"),
+    _("tom hi"),
+    _("tom mid"),
+    _("tom lo"),
+    _("floor tom"),
     _("cup drum"),
     _("darbuka drum"),
+    _("japanese drum"),
     _("hi hat"),
+    _("cymbal closed"),
+    _("cymbal open"),
+    _("cymbal pedal"),
+    _("finger cymbals"),
     _("ride bell"),
     _("cow bell"),
-    _("japanese drum"),
-    // _('japanese bell'),
+    _("sonic cowbell"),
     _("triangle bell"),
-    _("finger cymbals"),
     _("chime"),
     _("gong"),
     _("clang"),

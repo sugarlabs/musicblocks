@@ -378,6 +378,7 @@ class BlockDragController {
         }
 
         // Record position changes for undo/redo
+        let move = null;
         if (blocks.dragStartX !== undefined && blocks.dragStartY !== undefined) {
             const myBlock = blocks.blockList[thisBlock];
             if (myBlock && myBlock.container) {
@@ -386,15 +387,19 @@ class BlockDragController {
                     myBlock.container.y !== blocks.dragStartY
                 ) {
                     if (!blocks.isUndoingOrRedoing) {
-                        blocks.actionHistory.push({
+                        move = {
                             type: "move",
                             blockId: thisBlock,
                             oldX: blocks.dragStartX,
                             oldY: blocks.dragStartY,
                             newX: myBlock.container.x,
-                            newY: myBlock.container.y
-                        });
-                        blocks.redoActionHistory = [];
+                            newY: myBlock.container.y,
+                            from: blocks.dockOf(myBlock),
+                            bottom:
+                                myBlock.docks[0][2] === "out"
+                                    ? blocks.findBottomBlock(thisBlock)
+                                    : null
+                        };
                     }
                 }
             }
@@ -474,20 +479,41 @@ class BlockDragController {
 
         /** If it is an arg block, where is it coming from? */
         if (myBlock.isArgBlock() && c !== null) {
-            /**
-             * We care about twoarg (2arg) blocks with
-             * connections to the first arg;
-             */
-            if (blocks.blockList[c].isTwoArgBlock() || blocks.blockList[c].isArgClamp()) {
-                if (cBlock.connections[1] === thisBlock) {
-                    blocks._checkTwoArgBlocks.push(c);
+            let currentBlk = thisBlock;
+            let currentParent = c;
+            while (currentParent !== null) {
+                const parentBlock = blocks.blockList[currentParent];
+                if (!parentBlock) break;
+
+                const isTwoArg =
+                    (typeof parentBlock.isTwoArgBlock === "function" &&
+                        parentBlock.isTwoArgBlock()) ||
+                    (typeof parentBlock.isArgClamp === "function" && parentBlock.isArgClamp()) ||
+                    (typeof parentBlock.isArgBlock === "function" &&
+                        parentBlock.isArgBlock() &&
+                        typeof parentBlock.isExpandableBlock === "function" &&
+                        parentBlock.isExpandableBlock());
+
+                if (isTwoArg) {
+                    if (
+                        parentBlock.connections[1] === currentBlk ||
+                        parentBlock.connections[2] === currentBlk
+                    ) {
+                        if (!blocks._checkTwoArgBlocks.includes(currentParent)) {
+                            blocks._checkTwoArgBlocks.push(currentParent);
+                        }
+                    }
                 }
-            } else if (
-                (blocks.blockList[c].isArgBlock() && blocks.blockList[c].isExpandableBlock()) ||
-                blocks.blockList[c].isArgClamp()
-            ) {
-                if (cBlock.connections[1] === thisBlock) {
-                    blocks._checkTwoArgBlocks.push(c);
+
+                if (
+                    typeof parentBlock.isArgumentLikeBlock === "function" &&
+                    parentBlock.isArgumentLikeBlock() &&
+                    parentBlock.connections[0] !== null
+                ) {
+                    currentBlk = currentParent;
+                    currentParent = parentBlock.connections[0];
+                } else {
+                    break;
                 }
             }
         }
@@ -684,6 +710,7 @@ class BlockDragController {
                                 myBlock.container.y += bounceFactor;
                             }
 
+                            blocks._updateSpatialGrid(thisBlock);
                             bounced = true;
                         }
                     }
@@ -845,6 +872,9 @@ class BlockDragController {
                     }
                 } else if (myBlock.isArgBlock()) {
                     blocks.blockList[connection].connections[0] = null;
+                    if (move) {
+                        move.displaced = connection;
+                    }
 
                     /** If we are replacing an arg block, put certain default blocks in the trash */
                     if (
@@ -857,7 +887,10 @@ class BlockDragController {
                             "text"
                         ].includes(blocks.blockList[connection].name)
                     ) {
-                        blocks.sendStackToTrash(blocks.blockList[connection]);
+                        blocks.sendStackToTrash(blocks.blockList[connection], move === null, {
+                            parent: newBlock,
+                            slot: newConnection
+                        });
                     } else {
                         this.findDragGroup(connection);
                         for (let c = 0; c < blocks.dragGroup.length; c++) {
@@ -1068,24 +1101,43 @@ class BlockDragController {
 
         /** If it is an arg block, where is it coming from? */
         if (myBlock.isArgumentLikeBlock() && newBlock !== null) {
-            const parentBlock = blocks.blockList[newBlock];
+            let currentBlk = thisBlock;
+            let currentParent = newBlock;
+            while (currentParent !== null) {
+                const parentBlock = blocks.blockList[currentParent];
+                if (!parentBlock) break;
 
-            // Find which connection index this block is attached to
-            const connectionIndex = parentBlock.connections.indexOf(thisBlock);
+                // Find which connection index this block is attached to
+                const connectionIndex = parentBlock.connections.indexOf(currentBlk);
 
-            // Guard against invalid index (can happen during drag/undo/intermediate states)
-            if (connectionIndex !== -1) {
-                // Ask the parent block what type of layout update it needs for this connection
-                const updateType = parentBlock.getLayoutUpdateType(connectionIndex);
+                // Guard against invalid index (can happen during drag/undo/intermediate states)
+                if (
+                    connectionIndex !== -1 &&
+                    typeof parentBlock.getLayoutUpdateType === "function"
+                ) {
+                    // Ask the parent block what type of layout update it needs for this connection
+                    const updateType = parentBlock.getLayoutUpdateType(connectionIndex);
 
-                if (updateType === "ARG") {
-                    if (!blocks._checkTwoArgBlocks.includes(newBlock)) {
-                        blocks._checkTwoArgBlocks.push(newBlock);
+                    if (updateType === "ARG") {
+                        if (!blocks._checkTwoArgBlocks.includes(currentParent)) {
+                            blocks._checkTwoArgBlocks.push(currentParent);
+                        }
+                    } else if (updateType === "FLOW") {
+                        if (!checkArgBlocks.includes(currentParent)) {
+                            checkArgBlocks.push(currentParent);
+                        }
                     }
-                } else if (updateType === "FLOW") {
-                    if (!checkArgBlocks.includes(newBlock)) {
-                        checkArgBlocks.push(newBlock);
-                    }
+                }
+
+                if (
+                    typeof parentBlock.isArgumentLikeBlock === "function" &&
+                    parentBlock.isArgumentLikeBlock() &&
+                    parentBlock.connections[0] !== null
+                ) {
+                    currentBlk = currentParent;
+                    currentParent = parentBlock.connections[0];
+                } else {
+                    break;
                 }
             }
         }
@@ -1139,6 +1191,11 @@ class BlockDragController {
         blocks.isBlockMoving = false;
         blocks.adjustExpandableClampBlock();
         blocks.activity.refreshCanvas();
+        if (move) {
+            move.to = blocks.dockOf(myBlock);
+            blocks.actionHistory.push(move);
+            blocks.redoActionHistory = [];
+        }
 
         if (blocks.activity.turtles.running()) {
             blocks.activity.logo.doStopTurtles();

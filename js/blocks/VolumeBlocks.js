@@ -73,10 +73,14 @@ function setupVolumeBlocks(activity) {
          * @returns {number} The synth volume.
          */
         arg(logo, turtle, blk, receivedArg) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "synth volume"]);
             } else {
@@ -146,10 +150,14 @@ function setupVolumeBlocks(activity) {
          * @returns {number} The master volume.
          */
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "volume"]);
             } else {
@@ -388,7 +396,7 @@ function setupVolumeBlocks(activity) {
                 arg0 = args[0];
             }
 
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || Number.isNaN(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 50;
             } else {
@@ -462,7 +470,7 @@ function setupVolumeBlocks(activity) {
                 Singer.setSynthVolume(logo, turtle, synth, arg1);
             }
 
-            const listenerName = "_synthvolume_" + turtle;
+            const listenerName = "_synthvolume_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -570,7 +578,7 @@ function setupVolumeBlocks(activity) {
             }
 
             let arg1;
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || Number.isNaN(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 50;
             } else {
@@ -620,7 +628,7 @@ function setupVolumeBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             if (args.length === 1) {
-                if (typeof args[0] !== "number") {
+                if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else {
                     if (args[0] === 100 || args[0] === -100) {
@@ -670,7 +678,7 @@ function setupVolumeBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             if (args.length === 1) {
-                if (typeof args[0] !== "number") {
+                if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else {
                     Singer.VolumeActions.setMasterVolume(args[0], turtle, blk);
@@ -727,7 +735,7 @@ function setupVolumeBlocks(activity) {
             }
 
             let arg;
-            if (args[0] === null || typeof args[0] !== "number") {
+            if (args[0] === null || typeof args[0] !== "number" || Number.isNaN(args[0])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 50;
             } else {
@@ -751,7 +759,7 @@ function setupVolumeBlocks(activity) {
                 Singer.setMasterVolume(logo, arg);
             }
 
-            const listenerName = "_volume_" + turtle;
+            const listenerName = "_volume_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -813,7 +821,7 @@ function setupVolumeBlocks(activity) {
             if (args[1] === undefined) return;
 
             let arg = args[0];
-            if (arg === null || typeof arg !== "number") {
+            if (arg === null || typeof arg !== "number" || Number.isNaN(arg)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 0;
             }
