@@ -3660,8 +3660,11 @@ describe("PhraseMaker Widget", () => {
             };
 
             const ownedInput = document.createElement("input");
-            document.body.appendChild(ownedInput);
+            const frame = document.createElement("div");
+            frame.appendChild(ownedInput);
+            document.body.appendChild(frame);
             ownedInput.focus();
+            expect(document.activeElement).toBe(ownedInput);
 
             phraseMaker._lyricsInputs = [ownedInput];
             phraseMaker.activity = {
@@ -3674,8 +3677,6 @@ describe("PhraseMaker Widget", () => {
                 },
                 hideMsgs: jest.fn()
             };
-            const frame = document.createElement("div");
-            frame.appendChild(ownedInput);
             phraseMaker.widgetWindow = {
                 getWidgetFrame: jest.fn(() => frame),
                 destroy: jest.fn()

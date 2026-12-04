@@ -1618,6 +1618,61 @@ describe("AIDebuggerWidget", () => {
             expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
             expect(mockActivity.isInputON).toBe(true);
         });
+
+        test("clears isInputON on onclose when hasActiveInputLock is false and focus is non-editable", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => false);
+            window.widgetWindows.isEditableElement = jest.fn(() => false);
+            debuggerWidget.init(mockActivity);
+
+            mockWidgetWindow.onclose();
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(false);
+        });
+
+        test("preserves isInputON on real destroy when focus returns to an external text input", () => {
+            const prevDocById = global.docById;
+            const prevMakeAccessible = global.makeKeyboardAccessible;
+            global.docById = id => document.getElementById(id);
+            global.makeKeyboardAccessible =
+                require("../../utils/dom-helpers").makeKeyboardAccessible;
+
+            const floatingWindows = document.createElement("div");
+            floatingWindows.id = "floatingWindows";
+            const canvas = document.createElement("canvas");
+            canvas.id = "myCanvas";
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.append(floatingWindows, canvas, externalInput);
+
+            require("../widgetWindows.js");
+            window.widgetWindows.openWindows = {};
+            externalInput.focus();
+
+            const realWin = window.widgetWindows.windowFor(debuggerWidget, "Debugger");
+            const originalWindowFor = window.widgetWindows.windowFor;
+            window.widgetWindows.windowFor = jest.fn(() => realWin);
+
+            window.ActivityContext = { getActivity: () => mockActivity };
+            try {
+                debuggerWidget.init(mockActivity);
+                const innerBtn = document.createElement("button");
+                realWin._frame.appendChild(innerBtn);
+                innerBtn.focus();
+                expect(mockActivity.isInputON).toBe(true);
+
+                realWin.onclose();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                window.widgetWindows.windowFor = originalWindowFor;
+                delete window.ActivityContext;
+                global.docById = prevDocById;
+                global.makeKeyboardAccessible = prevMakeAccessible;
+                floatingWindows.remove();
+                canvas.remove();
+                externalInput.remove();
+            }
+        });
     });
 
     describe("Layout & Chat UI Elements", () => {

@@ -225,15 +225,17 @@ function AIDebuggerWidget() {
             announceToScreenReader(_("Debugger closed"));
             widgetWindow._ownsInputLock = false;
             widgetWindow.destroy();
-            if (
-                this.activity &&
-                !(
-                    typeof window !== "undefined" &&
-                    window.widgetWindows &&
-                    typeof window.widgetWindows.hasActiveInputLock === "function" &&
-                    window.widgetWindows.hasActiveInputLock(widgetWindow)
-                )
-            ) {
+            const activeEditable =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.isEditableElement === "function" &&
+                window.widgetWindows.isEditableElement(document.activeElement);
+            const otherLockActive =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.hasActiveInputLock === "function" &&
+                window.widgetWindows.hasActiveInputLock(widgetWindow);
+            if (this.activity && !activeEditable && !otherLockActive) {
                 this.activity.isInputON = false;
             }
         };

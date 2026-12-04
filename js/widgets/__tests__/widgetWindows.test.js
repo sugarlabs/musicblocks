@@ -588,6 +588,36 @@ describe("widgetWindows", () => {
             }
         });
 
+        test.each(["range", "checkbox", "button"])(
+            "resets activity.isInputON when focus restores to non-text input type=%s (#10570)",
+            inputType => {
+                const nonTextInput = document.createElement("input");
+                nonTextInput.type = inputType;
+                document.body.appendChild(nonTextInput);
+
+                const win = createTestWindow();
+                win._previouslyFocused = nonTextInput;
+
+                const innerInput = document.createElement("input");
+                win._frame.appendChild(innerInput);
+                innerInput.focus();
+
+                const mockActivity = { isInputON: true };
+                window.ActivityContext = {
+                    getActivity: jest.fn(() => mockActivity)
+                };
+
+                try {
+                    win.destroy();
+                    expect(document.activeElement).toBe(nonTextInput);
+                    expect(mockActivity.isInputON).toBe(false);
+                } finally {
+                    delete window.ActivityContext;
+                    nonTextInput.remove();
+                }
+            }
+        );
+
         test("leaves activity.isInputON unchanged when destroyed while focus is outside (#10570)", () => {
             const outsideInput = document.createElement("input");
             document.body.appendChild(outsideInput);

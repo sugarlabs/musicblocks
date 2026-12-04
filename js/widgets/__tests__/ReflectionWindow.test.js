@@ -187,6 +187,24 @@ describe("ReflectionWindow", () => {
             expect(announceToScreenReader).toHaveBeenCalledWith("Reflection closed");
         });
 
+        test("preserves activity.isInputON on close when another lock owner remains or editable input is focused", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => true);
+            window.widgetWindows.isEditableElement = jest.fn(() => false);
+            widgetWindow._ownsInputLock = true;
+            open();
+
+            widgetWindow.onclose();
+
+            expect(widgetWindow._ownsInputLock).toBe(false);
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(widgetWindow);
+            expect(activity.isInputON).toBe(true);
+
+            window.widgetWindows.hasActiveInputLock.mockReturnValue(false);
+            window.widgetWindows.isEditableElement.mockReturnValue(true);
+            widgetWindow.onclose();
+            expect(activity.isInputON).toBe(true);
+        });
+
         test("aborts the requests in flight and drops queued messages", async () => {
             const reflection = open();
             let signal;

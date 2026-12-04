@@ -436,7 +436,13 @@ window.widgetWindows = {
      */
     isEditableElement(el) {
         return Boolean(
-            el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)
+            el &&
+            ((el.tagName === "INPUT" &&
+                ["text", "search", "email", "url", "tel", "password", "number"].includes(
+                    el.type
+                )) ||
+                el.tagName === "TEXTAREA" ||
+                el.isContentEditable)
         );
     },
 

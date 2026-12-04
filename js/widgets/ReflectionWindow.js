@@ -151,7 +151,22 @@ class ReflectionWindow {
         }
         // Closed before the first reply came, so the next open has to ask again.
         if (this.chatHistory.length === 0) this.triggerFirst = false;
-        this.activity.isInputON = false;
+        if (this.widgetWindow) {
+            this.widgetWindow._ownsInputLock = false;
+        }
+        const activeEditable =
+            typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.isEditableElement === "function" &&
+            window.widgetWindows.isEditableElement(document.activeElement);
+        const otherLockActive =
+            typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.hasActiveInputLock === "function" &&
+            window.widgetWindows.hasActiveInputLock(this.widgetWindow);
+        if (this.activity && !activeEditable && !otherLockActive) {
+            this.activity.isInputON = false;
+        }
         this._endSession();
         announceToScreenReader(_("Reflection closed"));
         this.widgetWindow.destroy();
