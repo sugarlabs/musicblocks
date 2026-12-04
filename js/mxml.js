@@ -149,16 +149,21 @@ const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
 /**
- * Whether each staged note is accented or played as a harmonic. The staging is in the order the
- * blocks ran, so the relative-volume and harmonic blocks around a note are counted here, before
- * nested notes are taken apart into voices and their markers are moved.
+ * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
+ * staging is in the order the blocks ran, so the blocks around a note are read here, before
+ * nested notes are taken apart into voices and their markers are moved. A slur starts on the
+ * first note staged after "begin slur" and ends on the last one before "end slur", the way
+ * lilypond.js writes it; a Slur block around nested notes stages "begin slur" ahead of their
+ * voice marker.
  * @param {Array} notes - logo.notation.notationStaging[voice]
- * @returns {Map<Array, {accent: boolean, harmonic: boolean}>} keyed by staged note
+ * @returns {Map<Array, {accent: boolean, harmonic: boolean, slurStart: boolean,
+ *   slurStop: boolean}>} keyed by staged note
  */
 const _noteScopes = notes => {
     const scopes = new Map();
     let accents = 0,
-        harmonics = 0;
+        harmonics = 0,
+        previous = -1;
     for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
         const entry = notes[i];
         if (entry === "begin articulation") accents++;
@@ -166,7 +171,13 @@ const _noteScopes = notes => {
         if (entry === "begin harmonics") harmonics++;
         if (entry === "end harmonics") harmonics = Math.max(0, harmonics - 1);
         if (Array.isArray(entry)) {
-            scopes.set(entry, { accent: accents > 0, harmonic: harmonics > 0 });
+            scopes.set(entry, {
+                accent: accents > 0,
+                harmonic: harmonics > 0,
+                slurStart: _markersUntilNextNote(notes, previous + 1).includes("begin slur"),
+                slurStop: _markersUntilNextNote(notes, i + 1).includes("end slur")
+            });
+            previous = i;
         }
     }
     return scopes;
@@ -369,26 +380,34 @@ const _noteLength = (obj, divisionsPerWholeNote) => {
 /**
  * The note values that make up a length, for the part of a note on one side of a barline,
  * which is written as tied notes. Longest first, and a value half the one before it becomes
- * a dot on that one, so three quarters of a whole note is a dotted half.
+ * a dot on that one, so three quarters of a whole note is a dotted half. The parts of a tuplet
+ * keep its ratio, each taking normal/actual of its note value, and carry no dots, since a
+ * tuplet note is written without them.
  * @param {number} length - in divisions
  * @param {number} divisionsPerWholeNote - the voice's grid
- * @returns {?Array<[number, number]>} [note value, dots] for each note, or null when no notes
- *   MusicXML has a type for add up to the length exactly.
+ * @param {?{actualNotes: number, normalNotes: number}} timeModification - the tuplet, if any
+ * @returns {?Array<[number, number, number]>} [note value, dots, divisions] for each note, or
+ *   null when no notes MusicXML has a type for add up to the length exactly.
  */
-const _tiedNoteValues = (length, divisionsPerWholeNote) => {
+const _tiedNoteValues = (length, divisionsPerWholeNote, timeModification = null) => {
+    const scale = timeModification
+        ? timeModification.normalNotes / timeModification.actualNotes
+        : 1;
     const values = [];
     // The shortest value the last note covers, counting its dots.
     let lastValue = null;
     let left = length;
     for (const noteValue of MXML_NOTE_TYPES.keys()) {
-        const size = divisionsPerWholeNote / noteValue;
+        const size = (divisionsPerWholeNote / noteValue) * scale;
         if (!Number.isInteger(size)) break;
         // Only whole notes can repeat; anything shorter fits at most once in what's left.
         while (left > size - DIVISIONS_EPSILON) {
-            if (values.length > 0 && lastValue * 2 === noteValue) {
-                values[values.length - 1][1]++;
+            const last = values[values.length - 1];
+            if (!timeModification && last && lastValue * 2 === noteValue) {
+                last[1]++;
+                last[2] += size;
             } else {
-                values.push([noteValue, 0]);
+                values.push([noteValue, 0, size]);
             }
             lastValue = noteValue;
             left -= size;
@@ -855,8 +874,21 @@ class MusicXMLExporter {
                 // Notes of those voices not written yet, each with the position it starts at.
                 // They're written at the end of the measure they start in, after a <backup>.
                 let voiceNotes = [];
+                // Where the last note queued in each voice number ends. A voice is one track,
+                // so a passage that starts while an earlier one still sounds takes voices the
+                // earlier one isn't using.
+                const voiceEnds = [];
                 const queueVoices = (voices, start) => {
-                    voices.forEach((voice, index) => {
+                    const taken = new Set();
+                    voices.forEach(voice => {
+                        let number = 2;
+                        while (
+                            taken.has(number) ||
+                            (voiceEnds[number] ?? -Infinity) > start + DIVISIONS_EPSILON
+                        ) {
+                            number++;
+                        }
+                        taken.add(number);
                         let position = start,
                             previous = -1;
                         voice.forEach((entry, k) => {
@@ -882,15 +914,16 @@ class MusicXMLExporter {
                                 marks: {
                                     tieStop: before.includes("tie"),
                                     tieStart: after.includes("tie"),
-                                    slurStart: before.includes("begin slur"),
-                                    slurStop: after.includes("end slur"),
+                                    slurStart: scopes.get(entry).slurStart,
+                                    slurStop: scopes.get(entry).slurStop,
                                     accent: scopes.get(entry).accent,
                                     harmonic: scopes.get(entry).harmonic,
-                                    voice: index + 2
+                                    voice: number
                                 }
                             });
                             position += length.preciseDur;
                         });
+                        voiceEnds[number] = position;
                     });
                 };
                 // Writes the waiting notes that start before `until`, the end of the measure.
@@ -918,30 +951,43 @@ class MusicXMLExporter {
                         let pieces = [
                             { entry: note.entry, length: note.length, marks: note.marks }
                         ];
-                        // A tuplet is left whole: its parts would be tuplets of their own.
+                        const { timeModification } = note.length;
                         const values =
-                            (crosses || note.isRemainder) && !note.length.timeModification
-                                ? _tiedNoteValues(fits, divisionsPerWholeNote)
+                            crosses || note.isRemainder
+                                ? _tiedNoteValues(fits, divisionsPerWholeNote, timeModification)
                                 : null;
                         const restValues = crosses
-                            ? _tiedNoteValues(length - fits, divisionsPerWholeNote)
+                            ? _tiedNoteValues(
+                                  length - fits,
+                                  divisionsPerWholeNote,
+                                  timeModification
+                              )
                             : [];
                         if (values !== null && restValues !== null) {
                             // Rests are cut the same way, but never tied.
                             const tie = part.isPercussion
                                 ? Boolean(note.entry[MXML_DRUM])
                                 : pitches[0] !== "R";
-                            pieces = values.map(([noteValue, dots], k) => {
+                            pieces = values.map(([noteValue, dots, size], k) => {
                                 const first = k === 0;
                                 const last = k === values.length - 1;
                                 const entry = note.entry.slice();
-                                entry[1] = noteValue;
-                                entry[2] = dots;
+                                if (timeModification) {
+                                    // A tuplet's <type> is its rounded-down note value.
+                                    entry[MXML_ROUNDDOWN] = noteValue;
+                                } else {
+                                    entry[1] = noteValue;
+                                    entry[2] = dots;
+                                    // A tuplet length that couldn't be written as one was
+                                    // rounded; each part is now exactly the plain note it is.
+                                    entry[MXML_TUPLETVALUE] = null;
+                                    entry[MXML_ROUNDDOWN] = null;
+                                }
                                 // The staccato is written on the first part only.
                                 if (!first) entry[6] = false;
                                 return {
                                     entry,
-                                    length: _noteLength(entry, divisionsPerWholeNote),
+                                    length: { preciseDur: size, dur: size, timeModification },
                                     marks: {
                                         ...note.marks,
                                         tieStop: first ? note.marks.tieStop : tie,
@@ -961,7 +1007,7 @@ class MusicXMLExporter {
                                     length: {
                                         preciseDur: length - fits,
                                         dur: Math.round(length - fits),
-                                        timeModification: null
+                                        timeModification
                                     },
                                     words: [],
                                     isRemainder: true,
@@ -1150,15 +1196,13 @@ class MusicXMLExporter {
                         next += 2;
                     }
 
-                    // Ties and slurs are markers staged between notes, in whatever order the blocks
-                    // produced them and possibly among other markers, so every marker in the gap is
-                    // read rather than only the adjacent entry.
+                    // Ties are markers staged between notes, in whatever order the blocks produced
+                    // them and possibly among other markers, so every marker in the gap is read
+                    // rather than only the adjacent entry. Slurs are read in _noteScopes.
                     const markersBefore = _markersUntilNextNote(notes, previousNote + 1);
                     const markersAfter = _markersUntilNextNote(notes, i + 1);
                     const tieStop = markersBefore.includes("tie");
-                    const slurStart = markersBefore.includes("begin slur");
                     const tieStart = markersAfter.includes("tie");
-                    const slurStop = markersAfter.includes("end slur");
                     previousNote = i;
 
                     let isChordNote = false;
@@ -1268,8 +1312,8 @@ class MusicXMLExporter {
                             {
                                 tieStop,
                                 tieStart,
-                                slurStart,
-                                slurStop,
+                                slurStart: scopes.get(obj).slurStart,
+                                slurStop: scopes.get(obj).slurStop,
                                 accent: scopes.get(obj).accent,
                                 harmonic: scopes.get(obj).harmonic,
                                 voice: hasVoices ? 1 : undefined
