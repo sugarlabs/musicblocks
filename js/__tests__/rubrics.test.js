@@ -632,5 +632,30 @@ describe("rubrics.js test suite", () => {
             expect(stats.ornaments).toBe(1);
             expect(stats.numberOfNotes).toBe(0);
         });
+
+        it.each([
+            ["null activity", null],
+            ["undefined activity", undefined],
+            ["empty activity without logo or blocks", {}],
+            ["missing notation and blocks", { logo: {} }],
+            ["null notation and missing blockList", { logo: { notation: null }, blocks: {} }],
+            [
+                "non-array blockList",
+                { logo: { notation: { notationStaging: null } }, blocks: { blockList: "invalid" } }
+            ]
+        ])("returns zero counters and undefined extrema for %s", (_label, activity) => {
+            const stats = getStatsFromNotation(activity);
+
+            expect(stats.duples).toBe(0);
+            expect(stats.triplets).toBe(0);
+            expect(stats.quintuplets).toBe(0);
+            expect(stats.numberOfNotes).toBe(0);
+            expect(stats.rests).toBe(0);
+            expect(stats.ornaments).toBe(0);
+            expect(stats.pitches).toEqual([]);
+            expect(stats.pitchNames.size).toBe(0);
+            expect(stats.lowestNote).toBeUndefined();
+            expect(stats.highestNote).toBeUndefined();
+        });
     });
 });
