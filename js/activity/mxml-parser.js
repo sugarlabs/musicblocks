@@ -548,6 +548,54 @@ const _MXML_MODE_NAME = {
 
 const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
 
+const _MXML_BEAT_UNIT_QUARTERS = {
+    "maxima": 32,
+    "long": 16,
+    "breve": 8,
+    "whole": 4,
+    "half": 2,
+    "quarter": 1,
+    "eighth": 1 / 2,
+    "16th": 1 / 4,
+    "32nd": 1 / 8,
+    "64th": 1 / 16,
+    "128th": 1 / 32,
+    "256th": 1 / 64,
+    "512th": 1 / 128,
+    "1024th": 1 / 256
+};
+
+/**
+ * Converts a regular MusicXML <metronome> mark to quarter notes per minute.
+ * @param {Element|null} metronomeEl - a MusicXML <metronome> element
+ * @returns {number|null}
+ */
+function _metronomeTempo(metronomeEl) {
+    if (metronomeEl === null) return null;
+
+    const beatUnitDuration = beatUnitEl => {
+        const quarters = _MXML_BEAT_UNIT_QUARTERS[_text(beatUnitEl, "beat-unit")?.trim()];
+        if (quarters === undefined) return null;
+
+        const dots = beatUnitEl.querySelectorAll(":scope > beat-unit-dot").length;
+        return quarters * (2 - 1 / 2 ** dots);
+    };
+
+    let quarters = beatUnitDuration(metronomeEl);
+    if (quarters === null) return null;
+    for (const tiedBeatUnit of metronomeEl.querySelectorAll(":scope > beat-unit-tied")) {
+        const tiedDuration = beatUnitDuration(tiedBeatUnit);
+        if (tiedDuration === null) return null;
+        quarters += tiedDuration;
+    }
+
+    const perMinute = Number(_text(metronomeEl, "per-minute"));
+    if (!Number.isFinite(perMinute) || perMinute <= 0) return null;
+
+    const tempo = perMinute * quarters;
+    return Number.isFinite(tempo) && tempo > 0 ? tempo : null;
+}
+
 /**
  * Returns the Music Blocks volume for a supported MusicXML <dynamics>
  * element, or null when there is no supported marking.
@@ -661,8 +709,22 @@ function _tempoChanges(partEls) {
                         child.tagName === "sound"
                             ? child
                             : child.querySelector(":scope > sound[tempo]");
-                    const tempoBpm = Number(soundEl?.getAttribute("tempo"));
-                    const soundOffset = Number(soundEl ? _text(soundEl, "offset") : 0);
+                    const soundTempo = Number(soundEl?.getAttribute("tempo"));
+                    const hasSoundTempo = Number.isFinite(soundTempo) && soundTempo > 0;
+                    const metronomeTempo =
+                        child.tagName === "direction"
+                            ? _metronomeTempo(
+                                  child.querySelector(":scope > direction-type > metronome")
+                              )
+                            : null;
+                    const tempoBpm = hasSoundTempo ? soundTempo : metronomeTempo;
+                    const directionOffset =
+                        child.tagName === "direction"
+                            ? child.querySelector(':scope > offset[sound="yes"]')
+                            : null;
+                    const soundOffset = Number(
+                        (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
+                    );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
                         changes.push({
                             measureIndex,
@@ -711,6 +773,16 @@ function _tempoChanges(partEls) {
 // a singer reads -- so begin/middle syllables get one and end/single don't.
 const _MXML_SYLLABIC_HYPHEN = new Set(["begin", "middle"]);
 
+// An empty <elision/> leaves the symbol to the application (MusicXML 4.0).
+// The undertie is the usual one, and it keeps the two syllables apart instead
+// of joining them into what reads as a single word.
+const _MXML_DEFAULT_ELISION = "‿";
+
+// An <elision> counts as empty when it has no text, or only the indentation a
+// pretty-printed file puts between its tags (spaces around a line break). A
+// space on its own is a symbol the score chose, so it stays.
+const _MXML_EMPTY_ELISION = /^([\t ]*[\n\r][\t\n\r ]*)?$/;
+
 // Verse numbers are strings in MusicXML ("1", "2", ...), so order them
 // numerically: a score with ten verses reads 1, 2, 10, not 1, 10, 2.
 const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { numeric: true });
@@ -719,10 +791,12 @@ const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { n
  * A note's <lyric> lines, one per verse, in verse-number order.
  *
  * A <lyric> carries one syllable; <syllabic> says whether that syllable
- * begins, continues, or ends a word (or stands alone). An empty <text> is a
- * melisma continuation (<extend/>) or an empty verse slot, so it adds no line
- * rather than a blank print. A <lyric> with no number is verse 1, MusicXML's
- * own default.
+ * begins, continues, or ends a word (or stands alone). An <elision> joins
+ * another syllable onto the same note, and each elided syllable may carry its
+ * own <syllabic>, so the last one decides whether the word goes on to the next
+ * note. An empty <text> is a melisma continuation (<extend/>) or an empty
+ * verse slot, so it adds no line rather than a blank print. A <lyric> with no
+ * number is verse 1, MusicXML's own default.
  *
  * @param {Element} noteEl - a MusicXML <note> element
  * @returns {Array<{number: string, text: string}>}
@@ -730,14 +804,18 @@ const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { n
 function _lyricTexts(noteEl) {
     const lines = [];
     for (const lyricEl of noteEl.querySelectorAll(":scope > lyric")) {
-        const raw = Array.from(
-            lyricEl.querySelectorAll(":scope > text, :scope > elision"),
-            textEl => textEl.textContent
-        )
+        const parts = Array.from(lyricEl.querySelectorAll(":scope > text, :scope > elision"));
+        if (!parts.some(el => el.localName === "text" && el.textContent.trim() !== "")) continue;
+        const raw = parts
+            .map(el =>
+                el.localName === "elision" && _MXML_EMPTY_ELISION.test(el.textContent)
+                    ? _MXML_DEFAULT_ELISION
+                    : el.textContent
+            )
             .join("")
             .trim();
-        if (raw === "") continue;
-        const syllabic = (_text(lyricEl, "syllabic") ?? "").trim();
+        const syllabics = lyricEl.querySelectorAll(":scope > syllabic");
+        const syllabic = (syllabics[syllabics.length - 1]?.textContent ?? "").trim();
         const text = _MXML_SYLLABIC_HYPHEN.has(syllabic) && !raw.endsWith("-") ? `${raw}-` : raw;
         lines.push({ number: lyricEl.getAttribute("number") ?? "1", text });
     }
