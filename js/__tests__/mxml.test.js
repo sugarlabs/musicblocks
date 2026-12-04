@@ -2084,6 +2084,32 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(typesOf(measures[1], "2")).toEqual(["32nd"]);
     });
 
+    it("cuts a nested tuplet into plain notes where no notes of the tuplet fit", () => {
+        // A triplet eighth, 128 divisions on a 1536 grid, starts 6 divisions before the
+        // barline. No triplet notes add up to 6, so that part is a plain 256th.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            note("D4", 8, 1),
+            note("E4", 32, 1),
+            note("F4", 128, 1),
+            "voice two",
+            [["A4"], 1, 0, [3, 4], 8],
+            "voice one",
+            [["G4"], 1, 0, [2, 128], 128],
+            "one voice"
+        ]);
+
+        expect(voiceLengths(measures[0])).toEqual({ 1: 1536, 2: 6 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 122 });
+        expect(typesOf(measures[0], "2")).toEqual(["256th"]);
+        const [first] = Array.from(measures[0].querySelectorAll("note")).filter(
+            element => element.querySelector("voice").textContent === "2"
+        );
+        expect(first.querySelector("time-modification")).toBeNull();
+        expect(first.querySelector('tie[type="start"]')).not.toBeNull();
+        expect(measures[1].querySelector('tie[type="stop"]')).not.toBeNull();
+    });
+
     it("gives a passage that starts while an earlier one still sounds voices of its own", () => {
         // E4 is held under C5 for two beats; D5 on beat 2 holds F4, which must not share
         // E4's voice.
@@ -2102,6 +2128,40 @@ describe("saveMxmlOutput - nested notes", () => {
         ]);
 
         expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@1", "G5 1@2", "E4 2@0", "F4 3@1"]);
+    });
+
+    it("keeps the voice of a nested note held over the barline from the passages after it", () => {
+        // E4 is held under G4 from beat 4 into the next measure. F4 and B4 start under the
+        // next two notes while it still sounds, and B4 also while F4 does.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4", 2, 1),
+            "voice one",
+            note("G4"),
+            "one voice",
+            "voice two",
+            note("F4", 2),
+            "voice one",
+            note("A4"),
+            "one voice",
+            "voice two",
+            note("B4"),
+            "voice one",
+            note("C5"),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual([
+            "A4 1@0",
+            "C5 1@1",
+            "D5 1@2",
+            "E4 2@0",
+            "F4 3@0",
+            "B4 4@1"
+        ]);
     });
 
     it("starts and stops a slur around nested notes on those notes", () => {

@@ -952,18 +952,20 @@ class MusicXMLExporter {
                             { entry: note.entry, length: note.length, marks: note.marks }
                         ];
                         const { timeModification } = note.length;
-                        const values =
-                            crosses || note.isRemainder
-                                ? _tiedNoteValues(fits, divisionsPerWholeNote, timeModification)
-                                : null;
-                        const restValues = crosses
-                            ? _tiedNoteValues(
-                                  length - fits,
-                                  divisionsPerWholeNote,
-                                  timeModification
-                              )
-                            : [];
-                        if (values !== null && restValues !== null) {
+                        // The parts keep the tuplet when its notes add up to the length, and
+                        // are plain notes when they don't. A length no notes add up to stays
+                        // one note, still cut at the barline.
+                        let partTuplet = timeModification;
+                        let values = null;
+                        if (crosses || note.isRemainder) {
+                            values = _tiedNoteValues(fits, divisionsPerWholeNote, partTuplet);
+                            if (values === null && partTuplet) {
+                                values = _tiedNoteValues(fits, divisionsPerWholeNote);
+                                if (values !== null) partTuplet = null;
+                            }
+                            if (values === null) values = [[null, 0, fits]];
+                        }
+                        if (values !== null) {
                             // Rests are cut the same way, but never tied.
                             const tie = part.isPercussion
                                 ? Boolean(note.entry[MXML_DRUM])
@@ -972,7 +974,9 @@ class MusicXMLExporter {
                                 const first = k === 0;
                                 const last = k === values.length - 1;
                                 const entry = note.entry.slice();
-                                if (timeModification) {
+                                if (noteValue === null) {
+                                    // No note value is exact, so it keeps its own.
+                                } else if (partTuplet) {
                                     // A tuplet's <type> is its rounded-down note value.
                                     entry[MXML_ROUNDDOWN] = noteValue;
                                 } else {
@@ -987,7 +991,11 @@ class MusicXMLExporter {
                                 if (!first) entry[6] = false;
                                 return {
                                     entry,
-                                    length: { preciseDur: size, dur: size, timeModification },
+                                    length: {
+                                        preciseDur: size,
+                                        dur: Math.round(size),
+                                        timeModification: partTuplet
+                                    },
                                     marks: {
                                         ...note.marks,
                                         tieStop: first ? note.marks.tieStop : tie,
