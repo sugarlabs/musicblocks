@@ -2284,7 +2284,8 @@ describe("MXML Methods", () => {
 
         activity = {
             logo: mockLogo,
-            turtles: mockTurtles
+            turtles: mockTurtles,
+            errorMsg: jest.fn()
         };
 
         instance = new SaveInterface(activity);
@@ -2337,6 +2338,22 @@ describe("MXML Methods", () => {
             "data:text;utf8," + encodeURIComponent(""),
             "empty.xml"
         );
+    });
+
+    it("should reset runningMxml and cursor if saveMxmlOutput throws", () => {
+        activity.logo.runningMxml = true;
+        document.body.style.cursor = "wait";
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.saveMxmlOutput.mockImplementation(() => {
+            throw new Error("MXML failure");
+        });
+
+        instance.afterSaveMxml("broken.xml");
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("MXML failure"));
+        expect(activity.logo.runningMxml).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        consoleSpy.mockRestore();
     });
 });
 

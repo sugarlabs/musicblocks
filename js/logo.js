@@ -1684,7 +1684,7 @@ class Logo {
         this._valueBarTimeout = null;
         if (this.activity) this.activity.valueBarVisible = false;
 
-        this.runningMIDI = false;
+        Logo._resetNotationExportFlags(this);
         document.body.style.cursor = "default";
 
         this._cleanupAfterCompletion();
@@ -2121,7 +2121,7 @@ class Logo {
         */
         if (this.turtles.turtleCount() === 0) {
             this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
@@ -2208,11 +2208,19 @@ class Logo {
                 () => this.stopTurtle
             );
         } else {
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
         }
 
         this.deps.refreshCanvas();
+    }
+
+    static _resetNotationExportFlags(logo) {
+        logo.runningMIDI = false;
+        logo.runningLilypond = false;
+        logo.runningAbc = false;
+        logo.runningMxml = false;
+        logo.collectingStats = false;
     }
 
     // True while headlessly exporting notation.
@@ -2958,8 +2966,17 @@ class Logo {
                     }
                 } else if (logo.runningMxml) {
                     logo._exportNotationFinished = true;
-                    logo.deps.save.afterSaveMxml();
-                    logo.runningMxml = false;
+                    try {
+                        logo.deps.save.afterSaveMxml();
+                    } catch (e) {
+                        console.error("Error generating MusicXML output: ", e);
+                        logo.deps.errorHandler(
+                            `${_("Error generating MusicXML output.")} ${e.message}`
+                        );
+                    } finally {
+                        logo.runningMxml = false;
+                        document.body.style.cursor = "default";
+                    }
                 } else if (logo.runningMIDI) {
                     logo._exportNotationFinished = true;
                     logo.deps.save.afterSaveMIDI();
