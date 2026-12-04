@@ -1606,6 +1606,18 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.conversationId).not.toBeNull();
             expect(debuggerWidget.conversationId.startsWith("conv_")).toBe(true);
         });
+
+        test("marks _ownsInputLock on init, clears it on onclose, and preserves isInputON if another lock remains", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => true);
+            debuggerWidget.init(mockActivity);
+            expect(mockWidgetWindow._ownsInputLock).toBe(true);
+            expect(mockActivity.isInputON).toBe(true);
+
+            mockWidgetWindow.onclose();
+            expect(mockWidgetWindow._ownsInputLock).toBe(false);
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(true);
+        });
     });
 
     describe("Layout & Chat UI Elements", () => {
@@ -1637,6 +1649,12 @@ describe("AIDebuggerWidget", () => {
                 debuggerWidget.messageInput.style.borderColor
             );
             expect(debuggerWidget.messageInput.style.boxShadow).toBe("none");
+        });
+
+        test("messageInput.onfocus restores activity.isInputON (#10570)", () => {
+            debuggerWidget.activity = { isInputON: false };
+            debuggerWidget.messageInput.onfocus();
+            expect(debuggerWidget.activity.isInputON).toBe(true);
         });
 
         test("sets up sendButton mouseover and mouseout styling", () => {

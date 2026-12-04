@@ -631,6 +631,59 @@ describe("widgetWindows", () => {
                 delete window.ActivityContext;
             }
         });
+
+        test("preserves isInputON when closing overlay over an input-locking window, and resets when last window closes", () => {
+            const debuggerWin = windowFor({ blockNo: "Debugger" }, "AI Debugger", undefined, true);
+            debuggerWin._ownsInputLock = true;
+            window.widgetWindows.openWindows[debuggerWin._key] = debuggerWin;
+
+            const statusWin = createTestWindow("Status");
+            window.widgetWindows.openWindows[statusWin._key] = statusWin;
+            const statusButton = document.createElement("button");
+            statusWin._frame.appendChild(statusButton);
+            statusButton.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                statusWin.destroy();
+                expect(mockActivity.isInputON).toBe(true);
+                expect(document.activeElement).toBe(debuggerWin._frame);
+
+                debuggerWin._ownsInputLock = false;
+                debuggerWin.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                delete window.ActivityContext;
+            }
+        });
+
+        test("resets isInputON when closing an input window while a non-locking window remains open", () => {
+            const statsWin = createTestWindow("Stats");
+            window.widgetWindows.openWindows[statsWin._key] = statsWin;
+
+            const formWin = createTestWindow("Form");
+            window.widgetWindows.openWindows[formWin._key] = formWin;
+            const input = document.createElement("input");
+            formWin._frame.appendChild(input);
+            input.focus();
+
+            const mockActivity = { isInputON: true };
+            window.ActivityContext = {
+                getActivity: jest.fn(() => mockActivity)
+            };
+
+            try {
+                formWin.destroy();
+                expect(mockActivity.isInputON).toBe(false);
+            } finally {
+                statsWin.destroy();
+                delete window.ActivityContext;
+            }
+        });
     });
 
     describe("widget scroll handling", () => {

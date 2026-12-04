@@ -3652,6 +3652,46 @@ describe("PhraseMaker Widget", () => {
                 externalInput.remove();
             }
         });
+        test("preserves activity.isInputON when another lock-owning window remains open on close (#10570)", () => {
+            const previousWidgetWindows = window.widgetWindows;
+            window.widgetWindows = {
+                isEditableElement: jest.fn(() => false),
+                hasActiveInputLock: jest.fn(() => true)
+            };
+
+            const ownedInput = document.createElement("input");
+            document.body.appendChild(ownedInput);
+            ownedInput.focus();
+
+            phraseMaker._lyricsInputs = [ownedInput];
+            phraseMaker.activity = {
+                isInputON: true,
+                logo: {
+                    synth: {
+                        stopSound: jest.fn(),
+                        stop: jest.fn()
+                    }
+                },
+                hideMsgs: jest.fn()
+            };
+            const frame = document.createElement("div");
+            frame.appendChild(ownedInput);
+            phraseMaker.widgetWindow = {
+                getWidgetFrame: jest.fn(() => frame),
+                destroy: jest.fn()
+            };
+
+            try {
+                phraseMaker.handleClose();
+                expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(
+                    phraseMaker.widgetWindow
+                );
+                expect(phraseMaker.activity.isInputON).toBe(true);
+            } finally {
+                frame.remove();
+                window.widgetWindows = previousWidgetWindows;
+            }
+        });
         test("announces widget closed to screen readers", () => {
             phraseMaker.activity = {
                 logo: {

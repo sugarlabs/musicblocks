@@ -1249,9 +1249,19 @@ class PhraseMaker {
         const externalEditableActive = Boolean(
             active &&
             !activeInPhraseMaker &&
-            (active.tagName === "INPUT" ||
-                active.tagName === "TEXTAREA" ||
-                active.isContentEditable)
+            (typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.isEditableElement === "function"
+                ? window.widgetWindows.isEditableElement(active)
+                : active.tagName === "INPUT" ||
+                  active.tagName === "TEXTAREA" ||
+                  active.isContentEditable)
+        );
+        const otherWindowLocksInput = Boolean(
+            typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.hasActiveInputLock === "function" &&
+            window.widgetWindows.hasActiveInputLock(this.widgetWindow)
         );
 
         // Clean up lyrics input event listeners
@@ -1264,7 +1274,7 @@ class PhraseMaker {
             this._lyricsInputs = [];
         }
 
-        if (this.activity && !externalEditableActive) {
+        if (this.activity && !externalEditableActive && !otherWindowLocksInput) {
             this.activity.isInputON = false;
         }
 
