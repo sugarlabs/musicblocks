@@ -52,6 +52,20 @@ const MAX_HARMONIC = 1222;
  * @returns {void}
  */
 function setupToneActions(activity) {
+    const sanitizeNonNegativeSynthParam = (value, fallback, blk, warnNegative = true) => {
+        if (value === null || typeof value !== "number" || !Number.isFinite(value)) {
+            activity.errorMsg(NOINPUTERRORMSG, blk);
+            return fallback;
+        }
+        if (value < 0) {
+            if (warnNegative) {
+                activity.errorMsg(_("The input cannot be negative."));
+            }
+            return -value;
+        }
+        return value;
+    };
+
     Singer.ToneActions = class {
         /**
          * Selects a voice for the synthesizer.
@@ -487,15 +501,7 @@ function setupToneActions(activity) {
                 }
             }
 
-            if (modulationIndex === null || typeof modulationIndex !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                modulationIndex = 10;
-            }
-
-            if (modulationIndex < 0) {
-                activity.errorMsg(_("The input cannot be negative."));
-                modulationIndex = -modulationIndex;
-            }
+            modulationIndex = sanitizeNonNegativeSynthParam(modulationIndex, 10, blk);
 
             if (activity.logo.inTimbre) {
                 activity.logo.timbre.fmSynthParamvals["modulationIndex"] = modulationIndex;
@@ -527,15 +533,7 @@ function setupToneActions(activity) {
                 }
             }
 
-            if (harmonicity === null || typeof harmonicity !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                harmonicity = 1;
-            }
-
-            if (harmonicity < 0) {
-                activity.errorMsg(_("The input cannot be negative."));
-                harmonicity = -harmonicity;
-            }
+            harmonicity = sanitizeNonNegativeSynthParam(harmonicity, 1, blk);
 
             if (activity.logo.inTimbre) {
                 activity.logo.timbre.amSynthParamvals["harmonicity"] = harmonicity;
@@ -568,18 +566,8 @@ function setupToneActions(activity) {
                 activity.logo.timbre.duoSynthParams = [];
             }
 
-            if (synthVibratoRate === null || typeof synthVibratoRate !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                synthVibratoRate = 10;
-            }
-
-            if (synthVibratoAmount === null || typeof synthVibratoAmount !== "number") {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
-                synthVibratoAmount = 50;
-            }
-
-            synthVibratoRate = Math.abs(synthVibratoRate);
-            synthVibratoAmount = Math.abs(synthVibratoAmount);
+            synthVibratoRate = sanitizeNonNegativeSynthParam(synthVibratoRate, 10, blk, false);
+            synthVibratoAmount = sanitizeNonNegativeSynthParam(synthVibratoAmount, 50, blk, false);
 
             if (activity.logo.inTimbre) {
                 activity.logo.timbre.duoSynthParamVals["vibratoRate"] = synthVibratoRate;

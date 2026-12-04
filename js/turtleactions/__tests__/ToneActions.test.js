@@ -994,6 +994,21 @@ describe("setupToneActions", () => {
             expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
         });
 
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 10 for non-finite modulationIndex %p",
+            nonFinite => {
+                Singer.ToneActions.defFMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "fmsynth",
+                    { modulationIndex: 10 }
+                );
+            }
+        );
+
         it("should handle negative modulationIndex", () => {
             Singer.ToneActions.defFMSynth(-10, 0, 1);
             expect(activity.errorMsg).toHaveBeenCalledWith("The input cannot be negative.");
@@ -1053,6 +1068,21 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
             expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 1 for non-finite harmonicity %p",
+            nonFinite => {
+                Singer.ToneActions.defAMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "amsynth",
+                    { harmonicity: 1 }
+                );
+            }
+        );
 
         it("should handle negative harmonicity", () => {
             Singer.ToneActions.defAMSynth(-5, 0, 1);
@@ -1131,6 +1161,21 @@ describe("setupToneActions", () => {
             Singer.ToneActions.defDuoSynth(-10, -20, 0, 1);
             expect(activity.logo.timbre.duoSynthParams).toEqual([10, 20]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "falls back to finite defaults when Duo synth inputs are non-finite %p",
+            nonFinite => {
+                Singer.ToneActions.defDuoSynth(nonFinite, nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.duoSynthParams).toEqual([10, 50]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "duosynth",
+                    { vibratoRate: 10, vibratoAmount: 0.5 }
+                );
+            }
+        );
 
         it("should show error and halt when oscillators exist", () => {
             activity.logo.timbre.osc = [{}];
