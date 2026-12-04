@@ -436,6 +436,9 @@ function setupOrnamentBlocks(activity) {
                 }
 
                 tur.singer.glide.pop();
+                if (tur.singer.glide.length === 0) {
+                    tur.singer.glideOverride = 0;
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);

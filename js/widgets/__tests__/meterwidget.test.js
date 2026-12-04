@@ -38,6 +38,7 @@ global.MeterWidget = MeterWidget;
 
 // --- 1. Global Mocks (Fake the Browser Environment) ---
 global._ = msg => msg; // Mock translation function
+global.announceToScreenReader = jest.fn();
 global.platformColor = {
     selectorBackground: "#FFFFFF",
     selectorBackgroundHOVER: "#EEEEEE",
@@ -101,6 +102,7 @@ window.innerWidth = 1024;
 let mockAddButton = jest.fn().mockImplementation((img, size, tip) => ({
     onclick: () => {},
     appendChild: jest.fn(),
+    setAttribute: jest.fn(),
     textContent: "",
     innerHTML: "",
     tip,
@@ -263,6 +265,15 @@ describe("Meter Widget", () => {
         expect(mockActivity.logo.synth.loadSynth).toHaveBeenCalledWith(0, "kick drum");
         expect(mockActivity.logo.synth.loadSynth).toHaveBeenCalledWith(0, "snare drum");
         expect(global.wheelnav).toHaveBeenCalledTimes(3); // meterWheel, beatWheel, playWheel
+        expect(announceToScreenReader).toHaveBeenCalledWith("Meter opened");
+    });
+
+    test("announces Meter closed on onclose", () => {
+        announceToScreenReader.mockClear();
+
+        meterWidget.widgetWindow.onclose();
+
+        expect(announceToScreenReader).toHaveBeenCalledWith("Meter closed");
     });
 
     test("should handle play button toggle", () => {
@@ -286,6 +297,7 @@ describe("Meter Widget", () => {
         playBtnMock.onclick();
         expect(meterWidget._playing).toBe(true);
         expect(mockActivity.logo.resetSynth).toHaveBeenCalled();
+        expect(playBtnMock.setAttribute).toHaveBeenLastCalledWith("aria-label", "Stop");
 
         // Fast-forward time to unlock click
         jest.advanceTimersByTime(1100);
@@ -297,6 +309,7 @@ describe("Meter Widget", () => {
         // Click Stop
         playBtnMock.onclick();
         expect(meterWidget._playing).toBe(false);
+        expect(playBtnMock.setAttribute).toHaveBeenLastCalledWith("aria-label", "Play");
         for (const item of meterWidget._playWheel.navItems) {
             expect(item.navItem.hide).toHaveBeenCalledTimes(1);
         }

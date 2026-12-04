@@ -93,6 +93,8 @@ const SamplerFiles = {
                     if (reader.result.length <= 1333333) {
                         this.sampleData = reader.result;
                         this.sampleName = sampleFile.name;
+                        this._isRecordedSample = false;
+                        this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
                         this._addSample();
                     } else {
                         this.activity.errorMsg(

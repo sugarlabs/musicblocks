@@ -16,7 +16,7 @@
 
 /*
    global
-   _, Singer, last, clampNumber, MeterWidget
+   _, Singer, last, clampNumber, MeterWidget, announceToScreenReader
  */
 
 /*
@@ -54,6 +54,7 @@ class MeterWidgetWindow {
             this.activity.logo.synth.setMasterVolume(last(Singer.masterVolume));
         }
         this.activity.hideMsgs();
+        announceToScreenReader(_("Meter closed"));
         this.widgetWindow.destroy();
     }
 
@@ -104,6 +105,7 @@ class MeterWidgetWindow {
         img.setAttribute("height", MeterWidget.ICONSIZE);
         img.setAttribute("width", MeterWidget.ICONSIZE);
         img.setAttribute("vertical-align", "middle");
+        playBtn.setAttribute("aria-label", label);
         playBtn.appendChild(img);
         playBtn.appendChild(document.createTextNode("  "));
     }

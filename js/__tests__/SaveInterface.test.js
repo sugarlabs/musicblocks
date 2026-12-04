@@ -17,6 +17,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+const fs = require("fs");
+const path = require("path");
+
 global.Midi = jest.fn().mockImplementation(() => ({
     header: {
         ticksPerBeat: 480,
@@ -751,6 +754,141 @@ describe("afterSaveMIDI", () => {
         });
     });
 
+    it("should convert ## to x for Tone.js Midi compatibility (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["D##4"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+
+        const tracks = Midi.mock.results[0].value.addTrack.mock.results.map(res => res.value);
+        const instrumentTrack = tracks.find(track => track.name === "Track 1 - guitar");
+        expect(instrumentTrack.addNote).toHaveBeenCalledWith({
+            name: "Dx4",
+            time: 0,
+            duration: 0.6666666666666666,
+            velocity: 0.8
+        });
+    });
+
+    it("should safely fall back to sounding pitch when addNote throws on unparseable accidentals (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["D###4"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        const savedParseNoteString = global.parseNoteString;
+        const savedMidi = global.Midi;
+
+        global.parseNoteString = jest.fn(() => ["D###", 4]);
+
+        let firstCall = true;
+        const mockTrack = {
+            addNote: jest.fn(arg => {
+                if (firstCall) {
+                    firstCall = false;
+                    throw new TypeError("Cannot read properties of null (reading '1')");
+                }
+            }),
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+
+        global.Midi = jest.fn(() => ({
+            header: {
+                ticksPerBeat: 480,
+                tempos: [],
+                timeSignatures: [],
+                secondsToTicks: jest.fn(() => 0),
+                update: jest.fn()
+            },
+            addTrack: jest.fn(() => mockTrack),
+            toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
+        }));
+
+        try {
+            instance.afterSaveMIDI();
+            jest.runAllTimers();
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+            global.Midi = savedMidi;
+        }
+
+        expect(mockTrack.addNote).toHaveBeenCalledTimes(2);
+        // D + 3 semitones = F4
+        expect(mockTrack.addNote).toHaveBeenLastCalledWith({
+            name: "F4",
+            time: 0,
+            duration: 0.6666666666666666,
+            velocity: 0.8
+        });
+    });
+
+    it("should handle failed recovery gracefully when addNote throws on unparseable input (Issue #10423)", () => {
+        mockActivity.logo._midiData = {
+            0: [
+                {
+                    note: ["invalidNote"],
+                    duration: 4,
+                    bpm: 90,
+                    instrument: "guitar"
+                }
+            ]
+        };
+
+        const savedParseNoteString = global.parseNoteString;
+        const savedMidi = global.Midi;
+
+        global.parseNoteString = jest.fn(() => null);
+
+        const mockTrack = {
+            addNote: jest.fn(() => {
+                throw new TypeError("Cannot read properties of null (reading '1')");
+            }),
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+
+        global.Midi = jest.fn(() => ({
+            header: {
+                ticksPerBeat: 480,
+                tempos: [],
+                timeSignatures: [],
+                secondsToTicks: jest.fn(() => 0),
+                update: jest.fn()
+            },
+            addTrack: jest.fn(() => mockTrack),
+            toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
+        }));
+
+        try {
+            instance.afterSaveMIDI();
+            jest.runAllTimers();
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+            global.Midi = savedMidi;
+        }
+
+        // Export finishes without unhandled exception
+        expect(mockActivity.save.download).toHaveBeenCalled();
+    });
+
     it("should skip notes with zero or invalid duration and not corrupt globalTime with Infinity", () => {
         mockActivity.logo._midiData = {
             0: [
@@ -1133,6 +1271,143 @@ describe("afterSaveMIDI tempo and time signatures", () => {
         expect(midi.header.tempos).toEqual([]);
         expect(midi.header.timeSignatures).toEqual([]);
         expect(midi.tracks.every(track => track.notes.length === 0)).toBe(true);
+    });
+});
+
+describe("afterSaveMIDI velocity", () => {
+    const { Midi: ToneMidi } = require("@tonejs/midi");
+    let mockMidi;
+    let instance;
+    let exported;
+
+    // Exports the notes through the real MIDI library and reads the file back.
+    const exportMidi = data => {
+        instance.activity.logo._midiData = data;
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+        return new ToneMidi(exported);
+    };
+
+    const note = (name, volume, drum) => ({
+        note: [name],
+        duration: 4,
+        bpm: 90,
+        instrument: "guitar",
+        meter: [4, 4],
+        drum: drum ? [drum] : null,
+        volume
+    });
+
+    // The MIDI velocity (1 to 127) of each note in a track.
+    const velocities = (midi, trackName) =>
+        midi.tracks
+            .find(track => track.name === trackName)
+            .notes.map(n => Math.round(n.velocity * 127));
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockMidi = global.Midi;
+        global.Midi = class extends ToneMidi {
+            toArray() {
+                exported = super.toArray();
+                return exported;
+            }
+        };
+        const activity = { logo: {}, save: { download: jest.fn() } };
+        instance = new SaveInterface(activity);
+        instance.activity = activity;
+        global.URL.createObjectURL = jest.fn(() => "mockURL");
+        global.getMidiInstrument = jest.fn(() => ({ default: 0, guitar: 25 }));
+        global.getMidiDrum = jest.fn(() => ({ "snare drum": 38 }));
+    });
+
+    afterEach(() => {
+        global.Midi = mockMidi;
+        jest.useRealTimers();
+    });
+
+    it("writes each note at the volume it plays at", () => {
+        const midi = exportMidi({
+            0: [
+                note("A4", { note: 10, drums: {} }),
+                note("B4", { note: 50, drums: {} }),
+                note("C5", { note: 100, drums: {} })
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([13, 64, 127]);
+    });
+
+    it("keeps the volume of notes with double and triple sharps", () => {
+        const savedParseNoteString = global.parseNoteString;
+        global.parseNoteString = jest.fn(() => ["D###", 4]);
+        let midi;
+        try {
+            midi = exportMidi({
+                0: [note("D##4", { note: 50, drums: {} }), note("D###4", { note: 10, drums: {} })]
+            });
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+        }
+
+        const track = midi.tracks.find(t => t.name === "Track 1 - guitar");
+        expect(track.notes.map(n => n.name)).toEqual(["E4", "F4"]);
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([64, 13]);
+    });
+
+    it("writes each drum at its own volume", () => {
+        const midi = exportMidi({
+            0: [
+                note("R", { note: 50, drums: { "snare drum": 20 } }, "snare drum"),
+                note("R", { note: 50, drums: { "snare drum": 90 } }, "snare drum")
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([25, 114]);
+    });
+
+    it("keeps a silent note at the lowest velocity and caps a loud one", () => {
+        const midi = exportMidi({
+            0: [note("A4", { note: 0, drums: {} }), note("B4", { note: 140, drums: {} })]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([1, 127]);
+    });
+
+    it.each([[NaN], [Infinity], [null], ["50"]])(
+        "writes the former velocities for a recorded volume of %p",
+        volume => {
+            const midi = exportMidi({
+                0: [
+                    note("A4", { note: volume, drums: {} }),
+                    note("R", { note: 50, drums: { "snare drum": volume } }, "snare drum")
+                ]
+            });
+
+            expect(velocities(midi, "Track 1 - guitar")).toEqual([101]);
+            expect(velocities(midi, "Track 1 - snare drum")).toEqual([114]);
+        }
+    );
+
+    it("keeps a negative volume at the lowest velocity", () => {
+        const midi = exportMidi({
+            0: [
+                note("A4", { note: -20, drums: {} }),
+                note("R", { note: 50, drums: { "snare drum": -5 } }, "snare drum")
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([1]);
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([1]);
+    });
+
+    it("writes the former velocities when no volume was recorded", () => {
+        const midi = exportMidi({
+            0: [note("A4", undefined), note("R", { note: 50, drums: {} }, "snare drum")]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([101]);
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([114]);
     });
 });
 
@@ -1662,6 +1937,7 @@ describe("saveLilypond Methods", () => {
 
     beforeEach(() => {
         jest.useRealTimers();
+        global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAccessible;
         originalClipboard = navigator.clipboard;
         originalSecureContext = window.isSecureContext;
         // Set up the DOM structure
@@ -1839,6 +2115,89 @@ describe("saveLilypond Methods", () => {
 
         expect(activity.logo.runningLilypond).toBe(false);
         expect(docById("lilypondModal").style.display).toBe("none");
+    });
+
+    it("closes with its own close control even when a widget window close button comes first", () => {
+        document.body.insertAdjacentHTML(
+            "afterbegin",
+            '<div id="floatingWindows"><div class="wftButton close"></div></div>'
+        );
+        const widgetClose = document.querySelector(".wftButton.close");
+        const widgetOnClick = jest.fn();
+        widgetClose.onclick = widgetOnClick;
+
+        instance.saveLilypond(activity);
+
+        expect(widgetClose.onclick).toBe(widgetOnClick);
+        document.querySelector("#lilypondModal .close").click();
+        expect(docById("lilypondModal").style.display).toBe("none");
+        expect(widgetOnClick).not.toHaveBeenCalled();
+    });
+
+    it("closes from the keyboard with Enter or Space on the close control, or Escape", () => {
+        const pressKey = (element, key) =>
+            element.dispatchEvent(
+                new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+            );
+        const modal = docById("lilypondModal");
+        const closeControl = modal.querySelector(".close");
+
+        for (const [target, key] of [
+            [closeControl, "Enter"],
+            [closeControl, " "],
+            [docById("fileName"), "Escape"]
+        ]) {
+            instance.saveLilypond(activity);
+            expect(modal.style.display).toBe("block");
+
+            pressKey(target, key);
+
+            expect(modal.style.display).toBe("none");
+            expect(activity.logo.runningLilypond).toBe(false);
+        }
+    });
+
+    it("does not pass Enter or Space from the close control on to the app's key handler", () => {
+        const documentKeydown = jest.fn();
+        document.addEventListener("keydown", documentKeydown);
+        try {
+            instance.saveLilypond(activity);
+            const closeControl = docById("lilypondModal").querySelector(".close");
+
+            for (const key of ["Enter", " "]) {
+                instance.saveLilypond(activity);
+                closeControl.dispatchEvent(
+                    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+                );
+            }
+
+            expect(documentKeydown).not.toHaveBeenCalled();
+        } finally {
+            document.removeEventListener("keydown", documentKeydown);
+        }
+    });
+
+    it("ignores Escape once the dialog is already closed", () => {
+        instance.saveLilypond(activity);
+        const modal = docById("lilypondModal");
+        modal.style.display = "none";
+        activity.logo.runningLilypond = true;
+
+        docById("fileName").dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+        );
+
+        expect(activity.logo.runningLilypond).toBe(true);
+    });
+
+    it("moves focus into the dialog and makes the close control a named button", () => {
+        instance.saveLilypond(activity);
+
+        expect(document.activeElement).toBe(docById("fileName"));
+        const closeControl = docById("lilypondModal").querySelector(".close");
+        expect(closeControl.getAttribute("role")).toBe("button");
+        expect(closeControl.getAttribute("tabindex")).toBe("0");
+        expect(closeControl.getAttribute("aria-label")).toBe("Close");
     });
 
     it("should call saveLYFile when save button is clicked", () => {
@@ -2062,7 +2421,8 @@ describe("MXML Methods", () => {
 
         activity = {
             logo: mockLogo,
-            turtles: mockTurtles
+            turtles: mockTurtles,
+            errorMsg: jest.fn()
         };
 
         instance = new SaveInterface(activity);
@@ -2115,6 +2475,22 @@ describe("MXML Methods", () => {
             "data:text;utf8," + encodeURIComponent(""),
             "empty.xml"
         );
+    });
+
+    it("should reset runningMxml and cursor if saveMxmlOutput throws", () => {
+        activity.logo.runningMxml = true;
+        document.body.style.cursor = "wait";
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.saveMxmlOutput.mockImplementation(() => {
+            throw new Error("MXML failure");
+        });
+
+        instance.afterSaveMxml("broken.xml");
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("MXML failure"));
+        expect(activity.logo.runningMxml).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        consoleSpy.mockRestore();
     });
 });
 
@@ -2359,6 +2735,22 @@ describe("Notation-state preparation across exporters", () => {
 
             // Logo commands executed
             expect(mockActivity.logo.runLogoCommands).toHaveBeenCalled();
+        });
+    });
+});
+
+describe("index.html Lilypond dialog markup", () => {
+    it("lets keyboard and screen reader users reach and name every control", () => {
+        const html = fs.readFileSync(path.join(__dirname, "..", "..", "index.html"), "utf8");
+        const page = new DOMParser().parseFromString(html, "text/html");
+        const modal = page.getElementById("lilypondModal");
+        const inputs = modal.querySelectorAll("input");
+
+        expect(inputs).toHaveLength(5);
+        inputs.forEach(input => {
+            expect(input.getAttribute("tabindex")).not.toBe("-1");
+            const label = page.getElementById(input.getAttribute("aria-labelledby"));
+            expect(modal.contains(label)).toBe(true);
         });
     });
 });

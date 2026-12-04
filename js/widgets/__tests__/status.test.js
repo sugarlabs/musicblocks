@@ -13,6 +13,7 @@
  */
 
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 
 // updateAll schedules its DOM render on the next animation frame; run it
 // synchronously so the rendering tests below stay direct. The throttling
@@ -194,6 +195,11 @@ describe("StatusMatrix Widget", () => {
             expect(statusMatrix.widgetWindow.show).toHaveBeenCalled();
         });
 
+        test("announces Status opened", () => {
+            statusMatrix.init(mockActivity);
+            expect(announceToScreenReader).toHaveBeenCalledWith("Status opened");
+        });
+
         test("stores activity reference", () => {
             statusMatrix.init(mockActivity);
             expect(statusMatrix.activity).toBe(mockActivity);
@@ -221,6 +227,12 @@ describe("StatusMatrix Widget", () => {
         test("destroys widget window", () => {
             statusMatrix.widgetWindow.onclose();
             expect(statusMatrix.widgetWindow.destroy).toHaveBeenCalled();
+        });
+
+        test("announces Status closed", () => {
+            announceToScreenReader.mockClear();
+            statusMatrix.widgetWindow.onclose();
+            expect(announceToScreenReader).toHaveBeenCalledWith("Status closed");
         });
     });
 
@@ -626,6 +638,17 @@ describe("StatusMatrix Widget", () => {
             mockActivity.logo.boxes = {};
 
             expect(() => statusMatrix.updateAll()).not.toThrow();
+        });
+
+        test("namedbox 'toString' shows blank instead of the inherited function", () => {
+            mockActivity.blocks.blockList = {
+                0: { name: "namedbox", privateData: "toString" }
+            };
+            mockActivity.logo.statusFields = [[0, "namedbox"]];
+            mockActivity.logo.boxes = {};
+
+            statusMatrix.updateAll();
+            expect(statusMatrix._statusTable.rows[1].cells[1].textContent).toBe("");
         });
 
         test("handles heap value directly", () => {

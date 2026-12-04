@@ -70,6 +70,10 @@ class Turtle {
         // Widget-related attributes
         this.inSetTimbre = false;
 
+        // A muted mouse runs and keeps time as usual, but its notes and drums
+        // are not heard. Set from the Start block's menu and saved with it.
+        this.muted = false;
+
         this._blinkFinished = true; // whether not blinking or blinking
 
         this._transportTime = null;
@@ -631,7 +635,10 @@ Turtle.TurtleModel = class {
         // eslint-disable-next-line eqeqeq
         if (startBlock != null) {
             startBlock.overrideName = this._name;
-            startBlock.collapseText.text = this._name;
+            // eslint-disable-next-line eqeqeq
+            if (startBlock.collapseText != null) {
+                startBlock.collapseText.text = this._name;
+            }
             startBlock.regenerateArtwork(false);
             startBlock.value = this._turtles.getIndexOfTurtle(this);
         }

@@ -17,6 +17,13 @@
 // also the tempo @tonejs/midi assumes when it times the file's notes.
 const defaultTempo = 120;
 
+// The volume (0 to 100) an instrument plays at until a block changes it, as in Music Blocks.
+const defaultVolume = 50;
+
+// The smallest change in volume that gets a set synth volume block, so a performance whose
+// velocities vary a little from note to note does not get a block before every note.
+const volumeStep = 10;
+
 // Note values an imported note can take, in whole notes. Plain values come first, so a length
 // exactly between two values keeps the plain one. Dotted values stop at 3/32 and triplets at
 // 1/12: shorter ones sit so close to the plain values that a note played slightly short, or the
@@ -266,13 +273,62 @@ class MidiTranscriber {
         return true;
     }
 
+    // The volume (0 to 100) a chord plays at, from the velocity (0 to 1) of its loudest note,
+    // or null for a rest or notes with no velocity.
+    noteVolume(notes) {
+        const velocities = notes
+            .map(note => note.velocity)
+            .filter(velocity => typeof velocity === "number" && Number.isFinite(velocity));
+        if (velocities.length === 0) return null;
+        return Math.round(Math.min(Math.max(...velocities, 0), 1) * 100);
+    }
+
+    // The Music Blocks drum a percussion note plays.
+    drumName(note) {
+        return this.drumMidi[note.midi]?.[0] || "kick drum";
+    }
+
+    /**
+     * The volume changes a chord needs: for a track's instrument, or for each drum of a drum
+     * track, wherever the volume differs by volumeStep or more from the one in force.
+     * @param {Array} notes - the chord
+     * @param {string|null} instrument - the track's instrument, or null for a drum track
+     * @param {Map<string, number>} applied - the volume in force for each instrument or drum,
+     *     updated with the changes
+     * @returns {Array<[Array, number]>} the voicename or drumname block, and the volume
+     */
+    volumeChanges(notes, instrument, applied) {
+        const volumes = new Map();
+        if (instrument !== null) {
+            const volume = this.noteVolume(notes);
+            if (volume !== null) volumes.set(instrument, volume);
+        } else if (notes[0].name !== "R") {
+            for (const note of notes) {
+                const volume = this.noteVolume([note]);
+                const drum = this.drumName(note);
+                if (volume !== null) volumes.set(drum, Math.max(volume, volumes.get(drum) ?? 0));
+            }
+        }
+
+        const changes = [];
+        volumes.forEach((volume, name) => {
+            if (Math.abs(volume - (applied.get(name) ?? defaultVolume)) < volumeStep) return;
+            applied.set(name, volume);
+            changes.push([
+                [instrument !== null ? "voicename" : "drumname", { value: name }],
+                volume
+            ]);
+        });
+        return changes;
+    }
+
     getPitch(x, notes, prev, isPercussionTrack) {
         const ar = [];
         if (notes[0].name === "R") {
             ar.push([x, "rest2", 0, 0, [prev, null]]);
         } else if (isPercussionTrack) {
             for (let i = 0; i < notes.length; i++) {
-                const drumname = this.drumMidi[notes[i].midi]?.[0] || "kick drum";
+                const drumname = this.drumName(notes[i]);
                 ar.push(
                     [
                         x,
@@ -310,11 +366,29 @@ class MidiTranscriber {
         const isPercussionTrack =
             track.instrument.percussion && (track.channel === 9 || track.channel === 10);
         let instrument = "electronic synth";
-        if (track.instrument.name && !track.instrument.percussion) {
-            if (typeof VOICENAMES !== "undefined") {
-                for (const voices of VOICENAMES) {
-                    if (track.instrument.name.indexOf(voices[1]) > -1) {
-                        instrument = voices[0];
+        if (!track.instrument.percussion) {
+            const midiInstruments =
+                typeof getMidiInstrument !== "undefined" ? getMidiInstrument() : {};
+            const program = track.instrument.number;
+            const matches = Object.keys(midiInstruments).filter(
+                name => name !== "default" && midiInstruments[name] === program
+            );
+            const name = (track.instrument.name || "").toLowerCase();
+
+            if ([64, 65, 66, 67].includes(program)) {
+                instrument = "saxophone";
+            } else if (matches.length === 1) {
+                instrument = matches[0];
+            } else if (matches.length > 1) {
+                const match = matches.find(candidate => name.includes(candidate));
+                if (match) instrument = match;
+            } else if (track.instrument.name) {
+                // MIDI programs outside Music Blocks' map still get the legacy best-effort lookup.
+                if (typeof VOICENAMES !== "undefined") {
+                    for (const voices of VOICENAMES) {
+                        if (track.instrument.name.indexOf(voices[1]) > -1) {
+                            instrument = voices[0];
+                        }
                     }
                 }
             }
@@ -337,6 +411,9 @@ class MidiTranscriber {
         // at 0: finalizeTracks() always writes one setbpm3 for the file's starting tempo,
         // shared by every track, before any of this runs.
         let appliedTempoIndex = 0;
+        // The volume this track's instrument and each of its drums play at so far: Music
+        // Blocks' default until a set synth volume block for it.
+        const appliedVolumes = new Map();
         // Seconds the written notes play for. Each note runs up to where the file's note ends,
         // at the tempo it plays at, so rounding never adds up.
         let written = 0;
@@ -449,8 +526,34 @@ class MidiTranscriber {
                 appliedTempoIndex = segIndex;
             }
 
-            // currentActionBlock may have just grown by the tempo chunk above, so this note's
-            // own index is computed fresh here rather than reusing baseIdx.
+            // Likewise a set synth volume chunk where the velocity changes, so soft and loud
+            // passages keep their dynamics: for the track's instrument, or for each drum.
+            for (const [target, volume] of this.volumeChanges(
+                notes,
+                isPercussionTrack ? null : instrument,
+                appliedVolumes
+            )) {
+                let volumeBase = this.jsONON.length + currentActionBlock.length;
+                if (k !== 0) volumeBase = volumeBase + 2;
+                if (tempoVspaceEntry) tempoVspaceEntry[4][1] = volumeBase;
+                currentActionBlock.push(
+                    [
+                        volumeBase,
+                        "setsynthvolume",
+                        0,
+                        0,
+                        [prevForNote, volumeBase + 1, volumeBase + 2, volumeBase + 3]
+                    ],
+                    [volumeBase + 1, target, 0, 0, [volumeBase]],
+                    [volumeBase + 2, ["number", { value: volume }], 0, 0, [volumeBase]],
+                    [volumeBase + 3, "vspace", 0, 0, [volumeBase, null]]
+                );
+                tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
+                prevForNote = volumeBase + 3;
+            }
+
+            // currentActionBlock may have just grown by the chunks above, so this note's own
+            // index is computed fresh here rather than reusing baseIdx.
             let val = this.jsONON.length + currentActionBlock.length;
             if (k !== 0) val = val + 2;
             if (tempoVspaceEntry) tempoVspaceEntry[4][1] = val;
@@ -690,11 +793,46 @@ class MidiTranscriber {
     }
 
     async transcribe() {
+        // Name-based blocks resolve the first matching turtle, so imported
+        // names must be unique within the tracks and against mice already in
+        // the workspace.
+        const usedTrackNames = new Set();
+        if (
+            typeof activity !== "undefined" &&
+            activity.turtles &&
+            typeof activity.turtles.getTurtleCount === "function"
+        ) {
+            const turtleCount = activity.turtles.getTurtleCount();
+            for (let i = 0; i < turtleCount; i++) {
+                const turtle = activity.turtles.getTurtle(i);
+                if (turtle && turtle.name !== null && turtle.name !== undefined) {
+                    usedTrackNames.add(String(turtle.name));
+                }
+            }
+        }
+        const uniqueName = name => {
+            let candidate = name;
+            let suffix = 2;
+            while (usedTrackNames.has(candidate)) {
+                candidate = `${name} ${suffix++}`;
+            }
+            usedTrackNames.add(candidate);
+            return candidate;
+        };
+
         this.midi.tracks.forEach((track, trackIndex) => {
             const schedules = this.buildSchedules(track);
+            // Keep the source track's name when the MIDI file provides one so
+            // named tracks stay recognizable in the imported project; fall back
+            // to trackN for tracks without a name.
+            const baseName =
+                track.name && String(track.name).trim()
+                    ? String(track.name).trim()
+                    : `track${trackIndex}`;
             schedules.forEach((schedule, voiceIndex) => {
-                const name =
-                    `track${trackIndex}` + (schedules.length > 1 ? ` voice ${voiceIndex + 1}` : "");
+                const name = uniqueName(
+                    baseName + (schedules.length > 1 ? ` voice ${voiceIndex + 1}` : "")
+                );
                 this.processTrack(track, schedule, name, schedules.length > 1);
             });
         });

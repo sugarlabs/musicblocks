@@ -21,6 +21,7 @@
 const { clampNumber, rationalToFraction } = require("../../utils/utils-logic.js");
 
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 global.last = arr => arr[arr.length - 1];
 global.clampNumber = clampNumber;
 global.rationalToFraction = rationalToFraction;
@@ -128,6 +129,7 @@ describe("MeterWidgetWindow", () => {
             expect(widget.activity.logo.synth.setMasterVolume).toHaveBeenCalledWith(80);
             expect(widget.activity.hideMsgs).toHaveBeenCalled();
             expect(widgetWindow.destroy).toHaveBeenCalled();
+            expect(announceToScreenReader).toHaveBeenCalledWith("Meter closed");
         });
 
         test("leaves the volume when no master volume was set", () => {
@@ -171,6 +173,19 @@ describe("MeterWidgetWindow", () => {
             expect(widget._playing).toBe(false);
             expect(playBtn.querySelectorAll("img")).toHaveLength(1);
             expect(playBtn.querySelector("img").title).toBe("Play");
+        });
+
+        test("button's own accessible name tracks Play/Stop, not just the icon's tooltip", () => {
+            widget._playBeat = jest.fn();
+            widget._stopPlayback = jest.fn(() => (widget._playing = false));
+            const playBtn = widget._makePlayButton();
+
+            playBtn.onclick();
+            expect(playBtn.getAttribute("aria-label")).toBe("Stop");
+
+            jest.advanceTimersByTime(1000);
+            playBtn.onclick();
+            expect(playBtn.getAttribute("aria-label")).toBe("Play");
         });
 
         test("ignores a second click within a second", () => {

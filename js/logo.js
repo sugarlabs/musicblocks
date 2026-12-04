@@ -303,6 +303,7 @@ class Logo {
         this.inSample = false;
         this.inReflectionMatrix = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.insideModeWidget = false;
         this.insideMeterWidget = false;
         this.insideTemperament = false;
@@ -495,6 +496,28 @@ class Logo {
      */
     get turtleDelay() {
         return this._turtleDelay;
+    }
+
+    /**
+     * A block that stops the run on an error leaves it running, so end it as Stop does.
+     * @param {boolean} stopTurtle
+     */
+    set stopTurtle(stopTurtle) {
+        if (stopTurtle && !this._stopTurtle) {
+            setTimeout(() => {
+                if (this._stopTurtle && (this._alreadyRunning || this.turtles.running())) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+        }
+        this._stopTurtle = stopTurtle;
+    }
+
+    /**
+     * @returns {boolean}
+     */
+    get stopTurtle() {
+        return this._stopTurtle;
     }
 
     /**
@@ -1357,14 +1380,24 @@ class Logo {
      * @param {string} instrument - Instrument name for the note.
      * @param {number[]} [meter] - The meter at the time of the note, as
      *     [beats per measure, note value per beat].
+     * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
+     *     the note's pitches play at, and each of its drums.
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
         const drums = drum && drum.length > 0 ? [...drum] : null;
-        this._midiData[turtle].push({ note, duration, bpm, instrument, drum: drums, meter });
+        this._midiData[turtle].push({
+            note,
+            duration,
+            bpm,
+            instrument,
+            drum: drums,
+            meter,
+            volume
+        });
     }
 
     // ========================================================================
@@ -1513,19 +1546,12 @@ class Logo {
     // ========= Behavior =========================================================================
 
     resetTemperament() {
-        // A temperament only carries over to the next run while the project
-        // still sets one; otherwise it would leak into other projects.
-        const setsTemperament = this.blockList.some(
-            blk => blk && !blk.trash && blk.name === "settemperament"
-        );
-        if (!setsTemperament) {
-            this._userTemperament = null;
-            this.temperamentSelected = [];
-            this.synth.startingPitch = "C4";
-        }
-
+        // Every run starts in equal temperament until a set temperament block runs.
+        this._userTemperament = null;
+        this.temperamentSelected = [];
+        this.synth.startingPitch = "C4";
         this.synth.changeInTemperament = false;
-        this.synth.inTemperament = this._userTemperament || "equal";
+        this.synth.inTemperament = "equal";
     }
 
     setUserTemperament(temperament) {
@@ -1640,7 +1666,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
-        this.stopTurtle = true;
+        this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
@@ -1669,7 +1695,7 @@ class Logo {
         this._valueBarTimeout = null;
         if (this.activity) this.activity.valueBarVisible = false;
 
-        this.runningMIDI = false;
+        Logo._resetNotationExportFlags(this);
         document.body.style.cursor = "default";
 
         this._cleanupAfterCompletion();
@@ -1682,6 +1708,47 @@ class Logo {
         // interrupt an in-progress WAV recording.
         if (this.synth.recorder && this.synth.recorder.state === "recording")
             this.synth.recorder.stop();
+
+        // Stop Sampler microphone recording if active or starting on explicit stop
+        if (
+            (this.synth.micRecorder && this.synth.micRecorder.state === "started") ||
+            this.synth.mic ||
+            (typeof this.synth.isRecordingStarting === "function" &&
+                this.synth.isRecordingStarting())
+        ) {
+            const stopPromise = this.synth.stopRecording();
+            if (this.sample && stopPromise && typeof stopPromise.then === "function") {
+                stopPromise.then(url => {
+                    if (url && this.sample) {
+                        this.sample.recordingURL = url;
+                        if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
+                            this.sample._playbackBtn.classList.remove("disabled");
+                        }
+                    }
+                });
+            }
+        }
+        if (
+            this.sample &&
+            (this.sample.is_recording ||
+                this.sample.is_recording_starting ||
+                (typeof this.sample.isRecordingStarting === "function" &&
+                    this.sample.isRecordingStarting()))
+        ) {
+            this.sample._recordingStartToken = (this.sample._recordingStartToken || 0) + 1;
+            this.sample.is_recording = false;
+            this.sample.is_recording_starting = false;
+            if (this.sample._recordBtn) {
+                const img = this.sample._recordBtn.getElementsByTagName("img")[0];
+                if (img) {
+                    img.src = "header-icons/mic.svg";
+                }
+            }
+            if (this.sample.drawVisualIDs && this.sample.drawVisualIDs[0]) {
+                cancelAnimationFrame(this.sample.drawVisualIDs[0]);
+                this.sample.drawVisualIDs[0] = null;
+            }
+        }
 
         this.onStopTurtle();
         if (
@@ -1946,6 +2013,7 @@ class Logo {
         this.inReflectionMatrix = false;
         this.inOscilloscope = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.inRhythmRuler = false;
         this.inTempo = false;
         this.insideModeWidget = false;
@@ -2022,6 +2090,16 @@ class Logo {
             }
         }
 
+        if (this.stopTurtle) {
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.doStopTurtles();
+                }
+            }, 0);
+            return;
+        }
+
         this.svgOutput = "";
         this.svgBackground = true;
 
@@ -2055,7 +2133,7 @@ class Logo {
         */
         if (this.turtles.turtleCount() === 0) {
             this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
@@ -2142,11 +2220,19 @@ class Logo {
                 () => this.stopTurtle
             );
         } else {
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
         }
 
         this.deps.refreshCanvas();
+    }
+
+    static _resetNotationExportFlags(logo) {
+        logo.runningMIDI = false;
+        logo.runningLilypond = false;
+        logo.runningAbc = false;
+        logo.runningMxml = false;
+        logo.collectingStats = false;
     }
 
     // True while headlessly exporting notation.
@@ -2555,6 +2641,9 @@ class Logo {
                             if (logo.activity) logo.activity.valueBarVisible = false;
                         }, 3000);
                     }
+                    while (tur.queue.length > queueStart) {
+                        Queue.recycle(tur.queue.pop());
+                    }
                 } else {
                     logo.deps.errorHandler("I do not know how to " + blockName + ".", blk);
                 }
@@ -2889,8 +2978,17 @@ class Logo {
                     }
                 } else if (logo.runningMxml) {
                     logo._exportNotationFinished = true;
-                    logo.deps.save.afterSaveMxml();
-                    logo.runningMxml = false;
+                    try {
+                        logo.deps.save.afterSaveMxml();
+                    } catch (e) {
+                        console.error("Error generating MusicXML output: ", e);
+                        logo.deps.errorHandler(
+                            `${_("Error generating MusicXML output.")} ${e.message}`
+                        );
+                    } finally {
+                        logo.runningMxml = false;
+                        document.body.style.cursor = "default";
+                    }
                 } else if (logo.runningMIDI) {
                     logo._exportNotationFinished = true;
                     logo.deps.save.afterSaveMIDI();
