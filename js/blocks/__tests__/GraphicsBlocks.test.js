@@ -795,6 +795,518 @@ describe("GraphicsBlocks", () => {
 
             MusicBlocks.isRun = origIsRun;
         });
+        test("WrapBlock handles MusicBlocks.isRun true when Mouse.getMouseFromTurtle returns null", () => {
+            const origIsRun = MusicBlocks.isRun;
+            MusicBlocks.isRun = true;
+            Mouse.getMouseFromTurtle.mockReturnValueOnce(null);
+
+            const block = new activity.blocks.wrap();
+            block.flow(["on", 2], logo, turtle);
+            expect(turtleObj.painter.wrap).toBe(true);
+
+            MusicBlocks.isRun = origIsRun;
+        });
+    });
+
+    // ── WrapBlock Recursive Re-entry, Dispatch Order & Cleanup ──
+    describe("WrapBlock Recursive Re-entry, Arbitrary Dispatch Order & Cleanup", () => {
+        let stage;
+        let realTurtle;
+
+        function createStage() {
+            const _listeners = {};
+            return {
+                _listeners,
+                addEventListener: jest.fn((name, fn) => {
+                    if (!_listeners[name]) _listeners[name] = [];
+                    _listeners[name].push(fn);
+                }),
+                removeEventListener: jest.fn((name, fn) => {
+                    if (_listeners[name]) {
+                        _listeners[name] = _listeners[name].filter(f => f !== fn);
+                        if (_listeners[name].length === 0) {
+                            delete _listeners[name];
+                        }
+                    }
+                }),
+                dispatchEvent: jest.fn(name => {
+                    const list = _listeners[name] ? [..._listeners[name]] : [];
+                    for (const fn of list) {
+                        fn();
+                    }
+                })
+            };
+        }
+
+        function createTurtleState(initialWrap = null) {
+            return {
+                singer: {
+                    inNoteBlock: [],
+                    inDuplicate: false,
+                    backward: [],
+                    suppressOutput: false,
+                    justCounting: [],
+                    embeddedGraphics: [[]],
+                    runningFromEvent: false,
+                    dropPendingNotes: jest.fn()
+                },
+                painter: {
+                    wrap: initialWrap,
+                    closeSVG: jest.fn()
+                },
+                listeners: {},
+                endOfClampSignals: {},
+                butNotThese: {},
+                queue: [],
+                parentFlowQueue: [],
+                unhighlightQueue: [],
+                parameterQueue: [],
+                actionBoundaries: [],
+                delayTimeout: null,
+                _transportEventId: null,
+                runGeneration: 0,
+                running: false
+            };
+        }
+
+        function attachRealListenerSystem(turMap) {
+            activity.stage = stage;
+            logo.stage = stage;
+            activity.turtles.ithTurtle = jest.fn(t => turMap[t]);
+            activity.turtles.getTurtle = jest.fn(t => turMap[t]);
+            logo.setTurtleListener = (turtleIndex, listenerName, listener, persistent = false) => {
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                const targetStage = logo.stage || activity.stage;
+                if (listenerName in tur.listeners) {
+                    targetStage.removeEventListener(
+                        listenerName,
+                        tur.listeners[listenerName],
+                        false
+                    );
+                }
+                listener.persistent = persistent;
+                tur.listeners[listenerName] = listener;
+                targetStage.addEventListener(listenerName, listener, false);
+            };
+            logo.setDispatchBlock = (blk, turtleIndex, listenerName) => {
+                const tur = activity.turtles.ithTurtle(turtleIndex);
+                const blkObj = activity.blocks.blockList[blk];
+                const nextBlock = blkObj.connections[blkObj.connections.length - 1];
+                if (nextBlock !== null) {
+                    if (nextBlock in tur.endOfClampSignals) {
+                        tur.endOfClampSignals[nextBlock].push(listenerName);
+                    } else {
+                        tur.endOfClampSignals[nextBlock] = [listenerName];
+                    }
+                }
+            };
+        }
+
+        beforeEach(() => {
+            stage = createStage();
+            realTurtle = createTurtleState(null);
+            attachRealListenerSystem({ 0: realTurtle });
+        });
+
+        test("same WrapBlock recursively executing itself keeps independent listeners and restores original state", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            // Outer activation of blk 10
+            block.flow(["on", 2], logo, 0, 10);
+            expect(realTurtle.painter.wrap).toBe(true);
+            const listenerKeysAfterOuter = Object.keys(realTurtle.listeners);
+            expect(listenerKeysAfterOuter).toHaveLength(1);
+            const outerKey = listenerKeysAfterOuter[0];
+            expect(stage._listeners[outerKey]).toHaveLength(1);
+
+            // Recursive activation of exact same blk 10 before outer completes
+            block.flow(["on", 2], logo, 0, 10);
+            expect(realTurtle.painter.wrap).toBe(true);
+            const listenerKeysAfterInner = Object.keys(realTurtle.listeners);
+            expect(listenerKeysAfterInner).toHaveLength(2);
+            const innerKey = listenerKeysAfterInner.find(k => k !== outerKey);
+            expect(innerKey).toBeDefined();
+            expect(stage._listeners[outerKey]).toHaveLength(1);
+            expect(stage._listeners[innerKey]).toHaveLength(1);
+
+            // Complete inner activation: outer remains active and registered
+            stage.dispatchEvent(innerKey);
+            expect(realTurtle.painter.wrap).toBe(true);
+            expect(realTurtle.listeners[innerKey]).toBeUndefined();
+            expect(stage._listeners[innerKey]).toBeUndefined();
+            expect(realTurtle.listeners[outerKey]).toBeDefined();
+            expect(stage._listeners[outerKey]).toHaveLength(1);
+
+            // Complete outer activation: restores initial null and cleans up
+            stage.dispatchEvent(outerKey);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
+            expect(stage._listeners).toEqual({});
+        });
+
+        test("recursive activation of same WrapBlock with opposite modes restores outer mode then baseline", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            // Outer: on (baseline null)
+            block.flow(["on", 2], logo, 0, 10);
+            expect(realTurtle.painter.wrap).toBe(true);
+            const outerKey = Object.keys(realTurtle.listeners)[0];
+
+            // Recursive inner: off
+            block.flow(["off", 2], logo, 0, 10);
+            expect(realTurtle.painter.wrap).toBe(false);
+            const innerKey = Object.keys(realTurtle.listeners).find(k => k !== outerKey);
+            expect(innerKey).toBeDefined();
+
+            // Inner finishes -> restores outer's active "on" state (true)
+            stage.dispatchEvent(innerKey);
+            expect(realTurtle.painter.wrap).toBe(true);
+
+            // Outer finishes -> restores initial baseline (null)
+            stage.dispatchEvent(outerKey);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
+            expect(stage._listeners).toEqual({});
+        });
+
+        test("reverse completion ordering (outer before inner) across distinct blocks preserves inner mode then restores baseline", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 20, 15] };
+            activity.blocks.blockList[20] = { name: "wrap", connections: [null, null, 21, 25] };
+            const block = new activity.blocks.wrap();
+
+            block.flow(["on", 20], logo, 0, 10);
+            expect(realTurtle.painter.wrap).toBe(true);
+            block.flow(["off", 21], logo, 0, 20);
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            // Dispatch outer completion BEFORE inner completion
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(false);
+            expect(realTurtle.listeners["_wrap_0_10"]).toBeUndefined();
+            expect(realTurtle.listeners["_wrap_0_20"]).toBeDefined();
+
+            // Dispatch inner completion afterward -> must restore baseline (null), NOT true
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
+            expect(stage._listeners).toEqual({});
+        });
+
+        test("reverse completion ordering (outer before inner) on recursive same block restores baseline", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            block.flow(["on", 2], logo, 0, 10);
+            const outerKey = Object.keys(realTurtle.listeners)[0];
+
+            block.flow(["off", 2], logo, 0, 10);
+            const innerKey = Object.keys(realTurtle.listeners).find(k => k !== outerKey);
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            // Outer completes first
+            stage.dispatchEvent(outerKey);
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            // Inner completes second -> baseline null
+            stage.dispatchEvent(innerKey);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
+        });
+
+        test("three-level nesting handles both LIFO and non-LIFO completion orders accurately", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 20, 15] };
+            activity.blocks.blockList[20] = { name: "wrap", connections: [null, null, 30, 25] };
+            activity.blocks.blockList[30] = { name: "wrap", connections: [null, null, 31, 35] };
+            const block = new activity.blocks.wrap();
+
+            // Non-LIFO Order A: outer -> middle -> inner (FIFO)
+            realTurtle.painter.wrap = null;
+            block.flow(["on", 20], logo, 0, 10);
+            block.flow(["off", 30], logo, 0, 20);
+            block.flow(["on", 31], logo, 0, 30);
+            expect(realTurtle.painter.wrap).toBe(true);
+
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_30");
+            expect(realTurtle.painter.wrap).toBeNull();
+
+            // Non-LIFO Order B: outer -> inner -> middle
+            realTurtle.painter.wrap = null;
+            block.flow(["on", 20], logo, 0, 10);
+            block.flow(["off", 30], logo, 0, 20);
+            block.flow(["on", 31], logo, 0, 30);
+
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_30");
+            // Middle ("off") is now the remaining active clamp
+            expect(realTurtle.painter.wrap).toBe(false);
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBeNull();
+
+            // Non-LIFO Order C: middle -> inner -> outer
+            realTurtle.painter.wrap = null;
+            block.flow(["on", 20], logo, 0, 10);
+            block.flow(["off", 30], logo, 0, 20);
+            block.flow(["on", 31], logo, 0, 30);
+
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_30");
+            // Outer ("on") is now the remaining active clamp
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBeNull();
+        });
+
+        test("existing false and true baselines are preserved across nested and reverse-ordered WrapBlocks", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 20, 15] };
+            activity.blocks.blockList[20] = { name: "wrap", connections: [null, null, 21, 25] };
+            const block = new activity.blocks.wrap();
+
+            // False baseline with LIFO
+            realTurtle.painter.wrap = false;
+            block.flow(["on", 20], logo, 0, 10);
+            block.flow(["off", 21], logo, 0, 20);
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            // False baseline with reverse order
+            realTurtle.painter.wrap = false;
+            block.flow(["on", 20], logo, 0, 10);
+            block.flow(["off", 21], logo, 0, 20);
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(false);
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            // True baseline with reverse order
+            realTurtle.painter.wrap = true;
+            block.flow(["off", 20], logo, 0, 10);
+            block.flow(["on", 21], logo, 0, 20);
+            stage.dispatchEvent("_wrap_0_10");
+            expect(realTurtle.painter.wrap).toBe(true);
+            stage.dispatchEvent("_wrap_0_20");
+            expect(realTurtle.painter.wrap).toBe(true);
+        });
+
+        test("multiple turtles maintain isolated active wrap stacks and listeners under recursive execution", () => {
+            const turtle1 = createTurtleState(false);
+            attachRealListenerSystem({ 0: realTurtle, 1: turtle1 });
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            // Turtle 0: on -> recursive off
+            block.flow(["on", 2], logo, 0, 10);
+            const t0Outer = Object.keys(realTurtle.listeners)[0];
+            block.flow(["off", 2], logo, 0, 10);
+            const t0Inner = Object.keys(realTurtle.listeners).find(k => k !== t0Outer);
+
+            // Turtle 1: off -> recursive on
+            block.flow(["off", 2], logo, 1, 10);
+            const t1Outer = Object.keys(turtle1.listeners)[0];
+            block.flow(["on", 2], logo, 1, 10);
+            const t1Inner = Object.keys(turtle1.listeners).find(k => k !== t1Outer);
+
+            expect(realTurtle.painter.wrap).toBe(false);
+            expect(turtle1.painter.wrap).toBe(true);
+
+            // Complete turtle 0 in reverse order; turtle 1 must stay unaffected
+            stage.dispatchEvent(t0Outer);
+            expect(realTurtle.painter.wrap).toBe(false);
+            expect(turtle1.painter.wrap).toBe(true);
+            stage.dispatchEvent(t0Inner);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(turtle1.painter.wrap).toBe(true);
+
+            // Complete turtle 1 in LIFO order
+            stage.dispatchEvent(t1Inner);
+            expect(turtle1.painter.wrap).toBe(false);
+            stage.dispatchEvent(t1Outer);
+            expect(turtle1.painter.wrap).toBe(false);
+
+            expect(realTurtle.listeners).toEqual({});
+            expect(turtle1.listeners).toEqual({});
+            expect(stage._listeners).toEqual({});
+        });
+
+        test("listener cleanup is idempotent, avoids pre-existing listener collisions, and prunes aborted-run entries", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            const block = new activity.blocks.wrap();
+
+            // Pre-existing foreign listener with the base name must not be evicted
+            const foreignFn = jest.fn();
+            realTurtle.listeners["_wrap_0_10"] = foreignFn;
+            stage.addEventListener("_wrap_0_10", foreignFn, false);
+
+            block.flow(["on", 2], logo, 0, 10);
+            const allocatedKey = Object.keys(realTurtle.listeners).find(k => k !== "_wrap_0_10");
+            expect(allocatedKey).toBe("_wrap_0_10_1");
+            const allocatedListener = realTurtle.listeners[allocatedKey];
+
+            // Complete activation and invoke the saved listener a second time (idempotency)
+            stage.dispatchEvent(allocatedKey);
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners["_wrap_0_10"]).toBe(foreignFn);
+            expect(foreignFn).not.toHaveBeenCalled();
+
+            realTurtle.painter.wrap = false;
+            allocatedListener();
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            delete realTurtle.listeners["_wrap_0_10"];
+            stage.removeEventListener("_wrap_0_10", foreignFn, false);
+
+            // Aborted run simulation: clearTurtleListeners deletes listener without running it
+            realTurtle.painter.wrap = null;
+            block.flow(["on", 2], logo, 0, 10);
+            const abortedKey = Object.keys(realTurtle.listeners)[0];
+            const abortedListener = realTurtle.listeners[abortedKey];
+            delete realTurtle.listeners[abortedKey];
+            stage.removeEventListener(abortedKey, abortedListener, false);
+
+            // New run starts with wrap === false; stale entry must be pruned and new baseline captured
+            realTurtle.painter.wrap = false;
+            block.flow(["on", 2], logo, 0, 10);
+            const newKey = Object.keys(realTurtle.listeners)[0];
+            expect(newKey).toBe("_wrap_0_10");
+
+            // Firing a retained reference to the aborted listener must not alter the new run
+            abortedListener();
+            expect(realTurtle.painter.wrap).toBe(true);
+
+            // Completing the new run restores its fresh baseline (false)
+            stage.dispatchEvent(newKey);
+            expect(realTurtle.painter.wrap).toBe(false);
+        });
+
+        test("concurrent activations with undefined blk allocate unique fallback names and restore cleanly", () => {
+            const block = new activity.blocks.wrap();
+
+            block.flow(["on", 2], logo, 0);
+            block.flow(["off", 2], logo, 0);
+
+            expect(realTurtle.listeners["_wrap_0"]).toBeDefined();
+            expect(realTurtle.listeners["_wrap_0_1"]).toBeDefined();
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            stage.dispatchEvent("_wrap_0");
+            expect(realTurtle.painter.wrap).toBe(false);
+
+            stage.dispatchEvent("_wrap_0_1");
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(realTurtle.listeners).toEqual({});
+        });
+
+        test("uses activity.stage fallback when logo.stage is undefined", () => {
+            activity.blocks.blockList[10] = { name: "wrap", connections: [null, null, 2, 11] };
+            logo.stage = undefined;
+            const block = new activity.blocks.wrap();
+
+            block.flow(["on", 2], logo, 0, 10);
+            const listener = realTurtle.listeners["_wrap_0_10"];
+            stage.addEventListener("_wrap_0_10", listener, false);
+
+            listener();
+            expect(realTurtle.painter.wrap).toBeNull();
+            expect(stage.removeEventListener).toHaveBeenCalledWith("_wrap_0_10", listener, false);
+        });
+
+        test("run termination via real Logo.dispatchUnissuedSignals and Logo.stopTurtleRun restores baseline wrap state", () => {
+            const origNotation = global.Notation;
+            const origSynth = global.Synth;
+            const origSinger = global.Singer;
+            const origEmbedded = global.EmbeddedGraphicsScheduler;
+            global.Notation = jest.fn().mockImplementation(() => ({
+                notationStaging: {},
+                notationDrumStaging: {},
+                pickupPoint: {},
+                pickupPOW2: {}
+            }));
+            global.Synth = jest.fn().mockImplementation(() => ({
+                transport: { isAvailable: false }
+            }));
+            global.Singer = {};
+            global.EmbeddedGraphicsScheduler =
+                require("../../embedded-graphics-scheduler").EmbeddedGraphicsScheduler;
+            Object.assign(global, require("../../logoconstants"));
+
+            try {
+                let RealLogo;
+                jest.isolateModules(() => {
+                    RealLogo = require("../../logo").Logo;
+                });
+
+                const tur0 = createTurtleState(null);
+                const realActivity = {
+                    blocks: {
+                        blockList: {
+                            // Outer wrap (blk 10) has nextBlock = 15 (smaller than inner nextBlock = 25)
+                            // so dispatchUnissuedSignals() dispatches outer BEFORE inner!
+                            10: { name: "wrap", connections: [null, null, 20, 15] },
+                            15: { name: "hidden", connections: [10, null] },
+                            20: { name: "wrap", connections: [10, null, null, 25] },
+                            25: { name: "hidden", connections: [20, null] }
+                        },
+                        sameGeneration: jest.fn(() => false)
+                    },
+                    turtles: {
+                        turtleList: [tur0],
+                        ithTurtle: jest.fn(() => tur0),
+                        getTurtle: jest.fn(() => tur0),
+                        companionTurtle: jest.fn(() => 0),
+                        running: jest.fn(() => false)
+                    },
+                    stage,
+                    errorMsg: jest.fn(),
+                    onStopTurtle: jest.fn()
+                };
+
+                setupGraphicsBlocks(realActivity);
+                const realLogo = new RealLogo(realActivity);
+                const wrapBlock = new realActivity.blocks.wrap();
+
+                // Scenario A: Distinct nested wrap clamps terminated with unissued signals
+                wrapBlock.flow(["on", 20], realLogo, 0, 10);
+                wrapBlock.flow(["off", null], realLogo, 0, 20);
+                expect(tur0.painter.wrap).toBe(false);
+                expect(Object.keys(tur0.endOfClampSignals)).toEqual(["15", "25"]);
+
+                // dispatchUnissuedSignals iterates ascending keys: "15" (outer) then "25" (inner)
+                realLogo.dispatchUnissuedSignals(tur0);
+                expect(tur0.painter.wrap).toBeNull();
+                expect(tur0.listeners).toEqual({});
+                expect(stage._listeners).toEqual({});
+
+                // Scenario B: Recursive same-block wrap clamps interrupted via stopTurtleRun
+                tur0.endOfClampSignals = {};
+                tur0.butNotThese = {};
+                tur0.painter.wrap = false;
+
+                wrapBlock.flow(["on", 20], realLogo, 0, 10);
+                wrapBlock.flow(["off", null], realLogo, 0, 10);
+                expect(tur0.painter.wrap).toBe(false);
+                expect(tur0.endOfClampSignals[15]).toHaveLength(2);
+
+                realLogo.stopTurtleRun(0);
+                expect(tur0.painter.wrap).toBe(false);
+                expect(tur0.endOfClampSignals).toEqual({});
+                expect(tur0.listeners).toEqual({});
+                expect(stage._listeners).toEqual({});
+            } finally {
+                global.Notation = origNotation;
+                global.Synth = origSynth;
+                global.Singer = origSinger;
+                global.EmbeddedGraphicsScheduler = origEmbedded;
+            }
+        });
     });
 
     // ── StatusMatrix Connection Tests ────────────────

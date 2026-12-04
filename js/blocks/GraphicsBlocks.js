@@ -33,6 +33,11 @@
 /* exported setupGraphicsBlocks */
 
 function setupGraphicsBlocks(activity) {
+    // Tracks per-turtle active WrapBlock activations so recursive re-entry and
+    // arbitrary completion ordering preserve active modes and restore the
+    // pre-clamp baseline when the last active clamp finishes.
+    const activeWrapStates = new WeakMap();
+
     function recordMatrixRow(logo, blk, rowArgs) {
         logo.phraseMaker.addRowBlock(blk);
         if (!logo.pitchBlocks.includes(blk)) {
@@ -1202,6 +1207,52 @@ function setupGraphicsBlocks(activity) {
         }
 
         /**
+         * Retrieves or initializes per-turtle active wrap state, pruning any
+         * stale entries whose listeners were cleared externally (e.g. on Stop).
+         * @param {object} tur - The turtle object.
+         * @returns {{ baseline: (boolean|null), entries: Array<object> }}
+         */
+        _acquireWrapState(tur) {
+            let wrapState = activeWrapStates.get(tur);
+            if (!wrapState) {
+                wrapState = { baseline: tur.painter.wrap, entries: [] };
+                activeWrapStates.set(tur, wrapState);
+                return wrapState;
+            }
+            if (tur.listeners) {
+                wrapState.entries = wrapState.entries.filter(
+                    e => !e.trackedInTurtleListeners || tur.listeners[e.listenerName] === e.listener
+                );
+                if (wrapState.entries.length === 0) {
+                    wrapState.baseline = tur.painter.wrap;
+                }
+            }
+            return wrapState;
+        }
+
+        /**
+         * Allocates a unique listener name for this WrapBlock activation without
+         * colliding with active wrap entries or existing turtle listeners.
+         * @param {object} wrapState - Active wrap state for the turtle.
+         * @param {object} tur - The turtle object.
+         * @param {number} turtle - The turtle index.
+         * @param {number|undefined} blk - The block index.
+         * @returns {string} Unique listener name.
+         */
+        _allocateWrapListenerName(wrapState, tur, turtle, blk) {
+            const baseListenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
+            let listenerName = baseListenerName;
+            let suffix = 1;
+            const hasCollision = name =>
+                wrapState.entries.some(e => e.listenerName === name) ||
+                Boolean(tur.listeners && name in tur.listeners);
+            while (hasCollision(listenerName)) {
+                listenerName = baseListenerName + "_" + suffix++;
+            }
+            return listenerName;
+        }
+
+        /**
          * Executes the flow of the Wrap block.
          * @param {string[]} args - The arguments for setting the wrap mode ("on" or "off").
          * @param {object} logo - The logo object.
@@ -1215,9 +1266,18 @@ function setupGraphicsBlocks(activity) {
 
             const arg0 = args[0] === null ? "on" : args[0];
             const tur = activity.turtles.ithTurtle(turtle);
-            const prevWrap = tur.painter.wrap;
-            const listenerName = "_wrap_" + turtle + (blk !== undefined ? "_" + blk : "");
-            tur.painter.wrap = arg0 === "on";
+            const mode = arg0 === "on";
+            const wrapState = this._acquireWrapState(tur);
+            const listenerName = this._allocateWrapListenerName(wrapState, tur, turtle, blk);
+
+            const entry = {
+                listenerName,
+                mode,
+                listener: null,
+                trackedInTurtleListeners: false
+            };
+            wrapState.entries.push(entry);
+            tur.painter.wrap = mode;
 
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 logo.setDispatchBlock(blk, turtle, listenerName);
@@ -1227,9 +1287,30 @@ function setupGraphicsBlocks(activity) {
             }
 
             const __listener = () => {
-                tur.painter.wrap = prevWrap;
+                if (tur.listeners && tur.listeners[listenerName] === __listener) {
+                    delete tur.listeners[listenerName];
+                }
+                const stage = logo.stage || activity.stage;
+                if (stage && typeof stage.removeEventListener === "function") {
+                    stage.removeEventListener(listenerName, __listener, false);
+                }
+
+                const idx = wrapState.entries.indexOf(entry);
+                if (idx === -1) return;
+                wrapState.entries.splice(idx, 1);
+
+                if (wrapState.entries.length > 0) {
+                    tur.painter.wrap = wrapState.entries[wrapState.entries.length - 1].mode;
+                } else {
+                    tur.painter.wrap = wrapState.baseline;
+                    activeWrapStates.delete(tur);
+                }
             };
+            entry.listener = __listener;
             logo.setTurtleListener(turtle, listenerName, __listener);
+            entry.trackedInTurtleListeners = Boolean(
+                tur.listeners && tur.listeners[listenerName] === __listener
+            );
             return [args[1], 1];
         }
     }
