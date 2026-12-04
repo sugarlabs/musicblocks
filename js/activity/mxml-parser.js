@@ -1859,7 +1859,7 @@ function _processPart(
                     const nextUnpitched = next.querySelector(":scope > unpitched");
                     const member =
                         content.type === "pitch" && nextPitch !== null
-                            ? _pitchToNoteName(nextPitch)
+                            ? _pitchToNoteName(nextPitch, interval)
                             : content.type === "drum" && nextUnpitched !== null
                               ? { name: _drumName(next, instrumentMap) }
                               : null;
