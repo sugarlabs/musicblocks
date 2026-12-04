@@ -2135,6 +2135,36 @@ describe("pie-menu exit key listener reference regression coverage", () => {
                 expect.stringContaining("C")
             );
         });
+
+        test("opens safely without octave wheel and previews when connections is empty", async () => {
+            mockBlock.connections = [];
+
+            expect(() => {
+                piemenuCustomNotes(mockBlock, noteLabels, customLabels, "custom", "C");
+            }).not.toThrow();
+
+            expect(mockBlock._cusNoteWheel).toBeDefined();
+            expect(mockBlock._octavesWheel).toBeUndefined();
+            expect(mockBlock.blocks.findPitchOctave).not.toHaveBeenCalled();
+
+            mockBlock._cusNoteWheel.selectedNavItemIndex = 3; // D#
+            await mockBlock._cusNoteWheel.navItems[3].navigateFunction();
+
+            expect(mockBlock.value).toBe("D#");
+            expect(mockBlock.blocks.findPitchOctave).not.toHaveBeenCalled();
+            expect(mockBlock.activity.logo.synth.trigger).toHaveBeenCalled();
+        });
+
+        test("opens safely without octave wheel when parent block entry is missing", () => {
+            mockBlock.connections = ["missing-parent"];
+
+            expect(() => {
+                piemenuCustomNotes(mockBlock, noteLabels, customLabels, "custom", "C");
+            }).not.toThrow();
+
+            expect(mockBlock._cusNoteWheel).toBeDefined();
+            expect(mockBlock._octavesWheel).toBeUndefined();
+        });
     });
 });
 
