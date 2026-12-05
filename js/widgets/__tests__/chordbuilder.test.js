@@ -21,9 +21,9 @@
 // Global mocks
 global._ = msg => msg;
 global.DEFAULTVOICE = "piano";
-global.ACCIDENTAL_SEMITONE_MAP =
-    require("../../utils/musicutils-constants").ACCIDENTAL_SEMITONE_MAP;
-
+const constants = require("../../utils/musicutils-constants");
+global.ACCIDENTAL_SEMITONE_MAP = constants.ACCIDENTAL_SEMITONE_MAP;
+global.LETTER_SEMITONES = constants.LETTER_SEMITONES;
 const ChordBuilderWidget = require("../chordbuilder.js");
 
 describe("ChordBuilderWidget", () => {

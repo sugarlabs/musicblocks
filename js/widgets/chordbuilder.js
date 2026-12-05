@@ -19,7 +19,7 @@
  */
 
 /* global
-   _, ACCIDENTAL_SEMITONE_MAP, buildScale, ChordBuilderAudio
+   _, ACCIDENTAL_SEMITONE_MAP, buildScale, ChordBuilderAudio, LETTER_SEMITONES
 */
 
 /**
@@ -33,8 +33,6 @@ class ChordBuilderWidget {
     static dependencies = ["widgets/ChordBuilderAudio", "widgets/chordbuilder"];
 
     static MAX_BARS = 16;
-    /** Semitones above C for each natural note letter. */
-    static LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
     static ROOT_KEYS = [
         "C",
@@ -171,7 +169,7 @@ class ChordBuilderWidget {
     _noteToSemitone(note) {
         if (!note || typeof note !== "string") return 0;
         const clean = note.trim();
-        const base = ChordBuilderWidget.LETTER_SEMITONES[clean.charAt(0).toUpperCase()];
+        const base = LETTER_SEMITONES[clean.charAt(0).toUpperCase()];
         if (base === undefined) return 0;
 
         // for...of walks code points, so the astral 𝄪 and 𝄫 count as one accidental each.
