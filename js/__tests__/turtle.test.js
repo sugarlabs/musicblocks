@@ -1776,6 +1776,31 @@ describe("Turtle.TurtleView", () => {
             expect(view.imageContainer.addChild).not.toHaveBeenCalled();
             expect(view._media).toHaveLength(0);
         });
+
+        it("ignores a pending static image when stopAll() increments epoch, while allowing later loads", async () => {
+            const view = withImageMembers(makeView());
+            const gifAnimator = {
+                epoch: 0,
+                isAnimatedGIF: jest.fn(() => false),
+                createAnimation: jest.fn(),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            await view.doShowImage(55, "first.png");
+            gifAnimator.epoch++;
+            images[0].onload();
+
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+
+            await view.doShowImage(55, "second.png");
+            images[1].onload();
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[1]);
+        });
     });
 
     describe("makeTurtleBitmap", () => {
