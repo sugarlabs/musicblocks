@@ -128,6 +128,7 @@ window.widgetWindows = {
         "pitch slider": "slider",
         "pitch staircase": "pitch staircase",
         "music keyboard": "music keyboard",
+        "just keyboard": "just keyboard",
         "status": "status",
         "chord progression": "chord progression"
     },
@@ -155,6 +156,7 @@ window.widgetWindows = {
         "arpeggio",
         "custom mode",
         "music keyboard",
+        "just keyboard",
         "pitch drum",
         "meter",
         "temperament",

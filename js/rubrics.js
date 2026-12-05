@@ -115,6 +115,7 @@ const TACAT = {
     pitchdrummatrix: "ignore",
     pitchslider: "ignore",
     musickeyboard: "ignore",
+    justkeyboard: "ignore",
     pitchstaircase: "ignore",
     rhythmruler2: "ignore",
     matrix: "ignore",
