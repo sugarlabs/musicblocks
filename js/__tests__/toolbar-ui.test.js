@@ -378,3 +378,107 @@ describe("ToolbarUI keyboard activation", () => {
         expect(playButton.onclick).not.toHaveBeenCalled();
     });
 });
+
+describe("ToolbarUI - renderCodeMapIcon", () => {
+    test("wires onclick handler to invoke callback with activity instance", () => {
+        const mockIcon = document.createElement("a");
+        mockIcon.id = "codeMapIcon";
+        document.body.appendChild(mockIcon);
+
+        const origDocById = global.docById;
+        global.docById = id => (id === "codeMapIcon" ? mockIcon : null);
+
+        const mockActivity = { showCodeMap: jest.fn() };
+        const toolbar = new ToolbarUI();
+        toolbar.activity = mockActivity;
+
+        const onclick = jest.fn();
+        toolbar.renderCodeMapIcon(onclick);
+
+        mockIcon.onclick();
+        expect(onclick).toHaveBeenCalledWith(mockActivity);
+
+        global.docById = origDocById;
+        mockIcon.remove();
+    });
+
+    test("index.html renders #codeMapIcon with an inline SVG icon rather than missing font ligature", () => {
+        const fs = require("fs");
+        const path = require("path");
+        const html = fs.readFileSync(path.join(__dirname, "../../index.html"), "utf8");
+        const match = html.match(/<a[^>]*id="codeMapIcon"[\s\S]*?<\/a>/);
+        expect(match).not.toBeNull();
+        expect(match[0]).toContain('class="codemap-toolbar-icon"');
+        expect(match[0]).toContain("<svg");
+        expect(match[0]).not.toContain("account_tree");
+    });
+
+    test("renderModeSelectIcon shows #codeMapIcon in Advanced mode and hides it in Beginner mode", () => {
+        const ids = [
+            "advancedMode",
+            "beginnerMode",
+            "horizontalScrolling",
+            "loadPluginIcon",
+            "delPluginIcon",
+            "displayStatsIcon",
+            "recordButton",
+            "toggleJavaScriptIcon",
+            "codeMapIcon",
+            "saveButtonAdvanced"
+        ];
+        const els = {};
+        for (const id of ids) {
+            els[id] = document.createElement("a");
+            els[id].id = id;
+        }
+        const origDocById = global.docById;
+        const origDoSVG = global.doSVG;
+        const origSafeStorageSet = global.safeStorageSet;
+        const origDollarJ = global.$j;
+        global.docById = id => els[id] || null;
+        global.doSVG = jest.fn();
+        global.safeStorageSet = jest.fn();
+        global.$j = jest.fn(() => ({ tooltip: jest.fn(), dropdown: jest.fn() }));
+
+        const toolbar = new ToolbarUI();
+        const saveStub = {
+            saveHTML: jest.fn(),
+            saveSVG: jest.fn(),
+            saveMIDI: jest.fn(),
+            savePNG: jest.fn(),
+            saveWAV: jest.fn(),
+            saveLilypond: jest.fn(),
+            saveAbc: jest.fn(),
+            saveMxml: jest.fn(),
+            saveBlockArtwork: jest.fn(),
+            saveBlockArtworkPNG: jest.fn()
+        };
+        toolbar.activity = {
+            beginnerMode: true,
+            toolbar: { renderSaveIcons: jest.fn() },
+            save: saveStub
+        };
+        toolbar.renderModeSelectIcon(
+            jest.fn(),
+            jest.fn(),
+            jest.fn(),
+            jest.fn(),
+            jest.fn(),
+            jest.fn()
+        );
+        expect(els.codeMapIcon.style.display).toBe("none");
+
+        els.advancedMode.onclick();
+        expect(toolbar.activity.beginnerMode).toBe(false);
+        expect(els.codeMapIcon.style.display).toBe("block");
+
+        els.beginnerMode.onclick();
+        expect(toolbar.activity.beginnerMode).toBe(true);
+        expect(els.codeMapIcon.style.display).toBe("none");
+
+        global.docById = origDocById;
+        global.doSVG = origDoSVG;
+        global.safeStorageSet = origSafeStorageSet;
+        global.$j = origDollarJ;
+    });
+});
