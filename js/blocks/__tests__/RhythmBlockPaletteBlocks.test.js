@@ -262,6 +262,49 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             logo._timerManager.clearAll();
         });
 
+        it("shows a clear message for a note count below 1", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const tooSmall of [0, -1, 0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([tooSmall, 0.25], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Number of notes must be at least 1.",
+                    "blkRhythm"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkRhythm"
+                );
+                expect(logo._timerManager.activeTimeoutCount).toBe(3);
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows a clear message for a note value of 0 or less", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const tooSmall of [0, -0.25]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([2, tooSmall], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    "blkRhythm"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkRhythm"
+                );
+                logo._timerManager.clearAll();
+            }
+        });
+
         it("should process rhythm inside tuplet with legacy non-object state", () => {
             const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
             logo.inMatrix = false;
@@ -810,6 +853,49 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             );
             expect(logo._timerManager.activeTimeoutCount).toBe(128);
             logo._timerManager.clearAll();
+        });
+
+        it("shows a clear message for a note count below 1", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const tooSmall of [0, -1, 0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([tooSmall, 0.5], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Number of notes must be at least 1.",
+                    "blkSTuplet"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkSTuplet"
+                );
+                expect(logo._timerManager.activeTimeoutCount).toBe(3);
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows a clear message for a note value of 0 or less", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const tooSmall of [0, -0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([3, tooSmall], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    "blkSTuplet"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkSTuplet"
+                );
+                logo._timerManager.clearAll();
+            }
         });
 
         it("accepts the maximum note count", () => {
