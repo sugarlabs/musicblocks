@@ -550,7 +550,7 @@ class JSInterface {
                     } else if (props["constraints"]["type"] === "synth") {
                         const instruments = [
                             "piano",
-                            "harmonuium",
+                            "harmonium",
                             "mandolin",
                             "violin",
                             "viola",
