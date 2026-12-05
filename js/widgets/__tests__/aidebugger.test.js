@@ -25,6 +25,7 @@ const { aiWidgetConsent } = require("../../utils/ai-widget-lifecycle");
 
 // Mock globals
 global._ = str => str;
+global.announceToScreenReader = jest.fn();
 global._THIS_IS_MUSIC_BLOCKS_ = true;
 
 // Polyfill Blob.prototype.text for jsdom if absent
@@ -997,6 +998,25 @@ describe("AIDebuggerWidget", () => {
 
             global.fetch = jest.fn();
             debuggerWidget = new AIDebuggerWidget();
+        });
+
+        test("announces Debugger opened on init", () => {
+            jest.spyOn(debuggerWidget, "_showConsentBanner").mockImplementation(() => {});
+
+            debuggerWidget.init(mockActivity);
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Debugger opened");
+        });
+
+        test("announces Debugger closed on onclose", () => {
+            jest.spyOn(debuggerWidget, "_showConsentBanner").mockImplementation(() => {});
+
+            debuggerWidget.init(mockActivity);
+            announceToScreenReader.mockClear();
+
+            mockWidgetWindow.onclose();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Debugger closed");
         });
 
         test("init aborts pending requests on close", () => {
@@ -2863,6 +2883,18 @@ describe("AIDebuggerWidget", () => {
             test("reads a project saved as a .tb file", () => {
                 widget._addBorrowFile("drums.tb", drums);
                 expect(widget._borrowedProject()).toEqual({ name: "drums.tb", data: drums });
+            });
+
+            test("reads a project containing the word 'html' in block data", () => {
+                const projectWithHtml = JSON.stringify([
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, ["text", { value: "learning html" }], 0, 0, [0]]
+                ]);
+                widget._addBorrowFile("lesson.json", projectWithHtml);
+                expect(widget._borrowedProject()).toEqual({
+                    name: "lesson.json",
+                    data: projectWithHtml
+                });
             });
 
             test("says so when a file holds no project", () => {

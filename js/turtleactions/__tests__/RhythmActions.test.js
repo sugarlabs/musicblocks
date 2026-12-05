@@ -377,7 +377,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([2]);
     });
 
-    it("pushes to neighborArgBeat but leaves neighborArgCurrentBeat unset when nextBeat is invalid", () => {
+    it("keeps the neighbor beat arrays in sync when nextBeat is invalid", () => {
         targetTurtle.singer.inNeighbor = [1];
         targetTurtle.singer.neighborNoteValue = [1];
         targetTurtle.singer.beatFactor = 1;
@@ -392,7 +392,7 @@ describe("setupRhythmActions", () => {
             1
         );
         expect(targetTurtle.singer.neighborArgBeat).toEqual([1]);
-        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([]);
+        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([null]);
     });
 
     it("divides (not multiplies) by noteBeatValue when computing nextBeat", () => {
@@ -420,7 +420,7 @@ describe("setupRhythmActions", () => {
         listener();
 
         expect(activity.errorMsg).toHaveBeenCalled();
-        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([]);
+        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([null]);
     });
 
     it("skips the neighbor block and processNote when inNoteBlock is unwound before the listener fires", () => {
@@ -1623,7 +1623,7 @@ describe("setupRhythmActions", () => {
         });
 
         it("sets dispatch block when blk is in blockList", () => {
-            Singer.RhythmActions.doTie(0, 1);
+            expect(Singer.RhythmActions.doTie(0, 1)).toBe(true);
 
             expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0");
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
@@ -1999,8 +1999,8 @@ describe("setupRhythmActions", () => {
             targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 4];
             targetTurtle.singer.tieFirstDrums = ["snare"];
 
-            // Re-entrant inner Tie enters (block 20)
-            Singer.RhythmActions.doTie(0, 20);
+            // Re-entrant inner Tie enters (block 20) and sets up no listener of its own
+            expect(Singer.RhythmActions.doTie(0, 20)).toBe(false);
 
             // Outer state must NOT be reset by inner doTie entry
             expect(targetTurtle.singer.tie).toBe(true);

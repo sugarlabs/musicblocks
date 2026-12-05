@@ -20,7 +20,7 @@
    global
 
    createjs, DEFAULTVOLUME, importMembers, Painter, Singer,
-   DEFAULTVOICE, retryWithBackoff, base64Encode
+   DEFAULTVOICE, retryWithBackoff, base64Encode, escapeHTML
  */
 /* exported Turtle */
 /**
@@ -70,10 +70,15 @@ class Turtle {
         // Widget-related attributes
         this.inSetTimbre = false;
 
+        // A muted mouse runs and keeps time as usual, but its notes and drums
+        // are not heard. Set from the Start block's menu and saved with it.
+        this.muted = false;
+
         this._blinkFinished = true; // whether not blinking or blinking
 
         this._transportTime = null;
         this._transportEventId = null;
+        this.runGeneration = 0;
     }
 
     /**
@@ -630,7 +635,10 @@ Turtle.TurtleModel = class {
         // eslint-disable-next-line eqeqeq
         if (startBlock != null) {
             startBlock.overrideName = this._name;
-            startBlock.collapseText.text = this._name;
+            // eslint-disable-next-line eqeqeq
+            if (startBlock.collapseText != null) {
+                startBlock.collapseText.text = this._name;
+            }
             startBlock.regenerateArtwork(false);
             startBlock.value = this._turtles.getIndexOfTurtle(this);
         }
@@ -893,7 +901,8 @@ Turtle.TurtleView = class {
         if (!this._decorationBitmap) {
             return;
         }
-        this._decorationBitmap.x = width - (30 * scale) / 2;
+        const w = width !== undefined ? width : this._startBlock ? this._startBlock.width : 0;
+        this._decorationBitmap.x = w - (30 * scale) / 2;
         this._decorationBitmap.y = (20 * scale) / 2; // Use 20 to match doTurtleShell
         this._decorationBitmap.scaleX =
             this._decorationBitmap.scaleY =
@@ -969,6 +978,8 @@ Turtle.TurtleView = class {
                 const xScaled = text.x * this.turtles.scale;
                 const yScaled = text.y * this.turtles.scale;
                 const sizeScaled = size * this.turtles.scale;
+                // Both come from the user, so escape them: a bare "&" or "<"
+                // makes the whole SVG invalid and nothing of it renders.
                 this.painter.svgOutput +=
                     '<text x="' +
                     xScaled +
@@ -977,14 +988,15 @@ Turtle.TurtleView = class {
                     '" fill="' +
                     this.painter.canvasColor +
                     '" font-family = "' +
-                    this.painter.font +
+                    escapeHTML(this.painter.font) +
                     '" font-size = "' +
                     sizeScaled +
                     '">' +
-                    lineContent +
+                    escapeHTML(lineContent) +
                     "</text>";
             }
         }
+        this.activity.artworkRevision = (this.activity.artworkRevision || 0) + 1;
         this.activity.refreshCanvas();
     }
 
@@ -1000,6 +1012,10 @@ Turtle.TurtleView = class {
         const img = new Image();
 
         img.onload = () => {
+            if (this._skinChanged) {
+                return;
+            }
+
             const bitmap = new createjs.Bitmap(img);
 
             this._bitmap = bitmap;
@@ -1012,19 +1028,29 @@ Turtle.TurtleView = class {
             const startBlock = this._startBlock;
             // eslint-disable-next-line eqeqeq
             if (useTurtleArtwork && startBlock != null) {
+                // eslint-disable-next-line eqeqeq
+                if (this._decorationBitmap != null) {
+                    startBlock.container.removeChild(this._decorationBitmap);
+                }
                 startBlock.updateCache();
                 this._decorationBitmap = this._bitmap.clone();
+                this._decorationBitmap.regX = 0;
+                this._decorationBitmap.regY = 0;
+                this._decorationBitmap.rotation = 0;
                 startBlock.container.addChild(this._decorationBitmap);
                 this._decorationBitmap.name = "decoration";
                 const width = startBlock.width;
-                const offset = 40;
+                const offset = 30;
+
+                const baseScale = img.width ? 27.5 / img.width : 0.5;
+                this._decorationBaseScale = baseScale;
 
                 this._decorationBitmap.x = width - (offset * startBlock.protoblock.scale) / 2;
-                this._decorationBitmap.y = (35 * startBlock.protoblock.scale) / 2;
+                this._decorationBitmap.y = (20 * startBlock.protoblock.scale) / 2;
                 this._decorationBitmap.scaleX =
                     this._decorationBitmap.scaleY =
                     this._decorationBitmap.scale =
-                        (0.5 * startBlock.protoblock.scale) / 2;
+                        (baseScale * startBlock.protoblock.scale) / 2;
                 startBlock.updateCache();
             }
 

@@ -1767,7 +1767,7 @@ class BaseBlock extends ProtoBlock {
                 svg.setClampSlots(i, 1);
             svg.setClampCount(this._style.flows.labels.length);
 
-            if (this._style.flows.type === undefined || this._style.flows.type === "value") {
+            if (!this._style.flows.type || this._style.flows.type === "value") {
                 const ey1 = arguments[0]
                     ? ((arguments[0] - 1) * STANDARDBLOCKHEIGHT) / 2
                     : this.image

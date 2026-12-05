@@ -1274,7 +1274,7 @@ function setupMeterBlocks(activity) {
                 logo.notation.notationTempo(turtle, (bpm * 0.25) / args[1], args[1]);
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle;
+                const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
@@ -1348,7 +1348,7 @@ function setupMeterBlocks(activity) {
 
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle;
+                const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
@@ -1417,8 +1417,12 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const arg0 = args[0];
-            if (args.length !== 1 || typeof args[0] !== "number" || arg0 < 0) {
+            if (args.length !== 1 || typeof args[0] !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                return;
+            }
+            if (arg0 < 0) {
+                activity.errorMsg(_("Pickup value cannot be negative."), blk);
                 return;
             }
 

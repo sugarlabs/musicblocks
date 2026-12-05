@@ -24,11 +24,12 @@
    getNoiseSynthName, getTemperamentsList, getTextWidth,
    getVoiceSynthName, i18nSolfege, last, MathUtility, mixedNumber,
    piemenuBlockContext, prepareMacroExports, ProtoBlock,
-    setOctaveRatio, splitScaleDegree, splitSolfege, updateTemperaments,
+    splitScaleDegree, splitSolfege, updateTemperaments,
     docById, define, BlocksDependencies, deepClone, pubsub,
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
-    announceToScreenReader
+    announceToScreenReader, MUSICALMODES, getSavedCustomModes,
+    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -59,8 +60,12 @@
         addTemperamentToDictionary,
         getDrumSynthName, getNoiseName, getNoiseSynthName,
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
-        setOctaveRatio, splitScaleDegree, splitSolfege,
-        updateTemperaments
+        splitScaleDegree, splitSolfege, updateTemperaments,
+        MUSICALMODES, getSavedCustomModes
+   - js/utils/musicutils-constants.js
+        PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
+   - js/utils/utils-logic.js
+        isUnsafeObjectKey
 */
 // Constants moved to js/block-constants.js
 
@@ -97,6 +102,22 @@ const ACTION_NAME_SLOTS = {
  * that sustained more than one highlight per frame would drift without this.
  */
 const MAXPENDINGHIGHLIGHTS = 24;
+const MAX_VIEWPORT_GRID_CELLS = 4096;
+
+const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
+    if (
+        !Number.isSafeInteger(minX) ||
+        !Number.isSafeInteger(minY) ||
+        !Number.isSafeInteger(maxX) ||
+        !Number.isSafeInteger(maxY)
+    ) {
+        return false;
+    }
+
+    const width = maxX - minX + 1;
+    const height = maxY - minY + 1;
+    return width > 0 && height > 0 && width * height <= MAX_VIEWPORT_GRID_CELLS;
+};
 
 /**
  * Maximum number of unrendered transitions retained for any single block. A block
@@ -197,6 +218,8 @@ class Blocks {
         this.isUndoingOrRedoing = false;
         /** We keep a list of previews of stacks in the trash. */
         this.trashPreviews = {};
+        /** We keep the pre-trash workspace positions of blocks in the trash. */
+        this.trashPositions = {};
 
         /** When true, checkBounds() calls are suppressed until
          *  _endDeferCheckBounds() runs one final check. */
@@ -342,6 +365,11 @@ class Blocks {
         /** The loadToken of whichever load is currently running, if any — see _loadNewBlocksNow. */
         this._activeLoadToken = null;
         /**
+         * Unsupported block names encountered during active load session.
+         * Used to notify the user upon load completion.
+         */
+        this._unsupportedBlocksInCurrentLoad = new Set();
+        /**
          * Stacks of blocks that need adjusting as blocks are repositioned
          * due to expanding and contracting or insertion into the flow.
          */
@@ -396,11 +424,126 @@ class Blocks {
         // Throttle timestamp for edge-scroll calls
         this._lastEdgeScrollTime = 0;
 
+        this._getWorkspaceViewport = () => {
+            const { canvas, blocksContainer, stage, turtleBlocksScale } = this.activity;
+            if (
+                !canvas ||
+                !canvas.width ||
+                !canvas.height ||
+                !blocksContainer ||
+                typeof blocksContainer.x !== "number" ||
+                typeof blocksContainer.y !== "number"
+            ) {
+                return null;
+            }
+
+            const stageScaleX = stage?.scaleX || turtleBlocksScale || 1;
+            const stageScaleY = stage?.scaleY || turtleBlocksScale || 1;
+            const containerScaleX = blocksContainer.scaleX || 1;
+            const containerScaleY = blocksContainer.scaleY || 1;
+            const scaleX = stageScaleX * containerScaleX;
+            const scaleY = stageScaleY * containerScaleY;
+            if (scaleX <= 0 || scaleY <= 0) {
+                return null;
+            }
+
+            const left = -blocksContainer.x / containerScaleX;
+            const top = -blocksContainer.y / containerScaleY;
+            return {
+                left,
+                top,
+                right: left + canvas.width / scaleX,
+                bottom: top + canvas.height / scaleY
+            };
+        };
+
+        this._getBlockBounds = block => {
+            const scaleX = Math.abs(block.container.scaleX || 1);
+            const scaleY = Math.abs(block.container.scaleY || 1);
+            return {
+                left: block.container.x,
+                top: block.container.y,
+                right: block.container.x + block.width * scaleX,
+                bottom: block.container.y + block.height * scaleY
+            };
+        };
+
+        this._getViewportHomeBounds = () => {
+            if (!this._viewportHomeBoundsDirty) {
+                return this._viewportHomeBounds;
+            }
+
+            let homeBounds = null;
+            for (const block of this.blockList) {
+                if (
+                    !block ||
+                    block.trash ||
+                    block.inCollapsed ||
+                    !block.container ||
+                    !block.width ||
+                    !block.height
+                ) {
+                    continue;
+                }
+
+                const bounds = this._getHomeIndicatorBounds(block);
+                if (!homeBounds) {
+                    homeBounds = { ...bounds };
+                    continue;
+                }
+                homeBounds.left = Math.min(homeBounds.left, bounds.left);
+                homeBounds.top = Math.min(homeBounds.top, bounds.top);
+                homeBounds.right = Math.max(homeBounds.right, bounds.right);
+                homeBounds.bottom = Math.max(homeBounds.bottom, bounds.bottom);
+            }
+
+            this._viewportHomeBounds = homeBounds;
+            this._viewportHomeBoundsDirty = false;
+            return homeBounds;
+        };
+
+        this._getHomeIndicatorBounds = block => {
+            const bitmap = block.collapsed && block.collapseBlockBitmap;
+            const bitmapBounds =
+                bitmap && typeof bitmap.getBounds === "function" ? bitmap.getBounds() : null;
+            if (!bitmapBounds || !bitmapBounds.width || !bitmapBounds.height) {
+                return this._getBlockBounds(block);
+            }
+
+            const containerScaleX = Math.abs(block.container.scaleX || 1);
+            const containerScaleY = Math.abs(block.container.scaleY || 1);
+            const bitmapScaleX = Math.abs(bitmap.scaleX || bitmap.scale || 1);
+            const bitmapScaleY = Math.abs(bitmap.scaleY || bitmap.scale || 1);
+            const left =
+                block.container.x +
+                (bitmap.x || 0) * containerScaleX +
+                (bitmapBounds.x || 0) * containerScaleX * bitmapScaleX;
+            const top =
+                block.container.y +
+                (bitmap.y || 0) * containerScaleY +
+                (bitmapBounds.y || 0) * containerScaleY * bitmapScaleY;
+
+            return {
+                left,
+                top,
+                right: left + bitmapBounds.width * containerScaleX * bitmapScaleX,
+                bottom: top + bitmapBounds.height * containerScaleY * bitmapScaleY
+            };
+        };
+
         // --- Performance: spatial grid for O(1) nearest-dock lookup ---
         // Maps "cellX,cellY" -> Set of block indices in that cell
         this._spatialGrid = new Map();
         // Tracks each block's current grid cell to avoid redundant updates
         this._blockGridCell = new Map();
+        this._viewportGrid = new Map();
+        this._blockViewportCells = new Map();
+        this._viewportAlwaysVisible = new Set();
+        this._viewportFallback = new Set();
+        this._viewportVisibleBlocks = new Set();
+        this._viewportCullingInitialized = false;
+        this._viewportHomeBounds = null;
+        this._viewportHomeBoundsDirty = true;
 
         /**
          * We stage deletion of prototype action blocks on the palette so
@@ -445,6 +588,98 @@ class Blocks {
                     if (oldSet.size === 0) this._spatialGrid.delete(oldKey);
                 }
             }
+        };
+
+        this._updateViewportGrid = blkIdx => {
+            this._viewportHomeBoundsDirty = true;
+            const idx = Number(blkIdx);
+            const block = this.blockList[idx];
+            if (!block) return;
+
+            const oldKeys = this._blockViewportCells.get(idx);
+            if (oldKeys) {
+                for (const key of oldKeys) {
+                    const cell = this._viewportGrid.get(key);
+                    if (cell) {
+                        cell.delete(idx);
+                        if (cell.size === 0) this._viewportGrid.delete(key);
+                    }
+                }
+            }
+
+            this._viewportFallback.delete(idx);
+            this._viewportAlwaysVisible.delete(idx);
+            if (block.trash || !block.container) {
+                this._blockViewportCells.delete(idx);
+                this._viewportVisibleBlocks.delete(idx);
+                return;
+            }
+
+            if (block._viewportVisible === false) {
+                this._viewportVisibleBlocks.delete(idx);
+            } else {
+                this._viewportVisibleBlocks.add(idx);
+            }
+            if (!block.width || !block.height) {
+                this._blockViewportCells.delete(idx);
+                this._viewportAlwaysVisible.add(idx);
+                return;
+            }
+
+            const left = Math.floor(block.container.x / SPATIAL_GRID_CELL_SIZE);
+            const top = Math.floor(block.container.y / SPATIAL_GRID_CELL_SIZE);
+            const right = Math.floor((block.container.x + block.width) / SPATIAL_GRID_CELL_SIZE);
+            const bottom = Math.floor((block.container.y + block.height) / SPATIAL_GRID_CELL_SIZE);
+            if (!isSafeViewportGridRange(left, top, right, bottom)) {
+                this._blockViewportCells.delete(idx);
+                this._viewportFallback.add(idx);
+                return;
+            }
+
+            const keys = new Set();
+            for (let x = left; x <= right; x++) {
+                for (let y = top; y <= bottom; y++) {
+                    const key = x + "," + y;
+                    keys.add(key);
+                    let cell = this._viewportGrid.get(key);
+                    if (!cell) {
+                        cell = new Set();
+                        this._viewportGrid.set(key, cell);
+                    }
+                    cell.add(idx);
+                }
+            }
+            this._blockViewportCells.set(idx, keys);
+        };
+
+        this._getViewportCandidates = (left, top, right, bottom) => {
+            const minX = Math.floor(left / SPATIAL_GRID_CELL_SIZE);
+            const minY = Math.floor(top / SPATIAL_GRID_CELL_SIZE);
+            const maxX = Math.floor(right / SPATIAL_GRID_CELL_SIZE);
+            const maxY = Math.floor(bottom / SPATIAL_GRID_CELL_SIZE);
+            if (
+                (this._viewportGrid.size === 0 &&
+                    this._viewportAlwaysVisible.size === 0 &&
+                    this._viewportFallback.size === 0) ||
+                !isSafeViewportGridRange(minX, minY, maxX, maxY)
+            ) {
+                return new Set(
+                    this.blockList
+                        .map((block, idx) => (block && !block.trash ? idx : -1))
+                        .filter(idx => idx >= 0)
+                );
+            }
+
+            const candidates = new Set([...this._viewportAlwaysVisible, ...this._viewportFallback]);
+            for (let x = minX; x <= maxX; x++) {
+                for (let y = minY; y <= maxY; y++) {
+                    const cell = this._viewportGrid.get(x + "," + y);
+                    if (cell) {
+                        for (const idx of cell) candidates.add(idx);
+                    }
+                }
+            }
+            return candidates;
         };
 
         /**
@@ -492,7 +727,10 @@ class Blocks {
                         break;
                     }
                 }
-                if (same) return;
+                if (same) {
+                    this._updateViewportGrid(idx);
+                    return;
+                }
             }
 
             this._removeFromSpatialGrid(idx);
@@ -507,6 +745,7 @@ class Blocks {
                 cellSet.add(idx);
             }
             this._blockGridCell.set(idx, newKeys);
+            this._updateViewportGrid(idx);
         };
 
         /**
@@ -557,6 +796,10 @@ class Blocks {
         this._rebuildSpatialGrid = () => {
             this._spatialGrid.clear();
             this._blockGridCell.clear();
+            this._viewportGrid.clear();
+            this._blockViewportCells.clear();
+            this._viewportAlwaysVisible.clear();
+            this._viewportFallback.clear();
             for (let i = 0; i < this.blockList.length; i++) {
                 this._updateSpatialGrid(i);
             }
@@ -2039,19 +2282,41 @@ class Blocks {
         this.checkBounds = () => {
             if (this._deferCheckBounds) return;
             const start = window.__ENABLE_REFRESH_PROFILING__ ? performance.now() : 0;
+            const viewport = this._getWorkspaceViewport();
+            const homeIndicators = { left: false, right: false, above: false, below: false };
 
             let onScreen = true;
             for (const block of this.blockList) {
                 if (!block || block.trash) continue;
-                if (block.connections[0] === null) {
+                if (
+                    viewport &&
+                    !block.inCollapsed &&
+                    block.container &&
+                    block.width &&
+                    block.height
+                ) {
+                    const bounds = this._getHomeIndicatorBounds(block);
+                    homeIndicators.left = homeIndicators.left || bounds.left < viewport.left;
+                    homeIndicators.right = homeIndicators.right || bounds.right > viewport.right;
+                    homeIndicators.above = homeIndicators.above || bounds.top < viewport.top;
+                    homeIndicators.below = homeIndicators.below || bounds.bottom > viewport.bottom;
+                }
+                if (onScreen && block.connections[0] === null) {
                     if (block.offScreen(this.boundary)) {
                         this.activity.setHomeContainers(true);
                         /** Just highlight the button. */
                         /** this.boundary.show(); */
                         onScreen = false;
-                        break;
                     }
                 }
+            }
+
+            if (
+                viewport &&
+                this.activity.workspaceLayoutController &&
+                typeof this.activity.workspaceLayoutController.setHomeIndicators === "function"
+            ) {
+                this.activity.workspaceLayoutController.setHomeIndicators(homeIndicators);
             }
 
             if (onScreen) {
@@ -5067,7 +5332,7 @@ class Blocks {
             this.selectedStack = this.activeBlock;
 
             /** Copy the selectedStack. */
-            this.selectedBlocksObj = deepClone(this._copyBlocksToObj(false));
+            this.selectedBlocksObj = deepClone(this._copyBlocksToObj());
 
             /** Reset paste offset. */
             this.pasteDx = 0;
@@ -5136,7 +5401,7 @@ class Blocks {
                 return;
             }
 
-            const blockObjs = this._copyBlocksToObj(true);
+            const blockObjs = this._copyBlocksToObj();
             /**
              * If the first block is an action block, the its first
              * connection is the block containing its label.
@@ -5158,8 +5423,9 @@ class Blocks {
             } else {
                 /** Look for "show", "turtleshell", or "customsample". */
                 for (let i = 0; i < blockObjs.length; i++) {
-                    if (["show", "turtleshell", "customsample"].includes(blockObjs[i][1])) {
-                        switch (blockObjs[i][1]) {
+                    const blockName = [].concat(blockObjs[i][1])[0];
+                    if (["show", "turtleshell", "customsample"].includes(blockName)) {
+                        switch (blockName) {
                             case "show":
                                 name = `${_("Show").toLowerCase()}-${MathUtility.doRandom(
                                     0,
@@ -5173,7 +5439,7 @@ class Blocks {
                                 name = `${_("sample")}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
                             default:
-                                name = `${blockObjs[i][1]}-${MathUtility.doRandom(0, 1000)}`;
+                                name = `${blockName}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
                         }
                         break;
@@ -5191,8 +5457,7 @@ class Blocks {
          * @public
          * @returns blockObj
          */
-        this._copyBlocksToObj = saveStack => {
-            /** If saveStack then don't override media or audiofile blocks. */
+        this._copyBlocksToObj = () => {
             const blockObjs = [];
             const blockMap = {};
             let x;
@@ -5214,14 +5479,6 @@ class Blocks {
                     blockItem = [b, myBlock.unknownBlock, x, y, []];
                 } else if (myBlock.isValueBlock()) {
                     switch (myBlock.name) {
-                        case "media":
-                        case "audiofile":
-                            if (saveStack) {
-                                blockItem = [b, [myBlock.name, { value: myBlock.value }], x, y, []];
-                            } else {
-                                blockItem = [b, [myBlock.name, null], x, y, []];
-                            }
-                            break;
                         case "namedbox":
                         case "namedarg":
                             blockItem = [
@@ -5255,6 +5512,13 @@ class Blocks {
                     ].includes(myBlock.name)
                 ) {
                     blockItem = [b, [myBlock.name, { value: myBlock.privateData }], x, y, []];
+                } else if (myBlock.name === "customsample" && Array.isArray(myBlock.value)) {
+                    const value = myBlock.value.slice();
+                    const fileBlock = this.blockList[myBlock.connections[1]];
+                    if (fileBlock?.name === "audiofile" && fileBlock.value !== null) {
+                        value[1] = "";
+                    }
+                    blockItem = [b, [myBlock.name, { value: value }], x, y, []];
                 } else {
                     blockItem = [b, myBlock.name, x, y, []];
                 }
@@ -5335,6 +5599,80 @@ class Blocks {
         };
 
         /**
+         * Registers the custom modes saved with a project's mode name blocks.
+         * The project's definition replaces a saved mode of the same name,
+         * but never a built-in mode.
+         * @param - blockObjs - Block Objects
+         * @private
+         * @returns {void}
+         */
+        this._restoreCustomModes = blockObjs => {
+            let builtIn = null;
+            let saved = null;
+            let changed = false;
+            for (const blkData of blockObjs) {
+                if (!Array.isArray(blkData[1]) || blkData[1][0] !== "modename") continue;
+
+                const { value: name, customMode } = blkData[1][1] ?? {};
+                const pattern = customMode?.pattern;
+                if (
+                    typeof name !== "string" ||
+                    !name ||
+                    isUnsafeObjectKey(name) ||
+                    !Array.isArray(pattern) ||
+                    pattern.length === 0 ||
+                    !pattern.every(step => Number.isInteger(step) && step > 0)
+                ) {
+                    continue;
+                }
+
+                const edo = pattern.reduce((a, b) => a + b, 0);
+                if (
+                    edo < 5 ||
+                    edo > 55 ||
+                    (customMode.edo !== undefined && customMode.edo !== edo)
+                ) {
+                    continue;
+                }
+
+                builtIn ??= [
+                    ...Object.values(PITCH_COLLECTIONS).flatMap(Object.keys),
+                    ...Object.keys(PITCH_COLLECTION_ALIASES)
+                ].map(k => k.toLowerCase());
+                const lower = name.toLowerCase();
+                if (builtIn.includes(lower)) continue;
+
+                saved ??= getSavedCustomModes();
+
+                const mode = { name, pattern, edo };
+                if (typeof customMode.temperamentKey === "string") {
+                    mode.temperamentKey = customMode.temperamentKey;
+                }
+                const i = saved.findIndex(m => m.name.toLowerCase() === lower);
+                if (i < 0 || JSON.stringify(saved[i]) !== JSON.stringify(mode)) {
+                    saved[i < 0 ? saved.length : i] = mode;
+                    changed = true;
+                }
+
+                for (const key of Object.keys(MUSICALMODES)) {
+                    if (key.toLowerCase() === lower) delete MUSICALMODES[key];
+                }
+                MUSICALMODES[name] = pattern;
+                MUSICALMODES[lower] = pattern;
+            }
+
+            if (changed) {
+                try {
+                    localStorage.setItem("customModes", JSON.stringify(saved));
+                } catch (e) {
+                    this.activity.errorMsg(
+                        _("Could not save the custom mode. Local storage is full or unavailable.")
+                    );
+                }
+            }
+        };
+
+        /**
          * Load new blocks. Queues the call instead of running it immediately
          * if another load is still in progress, so the two loads' bookkeeping
          * never overlaps (issue #8392).
@@ -5345,12 +5683,22 @@ class Blocks {
          * (see "finishedLoading"/"loadFailed" in _loadNewBlocksNow) should
          * keep this token rather than assuming whatever is currently active
          * when the request eventually runs is still this one (issue #8855).
-         * @param - blockObj - Block Objects
+         * @param {*} blockObjs - Block Objects
          * @public
          * @returns {number} this request's load token
          */
         this.loadNewBlocks = blockObjs => {
             const loadToken = ++this._nextLoadToken;
+
+            // Invalid input is reported by _loadNewBlocksNow when idle. Do not
+            // queue it behind a valid load: it cannot complete normally and
+            // must not interfere with the active load's bookkeeping.
+            if (!Array.isArray(blockObjs) && this._loadInProgress) {
+                if (typeof this.activity?.errorMsg === "function") {
+                    this.activity.errorMsg(_("Cannot load project: invalid project structure."));
+                }
+                return loadToken;
+            }
 
             if (this._loadInProgress) {
                 this._loadQueue.push({ blockObjs, loadToken });
@@ -5358,6 +5706,7 @@ class Blocks {
             }
 
             this._loadInProgress = true;
+            this._activeLoadToken = loadToken;
             this._loadNewBlocksNow(blockObjs, loadToken);
             return loadToken;
         };
@@ -5367,10 +5716,20 @@ class Blocks {
          * queued while it ran, starts that one. Otherwise runs whatever
          * was waiting on runAfterLoad().
          * @private
+         * @param {number} [token] - Optional token of the completing request.
+         * Stale tokens (superseded by a newer load) are ignored.
          * @returns {void}
          */
-        this._advanceLoadQueue = () => {
+        this._advanceLoadQueue = token => {
+            if (
+                token !== undefined &&
+                this._activeLoadToken !== null &&
+                this._activeLoadToken !== token
+            ) {
+                return;
+            }
             this._loadInProgress = false;
+            this._activeLoadToken = null;
 
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
@@ -5428,8 +5787,8 @@ class Blocks {
          * Does the actual work of loading new blocks. Only ever runs for one
          * call to loadNewBlocks at a time, see _advanceLoadQueue above.
          * @private
-         * @param - blockObj - Block Objects
-         * @param - loadToken - this request's token, as returned by
+         * @param {Array} blockObjs - Block Objects.
+         * @param {number} loadToken - this request's token, as returned by
          *   loadNewBlocks() (see there for why it's distinct from
          *   _activeLoadGeneration)
          * @returns {void}
@@ -5450,8 +5809,89 @@ class Blocks {
             // "finishedLoading" with the token of whichever load is
             // current when it fires.
             this._activeLoadToken = loadToken;
+            this._unsupportedBlocksInCurrentLoad = new Set();
 
             try {
+                /**
+                 * Abandon a project we cannot load safely, telling the user
+                 * rather than crashing partway through the load.
+                 * @param {string} warning - Console warning describing the problem.
+                 * @param {*} data - The offending block data.
+                 * @param {string} [userMessage] - Optional user-facing error message.
+                 * @returns {void}
+                 */
+                const abortLoad = (warning, data, userMessage) => {
+                    console.warn(warning);
+                    console.debug(data);
+                    if (this.activity && typeof this.activity.errorMsg === "function") {
+                        this.activity.errorMsg(
+                            userMessage ||
+                                _("Something went wrong reading JSON-encoded project data.")
+                        );
+                    }
+                    this.activity._suppressRefresh = false;
+                    /**
+                     * The load queue cleared the workspace and started the
+                     * loading animation, so put the UI back the way the
+                     * successful path leaves it.
+                     */
+                    document.body.style.cursor = "default";
+                    const loadContainer = document.getElementById("load-container");
+                    if (loadContainer) {
+                        loadContainer.style.display = "none";
+                    }
+                    if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
+                        this.activity.stopLoadAnimation();
+                    }
+                    // Nothing was loaded, so a waiting save would only store
+                    // the cleared workspace over the project.
+                    this._lastLoadFailed = true;
+                    this._afterLoadCallbacks.clear();
+                    // Keep the loader non-idle while requests remain queued so
+                    // that runAfterLoad() does not fire prematurely before the
+                    // next queued request starts. _advanceLoadQueue sets
+                    // _loadInProgress = false once the queue is drained.
+                    if (this._loadQueue.length === 0) {
+                        this._loadInProgress = false;
+                    }
+                    this._activeLoadToken = null;
+                    if (
+                        typeof pubsub !== "undefined" &&
+                        pubsub &&
+                        typeof pubsub.emit === "function"
+                    ) {
+                        const err = new Error(warning);
+                        this.setTimeout(() => {
+                            pubsub.emit("loadFailed", {
+                                token: loadToken,
+                                error: err
+                            });
+                            this._advanceLoadQueue(loadToken);
+                        }, 0);
+                    } else {
+                        this._advanceLoadQueue(loadToken);
+                    }
+                };
+
+                if (!Array.isArray(blockObjs)) {
+                    abortLoad(
+                        "Invalid block data: expected an array of blocks.",
+                        blockObjs,
+                        _("Cannot load project: invalid project structure.")
+                    );
+                    return;
+                }
+
+                for (let b = 0; b < blockObjs.length; b++) {
+                    if (!blockObjs[b] || !Array.isArray(blockObjs[b])) {
+                        abortLoad(
+                            "Invalid block data: expected an array for block at index " + b + ".",
+                            blockObjs[b],
+                            _("Cannot load project: malformed block structure detected.")
+                        );
+                        return;
+                    }
+                }
                 /**
                  * Playback Queue has been deprecated, but some old projects
                  * may still have playback blocks appended, which we will
@@ -5560,41 +6000,11 @@ class Blocks {
                     return false;
                 };
 
-                /**
-                 * Abandon a project we cannot load safely, telling the user
-                 * rather than crashing partway through the load.
-                 * @param - warning - console warning describing the problem
-                 * @param - data - the offending block data
-                 * @returns {void}
-                 */
-                const abortLoad = (warning, data) => {
-                    console.warn(warning);
-                    console.debug(data);
-                    if (this.activity && typeof this.activity.errorMsg === "function") {
-                        this.activity.errorMsg(
-                            _("Something went wrong reading JSON-encoded project data.")
-                        );
-                    }
-                    this.activity._suppressRefresh = false;
-                    /**
-                     * The load queue cleared the workspace and started the
-                     * loading animation, so put the UI back the way the
-                     * successful path leaves it.
-                     */
-                    document.body.style.cursor = "default";
-                    if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
-                        this.activity.stopLoadAnimation();
-                    }
-                    // Nothing was loaded, so a waiting save would only store
-                    // the cleared workspace over the project.
-                    this._afterLoadCallbacks.clear();
-                    this._advanceLoadQueue();
-                };
-
                 if (hasCycle()) {
                     abortLoad(
                         "Circular connection detected in block data. Punting loading of new blocks!",
-                        blockObjs
+                        blockObjs,
+                        _("Cannot load project: circular block connection detected.")
                     );
                     return;
                 }
@@ -5911,7 +6321,8 @@ class Blocks {
                                     "Too few connections for " +
                                         name +
                                         ": punting loading of new blocks!",
-                                    blockObjs[b]
+                                    blockObjs[b],
+                                    _("Cannot load project: malformed block structure detected.")
                                 );
                                 return;
                             }
@@ -5940,7 +6351,8 @@ class Blocks {
                                         "Last connection of " +
                                             name +
                                             " is not a block in this project: punting loading of new blocks!",
-                                        blockObjs[b]
+                                        blockObjs[b],
+                                        _("Cannot load project: invalid block connection detected.")
                                     );
                                     return;
                                 }
@@ -5985,7 +6397,10 @@ class Blocks {
                                         "Too few connections to convert " +
                                             name +
                                             " to newnote style: punting loading of new blocks!",
-                                        blockObjs[b]
+                                        blockObjs[b],
+                                        _(
+                                            "Cannot load project: malformed block structure detected."
+                                        )
                                     );
                                     return;
                                 }
@@ -6187,7 +6602,8 @@ class Blocks {
                                     " in block " +
                                     b +
                                     ": punting loading of new blocks!",
-                                blkData
+                                blkData,
+                                _("Cannot load project: invalid block connection detected.")
                             );
                             return;
                         }
@@ -6203,6 +6619,8 @@ class Blocks {
                 if (this.activity && this.activity.logo && this.activity.logo.synth) {
                     this.activity.logo.synth.preloadProjectSamples(blockObjs);
                 }
+
+                this._restoreCustomModes(blockObjs);
 
                 /** We add new blocks to the end of the block list. */
                 const blockOffset = this.blockList.length;
@@ -6406,19 +6824,17 @@ class Blocks {
                                 customName = value.customName;
                             }
                             if (value.customTemperamentNotes !== undefined) {
+                                const notes = {
+                                    octaveRatio: value.octaveSpace,
+                                    ...value.customTemperamentNotes
+                                };
                                 deleteTemperamentFromList(customName);
-                                addTemperamentToDictionary(
-                                    customName,
-                                    value.customTemperamentNotes
-                                );
+                                addTemperamentToDictionary(customName, notes);
                                 updateTemperaments();
                             }
                             /** Is this correct? */
                             if (value.startingPitch !== undefined) {
                                 that.activity.logo.synth.startingPitch = value.startingPitch;
-                            }
-                            if (value.octaveSpace !== undefined) {
-                                setOctaveRatio(value.octaveSpace);
                             }
                             that.activity.logo.customTemperamentDefined = true;
                             that.protoBlockDict["custompitch"].hidden = false;
@@ -7123,6 +7539,9 @@ class Blocks {
                     default:
                         /** Check that name is in the proto list */
                         if (!(name in this.protoBlockDict) || this.protoBlockDict[name] === null) {
+                            if (this._unsupportedBlocksInCurrentLoad) {
+                                this._unsupportedBlocksInCurrentLoad.add(name);
+                            }
                             const postProcessUnknownBlock = args => {
                                 /** save original block name */
                                 that.blockList[args[0]].privateData = args[1];
@@ -7361,6 +7780,23 @@ class Blocks {
                 if (this.activity.stopLoadAnimation) {
                     this.activity.stopLoadAnimation();
                 }
+                if (
+                    this._unsupportedBlocksInCurrentLoad &&
+                    this._unsupportedBlocksInCurrentLoad.size > 0
+                ) {
+                    const unsupportedList = Array.from(this._unsupportedBlocksInCurrentLoad).join(
+                        ", "
+                    );
+                    if (this.activity && typeof this.activity.errorMsg === "function") {
+                        this.activity.errorMsg(
+                            _(
+                                "Some blocks in this project are unsupported and were replaced with placeholders: %s"
+                            ).replace(/%s/g, () => unsupportedList)
+                        );
+                    }
+                    this._unsupportedBlocksInCurrentLoad.clear();
+                }
+
                 // Tagged with the request token loadNewBlocks() returned for
                 // the load that just finished, the same way "loadFailed" is
                 // tagged, so a listener scoped to one particular
@@ -7706,14 +8142,167 @@ class Blocks {
             if (this.blockCollapseArt && this.blockCollapseArt[blkIdx]) {
                 delete this.blockCollapseArt[blkIdx];
             }
+            if (this.trashPositions && this.trashPositions[blkIdx]) {
+                delete this.trashPositions[blkIdx];
+            }
             // The block is gone for good, so drop it from the spatial grid too --
             // otherwise _getNearbyBlocks keeps handing out this index after
             // blockList[blkIdx] has been nulled out below (issue #8610).
+            this._viewportHomeBoundsDirty = true;
             const idx = Number(blkIdx);
             this._removeFromSpatialGrid(idx);
             this._blockGridCell.delete(idx);
+            const viewportKeys = this._blockViewportCells.get(idx);
+            if (viewportKeys) {
+                for (const key of viewportKeys) {
+                    const cell = this._viewportGrid.get(key);
+                    if (cell) {
+                        cell.delete(idx);
+                        if (cell.size === 0) this._viewportGrid.delete(key);
+                    }
+                }
+                this._blockViewportCells.delete(idx);
+            }
+            this._viewportAlwaysVisible.delete(idx);
+            this._viewportFallback.delete(idx);
+            this._viewportVisibleBlocks.delete(idx);
             this.blockList[blkIdx] = null;
         };
+
+        /**
+         * Where a block is docked: its parent and the connection it uses there.
+         * @param {Block} myBlock
+         * @public
+         * @returns {{parent: number|null, slot: number|null}}
+         */
+        this.dockOf = myBlock => {
+            const parent = myBlock.connections[0];
+            return {
+                parent,
+                slot:
+                    parent === null
+                        ? null
+                        : this.blockList[parent].connections.indexOf(myBlock.blockIndex)
+            };
+        };
+
+        /**
+         * Take the stack a move history entry is about (its block down to its
+         * bottom) out of the stack it is docked in, then dock it onto dock or
+         * leave it loose at x, y. The blocks below it close the gap, or filler
+         * takes its place when it sits in an argument slot. The blocks it left
+         * are resized once it is docked again, so a stack going back into the
+         * same clamp does not redraw that clamp twice.
+         * @param {object} action
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @param {number} x
+         * @param {number} y
+         * @param {number|null} filler
+         * @private
+         * @returns {Promise}
+         */
+        this._moveStack = async (action, dock, x, y, filler = null) => {
+            const { blockId: blk, bottom = null } = action;
+            const parent = this.blockList[blk].connections[0];
+            const parentBlock = this.blockList[parent];
+            const container = parentBlock ? this.insideExpandableBlock(blk) : null;
+            if (parentBlock) {
+                const next = bottom === null ? filler : last(this.blockList[bottom].connections);
+                parentBlock.connections[parentBlock.connections.indexOf(blk)] = next;
+                this.blockList[blk].connections[0] = null;
+                if (next !== null) {
+                    this.blockList[next].connections[0] = parent;
+                }
+                if (bottom !== null) {
+                    this.blockList[bottom].connections.splice(-1, 1, null);
+                }
+                if (parentBlock.name === "action" && filler !== null) {
+                    const name = this.blockList[blk].value;
+                    const restored = this.blockList[filler].value;
+                    const { hasReturn, hasArgs } = this.actionMetadata(parent);
+                    const palette = this.activity.palettes.dict["action"];
+                    const proto = palette.protoList.find(
+                        p => p.name === "nameddo" && p.staticLabels[0] === name
+                    );
+                    if (proto) {
+                        palette.remove(proto, name);
+                    }
+                    delete this.protoBlockDict["myDo_" + name];
+                    this.newNameddoBlock(restored, hasReturn, hasArgs);
+                    this.renameNameddos(name, restored);
+                    this.renameDos(name, restored);
+                    this.activity.palettes.updatePalettes("action");
+                }
+                this.addDefaultBlock(container, blk);
+                this.adjustDocks(this.findTopBlock(parent), true);
+            }
+
+            if (!(await this._dockStack(blk, dock))) {
+                this.moveBlock(blk, x, y);
+            }
+
+            if (!parentBlock) {
+                return;
+            }
+
+            if (parentBlock.isArgClamp()) {
+                this._adjustArgClampBlock([parent]);
+            } else if (
+                parentBlock.isTwoArgBlock() ||
+                (parentBlock.isArgBlock() && parentBlock.isExpandableBlock())
+            ) {
+                this._adjustExpandableTwoArgBlock([parent]);
+            }
+            for (let clamp = container; clamp !== null; clamp = this.insideExpandableBlock(clamp)) {
+                this.clampBlocksToCheck.push([clamp, 0]);
+                if (this.blockList[clamp].name === "ifthenelse") {
+                    this.clampBlocksToCheck.push([clamp, 1]);
+                }
+            }
+            this.adjustExpandableClampBlock();
+            this.adjustDocks(this.findTopBlock(parent), true);
+        };
+
+        /**
+         * Dock a loose stack onto a connection, wherever that connection is now.
+         * @param {number} blk
+         * @param {{parent: number|null, slot: number|null}} dock
+         * @private
+         * @returns {Promise<boolean>} false when there is nothing to dock onto
+         */
+        this._dockStack = async (blk, { parent, slot } = {}) => {
+            const myBlock = this.blockList[blk];
+            const parentBlock = this.blockList[parent];
+            if (!parentBlock || parentBlock.trash || !parentBlock.docks[slot] || myBlock.trash) {
+                return false;
+            }
+
+            this.moveBlock(
+                blk,
+                parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
+                parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
+            );
+            await this.blockMoved(blk);
+            return true;
+        };
+
+        /**
+         * Run undo and redo steps one at a time, so a stack that is still
+         * docking is in place before the next step reads the connections.
+         * @param {Function} step
+         * @private
+         * @returns {Promise}
+         */
+        this._historyQueue = Promise.resolve();
+        this._queueHistoryStep = step => {
+            this._historyQueue = this._historyQueue.then(step, step).finally(() => {
+                this.isUndoingOrRedoing = false;
+            });
+            return this._historyQueue;
+        };
+
+        this.undoAction = () => this._queueHistoryStep(this._undoStep);
+        this.redoAction = () => this._queueHistoryStep(this._redoStep);
 
         /**
          * Send a stack of blocks to the trash.
@@ -7721,7 +8310,7 @@ class Blocks {
          * @public
          * @returns {void}
          */
-        this.undoAction = () => {
+        this._undoStep = async () => {
             if (!this.actionHistory || this.actionHistory.length === 0) {
                 this.activity.textMsg(_("Nothing to undo."), 3000);
                 return;
@@ -7731,11 +8320,21 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                this.moveBlock(action.blockId, action.oldX, action.oldY);
-                this.blockMoved(action.blockId);
+                const displaced = this.blockList[action.displaced];
+                if (displaced && displaced.trash) {
+                    this.activity._restoreTrashById(action.displaced);
+                }
+                await this._moveStack(
+                    action,
+                    action.from,
+                    action.oldX,
+                    action.oldY,
+                    action.displaced
+                );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 this.activity._restoreTrashById(action.blockId);
+                await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
@@ -7773,7 +8372,7 @@ class Blocks {
             }
         };
 
-        this.redoAction = () => {
+        this._redoStep = async () => {
             if (!this.redoActionHistory || this.redoActionHistory.length === 0) {
                 this.activity.textMsg(_("Nothing to redo."), 3000);
                 return;
@@ -7783,8 +8382,7 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                this.moveBlock(action.blockId, action.newX, action.newY);
-                this.blockMoved(action.blockId);
+                await this._moveStack(action, action.to, action.newX, action.newY);
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
@@ -7818,7 +8416,7 @@ class Blocks {
             this.isUndoingOrRedoing = false;
         };
 
-        this.sendStackToTrash = myBlock => {
+        this.sendStackToTrash = (myBlock, addToHistory = true, from = this.dockOf(myBlock)) => {
             /** First, hide the palettes as they may need updating. */
             for (const name of Object.keys(this.activity.palettes.dict)) {
                 this.activity.palettes.dict[name].hideMenu(true);
@@ -7827,6 +8425,20 @@ class Blocks {
             this.activity.refreshCanvas();
 
             const thisBlock = myBlock.blockIndex;
+            let dragDx = 0;
+            let dragDy = 0;
+            if (
+                this.dragStartX !== undefined &&
+                this.dragStartY !== undefined &&
+                myBlock.container &&
+                typeof myBlock.container.x === "number" &&
+                typeof myBlock.container.y === "number"
+            ) {
+                dragDx = myBlock.container.x - this.dragStartX;
+                dragDy = myBlock.container.y - this.dragStartY;
+            }
+            this.dragStartX = undefined;
+            this.dragStartY = undefined;
 
             /** Capture a preview of the stack before hiding/uncaching. */
             const preview = this.captureStackPreview(thisBlock);
@@ -7836,8 +8448,12 @@ class Blocks {
 
             /** Add this block to the list of blocks in the trash so we can undo this action. */
             this.trashStacks.push(thisBlock);
-            if (!this.isUndoingOrRedoing) {
-                this.actionHistory.push({ type: "trash", blockId: thisBlock });
+            if (addToHistory && !this.isUndoingOrRedoing) {
+                this.actionHistory.push({
+                    type: "trash",
+                    blockId: thisBlock,
+                    from
+                });
                 this.redoActionHistory = [];
             }
 
@@ -7901,7 +8517,18 @@ class Blocks {
             this.findDragGroup(thisBlock);
             for (let b = 0; b < this.dragGroup.length; b++) {
                 const blk = this.dragGroup[b];
+                if (
+                    this.blockList[blk].container &&
+                    typeof this.blockList[blk].container.x === "number" &&
+                    typeof this.blockList[blk].container.y === "number"
+                ) {
+                    this.trashPositions[blk] = {
+                        x: this.blockList[blk].container.x - dragDx,
+                        y: this.blockList[blk].container.y - dragDy
+                    };
+                }
                 this.blockList[blk].trash = true;
+                this._updateViewportGrid(blk);
                 this.blockList[blk].hide();
 
                 // Free the backing canvas memory for trashed blocks.
@@ -8101,23 +8728,36 @@ class Blocks {
          * Recompute after scroll, pan, resize, or project load.
          */
         this._updateViewportCulling = () => {
-            const canvas = this.activity.canvas;
-            // Skip culling until the canvas has been initialized with valid dimensions.
-            // Calling culling too early (e.g. during project load before layout is final)
-            // would mark on-screen blocks as off-screen, and since the viewport never
-            // moves afterward, they'd stay invisible.
-            if (!canvas || !canvas.width || !canvas.height) return;
+            const viewport = this._getWorkspaceViewport();
+            if (!viewport) return;
+            const homeBounds = this._getViewportHomeBounds();
+            const homeIndicators = {
+                left: homeBounds ? homeBounds.left < viewport.left : false,
+                right: homeBounds ? homeBounds.right > viewport.right : false,
+                above: homeBounds ? homeBounds.top < viewport.top : false,
+                below: homeBounds ? homeBounds.bottom > viewport.bottom : false
+            };
+            const candidates = this._getViewportCandidates(
+                viewport.left,
+                viewport.top,
+                viewport.right,
+                viewport.bottom
+            );
+            const blocksToCheck = !this._viewportCullingInitialized
+                ? this.blockList.map((_, i) => i)
+                : candidates;
 
-            const container = this.activity.blocksContainer;
-            if (!container) return;
+            for (const i of this._viewportVisibleBlocks) {
+                if (!candidates.has(i)) {
+                    const block = this.blockList[i];
+                    if (block && !block.trash && block.container && block.width && block.height) {
+                        block._viewportVisible = false;
+                    }
+                }
+            }
 
-            // Viewport rect in container-space
-            const vpLeft = -container.x;
-            const vpTop = -container.y;
-            const vpRight = vpLeft + canvas.width;
-            const vpBottom = vpTop + canvas.height;
-
-            for (let i = 0; i < this.blockList.length; i++) {
+            const nextVisibleBlocks = new Set();
+            for (const i of blocksToCheck) {
                 const block = this.blockList[i];
                 if (!block || block.trash || !block.container) {
                     continue;
@@ -8128,15 +8768,18 @@ class Blocks {
                 // to avoid culling them before their size is known.
                 if (!block.width || !block.height) {
                     block._viewportVisible = true;
+                    nextVisibleBlocks.add(i);
                     continue;
                 }
                 const wasViewportVisible = block._viewportVisible;
+                const bounds = this._getBlockBounds(block);
                 block._viewportVisible = !(
-                    c.x + block.width <= vpLeft ||
-                    c.x >= vpRight ||
-                    c.y + block.height <= vpTop ||
-                    c.y >= vpBottom
+                    bounds.right <= viewport.left ||
+                    bounds.left >= viewport.right ||
+                    bounds.bottom <= viewport.top ||
+                    bounds.top >= viewport.bottom
                 );
+                if (block._viewportVisible) nextVisibleBlocks.add(i);
                 if (wasViewportVisible === false && block._viewportVisible && c.bitmapCache) {
                     // Visual state may have changed while its cache update was culled.
                     // The bitmap cache can legitimately be missing here: regenerating a
@@ -8144,6 +8787,18 @@ class Blocks {
                     // asynchronously, and updateCache() throws if we land in that window.
                     c.updateCache();
                 }
+            }
+
+            this._viewportVisibleBlocks = nextVisibleBlocks;
+            if (this.blockList.length > 0) {
+                this._viewportCullingInitialized = true;
+            }
+
+            if (
+                this.activity.workspaceLayoutController &&
+                typeof this.activity.workspaceLayoutController.setHomeIndicators === "function"
+            ) {
+                this.activity.workspaceLayoutController.setHomeIndicators(homeIndicators);
             }
         };
 

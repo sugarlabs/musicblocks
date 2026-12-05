@@ -34,6 +34,7 @@ const jsdomDocument = global.document;
 
 // --- Global Mocks ---
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 global.platformColor = {
     labelColor: "#90c100",
     selectorBackground: "#f0f0f0",
@@ -75,7 +76,7 @@ window.widgetWindows = {
     windowFor: jest.fn().mockReturnValue({
         clear: jest.fn(),
         show: jest.fn(),
-        addButton: jest.fn().mockReturnValue({ onclick: null }),
+        addButton: jest.fn().mockReturnValue({ onclick: null, setAttribute: jest.fn() }),
         getWidgetBody: jest.fn().mockReturnValue({
             append: jest.fn(),
             appendChild: jest.fn(),
@@ -334,7 +335,8 @@ describe("PitchDrumMatrix Widget", () => {
             const appendChildSpy = jest.fn();
             pdm.playButton = {
                 textContent: "",
-                appendChild: appendChildSpy
+                appendChild: appendChildSpy,
+                setAttribute: jest.fn()
             };
 
             pdm._setPlayButtonIcon("play");
@@ -343,26 +345,30 @@ describe("PitchDrumMatrix Widget", () => {
             expect(pdm.playButton.textContent).toBe("\u00A0\u00A0");
             // Should append img and text node (2 calls)
             expect(appendChildSpy).toHaveBeenCalledTimes(2);
+            expect(pdm.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Play");
         });
 
         test("should set stop icon when state is 'stop'", () => {
             const appendChildSpy = jest.fn();
             pdm.playButton = {
                 textContent: "",
-                appendChild: appendChildSpy
+                appendChild: appendChildSpy,
+                setAttribute: jest.fn()
             };
 
             pdm._setPlayButtonIcon("stop");
 
             expect(pdm.playButton.textContent).toBe("\u00A0\u00A0");
             expect(appendChildSpy).toHaveBeenCalledTimes(2);
+            expect(pdm.playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Stop");
         });
 
         test("should create img element with correct play attributes", () => {
             const appendedElements = [];
             pdm.playButton = {
                 textContent: "",
-                appendChild: el => appendedElements.push(el)
+                appendChild: el => appendedElements.push(el),
+                setAttribute: jest.fn()
             };
 
             pdm._setPlayButtonIcon("play");
@@ -379,7 +385,8 @@ describe("PitchDrumMatrix Widget", () => {
             const appendedElements = [];
             pdm.playButton = {
                 textContent: "",
-                appendChild: el => appendedElements.push(el)
+                appendChild: el => appendedElements.push(el),
+                setAttribute: jest.fn()
             };
 
             pdm._setPlayButtonIcon("stop");
@@ -421,6 +428,24 @@ describe("PitchDrumMatrix Widget", () => {
             expect(mockStop).toHaveBeenCalled();
             expect(mockHideMsgs).toHaveBeenCalled();
             expect(pdm.widgetWindow.destroy).toHaveBeenCalled();
+            expect(announceToScreenReader).toHaveBeenCalledWith("Pitch Drum Matrix closed");
+        });
+    });
+
+    describe("announces open", () => {
+        test("announces Pitch Drum Matrix opened on init", () => {
+            const mockActivity = {
+                logo: {
+                    synth: { stop: jest.fn() },
+                    turtleDelay: 0
+                },
+                hideMsgs: jest.fn(),
+                textMsg: jest.fn()
+            };
+
+            pdm.init(mockActivity);
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Pitch Drum Matrix opened");
         });
     });
 
@@ -953,7 +978,8 @@ describe("PitchDrumMatrix Widget", () => {
                         icon,
                         label,
                         appendChild: jest.fn(),
-                        textContent: ""
+                        textContent: "",
+                        setAttribute: jest.fn()
                     };
                     buttons[label] = btn;
                     return btn;
@@ -1623,7 +1649,7 @@ describe("PitchDrumMatrix with a real DOM", () => {
             expect(drumImage(pdm, 0).title).toBe("kick drum");
             expect(drumImage(pdm, 1).title).toBe(url);
             expect(drumImage(pdm, 1).alt).toBe(url);
-            expect(drumImage(pdm, 1).getAttribute("src")).toBe("images/drum.svg");
+            expect(drumImage(pdm, 1).getAttribute("src")).toBe("images/snaredrum.svg");
         });
 
         test("clicking a cell plays the URL drum, not the default drum", () => {

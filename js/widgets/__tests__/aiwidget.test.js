@@ -15,6 +15,7 @@ const { AIWidget, getGroqApiKey, setGroqApiKey } = require("../aiwidget");
 
 // Mock globals
 global._ = jest.fn(str => str);
+global.announceToScreenReader = jest.fn();
 global.docById = jest.fn(() => ({
     style: {},
     appendChild: jest.fn(),
@@ -130,12 +131,128 @@ describe("AIWidget Instance", () => {
         expect(mockActivity.logo.synth.loadSynth).toHaveBeenCalled();
     });
 
+    it("announces AI opened", () => {
+        aiWidget.init(mockActivity);
+        expect(announceToScreenReader).toHaveBeenCalledWith("AI opened");
+    });
+
+    it("announces AI closed on onclose", () => {
+        aiWidget.init(mockActivity);
+        announceToScreenReader.mockClear();
+
+        aiWidget.widgetWindow.onclose();
+
+        expect(announceToScreenReader).toHaveBeenCalledWith("AI closed");
+    });
+
     it("should retain both pitch analysers after initialization", () => {
         aiWidget.init(mockActivity);
 
         expect(aiWidget.pitchAnalysers[0]).toBeDefined();
         expect(aiWidget.pitchAnalysers[1]).toBeDefined();
     });
+
+    it("updates the play button's accessible name when resuming and pausing", () => {
+        aiWidget.init(mockActivity);
+        const onclick = aiWidget.playBtn.onclick;
+        aiWidget.playBtn = document.createElement("div");
+
+        aiWidget.resume();
+        expect(aiWidget.isMoving).toBe(true);
+        expect(aiWidget.playBtn.getAttribute("aria-label")).toBe("Pause");
+
+        onclick();
+        expect(aiWidget.isMoving).toBe(false);
+        expect(aiWidget.playBtn.getAttribute("aria-label")).toBe("Play");
+    });
+
+    it.each([
+        [
+            "unsupported audio",
+            () => {
+                global.ABCJS = {
+                    renderAbc: jest.fn(() => [{ millisecondsPerMeasure: jest.fn(() => 1000) }]),
+                    synth: { supportsAudio: jest.fn(() => false) }
+                };
+            },
+            "Audio not supported in this browser."
+        ],
+        [
+            "a synth error",
+            () => {
+                global.ABCJS = {
+                    renderAbc: jest.fn(() => [{ millisecondsPerMeasure: jest.fn(() => 1000) }]),
+                    synth: {
+                        supportsAudio: jest.fn(() => true),
+                        CreateSynth: jest.fn(() => ({
+                            init: jest.fn(() => Promise.reject(new Error("init failed"))),
+                            prime: jest.fn(),
+                            start: jest.fn(),
+                            stop: jest.fn()
+                        }))
+                    }
+                };
+            },
+            "Synth error: init failed"
+        ],
+        [
+            "an ABCJS loading failure",
+            () => {
+                global.ensureABCJS.mockRejectedValueOnce(new Error("load failed"));
+            },
+            "Synth error: load failed"
+        ],
+        [
+            "an ABC rendering exception",
+            () => {
+                global.ABCJS = {
+                    renderAbc: jest.fn(() => {
+                        throw new Error("render failed");
+                    }),
+                    synth: { supportsAudio: jest.fn(() => true) }
+                };
+            },
+            "Synth error: render failed"
+        ]
+    ])(
+        "resets the play button to Play when clicking Play hits %s",
+        async (_label, setupErrorMocks, expectedError) => {
+            const originalABCJS = global.ABCJS;
+            const body = document.createElement("div");
+            body.getBoundingClientRect = jest.fn(() => ({ width: 800, height: 600 }));
+            const playButton = document.createElement("div");
+            const baseWindowFor = global.window.widgetWindows.windowFor;
+
+            global.window.widgetWindows.windowFor = jest.fn((...args) => ({
+                ...baseWindowFor(...args),
+                getWidgetBody: jest.fn(() => body),
+                addButton: jest.fn(iconName =>
+                    iconName === "play-button.svg" ? playButton : { onclick: null }
+                )
+            }));
+            mockActivity.logo.synth.tone = {
+                context: { resume: jest.fn(() => Promise.resolve()) }
+            };
+            setupErrorMocks();
+
+            try {
+                aiWidget.init(mockActivity);
+                const textarea = body.querySelector("textarea");
+                textarea.value = "X:1\nT:Test\nK:C\nC D E F |]\n";
+                textarea.dispatchEvent(new Event("input"));
+
+                playButton.onclick();
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(expectedError);
+                expect(aiWidget.isMoving).toBe(false);
+                expect(playButton.getAttribute("aria-label")).toBe("Play");
+                expect(playButton.querySelector("img").title).toBe("Play");
+            } finally {
+                global.ABCJS = originalABCJS;
+            }
+        }
+    );
 
     it("should dispose pitch analysers from the previous initialization", () => {
         const disconnectMock = jest.fn();
@@ -727,16 +844,75 @@ describe("AIWidget Instance", () => {
             global.ABCJS = mockABCJS;
         });
 
-        it("imports each tune with the activity's ABC importer", async () => {
+        it("imports each playable tune with the activity's ABC importer", async () => {
             aiWidget = new AIWidget();
             mockActivity.parseABC = jest.fn(() => Promise.resolve(null));
             aiWidget.activity = mockActivity;
-            const tunes = [{ lines: [] }, { lines: [] }];
+            const tunes = [
+                { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] },
+                { lines: [{ staff: [{ voices: [[{ el_type: "bar" }]] }] }] },
+                { lines: [{ staff: [{ voices: [[{ el_type: "note" }]] }] }] }
+            ];
             global.ABCJS = { parseOnly: jest.fn(() => tunes) };
 
             await aiWidget.__save();
 
-            expect(mockActivity.parseABC.mock.calls).toEqual([[tunes[0]], [tunes[1]]]);
+            expect(mockActivity.parseABC.mock.calls).toEqual([[tunes[0]], [tunes[2]]]);
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("New start block generated.");
+        });
+
+        it.each([
+            ["empty ABC input", ""],
+            ["header-only ABC input", "X:1\nM:4/4\nL:1/4\nK:C\n"],
+            ["bar-only ABC input", "X:1\nM:4/4\nL:1/4\nK:C\n|\n"]
+        ])("does not report success for %s", async (_description, abcNotation) => {
+            global.ABCJS = { parseOnly: jest.fn(abc => realABCJS.parseOnly(abc)) };
+            const body = document.createElement("div");
+            body.getBoundingClientRect = jest.fn(() => ({ width: 800, height: 600 }));
+            const windowFor = global.window.widgetWindows.windowFor;
+            global.window.widgetWindows.windowFor = jest.fn((...args) => ({
+                ...windowFor(...args),
+                getWidgetBody: jest.fn(() => body)
+            }));
+            aiWidget = new AIWidget();
+            mockActivity.parseABC = jest.fn(() => Promise.resolve(null));
+            aiWidget.init(mockActivity);
+            const textarea = body.querySelector("textarea");
+            textarea.value = abcNotation;
+            textarea.dispatchEvent(new Event("input"));
+
+            await aiWidget.__save();
+
+            expect(mockActivity.parseABC).not.toHaveBeenCalled();
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Enter ABC notation containing at least one note."
+            );
+            expect(mockActivity.textMsg).not.toHaveBeenCalledWith("New start block generated.");
+        });
+
+        it.each([
+            ["an ordinary rest", "X:1\nM:4/4\nL:1/4\nK:C\nz |\n"],
+            ["an invisible rest", "X:1\nM:4/4\nL:1/4\nK:C\nx |\n"],
+            ["a spacer", "X:1\nM:4/4\nL:1/4\nK:C\ny |\n"]
+        ])("imports ABC containing %s", async (_description, abcNotation) => {
+            global.ABCJS = { parseOnly: jest.fn(abc => realABCJS.parseOnly(abc)) };
+            const body = document.createElement("div");
+            body.getBoundingClientRect = jest.fn(() => ({ width: 800, height: 600 }));
+            const windowFor = global.window.widgetWindows.windowFor;
+            global.window.widgetWindows.windowFor = jest.fn((...args) => ({
+                ...windowFor(...args),
+                getWidgetBody: jest.fn(() => body)
+            }));
+            aiWidget = new AIWidget();
+            mockActivity.parseABC = jest.fn(() => Promise.resolve(null));
+            aiWidget.init(mockActivity);
+            const textarea = body.querySelector("textarea");
+            textarea.value = abcNotation;
+            textarea.dispatchEvent(new Event("input"));
+
+            await aiWidget.__save();
+
+            expect(mockActivity.parseABC).toHaveBeenCalledTimes(1);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("New start block generated.");
         });
 
@@ -812,7 +988,8 @@ describe("AIWidget Instance", () => {
                 const button = {
                     onclick: null,
                     textContent: "",
-                    appendChild: jest.fn()
+                    appendChild: jest.fn(),
+                    setAttribute: jest.fn()
                 };
                 if (iconName === "play-button.svg") {
                     playButton = button;
@@ -833,6 +1010,7 @@ describe("AIWidget Instance", () => {
         expect(aiWidget.isMoving).toBe(false);
         expect(playButton.textContent).toBe("");
         expect(playButton.appendChild).toHaveBeenCalled();
+        expect(playButton.setAttribute).toHaveBeenCalledWith("aria-label", "Play");
     });
 
     it("should not add duplicate custom samples", () => {

@@ -852,8 +852,54 @@ describe("ProjectStorage", () => {
             expect(storage.getCurrentProjectName()).toBe("My Project");
         });
 
+        it("setRemixedFrom should remember the original project and save", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+
+            expect(storage.data.Projects.proj1.RemixedFrom).toEqual({
+                repoName: "guitar-song",
+                projectName: "Guitar Song"
+            });
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("setRemixedFrom should keep the credit when the repo link changes", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+            await storage.addGitRepoData("proj1", "remix-of-guitar-song", "", [], "key");
+
+            expect(storage.data.Projects.proj1.RemixedFrom.repoName).toBe("guitar-song");
+        });
+
+        it("setRemixedFrom should do nothing for a missing project or repo", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("nonexistent", "guitar-song", "Guitar Song");
+            await storage.setRemixedFrom("proj1", "", "Guitar Song");
+
+            expect(storage.data.Projects.nonexistent).toBeUndefined();
+            expect(storage.data.Projects.proj1.RemixedFrom).toBeUndefined();
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
         it("getCurrentProjectID should return current project ID", () => {
             expect(storage.getCurrentProjectID()).toBe("proj1");
+        });
+
+        it("setCurrentProjectID should persist the selected project ID", async () => {
+            await storage.save();
+
+            await storage.setCurrentProjectID("proj2");
+
+            const persisted = await storage.get(storage.LocalStorageKey);
+            expect(persisted.CurrentProject).toBe("proj2");
+        });
+
+        it("setCurrentProjectID should keep the new selection when saving fails", async () => {
+            jest.spyOn(storage, "save").mockRejectedValueOnce(new Error("quota exceeded"));
+
+            await expect(storage.setCurrentProjectID("proj2")).rejects.toThrow("quota exceeded");
+
+            expect(storage.data.CurrentProject).toBe("proj2");
         });
 
         it("removeSyncedDrafts should drop only synced drafts matched by a commit", async () => {

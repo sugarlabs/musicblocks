@@ -28,6 +28,7 @@ global.ManagedTimer = ManagedTimer;
 global.parseNoteString = parseNoteString;
 
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 global.platformColor = {
     labelColor: "#90c100",
     selectorBackground: "#f0f0f0",
@@ -181,6 +182,12 @@ describe("Arpeggio Widget", () => {
 
     // --- Init Tests ---
     describe("init", () => {
+        test("announces Arpeggio opened", () => {
+            arpeggio.init(activityMock);
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Arpeggio opened");
+        });
+
         test("should set up DOM table properly", () => {
             arpeggio.init(activityMock);
 
@@ -256,21 +263,28 @@ describe("Arpeggio Widget", () => {
         });
 
         test.each([
-            [0, "var(--color-selector-selected)"],
-            [2, "var(--color-selector-bg)"]
-        ])("highlights only the hovered cell in row %i", (row, background) => {
-            const cell = document.getElementById(`${row},0`);
-            const columnLabel = document.getElementById("arpeggioNoteTable").rows[0].cells[0];
+            [0, "var(--color-brand-primary-hover)", "var(--color-selector-selected)"],
+            [2, "var(--color-selector-selected)", "var(--color-selector-bg)"]
+        ])(
+            "hovering row %i is temporary and preserves its scale color",
+            (row, hoverColor, background) => {
+                const cell = document.getElementById(`${row},0`);
+                const selectedNodes = arpeggio._blockMap.map(node => [...node]);
 
-            cell.dispatchEvent(new MouseEvent("mouseover"));
+                cell.dispatchEvent(new MouseEvent("mouseover"));
+                expect(cell.style.backgroundColor).toBe(hoverColor);
+                expect(arpeggio._blockMap).toEqual(selectedNodes);
 
-            expect(cell.style.backgroundColor).toBe("var(--color-selector-selected)");
-            expect(columnLabel.style.backgroundColor).toBe("var(--color-selector-bg)");
+                cell.dispatchEvent(new MouseEvent("mouseout"));
+                expect(cell.style.backgroundColor).toBe(background);
+                expect(arpeggio._blockMap).toEqual(selectedNodes);
 
-            cell.dispatchEvent(new MouseEvent("mouseout"));
-
-            expect(cell.style.backgroundColor).toBe(background);
-        });
+                cell.dispatchEvent(new MouseEvent("mouseover"));
+                cell.dispatchEvent(new MouseEvent("mouseout"));
+                expect(cell.style.backgroundColor).toBe(background);
+                expect(arpeggio._blockMap).toEqual(selectedNodes);
+            }
+        );
 
         test("keeps selected cells black when hovered", () => {
             const cell = document.getElementById("2,0");
@@ -333,6 +347,22 @@ describe("Arpeggio Widget", () => {
             expect(cell2.style.backgroundColor).toBe("black");
             expect(cell1.style.backgroundColor).not.toBe("black");
         });
+
+        test("should not highlight the column label when hovering a grid cell", () => {
+            const cell = document.getElementById("2,1");
+            const headerCell = document.getElementById("1");
+
+            expect(cell).not.toBeNull();
+            expect(headerCell).not.toBeNull();
+
+            cell.onmouseover();
+            expect(cell.style.backgroundColor).toBe("var(--color-selector-selected)");
+            expect(headerCell.style.backgroundColor).toBe("var(--color-selector-bg)");
+
+            cell.onmouseout();
+            expect(cell.style.backgroundColor).toBe("var(--color-selector-bg)");
+            expect(headerCell.style.backgroundColor).toBe("var(--color-selector-bg)");
+        });
     });
 
     // --- Action Button Tests ---
@@ -352,10 +382,35 @@ describe("Arpeggio Widget", () => {
             expect(arpeggio._playing).toBe(true);
             expect(activityMock.logo.synth.stop).toHaveBeenCalled();
             expect(activityMock.logo.synth.trigger).toHaveBeenCalled(); // Triggered due to __playNote
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Stop");
 
             // Click again to stop
             arpeggio.playButton.onclick();
             expect(arpeggio._playing).toBe(false);
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Play");
+        });
+
+        test.each([
+            ["C-1", "C", -1],
+            ["C10", "C", 10],
+            ["Db-1", "Db", -1]
+        ])("playback parses %s with its full octave", (note, letter, octave) => {
+            const cell = document.getElementById("2,0");
+            cell.onclick({ target: cell });
+            arpeggio.notesToPlay = [[note, 1 / 16]];
+            global.getNote.mockClear();
+
+            arpeggio.playButton.onclick();
+
+            expect(global.getNote).toHaveBeenCalledWith(
+                letter,
+                octave,
+                expect.any(Number),
+                expect.anything(),
+                false,
+                null,
+                expect.anything()
+            );
         });
 
         test("play button uses a C4 sixteenth-note fallback when notesToPlay is empty", () => {
@@ -477,6 +532,16 @@ describe("Arpeggio Widget", () => {
             // row 2 maps to ii = (13 - 2 - 1) % 12 = 10, which is NOT in mode
             const color = arpeggio._getBackgroundColor(2);
             expect(color).toBe("var(--color-selector-bg)");
+        });
+
+        test("_getHoverColor returns brandPrimaryHover for a mode row", () => {
+            const color = arpeggio._getHoverColor(0);
+            expect(color).toBe("var(--color-brand-primary-hover)");
+        });
+
+        test("_getHoverColor returns selectorSelected for a non-mode row", () => {
+            const color = arpeggio._getHoverColor(2);
+            expect(color).toBe("var(--color-selector-selected)");
         });
     });
 
@@ -614,6 +679,7 @@ describe("Arpeggio Widget", () => {
             arpeggio.__playNote(0);
 
             expect(arpeggio._playing).toBe(false);
+            expect(arpeggio.playButton.getAttribute("aria-label")).toBe("Play");
         });
 
         test("returns immediately if not playing", () => {
@@ -649,63 +715,17 @@ describe("Arpeggio Widget", () => {
             expect(activityMock.logo.synth.trigger).toHaveBeenCalled();
         });
 
-        test("parses negative and multi-digit octaves correctly in __playCell", () => {
-            const cell = document.createElement("td");
+        test.each([
+            ["C-1", "C", -1],
+            ["C10", "C", 10],
+            ["Db-1", "Db", -1]
+        ])("parses %s with its full octave", (note, letter, octave) => {
+            arpeggio.notesToPlay = [[note, 1 / 16]];
+            arpeggio.__playCell(3, 0, document.createElement("td"), true);
 
-            // Negative octave (C-1)
-            arpeggio.notesToPlay = [["C-1", 1 / 16]];
-            arpeggio.__playCell(3, 0, cell, true);
             expect(global.getNote).toHaveBeenCalledWith(
-                "C",
-                -1,
-                expect.any(Number),
-                expect.anything(),
-                false,
-                null,
-                expect.anything()
-            );
-
-            // Multi-digit octave (C10)
-            global.getNote.mockClear();
-            arpeggio.notesToPlay = [["C10", 1 / 16]];
-            arpeggio.__playCell(3, 0, cell, true);
-            expect(global.getNote).toHaveBeenCalledWith(
-                "C",
-                10,
-                expect.any(Number),
-                expect.anything(),
-                false,
-                null,
-                expect.anything()
-            );
-        });
-
-        test("parses negative and multi-digit octaves correctly in _playAll", () => {
-            arpeggio._playing = true;
-            arpeggio.__makePairsList = () => [[1, 0]];
-            arpeggio.__playNote = jest.fn();
-
-            // Negative octave (C-1)
-            global.getNote.mockClear();
-            arpeggio.notesToPlay = [["C-1", 1 / 16]];
-            arpeggio._playAll();
-            expect(global.getNote).toHaveBeenCalledWith(
-                "C",
-                -1,
-                expect.any(Number),
-                expect.anything(),
-                false,
-                null,
-                expect.anything()
-            );
-
-            // Multi-digit octave (C10)
-            global.getNote.mockClear();
-            arpeggio.notesToPlay = [["C10", 1 / 16]];
-            arpeggio._playAll();
-            expect(global.getNote).toHaveBeenCalledWith(
-                "C",
-                10,
+                letter,
+                octave,
                 expect.any(Number),
                 expect.anything(),
                 false,
@@ -784,6 +804,14 @@ describe("Arpeggio Widget", () => {
 
         afterEach(() => {
             jest.useRealTimers();
+        });
+
+        test("announces Arpeggio closed on onclose", () => {
+            announceToScreenReader.mockClear();
+
+            arpeggio.widgetWindow.onclose();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Arpeggio closed");
         });
 
         test("widgetWindow.onclose stops playback and clears timeout", () => {

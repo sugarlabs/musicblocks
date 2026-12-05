@@ -32,6 +32,7 @@ global.Tempo = Tempo;
 
 // --- 1. Global Mocks (Fake the Browser Environment) ---
 global._ = msg => msg; // Mock translation function
+global.announceToScreenReader = jest.fn();
 global.rationalToFraction = require("../../utils/utils-logic.js").rationalToFraction;
 global.TONEBPM = 240;
 global.Singer = { masterBPM: 90, defaultBPMFactor: 240 / 90 };
@@ -694,6 +695,7 @@ describe("Tempo Widget", () => {
             expect(mockWindow.getWidgetBody().appendChild).toHaveBeenCalled();
             expect(mockWindow.addButton).toHaveBeenCalled();
             expect(mockWindow.addInputButton).toHaveBeenCalled();
+            expect(announceToScreenReader).toHaveBeenCalledWith("Tempo opened");
         });
 
         test("should bind event listeners to the BPM inputs and trigger _useBPM on Enter key", () => {
@@ -1084,6 +1086,14 @@ describe("Tempo Widget", () => {
     });
 
     describe("init() - Additional Coverage", () => {
+        test("selects the first row again when the widget is reopened", () => {
+            tempoWidget.activeBPMIndex = 1;
+
+            tempoWidget.init(mockActivity);
+
+            expect(tempoWidget.activeBPMIndex).toBe(0);
+        });
+
         test("should clear existing interval when re-initializing", () => {
             tempoWidget.BPMs = [100];
             tempoWidget._intervalID = setInterval(() => {}, 1000);

@@ -71,11 +71,6 @@ function setCookie(cname, cvalue, exdays) {
     document.cookie = `${cname}=${cvalue};${expires};path=/${flags}`;
 }
 
-function toggleSearch(on) {
-    const displayValue = on ? "block" : "none";
-    document.getElementById("searchcontainer").style.display = displayValue;
-}
-
 function toggleText(id, a, b) {
     const el = document.getElementById(id);
 
@@ -156,23 +151,25 @@ function updateCheckboxes(id) {
     urlel.value = url;
 }
 
+function bindSearchClearButton(inputId, clearId) {
+    const input = document.getElementById(inputId);
+    const clearButton = document.getElementById(clearId);
+
+    if (!input || !clearButton) return;
+
+    input.addEventListener("input", evt => {
+        clearButton.style.display = evt.target.value === "" ? "none" : "initial";
+    });
+}
+
 $(document).ready(() => {
     $("#publisher").modal();
     $("#deleter").modal();
+    $("#unpublisher").modal();
     $("#projectviewer").modal();
 
-    document.getElementById("global-search").addEventListener("input", evt => {
-        document.getElementById("search-close").style.display =
-            evt.target.value === "" ? "none" : "initial";
-    });
-
-    document.getElementById("local-tab").addEventListener("click", evt => {
-        toggleSearch(false);
-    });
-
-    document.getElementById("global-tab").addEventListener("click", evt => {
-        toggleSearch(true);
-    });
+    bindSearchClearButton("global-search", "search-close");
+    bindSearchClearButton("global-search-2", "search-close-2");
 
     document.getElementById("view-more-chips").addEventListener("click", evt => {
         const showAll = _("Show all tags") + " ▼";
@@ -180,6 +177,149 @@ $(document).ready(() => {
         toggleExpandable("morechips", "flexchips");
         toggleText("view-more-chips", showAll, showLess);
     });
+
+    const navbar = document.querySelector("nav");
+    const searchSlot = document.getElementById("planet-search-slot");
+    const localSection = document.getElementById("local");
+    const globalSection = document.getElementById("global");
+
+    const searchStates = [localSection, globalSection]
+        .filter(Boolean)
+        .map(section => {
+            const titleRow = section.querySelector(".projects-title-row");
+            const search = section.querySelector(".project-search-preview");
+
+            return titleRow && search
+                ? {
+                      section,
+                      titleRow,
+                      search,
+                      isComposing: false
+                  }
+                : null;
+        })
+        .filter(Boolean);
+
+    const moveSearch = (search, destination, docked) => {
+        if (typeof search.getAnimations === "function") {
+            search.getAnimations().forEach(animation => animation.cancel());
+        }
+        const focusedElement = search.contains(document.activeElement)
+            ? document.activeElement
+            : null;
+
+        const first = search.getBoundingClientRect();
+
+        search.classList.toggle("project-search-docked", docked);
+        destination.appendChild(search);
+
+        if (focusedElement && typeof focusedElement.focus === "function") {
+            focusedElement.focus({ preventScroll: true });
+        }
+
+        const last = search.getBoundingClientRect();
+
+        const deltaX = first.left - last.left;
+        const deltaY = first.top - last.top;
+
+        const prefersReducedMotion =
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        if (
+            !prefersReducedMotion &&
+            typeof search.animate === "function" &&
+            (deltaX !== 0 || deltaY !== 0)
+        ) {
+            search.animate(
+                [
+                    {
+                        transform: `translate(${deltaX}px, ${deltaY}px)`
+                    },
+                    {
+                        transform: "translate(0, 0)"
+                    }
+                ],
+                {
+                    duration: 420,
+                    easing: "cubic-bezier(0.22, 1, 0.36, 1)"
+                }
+            );
+        }
+    };
+
+    const restoreSearch = state => {
+        if (!searchSlot || state.search.parentElement !== searchSlot) return;
+
+        moveSearch(state.search, state.titleRow, false);
+    };
+
+    const updateSearchDocking = () => {
+        if (!navbar || !searchSlot || searchStates.length === 0) return;
+        if (searchStates.some(state => state.isComposing)) return;
+
+        const activeState = searchStates.find(
+            state => getComputedStyle(state.section).display !== "none"
+        );
+
+        if (!activeState) return;
+
+        searchStates.forEach(state => {
+            if (state !== activeState) restoreSearch(state);
+        });
+
+        const navbarBottom = navbar.getBoundingClientRect().bottom;
+        const titleTop = activeState.titleRow.getBoundingClientRect().top;
+        const shouldDock = titleTop <= navbarBottom;
+        const isDocked = activeState.search.parentElement === searchSlot;
+
+        if (shouldDock && !isDocked) {
+            moveSearch(activeState.search, searchSlot, true);
+        } else if (!shouldDock && isDocked) {
+            restoreSearch(activeState);
+        }
+    };
+
+    let searchDockScheduled = false;
+
+    const scheduleSearchDocking = () => {
+        if (searchDockScheduled) return;
+
+        searchDockScheduled = true;
+
+        requestAnimationFrame(() => {
+            searchDockScheduled = false;
+            updateSearchDocking();
+        });
+    };
+
+    searchStates.forEach(state => {
+        const input = state.search.querySelector("input");
+
+        if (!input) return;
+
+        input.addEventListener("compositionstart", () => {
+            state.isComposing = true;
+        });
+
+        input.addEventListener("compositionend", () => {
+            state.isComposing = false;
+            scheduleSearchDocking();
+        });
+    });
+
+    window.addEventListener("scroll", scheduleSearchDocking, { passive: true });
+    window.addEventListener("resize", scheduleSearchDocking, { passive: true });
+
+    const scheduleAfterTabChange = () => {
+        requestAnimationFrame(scheduleSearchDocking);
+    };
+
+    document.getElementById("local-tab")?.addEventListener("click", scheduleAfterTabChange);
+
+    document.getElementById("global-tab")?.addEventListener("click", scheduleAfterTabChange);
+
+    scheduleSearchDocking();
 });
 
 if (typeof module !== "undefined" && module.exports) {

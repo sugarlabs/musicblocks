@@ -155,6 +155,19 @@ describe("setupHeapBlocks", () => {
             expect(logo.statusFields).toContainEqual([blk, "heap"]);
         });
 
+        it("should safely handle detached block in status matrix without throwing", () => {
+            const turtle = 0;
+            setTurtleHeap(turtle, [4, 5]);
+            const heapBlock = createdBlocks["heap"];
+            logo.inStatusMatrix = true;
+            activity.blocks.blockList[10] = { connections: [null] };
+            let result;
+            expect(() => {
+                result = heapBlock.arg(logo, turtle, 10);
+            }).not.toThrow();
+            expect(result).toBe(JSON.stringify([4, 5]));
+        });
+
         it("should create an empty heap and return '[]' if the turtle heap is undefined", () => {
             const turtle = 1;
             delete logo.turtleHeaps[turtle];
@@ -204,6 +217,19 @@ describe("setupHeapBlocks", () => {
             const result = heapLengthBlock.arg(logo, turtle, blk);
             expect(result).toBe(0);
             expect(logo.statusFields).toContainEqual([blk, "heapLength"]);
+        });
+
+        it("should safely handle detached heapLength block in status matrix without throwing", () => {
+            const turtle = 0;
+            setTurtleHeap(turtle, [1, 2]);
+            const heapLengthBlock = createdBlocks["heapLength"];
+            logo.inStatusMatrix = true;
+            activity.blocks.blockList[10] = { connections: [null] };
+            let result;
+            expect(() => {
+                result = heapLengthBlock.arg(logo, turtle, 10);
+            }).not.toThrow();
+            expect(result).toBe(2);
         });
     });
 
@@ -348,6 +374,14 @@ describe("setupHeapBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
             expect(result).toEqual(0);
         });
+
+        it("should call errorMsg and return 0 if the index is NaN", () => {
+            logo.parseArg.mockReturnValue(NaN);
+            const result = indexHeapBlock.arg(logo, 0, blk, NaN);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+            expect(result).toEqual(0);
+            expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
+        });
     });
 
     describe("SetHeapEntryBlock", () => {
@@ -366,6 +400,13 @@ describe("setupHeapBlocks", () => {
         it("should call errorMsg if index is not a number", () => {
             setHeapEntryBlock.flow(["a", 99], logo, 0, blk);
             expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+        });
+
+        it("should call errorMsg and leave the heap alone if index is NaN", () => {
+            setHeapEntryBlock.flow([NaN, 99], logo, 0, blk);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Not a number", blk);
+            expect(logo.turtleHeaps[0]).toEqual([1, 2, 3]);
+            expect(Object.keys(logo.turtleHeaps[0])).toEqual(["0", "1", "2"]);
         });
 
         it("should allow string values", () => {

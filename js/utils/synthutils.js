@@ -18,7 +18,7 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
 */
 
 /*
@@ -727,6 +727,56 @@ class SampleLoader {
 }
 
 /**
+ * Encodes decoded audio as a 16-bit PCM WAV file. Browsers can't record WAV
+ * directly (MediaRecorder gives WebM or Ogg), so "Save as WAV" records in the
+ * browser's own format, decodes it, and writes the samples out with this.
+ * @param {AudioBuffer} audioBuffer - Decoded audio (numberOfChannels, length,
+ *     sampleRate, getChannelData).
+ * @returns {ArrayBuffer} The bytes of the WAV file.
+ */
+function audioBufferToWav(audioBuffer) {
+    const channels = audioBuffer.numberOfChannels;
+    const frames = audioBuffer.length;
+    const sampleRate = audioBuffer.sampleRate;
+    const dataSize = frames * channels * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeString = (offset, text) => {
+        for (let i = 0; i < text.length; i++) {
+            view.setUint8(offset + i, text.charCodeAt(i));
+        }
+    };
+
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true); // fmt chunk size
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true); // byte rate
+    view.setUint16(32, channels * 2, true); // block align
+    view.setUint16(34, 16, true); // bits per sample
+    writeString(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    const channelData = [];
+    for (let c = 0; c < channels; c++) {
+        channelData.push(audioBuffer.getChannelData(c));
+    }
+    let offset = 44;
+    for (let i = 0; i < frames; i++) {
+        for (let c = 0; c < channels; c++) {
+            const sample = Math.max(-1, Math.min(1, channelData[c][i]));
+            view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+            offset += 2;
+        }
+    }
+    return buffer;
+}
+
+/**
  * Calculates the calibrated volume in decibels for a given instrument and volume level.
  * As per #1697, adjusts the volume for instruments defined in DEFAULTSYNTHVOLUME.
  * @param {string} instrumentName - The name of the instrument.
@@ -756,6 +806,10 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
 
     const gain = Math.max(0.0001, nv / 100);
     return Tone.gainToDb(gain);
+}
+
+function logRecordingDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
 }
 
 /**
@@ -1254,11 +1308,10 @@ function Synth() {
         const dest = cont.createMediaStreamDestination();
         let chunks = [];
         const stream = dest.stream;
-        if (platform.FF) {
-            this.recorder = new MediaRecorder(stream, { type: "audio/wav" });
-        } else {
-            this.recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-        }
+        // Browsers can't record WAV, so record in their own format (WebM in
+        // Chrome, Ogg in Firefox) and convert to WAV when recording stops.
+        const recorder = new MediaRecorder(stream);
+        this.recorder = recorder;
         for (const tur in instruments) {
             for (const synth in instruments[tur]) {
                 instruments[tur][synth].connect(dest);
@@ -1277,18 +1330,34 @@ function Synth() {
             link.click();
             document.body.removeChild(link);
         };
-        this.recorder.onstop = () => {
+        this.recorder.onstop = async () => {
             if (!chunks.length) return;
-            let blob;
-            if (platform.FF) {
-                blob = new Blob(chunks, { type: "audio/wav" });
-            } else {
-                blob = new Blob(chunks, { type: "audio/ogg" });
-            }
+            // Firefox clears recorder.mimeType on stop, so take the type from the data.
+            const type = chunks[0].type || recorder.mimeType || "";
+            const recorded = new Blob(chunks, { type });
             chunks = [];
+            let blob;
+            let ext;
+            try {
+                const audioBuffer = await cont.decodeAudioData(await recorded.arrayBuffer());
+                blob = new Blob([audioBufferToWav(audioBuffer)], { type: "audio/wav" });
+                ext = ".wav";
+            } catch (e) {
+                // Couldn't convert, so save what was recorded, named by its real format.
+                console.debug("Could not convert the recording to WAV:", e);
+                blob = recorded;
+                const mime = type.toLowerCase();
+                if (mime.includes("ogg")) {
+                    ext = ".ogg";
+                } else if (mime.includes("mp4")) {
+                    // Safari records mp4 (aac).
+                    ext = ".m4a";
+                } else {
+                    ext = ".webm";
+                }
+            }
             const url = URL.createObjectURL(blob);
             const t = text => (typeof window._ === "function" ? window._(text) : text);
-            const ext = platform.FF ? ".wav" : ".ogg";
             const showCancelMessage = () => {
                 if (window.MBDialog && typeof window.MBDialog.alert === "function") {
                     window.MBDialog.alert(t("Download cancelled."), t("Save recording"));
@@ -1298,11 +1367,13 @@ function Synth() {
             };
             const finishDownload = name => {
                 if (name === null || name.trim() === "") {
+                    URL.revokeObjectURL(url);
                     showCancelMessage();
                     return;
                 }
 
                 download(url, name + ext);
+                URL.revokeObjectURL(url);
             };
 
             if (window.MBDialog && typeof window.MBDialog.prompt === "function") {
@@ -2791,33 +2862,177 @@ function Synth() {
         Tone.Destination.volume.rampTo(0, 0.01);
     };
 
+    this._recordingSessionId = 0;
+    this._recordingStartPromise = null;
+    this._stopPromiseBySession = new Map();
+    this._cancelledSessions = new Set();
+
     /**
-     * Starts Recording
+     * Checks if a recording startup is currently in progress
+     * @function
+     * @memberof Synth
+     * @returns {boolean}
+     */
+    this.isRecordingStarting = () => {
+        return Boolean(this._recordingStartPromise);
+    };
+
+    const _disposeRecordingAnalyser = () => {
+        if (this.analyser) {
+            try {
+                if (this.mic && typeof this.mic.disconnect === "function") {
+                    this.mic.disconnect(this.analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof this.analyser.dispose === "function") {
+                    this.analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+            this.analyser = null;
+        }
+    };
+
+    const _disposeSessionResources = (analyser, mic, recorder, sessionToken) => {
+        if (analyser) {
+            try {
+                if (mic && typeof mic.disconnect === "function") {
+                    mic.disconnect(analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof analyser.dispose === "function") {
+                    analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+        }
+        if (mic) {
+            try {
+                if (typeof mic.close === "function") {
+                    mic.close();
+                }
+            } catch (e) {
+                logRecordingDebug("Error closing mic:", e);
+            }
+            try {
+                if (typeof mic.dispose === "function") {
+                    mic.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing mic:", e);
+            }
+        }
+        if (recorder) {
+            try {
+                if (typeof recorder.stop === "function" && recorder.state === "started") {
+                    recorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping recorder in cleanup:", e);
+            }
+            try {
+                if (typeof recorder.dispose === "function") {
+                    recorder.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing sampler recorder:", e);
+            }
+        }
+        if (this._recordingSessionId === sessionToken) {
+            this.micRecorder = null;
+            this.mic = null;
+            this.analyser = null;
+        }
+    };
+
+    /**
+     * Starts Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.startRecording = async () => {
-        await Tone.start();
-
-        if (this.mic) {
-            this.mic.close();
-            if (typeof this.mic.dispose === "function") {
-                this.mic.dispose();
-            }
-            this.mic = null;
+        if (this.micRecorder && this.micRecorder.state === "started") {
+            return;
         }
-        if (this.recorder) {
-            if (typeof this.recorder.dispose === "function") {
-                this.recorder.dispose();
-            }
-            this.recorder = null;
+        if (this._recordingStartPromise) {
+            return await this._recordingStartPromise;
         }
 
-        this.mic = new Tone.UserMedia();
-        this.recorder = new Tone.Recorder();
-        await this.mic.open();
-        this.mic.connect(this.recorder);
-        this.recorder.start();
+        const startTask = (async () => {
+            const currentSession = ++this._recordingSessionId;
+            _disposeSessionResources(this.analyser, this.mic, this.micRecorder, currentSession);
+
+            let mic = null;
+            let recorder = null;
+
+            const abortIfCancelled = () => {
+                if (
+                    this._recordingSessionId !== currentSession ||
+                    this._cancelledSessions.has(currentSession)
+                ) {
+                    const err = new Error("Recording start cancelled");
+                    err.name = "AbortError";
+                    throw err;
+                }
+            };
+
+            try {
+                mic = new Tone.UserMedia();
+                // Separate from this.recorder, which "save as wav" uses.
+                recorder = new Tone.Recorder();
+
+                await Tone.start();
+                abortIfCancelled();
+
+                await mic.open();
+                abortIfCancelled();
+
+                if (typeof mic.connect === "function") {
+                    mic.connect(recorder);
+                }
+                abortIfCancelled();
+
+                if (typeof recorder.start === "function") {
+                    recorder.start();
+                }
+                abortIfCancelled();
+
+                this.mic = mic;
+                this.micRecorder = recorder;
+            } catch (err) {
+                _disposeSessionResources(null, mic, recorder, currentSession);
+                if (this._recordingSessionId === currentSession) {
+                    this.mic = null;
+                    this.micRecorder = null;
+                    this.analyser = null;
+                }
+                if (err && err.name === "AbortError") {
+                    logRecordingDebug("Recording startup cancelled");
+                } else {
+                    logRecordingDebug("Failed to start recording:", err);
+                }
+                throw err;
+            } finally {
+                this._cancelledSessions.delete(currentSession);
+            }
+        })();
+
+        this._recordingStartPromise = startTask;
+        try {
+            await startTask;
+        } finally {
+            if (this._recordingStartPromise === startTask) {
+                this._recordingStartPromise = null;
+            }
+        }
     };
 
     const _disposeRecordingPlayer = () => {
@@ -2859,28 +3074,85 @@ function Synth() {
     };
 
     /**
-     * Stops Recording
+     * Stops Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.stopRecording = async () => {
-        if (!this.recorder || !this.mic) {
+        if (this._recordingStartPromise) {
+            this._cancelledSessions.add(this._recordingSessionId);
+            this._recordingSessionId++;
+            this._recordingStartPromise = null;
+        }
+        const currentSession = this._recordingSessionId;
+        if (this._stopPromiseBySession.has(currentSession)) {
+            try {
+                return await this._stopPromiseBySession.get(currentSession);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        if (!this.micRecorder && !this.mic) {
             return null;
         }
+
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-        this.recording = await this.recorder.stop();
-        this.mic.close();
-        if (typeof this.mic.dispose === "function") {
-            this.mic.dispose();
-        }
+
+        const currentRecorder = this.micRecorder;
+        const currentMic = this.mic;
+        const currentAnalyser = this.analyser;
+
+        this.micRecorder = null;
         this.mic = null;
-        if (typeof this.recorder.dispose === "function") {
-            this.recorder.dispose();
+        this.analyser = null;
+
+        const stopTask = (async () => {
+            let blob = null;
+            try {
+                if (currentRecorder && typeof currentRecorder.stop === "function") {
+                    blob = await currentRecorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping sampler recorder:", e);
+            } finally {
+                _disposeSessionResources(
+                    currentAnalyser,
+                    currentMic,
+                    currentRecorder,
+                    currentSession
+                );
+            }
+
+            if (blob) {
+                let sessionAudioURL = null;
+                if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+                    try {
+                        sessionAudioURL = URL.createObjectURL(blob);
+                    } catch (e) {
+                        logRecordingDebug("Error creating recording URL:", e);
+                    }
+                }
+                if (currentSession === this._recordingSessionId) {
+                    this.recording = blob;
+                    this.audioURL = sessionAudioURL;
+                    return this.audioURL;
+                }
+                if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
+                    URL.revokeObjectURL(sessionAudioURL);
+                }
+                return null;
+            }
+            return null;
+        })();
+
+        this._stopPromiseBySession.set(currentSession, stopTask);
+        try {
+            return await stopTask;
+        } finally {
+            this._stopPromiseBySession.delete(currentSession);
         }
-        this.recorder = null;
-        this.audioURL = URL.createObjectURL(this.recording);
-        return this.audioURL;
     };
 
     /**
@@ -2944,12 +3216,11 @@ function Synth() {
      * @memberof Synth
      */
     this.LiveWaveForm = () => {
-        if (this.analyser) {
-            this.mic.disconnect(this.analyser);
-            this.analyser.dispose();
-        }
+        _disposeRecordingAnalyser();
         this.analyser = new Tone.Analyser("waveform", 8192);
-        this.mic.connect(this.analyser);
+        if (this.mic && typeof this.mic.connect === "function") {
+            this.mic.connect(this.analyser);
+        }
     };
 
     /**
@@ -2958,6 +3229,13 @@ function Synth() {
      * @memberof Synth
      */
     this.getWaveFormValues = () => {
+        if (
+            !this.analyser ||
+            this.analyser.disposed ||
+            typeof this.analyser.getValue !== "function"
+        ) {
+            return null;
+        }
         const values = this.analyser.getValue();
         return values;
     };
@@ -2974,15 +3252,8 @@ function Synth() {
         this._instrumentEpoch++;
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-
-        if (this.analyser) {
-            try {
-                this.mic.disconnect(this.analyser);
-                this.analyser.dispose();
-            } catch (e) {
-                console.debug("Error disposing analyser:", e);
-            }
-            this.analyser = null;
+        if (!this.micRecorder || this.micRecorder.state !== "started") {
+            _disposeRecordingAnalyser();
         }
 
         for (const turtle in instruments) {
@@ -3054,6 +3325,9 @@ function Synth() {
     this.playbackRate = 1;
     this.defaultBPMFactor = 1;
     this.recorder = null;
+    this.micRecorder = null;
+    this.analyser = null;
+    this._recordingStartPromise = null;
     this.samples = null;
     this.samplesManifest = null;
     this.sampleCentAdjustments = {}; // Initialize the sampleCentAdjustments object
@@ -3079,6 +3353,7 @@ if (typeof module !== "undefined" && module.exports) {
         instrumentsSource,
         DEFAULTSYNTHVOLUME,
         SAMPLE_INFO,
-        calculateInstrumentVolumeDb
+        calculateInstrumentVolumeDb,
+        audioBufferToWav
     };
 }

@@ -12,7 +12,7 @@
 /*
    global
 
-   _, FlowBlock, NOINPUTERRORMSG, Singer, ValueBlock, mixedNumber,
+   _, FlowBlock, NOINPUTERRORMSG, NANERRORMSG, Singer, ValueBlock, mixedNumber,
    FlowClampBlock, DEFAULTDRUM, i18nSolfege
  */
 
@@ -387,12 +387,15 @@ function setupRhythmBlocks(activity) {
             if (
                 args[0] === null ||
                 typeof args[0] !== "number" ||
-                args[0] <= 0 ||
                 args[1] === null ||
-                typeof args[1] !== "number" ||
-                args[1] <= 0
-            )
+                typeof args[1] !== "number"
+            ) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+            } else if (args[0] <= 0) {
+                activity.errorMsg(_("Swing value must be greater than 0."), blk);
+            } else if (args[1] <= 0) {
+                activity.errorMsg(_("Note value must be greater than 0."), blk);
+            }
             const arg0 =
                 args[0] === null || typeof args[0] !== "number" || args[0] <= 0 ? 1 / 24 : args[0];
             const arg1 =
@@ -457,6 +460,14 @@ function setupRhythmBlocks(activity) {
             }
 
             const rawArg = args[0];
+
+            // Reject non-finite values: NaN passes typeof === "number" and rawArg <= 0,
+            // displaying "Rounded down to NaN." and corrupting skipFactor; Infinity adds
+            // Infinity and leaves skipFactor as NaN on teardown (Infinity - Infinity).
+            if (!Number.isFinite(rawArg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                return;
+            }
 
             // Validate sign: negative or zero skip factors invert or disable the skip logic,
             // corrupting singer.skipFactor across all notes for this turtle.
@@ -550,8 +561,11 @@ function setupRhythmBlocks(activity) {
             if (args[1] === undefined) return;
 
             let factor = args[0];
-            if (factor === null || typeof factor !== "number" || factor <= 0) {
+            if (factor === null || typeof factor !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                factor = 2;
+            } else if (factor <= 0) {
+                activity.errorMsg(_("Multiply note value must be greater than 0."), blk);
                 factor = 2;
             }
 

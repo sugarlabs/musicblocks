@@ -27,6 +27,8 @@ const jQueryMock = {
 
 global.jQuery = jest.fn(() => jQueryMock);
 
+global._ = jest.fn(str => str);
+
 global.LocalCard = jest.fn().mockImplementation(() => {
     return {
         init: jest.fn(),
@@ -50,6 +52,8 @@ describe("LocalPlanet", () => {
         // Setup DOM for LocalPlanet
         document.body.innerHTML = `
             <div id="local-projects"></div>
+            <p id="local-search-empty" hidden></p>
+            <input id="local-search" />
             <button id="deleter-button"></button>
             <span id="deleter-title"></span>
             <span id="deleter-name"></span>
@@ -117,6 +121,18 @@ describe("LocalPlanet", () => {
             expect(initDeleteModalSpy).toHaveBeenCalled();
             expect(global.Publisher).toHaveBeenCalledWith(mockPlanet);
             expect(localPlanet.Publisher.init).toHaveBeenCalled();
+        });
+
+        it("should filter projects when local search input changes", () => {
+            const filterSpy = jest.spyOn(localPlanet, "filterProjects");
+
+            localPlanet.init();
+
+            const input = document.getElementById("local-search");
+            input.value = "Project 2";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+
+            expect(filterSpy).toHaveBeenLastCalledWith("Project 2");
         });
     });
 
@@ -192,6 +208,80 @@ describe("LocalPlanet", () => {
         });
     });
 
+    describe("filterProjects", () => {
+        beforeEach(() => {
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+
+            localPlanet.projects = [
+                ["testProj1", {}],
+                ["testProj2", {}]
+            ];
+
+            document.body.insertAdjacentHTML(
+                "beforeend",
+                `
+                    <div class="col">
+                        <input id="local-project-input-testProj1" />
+                    </div>
+                    <div class="col">
+                        <input id="local-project-input-testProj2" />
+                    </div>
+                `
+            );
+        });
+
+        it("should filter projects by name case-insensitively", () => {
+            localPlanet.filterProjects(" PROJECT 1 ");
+
+            const project1 = document
+                .getElementById("local-project-input-testProj1")
+                .closest(".col");
+
+            const project2 = document
+                .getElementById("local-project-input-testProj2")
+                .closest(".col");
+
+            expect(localPlanet.searchString).toBe("project 1");
+            expect(project1.style.display).toBe("");
+            expect(project2.style.display).toBe("none");
+        });
+
+        it("should show an empty state when no projects match", () => {
+            localPlanet.filterProjects("does not exist");
+
+            const emptyState = document.getElementById("local-search-empty");
+
+            expect(emptyState.hidden).toBe(false);
+        });
+
+        it("should hide the empty state when a project matches", () => {
+            localPlanet.filterProjects("Project 1");
+
+            const emptyState = document.getElementById("local-search-empty");
+
+            expect(emptyState.hidden).toBe(true);
+        });
+
+        it("should show all projects and hide the empty state when search is cleared", () => {
+            localPlanet.filterProjects("does not exist");
+            localPlanet.filterProjects("");
+
+            const project1 = document
+                .getElementById("local-project-input-testProj1")
+                .closest(".col");
+
+            const project2 = document
+                .getElementById("local-project-input-testProj2")
+                .closest(".col");
+
+            const emptyState = document.getElementById("local-search-empty");
+
+            expect(project1.style.display).toBe("");
+            expect(project2.style.display).toBe("");
+            expect(emptyState.hidden).toBe(true);
+        });
+    });
+
     describe("initDeleteModal", () => {
         it("should attach click listener to deleter-button and delete project if DeleteModalID is set", () => {
             localPlanet.initDeleteModal();
@@ -229,12 +319,48 @@ describe("LocalPlanet", () => {
     });
 
     describe("openProject", () => {
-        it("should set current project ID and load project from data", () => {
+        it("should set current project ID and load project from data", async () => {
             localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
-            localPlanet.openProject("testProj1");
+            await localPlanet.openProject("testProj1");
 
             expect(mockPlanet.ProjectStorage.setCurrentProjectID).toHaveBeenCalledWith("testProj1");
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1");
+        });
+
+        it("should still load the project when persisting the selection fails", async () => {
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+            mockPlanet.ProjectStorage.setCurrentProjectID.mockRejectedValueOnce(
+                new Error("quota exceeded")
+            );
+
+            await expect(localPlanet.openProject("testProj1")).resolves.toBeUndefined();
+            expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1");
+        });
+
+        it("should not load an older project after a newer open changes the selection", async () => {
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+
+            let resolveFirstSave;
+            mockPlanet.ProjectStorage.setCurrentProjectID
+                .mockImplementationOnce(
+                    () =>
+                        new Promise(resolve => {
+                            resolveFirstSave = resolve;
+                        })
+                )
+                .mockImplementationOnce(() => {
+                    // A newer selection wins while the first open is still pending.
+                    mockPlanet.ProjectStorage.getCurrentProjectID.mockReturnValue("testProj2");
+                    return Promise.resolve();
+                });
+
+            const firstOpen = localPlanet.openProject("testProj1");
+            await localPlanet.openProject("testProj2");
+            resolveFirstSave();
+            await firstOpen;
+
+            expect(mockPlanet.loadProjectFromData).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data2");
         });
     });
 

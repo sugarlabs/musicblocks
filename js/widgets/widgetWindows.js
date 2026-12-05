@@ -17,6 +17,59 @@ Globals location
 _, docById
 */
 
+/**
+ * True if the event carries touch data (a touches/changedTouches list).
+ * @param {MouseEvent|TouchEvent} e
+ * @returns {boolean}
+ */
+function _isTouchEvent(e) {
+    return Boolean(e.touches || e.changedTouches);
+}
+
+/**
+ * Finds the Touch with the given identifier in a TouchList.
+ * @param {TouchList|undefined} touchList
+ * @param {number} identifier
+ * @returns {Touch|null}
+ */
+function _touchWithId(touchList, identifier) {
+    if (!touchList) return null;
+    for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === identifier) return touchList[i];
+    }
+    return null;
+}
+
+/**
+ * Picks the touch that triggered a touchstart — the one just added,
+ * not whichever happens to be first in the touches list (relevant when a
+ * second finger is already down elsewhere on the page).
+ * @param {TouchEvent} e
+ * @returns {Touch|null}
+ */
+function _startingTouch(e) {
+    return (e.changedTouches && e.changedTouches[0]) || (e.touches && e.touches[0]) || null;
+}
+
+/**
+ * Resolves the {clientX, clientY} point a drag should use for this event.
+ * Mouse events pass through unchanged. Touch events resolve to the specific
+ * touch identified by `touchId` (pass `null` to resolve the touch that is
+ * starting a new drag) so an unrelated second finger can neither hijack nor
+ * prematurely end an in-progress drag.
+ * @param {MouseEvent|TouchEvent} e
+ * @param {number|null} touchId
+ * @returns {{clientX: number, clientY: number}|null}
+ */
+function _pointFromEvent(e, touchId) {
+    if (!_isTouchEvent(e)) return e;
+    if (touchId === null) return _startingTouch(e);
+    // `touches` lists every active finger, so a different finger's event would
+    // still contain the drag finger. Only `changedTouches` says which fingers
+    // actually moved or lifted in this event.
+    return _touchWithId(e.changedTouches, touchId);
+}
+
 window.widgetWindows = {
     openWindows: {},
     _posCache: {},
@@ -52,22 +105,20 @@ window.widgetWindows = {
         return bottom;
     },
 
-    // NOTE: This mapping only works for widgets that never set their own
-    // `blockNo` property (e.g. ModeWidget). window.widgetWindows.windowFor()
-    // keys a widget's window by `widget.blockNo` if that property is set to
-    // anything other than undefined (including null) — otherwise it falls
-    // back to the `saveAs` or `title` argument. Widgets like PhraseMaker set
-    // `this.blockNo` in their constructor, so they are keyed by blockNo, not
-    // by name, and will NOT be found via this KEY_MAPPING lookup. Adding such
-    // widgets here would silently do nothing. Before adding a new entry,
-    // verify the target widget's windowFor() call and confirm it does not
-    // rely on blockNo for its window key.
+    // NOTE: This mapping works for widgets that are keyed by name (e.g. ModeWidget,
+    // TimbreWidget when blockNo is null). window.widgetWindows.windowFor() keys a
+    // widget's window by `widget.blockNo` only when that property is a valid,
+    // defined identifier (neither undefined nor null). Otherwise it falls back to
+    // the `saveAs` or `title` argument. When a widget is bound to a specific block
+    // instance (e.g. PhraseMaker bound to blockNo 5), its window is keyed by that
+    // block number and closed via title DOM matching in closeBlkWidgets().
     KEY_MAPPING: {
         "pitch drum": "pitch drum",
         "custom mode": "custom mode",
         "tempo": "tempo",
         "arpeggio": "arpeggio",
         "timbre": "timbre",
+        "phrase maker": "phrase maker",
         "sampler": "sampler",
         "rhythm maker": "rhythm maker",
         "oscilloscope": "oscilloscope",
@@ -242,7 +293,9 @@ window.widgetWindows = {
 
             if (win._maximized) {
                 win._frame.style.top = `${toolbarBottom}px`;
-                win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
+                if (!win._rolled) {
+                    win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
+                }
                 continue;
             }
 
@@ -269,10 +322,20 @@ window.widgetWindows = {
         this._boundHandleGlobalMouseDown = this._handleGlobalMouseDown.bind(this);
         this._boundHandleGlobalKeyDown = this._handleGlobalKeyDown.bind(this);
         this._boundHandleResize = this._handleResize.bind(this);
+        this._boundHandleGlobalTouchMove = this._handleGlobalTouchMove.bind(this);
+        this._boundHandleGlobalTouchEnd = this._handleGlobalTouchEnd.bind(this);
 
         document.addEventListener("mouseup", this._boundHandleGlobalMouseUp, true);
         document.addEventListener("mousemove", this._boundHandleGlobalMouseMove, true);
         document.addEventListener("mousedown", this._boundHandleGlobalMouseDown, true);
+        // Touch counterparts so widget windows can be dragged on touch/mobile
+        // devices, which never fire mouse events.
+        document.addEventListener("touchend", this._boundHandleGlobalTouchEnd, true);
+        document.addEventListener("touchcancel", this._boundHandleGlobalTouchEnd, true);
+        document.addEventListener("touchmove", this._boundHandleGlobalTouchMove, {
+            capture: true,
+            passive: false
+        });
         // Use capture phase (true) to handle keyboard shortcuts before individual
         // widgets can intercept them via stopPropagation().
         document.addEventListener("keydown", this._boundHandleGlobalKeyDown, true);
@@ -281,15 +344,39 @@ window.widgetWindows = {
         this._globalListenersInitialized = true;
     },
     _handleGlobalMouseMove(e) {
-        if (this.draggingWindow) {
+        if (this.draggingWindow && this.draggingWindow._activeTouchId === null) {
+            this.draggingWindow._docMouseMoveHandler(e);
+        }
+    },
+    _handleGlobalTouchMove(e) {
+        // Only a touch-initiated drag reacts to touch events.
+        if (this.draggingWindow && this.draggingWindow._activeTouchId !== null) {
             this.draggingWindow._docMouseMoveHandler(e);
         }
     },
     _handleGlobalMouseUp(e) {
-        if (this.draggingWindow) {
+        // A touch-initiated drag ends only through its own touchend/touchcancel.
+        if (this.draggingWindow && this.draggingWindow._activeTouchId === null) {
             this.draggingWindow._dragTopHandler(e);
             this.draggingWindow = null;
         }
+    },
+    _handleGlobalTouchEnd(e) {
+        const win = this.draggingWindow;
+        // Ignore touch events during a mouse-initiated drag.
+        if (!win || win._activeTouchId === null) return;
+
+        // Ignore touchend/touchcancel from an unrelated finger: only end the
+        // drag when the touch that started it has actually lifted.
+        if (!_touchWithId(e.changedTouches, win._activeTouchId)) return;
+
+        // A cancelled gesture was never released, so it must not trigger the
+        // drag-to-top maximize. Only a real touchend does.
+        if (e.type !== "touchcancel") {
+            win._dragTopHandler(e);
+        }
+        win._activeTouchId = null;
+        this.draggingWindow = null;
     },
     _handleGlobalMouseDown(e) {
         const isToolbarInteraction =
@@ -374,6 +461,7 @@ class WidgetWindow {
         window.widgetWindows._initGlobalListeners();
 
         this._restorePending = false;
+        this._activeTouchId = null;
         if (window.widgetWindows._posCache[this._key]) {
             const _pos = window.widgetWindows._posCache[this._key];
             const x = Number(_pos[0]);
@@ -480,18 +568,40 @@ class WidgetWindow {
         titleEl.id = `${this._key}WidgetID`;
         this._frame.setAttribute("aria-labelledby", titleEl.id);
 
-        this._nonclose.onmousedown = e => {
+        const startDrag = (point, e) => {
+            // The title bar also holds the roll-up and maximize buttons. Dragging
+            // from them would swallow their click (touchstart preventDefault) and
+            // restore a maximized window right before the button re-maximizes it.
+            if (e.target?.closest && e.target.closest(".nonclosebuttons")) return;
+
+            // While a touch owns a drag, ignore any further touchstart so a second
+            // finger cannot take over the drag or change its offsets.
+            const active = window.widgetWindows.draggingWindow;
+            if (active && active._activeTouchId !== null) return;
+
             // Once the user interacts with the window, later explicit centering
             // calls are intentional and should not be suppressed.
             this._restorePending = false;
             window.widgetWindows.draggingWindow = this;
+            this._activeTouchId = _isTouchEvent(e) ? point.identifier : null;
 
             this.takeFocus();
 
-            this._dx = e.clientX - this._drag.getBoundingClientRect().left;
-            this._dy = e.clientY - this._drag.getBoundingClientRect().top;
+            this._dx = point.clientX - this._drag.getBoundingClientRect().left;
+            this._dy = point.clientY - this._drag.getBoundingClientRect().top;
             e.preventDefault();
         };
+
+        this._nonclose.onmousedown = e => startDrag(e, e);
+        // Touch counterpart so the title bar can be dragged on touch/mobile devices.
+        this._nonclose.addEventListener(
+            "touchstart",
+            e => {
+                const point = _pointFromEvent(e, null);
+                if (point) startDrag(point, e);
+            },
+            { passive: false }
+        );
 
         this._nonclosebuttons = this._create("div", "nonclosebuttons", this._nonclose);
         this._nonclosebuttons.style.display = "flex";
@@ -507,12 +617,8 @@ class WidgetWindow {
                 this.unroll();
             } else {
                 this._rollup();
-                this._toggleClass(rollButton, "plus");
             }
             this.takeFocus();
-            this._frame.style.width = "auto";
-            this._frame.style.height = "auto";
-            this._frame.style.minHeight = "0px";
             if (e && typeof e.preventDefault === "function") {
                 e.preventDefault();
             }
@@ -632,25 +738,34 @@ class WidgetWindow {
      * @returns {void}
      */
     _docMouseMoveHandler(e) {
+        // For touch, only react to the finger that started this drag: an
+        // unrelated second finger moving elsewhere must not jump the window.
+        const point = _pointFromEvent(e, this._activeTouchId);
+        if (!point) return;
+
         if (this._maximized) {
             const bcr = this._drag.getBoundingClientRect();
-            const dxRatio = (bcr.left - e.clientX) / (bcr.right - bcr.left);
-            const dy = bcr.top - e.clientY;
+            const dxRatio = (bcr.left - point.clientX) / (bcr.right - bcr.left);
+            const dy = bcr.top - point.clientY;
 
             this._restore();
             this.onmaximize();
 
             const newBcr = this._drag.getBoundingClientRect();
-            this.setPosition(e.clientX + dxRatio * (newBcr.right - newBcr.left), e.clientY + dy);
+            this.setPosition(
+                point.clientX + dxRatio * (newBcr.right - newBcr.left),
+                point.clientY + dy
+            );
 
             // Recalculate drag offsets from the restored frame so the rAF
             // callback below does not overwrite the position with stale values.
             const restoredBcr = this._drag.getBoundingClientRect();
-            this._dx = e.clientX - restoredBcr.left;
-            this._dy = e.clientY - restoredBcr.top;
+            this._dx = point.clientX - restoredBcr.left;
+            this._dy = point.clientY - restoredBcr.top;
         }
         // Throttle using requestAnimationFrame to prevent layout thrashing
         if (this._rafTicking) return;
+
         this._rafTicking = true;
 
         requestAnimationFrame(() => {
@@ -661,8 +776,8 @@ class WidgetWindow {
             } else {
                 this._overlay(false);
             }
-            const x = e.clientX - this._dx,
-                y = e.clientY - this._dy;
+            const x = point.clientX - this._dx,
+                y = point.clientY - this._dy;
 
             this.setPosition(x, y);
             this._rafTicking = false;
@@ -936,8 +1051,10 @@ class WidgetWindow {
         this._overlay(false);
         this._frame.style.width = "auto";
         this._frame.style.height = "auto";
-        this._frame.style.minHeight = "420px";
-        this._frame.style.minWidth = "470px";
+        this._frame.style.minHeight = this._rolled ? "0px" : "420px";
+        this._frame.style.maxWidth = "100vw";
+        this._frame.style.minWidth =
+            window.innerWidth && window.innerWidth <= 600 ? "0px" : "470px";
     }
 
     /**
@@ -945,6 +1062,7 @@ class WidgetWindow {
      * @returns {void}
      */
     _maximize() {
+        this._savedPos = [this._frame.style.left, this._frame.style.top];
         window.widgetWindows._maximizedCache[this._key] = true;
         this._maxminIcon.setAttribute("src", "header-icons/icon-contract.svg");
         if (this._maxminButton) {
@@ -954,8 +1072,6 @@ class WidgetWindow {
         this._maximized = true;
         this.unroll();
         this.takeFocus();
-
-        this._savedPos = [this._frame.style.left, this._frame.style.top];
 
         const toolbarBottom = window.widgetWindows._getToolbarBottom();
 
@@ -1156,7 +1272,11 @@ class WidgetWindow {
     _rollup() {
         this._rolled = true;
         this._body.style.display = "none";
+        this._frame.style.width = "auto";
+        this._frame.style.height = "auto";
+        this._frame.style.minHeight = "0px";
         if (this._rollButton) {
+            this._rollButton.classList.add("plus");
             this._rollButton.setAttribute("aria-expanded", "false");
             this._rollButton.setAttribute("aria-label", _("Expand window"));
             this._rollButton.title = _("Expand");
@@ -1171,6 +1291,32 @@ class WidgetWindow {
     unroll() {
         this._rolled = false;
         this._body.style.display = "flex";
+        if (this._maximized) {
+            const toolbarBottom = window.widgetWindows._getToolbarBottom();
+            this._frame.style.width = "100vw";
+            this._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
+            this._frame.style.left = "0";
+            this._frame.style.top = `${toolbarBottom}px`;
+            this._frame.style.minHeight = "0px";
+        } else {
+            this._frame.style.width = "auto";
+            this._frame.style.height = "auto";
+            this._frame.style.minHeight = "420px";
+            this._frame.style.maxWidth = "100vw";
+            if (window.innerWidth && window.innerWidth <= 600) {
+                this._frame.style.minWidth = "0px";
+            } else {
+                this._frame.style.minWidth = "470px";
+            }
+
+            // Ensure expanding a rolled-up window does not leave it extending below or outside the viewport.
+            const curX = parseFloat(this._frame.style.left) || 0;
+            const curY = parseFloat(this._frame.style.top) || 0;
+            const clamped = this._clampToViewport(curX, curY);
+            if (clamped[0] !== curX || clamped[1] !== curY) {
+                this.setPosition(clamped[0], clamped[1]);
+            }
+        }
         if (this._rollButton) {
             if (this._rollButton.classList.contains("plus")) {
                 this._rollButton.classList.remove("plus");
@@ -1192,8 +1338,8 @@ class WidgetWindow {
  */
 window.widgetWindows.windowFor = (widget, title, saveAs, fullscreen) => {
     let key = undefined;
-    // Check for a blockNo attribute
-    if (typeof widget.blockNo !== "undefined") key = widget.blockNo;
+    // Check for a defined and non-null blockNo attribute
+    if (widget?.blockNo !== undefined && widget?.blockNo !== null) key = widget.blockNo;
     // Fall back on the next best thing we have
     else key = saveAs || title;
 
