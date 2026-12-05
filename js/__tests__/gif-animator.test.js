@@ -249,7 +249,15 @@ describe("GIFAnimator", () => {
                 resolveLoad = cb;
             });
 
-            const pending = animator.createAnimation("data:image/gif;", mockCanvas, 0, 0, 100, 100, 0);
+            const pending = animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                0,
+                0,
+                100,
+                100,
+                0
+            );
             expect(document.body.querySelectorAll("img").length).toBe(1);
 
             animator.stopAll();
