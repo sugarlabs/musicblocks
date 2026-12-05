@@ -3540,6 +3540,454 @@ describe("Block Foundation", () => {
             block._toggle_inline(0, true);
             expect(childBlock._setupAccessibleElement).toHaveBeenCalled();
         });
+
+        describe("keyboard block move", () => {
+            let origAnnounce;
+            let press;
+
+            beforeEach(() => {
+                origAnnounce = global.announceToScreenReader;
+                global.announceToScreenReader = jest.fn();
+                testBlocks.showSnapIndicator = jest.fn();
+                testBlocks.hideSnapIndicator = jest.fn();
+                testBlocks.dropBlockAtTarget = jest.fn().mockResolvedValue(undefined);
+                testBlocks.findKeyboardDropTargets = jest.fn().mockReturnValue([]);
+                testBlocks.dragGroup = [0];
+                press = (el, key, init = {}) => {
+                    const evt = new KeyboardEvent("keydown", {
+                        key,
+                        bubbles: true,
+                        cancelable: true,
+                        ...init
+                    });
+                    el.dispatchEvent(evt);
+                    return evt;
+                };
+            });
+
+            afterEach(() => {
+                global.announceToScreenReader = origAnnounce;
+            });
+
+            function makeTargetBlock(idx, { name, docks, connections, value = null }) {
+                const b = new Block(
+                    { name, staticLabels: [name], image: `${name}.svg`, docks: [] },
+                    testBlocks
+                );
+                b.blockIndex = idx;
+                b.docks = docks;
+                b.connections = connections;
+                if (value !== null) b.value = value;
+                return b;
+            }
+
+            it("M enters carrying mode, shows snap indicator, and announces instructions and first target", () => {
+                const repeat = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null, null, null]
+                });
+                testBlocks.blockList = [block, repeat];
+                testBlocks.dragGroup = [0];
+                testBlocks.findDragGroup = jest.fn(() => {
+                    testBlocks.dragGroup = [0, 2, 3];
+                });
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                const evt = press(el, "m");
+
+                expect(evt.defaultPrevented).toBe(true);
+                expect(testBlocks.findDragGroup).toHaveBeenCalledWith(0);
+                expect(testBlocks._keyboardMove).toEqual({ blk: 0, targets, index: 0 });
+                expect(testBlocks.showSnapIndicator).toHaveBeenCalledWith(targets[0]);
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    1,
+                    "Picked up forward block and 2 blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+                    { interrupt: true }
+                );
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    2,
+                    "inside repeat block, at the start",
+                    { interrupt: false }
+                );
+            });
+
+            it("announces when there are no valid targets and ignores M with modifier keys", () => {
+                testBlocks.blockList = [block];
+                const el = block._setupAccessibleElement();
+
+                press(el, "M", { ctrlKey: true });
+                expect(testBlocks.findKeyboardDropTargets).not.toHaveBeenCalled();
+
+                press(el, "M");
+                expect(testBlocks.findKeyboardDropTargets).toHaveBeenCalledWith(0);
+                expect(testBlocks._keyboardMove).toBeUndefined();
+                expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                    "Nowhere to move this block.",
+                    { interrupt: true }
+                );
+            });
+
+            it("arrows cycle and wrap through all target types and update snap indicator and announcements", () => {
+                const repeat = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, 2, null, null]
+                });
+                const existingNum = makeTargetBlock(2, {
+                    name: "number",
+                    docks: [[0, 0, "numberout"]],
+                    connections: [1],
+                    value: 4
+                });
+                testBlocks.blockList = [block, repeat, existingNum];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 },
+                    { targetBlock: 1, connectionIndex: 1, dockX: 30, dockY: 10 },
+                    { ownStack: true }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                global.announceToScreenReader.mockClear();
+
+                // Next -> after repeat block
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(1);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[1]);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after repeat block",
+                    { interrupt: true }
+                );
+
+                // Next -> occupied argument 1
+                press(el, "ArrowRight");
+                expect(testBlocks._keyboardMove.index).toBe(2);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[2]);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 1 of repeat block, replacing number, value: 4",
+                    { interrupt: true }
+                );
+
+                // Next -> ownStack (hides snap indicator)
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(3);
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalledTimes(1);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "on its own, as a new stack",
+                    { interrupt: true }
+                );
+
+                // Next -> wraps to index 0
+                press(el, "ArrowDown");
+                expect(testBlocks._keyboardMove.index).toBe(0);
+                expect(testBlocks.showSnapIndicator).toHaveBeenLastCalledWith(targets[0]);
+
+                // Previous -> wraps backward to ownStack
+                press(el, "ArrowUp");
+                expect(testBlocks._keyboardMove.index).toBe(3);
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalledTimes(2);
+            });
+
+            it("distinguishes clamp bodies by section number on multi-body blocks like ifthenelse", () => {
+                const ifThenElse = makeTargetBlock(1, {
+                    name: "ifthenelse",
+                    docks: [
+                        [0, 0, "out"],
+                        [30, 10, "booleanin"],
+                        [20, 30, "in"],
+                        [20, 60, "in"],
+                        [0, 90, "in"]
+                    ],
+                    connections: [null, null, null, null, null]
+                });
+                testBlocks.blockList = [block, ifThenElse];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
+                    { targetBlock: 1, connectionIndex: 3, dockX: 20, dockY: 60 },
+                    { targetBlock: 1, connectionIndex: 4, dockX: 0, dockY: 90 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "inside ifthenelse block, section 1, at the start",
+                    { interrupt: false }
+                );
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "inside ifthenelse block, section 2, at the start",
+                    { interrupt: true }
+                );
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after ifthenelse block",
+                    { interrupt: true }
+                );
+            });
+
+            it("announces casein and caseout docks as flow positions rather than arguments", () => {
+                const caseBlock = makeTargetBlock(1, {
+                    name: "case",
+                    docks: [
+                        [0, 0, "caseout"],
+                        [30, 10, "anyin"],
+                        [20, 30, "in"],
+                        [0, 80, "casein"]
+                    ],
+                    connections: [null, null, null, null]
+                });
+                const caseOutHost = makeTargetBlock(2, {
+                    name: "switch",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "caseout"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, caseBlock, caseOutHost];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 },
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 80 }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("after case block", {
+                    interrupt: false
+                });
+
+                press(el, "ArrowDown");
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after switch block",
+                    { interrupt: true }
+                );
+            });
+
+            it("names the visible block, not a hidden connector, as the drop target", () => {
+                const clamp = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [40, 10, "numberin"],
+                        [20, 30, "in"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null, null, 2]
+                });
+                const hidden = makeTargetBlock(2, {
+                    name: "hidden",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ],
+                    connections: [1, null]
+                });
+                testBlocks.blockList = [block, clamp, hidden];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 20 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "after repeat block",
+                    { interrupt: false }
+                );
+            });
+
+            it("arrow announcements interrupt each other so no backlog builds", () => {
+                const a = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                const b = makeTargetBlock(2, {
+                    name: "forward",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, a, b];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 80 },
+                    { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                global.announceToScreenReader.mockClear();
+
+                press(el, "ArrowDown");
+                press(el, "ArrowUp");
+
+                expect(global.announceToScreenReader).toHaveBeenCalledTimes(2);
+                global.announceToScreenReader.mock.calls.forEach(call =>
+                    expect(call[1]).toEqual({ interrupt: true })
+                );
+            });
+
+            it("announces cancellation when dropBlockAtTarget refuses the drop", async () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                testBlocks.dropBlockAtTarget.mockResolvedValue(false);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "Enter");
+
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "That place is no longer available. Move cancelled.",
+                    { interrupt: true }
+                );
+                expect(testBlocks._keyboardMove).toBeNull();
+            });
+
+            it("Escape cancels carrying mode without dropping or moving", () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                const targets = [{ targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                const escEvt = press(el, "Escape");
+
+                expect(escEvt.defaultPrevented).toBe(true);
+                expect(testBlocks._keyboardMove).toBeNull();
+                expect(testBlocks.hideSnapIndicator).toHaveBeenCalled();
+                expect(testBlocks.dropBlockAtTarget).not.toHaveBeenCalled();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Move cancelled", {
+                    interrupt: true
+                });
+            });
+
+            it("Enter drops at the selected target, clears state, and re-focuses the accessible element", async () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                const targets = [
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 },
+                    { ownStack: true }
+                ];
+                testBlocks.findKeyboardDropTargets.mockReturnValue(targets);
+
+                let recreatedEl = null;
+                testBlocks.dropBlockAtTarget.mockImplementation(async () => {
+                    recreatedEl = block._setupAccessibleElement();
+                });
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "ArrowDown"); // select ownStack
+                const enterEvt = press(el, "Enter");
+
+                expect(enterEvt.defaultPrevented).toBe(true);
+                expect(testBlocks._keyboardMove).toBeNull();
+                expect(testBlocks.dropBlockAtTarget).toHaveBeenCalledWith(0, { ownStack: true });
+
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "moved to its own stack",
+                    { interrupt: true }
+                );
+                expect(document.activeElement).toBe(recreatedEl);
+            });
+
+            it("stops propagation for handled carrying keys, while Tab and blur cancel without blocking Tab", () => {
+                const target = makeTargetBlock(1, {
+                    name: "right",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null]
+                });
+                testBlocks.blockList = [block, target];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+
+                const parentListener = jest.fn();
+                document.addEventListener("keydown", parentListener);
+                try {
+                    const el = block._setupAccessibleElement();
+                    block.activate = jest.fn();
+
+                    press(el, "m");
+                    press(el, "ArrowDown");
+                    press(el, "Escape");
+                    expect(parentListener).not.toHaveBeenCalled();
+
+                    press(el, "m");
+                    press(el, " ");
+                    expect(parentListener).not.toHaveBeenCalled();
+                    expect(block.activate).not.toHaveBeenCalled();
+
+                    press(el, "m");
+                    const tabEvt = press(el, "Tab");
+                    expect(tabEvt.defaultPrevented).toBe(false);
+                    expect(parentListener).toHaveBeenCalledTimes(1);
+                    expect(testBlocks._keyboardMove).toBeNull();
+
+                    press(el, "m");
+                    expect(testBlocks._keyboardMove).not.toBeNull();
+                    el.dispatchEvent(new Event("blur"));
+                    expect(testBlocks._keyboardMove).toBeNull();
+                } finally {
+                    document.removeEventListener("keydown", parentListener);
+                }
+            });
+        });
     });
 
     describe("trash hover scaling", () => {

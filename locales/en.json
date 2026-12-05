@@ -2052,5 +2052,18 @@
   "day": "day",
   "high": "high",
   "low": "low",
-  "publish": "publish"
+  "publish": "publish",
+  "Nowhere to move this block.": "Nowhere to move this block.",
+  "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+  "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+  "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.": "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+  "Move cancelled": "Move cancelled",
+  "moved to its own stack": "moved to its own stack",
+  "on its own, as a new stack": "on its own, as a new stack",
+  "after %s": "after %s",
+  "inside %s, at the start": "inside %s, at the start",
+  "inside %s, section %s, at the start": "inside %s, section %s, at the start",
+  "That place is no longer available. Move cancelled.": "That place is no longer available. Move cancelled.",
+  "argument %s of %s": "argument %s of %s",
+  "argument %s of %s, replacing %s": "argument %s of %s, replacing %s"
 }

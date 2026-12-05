@@ -441,8 +441,11 @@ const _drainA11yAnnounceQueue = region => {
  * Announces a message to screen readers via a shared aria-live region.
  * Creates the region lazily on first use and reuses it for all subsequent calls.
  * @param {string} msg - The message to announce.
+ * @param {{interrupt?: boolean}} [options] - With `interrupt`, messages still waiting in the
+ *   queue are dropped, so a rapid series of updates (such as arrowing through choices)
+ *   reads only the newest one instead of building a backlog.
  */
-const announceToScreenReader = msg => {
+const announceToScreenReader = (msg, { interrupt = false } = {}) => {
     let region = document.getElementById("mbA11yLiveRegion");
     if (!region) {
         region = document.createElement("div");
@@ -455,6 +458,9 @@ const announceToScreenReader = msg => {
         document.body.appendChild(region);
     }
 
+    if (interrupt) {
+        _a11yAnnounceQueue.length = 0;
+    }
     _a11yAnnounceQueue.push(msg);
 
     if (_a11yLiveRegionReady) {
