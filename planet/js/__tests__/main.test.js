@@ -29,7 +29,7 @@ Object.defineProperty(window, "parent", {
     configurable: true
 });
 
-require("../main.js");
+const { SCROLL_THRESHOLD, isScrolledPastThreshold, updateScrollUi } = require("../main.js");
 
 describe("main.js", () => {
     beforeEach(() => {
@@ -156,6 +156,99 @@ describe("main.js", () => {
 
             expect(document.body.classList.contains("baseline-theme")).toBe(true);
             expect(document.body.classList.contains("not-an-array")).toBe(false);
+        });
+    });
+
+    describe("back-to-top scroll behavior", () => {
+        let button;
+        let navbar;
+
+        const setScrollTop = (bodyTop, documentTop) => {
+            Object.defineProperty(document.body, "scrollTop", {
+                configurable: true,
+                get: () => bodyTop
+            });
+            Object.defineProperty(document.documentElement, "scrollTop", {
+                configurable: true,
+                get: () => documentTop
+            });
+        };
+
+        beforeEach(() => {
+            document.body.innerHTML = "";
+            button = document.createElement("button");
+            button.id = "backToTopBtn";
+            button.classList.add("light-green");
+            document.body.appendChild(button);
+
+            navbar = document.createElement("nav");
+            navbar.className = "nav-extended lighten-1";
+            document.body.appendChild(navbar);
+
+            setScrollTop(0, 0);
+        });
+
+        afterEach(() => {
+            document.body.innerHTML = "";
+            setScrollTop(0, 0);
+        });
+
+        it("uses a shared threshold of 210", () => {
+            expect(SCROLL_THRESHOLD).toBe(210);
+        });
+
+        it("detects scrolling past the threshold from the document element", () => {
+            setScrollTop(0, SCROLL_THRESHOLD + 1);
+            expect(isScrolledPastThreshold()).toBe(true);
+        });
+
+        it("detects scrolling past the threshold from the body", () => {
+            setScrollTop(SCROLL_THRESHOLD + 1, 0);
+            expect(isScrolledPastThreshold()).toBe(true);
+        });
+
+        it("treats positions at or below the threshold as not scrolled", () => {
+            setScrollTop(SCROLL_THRESHOLD, SCROLL_THRESHOLD);
+            expect(isScrolledPastThreshold()).toBe(false);
+        });
+
+        it("shows the button and removes the light background when scrolled", () => {
+            setScrollTop(0, SCROLL_THRESHOLD + 1);
+            updateScrollUi();
+
+            expect(button.classList.contains("is-visible")).toBe(true);
+            expect(navbar.classList.contains("lighten-1")).toBe(false);
+        });
+
+        it("hides the button and restores the light background at the top", () => {
+            setScrollTop(0, SCROLL_THRESHOLD + 1);
+            updateScrollUi();
+
+            setScrollTop(0, 0);
+            updateScrollUi();
+
+            expect(button.classList.contains("is-visible")).toBe(false);
+            expect(navbar.classList.contains("lighten-1")).toBe(true);
+        });
+
+        it("updates the UI when a scroll event fires", () => {
+            setScrollTop(0, SCROLL_THRESHOLD + 1);
+            document.dispatchEvent(new Event("scroll"));
+
+            expect(button.classList.contains("is-visible")).toBe(true);
+            expect(navbar.classList.contains("lighten-1")).toBe(false);
+        });
+
+        it("does nothing when the button and navbar are absent", () => {
+            document.body.innerHTML = "";
+            expect(() => updateScrollUi()).not.toThrow();
+        });
+
+        it("scrolls the window to the top via window.scrollToTop", () => {
+            const scrollSpy = jest.spyOn(window, "scrollTo").mockImplementation(() => {});
+            window.scrollToTop();
+            expect(scrollSpy).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+            scrollSpy.mockRestore();
         });
     });
 });

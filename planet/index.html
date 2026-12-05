@@ -53,26 +53,6 @@
     <script type="text/javascript" src="js/Planet.js"></script>
     <script type="text/javascript" src="js/main.js"></script>
 </head>
-<script>
-    document.addEventListener("scroll", function () {
-        var navbar = document.querySelector(".nav-extended");
-        if (navbar) {
-            if (document.body.scrollTop > 210 || document.documentElement.scrollTop > 210) {
-                navbar.classList.remove("lighten-1");
-            }
-            else {
-                navbar.classList.add("lighten-1");
-            }
-        }
-    });
-    // Function to scroll to the top of the page
-    function scrollToTop() {
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-        });
-    }   
-</script>
 
 <body>
     <nav class="nav-extended light-green lighten-1" role="navigation">
@@ -99,8 +79,17 @@
             </ul>
         </div>
     </nav>
-    <button id="backToTopBtn" class="light-green lighten-1" onclick="scrollToTop()"><i
-            class="material-icons">arrow_upward</i></button>
+    <nav class="nav-extended light-green lighten-1" id="two_header" role="navigation">
+        <div id="searchcontainer" class="nav-content">
+            <div class="input-field-2 search">
+                <i class="material-icons prefix " id="searchicon">search</i><input placeholder="Search here for project"
+                    id="global-search-2" type="text"><span><i class="material-icons"
+                        id="search-close-2">clear</i></span>
+            </div>
+        </div>
+    </nav>
+    <button id="backToTopBtn" class="light-green lighten-1" onclick="scrollToTop()"
+        aria-label="Back to top"><i class="material-icons" aria-hidden="true">arrow_upward</i></button>
     <div id="local">
         <div class="section no-pad-bot">
             <div class="container">

@@ -74,3 +74,39 @@ window.addEventListener("message", event => {
             break;
     }
 });
+
+const SCROLL_THRESHOLD = 210;
+
+const isScrolledPastThreshold = () =>
+    document.body.scrollTop > SCROLL_THRESHOLD ||
+    document.documentElement.scrollTop > SCROLL_THRESHOLD;
+
+const updateScrollUi = () => {
+    const backToTopBtn = document.getElementById("backToTopBtn");
+    if (backToTopBtn) {
+        backToTopBtn.classList.toggle("is-visible", isScrolledPastThreshold());
+    }
+
+    const navbar = document.querySelector(".nav-extended");
+    if (navbar) {
+        navbar.classList.toggle("lighten-1", !isScrolledPastThreshold());
+    }
+};
+
+window.scrollToTop = () => {
+    window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+    });
+};
+
+document.addEventListener("scroll", updateScrollUi);
+document.addEventListener("DOMContentLoaded", updateScrollUi);
+
+if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+        SCROLL_THRESHOLD,
+        isScrolledPastThreshold,
+        updateScrollUi
+    };
+}

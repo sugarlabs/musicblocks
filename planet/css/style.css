@@ -585,6 +585,7 @@ a {
 
 #backToTopBtn {
 	position: fixed;
+	display: none;
 	bottom: 20px;
 	right: 20px;
 	background-color: #007BFF;
@@ -594,7 +595,21 @@ a {
 	border-radius: 5px;
 	cursor: pointer;
 	font-size: 16px;
-	outline: none;
+}
+
+#backToTopBtn:focus-visible {
+	outline: 2px solid #000;
+	outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+	#backToTopBtn:focus-visible {
+		outline: 2px solid Highlight;
+	}
+}
+
+#backToTopBtn.is-visible {
+	display: block;
 }
 
 /* ── Fork button ───────────────────────────────────────────────────────── */
