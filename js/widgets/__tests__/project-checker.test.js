@@ -274,4 +274,62 @@ describe("ProjectCheckerWindow", () => {
         expect(highlightMock).toHaveBeenCalled();
         expect(activity.refreshCanvas).toHaveBeenCalled();
     });
+
+    describe("Locate keeps the block clear of the checker window", () => {
+        const setupBlockAt = (x, y) => {
+            activity.canvas = { width: 800, height: 600 };
+            activity.turtleBlocksScale = 1;
+            activity.blocksContainer = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+            activity.blocks.blockList = [
+                { name: "start", trash: false, connections: [null, 1] },
+                {
+                    name: "nameddo",
+                    trash: false,
+                    privateData: "farAction",
+                    connections: [0, null],
+                    container: { x, y, scaleX: 1, scaleY: 1 },
+                    width: 120,
+                    height: 40,
+                    highlight: jest.fn()
+                }
+            ];
+        };
+        const openWindowSpanning = (left, right) => {
+            widgetWin.getWidgetFrame = () => ({
+                getBoundingClientRect: () => ({ left, right, width: right - left })
+            });
+            new ProjectCheckerWindow(activity);
+            body.querySelector("button").click();
+        };
+
+        test("pans a block hidden under the window into the free strip beside it", () => {
+            // Block centered on screen, window covering the middle 250..550.
+            setupBlockAt(340, 280);
+            openWindowSpanning(250, 550);
+            // Centered in the right strip 550..800, i.e. at x = 675.
+            expect(activity.blocksContainer.x).toBe(-(400 - 675));
+            expect(activity.blocksContainer.y).toBeCloseTo(0);
+        });
+
+        test("centers an off-screen block in the free strip, not the whole canvas", () => {
+            setupBlockAt(2000, 1500);
+            openWindowSpanning(250, 550);
+            expect(activity.blocksContainer.x).toBe(-(2060 - 675));
+            expect(activity.blocksContainer.y).toBe(-(1520 - 300));
+        });
+
+        test("uses the left strip when it is the wider one", () => {
+            setupBlockAt(340, 280);
+            openWindowSpanning(450, 750);
+            // Left strip 0..450 has its center at x = 225.
+            expect(activity.blocksContainer.x).toBe(-(400 - 225));
+        });
+
+        test("falls back to the whole canvas when no strip fits the block", () => {
+            setupBlockAt(340, 280);
+            openWindowSpanning(50, 750);
+            expect(activity.blocksContainer.x).toBe(0);
+            expect(activity.blocksContainer.y).toBe(0);
+        });
+    });
 });

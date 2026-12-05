@@ -413,7 +413,49 @@ class ProjectCheckerWindow {
     }
 
     /**
-     * Pans the blocks container so the target block is visible within the canvas viewport.
+     * Returns the horizontal span of the canvas, in canvas pixels, that the checker window
+     * does not cover: the wider strip beside the window, or the whole canvas if neither
+     * strip can fit the block.
+     * @param {Object} canvas
+     * @param {number} neededPx - Width the block needs, margins included.
+     * @returns {{ left: number, right: number }}
+     * @private
+     */
+    _getUncoveredSpan(canvas, neededPx) {
+        const full = { left: 0, right: canvas.width };
+        const frame =
+            this.widgetWindow && typeof this.widgetWindow.getWidgetFrame === "function"
+                ? this.widgetWindow.getWidgetFrame()
+                : null;
+        if (!frame || typeof frame.getBoundingClientRect !== "function") {
+            return full;
+        }
+        const rect = frame.getBoundingClientRect();
+        if (!rect || !(rect.width > 0)) {
+            return full;
+        }
+        const canvasLeft =
+            typeof canvas.getBoundingClientRect === "function"
+                ? canvas.getBoundingClientRect().left
+                : 0;
+        const windowLeft = Math.max(0, rect.left - canvasLeft);
+        const windowRight = Math.min(canvas.width, rect.right - canvasLeft);
+        if (windowRight <= windowLeft) {
+            return full;
+        }
+        const leftSpace = windowLeft;
+        const rightSpace = canvas.width - windowRight;
+        if (Math.max(leftSpace, rightSpace) < neededPx) {
+            return full;
+        }
+        return rightSpace >= leftSpace
+            ? { left: windowRight, right: canvas.width }
+            : { left: 0, right: windowLeft };
+    }
+
+    /**
+     * Pans the blocks container so the target block is visible within the canvas viewport,
+     * beside the checker window rather than underneath it.
      * @param {Object} targetBlock
      * @private
      */
@@ -454,13 +496,15 @@ class ProjectCheckerWindow {
         const blockRight = blockLeft + blockWidth;
         const blockBottom = blockTop + blockHeight;
 
-        const viewportWidth = canvas.width / scaleX;
-        const viewportHeight = canvas.height / scaleY;
-        const visibleLeft = -blocksContainer.x / containerScaleX;
-        const visibleTop = -blocksContainer.y / containerScaleY;
-        const visibleRight = visibleLeft + viewportWidth;
-        const visibleBottom = visibleTop + viewportHeight;
         const margin = 40;
+        const span = this._getUncoveredSpan(canvas, (blockWidth + 2 * margin) * scaleX);
+        const spanLeft = span.left / scaleX;
+        const spanWidth = (span.right - span.left) / scaleX;
+        const viewportHeight = canvas.height / scaleY;
+        const visibleLeft = -blocksContainer.x / containerScaleX + spanLeft;
+        const visibleTop = -blocksContainer.y / containerScaleY;
+        const visibleRight = visibleLeft + spanWidth;
+        const visibleBottom = visibleTop + viewportHeight;
 
         const isVisible =
             blockLeft >= visibleLeft + margin &&
@@ -471,7 +515,7 @@ class ProjectCheckerWindow {
         if (!isVisible) {
             const centerX = blockLeft + blockWidth / 2;
             const centerY = blockTop + blockHeight / 2;
-            blocksContainer.x = -(centerX - viewportWidth / 2) * containerScaleX;
+            blocksContainer.x = -(centerX - (spanLeft + spanWidth / 2)) * containerScaleX;
             blocksContainer.y = -(centerY - viewportHeight / 2) * containerScaleY;
             if (
                 this.activity.blocks &&
