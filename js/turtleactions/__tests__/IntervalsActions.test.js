@@ -478,7 +478,12 @@ describe("setupIntervalsActions", () => {
                 "equal19": { pitchNumber: 19 },
                 "equal31": { pitchNumber: 31 },
                 "equal53": { pitchNumber: 53 },
-                "1/4 comma meantone": { pitchNumber: 12 },
+                // The real definition, so pitch positions and the octave length agree.
+                "1/4 comma meantone": {
+                    pitchNumber: require("../../utils/musicutils-temperament.js").TEMPERAMENT[
+                        "1/4 comma meantone"
+                    ].pitchNumber
+                },
                 "just intonation": { pitchNumber: 12 },
                 "Pythagorean": { pitchNumber: 12 }
             };
@@ -582,16 +587,33 @@ describe("setupIntervalsActions", () => {
         });
 
         test("53-EDO recognizes diatonic intervals with repeated accidentals such as C### and G###", () => {
-            logo.synth.inTemperament = "equal53";
+            // Register 53-EDO where the real EDO resolver reads it.
+            const temperaments = require("../../utils/musicutils-temperament.js");
+            temperaments.addTemperamentToDictionary("equal53", { pitchNumber: 53 });
+            const realPitchToNumber = global.pitchToNumber;
+            // 53-EDO positions: a fifth is 31 steps and a sharp (apotome) is 5.
+            const steps53 = { "C###": 15, "G###": 46 };
+            global.pitchToNumber = (note, oct, key, temperament) =>
+                temperament === "equal53"
+                    ? steps53[note]
+                    : realPitchToNumber(note, oct, key, temperament);
 
-            const check = (first, second, oct = 0) => {
-                const notes = { firstNote: first, secondNote: second, octave: oct };
+            try {
+                logo.synth.inTemperament = "equal53";
+                expect(global.getCurrentEDO("equal53")).toBe(53);
+
+                const notes = { firstNote: "C###", secondNote: "G###", octave: 0 };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                // 31 active steps: the 53-EDO path is the one being checked.
+                expect(Singer.IntervalsActions.GetIntervalNumber(0)).toBe(31);
+
                 GetNotesForInterval.mockReturnValueOnce(notes);
                 GetNotesForInterval.mockReturnValueOnce(notes);
-                return Singer.IntervalsActions.GetCurrentInterval(0);
-            };
-
-            expect(check("C###", "G###")).toBe("Perfect fifth");
+                // Named from the standard spelling, not reported as "31 steps".
+                expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe("Perfect fifth");
+            } finally {
+                delete temperaments.TEMPERAMENT.equal53;
+            }
         });
     });
 
