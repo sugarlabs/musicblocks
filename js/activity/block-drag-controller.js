@@ -421,10 +421,18 @@ class BlockDragController {
         if (block.name === "rest2") {
             return true;
         }
-        // A block's successor in the stack is its last connection; the ones before it are its
-        // arguments and clamp bodies.
-        const successor = b =>
-            b && b.connections ? blockList[b.connections[b.connections.length - 1]] : null;
+        // A flow block's successor is the connection behind its closing "in" dock. Everything
+        // before that is an argument or clamp body, and a value block has only its parent.
+        const successor = b => {
+            if (!b || !b.connections || !b.docks || !b.docks[0] || b.docks[0][2] !== "out") {
+                return null;
+            }
+            const last = Math.min(b.connections.length, b.docks.length) - 1;
+            if (last < 1 || b.docks[last][2] !== "in") {
+                return null;
+            }
+            return blockList[b.connections[last]];
+        };
         const next = successor(block);
         if (block.name === "vspace" && next && next.name === "rest2") {
             return true;
