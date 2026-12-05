@@ -353,7 +353,7 @@ describe("PracticeUI.renderLevelMenu", () => {
     test("asks before a lesson chosen from the list clears work the learner added", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevelMenu();
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => false);
 
         container.querySelector('.level-btn[data-level="1"]').onclick();
@@ -362,32 +362,32 @@ describe("PracticeUI.renderLevelMenu", () => {
             "Opening this lesson will clear the blocks on your canvas. Continue?"
         );
         expect(PracticeUI.currentLevel).toBeNull();
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("opens the chosen lesson once the learner accepts losing their blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevelMenu();
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => true);
 
         container.querySelector('.level-btn[data-level="1"]').onclick();
 
         expect(PracticeUI.currentLevel).toBe(1);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("does not ask when the canvas holds only the starter blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevelMenu();
-        PracticeUI.hasExtraBlocks = () => false;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(false);
         global.confirm = jest.fn();
 
         container.querySelector('.level-btn[data-level="2"]').onclick();
 
         expect(global.confirm).not.toHaveBeenCalled();
         expect(PracticeUI.currentLevel).toBe(2);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("escapes theme title, subtitle, and lesson titles to prevent XSS", () => {
@@ -493,20 +493,20 @@ describe("PracticeUI.renderLevel", () => {
     test("moves straight on when the canvas holds only the starter blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => false;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(false);
         global.confirm = jest.fn();
 
         container.querySelector("#next-level").onclick();
 
         expect(global.confirm).not.toHaveBeenCalled();
         expect(PracticeUI.currentLevel).toBe(2);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("asks before clearing work the learner added", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => false);
 
         container.querySelector("#next-level").onclick();
@@ -515,19 +515,19 @@ describe("PracticeUI.renderLevel", () => {
             "Starting the next lesson will clear the blocks on your canvas. Continue?"
         );
         expect(PracticeUI.currentLevel).toBe(1);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 
     test("moves on when the learner accepts losing their blocks", () => {
         const container = mountPracticeContent();
         PracticeUI.renderLevel(1);
-        PracticeUI.hasExtraBlocks = () => true;
+        jest.spyOn(PracticeUI, "hasExtraBlocks").mockReturnValue(true);
         global.confirm = jest.fn(() => true);
 
         container.querySelector("#next-level").onclick();
 
         expect(PracticeUI.currentLevel).toBe(2);
-        delete PracticeUI.hasExtraBlocks;
+        PracticeUI.hasExtraBlocks.mockRestore();
     });
 });
 
