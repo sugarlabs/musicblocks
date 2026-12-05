@@ -17,6 +17,7 @@
     "scripts": {
         "lint": "eslint .",
         "lint:staged": "lint-staged",
+        "build": "gulp build",
         "prepare": "husky",
         "serve": "http-server -a 127.0.0.1 -p 3000 --gzip --brotli",
         "serve:dev": "http-server -a 127.0.0.1 -p 3000 -c-1",
