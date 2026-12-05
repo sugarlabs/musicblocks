@@ -783,7 +783,7 @@ function setupMeterBlocks(activity) {
          * @param {boolean} isflow - Indicates if the block is part of a flow.
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onWeakBeatDo(args[0], isflow, receivedArg, turtle, blk);
@@ -838,7 +838,7 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
             if (args.length === 2) {
-                if (!(args[1] in logo.actions)) {
+                if (!Object.prototype.hasOwnProperty.call(logo.actions, args[1])) {
                     activity.errorMsg(NOACTIONERRORMSG, blk, args[1]);
                 } else {
                     Singer.MeterActions.onStrongBeatDo(
@@ -907,7 +907,7 @@ function setupMeterBlocks(activity) {
          * @param {boolean} isflow - Indicates if the block is part of a flow.
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onEveryBeatDo(args[0], isflow, receivedArg, turtle, blk);
@@ -961,7 +961,7 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
             // Set up a listener for every beat for this turtle.
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onEveryNoteDo(args[0], isflow, receivedArg, turtle, blk);

@@ -158,6 +158,7 @@ const {
     EMPTYHEAPERRORMSG,
     POSNUMBER
 } = require("../logo");
+const { loadEaselJS } = require("./easeljs-test-utils");
 
 // Expose constants that logo.js references as bare globals at runtime
 // (e.g. TURTLESTEP in runFromBlock, NOTEDIV in dispatchTurtleSignals).
@@ -747,6 +748,37 @@ describe("Logo setTurtleListener", () => {
 
         expect(listener.persistent).toBe(true);
     });
+
+    test.each(["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"])(
+        "registers and dispatches inherited event name %s through EaselJS",
+        eventName => {
+            mockActivity.stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+            const existingListener = jest.fn();
+            mockActivity.stage.addEventListener("existingEvent", existingListener);
+            logo = new Logo(mockActivity);
+            const listener = jest.fn();
+            const replacementListener = jest.fn();
+
+            expect(() => {
+                logo.setTurtleListener(0, eventName, listener);
+                logo.setTurtleListener(0, eventName, replacementListener);
+                logo.stage.dispatchEvent(eventName);
+                logo.stage.dispatchEvent("existingEvent");
+            }).not.toThrow();
+
+            expect(listener).not.toHaveBeenCalled();
+            expect(replacementListener).toHaveBeenCalledTimes(1);
+            expect(replacementListener.mock.calls[0][0].type).toBe(eventName);
+            expect(existingListener).toHaveBeenCalledTimes(1);
+            expect(Object.getPrototypeOf(logo.stage._listeners)).toBeNull();
+            expect(
+                Object.prototype.hasOwnProperty.call(logo.turtles.ithTurtle(0).listeners, eventName)
+            ).toBe(true);
+            expect(Object.getPrototypeOf(logo.turtles.ithTurtle(0).listeners)).toBe(
+                Object.prototype
+            );
+        }
+    );
 });
 
 // ─── Logo clearTurtleListeners ─────────────────────────────────────────────────
@@ -805,6 +837,26 @@ describe("Logo clearTurtleListeners", () => {
             false
         );
         expect(turtle.listeners).toEqual({ clickListener: persistentListener });
+    });
+
+    test("cleans up inherited event names while preserving persistent listeners", () => {
+        mockActivity.stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+        logo = new Logo(mockActivity);
+        const nonpersistentListener = jest.fn();
+        const persistentListener = jest.fn();
+
+        logo.setTurtleListener(0, "__proto__", nonpersistentListener);
+        logo.setTurtleListener(0, "constructor", persistentListener, true);
+        logo.clearTurtleListeners(true);
+
+        expect(Object.prototype.hasOwnProperty.call(turtle.listeners, "__proto__")).toBe(false);
+        expect(turtle.listeners.constructor).toBe(persistentListener);
+        expect(() => {
+            logo.stage.dispatchEvent("__proto__");
+            logo.stage.dispatchEvent("constructor");
+        }).not.toThrow();
+        expect(nonpersistentListener).not.toHaveBeenCalled();
+        expect(persistentListener).toHaveBeenCalledTimes(1);
     });
 
     test("does nothing when a turtle has no listeners object", () => {

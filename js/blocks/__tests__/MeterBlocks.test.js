@@ -29,6 +29,8 @@ const tempoInUse = (bpm, beat) => {
     return Math.min(Math.max((bpm * beat) / 0.25, 30), 1000) * (0.25 / beat);
 };
 
+const inheritedActionNames = ["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"];
+
 describe("MeterBlocks setup", () => {
     let activity;
     let logo;
@@ -889,6 +891,28 @@ describe("MeterBlocks setup", () => {
         );
         expect(Singer.MeterActions.onEveryNoteDo).not.toHaveBeenCalled();
     });
+
+    it.each(["offbeatdo", "onbeatdo", "everybeatdonew", "everybeatdo"])(
+        "%s rejects inherited action names",
+        blockName => {
+            const block = getBlock(blockName);
+            const meterAction = {
+                offbeatdo: Singer.MeterActions.onWeakBeatDo,
+                onbeatdo: Singer.MeterActions.onStrongBeatDo,
+                everybeatdonew: Singer.MeterActions.onEveryBeatDo,
+                everybeatdo: Singer.MeterActions.onEveryNoteDo
+            }[blockName];
+
+            logo.actions = {};
+            for (const name of inheritedActionNames) {
+                const args = blockName === "onbeatdo" ? [1, name] : [name];
+                block.flow(args, logo, 0, "blk", null, [], false);
+                expect(activity.errorMsg).toHaveBeenLastCalledWith(NOACTIONERRORMSG, "blk", name);
+            }
+
+            expect(meterAction).not.toHaveBeenCalled();
+        }
+    );
 
     it("setter clamps BPM to 60 when value is not a number", () => {
         const block = getBlock("bpmfactor");

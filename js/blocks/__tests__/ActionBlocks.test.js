@@ -22,10 +22,12 @@
 
 /* global NOACTIONERRORMSG, NOINPUTERRORMSG */
 const { setupActionBlocks } = jest.requireActual("../ActionBlocks");
+const { loadEaselJS } = require("../../__tests__/easeljs-test-utils");
 
 global._ = s => s;
 global.NOACTIONERRORMSG = "NO ACTION";
 global.NOINPUTERRORMSG = "NO_INPUT";
+const inheritedActionNames = ["toString", "constructor", "hasOwnProperty", "valueOf", "__proto__"];
 global.Queue = class Queue {
     constructor(child, factor, parentBlk, receivedArg) {
         this.child = child;
@@ -286,6 +288,35 @@ describe("ActionBlocks", () => {
     });
 
     describe("CalcBlock - arg (new arg method)", () => {
+        test.each(["calc", "namedcalc", "calcArg", "namedcalcArg"])(
+            "rejects inherited action names in %s",
+            blockName => {
+                const block = getBlock(blockName);
+                const name = "toString";
+
+                if (blockName === "calc") {
+                    activity.blocks.blockList[110] = { connections: [null, "c1"] };
+                    logo.parseArg = jest.fn(() => name);
+                } else if (blockName === "calcArg") {
+                    activity.blocks.blockList[110] = {
+                        argClampSlots: [],
+                        connections: ["c0", "c1"]
+                    };
+                    logo.parseArg = jest.fn(() => name);
+                } else {
+                    activity.blocks.blockList[110] = {
+                        privateData: name,
+                        argClampSlots: [],
+                        connections: [null]
+                    };
+                }
+
+                expect(block.arg(logo, 0, 110, null)).toBe(0);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 110, name);
+                expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            }
+        );
+
         test("calls errorMsg when cblk is null", () => {
             const block = getBlock("calc");
             activity.blocks.blockList[110] = { connections: [null, null] };
@@ -326,6 +357,13 @@ describe("ActionBlocks", () => {
     });
 
     describe("DoBlock", () => {
+        test.each(inheritedActionNames)("rejects inherited action name %s", name => {
+            const block = getBlock("do");
+
+            expect(block.flow([name], logo, 0, 5)).toBeUndefined();
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 5, name);
+        });
+
         test("returns action for execution", () => {
             const block = getBlock("do");
             const actionStack = [[0, ["action", {}]]];
@@ -334,6 +372,14 @@ describe("ActionBlocks", () => {
             const result = block.flow(["testAction", null], logo, 0, 5);
 
             expect(result).toEqual([actionStack, 1]);
+        });
+
+        test("runs an action defined with an inherited property name", () => {
+            const block = getBlock("do");
+            const actionStack = [[0, ["action", {}]]];
+            logo.actions.toString = actionStack;
+
+            expect(block.flow(["toString"], logo, 0, 5)).toEqual([actionStack, 1]);
         });
 
         test("shows error for missing action", () => {
@@ -351,7 +397,45 @@ describe("ActionBlocks", () => {
         });
     });
 
+    test.each(["action", "doArg", "nameddoArg", "nameddo"])(
+        "%s rejects an inherited action name",
+        blockName => {
+            const block = getBlock(blockName);
+            const blk = 50;
+
+            if (blockName === "nameddo" || blockName === "nameddoArg") {
+                activity.blocks.blockList[blk] = {
+                    privateData: "toString",
+                    argClampSlots: [],
+                    connections: [null]
+                };
+            } else if (blockName === "doArg") {
+                activity.blocks.blockList[blk] = {
+                    argClampSlots: [],
+                    connections: [null]
+                };
+            }
+
+            if (blockName === "nameddo" || blockName === "nameddoArg" || blockName === "doArg") {
+                block.flow(["toString"], logo, 0, blk, null, []);
+            } else {
+                block.flow(["toString"], logo, 0, blk);
+            }
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, blk, "toString");
+        }
+    );
+
     describe("ListenBlock", () => {
+        test("rejects an inherited action name", () => {
+            const block = getBlock("listen");
+
+            block.flow(["event1", "toString"], logo, 0, 10);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 10, "toString");
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+        });
+
         test("sets up a persistent listener when action exists (#8367: must survive stop/completion)", () => {
             const block = getBlock("listen");
             logo.actions["testAction"] = [];
@@ -375,6 +459,45 @@ describe("ActionBlocks", () => {
     });
 
     describe("DispatchBlock", () => {
+        test.each(inheritedActionNames)(
+            "dispatches inherited event name %s through EaselJS",
+            name => {
+                const stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+                stage._listeners = Object.create(null);
+                stage._captureListeners = Object.create(null);
+                activity.stage = stage;
+                const listener = jest.fn();
+                stage.addEventListener(name, listener);
+
+                getBlock("dispatch").flow([name], logo, 0, 15);
+
+                expect(listener).toHaveBeenCalledTimes(1);
+                expect(listener.mock.calls[0][0].type).toBe(name);
+            }
+        );
+
+        test("broadcasts constructor on an untouched EaselJS stage with an ordinary listener", () => {
+            const stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+            const listener = jest.fn();
+            stage.addEventListener("ordinaryEvent", listener);
+            activity.stage = stage;
+
+            expect(() => getBlock("dispatch").flow(["constructor"], logo, 0, 15)).not.toThrow();
+            expect(listener).not.toHaveBeenCalled();
+            stage.dispatchEvent("ordinaryEvent");
+            expect(listener).toHaveBeenCalledTimes(1);
+        });
+
+        test.each(inheritedActionNames)("creates an event for inherited property %s", name => {
+            const block = getBlock("dispatch");
+
+            block.flow([name], logo, 0, 15);
+
+            expect(Object.prototype.hasOwnProperty.call(logo.eventList, name)).toBe(true);
+            expect(logo.eventList[name]).toBeInstanceOf(Event);
+            expect(activity.stage.dispatchEvent).toHaveBeenCalledWith(name);
+        });
+
         test("dispatches event", () => {
             const block = getBlock("dispatch");
 
@@ -819,7 +942,7 @@ describe("ActionBlocks", () => {
                 endOfClampSignals: {}
             }));
             logo.notation = { notationLineBreak: jest.fn() };
-            block.flow([], logo, 0, 100);
+            expect(block.flow([], logo, 0, 100)).toBeUndefined();
             expect(activity.errorMsg).toHaveBeenCalledWith(NOACTIONERRORMSG, 100, "missing");
         });
 

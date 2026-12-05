@@ -1052,12 +1052,27 @@ class Logo {
      */
     setTurtleListener(turtle, listenerName, listener, persistent = false) {
         const tur = this.turtles.ithTurtle(turtle);
-        if (listenerName in tur.listeners) {
+        const makeRegistryPrototypeSafe = registry =>
+            registry === null || registry === undefined || Object.getPrototypeOf(registry) !== null
+                ? Object.assign(Object.create(null), registry)
+                : registry;
+
+        // EaselJS uses plain objects for these maps, so inherited event names are mistaken for
+        // listener arrays. Keep existing listeners while removing Object.prototype from lookups.
+        this.stage._listeners = makeRegistryPrototypeSafe(this.stage._listeners);
+        this.stage._captureListeners = makeRegistryPrototypeSafe(this.stage._captureListeners);
+
+        if (Object.prototype.hasOwnProperty.call(tur.listeners, listenerName)) {
             this.stage.removeEventListener(listenerName, tur.listeners[listenerName], false);
         }
 
         listener.persistent = persistent;
-        tur.listeners[listenerName] = listener;
+        Object.defineProperty(tur.listeners, listenerName, {
+            configurable: true,
+            enumerable: true,
+            writable: true,
+            value: listener
+        });
         this.stage.addEventListener(listenerName, listener, false);
     }
 
