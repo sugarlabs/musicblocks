@@ -2,8 +2,8 @@ name: Track PR Push Activity
 
 # Records human code pushes for stale detection.
 # Fork pushes do not emit a push event on this repository, and pull_request
-# runs from forks are read-only. pull_request_target runs the workflow from
-# the default branch with permission to update the state branch.
+# runs from forks are read-only. workflow_run (after CI) runs in the base
+# repo context with permission to update the state branch without pull_request_target.
 # This job never checks out a repository and never runs pull request code.
 # It only reads event metadata and writes pr-push-state.json.
 
@@ -11,8 +11,9 @@ on:
     push:
         branches:
             - "**"
-    pull_request_target:
-        types: [opened, synchronize, ready_for_review]
+    workflow_run:
+        workflows: ["CI"]
+        types: [completed]
 
 permissions:
     contents: write
@@ -139,29 +140,38 @@ jobs:
 
                         let matching = [];
 
-                        if (context.eventName === "pull_request_target") {
-                          const fromPayload = openPullRequest(payload.pull_request);
-                          if (fromPayload) {
-                            matching = [fromPayload];
-                          } else {
-                            const number = pullNumber(payload);
-                            if (!number) {
-                              core.info("Pull request event is missing pull request metadata; skipping.");
-                              return;
-                            }
-                            try {
-                              const response = await github.rest.pulls.get({
-                                owner,
-                                repo,
-                                pull_number: number
-                              });
-                              const fetched = openPullRequest(response.data);
-                              if (!fetched) return;
-                              matching = [fetched];
-                            } catch (err) {
-                              core.warning(`Could not load PR #${number}: ${err.message}`);
-                              return;
-                            }
+                        if (context.eventName === "workflow_run") {
+                          const run = payload.workflow_run || {};
+                          if (run.event !== "pull_request") {
+                            core.info("workflow_run is not for a pull_request; skipping.");
+                            return;
+                          }
+                          let number = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
+                          if (!number && run.head_sha) {
+                            const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                              owner,
+                              repo,
+                              commit_sha: run.head_sha
+                            });
+                            const openPr = prs.find(p => p.state === "open") || prs[0];
+                            if (openPr) number = openPr.number;
+                          }
+                          if (!number) {
+                            core.info("workflow_run is missing pull request metadata; skipping.");
+                            return;
+                          }
+                          try {
+                            const response = await github.rest.pulls.get({
+                              owner,
+                              repo,
+                              pull_number: number
+                            });
+                            const fetched = openPullRequest(response.data);
+                            if (!fetched) return;
+                            matching = [fetched];
+                          } catch (err) {
+                            core.warning(`Could not load PR #${number}: ${err.message}`);
+                            return;
                           }
                         } else if (context.eventName === "push") {
                           if (payload.deleted || !context.sha) {

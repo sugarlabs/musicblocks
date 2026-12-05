@@ -7,9 +7,6 @@ on:
     workflow_run:
         workflows: ["Auto Rebase PRs"]
         types: [completed]
-    # Also run when a contributor pushes to their PR branch
-    pull_request_target:
-        types: [synchronize]
 
 permissions:
     contents: read
