@@ -106,6 +106,12 @@ describe("setupMeterActions", () => {
         expect(activity.logo.notation.notationMeter).toHaveBeenCalledWith(0, 4, 1 / 4);
     });
 
+    it("defaults fractional beat counts instead of creating fractional meters", () => {
+        Singer.MeterActions.setMeter(3.5, 1 / 4, 0);
+        expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
+        expect(activity.logo.notation.notationMeter).toHaveBeenCalledWith(0, 4, 4);
+    });
+
     it("falls back to the default meter for a huge beat count", () => {
         // A power block can produce 1e308, which is finite; the Rhythm
         // Ruler would then loop once per beat and hang the tab. Counts
