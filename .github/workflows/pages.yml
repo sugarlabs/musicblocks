@@ -83,3 +83,23 @@ jobs:
             - name: Deploy
               id: deployment
               uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+            # A green deploy step only means the artifact was accepted. Check
+            # that the site really serves this commit, by looking for the
+            # version stamped in the build job. The CDN can take a minute or
+            # two, so retry for up to 5 minutes before failing.
+            - name: Check the site serves this commit
+              env:
+                  PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+              run: |
+                  short="${GITHUB_SHA::7}"
+                  for attempt in $(seq 1 20); do
+                      body=$(curl -fsS "${PAGE_URL%/}/js/turtledefs.js?check=${attempt}" || true)
+                      if [[ "$body" == *"-dev+${short}\";"* ]]; then
+                          echo "${PAGE_URL} serves ${short}"
+                          exit 0
+                      fi
+                      sleep 15
+                  done
+                  echo "::error::${PAGE_URL} still does not serve ${short} after 5 minutes"
+                  exit 1
