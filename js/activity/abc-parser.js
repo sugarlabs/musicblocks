@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction */
+/* global toFraction, TARGETBPM */
 
 /* exported setupActivityAbcParser */
 
@@ -221,10 +221,119 @@ function _organizeStaffs(lines) {
             if (!Object.prototype.hasOwnProperty.call(organizedStaffs, staffIndex)) {
                 organizedStaffs[staffIndex] = { arrangedBlocks: [] };
             }
-            organizedStaffs[staffIndex].arrangedBlocks.push(staff);
+            organizedStaffs[staffIndex].arrangedBlocks.push({
+                ...staff,
+                voices: staff.voices.map(voice => [...voice])
+            });
         });
     });
     return organizedStaffs;
+}
+
+// Collect tempo changes by musical position, then apply them to every voice.
+function _shareTempoChanges(organizedStaffs) {
+    const timelines = new Map();
+    const events = new Map();
+    const lastVoiceLines = new Map();
+    const visit = callback => {
+        Object.entries(organizedStaffs).forEach(([staffId, record]) => {
+            record.arrangedBlocks.forEach(staff => {
+                staff.voices.forEach((voice, voiceId) => callback(staffId + ":" + voiceId, voice));
+            });
+        });
+    };
+    const advance = (state, element) => {
+        if (element.el_type !== "note") return;
+        const spacer = element.rest?.type === "spacer";
+        if (element.startTriplet !== null && element.startTriplet !== undefined) {
+            state.tuplet = {
+                multiplier: element.tripletMultiplier ?? 1,
+                remaining: element.tripletR ?? element.startTriplet
+            };
+        }
+        state.position += element.duration * (spacer ? 1 : (state.tuplet?.multiplier ?? 1));
+        if (state.tuplet && !spacer) {
+            state.tuplet.remaining--;
+            if (element.endTriplet || state.tuplet.remaining === 0) state.tuplet = null;
+        }
+    };
+    visit((key, voice) => {
+        lastVoiceLines.set(key, voice);
+        const state = timelines.get(key) ?? { position: 0, tuplet: null };
+        voice.forEach(element => {
+            if (element.el_type === "tempo" && _tempoOf(element)) {
+                const position = state.position.toFixed(10);
+                if (!events.has(position)) {
+                    events.set(position, { position: state.position, byVoice: new Map() });
+                }
+                events.get(position).byVoice.set(key, element);
+            }
+            advance(state, element);
+        });
+        timelines.set(key, state);
+    });
+    if (events.size === 0) return;
+    const ordered = [...events.values()].sort((a, b) => a.position - b.position);
+    timelines.clear();
+    visit((key, voice) => {
+        const state = timelines.get(key) ?? { position: 0, tuplet: null, next: 0 };
+        const output = [];
+        // Explicit markings take precedence over an inherited marking at the same point.
+        const tempoForVoice = event =>
+            event.byVoice.get(key) ?? event.byVoice.values().next().value;
+        voice.forEach(element => {
+            if (element.el_type === "tempo") return;
+            if (element.el_type === "note") {
+                while (
+                    state.next < ordered.length &&
+                    ordered[state.next].position <= state.position + 1e-9
+                ) {
+                    output.push(tempoForVoice(ordered[state.next++]));
+                }
+                const change = ordered[state.next];
+                const multiplier =
+                    element.rest?.type === "spacer"
+                        ? 1
+                        : element.startTriplet !== null && element.startTriplet !== undefined
+                          ? (element.tripletMultiplier ?? 1)
+                          : (state.tuplet?.multiplier ?? 1);
+                const totalDuration = element.duration * multiplier;
+                if (change && change.position < state.position + totalDuration - 1e-9) {
+                    const changes = [];
+                    do {
+                        const event = ordered[state.next++];
+                        changes.push({
+                            duration: event.position - state.position,
+                            tempo: tempoForVoice(event)
+                        });
+                    } while (
+                        state.next < ordered.length &&
+                        ordered[state.next].position < state.position + totalDuration - 1e-9
+                    );
+                    output.push({
+                        ...element,
+                        sharedTempoSplit: {
+                            totalDuration,
+                            changes
+                        }
+                    });
+                    advance(state, element);
+                    return;
+                }
+            }
+            output.push(element);
+            advance(state, element);
+        });
+        while (
+            voice === lastVoiceLines.get(key) &&
+            state.next < ordered.length &&
+            ordered[state.next].position <= state.position + 1e-9
+        ) {
+            output.push(tempoForVoice(ordered[state.next++]));
+        }
+        voice.splice(0, voice.length, ...output);
+        timelines.set(key, state);
+    });
 }
 
 /**
@@ -311,6 +420,20 @@ function _createMeterBlocks(meter, blockId, actionBlock, staffRecord) {
     return 6;
 }
 
+function _createAbcTempoBlocks(element, blockId, actionBlock) {
+    const tempo = _tempoOf(element);
+    if (!tempo) return 0;
+    actionBlock.push(
+        [blockId, "setbpm3", 0, 0, [blockId - 1, blockId + 1, blockId + 2, blockId + 5]],
+        [blockId + 1, ["number", { value: tempo.bpm }], 0, 0, [blockId]],
+        [blockId + 2, "divide", 0, 0, [blockId, blockId + 3, blockId + 4]],
+        [blockId + 3, ["number", { value: tempo.duration[0] }], 0, 0, [blockId + 2]],
+        [blockId + 4, ["number", { value: tempo.duration[1] }], 0, 0, [blockId + 2]],
+        [blockId + 5, "hidden", 0, 0, [blockId, blockId + 6]]
+    );
+    return 6;
+}
+
 function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo) {
     const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
     const meter = _meterOf(staff);
@@ -370,11 +493,20 @@ function _handleRepeatBar(type, staffRecord) {
     if (type !== "bar_left_repeat") {
         const start = staffRecord.repeatStart ?? staffRecord.repeatFrom;
         if (start < next) {
-            staffRecord.repeatArray.push({ start, end: next - 1 });
+            staffRecord.repeatArray.push({
+                start,
+                end: next - 1,
+                tempo:
+                    staffRecord.repeatStart === null
+                        ? staffRecord.repeatFromTempo
+                        : staffRecord.repeatStartTempo
+            });
         }
         staffRecord.repeatFrom = next;
+        staffRecord.repeatFromTempo = staffRecord.currentTempo;
     }
     staffRecord.repeatStart = type === "bar_right_repeat" ? null : next;
+    staffRecord.repeatStartTempo = staffRecord.currentTempo;
 }
 
 /**
@@ -479,16 +611,60 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 return barAccidentals[voiceIdx][pitch.pitch];
             });
 
-            const addNote = noteId =>
-                _createPitchBlocks(
+            const addNote = noteId => {
+                if (!element.sharedTempoSplit) {
+                    return _createPitchBlocks(
+                        chord,
+                        noteId,
+                        element.duration *
+                            (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                        staffRecord.keySignature,
+                        actionBlock,
+                        accidentals
+                    );
+                }
+                let nextId = noteId;
+                let tie;
+                if (chord.length > 0) {
+                    tie = [nextId, "tie", 0, 0, [nextId - 1, nextId + 1, null]];
+                    actionBlock.push(tie);
+                    nextId++;
+                }
+                let elapsed = 0;
+                for (const change of element.sharedTempoSplit.changes) {
+                    const noteStart = actionBlock.length;
+                    nextId += _createPitchBlocks(
+                        chord,
+                        nextId,
+                        change.duration - elapsed,
+                        staffRecord.keySignature,
+                        actionBlock,
+                        accidentals
+                    );
+                    if (tie && elapsed > 0) {
+                        actionBlock[noteStart][1][1].abcTempoContinuation = true;
+                    }
+                    nextId += _createAbcTempoBlocks(change.tempo, nextId, actionBlock);
+                    staffRecord.currentTempo = _tempoOf(change.tempo) ?? staffRecord.currentTempo;
+                    elapsed = change.duration;
+                }
+                nextId += _createPitchBlocks(
                     chord,
-                    noteId,
-                    element.duration * (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                    nextId,
+                    element.sharedTempoSplit.totalDuration - elapsed,
                     staffRecord.keySignature,
                     actionBlock,
                     accidentals
                 );
-            // abcjs lists a note's articulation marks, such as ".C", in decoration.
+                if (tie) {
+                    actionBlock[actionBlock.length - 1][4][1] = null;
+                    tie[4][2] = nextId;
+                    actionBlock.push([nextId, "hidden", 0, 0, [tie[0], nextId + 1]]);
+                    nextId++;
+                }
+                return nextId - noteId;
+            };
+            // Keep the articulation around the entire note, including tempo splits.
             if (chord.length > 0 && element.decoration?.includes("staccato")) {
                 blockId += _createStaccatoBlocks(blockId, actionBlock, addNote);
             } else {
@@ -518,6 +694,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 actionBlock,
                 staffRecord
             );
+        } else if (element.el_type === "tempo") {
+            blockId += _createAbcTempoBlocks(element, blockId, actionBlock);
+            staffRecord.currentTempo = _tempoOf(element) ?? staffRecord.currentTempo;
         }
     });
 
@@ -559,15 +738,35 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
     );
     const stack = [];
     let next = 0;
-    for (const { start, end } of staffRecord.repeatArray) {
+    for (const { start, end, tempo } of staffRecord.repeatArray) {
         stack.push(...segments.slice(next, start));
         const repeat = [blockId, "repeat", 0, 0, [null, blockId + 1, null, null]];
         const count = [blockId + 1, ["number", { value: 2 }], 0, 0, [blockId]];
         staffRecord.repeatBlock.push(repeat, count);
-        _chainBlocks(segments.slice(start, end + 1), repeat, 2);
+        const repeatedSegments = segments.slice(start, end + 1);
+        const hasTempoChange = staffRecord.baseBlocks
+            .slice(start, end + 1)
+            .some(([blocks]) => blocks.some(block => block[1] === "setbpm3"));
+        if (hasTempoChange && tempo) {
+            const reset = [];
+            blockId += 2;
+            _createAbcTempoBlocks(
+                { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] },
+                blockId,
+                reset
+            );
+            staffRecord.repeatBlock.push(...reset);
+            _chainBlocks([reset[0], ...repeatedSegments], repeat, 2);
+            reset[0][4][3] = reset[5][0];
+            reset[5][4][1] = repeatedSegments[0][0];
+            repeatedSegments[0][4][0] = reset[5][0];
+            blockId += reset.length;
+        } else {
+            _chainBlocks(repeatedSegments, repeat, 2);
+            blockId += 2;
+        }
         stack.push(repeat);
         next = end + 1;
-        blockId += 2;
     }
     stack.push(...segments.slice(next));
     _chainBlocks(stack, staffRecord.startBlock[staffRecord.startBlock.length - 3], 2);
@@ -606,6 +805,7 @@ const setupActivityAbcParser = activityInstance => {
         const tempo = _tempoOf(tune.metaText?.tempo);
 
         const organizedStaffs = _organizeStaffs(tune.lines ?? []);
+        _shareTempoChanges(organizedStaffs);
         Object.keys(organizedStaffs).forEach(staffIdx => {
             const staffVoices = new Map();
             organizedStaffs[staffIdx].arrangedBlocks?.forEach(staff => {
@@ -632,6 +832,15 @@ const setupActivityAbcParser = activityInstance => {
                             repeatArray: [],
                             repeatStart: null,
                             repeatFrom: 0,
+                            currentTempo: tempo ?? {
+                                bpm: typeof TARGETBPM === "number" ? TARGETBPM : 90,
+                                duration: [1, 4]
+                            },
+                            repeatFromTempo: tempo ?? {
+                                bpm: typeof TARGETBPM === "number" ? TARGETBPM : 90,
+                                duration: [1, 4]
+                            },
+                            repeatStartTempo: null,
                             nameddoIds: [],
                             barAccidentals: [],
                             tuplets: []
