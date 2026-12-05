@@ -1750,6 +1750,32 @@ describe("Turtle.TurtleView", () => {
             expect(view._media).toHaveLength(1);
             expect(view._media[0].source).toBe(secondImage);
         });
+
+        it("does not fall back to static image when stopAll() cancels an in-flight GIF load", async () => {
+            const view = withImageMembers(makeView());
+            let resolveCreate;
+            const gifAnimator = {
+                epoch: 0,
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            const pending = view.doShowImage(64, "dance.gif");
+            gifAnimator.epoch++;
+            resolveCreate(null);
+            await pending;
+
+            expect(images).toHaveLength(0);
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+        });
     });
 
     describe("makeTurtleBitmap", () => {

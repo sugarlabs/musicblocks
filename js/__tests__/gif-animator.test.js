@@ -89,6 +89,7 @@ describe("GIFAnimator", () => {
             expect(window.SuperGif).toHaveBeenCalled();
             expect(mockSuperGifInstance.load).toHaveBeenCalled();
             expect(id).not.toBeNull();
+            expect(mockSuperGifInstance.pause).not.toHaveBeenCalled();
             expect(animator.getActiveCount()).toBe(1);
             expect(animator.isRunning).toBe(true);
         });
@@ -132,6 +133,7 @@ describe("GIFAnimator", () => {
             const id = await pending;
 
             expect(id).toBeNull();
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
             expect(animator.getActiveCount()).toBe(0);
             expect(animator.isRunning).toBe(false);
             expect(startSpy).not.toHaveBeenCalled();
