@@ -2461,7 +2461,12 @@ describe("BlockDragController", () => {
             });
             await Promise.resolve();
 
-            expect(blocks.blockMoved).toHaveBeenCalledWith(1, true);
+            expect(blocks.blockMoved).toHaveBeenCalledWith(1, true, {
+                targetBlock: 0,
+                connectionIndex: 1,
+                dockX: 0,
+                dockY: 40
+            });
             expect(blocks.adjustDocks).not.toHaveBeenCalled();
             expect(blocks.hideSnapIndicator).not.toHaveBeenCalled();
 
@@ -2556,6 +2561,49 @@ describe("BlockDragController", () => {
                 expect(blocks.blockList[idx].connections[0]).toBe(before);
             });
 
+            it("protects a pitch-shaped block whose flow successor is its last connection", async () => {
+                // A pitch keeps its arguments in connections 1-2 and its successor in 3.
+                const host = makeFlowBlock({
+                    x: 400,
+                    y: 400,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null],
+                    name: "host"
+                });
+                const pitch = makeFlowBlock({
+                    x: 0,
+                    y: 0,
+                    docks: [
+                        [0, 0, "out"],
+                        [40, 10, "anyin"],
+                        [40, 20, "anyin"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null, null, 2],
+                    name: "pitch"
+                });
+                const silence = makeFlowBlock({
+                    x: 0,
+                    y: 40,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [1, null],
+                    name: "rest2"
+                });
+                const blocks = makeKeyboardBlocks([host, pitch, silence]);
+
+                expect(blocks.isSilenceProtected(1)).toBe(true);
+                expect(blocks.findKeyboardDropTargets(1)).toEqual([]);
+                await expect(
+                    blocks.dropBlockAtTarget(1, { targetBlock: 0, connectionIndex: 1 })
+                ).resolves.toBe(false);
+            });
+
             it("still lets the note that contains the Silence block move", () => {
                 const blocks = makeNote();
                 expect(blocks.findKeyboardDropTargets(1).length).toBeGreaterThan(0);
@@ -2625,6 +2673,46 @@ describe("BlockDragController", () => {
 
                 expect(blocks.actionHistory).toEqual([]);
             });
+        });
+
+        it("connects to the chosen dock when another compatible dock sits at the same spot", async () => {
+            const makeHost = name =>
+                makeFlowBlock({
+                    x: 100,
+                    y: 100,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null],
+                    name
+                });
+            const first = makeHost("first");
+            const second = makeHost("second");
+            const moving = makeFlowBlock({
+                x: 500,
+                y: 500,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "moving"
+            });
+            const blocks = makeKeyboardBlocks([first, second, moving]);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+
+            const targets = blocks.findKeyboardDropTargets(2);
+            const chosen = targets.find(t => t.targetBlock === 1);
+            expect(chosen).toBeDefined();
+
+            await blocks.dropBlockAtTarget(2, chosen);
+
+            expect(moving.connections[0]).toBe(1);
+            expect(second.connections[1]).toBe(2);
+            expect(first.connections[1]).toBeNull();
         });
 
         it("dropBlockAtTarget recomputes live dock coordinates when the target moved after pick-up", async () => {

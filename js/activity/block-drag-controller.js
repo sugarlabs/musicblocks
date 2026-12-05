@@ -421,7 +421,11 @@ class BlockDragController {
         if (block.name === "rest2") {
             return true;
         }
-        const next = block.connections ? blockList[block.connections[1]] : null;
+        // A block's successor in the stack is its last connection; the ones before it are its
+        // arguments and clamp bodies.
+        const successor = b =>
+            b && b.connections ? blockList[b.connections[b.connections.length - 1]] : null;
+        const next = successor(block);
         if (block.name === "vspace" && next && next.name === "rest2") {
             return true;
         }
@@ -430,7 +434,7 @@ class BlockDragController {
             if (check.name === "rest2") {
                 return true;
             }
-            check = check.connections ? blockList[check.connections[1]] : null;
+            check = successor(check);
         }
         return false;
     }
@@ -648,7 +652,7 @@ class BlockDragController {
         blocks.dragStartY = myBlock.container.y;
         blocks.moveStackRelative(blk, dx, dy);
 
-        const result = blocks.blockMoved(blk, true);
+        const result = blocks.blockMoved(blk, true, target.ownStack ? null : target);
         if (result && typeof result.then === "function") {
             await result;
         }
@@ -666,10 +670,13 @@ class BlockDragController {
      * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
      *   block ends up docked somewhere else without having moved on the canvas, as happens
      *   when a keyboard drop lands on a dock at the block's own position.
+     * @param {{ targetBlock: number, connectionIndex: number } | null} [preferredTarget] - The dock
+     *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
+     *   of the first one found; pointer drops leave it unset and keep nearest-dock selection.
      * @public
      * @returns {void}
      */
-    async blockMoved(thisBlock, recordDockChange = false) {
+    async blockMoved(thisBlock, recordDockChange = false, preferredTarget = null) {
         const blocks = this.blocks;
         if (typeof blocks.hideSnapIndicator === "function") {
             blocks.hideSnapIndicator();
@@ -970,7 +977,11 @@ class BlockDragController {
                     const x2 = blocks.blockList[b].container.x + blocks.blockList[b].docks[i][0];
                     const y2 = blocks.blockList[b].container.y + blocks.blockList[b].docks[i][1];
                     const dist = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
-                    if (dist < min) {
+                    const isPreferred =
+                        preferredTarget !== null &&
+                        preferredTarget.targetBlock === b &&
+                        preferredTarget.connectionIndex === i;
+                    if (dist < min || (isPreferred && dist === min)) {
                         newBlock = b;
                         newConnection = i;
                         min = dist;
