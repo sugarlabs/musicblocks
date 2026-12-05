@@ -165,6 +165,28 @@ describe("loader.js coverage", () => {
         );
     });
 
+    test.each([
+        ["zh-CN", "zh_CN"],
+        ["zh-TW", "zh_TW"]
+    ])("Loads a %s browser with no saved language from %s", async (browserLanguage, locale) => {
+        delete global.window.localStorage.languagePreference;
+        Object.defineProperty(global.window.navigator, "language", {
+            value: browserLanguage,
+            configurable: true
+        });
+
+        try {
+            await loadScript();
+        } finally {
+            delete global.window.navigator.language;
+        }
+
+        expect(mockI18next.init).toHaveBeenCalledWith(
+            expect.objectContaining({ lng: locale }),
+            expect.any(Function)
+        );
+    });
+
     test("Handles i18next initialization error", async () => {
         await loadScript({ initError: true });
 
@@ -218,7 +240,7 @@ describe("loader.js coverage", () => {
             configurable: true
         });
         document.documentElement.lang = "en";
-        // A Chinese browser asks for "zh", but only zh_CN and zh_TW exist, so English is shown.
+        // A requested language with no locale file (here "zh") falls back to English.
         mockI18next.language = "zh";
         mockI18next.resolvedLanguage = "en";
 
