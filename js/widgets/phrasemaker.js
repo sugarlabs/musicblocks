@@ -1083,7 +1083,7 @@ class PhraseMaker {
             cell.setAttribute("colspan", "1");
             cell.className = "headcol pm-lyrics-label";
             cell.style.backgroundColor = this.platformColor.lyricsLabelBackground;
-            cell.textContent = "Lyrics";
+            cell.textContent = this._("Lyrics");
 
             // Nested Table for Input Fields
             tempTable = document.createElement("table");
@@ -2857,11 +2857,11 @@ class PhraseMaker {
         const exportDocument = exportWindow.document;
 
         const title = exportDocument.createElement("title");
-        title.textContent = "Music Matrix";
+        title.textContent = this._("Music Matrix");
         exportDocument.head.appendChild(title);
 
         const w = exportDocument.createElement("H3");
-        w.textContent = "Music Matrix";
+        w.textContent = this._("Music Matrix");
 
         exportDocument.body.appendChild(w);
 
@@ -3031,7 +3031,7 @@ class PhraseMaker {
         downloadLink.style.cssText =
             "background: #C374E9; border-radius: 5%; padding: 0.3em; text-decoration: none; margin: 0.5em; color: white;";
         downloadLink.setAttribute("download", "");
-        downloadLink.textContent = "Download Matrix";
+        downloadLink.textContent = this._("Download Matrix");
         exportDocument.body.appendChild(downloadLink);
         exportDocument.getElementById("downloadb1").download = "MusicMatrix";
         exportDocument.getElementById("downloadb1").href = this._generateDataURI(uriData);

@@ -1689,11 +1689,13 @@ describe("PhraseMaker Widget", () => {
             calculateNoteWidth: jest.fn(() => 80),
             resetMatrix: jest.fn()
         };
+        phraseMaker._ = jest.fn(label => label);
         phraseMaker.init(mockActivity);
         phraseMaker.widgetWindow.onclose();
 
         expect(phraseMaker._stopOrCloseClicked).toBe(true);
         expect(mockActivity.textMsg).toHaveBeenCalled();
+        expect(phraseMaker._).toHaveBeenCalledWith("Lyrics");
     });
     test("isInitial ensures the first-open message fires only once across repeated init() calls", () => {
         const mockActivity = {
@@ -2175,17 +2177,18 @@ describe("PhraseMaker Widget", () => {
         });
 
         test("builds the export document without warning when the popup succeeds", () => {
+            const createdElements = {};
             const makeCell = () => ({ style: {}, appendChild: jest.fn(), setAttribute: jest.fn() });
             const makeRow = () => ({ insertCell: jest.fn(makeCell) });
             const exportTableMock = {
                 createTHead: jest.fn(() => ({ insertRow: jest.fn(makeRow) }))
             };
             const exportDocumentMock = {
-                createElement: jest.fn(() => ({
-                    style: {},
-                    appendChild: jest.fn(),
-                    setAttribute: jest.fn()
-                })),
+                createElement: jest.fn(tag => {
+                    const element = { style: {}, appendChild: jest.fn(), setAttribute: jest.fn() };
+                    (createdElements[tag] ||= []).push(element);
+                    return element;
+                }),
                 getElementById: jest.fn(id =>
                     id === "exportTable" ? exportTableMock : { download: "", href: "" }
                 ),
@@ -2198,11 +2201,15 @@ describe("PhraseMaker Widget", () => {
             phraseMaker.activity = { errorMsg: jest.fn() };
             phraseMaker._noteValueRow = { cells: [] };
             phraseMaker._generateDataURI = jest.fn(() => "data:text/html;base64,mock");
+            phraseMaker._ = jest.fn(label => `translated ${label}`);
 
             expect(() => phraseMaker._export()).not.toThrow();
 
             expect(phraseMaker.activity.errorMsg).not.toHaveBeenCalled();
             expect(exportDocumentMock.close).toHaveBeenCalled();
+            expect(createdElements.title[0].textContent).toBe("translated Music Matrix");
+            expect(createdElements.H3[0].textContent).toBe("translated Music Matrix");
+            expect(createdElements.a[0].textContent).toBe("translated Download Matrix");
         });
     });
 
