@@ -2204,6 +2204,42 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker.activity.errorMsg).not.toHaveBeenCalled();
             expect(exportDocumentMock.close).toHaveBeenCalled();
         });
+
+        test("translates the export page title, heading and download link", () => {
+            const created = [];
+            const makeCell = () => ({ style: {}, appendChild: jest.fn(), setAttribute: jest.fn() });
+            const makeRow = () => ({ insertCell: jest.fn(makeCell) });
+            const exportTableMock = {
+                createTHead: jest.fn(() => ({ insertRow: jest.fn(makeRow) }))
+            };
+            const exportDocumentMock = {
+                createElement: jest.fn(() => {
+                    const el = { style: {}, appendChild: jest.fn(), setAttribute: jest.fn() };
+                    created.push(el);
+                    return el;
+                }),
+                getElementById: jest.fn(id =>
+                    id === "exportTable" ? exportTableMock : { download: "", href: "" }
+                ),
+                head: { appendChild: jest.fn() },
+                body: { appendChild: jest.fn() },
+                documentElement: { outerHTML: "<html></html>" },
+                close: jest.fn()
+            };
+            global.window.open = jest.fn().mockReturnValue({ document: exportDocumentMock });
+            phraseMaker.activity = { errorMsg: jest.fn() };
+            phraseMaker._noteValueRow = { cells: [] };
+            phraseMaker._generateDataURI = jest.fn(() => "data:text/html;base64,mock");
+            phraseMaker._ = jest.fn(s => "translated:" + s);
+
+            phraseMaker._export();
+
+            const texts = created.map(el => el.textContent);
+            expect(texts).toContain("translated:Music Matrix");
+            expect(texts).toContain("translated:Download Matrix");
+            expect(texts).not.toContain("Music Matrix");
+            expect(texts).not.toContain("Download Matrix");
+        });
     });
 
     describe("refreshRowForBlock", () => {
