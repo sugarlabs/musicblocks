@@ -3365,8 +3365,10 @@ describe("Test 20: Lyrics", () => {
 });
 
 describe("MusicXML pitched instrument preservation", () => {
-    it("restores an explicitly specified violin instrument", async () => {
-        const xml = `
+    it.each(["", '<midi-instrument id="P1-I1"><midi-program>25</midi-program></midi-instrument>'])(
+        "restores violin independently of MIDI metadata %s",
+        async midi => {
+            const xml = `
             <score-partwise>
                 <part-list>
                     <score-part id="P1">
@@ -3374,9 +3376,7 @@ describe("MusicXML pitched instrument preservation", () => {
                         <score-instrument id="P1-I1">
                             <instrument-name>violin</instrument-name>
                         </score-instrument>
-                        <midi-instrument id="P1-I1">
-                            <midi-program>41</midi-program>
-                        </midi-instrument>
+                        ${midi}
                     </score-part>
                 </part-list>
                 <part id="P1">
@@ -3397,14 +3397,15 @@ describe("MusicXML pitched instrument preservation", () => {
             </score-partwise>
         `;
 
-        const { blocks } = await parseAndCapture(xml);
+            const { blocks } = await parseAndCapture(xml);
 
-        const setInstrument = blocks.find(block => blockName(block) === "settimbre");
+            const setInstrument = blocks.find(block => blockName(block) === "settimbre");
 
-        const instrument = blocks.find(block => block[0] === setInstrument[4][1]);
+            const instrument = blocks.find(block => block[0] === setInstrument[4][1]);
 
-        expect(instrument[1][1].value).toBe("violin");
-    });
+            expect(instrument[1][1].value).toBe("violin");
+        }
+    );
 });
 
 describe("MusicXML instrument import edge cases", () => {
@@ -3572,6 +3573,89 @@ describe("MusicXML pitched-note instrument selection", () => {
         const voice = blocks.find(block => block[0] === settimbre[4][1]);
 
         expect(voice[1][1].value).toBe("violin");
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+});
+
+describe("MusicXML instrument selection and dynamics", () => {
+    const score = (measures, name = "violin", midi = "") => `
+        <score-partwise>
+            <part-list>
+                <score-part id="P1">
+                    <part-name>Part</part-name>
+                    <score-instrument id="P1-I1"><instrument-name>${name}</instrument-name></score-instrument>
+                    <score-instrument id="P1-I2"><instrument-name>flute</instrument-name></score-instrument>
+                    ${midi}
+                </score-part>
+            </part-list>
+            <part id="P1">${measures}</part>
+        </score-partwise>`;
+    const note = (step, id) => `<note><pitch><step>${step}</step><octave>4</octave></pitch>
+        <duration>1</duration><type>quarter</type><instrument id="${id}"/></note>`;
+    const voiceOf = (blocks, block) => blocks.find(b => b[0] === block[4][1])[1][1].value;
+
+    it.each(["", "0", "129", "1.5", "invalid"])(
+        "falls back for invalid MIDI program %s",
+        async program => {
+            const { blocks } = await parseAndCapture(
+                score(
+                    `<measure number="1">${note("C", "P1-I1")}</measure>`,
+                    "unknown instrument",
+                    `<midi-instrument id="P1-I1"><midi-program>${program}</midi-program></midi-instrument>`
+                )
+            );
+            expect(
+                voiceOf(
+                    blocks,
+                    blocks.find(b => blockName(b) === "settimbre")
+                )
+            ).toBe("electronic synth");
+        }
+    );
+
+    it("ignores notes after backup when resolving the imported instrument", async () => {
+        const { blocks } = await parseAndCapture(
+            score(
+                `
+            <measure number="1">
+                <note><rest/><duration>1</duration><type>quarter</type></note>
+                <backup><duration>1</duration></backup>
+                ${note("F", "P1-I2")}
+            </measure>
+            <measure number="2">${note("C", "P1-I1")}</measure>`,
+                "guitar"
+            )
+        );
+        expect(
+            voiceOf(
+                blocks,
+                blocks.find(b => blockName(b) === "settimbre")
+            )
+        ).toBe("guitar");
+        expect(pitches(blocks)).toEqual([{ name: "C", octave: 4 }]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("applies imported dynamics to the selected violin", async () => {
+        const { blocks } = await parseAndCapture(
+            score(`
+            <measure number="1">
+                <direction><direction-type><dynamics><p/></dynamics></direction-type></direction>
+                ${note("C", "P1-I1")}
+                <direction><direction-type><dynamics><f/></dynamics></direction-type></direction>
+                ${note("D", "P1-I1")}
+            </measure>`)
+        );
+        expect(
+            voiceOf(
+                blocks,
+                blocks.find(b => blockName(b) === "settimbre")
+            )
+        ).toBe("violin");
+        expect(
+            blocks.filter(b => blockName(b) === "setsynthvolume").map(b => voiceOf(blocks, b))
+        ).toEqual(["violin", "violin"]);
+        expect(synthVolumes(blocks)).toEqual([35, 80]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 });

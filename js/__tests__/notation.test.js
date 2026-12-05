@@ -315,6 +315,23 @@ describe("Notation Class", () => {
 
             expect(notation.notationStaging[turtle][0][8]).toBe("flute");
         });
+
+        it.each([
+            [[], [], "electronic synth"],
+            [undefined, undefined, "electronic synth"],
+            [["violin"], ["flute"], "violin"],
+            [["guitar", "violin"], [], "violin"],
+            [[], ["guitar", "flute"], "flute"]
+        ])("selects the staged instrument from %j and %j", (instrumentNames, voices, expected) => {
+            const turtle = "turtle1";
+            const tur = notation.activity.turtles.ithTurtle(turtle);
+            tur.singer.instrumentNames = instrumentNames;
+            tur.singer.voices = voices;
+
+            notation.doUpdateNotation(["C4"], 4, turtle, false, []);
+
+            expect(notation.notationStaging[turtle][0][8]).toBe(expected);
+        });
     });
 
     describe("Line Breaks and Harmonics", () => {
