@@ -427,6 +427,39 @@ window.widgetWindows = {
         if (previous && previous !== clickedWindow && typeof previous.onblurred === "function") {
             previous.onblurred();
         }
+    },
+
+    /**
+     * Checks whether a DOM element accepts text entry.
+     * @param {Element|null} el
+     * @returns {boolean}
+     */
+    isEditableElement(el) {
+        return Boolean(
+            el &&
+            ((el.tagName === "INPUT" &&
+                ["text", "search", "email", "url", "tel", "password", "number"].includes(
+                    el.type
+                )) ||
+                el.tagName === "TEXTAREA" ||
+                el.isContentEditable)
+        );
+    },
+
+    /**
+     * Returns true if any open, visible widget window (other than excludeWin)
+     * holds a widget-level keyboard input lock.
+     * @param {WidgetWindow} [excludeWin]
+     * @returns {boolean}
+     */
+    hasActiveInputLock(excludeWin) {
+        return Object.values(this.openWindows || {}).some(
+            win =>
+                win &&
+                win !== excludeWin &&
+                win._visible !== false &&
+                (win._ownsInputLock || win._key === "Debugger" || win._key === "reflection")
+        );
     }
 };
 
@@ -447,6 +480,7 @@ class WidgetWindow {
         this._savedPos = null;
         this._maximized = false;
         this._fullscreenEnabled = fullscreen;
+        this._ownsInputLock = false;
         this.timerManager = typeof ManagedTimer !== "undefined" ? new ManagedTimer() : null;
 
         // Drag offset for correct positioning
@@ -1119,11 +1153,13 @@ class WidgetWindow {
      * @returns {void}
      */
     destroy() {
+        const activeBefore = document.activeElement;
         const isFocusInside =
             this._frame &&
-            document.activeElement &&
-            (this._frame === document.activeElement ||
-                this._frame.contains(document.activeElement));
+            activeBefore &&
+            (this._frame === activeBefore || this._frame.contains(activeBefore));
+        const wasEditableInside =
+            isFocusInside && window.widgetWindows.isEditableElement(activeBefore);
         if (this._widget && this._widgetWheelHandler) {
             this._widget.removeEventListener("wheel", this._widgetWheelHandler, false);
             this._widget.removeEventListener("DOMMouseScroll", this._widgetWheelHandler, false);
@@ -1163,6 +1199,37 @@ class WidgetWindow {
                 if (canvas && typeof canvas.focus === "function") {
                     canvas.focus();
                 }
+            }
+
+            try {
+                let act = null;
+                if (
+                    typeof window !== "undefined" &&
+                    window.ActivityContext &&
+                    typeof window.ActivityContext.getActivity === "function"
+                ) {
+                    act = window.ActivityContext.getActivity();
+                } else if (typeof globalActivity !== "undefined" && globalActivity) {
+                    act = globalActivity;
+                }
+                if (act && typeof act.isInputON !== "undefined") {
+                    const active = document.activeElement;
+                    const activeIsEditable = window.widgetWindows.isEditableElement(active);
+                    const remainingLocksInput =
+                        window.widgetWindows.hasActiveInputLock(this) &&
+                        remainingWindows.length > 0;
+                    if (activeIsEditable || remainingLocksInput) {
+                        act.isInputON = true;
+                    } else if (
+                        remainingWindows.length === 0 ||
+                        wasEditableInside ||
+                        this._ownsInputLock
+                    ) {
+                        act.isInputON = false;
+                    }
+                }
+            } catch (e) {
+                // Ignore if ActivityContext is not initialized
             }
         }
     }

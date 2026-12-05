@@ -208,6 +208,7 @@ function AIDebuggerWidget() {
 
         const widgetWindow = window.widgetWindows.windowFor(this, "Debugger");
         this.widgetWindow = widgetWindow;
+        widgetWindow._ownsInputLock = true;
         widgetWindow.clear();
         widgetWindow.show();
         announceToScreenReader(_("Debugger opened"));
@@ -222,8 +223,21 @@ function AIDebuggerWidget() {
             this._isProcessing = false;
             this._hideTypingIndicator();
             announceToScreenReader(_("Debugger closed"));
+            widgetWindow._ownsInputLock = false;
             widgetWindow.destroy();
-            this.activity.isInputON = false;
+            const activeEditable =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.isEditableElement === "function" &&
+                window.widgetWindows.isEditableElement(document.activeElement);
+            const otherLockActive =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.hasActiveInputLock === "function" &&
+                window.widgetWindows.hasActiveInputLock(widgetWindow);
+            if (this.activity && !activeEditable && !otherLockActive) {
+                this.activity.isInputON = false;
+            }
         };
 
         widgetWindow.onmaximize = this._scale.bind(this);
@@ -393,10 +407,14 @@ function AIDebuggerWidget() {
         this.messageInput.style.fontSize = "14px";
         this.messageInput.style.outline = "none";
 
-        // Focus styling
+        // Focus styling & restore input shortcut lock
+        const self = this;
         this.messageInput.onfocus = function () {
             this.style.borderColor = "#2196F3";
             this.style.boxShadow = "0 0 5px rgba(33, 150, 243, 0.3)";
+            if (self.activity) {
+                self.activity.isInputON = true;
+            }
         };
         this.messageInput.onblur = function () {
             this.style.borderColor = "#ddd";
