@@ -789,7 +789,8 @@ const getStatsFromNotation = activity => {
     const projectStats = {};
     // since we use the lilypond output to generate stats , please make sure to change these rules if
     // we ever change the lilypond notation structure.
-    const notation = activity.logo.notation;
+    const notation = activity && activity.logo ? activity.logo.notation : null;
+    const notationStaging = notation ? notation.notationStaging : null;
     projectStats["duples"] = 0;
     projectStats["triplets"] = 0;
     projectStats["quintuplets"] = 0;
@@ -803,12 +804,20 @@ const getStatsFromNotation = activity => {
 
     let noteId = 0;
 
-    for (const tur in notation.notationStaging) {
-        for (const it in notation.notationStaging[tur]) {
-            const item = notation.notationStaging[tur][it];
+    for (const tur in notationStaging || {}) {
+        for (const it in notationStaging[tur]) {
+            const item = notationStaging[tur][it];
 
-            if (typeof item === "object" && item[0].length) {
+            if (
+                item &&
+                typeof item === "object" &&
+                (Array.isArray(item[0]) || typeof item[0] === "string") &&
+                item[0].length
+            ) {
                 for (let note of item[0]) {
+                    if (typeof note !== "string") {
+                        continue;
+                    }
                     let freq;
                     if (isCustomTemperament(activity.logo.synth.inTemperament)) {
                         freq = activity.logo.synth.getCustomFrequency(
@@ -842,27 +851,25 @@ const getStatsFromNotation = activity => {
                     } else {
                         freq = activity.logo.synth._getFrequency(note);
                     }
-                    if (note.slice(0, note.length - 1) === "") {
+                    const pitchLabel = note.slice(0, note.length - 1);
+                    const isRest = pitchLabel === "" || /^R\d*$/.test(note);
+                    if (pitchLabel === "") {
                         projectStats["pitchNames"].add("R");
                     } else {
-                        projectStats["pitchNames"].add(note.slice(0, note.length - 1));
+                        projectStats["pitchNames"].add(pitchLabel);
                     }
                     projectStats["pitches"].push(freq);
-                    if (projectStats["lowestNote"] === undefined) {
-                        if (!isNaN(freq)) {
+                    if (!isRest && typeof freq === "number" && Number.isFinite(freq) && freq > 0) {
+                        if (
+                            projectStats["lowestNote"] === undefined ||
+                            freq < projectStats["lowestNote"][2]
+                        ) {
                             projectStats["lowestNote"] = [note, noteId, freq];
                         }
-                    } else {
-                        if (freq < projectStats["lowestNote"][2]) {
-                            projectStats["lowestNote"] = [note, noteId, freq];
-                        }
-                    }
-                    if (projectStats["highestNote"] === undefined) {
-                        if (!isNaN(freq)) {
-                            projectStats["highestNote"] = [note, noteId, freq];
-                        }
-                    } else {
-                        if (freq > projectStats["highestNote"][2]) {
+                        if (
+                            projectStats["highestNote"] === undefined ||
+                            freq > projectStats["highestNote"][2]
+                        ) {
                             projectStats["highestNote"] = [note, noteId, freq];
                         }
                     }
@@ -874,7 +881,7 @@ const getStatsFromNotation = activity => {
             // item[1] is the note value; the tuplet is item[3], e.g. [3, 4] for a
             // triplet eighth (see doUpdateNotation and durationToNoteValue).
             const tupletFactor =
-                typeof item === "object" && Array.isArray(item[3]) ? item[3][0] : null;
+                item && typeof item === "object" && Array.isArray(item[3]) ? item[3][0] : null;
             if (tupletFactor === 2) {
                 projectStats["duples"]++;
             } else if (tupletFactor === 3) {
@@ -893,7 +900,10 @@ const getStatsFromNotation = activity => {
         }
     }
 
-    const blockList = activity.blocks.blockList;
+    const blockList =
+        activity && activity.blocks && Array.isArray(activity.blocks.blockList)
+            ? activity.blocks.blockList
+            : [];
     projectStats["rests"] = 0;
     projectStats["ornaments"] = 0;
     for (const b of blockList) {
@@ -908,11 +918,8 @@ const getStatsFromNotation = activity => {
             default:
         }
 
-        switch (b.protoblock.palette.name) {
-            case "ornaments":
-                projectStats["ornaments"]++;
-                break;
-            default:
+        if (b.protoblock && b.protoblock.palette && b.protoblock.palette.name === "ornaments") {
+            projectStats["ornaments"]++;
         }
     }
     // console.debug(projectStats);
