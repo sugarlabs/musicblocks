@@ -180,6 +180,7 @@ global.window = {
     }
 };
 
+const domDocument = global.document;
 global.document = {
     createElement: jest.fn(() => ({
         style: {},
@@ -1667,6 +1668,7 @@ describe("PhraseMaker Widget", () => {
             MATRIXSYNTHS: []
         };
 
+        let phraseMakerTable;
         global.window.widgetWindows = {
             windowFor: jest.fn().mockReturnValue({
                 clear: jest.fn(),
@@ -1679,7 +1681,9 @@ describe("PhraseMaker Widget", () => {
                 }),
                 getWidgetBody: jest.fn().mockReturnValue({
                     appendChild: jest.fn(),
-                    append: jest.fn()
+                    append: jest.fn(element => {
+                        phraseMakerTable = element;
+                    })
                 }),
                 sendToCenter: jest.fn(),
                 destroy: jest.fn()
@@ -1689,13 +1693,25 @@ describe("PhraseMaker Widget", () => {
             calculateNoteWidth: jest.fn(() => 80),
             resetMatrix: jest.fn()
         };
-        phraseMaker._ = jest.fn(label => label);
-        phraseMaker.init(mockActivity);
-        phraseMaker.widgetWindow.onclose();
+        phraseMaker._ = jest.fn(label => `translated ${label}`);
+        const originalCreateElement = global.document.createElement;
+        const originalCreateTextNode = global.document.createTextNode;
+        global.document.createElement = domDocument.createElement.bind(domDocument);
+        global.document.createTextNode = domDocument.createTextNode.bind(domDocument);
+        try {
+            phraseMaker.init(mockActivity);
+            phraseMaker.widgetWindow.onclose();
+        } finally {
+            global.document.createElement = originalCreateElement;
+            global.document.createTextNode = originalCreateTextNode;
+        }
 
         expect(phraseMaker._stopOrCloseClicked).toBe(true);
         expect(mockActivity.textMsg).toHaveBeenCalled();
         expect(phraseMaker._).toHaveBeenCalledWith("Lyrics");
+        const lyricsLabelCell = phraseMakerTable.querySelector("#lyricRow > td:nth-child(2)");
+        expect(lyricsLabelCell).not.toBeNull();
+        expect(lyricsLabelCell.textContent).toBe("translated Lyrics");
     });
     test("isInitial ensures the first-open message fires only once across repeated init() calls", () => {
         const mockActivity = {
