@@ -29,6 +29,7 @@ global.saveMeterState = saveMeterState;
 global.restoreMeterState = restoreMeterState;
 
 const Singer = require("../turtle-singer");
+const { frequencyToPitch: realFrequencyToPitch } = require("../utils/musicutils-pitch");
 const setupRhythmActions = require("../turtleactions/RhythmActions");
 
 const mockGlobals = {
@@ -3071,7 +3072,7 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.suppressOutput = false;
 
         const savedFrequencyToPitch = global.frequencyToPitch;
-        global.frequencyToPitch = jest.fn(() => ["A", 4, 39.1]);
+        global.frequencyToPitch = realFrequencyToPitch;
         try {
             Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         } finally {
@@ -3098,7 +3099,7 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.suppressOutput = false;
 
         const savedFrequencyToPitch = global.frequencyToPitch;
-        global.frequencyToPitch = jest.fn(() => ["A", 4, 50]);
+        global.frequencyToPitch = realFrequencyToPitch;
         try {
             Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         } finally {
