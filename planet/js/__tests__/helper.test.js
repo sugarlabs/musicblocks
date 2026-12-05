@@ -158,6 +158,37 @@ describe("helper.js", () => {
             expect(getCookie("encoded")).toBe("hello world");
         });
 
+        it("should ignore malformed unrelated cookies", () => {
+            document.cookie = "malformed=%ZZ";
+            document.cookie = "UserID=valid123";
+            expect(getCookie("UserID")).toBe("valid123");
+        });
+
+        it("should preserve encoded semicolons in cookie values", () => {
+            document.cookie = "encoded=hello%3Bworld";
+            expect(getCookie("encoded")).toBe("hello;world");
+        });
+
+        it("should return malformed cookie values without throwing", () => {
+            document.cookie = "malformed=%ZZ";
+            expect(getCookie("malformed")).toBe("%ZZ");
+        });
+
+        it("should handle literal percent characters", () => {
+            document.cookie = "percentage=100%";
+            expect(getCookie("percentage")).toBe("100%");
+        });
+
+        it("should return an empty string for missing cookies despite malformed cookies", () => {
+            document.cookie = "malformed=%ZZ";
+            expect(getCookie("missing")).toBe("");
+        });
+
+        it("should preserve encoded equals signs in cookie values", () => {
+            document.cookie = "encoded=a%3Db";
+            expect(getCookie("encoded")).toBe("a=b");
+        });
+
         it("should not partially match cookie names", () => {
             document.cookie = "testCookieLong=longvalue";
             // Searching for "testCookie" should not match "testCookieLong"
