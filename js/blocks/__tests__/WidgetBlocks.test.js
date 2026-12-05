@@ -100,6 +100,16 @@ global.ModeWidget = jest.fn();
 global.ModeWidget.dependencies = ["widgets/modewidget"];
 global.ChordBuilderWidget = jest.fn();
 global.ChordBuilderWidget.dependencies = ["widgets/ChordBuilderAudio", "widgets/chordbuilder"];
+global.JustKeyboardWidget = jest.fn(() => ({
+    widgetWindow: { show: jest.fn() },
+    syncFromTurtle: jest.fn()
+}));
+global.JustKeyboardWidget.dependencies = [
+    "widgets/JustLatticeMath",
+    "widgets/JustLatticeAudio",
+    "widgets/JustLatticeSave",
+    "widgets/justkeyboard"
+];
 global.StatusMatrix = jest.fn(() => ({ init: jest.fn() }));
 global.Tempo = jest.fn(() => ({ BPMBlocks: [], BPMs: [], init: jest.fn() }));
 global.Tempo.dependencies = [
@@ -357,6 +367,7 @@ describe("setupWidgetBlocks", () => {
             expect(getBlock("tempo")).toBeDefined();
             expect(getBlock("meterwidget")).toBeDefined();
             expect(getBlock("chordbuilder")).toBeDefined();
+            expect(getBlock("justkeyboard")).toBeDefined();
             expect(activity.blockTypes).toEqual([
                 "aidebugger",
                 "envelope",
@@ -368,6 +379,7 @@ describe("setupWidgetBlocks", () => {
                 "temperament",
                 "modewidget",
                 "chordbuilder",
+                "justkeyboard",
                 "meterwidget",
                 "tempo",
                 "sampler",
@@ -1430,7 +1442,8 @@ describe("setupWidgetBlocks", () => {
                 ["meterWidget", "MeterWidget"],
                 ["Oscilloscope", "Oscilloscope"],
                 ["modeWidget", "ModeWidget"],
-                ["chordBuilderWidget", "ChordBuilderWidget"]
+                ["chordBuilderWidget", "ChordBuilderWidget"],
+                ["justKeyboard", "JustKeyboardWidget"]
             ];
 
             const notWired = [];
@@ -1644,6 +1657,57 @@ describe("setupWidgetBlocks", () => {
             expect(logo.inSample).toBe(false);
             expect(logo.sample).toBeNull();
             expect(logo.setDispatchBlock).toHaveBeenCalledWith("aiMusicBlk", 0, "_aimusic_0");
+        });
+
+        it("justkeyboard opens JustKeyboardWidget and resolves attached pitch/hertz tonic", () => {
+            const justKb = getBlock("justkeyboard");
+            expect(justKb).toBeDefined();
+            expect(justKb.palette).toBe("widgets");
+            expect(justKb.beginner).toBe(true);
+
+            activity.blocks.blockList = {
+                justBlk: { connections: [null, "hertzBlk", "endBlk"] },
+                hertzBlk: { name: "hertz", connections: ["justBlk", "numBlk", null] },
+                numBlk: { name: "number", value: 432 }
+            };
+
+            const flowRes = justKb.flow(["hertzBlk"], logo, 0, "justBlk");
+            expect(flowRes).toBeUndefined();
+            expect(logo._pendingJustBaseFreq).toBe(432);
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("justBlk", 0, "_justkeyboard_0");
+
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            listener();
+
+            expect(global.JustKeyboardWidget).toHaveBeenCalledTimes(1);
+            expect(logo.justKeyboard).toBeDefined();
+            expect(logo.insideJustKeyboard).toBe(false);
+        });
+
+        it("justkeyboard evaluates arithmetic hertz expressions and clears stale tonic on empty clamp", () => {
+            const justKb = getBlock("justkeyboard");
+
+            activity.blocks.blockList = {
+                justBlk: { connections: [null, "hertzBlk", "endBlk"] },
+                hertzBlk: { name: "hertz", connections: ["justBlk", "mulBlk", null] },
+                mulBlk: { name: "multiply", connections: ["hertzBlk", "numA", "divBlk"] },
+                numA: { name: "number", value: 440 },
+                divBlk: { name: "divide", connections: ["mulBlk", "num3", "num2"] },
+                num3: { name: "number", value: 3 },
+                num2: { name: "number", value: 2 }
+            };
+
+            justKb.flow(["hertzBlk"], logo, 0, "justBlk");
+            expect(logo._pendingJustBaseFreq).toBe(660);
+
+            // Emptying the clamp must clear any previously staged _pendingJust* metadata
+            activity.blocks.blockList = {
+                justBlk: { connections: [null, null, "endBlk"] }
+            };
+            justKb.flow([], logo, 0, "justBlk");
+            expect(logo._pendingJustBaseFreq).toBeUndefined();
+            expect(logo._pendingJustRoot).toBeUndefined();
+            expect(logo._pendingJustOctave).toBeUndefined();
         });
     });
 });
