@@ -297,6 +297,22 @@ describe("ChordBuilderWidget", () => {
             expect(lydian[3].notes).toEqual(["F𝄪", "A♯", "C♯"]);
             expect(lydian[3].quality).toBe("diminished");
         });
+        it("loads the pitch constants through require when the browser globals are absent", () => {
+            const letters = global.LETTER_SEMITONES;
+            const accidentals = global.ACCIDENTAL_SEMITONE_MAP;
+            delete global.LETTER_SEMITONES;
+            delete global.ACCIDENTAL_SEMITONE_MAP;
+            try {
+                jest.isolateModules(() => {
+                    const IsolatedWidget = require("../chordbuilder.js");
+                    expect(IsolatedWidget.prototype._noteToSemitone("G♭")).toBe(6);
+                    expect(IsolatedWidget.prototype._noteToSemitone("B𝄫")).toBe(9);
+                });
+            } finally {
+                global.LETTER_SEMITONES = letters;
+                global.ACCIDENTAL_SEMITONE_MAP = accidentals;
+            }
+        });
     });
     describe("Progression Management", () => {
         it("auditions chord without adding to progression", () => {
