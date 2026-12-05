@@ -116,6 +116,27 @@ describe("GIFAnimator", () => {
             );
             consoleSpy.mockRestore();
         });
+
+        test("aborts registration and cleans up img if stopAll() is called mid-load", async () => {
+            let resolveLoad;
+            mockSuperGifInstance.load.mockImplementation(callback => {
+                resolveLoad = callback;
+            });
+            const startSpy = jest.spyOn(animator, "start");
+
+            const pending = animator.createAnimation(validGifData, mockCanvas, 0, 0, 100, 100, 0);
+            expect(document.body.querySelectorAll("img").length).toBe(1);
+
+            animator.stopAll();
+            resolveLoad();
+            const id = await pending;
+
+            expect(id).toBeNull();
+            expect(animator.getActiveCount()).toBe(0);
+            expect(animator.isRunning).toBe(false);
+            expect(startSpy).not.toHaveBeenCalled();
+            expect(document.body.querySelectorAll("img").length).toBe(0);
+        });
     });
 
     describe("renderFrame", () => {
@@ -174,6 +195,25 @@ describe("GIFAnimator", () => {
             expect(mockSuperGifInstance.pause).toHaveBeenCalled();
             expect(animator.animations.has(id)).toBe(false);
             expect(document.body.querySelectorAll("img").length).toBe(0);
+        });
+
+        test("handles disposed animation when imgElement is already detached", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                0,
+                0,
+                100,
+                100,
+                0
+            );
+            const animation = animator.animations.get(id);
+            animation.imgElement.parentNode.removeChild(animation.imgElement);
+            animation.disposed = true;
+
+            expect(() => animator.animate(performance.now())).not.toThrow();
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
+            expect(animator.animations.has(id)).toBe(false);
         });
     });
 

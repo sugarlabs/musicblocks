@@ -31,6 +31,7 @@ class GIFAnimator {
         this.frameRequestId = null;
         this.isRunning = false;
         this.gifCounter = 0; // Generates unique animation IDs
+        this.epoch = 0; // Incremented on stopAll() to cancel in-flight loads
     }
 
     /**
@@ -56,6 +57,7 @@ class GIFAnimator {
      * @returns {Promise<string|null>} A unique GIF ID or null if not animated.
      */
     async createAnimation(dataURL, canvas, x, y, width, height, rotation) {
+        const epoch = this.epoch;
         try {
             if (!window.SuperGif) {
                 throw new Error("libgif.js (SuperGif) is not loaded");
@@ -70,24 +72,26 @@ class GIFAnimator {
             const gifPlayer = new window.SuperGif({ gif: img });
             await new Promise(resolve => gifPlayer.load(resolve));
 
+            if (epoch !== this.epoch) {
+                if (img.parentNode) {
+                    img.parentNode.removeChild(img);
+                }
+                return null;
+            }
+
             const totalFrames = gifPlayer.get_length();
 
             // Ignore static (single-frame) GIFs
             if (totalFrames <= 1) {
-                document.body.removeChild(img);
+                if (img.parentNode) {
+                    img.parentNode.removeChild(img);
+                }
                 return null;
             }
-
-            const internalCanvas = gifPlayer.get_canvas();
-            const frameCanvas = document.createElement("canvas");
-            frameCanvas.width = internalCanvas.width;
-            frameCanvas.height = internalCanvas.height;
 
             const animation = {
                 gifPlayer,
                 frames: totalFrames,
-                frameCanvas,
-                frameCtx: frameCanvas.getContext("2d"),
                 currentFrame: 0,
                 lastFrameTime: 0,
                 canvas,
@@ -160,8 +164,12 @@ class GIFAnimator {
 
         this.animations.forEach((animation, gifId) => {
             if (animation.disposed) {
-                animation.gifPlayer.pause();
-                document.body.removeChild(animation.imgElement);
+                if (animation.gifPlayer) {
+                    animation.gifPlayer.pause();
+                }
+                if (animation.imgElement && animation.imgElement.parentNode) {
+                    animation.imgElement.parentNode.removeChild(animation.imgElement);
+                }
                 this.animations.delete(gifId);
                 return;
             }
@@ -223,9 +231,7 @@ class GIFAnimator {
             if (animation.imgElement && animation.imgElement.parentNode) {
                 animation.imgElement.parentNode.removeChild(animation.imgElement);
             }
-            // Release canvas references
-            animation.frameCanvas = null;
-            animation.frameCtx = null;
+            // Release player reference
             animation.gifPlayer = null;
             this.animations.delete(gifId);
         }
@@ -235,6 +241,7 @@ class GIFAnimator {
      * Stops all animations and resets internal state, freeing all resources.
      */
     stopAll() {
+        this.epoch++;
         this.animations.forEach(anim => {
             anim.disposed = true;
             if (anim.gifPlayer) {
@@ -243,9 +250,7 @@ class GIFAnimator {
             if (anim.imgElement && anim.imgElement.parentNode) {
                 anim.imgElement.parentNode.removeChild(anim.imgElement);
             }
-            // Release canvas references
-            anim.frameCanvas = null;
-            anim.frameCtx = null;
+            // Release player reference
             anim.gifPlayer = null;
         });
         this.animations.clear();
