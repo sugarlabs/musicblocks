@@ -5610,16 +5610,6 @@ class Blocks {
         this.loadNewBlocks = blockObjs => {
             const loadToken = ++this._nextLoadToken;
 
-            // Invalid input is reported by _loadNewBlocksNow when idle. Do not
-            // queue it behind a valid load: it cannot complete normally and
-            // must not interfere with the active load's bookkeeping.
-            if (!Array.isArray(blockObjs) && this._loadInProgress) {
-                if (typeof this.activity?.errorMsg === "function") {
-                    this.activity.errorMsg(_("Cannot load project: invalid project structure."));
-                }
-                return loadToken;
-            }
-
             if (this._loadInProgress) {
                 this._loadQueue.push({ blockObjs, loadToken });
                 return loadToken;
@@ -5654,9 +5644,10 @@ class Blocks {
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
-            if (this._lastLoadFailed) {
+            if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
                 this._afterLoadCallbacks.clear();
             }
+            this._callbacksClearedOnAbort = false;
 
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
@@ -5767,6 +5758,7 @@ class Blocks {
                     // the cleared workspace over the project.
                     this._lastLoadFailed = true;
                     this._afterLoadCallbacks.clear();
+                    this._callbacksClearedOnAbort = true;
                     // Keep the loader non-idle while requests remain queued so
                     // that runAfterLoad() does not fire prematurely before the
                     // next queued request starts. _advanceLoadQueue sets
