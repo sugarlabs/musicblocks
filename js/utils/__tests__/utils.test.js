@@ -1517,6 +1517,26 @@ describe("announceToScreenReader()", () => {
         jest.useRealTimers();
     });
 
+    it("drops queued messages when a newer one interrupts", () => {
+        jest.useFakeTimers();
+        freshAnnounceToScreenReader("Setup message");
+        jest.runAllTimers();
+
+        freshAnnounceToScreenReader("First choice");
+        freshAnnounceToScreenReader("Second choice");
+        freshAnnounceToScreenReader("Third choice");
+        freshAnnounceToScreenReader("Newest choice", { interrupt: true });
+
+        // "First choice" was already being read; the two still waiting are gone.
+        expect(mockElement.textContent).toBe("First choice");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Newest choice");
+        jest.advanceTimersByTime(300);
+        expect(mockElement.textContent).toBe("Newest choice");
+
+        jest.useRealTimers();
+    });
+
     it("reuses the existing live region instead of creating a new one", () => {
         jest.useFakeTimers();
         freshAnnounceToScreenReader("First message");
