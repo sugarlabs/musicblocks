@@ -313,13 +313,13 @@ class Arpeggio {
 
             // A cell for the row label
             labelCell = arpeggioTableRow.insertCell();
-            labelCell.style.backgroundColor = "var(--color-label-bg)";
+            labelCell.classList.add("mb-bg-label");
             labelCell.style.fontSize = this._cellScale * 50 + "%";
             labelCell.style.height = Arpeggio.CELLSIZE + "px";
             labelCell.style.width = Arpeggio.CELLSIZE + "px";
             labelCell.style.minWidth = 0;
             labelCell.style.maxWidth = 0;
-            labelCell.className = "headcol";
+            labelCell.classList.add("headcol");
             labelCell.textContent = this._rowLabels[j];
 
             arpeggioCell = arpeggioTableRow.insertCell();
@@ -342,13 +342,13 @@ class Arpeggio {
         // An extra row for the time values
         arpeggioTableRow = arpeggioTable.insertRow();
         labelCell = arpeggioTableRow.insertCell();
-        labelCell.style.backgroundColor = "var(--color-label-bg)";
+        labelCell.classList.add("mb-bg-label");
         labelCell.style.fontSize = this._cellScale * 50 + "%";
         labelCell.style.height = Arpeggio.CELLSIZE + "px";
         labelCell.style.width = Arpeggio.CELLSIZE + "px";
         labelCell.style.minWidth = Arpeggio.CELLSIZE + "px";
         labelCell.style.maxWidth = labelCell.style.minWidth;
-        labelCell.className = "headcol";
+        labelCell.classList.add("headcol");
         labelCell.textContent = "";
 
         const outerDiv = docById("arpeggioOuterDiv");
@@ -537,19 +537,18 @@ class Arpeggio {
 
         const arpeggioNoteTable = docById("arpeggioNoteTable");
         row = arpeggioNoteTable.rows[0];
-        headerCell = row.insertCell();
-        headerCell.height = Arpeggio.CELLSIZE + 1 + "px";
-        headerCell.width = Arpeggio.CELLSIZE;
-        headerCell.style.width = headerCell.width + "px";
-        headerCell.style.minWidth = headerCell.style.width;
-        headerCell.style.maxWidth = headerCell.style.width;
-        headerCell.style.height = Arpeggio.CELLSIZE + "px";
-        headerCell.style.fontSize = Math.floor(this._cellScale * 50) + "%";
-        headerCell.style.lineHeight = 100 + "%";
-        headerCell.setAttribute("id", arpeggioIdx);
-        headerCell.className = "headcol";
-        headerCell.textContent = arpeggioName;
-        headerCell.style.backgroundColor = "var(--color-selector-bg)";
+        cell = row.insertCell();
+        cell.height = Arpeggio.CELLSIZE + 1 + "px";
+        cell.width = Arpeggio.CELLSIZE;
+        cell.style.width = cell.width + "px";
+        cell.style.minWidth = cell.style.width;
+        cell.style.maxWidth = cell.style.width;
+        cell.style.height = Arpeggio.CELLSIZE + "px";
+        cell.style.fontSize = Math.floor(this._cellScale * 50) + "%";
+        cell.style.lineHeight = 100 + "%";
+        cell.setAttribute("id", arpeggioIdx);
+        cell.classList.add("headcol", "mb-bg-selector");
+        cell.textContent = arpeggioName;
     }
 
     /**
