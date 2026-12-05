@@ -1323,6 +1323,52 @@ describe("ProjectValidator", () => {
             }
         });
 
+        test("accepts translated mode names for setkey2, as the runtime does", () => {
+            const prevModes = global.MUSICALMODES;
+            const prevGettext = global._;
+            global.MUSICALMODES = { dorian: [2, 1, 2, 2, 2, 1, 2] };
+            global._ = s => (s === "dorian" ? "多利安调式" : s);
+            try {
+                const blockList = [
+                    {
+                        name: "start",
+                        trash: false,
+                        connections: [null, 1]
+                    },
+                    {
+                        name: "setkey2",
+                        trash: false,
+                        connections: [0, 2, 3, null],
+                        protoblock: { args: 2, dockTypes: ["out", "textin", "textin", "in"] }
+                    },
+                    {
+                        name: "text",
+                        trash: false,
+                        value: "C4",
+                        connections: [1]
+                    },
+                    {
+                        name: "text",
+                        trash: false,
+                        value: "多利安调式",
+                        connections: [1]
+                    }
+                ];
+
+                const report = validateProject({ blocks: { blockList } });
+                expect(
+                    report.items.find(i => i.code === VALIDATOR_CODES.WARN_INVALID_MODE)
+                ).toBeUndefined();
+            } finally {
+                global._ = prevGettext;
+                if (prevModes === undefined) {
+                    delete global.MUSICALMODES;
+                } else {
+                    global.MUSICALMODES = prevModes;
+                }
+            }
+        });
+
         test("detects WARN_OUT_OF_RANGE for volume on setnotevolume and setsynthvolume2", () => {
             const makeVolumeProject = (blockName, volume) => {
                 if (blockName === "setnotevolume") {

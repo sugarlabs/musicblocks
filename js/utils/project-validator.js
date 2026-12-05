@@ -830,7 +830,11 @@ function validateProject(activity) {
                 const inRuntimeModes =
                     typeof MUSICALMODES === "object" &&
                     MUSICALMODES !== null &&
-                    Object.keys(MUSICALMODES).some(key => key.toLowerCase() === lowerMode);
+                    Object.keys(MUSICALMODES).some(
+                        key =>
+                            key.toLowerCase() === lowerMode ||
+                            String(gettext(key)).toLowerCase() === lowerMode
+                    );
                 if (!VALID_MUSICAL_MODES.has(lowerMode) && !inRuntimeModes) {
                     items.push({
                         severity: "warning",
