@@ -319,7 +319,11 @@ class SaveInterface {
         let filename = null;
         //const self = this;
         const finishDownload = name => {
-            if (name === null) {
+            const dotExtension = extension ? "." + extension.toLowerCase() : "";
+            const trimmedName = typeof name === "string" ? name.trim() : "";
+            const hasOnlyExtension =
+                dotExtension !== "" && trimmedName.toLowerCase() === dotExtension;
+            if (trimmedName === "" || hasOnlyExtension) {
                 console.debug("save cancelled");
                 // downloadURL() won't run to free a Blob URL, so free it here.
                 if (typeof URL.revokeObjectURL === "function") {
@@ -327,6 +331,7 @@ class SaveInterface {
                 }
                 return;
             }
+            name = trimmedName;
 
             if (fileExt(name) !== extension) {
                 name += "." + extension;
@@ -348,11 +353,13 @@ class SaveInterface {
 
         if (defaultfilename === undefined || defaultfilename === null) {
             const planet = this.getPlanetInterface();
-            defaultfilename =
-                planet &&
-                typeof planet.getCurrentProjectName === "function" &&
-                planet.getCurrentProjectName().length > 0
+            const currentProjectName =
+                planet && typeof planet.getCurrentProjectName === "function"
                     ? planet.getCurrentProjectName()
+                    : "";
+            defaultfilename =
+                typeof currentProjectName === "string" && currentProjectName.trim().length > 0
+                    ? currentProjectName.trim()
                     : STR_MY_PROJECT;
 
             if (fileExt(defaultfilename) !== extension) {

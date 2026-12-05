@@ -233,6 +233,52 @@ describe("download", () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-svg");
     });
 
+    it.each(["", "   ", ".html", "  .HTML  "])(
+        "cancels download and revokes Blob URL when prompt receives blank or extension-only filename %j (#10051)",
+        async blankName => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
+            const showToastSpy = jest.spyOn(instance, "showToast");
+            let promptPromise;
+            window.MBDialog = {
+                prompt: jest.fn(() => (promptPromise = Promise.resolve(blankName)))
+            };
+
+            instance.download("html", "blob:mock-html", null, onSuccess);
+            await promptPromise;
+
+            expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-html");
+            expect(showToastSpy).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
+        }
+    );
+
+    it("cancels download cleanly when native prompt returns empty or whitespace string (#10051)", () => {
+        global.URL.revokeObjectURL = jest.fn();
+        const onSuccess = jest.fn();
+        window.prompt = jest.fn(() => "   ");
+
+        instance.download("abc", "blob:mock-abc", null, onSuccess);
+
+        expect(mockDownloadURL).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-abc");
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it("falls back to 'My Project' when planet project name is only whitespace (#10051)", () => {
+        const other = new SaveInterface({
+            PlanetInterface: { getCurrentProjectName: () => "   " }
+        });
+        window.prompt = jest.fn((_msg, def) => def);
+        const spy = jest.spyOn(other, "downloadURL");
+
+        other.download("html", "data", null);
+
+        expect(window.prompt).toHaveBeenCalledWith("Filename:", "My Project.html");
+        expect(spy).toHaveBeenCalledWith("My Project.html", "data");
+    });
+
     it("should handle empty extension gracefully", () => {
         const other = new SaveInterface({
             PlanetInterface: { getCurrentProjectName: () => "Test" }
