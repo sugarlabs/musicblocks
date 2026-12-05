@@ -1719,6 +1719,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this.chordsPanel?.clear();
         this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
@@ -1967,6 +1968,7 @@ class Logo {
             this.safePluginExecute(this.evalOnStartList[arg], this);
         }
 
+        this.chordsPanel?.clear();
         this.stopTurtle = false;
         this.runGeneration += 1;
 
@@ -2167,6 +2169,20 @@ class Logo {
             // Clear parameters displayed on blocks before running
             // full speed.
             this.blocks.clearParameterBlocks();
+        }
+
+        // Standalone chord controls are available during Play without running
+        // detached stacks on the same turtle as the project's Start blocks.
+        if ((startHere === null || startHere === undefined) && !this._exportingNotation) {
+            const turtle = this.turtles.turtleList.findIndex(tur => tur && !tur.inTrash);
+            if (turtle !== -1) {
+                for (const index of this.blocks.stackList) {
+                    const block = this.blockList[index];
+                    if (block?.name === "chords" && !block.trash) {
+                        block.protoblock.showStandalone(this, turtle, index);
+                    }
+                }
+            }
         }
 
         this.onRunTurtle();
