@@ -271,17 +271,25 @@ describe("updatePluginObj - prototype pollution guard", () => {
                 MACROPLUGINS: {},
                 ONLOAD: {},
                 ONSTART: {},
-                ONSTOP: {}
+                ONSTOP: {},
+                HIGHLIGHTSTROKECOLORS: {},
+                SETTERPLUGINS: {},
+                PARAMETERPLUGINS: {}
             }
         };
 
         const unsafe = '{"__proto__": {"polluted": true}, "constructor": {"polluted": true}}';
+        const withSibling = sibling =>
+            `{"__proto__": {"polluted": true}, "constructor": {"polluted": true}, ${sibling}}`;
         const maliciousObj = JSON.parse(`{
             "PALETTEPLUGINS": ${unsafe}, "PALETTEFILLCOLORS": ${unsafe},
             "PALETTESTROKECOLORS": ${unsafe}, "PALETTEHIGHLIGHTCOLORS": ${unsafe},
             "FLOWPLUGINS": ${unsafe}, "ARGPLUGINS": ${unsafe}, "BLOCKPLUGINS": ${unsafe},
             "MACROPLUGINS": ${unsafe}, "ONLOAD": ${unsafe}, "ONSTART": ${unsafe},
-            "ONSTOP": ${unsafe}
+            "ONSTOP": ${unsafe},
+            "HIGHLIGHTSTROKECOLORS": ${withSibling('"food": "#808080"')},
+            "SETTERPLUGINS": ${withSibling('"fiber": "logo.saw = value;"')},
+            "PARAMETERPLUGINS": ${withSibling('"protein": "value = 1;"')}
         }`);
 
         updatePluginObj(activity, maliciousObj);
@@ -296,7 +304,13 @@ describe("updatePluginObj - prototype pollution guard", () => {
             expect(
                 Object.prototype.hasOwnProperty.call(activity.pluginObjs[section], "constructor")
             ).toBe(false);
+            // Assigning to a "__proto__" key replaces the prototype rather than adding a key.
+            expect(Object.getPrototypeOf(activity.pluginObjs[section])).toBe(Object.prototype);
         }
+
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ food: "#808080" });
+        expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ fiber: "logo.saw = value;" });
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ protein: "value = 1;" });
     });
 
     it("does not throw when a plugin is missing optional sections", () => {
