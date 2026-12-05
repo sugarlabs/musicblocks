@@ -2953,6 +2953,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
     test.each([
         // A note with cents, and a Hertz pitch, reach the synth as a frequency.
         ["a note with a stored frequency", 50, 226.45, 226.45 * 2],
+        ["a ratio note that landed on a 12-EDO note", 0, 437.5, 437.5 * 2],
         ["a note with cents and no stored frequency", 50, 0, 226 * 2],
         ["a plain note", 0, 0, 220 * 2]
     ])("Harmonic multiplies %s by its partial", (_, cents, hertz, expected) => {
