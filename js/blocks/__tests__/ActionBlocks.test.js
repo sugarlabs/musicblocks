@@ -22,6 +22,7 @@
 
 /* global NOACTIONERRORMSG, NOINPUTERRORMSG */
 const { setupActionBlocks } = jest.requireActual("../ActionBlocks");
+const { loadEaselJS } = require("../../__tests__/easeljs-test-utils");
 
 global._ = s => s;
 global.NOACTIONERRORMSG = "NO ACTION";
@@ -458,6 +459,23 @@ describe("ActionBlocks", () => {
     });
 
     describe("DispatchBlock", () => {
+        test.each(inheritedActionNames)(
+            "dispatches inherited event name %s through EaselJS",
+            name => {
+                const stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+                stage._listeners = Object.create(null);
+                stage._captureListeners = Object.create(null);
+                activity.stage = stage;
+                const listener = jest.fn();
+                stage.addEventListener(name, listener);
+
+                getBlock("dispatch").flow([name], logo, 0, 15);
+
+                expect(listener).toHaveBeenCalledTimes(1);
+                expect(listener.mock.calls[0][0].type).toBe(name);
+            }
+        );
+
         test.each(inheritedActionNames)("creates an event for inherited property %s", name => {
             const block = getBlock("dispatch");
 
