@@ -136,6 +136,10 @@ class Queue {
 
 Queue._pool = [];
 
+// Single authoritative monotonic counter for internal stage listener names.
+// Shared across all Logo instances and never reset across stop/restart/cleanup.
+let _nextListenerId = 0;
+
 /**
  * @classdesc Logo owns global execution, scheduling, widget and session context, notation and
  * export, synth and transport, camera and shared resources, and orchestration state.
@@ -303,6 +307,7 @@ class Logo {
         this.inSample = false;
         this.inReflectionMatrix = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.insideModeWidget = false;
         this.insideMeterWidget = false;
         this.insideTemperament = false;
@@ -1039,6 +1044,49 @@ class Logo {
     // ========= Action ===========================================================================
 
     /**
+     * Constructs a globally unique stage listener name for a block or action activation.
+     *
+     * Uses a single module-scoped monotonically increasing counter (`_nextListenerId`)
+     * shared across all `Logo` instances so repeated, nested, or cross-turtle activations
+     * cannot overwrite each other on the shared stage. The counter is never reset on stop,
+     * restart, or listener cleanup.
+     *
+     * Note: User-defined `ListenBlock` / `DispatchBlock` events accept arbitrary strings
+     * without a reserved prefix, so uniqueness is guaranteed across all callers of this
+     * constructor (and does not collide with `__...__` beat pub-sub channels), though a
+     * user could theoretically type a matching string.
+     *
+     * @param {string} prefix - Action or block identifier (e.g. `"crescendo"`, `"playnote"`).
+     *   Leading/trailing underscores are stripped so `_playnote_` prefix invariants are
+     *   preserved (`signal.startsWith("_playnote_")`).
+     * @param {number|string|null|undefined} blk - Block index in `blockList` (including `0`),
+     *   or `null`/`undefined` (e.g. in exported JS execution, normalized to `"none"`).
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index (including `0`).
+     * @returns {string} Globally unique listener name, e.g. `"_crescendo_0_5_1"`.
+     */
+    static constructListenerName(prefix, blk, turtle) {
+        const cleanPrefix = String(prefix || "listener").replace(/^_+|_+$/g, "") || "listener";
+        const blkPart = blk !== undefined && blk !== null ? blk : "none";
+        _nextListenerId += 1;
+        if (turtle !== undefined && turtle !== null) {
+            return `_${cleanPrefix}_${turtle}_${blkPart}_${_nextListenerId}`;
+        }
+        return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
+    }
+
+    /**
+     * Instance wrapper for {@link Logo.constructListenerName}.
+     *
+     * @param {string} prefix - Action or block identifier.
+     * @param {number|string|null|undefined} blk - Block index, or `null`/`undefined`.
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index.
+     * @returns {string} Globally unique listener name.
+     */
+    constructListenerName(prefix, blk, turtle) {
+        return Logo.constructListenerName(prefix, blk, turtle);
+    }
+
+    /**
      * Sets a named listener after removing any existing listener in the same place.
      *
      * @param {Number} turtle - Turtle index in turtles.turtleList
@@ -1379,14 +1427,24 @@ class Logo {
      * @param {string} instrument - Instrument name for the note.
      * @param {number[]} [meter] - The meter at the time of the note, as
      *     [beats per measure, note value per beat].
+     * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
+     *     the note's pitches play at, and each of its drums.
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
         const drums = drum && drum.length > 0 ? [...drum] : null;
-        this._midiData[turtle].push({ note, duration, bpm, instrument, drum: drums, meter });
+        this._midiData[turtle].push({
+            note,
+            duration,
+            bpm,
+            instrument,
+            drum: drums,
+            meter,
+            volume
+        });
     }
 
     // ========================================================================
@@ -1684,7 +1742,7 @@ class Logo {
         this._valueBarTimeout = null;
         if (this.activity) this.activity.valueBarVisible = false;
 
-        this.runningMIDI = false;
+        Logo._resetNotationExportFlags(this);
         document.body.style.cursor = "default";
 
         this._cleanupAfterCompletion();
@@ -2002,6 +2060,7 @@ class Logo {
         this.inReflectionMatrix = false;
         this.inOscilloscope = false;
         this.inArpeggio = false;
+        this.arpeggioTurtle = null;
         this.inRhythmRuler = false;
         this.inTempo = false;
         this.insideModeWidget = false;
@@ -2121,7 +2180,7 @@ class Logo {
         */
         if (this.turtles.turtleCount() === 0) {
             this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
@@ -2208,11 +2267,19 @@ class Logo {
                 () => this.stopTurtle
             );
         } else {
-            this.runningMIDI = false;
+            Logo._resetNotationExportFlags(this);
             document.body.style.cursor = "default";
         }
 
         this.deps.refreshCanvas();
+    }
+
+    static _resetNotationExportFlags(logo) {
+        logo.runningMIDI = false;
+        logo.runningLilypond = false;
+        logo.runningAbc = false;
+        logo.runningMxml = false;
+        logo.collectingStats = false;
     }
 
     // True while headlessly exporting notation.
@@ -2958,8 +3025,17 @@ class Logo {
                     }
                 } else if (logo.runningMxml) {
                     logo._exportNotationFinished = true;
-                    logo.deps.save.afterSaveMxml();
-                    logo.runningMxml = false;
+                    try {
+                        logo.deps.save.afterSaveMxml();
+                    } catch (e) {
+                        console.error("Error generating MusicXML output: ", e);
+                        logo.deps.errorHandler(
+                            `${_("Error generating MusicXML output.")} ${e.message}`
+                        );
+                    } finally {
+                        logo.runningMxml = false;
+                        document.body.style.cursor = "default";
+                    }
                 } else if (logo.runningMIDI) {
                     logo._exportNotationFinished = true;
                     logo.deps.save.afterSaveMIDI();

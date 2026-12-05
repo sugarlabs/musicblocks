@@ -1966,13 +1966,22 @@ describe("Logo doStopTurtles", () => {
         );
     });
 
-    test("doStopTurtles clears runningMIDI and restores default cursor", () => {
+    test("doStopTurtles clears all notation export flags and restores default cursor", () => {
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.doStopTurtles();
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -2028,6 +2037,84 @@ describe("Logo doStopTurtles", () => {
             false
         );
         expect(turtle.listeners["persistent"]).toBeUndefined();
+    });
+
+    describe("constructListenerName", () => {
+        test("generates unique names for repeated calls with identical arguments", () => {
+            const first = logo.constructListenerName("crescendo", 5, 0);
+            const second = logo.constructListenerName("crescendo", 5, 0);
+            const third = Logo.constructListenerName("crescendo", 5, 0);
+
+            expect(first).toMatch(/^_crescendo_0_5_\d+$/);
+            expect(second).toMatch(/^_crescendo_0_5_\d+$/);
+            expect(third).toMatch(/^_crescendo_0_5_\d+$/);
+            expect(new Set([first, second, third]).size).toBe(3);
+        });
+
+        test("differentiates block numbers, turtle numbers, and action prefixes", () => {
+            const blk1 = logo.constructListenerName("crescendo", 1, 0);
+            const blk2 = logo.constructListenerName("crescendo", 2, 0);
+            const tur1 = logo.constructListenerName("crescendo", 1, 1);
+            const art = logo.constructListenerName("articulation", 1, 0);
+
+            expect(blk1).toMatch(/^_crescendo_0_1_\d+$/);
+            expect(blk2).toMatch(/^_crescendo_0_2_\d+$/);
+            expect(tur1).toMatch(/^_crescendo_1_1_\d+$/);
+            expect(art).toMatch(/^_articulation_0_1_\d+$/);
+            expect(new Set([blk1, blk2, tur1, art]).size).toBe(4);
+        });
+
+        test("preserves block number 0 and turtle number 0", () => {
+            const name = logo.constructListenerName("crescendo", 0, 0);
+            expect(name).toMatch(/^_crescendo_0_0_\d+$/);
+        });
+
+        test("normalizes undefined and null block numbers to 'none' and supports omitted turtle", () => {
+            const undefBlk = logo.constructListenerName("articulation", undefined, 0);
+            const nullBlk = logo.constructListenerName("articulation", null, 0);
+            const noTurtle = logo.constructListenerName("crescendo", 5);
+
+            expect(undefBlk).toMatch(/^_articulation_0_none_\d+$/);
+            expect(nullBlk).toMatch(/^_articulation_0_none_\d+$/);
+            expect(noTurtle).toMatch(/^_crescendo_5_\d+$/);
+            expect(undefBlk).not.toBe(nullBlk);
+        });
+
+        test("shares a single authoritative monotonic counter across multiple Logo instances", () => {
+            const secondLogo = new Logo(mockActivity);
+            const name1 = logo.constructListenerName("crescendo", 3, 0);
+            const name2 = secondLogo.constructListenerName("crescendo", 3, 0);
+            const id1 = Number(name1.split("_").pop());
+            const id2 = Number(name2.split("_").pop());
+
+            expect(name1).not.toBe(name2);
+            expect(id2).toBeGreaterThan(id1);
+        });
+
+        test("counter never resets across clearTurtleListeners, stopTurtleRun, or doStopTurtles", () => {
+            const before = logo.constructListenerName("crescendo", 1, 0);
+            const beforeId = Number(before.split("_").pop());
+
+            logo.setTurtleListener(0, before, jest.fn());
+            logo.clearTurtleListeners(false);
+            logo.stopTurtleRun(0);
+            logo.doStopTurtles();
+
+            const after = logo.constructListenerName("crescendo", 1, 0);
+            const afterId = Number(after.split("_").pop());
+
+            expect(after).not.toBe(before);
+            expect(afterId).toBeGreaterThan(beforeId);
+        });
+
+        test("preserves the _playnote_ prefix invariant and avoids __...__ pub-sub channels", () => {
+            const playnoteName = logo.constructListenerName("playnote", 7, 0);
+            const strippedName = logo.constructListenerName("_playnote_", 7, 0);
+
+            expect(playnoteName.startsWith("_playnote_")).toBe(true);
+            expect(strippedName.startsWith("_playnote_")).toBe(true);
+            expect(playnoteName).not.toMatch(/^__(everybeat|beat|offbeat)_.*__$/);
+        });
     });
 
     describe("with Transport and audio streams", () => {
@@ -2575,26 +2662,44 @@ describe("Logo runLogoCommands", () => {
         expect(Singer.resetMasterVolume).toHaveBeenCalledWith(logo);
     });
 
-    test("clears runningMIDI and restores default cursor when there are no start blocks", () => {
+    test("clears all notation export flags and restores default cursor when there are no start blocks", () => {
         logo.blockList = [];
         mockActivity.blocks.stackList = [];
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
-    test("clears runningMIDI and restores default cursor when there are no turtles", () => {
+    test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -3592,6 +3697,22 @@ describe("Logo runFromBlockNow", () => {
             logo.runningMxml = true;
             logo.runFromBlockNow(logo, 0, 0, 0, null);
             expect(mockActivity.save.afterSaveMxml).toHaveBeenCalled();
+
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockActivity.save.afterSaveMxml.mockImplementationOnce(() => {
+                throw new Error("MXML boom");
+            });
+            logo._exportNotationFinished = false;
+            logo.runningMxml = true;
+            document.body.style.cursor = "wait";
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("MXML boom"),
+                undefined
+            );
+            expect(logo.runningMxml).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            consoleSpy.mockRestore();
 
             logo._exportNotationFinished = false;
             turtle0.singer.suppressOutput = true;

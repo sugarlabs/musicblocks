@@ -487,10 +487,58 @@ describe("setupPitchBlocks", () => {
         });
         it("SetTranspositionBlock", () => {
             const block = createdBlocks["settransposition"];
-            block.flow([12], logo, 0, 10);
-
             expect(block).toBeDefined();
-            block.flow([null], logo, 0, 10);
+
+            // When child flow is missing, returns undefined early
+            expect(block.flow([12], logo, 0, 10)).toBeUndefined();
+
+            // When valid number is provided
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resValid = block.flow([12, 20], logo, 0, 10);
+            expect(resValid).toEqual([20, 1]);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(12, 0, 10);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+
+            // When input is null (missing argument)
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resNull = block.flow([null, 20], logo, 0, 10);
+            expect(resNull).toEqual([20, 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(0, 0, 10);
+
+            // When input is non-numeric
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resString = block.flow(["invalid", 20], logo, 0, 10);
+            expect(resString).toEqual([20, 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(0, 0, 10);
+
+            // When input is NaN
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resNaN = block.flow([NaN, 20], logo, 0, 10);
+            expect(resNaN).toEqual([20, 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(0, 0, 10);
+
+            // When input is Infinity
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resInf = block.flow([Infinity, 20], logo, 0, 10);
+            expect(resInf).toEqual([20, 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(0, 0, 10);
+
+            // When input is -Infinity
+            activity.errorMsg.mockClear();
+            Singer.PitchActions.setSemitoneTranspose.mockClear();
+            const resNegInf = block.flow([-Infinity, 20], logo, 0, 10);
+            expect(resNegInf).toEqual([20, 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 10);
+            expect(Singer.PitchActions.setSemitoneTranspose).toHaveBeenCalledWith(0, 0, 10);
         });
         it("SetScalarTranspositionBlock", () => {
             const block = createdBlocks["setscalartransposition"];
@@ -567,12 +615,18 @@ describe("setupPitchBlocks", () => {
             expect(block.arg(logo, 0, 10)).toBeDefined();
 
             turtles.ithTurtle(0).singer.lastNotePlayed = ["C4", 0.5];
+            turtles.ithTurtle(0).singer.lastNoteTransposition = 2;
+            turtles.ithTurtle(0).singer.lastNoteScalarTransposition = 1;
             block.setter(logo, 60, 0);
             expect(turtles.ithTurtle(0).singer.lastNotePlayed).toBeDefined();
+            expect(turtles.ithTurtle(0).singer.lastNoteTransposition).toBe(0);
+            expect(turtles.ithTurtle(0).singer.lastNoteScalarTransposition).toBe(0);
 
             turtles.ithTurtle(0).singer.lastNotePlayed = null;
             block.setter(logo, 60, 0);
             expect(turtles.ithTurtle(0).singer.lastNotePlayed).toEqual(["C5", 4]);
+            expect(turtles.ithTurtle(0).singer.lastNoteTransposition).toBe(0);
+            expect(turtles.ithTurtle(0).singer.lastNoteScalarTransposition).toBe(0);
         });
 
         it("MyPitchBlock reads the innermost note being built in nested notes", () => {
@@ -749,6 +803,80 @@ describe("setupPitchBlocks", () => {
 
             expect(singer.lastNotePlayed).toEqual(["G4", 4]);
             expect(singer.previousNotePlayed).toEqual(["F4", 4]);
+        });
+    });
+
+    describe("HertzBlock resets lastNoteTransposition and lastNoteScalarTransposition", () => {
+        let singer;
+        const block = () => createdBlocks["hertz"];
+
+        beforeEach(() => {
+            singer = turtles.ithTurtle(0).singer;
+            singer.lastNotePlayed = ["F#4", 4];
+            singer.lastNoteTransposition = 2;
+            singer.lastNoteScalarTransposition = 1;
+            singer.drumStyle = [];
+            global.frequencyToPitch.mockReturnValue(["A", 4, 0]);
+        });
+
+        afterEach(() => {
+            logo.inMatrix = false;
+            logo.inPitchDrumMatrix = false;
+            logo.inLegoWidget = false;
+            logo.inMusicKeyboard = false;
+            global.frequencyToPitch.mockReset();
+        });
+
+        it("resets transposition metadata in Phrase Maker (inMatrix)", () => {
+            logo.inMatrix = true;
+            logo.pitchBlocks = [];
+            block().flow([440], logo, 0, 10);
+
+            expect(singer.lastNotePlayed).toEqual(["A4", 4]);
+            expect(singer.lastNoteTransposition).toBe(0);
+            expect(singer.lastNoteScalarTransposition).toBe(0);
+        });
+
+        it("resets transposition metadata in Pitch-Drum Matrix (inPitchDrumMatrix)", () => {
+            logo.inPitchDrumMatrix = true;
+            logo.pitchDrumMatrix = {
+                rowLabels: [],
+                rowArgs: [],
+                drums: [],
+                addRowBlock: jest.fn(),
+                addColBlock: jest.fn()
+            };
+            logo.pitchBlocks = [];
+            block().flow([440], logo, 0, 10);
+
+            expect(singer.lastNotePlayed).toEqual(["A4", 4]);
+            expect(singer.lastNoteTransposition).toBe(0);
+            expect(singer.lastNoteScalarTransposition).toBe(0);
+        });
+
+        it("resets transposition metadata in LEGO Widget (inLegoWidget)", () => {
+            logo.inLegoWidget = true;
+            logo.pitchBlocks = [];
+            block().flow([440], logo, 0, 10);
+
+            expect(singer.lastNotePlayed).toEqual(["A4", 4]);
+            expect(singer.lastNoteTransposition).toBe(0);
+            expect(singer.lastNoteScalarTransposition).toBe(0);
+        });
+
+        it("resets transposition metadata in Music Keyboard (inMusicKeyboard)", () => {
+            logo.inMusicKeyboard = true;
+            logo.musicKeyboard = {
+                instruments: [],
+                noteNames: [],
+                octaves: [],
+                addRowBlock: jest.fn()
+            };
+            block().flow([440], logo, 0, 10);
+
+            expect(singer.lastNotePlayed).toEqual(["A4", 4]);
+            expect(singer.lastNoteTransposition).toBe(0);
+            expect(singer.lastNoteScalarTransposition).toBe(0);
         });
     });
 
@@ -1571,6 +1699,30 @@ describe("setupPitchBlocks", () => {
                     block.flow([null, null], logo, 0, 10);
                     expect(activity.errorMsg).toHaveBeenCalled();
                 }
+            });
+
+            it("NthModalPitchBlock handles non-finite inputs by reporting INVALIDPITCH and stopping turtle", () => {
+                const block = createdBlocks["nthmodalpitch"];
+                [NaN, Infinity, -Infinity].forEach(val => {
+                    jest.clearAllMocks();
+                    logo.stopTurtle = false;
+                    block.flow([val, 4], logo, 0, 10);
+                    expect(activity.errorMsg).toHaveBeenCalledWith(global.INVALIDPITCH, 10);
+                    expect(logo.stopTurtle).toBe(true);
+                    expect(global.Singer.PitchActions.playNthModalPitch).not.toHaveBeenCalled();
+                });
+            });
+
+            it("ScaleDegreeBlock handles non-finite inputs by reporting INVALIDPITCH and stopping turtle", () => {
+                const block = createdBlocks["scaledegree"];
+                [NaN, Infinity, -Infinity].forEach(val => {
+                    jest.clearAllMocks();
+                    logo.stopTurtle = false;
+                    block.flow([val, 4], logo, 0, 10);
+                    expect(activity.errorMsg).toHaveBeenCalledWith(global.INVALIDPITCH, 10);
+                    expect(logo.stopTurtle).toBe(true);
+                    expect(global.Singer.PitchActions.playNthModalPitch).not.toHaveBeenCalled();
+                });
             });
         });
 
