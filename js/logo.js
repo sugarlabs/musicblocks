@@ -1090,7 +1090,7 @@ class Logo {
      * @param turtle
      * @param {string} listenerName
      * @param {boolean} scoped - Match widget completions to their queued activation.
-     * @returns {void}
+     * @returns {boolean} Whether a completion block was found.
      */
     setDispatchBlock(blk, turtle, listenerName, scoped = false) {
         const tur = this.turtles.ithTurtle(turtle);
@@ -1142,6 +1142,7 @@ class Logo {
                 tur.endOfClampSignals[nextBlock] = [listenerName];
             }
         }
+        return nextBlock !== null;
     }
 
     /** Dispatch widget completions only for the activation leaving this flow. */
@@ -1149,7 +1150,8 @@ class Logo {
         const signals = tur.endOfClampSignals[blk];
         if (!signals) return;
         const frames = this._widgetSignalFrames?.get(tur);
-        const queued = tur.queue.filter(item => item.blk === blk).length;
+        const hasScoped = frames && signals.some(signal => frames.signals.has(signal));
+        const queued = hasScoped ? tur.queue.filter(item => item.blk === blk).length : 0;
         const pending = [];
         while (signals.length > 0) {
             const signal = signals.pop();

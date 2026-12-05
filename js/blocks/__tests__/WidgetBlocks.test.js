@@ -496,12 +496,67 @@ describe("setupWidgetBlocks", () => {
         it("keeps collection active when another turtle completes first", () => {
             const outer = enter("tempo", 10);
             const other = enter("tempo", 20, ["child"], 1);
+            expect(logo.inTempoTurtles).toEqual(new Set([0, 1]));
             listeners[outer]();
             expect(logo.inTempo).toBe(true);
+            expect(logo.inTempoTurtles).toEqual(new Set([1]));
             expect(logo.tempo.init).not.toHaveBeenCalled();
             listeners[other]();
             expect(logo.inTempo).toBe(false);
+            expect(logo.inTempoTurtles.size).toBe(0);
             expect(logo.tempo.init).toHaveBeenCalledTimes(1);
+        });
+
+        it("releases a Tempo scope when no completion block is connected", () => {
+            getBlock("tempo").flow(["first"], logo, 0, 10);
+            logo.turtles = activity.turtles;
+            logo.blockList = { 10: { connections: [null, 99, null] } };
+            logo.deps = { utils: { last: connections => connections.at(-1) } };
+            logo.setDispatchBlock = Logo.prototype.setDispatchBlock.bind(logo);
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.backward = [];
+            tur.singer.inDuplicate = true;
+            tur.endOfClampSignals = {};
+            logo.setTurtleListener.mockClear();
+            const result = getBlock("tempo").flow(["first"], logo, 0, 10);
+            expect(result).toEqual(["first", 1]);
+            expect(logo.inTempo).toBe(false);
+            expect(logo.inTempoTurtles.size).toBe(0);
+            expect(tur.endOfClampSignals).toEqual({});
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            tur.singer.inDuplicate = false;
+            logo.blockList[20] = { connections: [null, 99, 100] };
+            tur.queue = [{ blk: 100 }];
+            const second = enter("tempo", 20);
+            listeners[second]();
+            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not retain a non-Tempo scope without a completion block", () => {
+            getBlock("pitchslider").flow(["first"], logo, 0, 10);
+            logo.pitchSlider.init = jest.fn();
+            logo.setDispatchBlock.mockReturnValue(false);
+            logo.setTurtleListener.mockClear();
+            getBlock("pitchslider").flow(["first"], logo, 0, 10);
+            expect(logo.inPitchSlider).toBe(false);
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            logo.setDispatchBlock.mockReturnValue(undefined);
+            const listener = enter("pitchslider", 20);
+            listeners[listener]();
+            expect(logo.pitchSlider.init).toHaveBeenCalledTimes(1);
+        });
+
+        it("restores the active Timbre when a nested clamp has no completion block", () => {
+            const outer = enter("timbre", 10, ["piano", "child"]);
+            const outerTimbre = logo.timbre;
+            logo.setDispatchBlock.mockReturnValue(false);
+            logo.setTurtleListener.mockClear();
+            getBlock("timbre").flow(["flute", "child"], logo, 0, 20);
+            expect(logo.timbre).toBe(outerTimbre);
+            expect(logo.inTimbre).toBe(true);
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            listeners[outer]();
+            expect(logo.inTimbre).toBe(false);
         });
 
         it("keeps nested Timbre instruments and parameter references separate", () => {

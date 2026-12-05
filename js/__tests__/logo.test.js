@@ -1188,6 +1188,24 @@ describe("Logo setDispatchBlock", () => {
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
     });
+
+    test("reports a missing completion block for a scoped widget", () => {
+        logo.blockList = [{ name: "tempo", connections: [null, 1, null] }];
+        turtle0.endOfClampSignals = {};
+        expect(logo.setDispatchBlock(0, 0, "unbound", true)).toBe(false);
+        expect(turtle0.endOfClampSignals).toEqual({});
+    });
+
+    test("does not inspect the queue for unscoped clamp signals", () => {
+        turtle0.endOfClampSignals = { 2: ["ordinary"] };
+        Object.defineProperty(turtle0, "queue", {
+            get: () => {
+                throw new Error("unscoped dispatch must not scan the queue");
+            }
+        });
+        logo.dispatchClampSignals(turtle0, 2);
+        expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("ordinary");
+    });
 });
 
 // ─── Logo synth lifecycle ─────────────────────────────────────────────────────
@@ -3276,23 +3294,33 @@ describe("Logo runFromBlockNow", () => {
 
     test("dispatches a scoped widget exit while interpreting backward traversal", () => {
         const events = [];
-        const widget = { ...makeFlowBlock("tempo", [1, 1]), connections: [2, 1, null] };
+        const widget = { ...makeFlowBlock("tempo", [1, 1]), connections: [1, 4, 2] };
         widget.protoblock.flow.mockImplementation(() => {
             logo.setDispatchBlock(0, 0, "backward-widget-exit", true);
-            return [1, 1];
+            return [4, 1];
         });
-        const body = { ...makeFlowBlock("print"), connections: [null, null] };
-        body.protoblock.flow.mockImplementation(() => {
-            events.push("body");
+        const before = { ...makeFlowBlock("print"), connections: [3, 0] };
+        before.protoblock.flow.mockImplementation(() => {
+            events.push("before");
         });
-        const end = { ...makeFlowBlock("hidden"), connections: [null, 0] };
-        const backward = { ...makeFlowBlock("backward"), connections: [null, 0, null] };
-        logo.blockList = [widget, body, end, backward];
+        const end = { ...makeFlowBlock("hidden"), connections: [0, null] };
+        const backward = { ...makeFlowBlock("backward"), connections: [null, 1, null] };
+        const child = { ...makeFlowBlock("print"), connections: [0, null] };
+        child.protoblock.flow.mockImplementation(() => {
+            events.push("child");
+        });
+        logo.blockList = [widget, before, end, backward, child];
         turtle0.singer.backward = [3];
-        mockActivity.blocks.sameGeneration.mockReturnValue(true);
+        mockActivity.blocks.sameGeneration.mockImplementation((first, child) => {
+            for (let block = first; block !== null;) {
+                if (block === child) return true;
+                block = logo.blockList[block].connections.at(-1);
+            }
+            return false;
+        });
         logo.stage.dispatchEvent.mockImplementation(name => events.push(name));
         logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
-        expect(events).toEqual(["body", "backward-widget-exit"]);
+        expect(events).toEqual(["child", "before", "backward-widget-exit"]);
     });
 
     describe("flow block execution", () => {
