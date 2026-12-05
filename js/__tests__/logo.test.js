@@ -1327,6 +1327,14 @@ describe("Logo doStopTurtles", () => {
         expect(clearTimeoutSpy).toHaveBeenCalledWith(TIMER_ID);
     });
 
+    test("clears start blocks left pending behind a status block on stop", () => {
+        logo._startBlocksPending = true;
+
+        logo.doStopTurtles();
+
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
     test("timerManager.clearAll is invoked during stop", () => {
         const clearAllSpy = jest.spyOn(logo.timerManager, "clearAll");
 
@@ -2541,6 +2549,60 @@ describe("Logo runLogoCommands", () => {
         expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 1, 1, 0, null);
     });
 
+    test("marks the start blocks as pending until the status block's delay ends", () => {
+        let delayed;
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
+            delayed = fn;
+            return 1;
+        });
+        const pendingWhenRun = [];
+        logo.runFromBlock = jest.fn((l, turtle) =>
+            pendingWhenRun.push([turtle, logo._startBlocksPending])
+        );
+        mockActivity.blocks.stackList = [0, 1];
+        logo.blockList = [
+            { name: "status", value: 0, trash: false, connections: [] },
+            { name: "start", value: 1, trash: false, connections: [] }
+        ];
+
+        logo.runLogoCommands(null, null);
+
+        expect(logo._startBlocksPending).toBe(true);
+
+        delayed();
+
+        expect(logo._startBlocksPending).toBe(false);
+        expect(pendingWhenRun).toEqual([
+            [0, true],
+            [1, false]
+        ]);
+    });
+
+    test("leaves no start blocks pending when there is no status block", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 1);
+        logo.runFromBlock = jest.fn();
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [{ name: "start", value: 0, trash: false, connections: [] }];
+
+        logo.runLogoCommands(null, null);
+
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
+    test("leaves no start blocks pending when a status block is the only stack", () => {
+        timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(() => 1);
+        logo.runFromBlock = jest.fn();
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [{ name: "status", value: 0, trash: false, connections: [] }];
+
+        logo.runLogoCommands(null, null);
+
+        // Nothing is launched after the delay, so the status stack's own
+        // completion check has to be able to finish the run.
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+        expect(logo._startBlocksPending).toBe(false);
+    });
+
     test("stops recording BPM blocks for the Tempo widget left from the last run", () => {
         // A run stopped inside a Tempo block never reaches the block's listener.
         logo.inTempo = true;
@@ -3665,6 +3727,59 @@ describe("Logo runFromBlockNow", () => {
             logo.collectingStats = false;
             logo.runFromBlockNow(logo, 0, 0, 0, null);
             expect(logo.recordingBuffer.hasData).toBe(true);
+        });
+
+        test("does not finish an export while start blocks wait behind a status block", () => {
+            const queued = [];
+            timeoutSpy.mockImplementation(fn => {
+                queued.push(fn);
+                return 11;
+            });
+            const runQueued = () => queued.splice(0).forEach(fn => fn());
+            logo.runningLilypond = true;
+            logo.collectingStats = false;
+            logo._startBlocksPending = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            runQueued();
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).not.toHaveBeenCalled();
+            expect(logo.runningLilypond).toBe(true);
+
+            // The delayed launch starts no stack, e.g. its start block was deleted.
+            // The completion check is still scheduled, so the export finishes.
+            logo._startBlocksPending = false;
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+            expect(logo.runningLilypond).toBe(false);
+        });
+
+        test("finishes an export stopped by an error before the start blocks launch", () => {
+            const queued = [];
+            timeoutSpy.mockImplementation(fn => {
+                queued.push(fn);
+                return 11;
+            });
+            const runQueued = () => queued.splice(0).forEach(fn => fn());
+            logo.runningLilypond = true;
+            logo.collectingStats = false;
+            logo._startBlocksPending = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).not.toHaveBeenCalled();
+
+            // An unknown block at the end of the status stack sets stopTurtle,
+            // which suppresses the delayed launch that would clear the flag.
+            logo.stopTurtle = true;
+            runQueued();
+
+            expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+            expect(logo._startBlocksPending).toBe(false);
+            expect(logo.runningLilypond).toBe(false);
         });
 
         test("does not buffer notation on interactive completion if staging is empty", () => {

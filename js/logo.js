@@ -344,6 +344,8 @@ class Logo {
         this.runningMIDI = false;
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        // Set while status or oscilloscope blocks run ahead of the start blocks.
+        this._startBlocksPending = false;
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -1742,6 +1744,9 @@ class Logo {
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
 
+        // clearAll() above also cancels the delayed launch of the start blocks.
+        this._startBlocksPending = false;
+
         // clearAll() above cancels the value-bar timeout without running its
         // callback, so reset both directly to avoid valueBarVisible getting
         // stuck true (and hotkeys stuck blocked) if a stop happens mid-window.
@@ -1997,6 +2002,7 @@ class Logo {
 
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.embeddedGraphicsPending = 0;
@@ -2217,6 +2223,12 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            // Whether a start or drum stack will be launched after the delay.
+            const hasMainStack = startBlocks.some(
+                blk =>
+                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
+            );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
@@ -2234,12 +2246,16 @@ class Logo {
 
                     tur.running = true;
                     delayStart = 250;
+                    // A short status stack can finish before the start blocks
+                    // below begin; the run is not over until they have.
+                    this._startBlocksPending = hasMainStack;
                     this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                 }
             }
 
             this._timerManager.setGuardedTimeout(
                 () => {
+                    this._startBlocksPending = false;
                     if (delayStart !== 0) {
                         // Launching status/oscilloscope block would have hidden the
                         // Stop Button so show it again.
@@ -2983,6 +2999,18 @@ class Logo {
         const __checkCompletionState = () => {
             if (logo._exportNotationFinished) {
                 return;
+            }
+
+            // Start blocks waiting behind a status block have not run yet. Check
+            // again after they launch, or after none does (e.g. a start block
+            // deleted during the delay), so the run can still finish. A run
+            // stopped by an error never launches them, so it finishes now.
+            if (logo._startBlocksPending) {
+                if (!logo.stopTurtle) {
+                    logo._timerManager.setTimeout(__checkCompletionState, 100);
+                    return;
+                }
+                logo._startBlocksPending = false;
             }
 
             if (
