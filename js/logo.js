@@ -1493,6 +1493,18 @@ class Logo {
         // Flush the parent from the queue
         turtle.queue.splice(loopQueueIdx, 1);
 
+        // The flush may have removed queue entries that belong to actions called from inside
+        // the loop body. Drop the boundaries recorded for those calls, otherwise a later
+        // "return" would pop a stale boundary and discard too few entries. The boundary of the
+        // action that contains the loop sits below the loop's entry, so it stays.
+        while (
+            turtle.actionBoundaries &&
+            turtle.actionBoundaries.length > 0 &&
+            this.deps.utils.last(turtle.actionBoundaries) >= loopQueueIdx
+        ) {
+            turtle.actionBoundaries.pop();
+        }
+
         // For while and until, we need to add any childflow from the parent to the queue
         if (parentLoopBlock.name === "while" || parentLoopBlock.name === "until") {
             const childFlow = this.deps.utils.last(parentLoopBlock.connections);
