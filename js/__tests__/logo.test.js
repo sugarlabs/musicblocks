@@ -1966,13 +1966,22 @@ describe("Logo doStopTurtles", () => {
         );
     });
 
-    test("doStopTurtles clears runningMIDI and restores default cursor", () => {
+    test("doStopTurtles clears all notation export flags and restores default cursor", () => {
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.doStopTurtles();
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -2575,26 +2584,44 @@ describe("Logo runLogoCommands", () => {
         expect(Singer.resetMasterVolume).toHaveBeenCalledWith(logo);
     });
 
-    test("clears runningMIDI and restores default cursor when there are no start blocks", () => {
+    test("clears all notation export flags and restores default cursor when there are no start blocks", () => {
         logo.blockList = [];
         mockActivity.blocks.stackList = [];
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
-    test("clears runningMIDI and restores default cursor when there are no turtles", () => {
+    test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -3592,6 +3619,22 @@ describe("Logo runFromBlockNow", () => {
             logo.runningMxml = true;
             logo.runFromBlockNow(logo, 0, 0, 0, null);
             expect(mockActivity.save.afterSaveMxml).toHaveBeenCalled();
+
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockActivity.save.afterSaveMxml.mockImplementationOnce(() => {
+                throw new Error("MXML boom");
+            });
+            logo._exportNotationFinished = false;
+            logo.runningMxml = true;
+            document.body.style.cursor = "wait";
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("MXML boom"),
+                undefined
+            );
+            expect(logo.runningMxml).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            consoleSpy.mockRestore();
 
             logo._exportNotationFinished = false;
             turtle0.singer.suppressOutput = true;
@@ -4755,7 +4798,17 @@ describe("Logo notationMIDI", () => {
         logo._midiData = {};
 
         logo.notationMIDI(["C4", "E4"], ["kick", "snare drum"], 0.5, 0, 90, "piano", [3, 4]);
-        logo.notationMIDI("D4", null, 0.25, 0, 120, "flute", [6, 8], "B♭ minor");
+        logo.notationMIDI(
+            "D4",
+            null,
+            0.25,
+            0,
+            120,
+            "flute",
+            [6, 8],
+            { note: 30, drums: {} },
+            "B♭ minor"
+        );
 
         expect(logo._midiData[0]).toEqual([
             {
@@ -4764,7 +4817,9 @@ describe("Logo notationMIDI", () => {
                 bpm: 90,
                 instrument: "piano",
                 drum: ["kick", "snare drum"],
-                meter: [3, 4]
+                meter: [3, 4],
+                volume: undefined,
+                key: undefined
             },
             {
                 note: "D4",
@@ -4773,6 +4828,7 @@ describe("Logo notationMIDI", () => {
                 instrument: "flute",
                 drum: null,
                 meter: [6, 8],
+                volume: { note: 30, drums: {} },
                 key: "B♭ minor"
             }
         ]);

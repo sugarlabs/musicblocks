@@ -238,16 +238,12 @@ var getNumber = (notename, octave, temperament, edo) => {
     const letter = notename.substring(0, 1).toUpperCase();
     if (letter in NOTESTEP) {
         num += Math.round((NOTESTEP[letter] / 12) * currentEDO);
-        if (notename.length >= 1) {
+        if (notename.length > 1) {
             const delta = notename.substring(1);
-            if (delta === "bb" || delta === DOUBLEFLAT) {
-                num -= 2;
-            } else if (delta === "##" || delta === "x" || delta === "*" || delta === DOUBLESHARP) {
-                num += 2;
-            } else if (delta === "b" || delta === FLAT) {
-                num -= 1;
-            } else if (delta === "#" || delta === SHARP) {
-                num += 1;
+            if (/^[#b♯♭𝄪𝄫x*♮]+$/u.test(delta)) {
+                for (const char of delta) {
+                    num += char === "*" ? 2 : ACCIDENTAL_SEMITONE_MAP[char] || 0;
+                }
             }
         }
     }
