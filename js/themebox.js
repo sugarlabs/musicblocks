@@ -434,9 +434,19 @@ class ThemeBox {
     }
 
     /**
-     * @public
-     * @returns {void}
-     */
+     * Close the theme dropdown by resetting its inline display style and active class
+     * so it collapses immediately without overlapping notification banners.
+    //  * @private
+    //  * @returns {void}
+    //  */
+    // _closeThemeDropdown() {
+    //     const dropdown = document.getElementById("themedropdown");
+    //     if (dropdown) {
+    //         dropdown.style.display = "none";
+    //         dropdown.classList.remove("active");
+    //     }
+    // }
+
     setPreference() {
         let currentPref;
         try {
