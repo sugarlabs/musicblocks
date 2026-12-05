@@ -1714,3 +1714,228 @@ table.black > tbody > tr > td.spacer {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
 }
+
+/* ==========================================================================
+   Just Intonation 2D Lattice Keyboard Widget (Issue #1354)
+   ========================================================================== */
+
+.just-lattice-widget {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px;
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-system);
+    min-width: 580px;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    user-select: none;
+}
+
+.just-lattice-controls,
+.just-lattice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background-color: var(--color-bg-secondary);
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--radius-md, 6px);
+}
+
+.just-lattice-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs, 4px);
+    font-size: var(--font-size-xs, 12px);
+    font-weight: var(--font-weight-semibold, 600);
+    color: var(--color-text-secondary);
+}
+
+.just-lattice-select,
+.just-lattice-input {
+    display: inline-block !important;
+    width: auto !important;
+    height: 28px !important;
+    line-height: 1.2;
+    margin: 0 !important;
+    padding: 2px 8px !important;
+    font-size: var(--font-size-xs, 12px);
+    background-color: var(--color-bg-primary) !important;
+    color: var(--color-text-primary) !important;
+    border: 1px solid var(--color-border-primary) !important;
+    border-radius: var(--radius-sm, 4px) !important;
+    box-sizing: border-box;
+}
+
+.just-lattice-input {
+    width: 82px !important;
+}
+
+.just-lattice-btn-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.just-lattice-btn {
+    padding: 5px 10px;
+    font-size: var(--font-size-xs, 12px);
+    font-weight: var(--font-weight-semibold, 600);
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--radius-sm, 4px);
+    cursor: pointer;
+}
+
+.just-lattice-btn:hover {
+    background-color: var(--color-bg-tertiary);
+}
+
+.just-lattice-btn-active,
+.just-lattice-btn-primary {
+    background-color: var(--color-brand-primary-hover);
+    color: var(--color-text-inverse);
+    border-color: var(--color-brand-primary-hover);
+}
+
+.just-lattice-btn-rec-active {
+    background-color: var(--color-error);
+    color: var(--color-text-inverse);
+    border-color: var(--color-error);
+}
+
+.just-lattice-oct-badge {
+    min-width: 44px;
+    text-align: center;
+    font-size: var(--font-size-xs, 12px);
+    font-weight: var(--font-weight-bold, 700);
+    color: var(--color-text-primary);
+}
+
+.just-lattice-legend {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm, 8px);
+    font-size: 11px;
+    color: var(--color-text-secondary);
+}
+
+.just-lattice-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px;
+}
+
+.just-lattice-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(76px, 1fr));
+    gap: 6px;
+}
+
+.just-lattice-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-height: 44px;
+    padding: 3px 2px;
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--radius-md, 6px);
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    touch-action: manipulation;
+}
+
+.just-lattice-cell:hover {
+    background-color: var(--color-bg-tertiary);
+}
+
+.just-lattice-cell:focus-visible,
+.just-lattice-btn:focus-visible,
+.just-lattice-select:focus-visible,
+.just-lattice-input:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+    box-shadow: var(--shadow-focus);
+}
+
+.just-lattice-cell-pyth {
+    border-color: var(--color-brand-primary);
+}
+
+.just-lattice-cell-root {
+    background-color: var(--color-info-bg);
+    border: 2px solid var(--color-info);
+}
+
+.just-lattice-cell-preset {
+    background-color: var(--color-success-bg);
+    border: 2px solid var(--color-success);
+}
+
+.just-lattice-cell-wolf {
+    background-color: var(--color-warning-bg);
+    border: 2px solid var(--color-warning);
+}
+
+.just-lattice-cell-active {
+    background-color: var(--color-selector-selected) !important;
+    color: var(--color-text-inverse) !important;
+    border-color: var(--color-brand-primary-hover) !important;
+}
+
+.just-lattice-cell-ratio {
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-sm, 14px);
+    font-weight: var(--font-weight-bold, 700);
+    line-height: 1.1;
+}
+
+.just-lattice-cell-note {
+    font-size: var(--font-size-xs, 12px);
+    font-weight: var(--font-weight-semibold, 600);
+}
+
+.just-lattice-cell-cents {
+    font-size: 9.5px;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+}
+
+.just-lattice-cell-active .just-lattice-cell-cents {
+    color: var(--color-text-inverse);
+}
+
+.just-lattice-inspector {
+    padding: 6px 12px;
+    border: 1px solid var(--color-border-primary);
+    border-left: 4px solid var(--color-info);
+    border-radius: var(--radius-md, 6px);
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    min-height: 28px;
+}
+
+.highcontrast .just-lattice-btn-active,
+.highcontrast .just-lattice-btn-primary,
+.highcontrast .just-lattice-cell-active {
+    background-color: var(--color-selector-bg) !important;
+    color: var(--color-selector-text) !important;
+    border-color: var(--color-border-primary) !important;
+}
+
+.highcontrast .just-lattice-cell-active .just-lattice-cell-cents {
+    color: var(--color-selector-text) !important;
+}
