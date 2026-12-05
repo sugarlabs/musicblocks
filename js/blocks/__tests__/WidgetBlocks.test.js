@@ -503,8 +503,12 @@ describe("setupWidgetBlocks", () => {
 
             // Second call: proceeds
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0");
-            expect(logo.setTurtleListener).toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                "_tempo_0_tempoBlk",
+                expect.any(Function)
+            );
         });
 
         it("starts each run with no recorded turtles", () => {
@@ -562,7 +566,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.inPitchDrumMatrix).toBe(true);
             // So the selected cells are saved on this block.
             expect(logo.pitchDrumMatrix.blockNo).toBe("pdmBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("pdmBlk", 0, "_pitchdrummatrix_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "pdmBlk",
+                0,
+                "_pitchdrummatrix_0_pdmBlk"
+            );
         });
 
         it("stops recording once the block has run, so later notes play", () => {
@@ -621,8 +629,16 @@ describe("setupWidgetBlocks", () => {
         it("sets dispatch block and listener", () => {
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("meterBlk", 0, "_meterwidget_0");
-            expect(logo.setTurtleListener).toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "meterBlk",
+                0,
+                "_meterwidget_0_meterBlk"
+            );
+            expect(logo.setTurtleListener).toHaveBeenCalledWith(
+                0,
+                "_meterwidget_0_meterBlk",
+                expect.any(Function)
+            );
         });
 
         // Meter 3 beats with the beat value 1 / 4, or as one number block.
@@ -842,7 +858,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
             expect(logo.aiDebugger).toBeDefined();
             expect(logo.sample).not.toBe(logo.aiDebugger);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it("does not depend on sampler state being initialized", () => {
@@ -857,7 +877,11 @@ describe("setupWidgetBlocks", () => {
 
             const result = aiDebugger.flow(["childBlk"], logo, 0, "debuggerBlk");
             expect(result).toEqual(["childBlk", 1]);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it.each(["aidebugger", "reflection"])(
@@ -1643,7 +1667,314 @@ describe("setupWidgetBlocks", () => {
 
             expect(logo.inSample).toBe(false);
             expect(logo.sample).toBeNull();
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("aiMusicBlk", 0, "_aimusic_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "aiMusicBlk",
+                0,
+                "_aimusic_0_aiMusicBlk"
+            );
         });
+    });
+
+    describe("Nested Clamp Listener Isolation & Depth Guards (Issue #10685)", () => {
+        let listeners;
+
+        beforeEach(() => {
+            listeners = {};
+            logo.setTurtleListener = jest.fn((turtle, name, fn) => {
+                listeners[name] = fn;
+            });
+            activity.blocks.blockList = {
+                outerBlk: { connections: [null, null, null] },
+                innerBlk: { connections: [null, null, null] }
+            };
+            logo.synth.temperamentChanged = jest.fn();
+            logo.pitchDrumMatrix = {
+                clearBlocks: jest.fn(),
+                hasPitchRows: jest.fn(() => true),
+                init: jest.fn(),
+                makeClickable: jest.fn(),
+                drums: [],
+                rowLabels: [],
+                rowArgs: []
+            };
+            logo.phraseMaker = {
+                clearBlocks: jest.fn(),
+                init: jest.fn(),
+                addTuplet: jest.fn(),
+                addNotes: jest.fn(),
+                makeClickable: jest.fn(),
+                rowLabels: [],
+                rowArgs: [],
+                graphicsBlocks: []
+            };
+            logo.legoWidget = {
+                clearBlocks: jest.fn(),
+                init: jest.fn(),
+                rowLabels: [],
+                rowArgs: []
+            };
+        });
+
+        it.each([
+            ["temperament", "outerBlk", "innerBlk", "_temperament_0"],
+            ["sampler", "outerBlk", "innerBlk", "_sampler_0"],
+            ["timbre", "outerBlk", "innerBlk", "_timbre_0"],
+            ["meterwidget", "outerBlk", "innerBlk", "_meterwidget_0"],
+            ["oscilloscope", "outerBlk", "innerBlk", "_oscilloscope_0"],
+            ["modewidget", "outerBlk", "innerBlk", "_modewidget_0"],
+            ["chordbuilder", "outerBlk", "innerBlk", "_chordbuilder_0"],
+            ["tempo", "outerBlk", "innerBlk", "_tempo_0"],
+            ["arpeggiomatrix", "outerBlk", "innerBlk", "_arpeggio_0"],
+            ["pitchdrummatrix", "outerBlk", "innerBlk", "_pitchdrummatrix_0"],
+            ["pitchslider", "outerBlk", "innerBlk", "_pitchslider_0"],
+            ["pitchstaircase", "outerBlk", "innerBlk", "_pitchstaircase_0"],
+            ["rhythmruler2", "outerBlk", "innerBlk", "_rhythmruler_0"],
+            ["matrix", "outerBlk", "innerBlk", "_matrix_0"],
+            ["status", "outerBlk", "innerBlk", "_status_0"],
+            ["aimusic", "outerBlk", "innerBlk", "_aimusic_0"],
+            ["reflection", "outerBlk", "innerBlk", "_reflection_0"],
+            ["legobricks", "outerBlk", "innerBlk", "_legobricks_0"],
+            ["aidebugger", "outerBlk", "innerBlk", "_aidebugger_0"]
+        ])(
+            "registers distinct non-overwriting listeners for nested %s clamps",
+            (blockName, blk1, blk2, basePrefix) => {
+                const block = getBlock(blockName);
+
+                block.flow(["child1"], logo, 0, blk1);
+                block.flow(["child1"], logo, 0, blk1);
+                block.flow(["child2"], logo, 0, blk2);
+                block.flow(["child2"], logo, 0, blk2);
+
+                const outerName = `${basePrefix}_${blk1}`;
+                const innerName = `${basePrefix}_${blk2}`;
+
+                expect(logo.setDispatchBlock).toHaveBeenCalledWith(blk1, 0, outerName);
+                expect(logo.setDispatchBlock).toHaveBeenCalledWith(blk2, 0, innerName);
+                expect(listeners[outerName]).toEqual(expect.any(Function));
+                expect(listeners[innerName]).toEqual(expect.any(Function));
+                expect(listeners[outerName]).not.toBe(listeners[innerName]);
+            }
+        );
+
+        it("delivers each nested clamp's own block id to its widget when both listeners fire", () => {
+            // 1. MeterWidget: constructor receives the owning blk
+            activity.blocks.blockList = {
+                outerBlk: { connections: [null, null, null] },
+                innerBlk: { connections: [null, null, null] },
+                1: { connections: [null, 2, 3] },
+                2: { value: 4 },
+                3: { name: "divide", connections: [null, 4, 5] },
+                4: { value: 1 },
+                5: { value: 4 }
+            };
+            global.MeterWidget.mockClear();
+            getBlock("meterwidget").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("meterwidget").flow(["c2"], logo, 0, "innerBlk");
+            logo._meterBlock = 1;
+            listeners["_meterwidget_0_innerBlk"]();
+            listeners["_meterwidget_0_outerBlk"]();
+            expect(global.MeterWidget.mock.calls.map(c => c[1])).toEqual(["innerBlk", "outerBlk"]);
+
+            // 2. PitchDrumMatrix: each listener restores its own blockNo before init
+            const pdmBlockNos = [];
+            logo.pitchDrumMatrix.init.mockImplementation(() => {
+                pdmBlockNos.push(logo.pitchDrumMatrix.blockNo);
+            });
+            getBlock("pitchdrummatrix").flow(["c1"], logo, 0, "outerBlk");
+            logo.pitchDrumMatrix.drums.push("kick drum");
+            logo.pitchDrumMatrix.rowLabels.push("sol");
+            getBlock("pitchdrummatrix").flow(["c2"], logo, 0, "innerBlk");
+            listeners["_pitchdrummatrix_0_innerBlk"]();
+            listeners["_pitchdrummatrix_0_outerBlk"]();
+            expect(pdmBlockNos).toEqual(["innerBlk", "outerBlk"]);
+
+            // 3. Matrix (PhraseMaker): each listener restores its own blockNo before init
+            const pmBlockNos = [];
+            logo.phraseMaker.init.mockImplementation(() => {
+                pmBlockNos.push(logo.phraseMaker.blockNo);
+            });
+            getBlock("matrix").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("matrix").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("matrix").flow(["c2"], logo, 0, "innerBlk");
+            logo.tupletRhythms = [["note", 0.25, "C4"]];
+            logo.phraseMaker.rowLabels = ["do"];
+            listeners["_matrix_0_innerBlk"]();
+            listeners["_matrix_0_outerBlk"]();
+            expect(pmBlockNos).toEqual(["innerBlk", "outerBlk"]);
+
+            // 4. LegoBricks: each listener restores its own blockNo before init
+            const legoBlockNos = [];
+            logo.legoWidget.init.mockImplementation(() => {
+                legoBlockNos.push(logo.legoWidget.blockNo);
+            });
+            getBlock("legobricks").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("legobricks").flow(["c1"], logo, 0, "outerBlk");
+            logo.legoWidget.rowLabels = ["do"];
+            getBlock("legobricks").flow(["c2"], logo, 0, "innerBlk");
+            listeners["_legobricks_0_innerBlk"]();
+            listeners["_legobricks_0_outerBlk"]();
+            expect(legoBlockNos).toEqual(["innerBlk", "outerBlk"]);
+
+            // 5. Timbre: each listener restores its own blockNo before init
+            const timbreBlockNos = [];
+            getBlock("timbre").flow(["piano", "c1"], logo, 0, "outerBlk");
+            getBlock("timbre").flow(["piano", "c1"], logo, 0, "outerBlk");
+            logo.timbre.init.mockImplementation(() => {
+                timbreBlockNos.push(logo.timbre.blockNo);
+            });
+            getBlock("timbre").flow(["flute", "c2"], logo, 0, "innerBlk");
+            listeners["_timbre_0_innerBlk"]();
+            listeners["_timbre_0_outerBlk"]();
+            expect(timbreBlockNos).toEqual(["innerBlk", "outerBlk"]);
+
+            // 6. RhythmRuler: each listener restores its own rulerBlock before init
+            const rrBlockNos = [];
+            logo.rhythmRuler = {
+                Rulers: [],
+                Drums: [],
+                init: jest.fn(() => {
+                    rrBlockNos.push(logo.rhythmRuler.rulerBlock);
+                })
+            };
+            getBlock("rhythmruler2").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("rhythmruler2").flow(["c2"], logo, 0, "innerBlk");
+            listeners["_rhythmruler_0_innerBlk"]();
+            listeners["_rhythmruler_0_outerBlk"]();
+            expect(rrBlockNos).toEqual(["innerBlk", "outerBlk"]);
+
+            // 7. AIMusic: both listeners survive and fire (inner lazy-loads with innerBlk, outer invokes init)
+            logo.runFromBlockNow.mockClear();
+            getBlock("aimusic").flow(["c1"], logo, 0, "outerBlk");
+            getBlock("aimusic").flow(["c2"], logo, 0, "innerBlk");
+            listeners["_aimusic_0_innerBlk"]();
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "innerBlk", true, "");
+            expect(logo.aiMusic.init).not.toHaveBeenCalled();
+            listeners["_aimusic_0_outerBlk"]();
+            expect(logo.aiMusic.init).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps nested Tempo BPMs [90, 100, 120] and inTempo active until outermost clamp exits", () => {
+            const tempo = getBlock("tempo");
+
+            // Single-clamp control
+            tempo.flow(["cSingle"], logo, 0, "singleBlk");
+            tempo.flow(["cSingle"], logo, 0, "singleBlk");
+            expect(logo.inTempo).toBe(true);
+            logo.tempo.BPMs.push(80);
+            listeners["_tempo_0_singleBlk"]();
+            expect(logo.inTempo).toBe(false);
+            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
+            expect(logo.tempo.BPMs).toEqual([80]);
+
+            // Nested Tempo: 90 -> [100] -> 120
+            logo.tempo.init.mockClear();
+            tempo.flow(["cOuter"], logo, 0, "outerBlk");
+            expect(logo.inTempo).toBe(true);
+            expect(logo.tempo.BPMs).toEqual([]);
+            logo.tempo.BPMs.push(90);
+
+            // Inner Tempo enters: must not wipe outer BPMs
+            tempo.flow(["cInner"], logo, 0, "innerBlk");
+            expect(logo.inTempo).toBe(true);
+            expect(logo.tempo.BPMs).toEqual([90]);
+            logo.tempo.BPMs.push(100);
+
+            // Inner Tempo exits: must keep inTempo true and defer init until outer exits
+            listeners["_tempo_0_innerBlk"]();
+            expect(logo.inTempo).toBe(true);
+            expect(logo.tempo.init).not.toHaveBeenCalled();
+
+            // Outer BPM after inner clamp still records because inTempo is still true
+            if (logo.inTempo) {
+                logo.tempo.BPMs.push(120);
+            }
+
+            // Outer Tempo exits: resets inTempo and opens widget with all 3 entries
+            listeners["_tempo_0_outerBlk"]();
+            expect(logo.inTempo).toBe(false);
+            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
+            expect(logo.tempo.BPMs).toEqual([90, 100, 120]);
+        });
+
+        it.each([
+            ["sampler", "inSample", "_sampler_0"],
+            ["meterwidget", "insideMeterWidget", "_meterwidget_0"],
+            ["oscilloscope", "inOscilloscope", "_oscilloscope_0"],
+            ["modewidget", "insideModeWidget", "_modewidget_0"],
+            ["chordbuilder", "insideChordBuilder", "_chordbuilder_0"],
+            ["pitchdrummatrix", "inPitchDrumMatrix", "_pitchdrummatrix_0"],
+            ["pitchslider", "inPitchSlider", "_pitchslider_0"],
+            ["pitchstaircase", "inPitchStaircase", "_pitchstaircase_0"],
+            ["status", "inStatusMatrix", "_status_0"],
+            ["reflection", "inReflectionMatrix", "_reflection_0"],
+            ["legobricks", "inLegoWidget", "_legobricks_0"]
+        ])(
+            "preserves shared %s (%s) flag across inner exit until outermost clamp completes",
+            (blockName, flagName, basePrefix) => {
+                const block = getBlock(blockName);
+                const origModeWidget = global.ModeWidget.getMockImplementation();
+                const origChordBuilder = global.ChordBuilderWidget.getMockImplementation();
+                global.ModeWidget.mockImplementation(() => ({
+                    widgetWindow: { show: jest.fn() }
+                }));
+                global.ChordBuilderWidget.mockImplementation(() => ({
+                    widgetWindow: { show: jest.fn() }
+                }));
+                logo.pitchSlider = { init: jest.fn(), frequencies: [] };
+                logo.pitchStaircase = { init: jest.fn(), Stairs: [], stairPitchBlocks: [] };
+                if (blockName === "meterwidget") {
+                    activity.blocks.blockList = {
+                        outerBlk: { connections: [null, null, null] },
+                        innerBlk: { connections: [null, null, null] },
+                        1: { connections: [null, 2, 3] },
+                        2: { value: 4 },
+                        3: { name: "divide", connections: [null, 4, 5] },
+                        4: { value: 1 },
+                        5: { value: 4 }
+                    };
+                }
+
+                try {
+                    // Enter outer clamp (replay once only if lazy loading returned an interruption)
+                    const res = block.flow(["c1"], logo, 0, "outerBlk");
+                    if (Array.isArray(res) && res[2] === true) {
+                        block.flow(["c1"], logo, 0, "outerBlk");
+                    }
+                    expect(logo[flagName]).toBe(true);
+
+                    // Seed collection state that nested entry must not wipe
+                    if (blockName === "meterwidget") logo._meterBlock = 1;
+                    if (blockName === "oscilloscope") logo.oscilloscopeTurtles.push("turtle0");
+                    if (blockName === "pitchslider") logo.pitchSlider.frequencies.push(440);
+                    if (blockName === "pitchstaircase") logo.pitchStaircase.Stairs.push("C4");
+
+                    // Enter inner clamp
+                    block.flow(["c2"], logo, 0, "innerBlk");
+                    expect(logo[flagName]).toBe(true);
+
+                    if (blockName === "meterwidget") expect(logo._meterBlock).toBe(1);
+                    if (blockName === "oscilloscope") {
+                        expect(logo.oscilloscopeTurtles).toEqual(["turtle0"]);
+                    }
+                    if (blockName === "pitchslider") {
+                        expect(logo.pitchSlider.frequencies).toEqual([440]);
+                    }
+                    if (blockName === "pitchstaircase") {
+                        expect(logo.pitchStaircase.Stairs).toEqual(["C4"]);
+                    }
+
+                    // Exit inner clamp: flag must stay true for outer clamp
+                    listeners[`${basePrefix}_innerBlk`]();
+                    expect(logo[flagName]).toBe(true);
+
+                    // Exit outer clamp: flag resets to false
+                    listeners[`${basePrefix}_outerBlk`]();
+                    expect(logo[flagName]).toBe(false);
+                } finally {
+                    global.ModeWidget.mockImplementation(origModeWidget);
+                    global.ChordBuilderWidget.mockImplementation(origChordBuilder);
+                }
+            }
+        );
     });
 });
