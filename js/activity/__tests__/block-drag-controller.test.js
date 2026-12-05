@@ -223,6 +223,8 @@ describe("BlockDragController", () => {
             expect(typeof blocks.moveBlockRelativeBatched).toBe("function");
             expect(typeof blocks.moveStackRelative).toBe("function");
             expect(typeof blocks.findDockCandidate).toBe("function");
+            expect(typeof blocks.findKeyboardDropTargets).toBe("function");
+            expect(typeof blocks.dropBlockAtTarget).toBe("function");
             expect(typeof blocks.blockMoved).toBe("function");
         });
     });
@@ -2025,6 +2027,527 @@ describe("BlockDragController", () => {
             expect(blocks.redoActionHistory.length).toBe(1);
             expect(blocks.dragStartX).toBeUndefined();
             expect(blocks.dragStartY).toBeUndefined();
+        });
+    });
+
+    describe("keyboard pick-up and drop (findKeyboardDropTargets & dropBlockAtTarget)", () => {
+        function makeKeyboardBlocks(blockList) {
+            const blocks = makeBlocks(blockList);
+            blocks.findTopBlock = blk => {
+                if (blk === null || blk === undefined || !blockList[blk]) return blk;
+                let curr = blk;
+                const seen = new Set();
+                while (
+                    blockList[curr] &&
+                    blockList[curr].connections &&
+                    blockList[curr].connections[0] !== null &&
+                    blockList[curr].connections[0] !== undefined &&
+                    !seen.has(curr)
+                ) {
+                    seen.add(curr);
+                    curr = blockList[curr].connections[0];
+                }
+                return curr;
+            };
+            return blocks;
+        }
+
+        function makeClampBlock({ x, y, docks, connections, name = "repeat" }) {
+            return makeFlowBlock({ x, y, docks, connections, name });
+        }
+
+        it("returns flow docks (after and inside clamp body) for a flow block, excluding argument docks", () => {
+            const repeat = makeClampBlock({
+                x: 100,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [40, 10, "numberin"],
+                    [20, 30, "in"],
+                    [0, 80, "in"]
+                ],
+                connections: [null, null, null, null]
+            });
+            const step = makeFlowBlock({
+                x: 300,
+                y: 300,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "forward"
+            });
+            const moving = makeFlowBlock({
+                x: 800,
+                y: 800,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "right"
+            });
+
+            const blocks = makeKeyboardBlocks([repeat, step, moving]);
+            const targets = blocks.findKeyboardDropTargets(2);
+
+            expect(targets).toEqual([
+                { targetBlock: 0, connectionIndex: 2, dockX: 120, dockY: 130 },
+                { targetBlock: 0, connectionIndex: 3, dockX: 100, dockY: 180 },
+                { targetBlock: 1, connectionIndex: 1, dockX: 300, dockY: 340 }
+            ]);
+        });
+
+        it("returns only compatible argument docks for an argument block", () => {
+            const repeat = makeClampBlock({
+                x: 100,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [40, 10, "numberin"],
+                    [20, 30, "in"],
+                    [0, 80, "in"]
+                ],
+                connections: [null, null, null, null]
+            });
+            const forward = makeFlowBlock({
+                x: 100,
+                y: 200,
+                docks: [
+                    [0, 0, "out"],
+                    [40, 210, "numberin"],
+                    [0, 240, "in"]
+                ],
+                connections: [null, null, null],
+                name: "forward"
+            });
+            const num = makeMovingArg({ value: 42 });
+            num.container = { x: 900, y: 900 };
+
+            const blocks = makeKeyboardBlocks([repeat, forward, num]);
+            const targets = blocks.findKeyboardDropTargets(2);
+
+            expect(targets).toEqual([
+                { targetBlock: 0, connectionIndex: 1, dockX: 140, dockY: 110 },
+                { targetBlock: 1, connectionIndex: 1, dockX: 140, dockY: 410 }
+            ]);
+        });
+
+        it("excludes own drag group, trashed blocks, inCollapsed blocks, collapsed non-inline blocks, and noHit docks", () => {
+            // Moving stack: block 0 -> child block 1
+            const movingTop = makeFlowBlock({
+                x: 0,
+                y: 0,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, 1]
+            });
+            const movingChild = makeFlowBlock({
+                x: 0,
+                y: 40,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [0, null]
+            });
+            const trashed = makeFlowBlock({
+                x: 200,
+                y: 0,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null]
+            });
+            trashed.trash = true;
+
+            const inCollapsed = makeFlowBlock({
+                x: 200,
+                y: 50,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null]
+            });
+            inCollapsed.inCollapsed = true;
+
+            const collapsedClamp = makeFlowBlock({
+                x: 200,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [20, 30, "in"],
+                    [0, 80, "in"]
+                ],
+                connections: [null, null, null]
+            });
+            collapsedClamp.isCollapsible = () => true;
+            collapsedClamp.isInlineCollapsible = () => false;
+            collapsedClamp.collapsed = true;
+
+            const hostWithNoHit = makeFlowBlock({
+                x: 200,
+                y: 200,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, 6]
+            });
+            const noHit = makeFlowBlock({
+                x: 200,
+                y: 240,
+                docks: [[0, 0, "out"]],
+                connections: [5]
+            });
+            noHit.isNoHitBlock = () => true;
+
+            const inlineCollapsed = makeFlowBlock({
+                x: 200,
+                y: 300,
+                docks: [
+                    [0, 0, "out"],
+                    [20, 30, "in"],
+                    [0, 80, "in"]
+                ],
+                connections: [null, null, null]
+            });
+            inlineCollapsed.isInlineCollapsible = () => true;
+            inlineCollapsed.collapsed = true;
+
+            const blocks = makeKeyboardBlocks([
+                movingTop,
+                movingChild,
+                trashed,
+                inCollapsed,
+                collapsedClamp,
+                hostWithNoHit,
+                noHit,
+                inlineCollapsed
+            ]);
+
+            const targets = blocks.findKeyboardDropTargets(0);
+            expect(targets).toEqual([
+                { targetBlock: 7, connectionIndex: 2, dockX: 200, dockY: 380 }
+            ]);
+        });
+
+        it("orders stacks by top block position then reading order, puts current position first, and appends ownStack", () => {
+            // Stack A (top at x: 200, y: 100): parent 0 -> moving block 1
+            const stackATop = makeClampBlock({
+                x: 200,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [20, 30, "in"],
+                    [0, 80, "in"]
+                ],
+                connections: [null, 1, null]
+            });
+            const moving = makeFlowBlock({
+                x: 220,
+                y: 130,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [0, null]
+            });
+            // Stack B (top at x: 50, y: 20): higher up than Stack A
+            const stackBTop = makeFlowBlock({
+                x: 50,
+                y: 20,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, 3]
+            });
+            const stackBChild = makeFlowBlock({
+                x: 50,
+                y: 60,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [2, null]
+            });
+            // Stack C (top at x: 300, y: 20): same y as B, larger x -> after B, before A
+            const stackCTop = makeFlowBlock({
+                x: 300,
+                y: 20,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null]
+            });
+
+            const blocks = makeKeyboardBlocks([
+                stackATop,
+                moving,
+                stackBTop,
+                stackBChild,
+                stackCTop
+            ]);
+            const findTopSpy = jest.spyOn(blocks, "findTopBlock");
+            const targets = blocks.findKeyboardDropTargets(1);
+
+            // Resolved once per unique targetBlock before sorting (never inside sort comparator)
+            expect(findTopSpy).toHaveBeenCalledTimes(4);
+
+            expect(targets).toEqual([
+                // Current position (block 0 slot 1) first
+                { targetBlock: 0, connectionIndex: 1, dockX: 220, dockY: 130 },
+                // Stack B (y: 20, x: 50) in reading order
+                { targetBlock: 2, connectionIndex: 1, dockX: 50, dockY: 60 },
+                { targetBlock: 3, connectionIndex: 1, dockX: 50, dockY: 100 },
+                // Stack C (y: 20, x: 300)
+                { targetBlock: 4, connectionIndex: 1, dockX: 300, dockY: 60 },
+                // Remaining dock on Stack A (y: 100, x: 200)
+                { targetBlock: 0, connectionIndex: 2, dockX: 200, dockY: 180 },
+                // Own stack at the end because block 1 is connected
+                { ownStack: true }
+            ]);
+        });
+
+        it("dropBlockAtTarget moves the drag group onto the target dock, records undo, calls blockMoved and adjustDocks", async () => {
+            const host = makeFlowBlock({
+                x: 300,
+                y: 400,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "host"
+            });
+            const moving = makeFlowBlock({
+                x: 10,
+                y: 20,
+                docks: [
+                    [5, 10, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, 2],
+                name: "moving"
+            });
+            const child = makeFlowBlock({
+                x: 10,
+                y: 60,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [1, null],
+                name: "child"
+            });
+
+            const blocks = makeKeyboardBlocks([host, moving, child]);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+
+            const targets = blocks.findKeyboardDropTargets(1);
+            const hostTarget = targets.find(t => t.targetBlock === 0);
+            expect(hostTarget).toBeDefined();
+
+            await blocks.dropBlockAtTarget(1, hostTarget);
+
+            // Top dock of block 1 lands exactly on hostTarget (300, 440)
+            expect(moving.container.x + moving.docks[0][0]).toBe(hostTarget.dockX);
+            expect(moving.container.y + moving.docks[0][1]).toBe(hostTarget.dockY);
+            // Child moved with the drag group by the exact same delta (285, 410)
+            expect(child.container.x).toBe(295);
+            expect(child.container.y).toBe(470);
+            // Connected and undo recorded from starting coordinates (10, 20)
+            expect(moving.connections[0]).toBe(0);
+            expect(host.connections[1]).toBe(1);
+            expect(blocks.actionHistory).toEqual([
+                expect.objectContaining({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 10,
+                    oldY: 20,
+                    newX: 295,
+                    newY: 430
+                })
+            ]);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+            expect(blocks.hideSnapIndicator).toHaveBeenCalled();
+        });
+
+        it("dropBlockAtTarget with ownStack disconnects the block where no dock is in range", async () => {
+            const host = makeFlowBlock({
+                x: 100,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, 1],
+                name: "host"
+            });
+            host.width = 120;
+            const moving = makeFlowBlock({
+                x: 100,
+                y: 140,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [0, null],
+                name: "moving"
+            });
+
+            const blocks = makeKeyboardBlocks([host, moving]);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+
+            await blocks.dropBlockAtTarget(1, { ownStack: true });
+
+            expect(moving.connections[0]).toBeNull();
+            expect(host.connections[1]).toBeNull();
+            expect(blocks.findDockCandidate(1)).toBeNull();
+            expect(moving.container.x).toBeGreaterThan(220);
+            expect(blocks.actionHistory).toHaveLength(1);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+            expect(blocks.hideSnapIndicator).toHaveBeenCalled();
+        });
+
+        it("dropBlockAtTarget awaits blockMoved before calling adjustDocks and hideSnapIndicator", async () => {
+            const host = makeFlowBlock({
+                x: 0,
+                y: 0,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "host"
+            });
+            const moving = makeFlowBlock({
+                x: 100,
+                y: 100,
+                docks: [[0, 0, "out"]],
+                connections: [null],
+                name: "moving"
+            });
+
+            const blocks = makeKeyboardBlocks([host, moving]);
+            let resolveMove;
+            blocks.blockMoved = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveMove = resolve;
+                    })
+            );
+            blocks.findTopBlock = jest.fn().mockReturnValue(0);
+
+            const dropPromise = blocks.dropBlockAtTarget(1, {
+                targetBlock: 0,
+                connectionIndex: 1,
+                dockX: 0,
+                dockY: 40
+            });
+            await Promise.resolve();
+
+            expect(blocks.blockMoved).toHaveBeenCalledWith(1);
+            expect(blocks.adjustDocks).not.toHaveBeenCalled();
+            expect(blocks.hideSnapIndicator).not.toHaveBeenCalled();
+
+            resolveMove();
+            await dropPromise;
+
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+            expect(blocks.hideSnapIndicator).toHaveBeenCalledTimes(1);
+        });
+
+        it("dropBlockAtTarget recomputes live dock coordinates when the target moved after pick-up", async () => {
+            const host = makeFlowBlock({
+                x: 100,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "host"
+            });
+            const moving = makeFlowBlock({
+                x: 10,
+                y: 20,
+                docks: [
+                    [5, 10, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "moving"
+            });
+
+            const blocks = makeKeyboardBlocks([host, moving]);
+            blocks.actionHistory = [];
+            blocks.redoActionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+            const targets = blocks.findKeyboardDropTargets(1);
+            expect(targets[0]).toMatchObject({ targetBlock: 0, dockX: 100, dockY: 140 });
+
+            // Move the target block after pick-up before Enter
+            host.container.x = 250;
+            host.container.y = 320;
+
+            const dropped = await blocks.dropBlockAtTarget(1, targets[0]);
+
+            expect(dropped).toBe(true);
+            expect(moving.container.x + moving.docks[0][0]).toBe(250);
+            expect(moving.container.y + moving.docks[0][1]).toBe(360);
+            expect(moving.connections[0]).toBe(0);
+            expect(host.connections[1]).toBe(1);
+        });
+
+        it("dropBlockAtTarget returns false without moving when the target block was trashed after pick-up", async () => {
+            const host = makeFlowBlock({
+                x: 100,
+                y: 100,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "host"
+            });
+            const moving = makeFlowBlock({
+                x: 10,
+                y: 20,
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections: [null, null],
+                name: "moving"
+            });
+
+            const blocks = makeKeyboardBlocks([host, moving]);
+            const blockMovedSpy = jest.spyOn(blocks, "blockMoved");
+            const targets = blocks.findKeyboardDropTargets(1);
+
+            host.trash = true;
+
+            const dropped = await blocks.dropBlockAtTarget(1, targets[0]);
+
+            expect(dropped).toBe(false);
+            expect(moving.container.x).toBe(10);
+            expect(moving.container.y).toBe(20);
+            expect(moving.connections[0]).toBeNull();
+            expect(blockMovedSpy).not.toHaveBeenCalled();
+            expect(blocks.adjustDocks).not.toHaveBeenCalled();
+            expect(blocks.hideSnapIndicator).toHaveBeenCalled();
         });
     });
 });
