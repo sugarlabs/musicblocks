@@ -2256,6 +2256,125 @@ describe("Utility Functions (logic-only)", () => {
 
             Synth._getFrequency = originalGetFrequency;
         });
+
+        it("should handle chord array when frequency conversion returns undefined without throwing TypeError", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "just intonation";
+            const originalGetFrequency = Synth._getFrequency;
+            Synth._getFrequency = jest.fn().mockReturnValue(undefined);
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["F#4", "A#4", "C#5"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledWith(
+                ["F#4", "A#4", "C#5"],
+                0.25,
+                expect.anything()
+            );
+
+            Synth._getFrequency = originalGetFrequency;
+            Synth.inTemperament = "equal";
+        });
+
+        it("should handle chord playback with real frequency conversion for non-EDO temperaments", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "Pythagorean";
+            Synth.temperamentChanged("Pythagorean", "C4");
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["F#4", "A#4", "C#5"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalled();
+            const calledNotes = mockSynth.triggerAttackRelease.mock.calls[0][0];
+            expect(Array.isArray(calledNotes)).toBe(true);
+            expect(calledNotes.length).toBe(3);
+            calledNotes.forEach(freq => {
+                expect(typeof freq).toBe("number");
+                expect(freq).toBeGreaterThan(0);
+                expect(isNaN(freq)).toBe(false);
+            });
+
+            Synth.inTemperament = "equal";
+        });
+
+        it("should fall back gracefully for unresolved scalar and partially unresolved chord notes with nonzero cents", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "just intonation";
+            Synth.temperamentChanged("just intonation", "C4");
+            const cents = 10;
+            const expectedC4 = Synth._getFrequency("C4", false) * Math.pow(2, cents / 1200);
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["C4", "unresolvedPitch"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0,
+                    undefined,
+                    cents
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(1);
+            const calledChord = mockSynth.triggerAttackRelease.mock.calls[0][0];
+            expect(Array.isArray(calledChord)).toBe(true);
+            expect(calledChord).toHaveLength(2);
+            expect(calledChord[0]).toBeCloseTo(expectedC4, 5);
+            expect(calledChord[1]).toBe("unresolvedPitch");
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "unresolvedPitch",
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0,
+                    undefined,
+                    cents
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(2);
+            expect(mockSynth.triggerAttackRelease.mock.calls[1][0]).toBe("unresolvedPitch");
+
+            Synth.inTemperament = "equal";
+        });
     });
 
     describe("_performNotes glide/portamento setNote routing ", () => {
@@ -4699,15 +4818,52 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             synth.temperamentChanged("equal", "F♯4");
 
             // Pythagorean and Just intonation
-            synth.temperamentChanged("pythagorean", "C4");
+            synth.temperamentChanged("Pythagorean", "C4");
             expect(Object.keys(synth.noteFrequencies).length).toBeGreaterThan(0);
+            expect(synth.noteFrequencies["C#"]).toBeDefined();
+            expect(synth.noteFrequencies["D#"]).toBeDefined();
+            expect(synth.noteFrequencies["F#"]).toBeDefined();
+            expect(synth.noteFrequencies["G#"]).toBeDefined();
+            expect(synth.noteFrequencies["A#"]).toBeDefined();
+            expect(synth._getFrequency("F#4", false)).toBeGreaterThan(0);
 
             synth.temperamentChanged("just intonation", "C4");
             expect(Object.keys(synth.noteFrequencies).length).toBeGreaterThan(0);
+            expect(synth.noteFrequencies["C#"]).toBeDefined();
+            expect(synth.noteFrequencies["D#"]).toBeDefined();
+            expect(synth.noteFrequencies["F#"]).toBeDefined();
+            expect(synth.noteFrequencies["G#"]).toBeDefined();
+            expect(synth.noteFrequencies["A#"]).toBeDefined();
+
+            // Custom non-EDO temperament with ASCII accidental labels (# and b)
+            // Pins the self-deletion bug where `note === key` deleted ASCII keys.
+            const origGetTemp = global.getTemperament;
+            const origToneFreq = Tone.Frequency;
+            const asciiRatioTemp = {
+                0: [1, "C", 4],
+                1: [1.067, "C#", 4],
+                2: [1.125, "D", 4],
+                3: [1.185, "Eb", 4]
+            };
+            global.getTemperament = jest.fn(name =>
+                name === "ascii-ratio-temp" ? asciiRatioTemp : origGetTemp(name)
+            );
+            Tone.Frequency = jest.fn(() => ({ toFrequency: () => 261.63 }));
+            try {
+                synth.inTemperament = "ascii-ratio-temp";
+                synth.changeInTemperament = true;
+                synth.temperamentChanged("ascii-ratio-temp", "C4");
+                expect(synth.noteFrequencies["C#"]).toEqual([4, 1.067 * 261.63]);
+                expect(synth.noteFrequencies["Eb"]).toEqual([4, 1.185 * 261.63]);
+                expect(synth._getFrequency("C#4", false)).toBeCloseTo(1.067 * 261.63, 5);
+                expect(synth._getFrequency("Eb4", false)).toBeCloseTo(1.185 * 261.63, 5);
+            } finally {
+                Tone.Frequency = origToneFreq;
+                global.getTemperament = origGetTemp;
+            }
 
             // Custom EDO temperament (t.isEDO path)
             const customEdoTemp = { isEDO: true, pitchNumber: 19 };
-            const origGetTemp = global.getTemperament;
             global.getTemperament = jest.fn(name =>
                 name === "custom-19-edo" ? customEdoTemp : origGetTemp(name)
             );
