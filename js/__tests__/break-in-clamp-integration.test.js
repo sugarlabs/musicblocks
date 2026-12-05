@@ -157,4 +157,56 @@ describe("break inside a clamp within a loop", () => {
         expect(restore).toHaveBeenCalledTimes(1);
         expect(turtle.endOfClampSignals[5]).toEqual([]);
     });
+    test("a break on the final iteration of a count-one repeat skips the block after the if", () => {
+        // repeat 1 { if { break } ; probe "after-if" }
+        run([
+            flowBlock("repeat", [null, 1, null], () => [1, 1]),
+            flowBlock("if", [0, 2, 3], () => [2, 1]),
+            stop(1),
+            probe("after-if", 1)
+        ]);
+
+        expect(log).toEqual([]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    describe("action boundaries", () => {
+        const entry = (blk, parentBlk) => ({ blk, count: 1, parentBlk, args: null });
+
+        beforeEach(() => {
+            // 0 is the loop, 1 is any other block.
+            logo.blockList = [flowBlock("repeat", [null, 1, null]), flowBlock("probe", [0, null])];
+            turtle.parentFlowQueue = [];
+        });
+
+        test("drops boundaries of actions called inside the loop body and keeps the outer one", () => {
+            // Action A (boundary 0) holds the loop (entry 1). Actions B and C were called from
+            // inside the loop body (boundaries 2 and 3), so the break flushes their entries.
+            turtle.queue = [entry(1, 1), entry(1, 0), entry(1, 1), entry(1, 1)];
+            turtle.actionBoundaries = [0, 2, 3];
+
+            logo.doBreak(turtle);
+
+            expect(turtle.queue).toHaveLength(1);
+            expect(turtle.actionBoundaries).toEqual([0]);
+        });
+
+        test("leaves boundaries alone when nothing above the loop was called as an action", () => {
+            turtle.queue = [entry(1, 1), entry(1, 0), entry(1, 1)];
+            turtle.actionBoundaries = [0];
+
+            logo.doBreak(turtle);
+
+            expect(turtle.queue).toHaveLength(1);
+            expect(turtle.actionBoundaries).toEqual([0]);
+        });
+
+        test("does not fail when the turtle has no boundaries", () => {
+            turtle.queue = [entry(1, 0), entry(1, 1)];
+            delete turtle.actionBoundaries;
+
+            expect(() => logo.doBreak(turtle)).not.toThrow();
+            expect(turtle.queue).toHaveLength(0);
+        });
+    });
 });
