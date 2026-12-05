@@ -682,8 +682,18 @@ describe("ChordBuilderWidget", () => {
             // Click card to audition and test timer
             card.onclick();
             expect(mockAudio.playChord).toHaveBeenCalled();
+            expect(card.style.background).toBe("var(--color-info-bg, #eef7ff)");
+            expect(card.style.outline).toBe("2px solid var(--color-brand-primary, #3b82f6)");
             jest.advanceTimersByTime(250);
-            expect(card.style.background).toBe("rgba(255, 255, 255, 0.95)");
+            expect(card.style.background).toBe(
+                "var(--color-bg-primary, rgba(255, 255, 255, 0.95))"
+            );
+            expect(card.style.outline).toBe("");
+            expect(card.style.color).toBe("var(--color-text-primary, #1f2937)");
+            const spans = card.querySelectorAll("span");
+            expect(spans[0].style.color).toBe("var(--color-text-primary, #1f2937)");
+            expect(spans[2].style.color).toBe("var(--color-text-secondary, #4b5563)");
+            expect(addBtn.style.color).toBe("var(--color-text-secondary, #1f2937)");
             jest.useRealTimers();
         });
 
