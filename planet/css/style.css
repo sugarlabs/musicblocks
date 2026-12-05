@@ -605,10 +605,7 @@ a {
     visibility: hidden;
     pointer-events: none;
     transform: translateY(8px);
-    transition:
-        opacity 150ms ease,
-        transform 150ms ease,
-        visibility 150ms;
+    transition: none;
 }
 
 #backToTopBtn.is-visible {
@@ -635,9 +632,9 @@ a {
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    #backToTopBtn {
-        transition: none;
+@media (prefers-reduced-motion: no-preference) {
+    #backToTopBtn.is-visible {
+        transition: opacity 150ms ease, transform 150ms ease;
     }
 }
 
