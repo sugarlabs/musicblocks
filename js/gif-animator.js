@@ -73,6 +73,7 @@ class GIFAnimator {
             await new Promise(resolve => gifPlayer.load(resolve));
 
             if (epoch !== this.epoch) {
+                gifPlayer.pause();
                 if (img.parentNode) {
                     img.parentNode.removeChild(img);
                 }
