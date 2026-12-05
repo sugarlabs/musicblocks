@@ -1,0 +1,48 @@
+name: Master CI Regression Alert
+
+# Watches the main "CI" workflow on master. When master turns red, opens or
+# updates a single tracking issue identifying the failing jobs and the exact
+# commits/PRs merged since master was last green. Closes the issue automatically
+# once CI passes again on master.
+#
+# Uses workflow_run on the base repository branch only; never checks out fork PR code.
+
+on:
+    workflow_run:
+        workflows: ["CI"]
+        branches: [master]
+        types: [completed]
+
+concurrency:
+    group: master-ci-alert
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+    issues: write
+    actions: read
+    pull-requests: read
+
+jobs:
+    alert:
+        name: Track master CI regressions
+        if: >-
+            github.repository == 'sugarlabs/musicblocks' &&
+            github.event.workflow_run.head_branch == 'master' &&
+            (github.event.workflow_run.conclusion == 'failure' ||
+             github.event.workflow_run.conclusion == 'success')
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Checkout base scripts
+              uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+
+            - name: Process master CI result
+              uses: actions/github-script@v7
+              with:
+                  script: |
+                      const { handleMasterCiRun } = require("./.github/scripts/master-ci-alert.js");
+                      const result = await handleMasterCiRun({ github, context, core });
+                      core.info(`Master CI alert outcome: ${result.action}`);
