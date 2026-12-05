@@ -3852,7 +3852,7 @@ describe("Block Foundation", () => {
                 );
             });
 
-            it("announces inserting, not replacing, for an occupied slot of an argument clamp", () => {
+            it("announces inserting below, not replacing, for an occupied slot of an argument clamp", () => {
                 const makeClamp = (idx, connections) => {
                     const clamp = makeTargetBlock(idx, {
                         name: "namedcalcArg",
@@ -3883,7 +3883,7 @@ describe("Block Foundation", () => {
                 press(block._setupAccessibleElement(), "m");
 
                 expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
-                    "argument 2 of namedcalcArg block, above number, value: 4",
+                    "argument 3 of namedcalcArg block, below number, value: 4",
                     { interrupt: false }
                 );
             });

@@ -5703,9 +5703,9 @@ class Block {
                 typeof occupant.getAccessibleLabel === "function"
                     ? occupant.getAccessibleLabel()
                     : occupant.name || "block";
-            // An argument clamp keeps the occupant and slides it down a slot; only its name
-            // slot (connection 1) is a true replacement.
-            const insertsAbove =
+            // An argument clamp keeps the occupant and puts the new block in the slot below it;
+            // only its name slot (connection 1) is a true replacement.
+            const insertsBelow =
                 typeof targetBlock.isArgClamp === "function" &&
                 targetBlock.isArgClamp() &&
                 !(
@@ -5713,10 +5713,10 @@ class Block {
                     targetBlock.isArgumentLikeBlock() &&
                     target.connectionIndex === 1
                 );
-            if (insertsAbove) {
+            if (insertsBelow) {
                 return _formatMessage(
-                    _("argument %s of %s, above %s"),
-                    String(argNum),
+                    _("argument %s of %s, below %s"),
+                    String(argNum + 1),
                     targetLabel,
                     occupantLabel
                 );
