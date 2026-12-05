@@ -2641,6 +2641,59 @@ describe("BlockDragController", () => {
                 expect(blocks.findKeyboardDropTargets(1)).not.toEqual([]);
             });
 
+            it("follows a real vspace, which uses vspaceout and vspacein docks", async () => {
+                // newnote body: pitch -> vspace -> Silence, with the vspace's own dock types
+                const host = makeFlowBlock({
+                    x: 400,
+                    y: 400,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null],
+                    name: "host"
+                });
+                const pitch = makeFlowBlock({
+                    x: 0,
+                    y: 0,
+                    docks: [
+                        [0, 0, "out"],
+                        [40, 10, "anyin"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, null, 2],
+                    name: "pitch"
+                });
+                const vspace = makeFlowBlock({
+                    x: 0,
+                    y: 40,
+                    docks: [
+                        [0, 0, "vspaceout"],
+                        [0, 40, "vspacein"]
+                    ],
+                    connections: [1, 3],
+                    name: "vspace"
+                });
+                const silence = makeFlowBlock({
+                    x: 0,
+                    y: 80,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [2, null],
+                    name: "rest2"
+                });
+                const blocks = makeKeyboardBlocks([host, pitch, vspace, silence]);
+
+                expect(blocks.isSilenceProtected(2)).toBe(true);
+                expect(blocks.isSilenceProtected(1)).toBe(true);
+                expect(blocks.findKeyboardDropTargets(2)).toEqual([]);
+                await expect(
+                    blocks.dropBlockAtTarget(2, { targetBlock: 0, connectionIndex: 1 })
+                ).resolves.toBe(false);
+            });
+
             it("still lets the note that contains the Silence block move", () => {
                 const blocks = makeNote();
                 expect(blocks.findKeyboardDropTargets(1).length).toBeGreaterThan(0);

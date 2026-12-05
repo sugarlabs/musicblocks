@@ -421,14 +421,23 @@ class BlockDragController {
         if (block.name === "rest2") {
             return true;
         }
-        // A flow block's successor is the connection behind its closing "in" dock. Everything
+        // A flow block's successor is the connection behind its closing flow dock. Everything
         // before that is an argument or clamp body, and a value block has only its parent.
+        // Some flow blocks (vspace, case) use their own dock types for the same two ends.
+        const flowTop = ["out", "vspaceout", "caseout"];
+        const flowBottom = ["in", "vspacein", "casein"];
         const successor = b => {
-            if (!b || !b.connections || !b.docks || !b.docks[0] || b.docks[0][2] !== "out") {
+            if (
+                !b ||
+                !b.connections ||
+                !b.docks ||
+                !b.docks[0] ||
+                !flowTop.includes(b.docks[0][2])
+            ) {
                 return null;
             }
             const last = Math.min(b.connections.length, b.docks.length) - 1;
-            if (last < 1 || b.docks[last][2] !== "in") {
+            if (last < 1 || !flowBottom.includes(b.docks[last][2])) {
                 return null;
             }
             return blockList[b.connections[last]];
