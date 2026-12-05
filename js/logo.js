@@ -1704,10 +1704,11 @@ class Logo {
             this.safePluginExecute(this.evalOnStopList[arg], this);
         }
 
-        // Recorder stop is Stop-only — natural completion must not
-        // interrupt an in-progress WAV recording.
-        if (this.synth.recorder && this.synth.recorder.state === "recording")
+        if (this.synth.recorder && this.synth.recorder.state === "recording") {
             this.synth.recorder.stop();
+        }
+        this.recording = false;
+        document.body.style.cursor = "default";
 
         // Stop Sampler microphone recording if active or starting on explicit stop
         if (
@@ -2131,10 +2132,18 @@ class Logo {
         (2) Execute the stack. (A bit complicated due to lots of corner cases.)
         ===========================================================================
         */
-        if (this.turtles.turtleCount() === 0) {
-            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            Logo._resetNotationExportFlags(this);
+        const cleanupRecording = () => {
             document.body.style.cursor = "default";
+            if (this.synth.recorder && this.synth.recorder.state === "recording") {
+                this.synth.abortRecorder();
+            }
+            this.recording = false;
+        };
+
+        if (this.turtles.turtleCount() === 0) {
+            Logo._resetNotationExportFlags(this);
+            cleanupRecording();
+            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
             // If a block to start from was passed, find its associated
@@ -2221,7 +2230,11 @@ class Logo {
             );
         } else {
             Logo._resetNotationExportFlags(this);
-            document.body.style.cursor = "default";
+            const wasRecording = this.recording;
+            cleanupRecording();
+            if (wasRecording) {
+                this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            }
         }
 
         this.deps.refreshCanvas();
@@ -3062,6 +3075,15 @@ class Logo {
                     }
                     if (tur && tur.singer && tur.singer.suppressOutput && logo.recording) {
                         tur.singer.suppressOutput = false;
+                    }
+                    if (
+                        logo.recording &&
+                        logo.synth.recorder &&
+                        logo.synth.recorder.state === "recording"
+                    ) {
+                        logo.synth.recorder.stop();
+                        logo.recording = false;
+                        document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
                 }, 1000);
