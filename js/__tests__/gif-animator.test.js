@@ -270,5 +270,26 @@ describe("GIFAnimator", () => {
             expect(mockSuperGifInstance.pause).toHaveBeenCalled();
             expect(document.body.querySelectorAll("img").length).toBe(0);
         });
+
+        test("cleans up attached img and keeps loop stopped when SuperGif load throws", async () => {
+            mockSuperGifInstance.load.mockImplementation(() => {
+                throw new Error("decode failed");
+            });
+
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                0,
+                0,
+                100,
+                100,
+                0
+            );
+
+            expect(id).toBeNull();
+            expect(animator.getActiveCount()).toBe(0);
+            expect(animator.isRunning).toBe(false);
+            expect(document.body.querySelectorAll("img").length).toBe(0);
+        });
     });
 });

@@ -1712,6 +1712,32 @@ describe("Turtle.TurtleView", () => {
             expect(view._media).toHaveLength(1);
             expect(view._media[0].source).toBe(secondImage);
         });
+
+        it("skips the static fallback when _imageRequestId advances during a cancelled GIF load", async () => {
+            const view = withImageMembers(makeView());
+            let resolveCreate;
+            view.activity.gifAnimator = {
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+
+            const pending = view.doShowImage(64, "cancelled.gif");
+            // Simulate Clear advancing _imageRequestId before the cancelled load resolves with null.
+            view._imageRequestId += 1;
+            resolveCreate(null);
+            await pending;
+
+            expect(images).toHaveLength(1);
+            images[0].onload();
+
+            expect(view._media).toHaveLength(0);
+        });
     });
 
     describe("makeTurtleBitmap", () => {

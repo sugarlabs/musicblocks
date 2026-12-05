@@ -1425,6 +1425,17 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.turtle.media).toEqual([]);
     });
 
+    test("doClearMedia advances _imageRequestId even when media is empty", () => {
+        painter.turtle.media = [];
+        painter.turtle._imageRequestId = 3;
+        painter.turtle._activeGifId = "gif-1";
+
+        painter.doClearMedia();
+
+        expect(painter.turtle._imageRequestId).toBe(4);
+        expect(painter.turtle._activeGifId).toBeNull();
+    });
+
     test("doClear should reset properties based on flags", () => {
         painter.turtle.name = "not_start";
         painter.turtle.skinChanged = true;

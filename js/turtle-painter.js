@@ -1370,6 +1370,11 @@ class Painter {
      * Clears the media layer
      */
     doClearMedia() {
+        // Invalidate any in-flight doShowImage() (static or GIF fallback) so it
+        // does not draw onto a freshly cleared canvas when its load finishes.
+        this.turtle._imageRequestId = (this.turtle._imageRequestId || 0) + 1;
+        this.turtle._activeGifId = null;
+
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }
