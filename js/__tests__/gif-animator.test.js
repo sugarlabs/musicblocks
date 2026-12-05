@@ -175,6 +175,24 @@ describe("GIFAnimator", () => {
             expect(animator.animations.has(id)).toBe(false);
             expect(document.body.querySelectorAll("img").length).toBe(0);
         });
+
+        test("does not throw if disposed animation imgElement is already detached", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                0,
+                0,
+                100,
+                100,
+                0
+            );
+            const animation = animator.animations.get(id);
+            animation.imgElement.parentNode.removeChild(animation.imgElement);
+            animation.disposed = true;
+
+            expect(() => animator.animate(performance.now())).not.toThrow();
+            expect(animator.animations.has(id)).toBe(false);
+        });
     });
 
     describe("Control Methods", () => {
@@ -223,6 +241,26 @@ describe("GIFAnimator", () => {
 
             expect(animator.getActiveCount()).toBe(0);
             expect(animator.isRunning).toBe(false);
+        });
+
+        test("stopAll cancels in-flight createAnimation, cleans up img, and does not restart loop", async () => {
+            let resolveLoad;
+            mockSuperGifInstance.load.mockImplementation(cb => {
+                resolveLoad = cb;
+            });
+
+            const pending = animator.createAnimation("data:image/gif;", mockCanvas, 0, 0, 100, 100, 0);
+            expect(document.body.querySelectorAll("img").length).toBe(1);
+
+            animator.stopAll();
+            resolveLoad();
+            const id = await pending;
+
+            expect(id).toBeNull();
+            expect(animator.getActiveCount()).toBe(0);
+            expect(animator.isRunning).toBe(false);
+            expect(mockSuperGifInstance.pause).toHaveBeenCalled();
+            expect(document.body.querySelectorAll("img").length).toBe(0);
         });
     });
 });
