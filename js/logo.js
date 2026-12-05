@@ -1014,18 +1014,24 @@ class Logo {
             } else {
                 requiredTurtle.doShowText(arg0, arg1);
             }
-        } else if (
-            typeof arg1 === "object" &&
-            blk !== null &&
-            this.blockList[this.blockList[blk].connections[2]].name === "loadFile"
-        ) {
-            if (arg1) {
-                requiredTurtle.doShowText(arg0, arg1[1]);
-            } else {
-                this.deps.errorHandler(_("You must select a file."));
-            }
         } else {
-            requiredTurtle.doShowText(arg0, arg1);
+            const dock2 =
+                typeof arg1 === "object" && blk !== null && blk !== undefined
+                    ? this.blockList?.[blk]?.connections?.[2]
+                    : undefined;
+            if (
+                dock2 !== null &&
+                dock2 !== undefined &&
+                this.blockList?.[dock2]?.name === "loadFile"
+            ) {
+                if (arg1) {
+                    requiredTurtle.doShowText(arg0, arg1[1]);
+                } else {
+                    this.deps.errorHandler(_("You must select a file."));
+                }
+            } else {
+                requiredTurtle.doShowText(arg0, arg1);
+            }
         }
     }
 
