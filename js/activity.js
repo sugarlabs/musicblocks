@@ -110,6 +110,7 @@ let MYDEFINES = [
     "utils/camera-utils",
     "utils/plugin-utils",
     "utils/macro-utils",
+    "utils/project-validator",
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
@@ -235,9 +236,11 @@ function lazyLoad(modulePaths) {
     }
 
     // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
             resolve();
+        }, function (err) {
+            reject(err);
         });
     });
 }
@@ -2858,7 +2861,9 @@ class Activity {
 
             // Show help on startup if first-time user.
             if (this.firstTimeUser) {
-                this.showHelp();
+                Promise.resolve(this.showHelp()).catch(err => {
+                    console.error("Music Blocks: failed to open initial help", err);
+                });
             }
 
             try {
@@ -2918,6 +2923,7 @@ class Activity {
             if (_THIS_IS_MUSIC_BLOCKS_) {
                 this.toolbar.renderChooseKeyIcon(chooseKeyMenu);
             }
+            this.toolbar.renderCheckProjectIcon(this.showProjectChecker);
             this.toolbar.renderJavaScriptIcon(this.toggleJSWindow);
             this.toolbar.renderLanguageSelectIcon(this.languageBox);
             this.toolbar.renderWrapIcon();
