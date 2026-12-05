@@ -14,11 +14,16 @@ on:
         branches: [master]
     pull_request:
         branches: [master]
+    # Runs when a PR enters the merge queue, against master plus the PRs
+    # queued ahead of it. Required checks must report on this event too.
+    merge_group:
 
-# One in-flight run per PR / ref; newer pushes cancel older runs.
+# A newer push to a PR cancels that PR's older run. Pushes to master and
+# merge-queue runs are never cancelled: each master commit keeps its own
+# finished result, so a red master points at the commit that caused it.
 concurrency:
-    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-    cancel-in-progress: true
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege by default; individual jobs do not need more.
 permissions:
@@ -30,7 +35,7 @@ jobs:
     # ----------------------------------------------------------------------
     commitlint:
         name: Lint commit messages
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         # Renovate commit messages follow Conventional Commits automatically.
         # Skip linting to avoid false failures on bot-generated commits.
@@ -40,6 +45,8 @@ jobs:
               uses: actions/checkout@v4
               with:
                   fetch-depth: 0
+                  # commitlint lints the PR's own commits, so it checks out the
+                  # PR head. Every other job tests the merge result instead.
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
@@ -69,14 +76,15 @@ jobs:
     # ----------------------------------------------------------------------
     lint:
         name: Lint & format-check changed JS files
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
               with:
                   fetch-depth: 0
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
               uses: actions/setup-node@v5
@@ -97,8 +105,13 @@ jobs:
               id: get_files
               run: |
                   if [ "${{ github.event_name }}" = "pull_request" ]; then
-                    BASE="${{ github.event.pull_request.base.sha }}"
-                    HEAD="${{ github.event.pull_request.head.sha }}"
+                    # Compare the checked-out merge commit with its first parent
+                    # (current master), so the file list matches the merged tree.
+                    HEAD="${{ github.sha }}"
+                    BASE="$(git rev-parse "$HEAD^1")"
+                  elif [ "${{ github.event_name }}" = "merge_group" ]; then
+                    BASE="${{ github.event.merge_group.base_sha }}"
+                    HEAD="${{ github.sha }}"
                   else
                     BASE="${{ github.event.before }}"
                     HEAD="${{ github.sha }}"
@@ -140,7 +153,7 @@ jobs:
     # ----------------------------------------------------------------------
     build:
         name: Build (Node ${{ matrix.node-version }})
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         strategy:
             fail-fast: false
@@ -149,9 +162,10 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
               with:
                   fetch-depth: 0
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Use Node.js ${{ matrix.node-version }}
               uses: actions/setup-node@v5
@@ -182,13 +196,13 @@ jobs:
     # ----------------------------------------------------------------------
     test:
         name: Jest tests & coverage
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
               uses: actions/setup-node@v5
@@ -228,15 +242,18 @@ jobs:
     # ----------------------------------------------------------------------
     mutation:
         name: Mutation testing (mathutils.js)
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
+        # About 20 minutes and not a required check, so it is skipped in the
+        # merge queue; it still runs on every PR and on every master push.
+        if: github.event_name != 'merge_group'
         # mathutils.js has 245 mutants. CI runners have 2 CPUs so concurrency=1.
         # 245 mutants × ~5 s/mutant (single worker) ≈ 20 min. 45 min gives headroom.
         timeout-minutes: 45
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
               uses: actions/setup-node@v5
@@ -261,13 +278,13 @@ jobs:
     # ----------------------------------------------------------------------
     e2e:
         name: Cypress E2E
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
               uses: actions/setup-node@v5
@@ -312,13 +329,13 @@ jobs:
     # ----------------------------------------------------------------------
     security:
         name: Security audit
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-24.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
               uses: actions/checkout@v4
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
+              # No `ref:` override: pull_request runs test the PR merged into
+              # master (refs/pull/N/merge), not the PR branch on its own.
 
             - name: Setup Node.js
               uses: actions/setup-node@v5
