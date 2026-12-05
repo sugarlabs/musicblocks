@@ -2206,18 +2206,18 @@ describe("PhraseMaker Widget", () => {
         });
 
         test("translates the export page title, heading and download link", () => {
-            const created = [];
             const makeCell = () => ({ style: {}, appendChild: jest.fn(), setAttribute: jest.fn() });
             const makeRow = () => ({ insertCell: jest.fn(makeCell) });
             const exportTableMock = {
                 createTHead: jest.fn(() => ({ insertRow: jest.fn(makeRow) }))
             };
             const exportDocumentMock = {
-                createElement: jest.fn(() => {
-                    const el = { style: {}, appendChild: jest.fn(), setAttribute: jest.fn() };
-                    created.push(el);
-                    return el;
-                }),
+                createElement: jest.fn(tagName => ({
+                    tagName,
+                    style: {},
+                    appendChild: jest.fn(),
+                    setAttribute: jest.fn()
+                })),
                 getElementById: jest.fn(id =>
                     id === "exportTable" ? exportTableMock : { download: "", href: "" }
                 ),
@@ -2234,11 +2234,15 @@ describe("PhraseMaker Widget", () => {
 
             phraseMaker._export();
 
-            const texts = created.map(el => el.textContent);
-            expect(texts).toContain("translated:Music Matrix");
-            expect(texts).toContain("translated:Download Matrix");
-            expect(texts).not.toContain("Music Matrix");
-            expect(texts).not.toContain("Download Matrix");
+            const headChildren = exportDocumentMock.head.appendChild.mock.calls.map(c => c[0]);
+            const bodyChildren = exportDocumentMock.body.appendChild.mock.calls.map(c => c[0]);
+            const title = headChildren.find(el => el.tagName === "title");
+            const heading = bodyChildren.find(el => el.tagName === "H3");
+            const link = bodyChildren.find(el => el.tagName === "a");
+
+            expect(title.textContent).toBe("translated:Music Matrix");
+            expect(heading.textContent).toBe("translated:Music Matrix");
+            expect(link.textContent).toBe("translated:Download Matrix");
         });
     });
 
