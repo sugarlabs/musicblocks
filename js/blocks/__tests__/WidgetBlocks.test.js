@@ -20,8 +20,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-const { Logo } = require("../../logo");
-
 global._ = s => s;
 global.NOINPUTERRORMSG = "No input error";
 global.DEFAULTVOICE = "defaultVoice";
@@ -350,279 +348,6 @@ describe("setupWidgetBlocks", () => {
 
     const getBlock = type => activity.blockInstances[type];
 
-    describe("nested widget collection", () => {
-        let listeners;
-        const enter = (type, blk, args = ["child"], turtle = 0) => {
-            const result = getBlock(type).flow(args, logo, turtle, blk);
-            if (result?.[2] === true) getBlock(type).flow(args, logo, turtle, blk);
-            return logo.setTurtleListener.mock.calls.at(-1)[1];
-        };
-
-        beforeEach(() => {
-            listeners = {};
-            logo.setTurtleListener.mockImplementation((turtle, name, listener) => {
-                listeners[name] = listener;
-            });
-        });
-
-        it("collects 90, 100, and 120 BPM across nested Tempo completion", () => {
-            const record = bpm => {
-                if (logo.inTempo) logo.tempo.BPMs.push(bpm);
-            };
-            const outer = enter("tempo", 10);
-            record(90);
-            const inner = enter("tempo", 20);
-            record(100);
-            listeners[inner]();
-            record(120);
-            expect(logo.inTempo).toBe(true);
-            expect(logo.tempo.init).not.toHaveBeenCalled();
-            listeners[outer]();
-            listeners[outer]();
-            expect(logo.tempo.BPMs).toEqual([90, 100, 120]);
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
-            expect(logo.inTempo).toBe(false);
-            const single = enter("tempo", 10);
-            record(80);
-            listeners[single]();
-            expect(logo.tempo.BPMs).toEqual([80]);
-            expect(logo.inTempo).toBe(false);
-        });
-
-        it("pairs recursive Tempo activations with actual Logo signal dispatch", () => {
-            const tur = activity.turtles.ithTurtle(0);
-            tur.singer.backward = [];
-            tur.queue = [{ blk: 99 }];
-            tur.endOfClampSignals = {};
-            logo.turtles = activity.turtles;
-            logo.blockList = { 10: { connections: [null, null, 99] } };
-            logo.deps = { utils: { last: a => a.at(-1) } };
-            logo.stage = { dispatchEvent: name => listeners[name]() };
-            logo.setDispatchBlock = Logo.prototype.setDispatchBlock.bind(logo);
-            enter("tempo", 10);
-            logo.tempo.BPMs.push(90);
-            tur.queue.push({ blk: 99 });
-            enter("tempo", 10);
-            const names = Object.keys(listeners);
-            expect(names).toHaveLength(2);
-            logo.tempo.BPMs.push(100);
-            tur.queue.pop();
-            Logo.prototype.dispatchClampSignals.call(logo, tur, 99);
-            expect(logo.inTempo).toBe(true);
-            logo.tempo.BPMs.push(120);
-            tur.queue.pop();
-            Logo.prototype.dispatchClampSignals.call(logo, tur, 99);
-            expect(logo.inTempo).toBe(false);
-            expect(logo.tempo.BPMs).toEqual([90, 100, 120]);
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
-        });
-
-        it("bounds retained listeners when a live outer Tempo repeatedly recurses", () => {
-            const outer = enter("tempo", 10);
-            const firstInner = enter("tempo", 10);
-            const deeper = enter("tempo", 10);
-            expect(new Set([outer, firstInner, deeper]).size).toBe(3);
-            listeners[firstInner]();
-            const reused = enter("tempo", 10);
-            expect(reused).toBe(firstInner);
-            listeners[reused]();
-            listeners[deeper]();
-            for (let i = 0; i < 100; i++) {
-                const inner = enter("tempo", 10);
-                listeners[inner]();
-            }
-            expect(Object.keys(listeners)).toHaveLength(3);
-            expect(logo.inTempo).toBe(true);
-            listeners[outer]();
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
-        });
-
-        it.each([
-            [1, 2, 0],
-            [0, 2, 1],
-            [2, 1, 0]
-        ])("restores only live Timbre scopes for completion order %j", (...order) => {
-            global.instrumentsEffects[1] = {};
-            global.instrumentsFilters[1] = {};
-            const names = [];
-            const timbres = [];
-            ["piano", "flute", "violin"].forEach((instrument, i) => {
-                names.push(enter("timbre", 10 + i, [instrument, "child"], i === 2 ? 1 : 0));
-                timbres.push(logo.timbre);
-            });
-            const active = new Set([0, 1, 2]);
-            const envelopes = [[], [], []];
-            order.forEach(i => {
-                listeners[names[i]]();
-                active.delete(i);
-                if (active.size) {
-                    const current = Array.from(active).at(-1);
-                    expect(logo.timbre).toBe(timbres[current]);
-                    logo.timbre.env.push("after " + i);
-                    envelopes[current].push("after " + i);
-                }
-                expect(logo.inTimbre).toBe(active.size > 0);
-            });
-            timbres.forEach(timbre => expect(timbre.init).toHaveBeenCalledTimes(1));
-            timbres.forEach((timbre, i) => expect(timbre.env).toEqual(envelopes[i]));
-        });
-
-        it("ignores completions from a replaced run", () => {
-            logo.runGeneration = 1;
-            const outer = enter("tempo", 10);
-            const oldListener = listeners[outer];
-            logo.runGeneration = 2;
-            logo.inTempo = false;
-            const current = enter("tempo", 10);
-            logo.tempo.BPMs.push(120);
-            oldListener();
-            expect(logo.inTempo).toBe(true);
-            expect(logo.tempo.init).not.toHaveBeenCalled();
-            listeners[current]();
-            expect(logo.tempo.BPMs).toEqual([120]);
-        });
-
-        it("does not orphan an outer Mode scope when an older window clears its flag", () => {
-            const outer = enter("modewidget", 10);
-            logo.insideModeWidget = false;
-            const inner = enter("modewidget", 20);
-            listeners[inner]();
-            expect(logo.insideModeWidget).toBe(true);
-            listeners[outer]();
-            expect(logo.insideModeWidget).toBe(false);
-            expect(logo.modeWidget).toBeTruthy();
-        });
-
-        it("keeps collection active when another turtle completes first", () => {
-            const outer = enter("tempo", 10);
-            const other = enter("tempo", 20, ["child"], 1);
-            expect(logo.inTempoTurtles).toEqual(new Set([0, 1]));
-            listeners[outer]();
-            expect(logo.inTempo).toBe(true);
-            expect(logo.inTempoTurtles).toEqual(new Set([1]));
-            expect(logo.tempo.init).not.toHaveBeenCalled();
-            listeners[other]();
-            expect(logo.inTempo).toBe(false);
-            expect(logo.inTempoTurtles.size).toBe(0);
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
-        });
-
-        it("releases a Tempo scope when no completion block is connected", () => {
-            getBlock("tempo").flow(["first"], logo, 0, 10);
-            logo.turtles = activity.turtles;
-            logo.blockList = { 10: { connections: [null, 99, null] } };
-            logo.deps = { utils: { last: connections => connections.at(-1) } };
-            logo.setDispatchBlock = Logo.prototype.setDispatchBlock.bind(logo);
-            const tur = activity.turtles.ithTurtle(0);
-            tur.singer.backward = [];
-            tur.singer.inDuplicate = true;
-            tur.endOfClampSignals = {};
-            logo.setTurtleListener.mockClear();
-            const result = getBlock("tempo").flow(["first"], logo, 0, 10);
-            expect(result).toEqual(["first", 1]);
-            expect(logo.inTempo).toBe(false);
-            expect(logo.inTempoTurtles.size).toBe(0);
-            expect(tur.endOfClampSignals).toEqual({});
-            expect(logo.setTurtleListener).not.toHaveBeenCalled();
-            tur.singer.inDuplicate = false;
-            logo.blockList[20] = { connections: [null, 99, 100] };
-            tur.queue = [{ blk: 100 }];
-            const second = enter("tempo", 20);
-            listeners[second]();
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
-        });
-
-        it("does not retain a non-Tempo scope without a completion block", () => {
-            getBlock("pitchslider").flow(["first"], logo, 0, 10);
-            logo.pitchSlider.init = jest.fn();
-            logo.setDispatchBlock.mockReturnValue(false);
-            logo.setTurtleListener.mockClear();
-            getBlock("pitchslider").flow(["first"], logo, 0, 10);
-            expect(logo.inPitchSlider).toBe(false);
-            expect(logo.setTurtleListener).not.toHaveBeenCalled();
-            logo.setDispatchBlock.mockReturnValue(undefined);
-            const listener = enter("pitchslider", 20);
-            listeners[listener]();
-            expect(logo.pitchSlider.init).toHaveBeenCalledTimes(1);
-        });
-
-        it("restores the active Timbre when a nested clamp has no completion block", () => {
-            const outer = enter("timbre", 10, ["piano", "child"]);
-            const outerTimbre = logo.timbre;
-            logo.setDispatchBlock.mockReturnValue(false);
-            logo.setTurtleListener.mockClear();
-            getBlock("timbre").flow(["flute", "child"], logo, 0, 20);
-            expect(logo.timbre).toBe(outerTimbre);
-            expect(logo.inTimbre).toBe(true);
-            expect(logo.setTurtleListener).not.toHaveBeenCalled();
-            listeners[outer]();
-            expect(logo.inTimbre).toBe(false);
-        });
-
-        it("keeps nested Timbre instruments and parameter references separate", () => {
-            const outer = enter("timbre", 10, ["piano", "child"]);
-            const piano = logo.timbre;
-            piano.env.push("outerEnvelope");
-            const inner = enter("timbre", 20, ["flute", "child"]);
-            const flute = logo.timbre;
-            flute.env.push("innerEnvelope");
-            listeners[inner]();
-            expect(logo.timbre).toBe(piano);
-            expect(logo.inTimbre).toBe(true);
-            piano.env.push("laterOuterEnvelope");
-            listeners[outer]();
-            expect(piano.instrumentName).toBe("piano");
-            expect(piano.blockNo).toBe(10);
-            expect(piano.env).toEqual(["outerEnvelope", "laterOuterEnvelope"]);
-            expect(flute.instrumentName).toBe("flute");
-            expect(flute.blockNo).toBe(20);
-            expect(flute.env).toEqual(["innerEnvelope"]);
-            expect(piano.init).toHaveBeenCalledTimes(1);
-            expect(flute.init).toHaveBeenCalledTimes(1);
-            expect(logo.inTimbre).toBe(false);
-        });
-
-        it("opens one PitchDrumMatrix window owned by the outer block", () => {
-            const pdm = {
-                clearBlocks: jest.fn(),
-                hasPitchRows: () => true,
-                init: jest.fn(),
-                makeClickable: jest.fn()
-            };
-            logo.pitchDrumMatrix = pdm;
-            const outer = enter("pitchdrummatrix", 10);
-            pdm.rowLabels.push("do");
-            pdm.drums.push("kick");
-            const inner = enter("pitchdrummatrix", 20);
-            listeners[inner]();
-            expect(logo.inPitchDrumMatrix).toBe(true);
-            expect(pdm.init).not.toHaveBeenCalled();
-            pdm.rowLabels.push("re");
-            listeners[outer]();
-            expect(pdm.blockNo).toBe(10);
-            expect(pdm.rowLabels).toEqual(["do", "re"]);
-            expect(pdm.init).toHaveBeenCalledTimes(1);
-        });
-
-        it.each([
-            ["sampler", "inSample", "sample"],
-            ["pitchslider", "inPitchSlider", "pitchSlider"],
-            ["pitchstaircase", "inPitchStaircase", "pitchStaircase"],
-            ["reflection", "inReflectionMatrix", "reflection"],
-            ["rhythmruler2", "inRhythmRuler", "rhythmRuler"]
-        ])("keeps %s active until the last scope finishes", (type, flag, key) => {
-            logo[key] = { init: jest.fn() };
-            const outer = enter(type, 10);
-            const inner = enter(type, 20);
-            listeners[inner]();
-            expect(logo[flag]).toBe(true);
-            expect(logo[key].init).not.toHaveBeenCalled();
-            listeners[outer]();
-            expect(logo[flag]).toBe(false);
-            expect(logo[key].init).toHaveBeenCalledTimes(1);
-        });
-    });
-
     describe("Block Registration", () => {
         it("registers widget blocks", () => {
             expect(Object.keys(activity.blockInstances).length).toBeGreaterThan(0);
@@ -778,62 +503,8 @@ describe("setupWidgetBlocks", () => {
 
             // Second call: proceeds
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
-                "tempoBlk",
-                0,
-                "_tempo_0_tempoBlk",
-                true
-            );
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
             expect(logo.setTurtleListener).toHaveBeenCalled();
-        });
-
-        it("preserves both nested clamp listeners through listener replacement", () => {
-            const tempo = getBlock("tempo");
-            const turtle = activity.turtles.ithTurtle(0);
-            const stageListeners = {};
-            turtle.listeners = {};
-            activity.stage = {
-                addEventListener: jest.fn((name, listener) => {
-                    stageListeners[name] = listener;
-                }),
-                removeEventListener: jest.fn()
-            };
-            logo.setTurtleListener.mockImplementation((turtleId, name, listener) => {
-                const activeTurtle = activity.turtles.ithTurtle(turtleId);
-                if (name in activeTurtle.listeners) {
-                    activity.stage.removeEventListener(name, activeTurtle.listeners[name], false);
-                }
-                activeTurtle.listeners[name] = listener;
-                activity.stage.addEventListener(name, listener, false);
-            });
-
-            // The first call loads the widget; the replay registers the outer listener.
-            tempo.flow(["outerChild"], logo, 0, "outerTempo");
-            tempo.flow(["outerChild"], logo, 0, "outerTempo");
-            tempo.flow(["innerChild"], logo, 0, "innerTempo");
-
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
-                "outerTempo",
-                0,
-                "_tempo_0_outerTempo",
-                true
-            );
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
-                "innerTempo",
-                0,
-                "_tempo_0_innerTempo",
-                true
-            );
-            expect(stageListeners._tempo_0_outerTempo).toEqual(expect.any(Function));
-            expect(stageListeners._tempo_0_innerTempo).toEqual(expect.any(Function));
-            expect(activity.stage.removeEventListener).not.toHaveBeenCalled();
-
-            stageListeners._tempo_0_innerTempo();
-            expect(logo.inTempo).toBe(true);
-            expect(logo.tempo.init).not.toHaveBeenCalled();
-            stageListeners._tempo_0_outerTempo();
-            expect(logo.inTempo).toBe(false);
-            expect(logo.tempo.init).toHaveBeenCalledTimes(1);
         });
 
         it("starts each run with no recorded turtles", () => {
@@ -894,8 +565,7 @@ describe("setupWidgetBlocks", () => {
             expect(logo.setDispatchBlock).toHaveBeenCalledWith(
                 "pdmBlk",
                 0,
-                "_pitchdrummatrix_0_pdmBlk",
-                true
+                "_pitchdrummatrix_0_pdmBlk"
             );
         });
 
@@ -958,8 +628,7 @@ describe("setupWidgetBlocks", () => {
             expect(logo.setDispatchBlock).toHaveBeenCalledWith(
                 "meterBlk",
                 0,
-                "_meterwidget_0_meterBlk",
-                true
+                "_meterwidget_0_meterBlk"
             );
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
@@ -1463,85 +1132,6 @@ describe("setupWidgetBlocks", () => {
         });
 
         describe("from a clamp listener", () => {
-            it.each([
-                ["modewidget", "insideModeWidget", "modeWidget", global.ModeWidget],
-                [
-                    "chordbuilder",
-                    "insideChordBuilder",
-                    "chordBuilderWidget",
-                    global.ChordBuilderWidget
-                ],
-                ["oscilloscope", "inOscilloscope", "Oscilloscope", global.Oscilloscope]
-            ])("%s can retry after its constructor throws", (type, flag, key, Widget) => {
-                Widget.mockImplementationOnce(() => {
-                    throw new Error("constructor failed");
-                });
-                const block = getBlock(type);
-                block.flow(["child"], logo, 0, 10);
-                logo.setTurtleListener.mock.calls.at(-1)[2]();
-                loads[0].done();
-                expect(logo[flag]).toBe(false);
-                expect(logo[key]).toBeNull();
-                block.flow(["child"], logo, 0, 20);
-                logo.setTurtleListener.mock.calls.at(-1)[2]();
-                loads[1].done();
-                expect(logo[key]).toBeTruthy();
-                expect(logo[flag]).toBe(false);
-            });
-
-            it.each(["modewidget", "chordbuilder", "oscilloscope"])(
-                "%s loads only after nested collection ends and can retry a failed load",
-                type => {
-                    const flags = {
-                        modewidget: "insideModeWidget",
-                        chordbuilder: "insideChordBuilder",
-                        oscilloscope: "inOscilloscope"
-                    };
-                    const block = getBlock(type);
-                    block.flow(["child"], logo, 0, 10);
-                    const outer = logo.setTurtleListener.mock.calls.at(-1)[2];
-                    block.flow(["child"], logo, 0, 20);
-                    const inner = logo.setTurtleListener.mock.calls.at(-1)[2];
-                    inner();
-                    expect(loads).toHaveLength(0);
-                    expect(logo[flags[type]]).toBe(true);
-                    outer();
-                    expect(loads).toHaveLength(1);
-                    failLoad(loads[0]);
-                    expect(logo[flags[type]]).toBe(false);
-                    block.flow(["child"], logo, 0, 30);
-                    logo.setTurtleListener.mock.calls.at(-1)[2]();
-                    expect(loads).toHaveLength(2);
-                    loads[1].done();
-                    expect(logo[flags[type]]).toBe(false);
-                }
-            );
-
-            it.each([true, false])(
-                "does not clear a new collection when an earlier deferred load finishes, failure=%s",
-                failure => {
-                    global.ModeWidget.mockImplementationOnce(() => {
-                        logo.insideModeWidget = false;
-                        return { widgetWindow: { show: jest.fn() } };
-                    });
-                    const block = getBlock("modewidget");
-                    block.flow(["child"], logo, 0, 10);
-                    logo.setTurtleListener.mock.calls.at(-1)[2]();
-                    block.flow(["child"], logo, 0, 20);
-                    const outer = logo.setTurtleListener.mock.calls.at(-1)[2];
-                    block.flow(["child"], logo, 0, 30);
-                    const inner = logo.setTurtleListener.mock.calls.at(-1)[2];
-                    if (failure) failLoad(loads[0]);
-                    else loads[0].done();
-                    expect(logo.insideModeWidget).toBe(true);
-                    inner();
-                    expect(logo.insideModeWidget).toBe(true);
-                    outer();
-                    if (failure) loads[1].done();
-                    expect(logo.insideModeWidget).toBe(false);
-                }
-            );
-
             const runOscilloscopeListener = () => {
                 getBlock("oscilloscope").flow(["childBlk"], logo, 0, "oscBlk");
                 logo.setTurtleListener.mock.calls[0][2]();

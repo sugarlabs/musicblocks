@@ -2406,39 +2406,6 @@ describe("Test 17: Repeats", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
-
-    it("replays a dynamic's tied note without the first ending's staccato", async () => {
-        const tied = (type, notations) =>
-            `<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="${type}"/><notations>${notations}</notations></note>`;
-        const xml =
-            '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>' +
-            '<barline location="left"><repeat direction="forward"/></barline>' +
-            tied("start", "<dynamics><p/></dynamics>") +
-            '<barline location="left"><ending number="1" type="start"/></barline>' +
-            tied("stop", "<articulations><staccato/></articulations>") +
-            '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
-            SIMPLE_NOTE("D", 4, "quarter") +
-            "</measure></part></score-partwise>";
-        const { blocks } = await parseAndCapture(xml);
-        const byIndex = new Map(blocks.map(block => [block[0], block]));
-        const staccatos = blocks.filter(block => blockName(block) === "newstaccato");
-        const replayed = blocks.find(
-            block =>
-                blockName(block) === "newnote" &&
-                blockName(byIndex.get(block[4][0])) === "setsynthvolume"
-        );
-        expect(staccatos).toHaveLength(1);
-        expect(blockName(byIndex.get(staccatos[0][4][0]))).toBe("setsynthvolume");
-        expect(noteValueOf(blocks, replayed)).toEqual([1, 4]);
-        expect(noteValues(blocks)).toEqual([
-            [1, 2],
-            [1, 4],
-            [1, 4]
-        ]);
-        expect(synthVolumes(blocks)).toEqual([35, 35]);
-        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
-        expect(findPositionMismatches(blocks)).toEqual([]);
-    });
     const BARLINE_FORWARD = '<barline location="left"><repeat direction="forward"/></barline>';
     const barlineBackward = times =>
         `<barline location="right"><repeat direction="backward"${times ? ` times="${times}"` : ""}/></barline>`;

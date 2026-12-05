@@ -1089,10 +1089,9 @@ class Logo {
      * @param blk
      * @param turtle
      * @param {string} listenerName
-     * @param {boolean} scoped - Match widget completions to their queued activation.
-     * @returns {boolean} Whether a completion block was found.
+     * @returns {void}
      */
-    setDispatchBlock(blk, turtle, listenerName, scoped = false) {
+    setDispatchBlock(blk, turtle, listenerName) {
         const tur = this.turtles.ithTurtle(turtle);
 
         let nextBlock = null;
@@ -1116,55 +1115,12 @@ class Logo {
         }
 
         if (nextBlock !== null) {
-            if (scoped) {
-                this._widgetSignalFrames ??= new WeakMap();
-                let frames = this._widgetSignalFrames.get(tur);
-                if (
-                    !frames ||
-                    frames.run !== this.runGeneration ||
-                    frames.turtleRun !== tur.runGeneration
-                ) {
-                    frames = {
-                        run: this.runGeneration,
-                        turtleRun: tur.runGeneration,
-                        signals: new Map()
-                    };
-                    this._widgetSignalFrames.set(tur, frames);
-                }
-                frames.signals.set(
-                    listenerName,
-                    Math.max(1, tur.queue.filter(item => item.blk === nextBlock).length)
-                );
-            }
             if (nextBlock in tur.endOfClampSignals) {
                 tur.endOfClampSignals[nextBlock].push(listenerName);
             } else {
                 tur.endOfClampSignals[nextBlock] = [listenerName];
             }
         }
-        return nextBlock !== null;
-    }
-
-    /** Dispatch widget completions only for the activation leaving this flow. */
-    dispatchClampSignals(tur, blk) {
-        const signals = tur.endOfClampSignals[blk];
-        if (!signals) return;
-        const frames = this._widgetSignalFrames?.get(tur);
-        const hasScoped = frames && signals.some(signal => frames.signals.has(signal));
-        const queued = hasScoped ? tur.queue.filter(item => item.blk === blk).length : 0;
-        const pending = [];
-        while (signals.length > 0) {
-            const signal = signals.pop();
-            if (signal === null || signal === undefined) continue;
-            const frame = frames?.signals.get(signal);
-            if (frame !== undefined && frame <= queued) {
-                pending.unshift(signal);
-                continue;
-            }
-            frames?.signals.delete(signal);
-            this.stage.dispatchEvent(signal);
-        }
-        signals.push(...pending);
     }
 
     /**
@@ -2627,7 +2583,12 @@ class Logo {
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
                                 if (popped && popped.blk in tur.endOfClampSignals) {
-                                    logo.dispatchClampSignals(tur, popped.blk);
+                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
+                                        const signal = tur.endOfClampSignals[popped.blk].pop();
+                                        if (signal !== null && signal !== undefined) {
+                                            logo.stage.dispatchEvent(signal);
+                                        }
+                                    }
                                 }
                                 Queue.recycle(popped);
                             }
@@ -2698,7 +2659,13 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    logo.dispatchClampSignals(tur, blk);
+                    while (tur.endOfClampSignals[blk].length > 0) {
+                        const signal = tur.endOfClampSignals[blk].pop();
+                        // eslint-disable-next-line eqeqeq
+                        if (signal != null) {
+                            logo.stage.dispatchEvent(signal);
+                        }
+                    }
                 }
             }
 

@@ -609,21 +609,6 @@ describe("MeterBlocks setup", () => {
         expect(logo.tempo.BPMTurtles).toEqual([]);
     });
 
-    it("collects BPM rows only from turtles inside a Tempo clamp", () => {
-        activity.blocks.blockList.bpmBlock = { connections: [null, "num"] };
-        activity.blocks.blockList.num = { text: { text: "120" } };
-        logo.inTempo = true;
-        logo.inTempoTurtles = new Set([1]);
-
-        getBlock("setbpm3").flow([160, 0.25], logo, 0, "bpmBlock");
-        getBlock("setmasterbpm2").flow([120, 0.25], logo, 0, "bpmBlock");
-        getBlock("setmasterbpm").flow([90], logo, 0, "bpmBlock");
-        expect(logo.tempo.BPMs).toEqual([]);
-
-        getBlock("setbpm3").flow([100, 0.25], logo, 1, "bpmBlock");
-        expect(logo.tempo.BPMs).toEqual([100]);
-    });
-
     describe("the beat value given to the Tempo widget", () => {
         beforeEach(() => {
             logo.inTempo = true;

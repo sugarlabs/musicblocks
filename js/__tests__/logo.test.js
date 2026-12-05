@@ -1127,51 +1127,6 @@ describe("Logo setDispatchBlock", () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    test("dispatches recursive widget completions at their own queue depth", () => {
-        logo.blockList = [{ name: "tempo", connections: [null, 1, 2] }];
-        turtle0.queue = [{ blk: 2 }];
-        logo.setDispatchBlock(0, 0, "outer", true);
-        turtle0.queue.push({ blk: 2 });
-        logo.setDispatchBlock(0, 0, "inner", true);
-        turtle0.queue.pop();
-        logo.dispatchClampSignals(turtle0, 2);
-        expect(logo.stage.dispatchEvent.mock.calls).toEqual([["inner"]]);
-        expect(turtle0.endOfClampSignals[2]).toEqual(["outer"]);
-        turtle0.queue.pop();
-        logo.dispatchClampSignals(turtle0, 2);
-        expect(logo.stage.dispatchEvent.mock.calls).toEqual([["inner"], ["outer"]]);
-        expect(turtle0.endOfClampSignals[2]).toEqual([]);
-    });
-
-    test("stop dispatches all outstanding widget scopes even with queued outer flows", () => {
-        logo.blockList = [{ name: "tempo", connections: [null, 1, 2] }];
-        turtle0.queue = [{ blk: 2 }];
-        logo.setDispatchBlock(0, 0, "outer", true);
-        turtle0.queue.push({ blk: 2 });
-        logo.setDispatchBlock(0, 0, "inner", true);
-        logo.dispatchUnissuedSignals(turtle0);
-        expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("outer");
-        expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("inner");
-    });
-
-    test.each(["runGeneration", "turtleRunGeneration"])(
-        "replaces widget frame metadata after %s changes",
-        generation => {
-            logo.blockList = [{ name: "tempo", connections: [null, 1, 2] }];
-            turtle0.queue = [{ blk: 2 }];
-            logo.setDispatchBlock(0, 0, "old-run", true);
-            turtle0.endOfClampSignals = {};
-            if (generation === "runGeneration") logo.runGeneration += 1;
-            else turtle0.runGeneration = (turtle0.runGeneration || 0) + 1;
-            logo.setDispatchBlock(0, 0, "new-run", true);
-            expect(logo._widgetSignalFrames.get(turtle0).signals.has("old-run")).toBe(false);
-            turtle0.queue.pop();
-            logo.dispatchClampSignals(turtle0, 2);
-            expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("new-run");
-            expect(logo.stage.dispatchEvent).not.toHaveBeenCalledWith("old-run");
-        }
-    );
-
     test("adds clamp signal for normal and backward traversal", () => {
         turtle0.endOfClampSignals = {};
         logo.blockList = [
@@ -1187,24 +1142,6 @@ describe("Logo setDispatchBlock", () => {
         mockActivity.blocks.sameGeneration.mockReturnValue(true);
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
-    });
-
-    test("reports a missing completion block for a scoped widget", () => {
-        logo.blockList = [{ name: "tempo", connections: [null, 1, null] }];
-        turtle0.endOfClampSignals = {};
-        expect(logo.setDispatchBlock(0, 0, "unbound", true)).toBe(false);
-        expect(turtle0.endOfClampSignals).toEqual({});
-    });
-
-    test("does not inspect the queue for unscoped clamp signals", () => {
-        turtle0.endOfClampSignals = { 2: ["ordinary"] };
-        Object.defineProperty(turtle0, "queue", {
-            get: () => {
-                throw new Error("unscoped dispatch must not scan the queue");
-            }
-        });
-        logo.dispatchClampSignals(turtle0, 2);
-        expect(logo.stage.dispatchEvent).toHaveBeenCalledWith("ordinary");
     });
 });
 
@@ -3234,93 +3171,6 @@ describe("Logo runFromBlockNow", () => {
             timeoutSpy = null;
         }
         jest.restoreAllMocks();
-    });
-
-    test("keeps recursive widget exits separate while interpreting a repeated flow", () => {
-        const events = [];
-        const active = new Set();
-        let serial = 0;
-        const repeat = { ...makeFlowBlock("repeat", [1, 2]), connections: [null, null] };
-        const widget = { ...makeFlowBlock("tempo"), connections: [0, 2, 3] };
-        widget.protoblock.flow.mockImplementation(() => {
-            const name = "widget-" + ++serial;
-            events.push("enter-" + serial);
-            active.add(name);
-            logo.setDispatchBlock(1, 0, name, true);
-            logo.setTurtleListener(0, name, () => {
-                active.delete(name);
-                events.push("exit-" + name.slice(7));
-            });
-            return [2, 1];
-        });
-        const action = { ...makeFlowBlock("do"), connections: [1, null] };
-        action.protoblock.flow.mockImplementation(() => (active.size === 1 ? [1, 1] : null));
-        const end = { ...makeFlowBlock("hidden"), connections: [1, null] };
-        logo.blockList = [repeat, widget, action, end];
-        logo.stage.dispatchEvent.mockImplementation(name => turtle0.listeners[name]?.());
-        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
-        expect(events).toEqual([
-            "enter-1",
-            "enter-2",
-            "exit-2",
-            "exit-1",
-            "enter-3",
-            "enter-4",
-            "exit-4",
-            "exit-3"
-        ]);
-        expect(active.size).toBe(0);
-    });
-
-    test("unwinds a widget scope on early action return before running the caller", () => {
-        const events = [];
-        const caller = { ...makeFlowBlock("do", [1, 1]), connections: [null, null, 4] };
-        const widget = { ...makeFlowBlock("tempo", [2, 1]), connections: [0, 2, 3] };
-        widget.protoblock.flow.mockImplementation(() => {
-            logo.setDispatchBlock(1, 0, "widget-exit", true);
-            return [2, 1];
-        });
-        const ret = { ...makeFlowBlock("return", [null, null, true]), connections: [1, null] };
-        const end = { ...makeFlowBlock("hidden"), connections: [1, null] };
-        const continuation = { ...makeFlowBlock("print"), connections: [0, null] };
-        continuation.protoblock.flow.mockImplementation(() => {
-            events.push("caller");
-        });
-        logo.blockList = [caller, widget, ret, end, continuation];
-        logo.stage.dispatchEvent.mockImplementation(name => events.push(name));
-        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
-        expect(events).toEqual(["widget-exit", "caller"]);
-    });
-
-    test("dispatches a scoped widget exit while interpreting backward traversal", () => {
-        const events = [];
-        const widget = { ...makeFlowBlock("tempo", [1, 1]), connections: [1, 4, 2] };
-        widget.protoblock.flow.mockImplementation(() => {
-            logo.setDispatchBlock(0, 0, "backward-widget-exit", true);
-            return [4, 1];
-        });
-        const before = { ...makeFlowBlock("print"), connections: [3, 0] };
-        before.protoblock.flow.mockImplementation(() => {
-            events.push("before");
-        });
-        const end = { ...makeFlowBlock("hidden"), connections: [0, null] };
-        const backward = { ...makeFlowBlock("backward"), connections: [null, 1, null] };
-        const child = { ...makeFlowBlock("print"), connections: [0, null] };
-        child.protoblock.flow.mockImplementation(() => {
-            events.push("child");
-        });
-        logo.blockList = [widget, before, end, backward, child];
-        turtle0.singer.backward = [3];
-        mockActivity.blocks.sameGeneration.mockImplementation((first, child) => {
-            for (let block = first; block !== null;) {
-                if (block === child) return true;
-                block = logo.blockList[block].connections.at(-1);
-            }
-            return false;
-        });
-        logo.stage.dispatchEvent.mockImplementation(name => events.push(name));
-        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
-        expect(events).toEqual(["child", "before", "backward-widget-exit"]);
     });
 
     describe("flow block execution", () => {

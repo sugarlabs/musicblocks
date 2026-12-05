@@ -1041,7 +1041,7 @@ function setupMeterBlocks(activity) {
                 }
             }
 
-            if (logo.inTempo && (!logo.inTempoTurtles || logo.inTempoTurtles.has(turtle))) {
+            if (logo.inTempo) {
                 logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
                 logo.tempo.BPMBlocks.push(blk);
                 logo.tempo.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
@@ -1104,7 +1104,7 @@ function setupMeterBlocks(activity) {
                 Singer.defaultBPMFactor = TONEBPM / Singer.masterBPM;
             }
 
-            if (logo.inTempo && (!logo.inTempoTurtles || logo.inTempoTurtles.has(turtle))) {
+            if (logo.inTempo) {
                 logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
                 logo.tempo.BPMBlocks.push(blk);
                 // Give the widget the clamped tempo the block actually set.
@@ -1190,7 +1190,7 @@ function setupMeterBlocks(activity) {
                 }
             }
 
-            if (logo.inTempo && (!logo.inTempoTurtles || logo.inTempoTurtles.has(turtle))) {
+            if (logo.inTempo) {
                 logo.tempo.BPMTurtles.push(activity.turtles.ithTurtle(turtle));
                 logo.tempo.BPMBlocks.push(blk);
                 logo.tempo.BPMs.push(_tempoWidgetBPM(args[0], bpmnumberblock));
