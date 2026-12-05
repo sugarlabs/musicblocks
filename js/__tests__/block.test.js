@@ -3964,4 +3964,101 @@ describe("Block Foundation", () => {
             expect(mockContainerUpdateCache).not.toHaveBeenCalled();
         });
     });
+
+    describe("_changeLabel input values", () => {
+        let originalDocById;
+        let originalHasMouse;
+
+        beforeEach(() => {
+            originalDocById = global.docById;
+            originalHasMouse = window.hasMouse;
+            document.body.innerHTML = '<div id="labelDiv"></div>';
+            global.docById = id => document.getElementById(id);
+            window.hasMouse = true;
+        });
+
+        afterEach(() => {
+            global.docById = originalDocById;
+            window.hasMouse = originalHasMouse;
+            document.body.innerHTML = "";
+        });
+
+        function makeInputBlock(name, value) {
+            const mockBlocks = {
+                activity: {
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { x: 0, y: 0 },
+                    getStageScale: () => 1
+                },
+                blockList: [],
+                blockScale: 1,
+                octaveNumber: jest.fn().mockReturnValue(false),
+                noteValueNumber: jest.fn().mockReturnValue(false),
+                octaveModifierNumber: jest.fn().mockReturnValue(false),
+                intervalModifierNumber: jest.fn().mockReturnValue(false),
+                setTimeout: jest.fn()
+            };
+            const block = new Block({ name, x: 0, y: 0, scale: 1 }, mockBlocks);
+            block.activity = mockBlocks.activity;
+            block.value = value;
+            block.label = null;
+            block.labelattr = null;
+            block.text = { text: String(value) };
+            block.container = { x: 0, y: 0 };
+            block.connections = [null];
+            block._usePiemenu = jest.fn().mockReturnValue(false);
+            return block;
+        }
+
+        it("preserves raw special characters in text block input value", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", rawText);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves raw special characters when reading from an existing text label", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", "old");
+            const existingLabel = document.createElement("input");
+            existingLabel.value = rawText;
+            block.label = existingLabel;
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label).not.toBe(existingLabel);
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves empty text in text block input value", () => {
+            const block = makeInputBlock("text", "");
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("");
+        });
+
+        it("populates number block input value directly", () => {
+            const block = makeInputBlock("number", 42);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("42");
+        });
+
+        it("populates numeric zero in number block input value", () => {
+            const block = makeInputBlock("number", 0);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("0");
+        });
+    });
 });
