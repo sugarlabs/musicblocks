@@ -35,7 +35,7 @@
    REVERSE_DRUM_MIDI_MAP, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
    DEFAULTNOISE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTMODE, DEFAULTTEMPERAMENT,
    DEFAULTFILTERTYPE, DEFAULTOSCILLATORTYPE, DEFAULTACCIDENTAL, SOLFMAPPER,
-   ACCIDENTAL_SEMITONE_MAP, MusicUtilsConstants
+   ACCIDENTAL_SEMITONE_MAP, LETTER_SEMITONES, MusicUtilsConstants
  */
 
 // var, not const: a hoisted var in musicutils.js cannot redeclare a top-level const.
@@ -1340,6 +1340,13 @@ var ACCIDENTAL_SEMITONE_MAP = {
     "𝄫": -2 // double-flat (Unicode)
 };
 
+/**
+ * Maps natural note letters to their semitone offset above C.
+ * Zero-based counterpart of NOTESTEP, which numbers the same letters from 1.
+ * @constant {Object.<string, number>}
+ */
+var LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
 var MusicUtilsConstants = {
     SYNTHSVG,
     WHOLENOTE,
@@ -1443,7 +1450,8 @@ var MusicUtilsConstants = {
     DEFAULTOSCILLATORTYPE,
     DEFAULTACCIDENTAL,
     SOLFMAPPER,
-    ACCIDENTAL_SEMITONE_MAP
+    ACCIDENTAL_SEMITONE_MAP,
+    LETTER_SEMITONES
 };
 
 if (typeof module !== "undefined" && module.exports) {

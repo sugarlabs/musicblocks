@@ -19,7 +19,7 @@
  */
 
 /* global
-   _, buildScale, ChordBuilderAudio
+   _, ACCIDENTAL_SEMITONE_MAP, buildScale, ChordBuilderAudio, LETTER_SEMITONES
 */
 
 /**
@@ -29,6 +29,32 @@
  * chords in any key/mode, build chord progressions, play them with tempo control,
  * and export them as MusicBlocks blocks onto the canvas.
  */
+
+let pitchConstants = null;
+
+/**
+ * Resolves the note-letter and accidental tables. In the browser they are globals from
+ * musicutils-constants; under CommonJS (Node, Jest) they are loaded from that module.
+ * @returns {{letters: Object<string, number>, accidentals: Object<string, number>}}
+ */
+function getPitchConstants() {
+    if (pitchConstants) return pitchConstants;
+    let letters = typeof LETTER_SEMITONES !== "undefined" ? LETTER_SEMITONES : null;
+    let accidentals =
+        typeof ACCIDENTAL_SEMITONE_MAP !== "undefined" ? ACCIDENTAL_SEMITONE_MAP : null;
+    if ((!letters || !accidentals) && typeof require !== "undefined") {
+        try {
+            const constants = require("../utils/musicutils-constants.js");
+            letters = letters || constants.LETTER_SEMITONES;
+            accidentals = accidentals || constants.ACCIDENTAL_SEMITONE_MAP;
+        } catch (e) {
+            // Ignore
+        }
+    }
+    if (letters && accidentals) pitchConstants = { letters, accidentals };
+    return { letters, accidentals };
+}
+
 class ChordBuilderWidget {
     static dependencies = ["widgets/ChordBuilderAudio", "widgets/chordbuilder"];
 
@@ -159,51 +185,28 @@ class ChordBuilderWidget {
     }
 
     /**
-     * Converts a note name (with sharp/flat) into a semitone number 0..11.
+     * Converts a note name into a semitone number 0..11.
+     * The letter gives the natural pitch class and every accidental that follows adds or
+     * subtracts semitones, so any spelling buildScale can return works: C, F♯, B♭, E♯, C♭,
+     * and double accidentals such as F𝄪 or B𝄫.
      * @param {string} note
      * @returns {number}
      */
     _noteToSemitone(note) {
         if (!note || typeof note !== "string") return 0;
+        const { letters, accidentals } = getPitchConstants();
         const clean = note.trim();
-        const map = {
-            "C": 0,
-            "B#": 0,
-            "B♯": 0,
-            "C#": 1,
-            "C♯": 1,
-            "Db": 1,
-            "D♭": 1,
-            "D": 2,
-            "D#": 3,
-            "D♯": 3,
-            "Eb": 3,
-            "E♭": 3,
-            "E": 4,
-            "Fb": 4,
-            "F♭": 4,
-            "F": 5,
-            "E#": 5,
-            "E♯": 5,
-            "F#": 6,
-            "F♯": 6,
-            "Gb": 6,
-            "G♭": 6,
-            "G": 7,
-            "G#": 8,
-            "G♯": 8,
-            "Ab": 8,
-            "A♭": 8,
-            "A": 9,
-            "A#": 10,
-            "A♯": 10,
-            "Bb": 10,
-            "B♭": 10,
-            "B": 11,
-            "Cb": 11,
-            "C♭": 11
-        };
-        return map[clean] !== undefined ? map[clean] : 0;
+        const base = letters[clean.charAt(0).toUpperCase()];
+        if (base === undefined) return 0;
+
+        // for...of walks code points, so the astral 𝄪 and 𝄫 count as one accidental each.
+        let offset = 0;
+        for (const accidental of clean.slice(1)) {
+            const step = accidentals[accidental];
+            if (step === undefined) return 0;
+            offset += step;
+        }
+        return (((base + offset) % 12) + 12) % 12;
     }
 
     /**

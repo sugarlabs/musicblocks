@@ -21,7 +21,9 @@
 // Global mocks
 global._ = msg => msg;
 global.DEFAULTVOICE = "piano";
-
+const constants = require("../../utils/musicutils-constants");
+global.ACCIDENTAL_SEMITONE_MAP = constants.ACCIDENTAL_SEMITONE_MAP;
+global.LETTER_SEMITONES = constants.LETTER_SEMITONES;
 const ChordBuilderWidget = require("../chordbuilder.js");
 
 describe("ChordBuilderWidget", () => {
@@ -249,7 +251,69 @@ describe("ChordBuilderWidget", () => {
             );
         });
     });
+    describe("Chord quality with double accidentals", () => {
+        it("maps every spelling to the right pitch class", () => {
+            const expected = {
+                "C": 0,
+                "B♯": 0,
+                "C♭": 11,
+                "E♯": 5,
+                "F♭": 4,
+                "B𝄫": 9,
+                "A𝄫": 7,
+                "D𝄫": 0,
+                "F𝄪": 7,
+                "C𝄪": 2,
+                "G♭": 6,
+                "Db": 1
+            };
+            Object.entries(expected).forEach(([note, semitone]) => {
+                expect(widget._noteToSemitone(note)).toBe(semitone);
+            });
+        });
 
+        it("returns 0 for invalid input", () => {
+            expect(widget._noteToSemitone("")).toBe(0);
+            expect(widget._noteToSemitone(null)).toBe(0);
+            expect(widget._noteToSemitone("H")).toBe(0);
+            expect(widget._noteToSemitone("D?")).toBe(0);
+            expect(widget._noteToSemitone("C#?")).toBe(0);
+        });
+
+        it("labels G♭ minor chords by their notes (G♭ B𝄫 D♭ is minor)", () => {
+            const chords = widget._buildDiatonicChords("G♭", "minor");
+            expect(chords[0].notes).toEqual(["G♭", "B𝄫", "D♭"]);
+            expect(chords[0].quality).toBe("minor");
+            expect(chords[0].name).toBe("G♭m");
+            expect(chords[1].quality).toBe("diminished");
+        });
+
+        it("labels D♭ locrian and C♯ lydian chords that contain double accidentals", () => {
+            const locrian = widget._buildDiatonicChords("D♭", "locrian");
+            expect(locrian[0].notes).toEqual(["D♭", "F♭", "A𝄫"]);
+            expect(locrian[0].quality).toBe("diminished");
+
+            const lydian = widget._buildDiatonicChords("C♯", "lydian");
+            expect(lydian[3].notes).toEqual(["F𝄪", "A♯", "C♯"]);
+            expect(lydian[3].quality).toBe("diminished");
+        });
+        it("loads the pitch constants through require when the browser globals are absent", () => {
+            const letters = global.LETTER_SEMITONES;
+            const accidentals = global.ACCIDENTAL_SEMITONE_MAP;
+            delete global.LETTER_SEMITONES;
+            delete global.ACCIDENTAL_SEMITONE_MAP;
+            try {
+                jest.isolateModules(() => {
+                    const IsolatedWidget = require("../chordbuilder.js");
+                    expect(IsolatedWidget.prototype._noteToSemitone("G♭")).toBe(6);
+                    expect(IsolatedWidget.prototype._noteToSemitone("B𝄫")).toBe(9);
+                });
+            } finally {
+                global.LETTER_SEMITONES = letters;
+                global.ACCIDENTAL_SEMITONE_MAP = accidentals;
+            }
+        });
+    });
     describe("Progression Management", () => {
         it("auditions chord without adding to progression", () => {
             const chord = widget.diatonicChords[0];
