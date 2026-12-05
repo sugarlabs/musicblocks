@@ -4107,7 +4107,8 @@ describe("Utility Functions (logic-only)", () => {
 
         it("safely catches and logs errors when disposing session resources during teardown", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+            const debugSpy = jest.fn();
+            global.debugLog = debugSpy;
 
             const throwingAnalyser = {
                 dispose: jest.fn(() => {
@@ -4157,7 +4158,7 @@ describe("Utility Functions (logic-only)", () => {
                 expect.any(Error)
             );
 
-            debugSpy.mockRestore();
+            delete global.debugLog;
         });
 
         it("returns null if an in-flight stop promise rejects", async () => {
@@ -4173,7 +4174,8 @@ describe("Utility Functions (logic-only)", () => {
 
         it("returns null and logs debug without throwing if URL.createObjectURL fails", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+            const debugSpy = jest.fn();
+            global.debugLog = debugSpy;
             const origCreate = global.URL.createObjectURL;
             global.URL.createObjectURL = jest.fn(() => {
                 throw new Error("createObjectURL failed");
@@ -4194,7 +4196,7 @@ describe("Utility Functions (logic-only)", () => {
                 );
             } finally {
                 global.URL.createObjectURL = origCreate;
-                debugSpy.mockRestore();
+                delete global.debugLog;
             }
         });
 

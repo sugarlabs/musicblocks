@@ -18,7 +18,7 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
 */
 
 /*
@@ -811,6 +811,10 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
 
     const gain = Math.max(0.0001, nv / 100);
     return Tone.gainToDb(gain);
+}
+
+function logRecordingDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
 }
 
 /**
@@ -3251,14 +3255,14 @@ function Synth() {
                     this.mic.disconnect(this.analyser);
                 }
             } catch (e) {
-                console.debug("Error disconnecting analyser:", e);
+                logRecordingDebug("Error disconnecting analyser:", e);
             }
             try {
                 if (typeof this.analyser.dispose === "function") {
                     this.analyser.dispose();
                 }
             } catch (e) {
-                console.debug("Error disposing analyser:", e);
+                logRecordingDebug("Error disposing analyser:", e);
             }
             this.analyser = null;
         }
@@ -3271,14 +3275,14 @@ function Synth() {
                     mic.disconnect(analyser);
                 }
             } catch (e) {
-                console.debug("Error disconnecting analyser:", e);
+                logRecordingDebug("Error disconnecting analyser:", e);
             }
             try {
                 if (typeof analyser.dispose === "function") {
                     analyser.dispose();
                 }
             } catch (e) {
-                console.debug("Error disposing analyser:", e);
+                logRecordingDebug("Error disposing analyser:", e);
             }
         }
         if (mic) {
@@ -3287,14 +3291,14 @@ function Synth() {
                     mic.close();
                 }
             } catch (e) {
-                console.debug("Error closing mic:", e);
+                logRecordingDebug("Error closing mic:", e);
             }
             try {
                 if (typeof mic.dispose === "function") {
                     mic.dispose();
                 }
             } catch (e) {
-                console.debug("Error disposing mic:", e);
+                logRecordingDebug("Error disposing mic:", e);
             }
         }
         if (recorder) {
@@ -3303,14 +3307,14 @@ function Synth() {
                     recorder.stop();
                 }
             } catch (e) {
-                console.debug("Error stopping recorder in cleanup:", e);
+                logRecordingDebug("Error stopping recorder in cleanup:", e);
             }
             try {
                 if (typeof recorder.dispose === "function") {
                     recorder.dispose();
                 }
             } catch (e) {
-                console.debug("Error disposing sampler recorder:", e);
+                logRecordingDebug("Error disposing sampler recorder:", e);
             }
         }
         if (this._recordingSessionId === sessionToken) {
@@ -3382,9 +3386,9 @@ function Synth() {
                     this.analyser = null;
                 }
                 if (err && err.name === "AbortError") {
-                    console.debug("Recording startup cancelled");
+                    logRecordingDebug("Recording startup cancelled");
                 } else {
-                    console.debug("Failed to start recording:", err);
+                    logRecordingDebug("Failed to start recording:", err);
                 }
                 throw err;
             } finally {
@@ -3482,7 +3486,7 @@ function Synth() {
                     blob = await currentRecorder.stop();
                 }
             } catch (e) {
-                console.debug("Error stopping sampler recorder:", e);
+                logRecordingDebug("Error stopping sampler recorder:", e);
             } finally {
                 _disposeSessionResources(
                     currentAnalyser,
@@ -3498,7 +3502,7 @@ function Synth() {
                     try {
                         sessionAudioURL = URL.createObjectURL(blob);
                     } catch (e) {
-                        console.debug("Error creating recording URL:", e);
+                        logRecordingDebug("Error creating recording URL:", e);
                     }
                 }
                 if (currentSession === this._recordingSessionId) {
