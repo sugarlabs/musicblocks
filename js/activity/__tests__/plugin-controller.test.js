@@ -94,10 +94,13 @@ describe("PluginController.initializePluginState", () => {
             PALETTEFILLCOLORS: {},
             PALETTESTROKECOLORS: {},
             PALETTEHIGHLIGHTCOLORS: {},
+            HIGHLIGHTSTROKECOLORS: {},
             FLOWPLUGINS: {},
             ARGPLUGINS: {},
             BLOCKPLUGINS: {},
             MACROPLUGINS: {},
+            SETTERPLUGINS: {},
+            PARAMETERPLUGINS: {},
             ONLOAD: {},
             ONSTART: {},
             ONSTOP: {}
@@ -461,6 +464,63 @@ describe("PluginController.deletePluginFromStorage", () => {
         expect(() => {
             activity.pluginController.deletePluginFromStorage("weather", []);
         }).not.toThrow();
+    });
+
+    test("removes the palette's highlight stroke color and its setter and parameter blocks", () => {
+        const activity = makeActivity({
+            plugins: makeStorageObj({
+                HIGHLIGHTSTROKECOLORS: { weather: "#ddd", maths: "#eee" },
+                SETTERPLUGINS: { settemperature: "code", setangle: "code" },
+                PARAMETERPLUGINS: { temperature: "value = 1;", angle: "value = 2;" }
+            })
+        });
+        const protoList = [{ name: "settemperature" }, { name: "temperature" }];
+        setupPluginController(activity);
+
+        expect(activity.pluginController.deletePluginFromStorage("weather", protoList)).toBe(true);
+
+        const stored = JSON.parse(activity.storage.plugins);
+        expect(stored.HIGHLIGHTSTROKECOLORS).toEqual({ maths: "#eee" });
+        expect(stored.SETTERPLUGINS).toEqual({ setangle: "code" });
+        expect(stored.PARAMETERPLUGINS).toEqual({ angle: "value = 2;" });
+    });
+
+    test("deletePluginFromSession removes the palette's entries from pluginObjs", () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginController.initializePluginState();
+        Object.assign(activity.pluginObjs, {
+            PALETTEPLUGINS: { weather: "icon", maths: "icon" },
+            HIGHLIGHTSTROKECOLORS: { weather: "#ddd", maths: "#eee" },
+            SETTERPLUGINS: { settemperature: "code", setangle: "code" },
+            PARAMETERPLUGINS: { temperature: "value = 1;", angle: "value = 2;" }
+        });
+
+        activity.pluginController.deletePluginFromSession("weather", [
+            { name: "settemperature" },
+            { name: "temperature" }
+        ]);
+
+        expect(activity.pluginObjs.PALETTEPLUGINS).toEqual({ maths: "icon" });
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ maths: "#eee" });
+        expect(activity.pluginObjs.SETTERPLUGINS).toEqual({ setangle: "code" });
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ angle: "value = 2;" });
+    });
+
+    test("deletePluginFromSession tolerates missing sections and pluginObjs", () => {
+        const activity = makeActivity();
+        setupPluginController(activity);
+        activity.pluginObjs = { PALETTEPLUGINS: { weather: "icon" } };
+
+        expect(() =>
+            activity.pluginController.deletePluginFromSession("weather", [{ name: "x" }])
+        ).not.toThrow();
+        expect(activity.pluginObjs.PALETTEPLUGINS).toEqual({});
+
+        activity.pluginObjs = null;
+        expect(() =>
+            activity.pluginController.deletePluginFromSession("weather", [])
+        ).not.toThrow();
     });
 
     test("handles missing optional keys (BLOCKPLUGINS, ARGPLUGINS, MACROPLUGINS, etc.) without error", () => {
