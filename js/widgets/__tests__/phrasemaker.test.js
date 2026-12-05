@@ -180,6 +180,7 @@ global.window = {
     }
 };
 
+const domDocument = global.document;
 global.document = {
     createElement: jest.fn(() => ({
         style: {},
@@ -1667,6 +1668,7 @@ describe("PhraseMaker Widget", () => {
             MATRIXSYNTHS: []
         };
 
+        let phraseMakerTable;
         global.window.widgetWindows = {
             windowFor: jest.fn().mockReturnValue({
                 clear: jest.fn(),
@@ -1679,7 +1681,9 @@ describe("PhraseMaker Widget", () => {
                 }),
                 getWidgetBody: jest.fn().mockReturnValue({
                     appendChild: jest.fn(),
-                    append: jest.fn()
+                    append: jest.fn(element => {
+                        phraseMakerTable = element;
+                    })
                 }),
                 sendToCenter: jest.fn(),
                 destroy: jest.fn()
@@ -1689,11 +1693,25 @@ describe("PhraseMaker Widget", () => {
             calculateNoteWidth: jest.fn(() => 80),
             resetMatrix: jest.fn()
         };
-        phraseMaker.init(mockActivity);
-        phraseMaker.widgetWindow.onclose();
+        phraseMaker._ = jest.fn(label => `translated ${label}`);
+        const originalCreateElement = global.document.createElement;
+        const originalCreateTextNode = global.document.createTextNode;
+        global.document.createElement = domDocument.createElement.bind(domDocument);
+        global.document.createTextNode = domDocument.createTextNode.bind(domDocument);
+        try {
+            phraseMaker.init(mockActivity);
+            phraseMaker.widgetWindow.onclose();
+        } finally {
+            global.document.createElement = originalCreateElement;
+            global.document.createTextNode = originalCreateTextNode;
+        }
 
         expect(phraseMaker._stopOrCloseClicked).toBe(true);
         expect(mockActivity.textMsg).toHaveBeenCalled();
+        expect(phraseMaker._).toHaveBeenCalledWith("Lyrics");
+        const lyricsLabelCell = phraseMakerTable.querySelector("#lyricRow > td:nth-child(2)");
+        expect(lyricsLabelCell).not.toBeNull();
+        expect(lyricsLabelCell.textContent).toBe("translated Lyrics");
     });
     test("isInitial ensures the first-open message fires only once across repeated init() calls", () => {
         const mockActivity = {
@@ -2175,17 +2193,18 @@ describe("PhraseMaker Widget", () => {
         });
 
         test("builds the export document without warning when the popup succeeds", () => {
+            const createdElements = {};
             const makeCell = () => ({ style: {}, appendChild: jest.fn(), setAttribute: jest.fn() });
             const makeRow = () => ({ insertCell: jest.fn(makeCell) });
             const exportTableMock = {
                 createTHead: jest.fn(() => ({ insertRow: jest.fn(makeRow) }))
             };
             const exportDocumentMock = {
-                createElement: jest.fn(() => ({
-                    style: {},
-                    appendChild: jest.fn(),
-                    setAttribute: jest.fn()
-                })),
+                createElement: jest.fn(tag => {
+                    const element = { style: {}, appendChild: jest.fn(), setAttribute: jest.fn() };
+                    (createdElements[tag] ||= []).push(element);
+                    return element;
+                }),
                 getElementById: jest.fn(id =>
                     id === "exportTable" ? exportTableMock : { download: "", href: "" }
                 ),
@@ -2198,11 +2217,15 @@ describe("PhraseMaker Widget", () => {
             phraseMaker.activity = { errorMsg: jest.fn() };
             phraseMaker._noteValueRow = { cells: [] };
             phraseMaker._generateDataURI = jest.fn(() => "data:text/html;base64,mock");
+            phraseMaker._ = jest.fn(label => `translated ${label}`);
 
             expect(() => phraseMaker._export()).not.toThrow();
 
             expect(phraseMaker.activity.errorMsg).not.toHaveBeenCalled();
             expect(exportDocumentMock.close).toHaveBeenCalled();
+            expect(createdElements.title[0].textContent).toBe("translated Music Matrix");
+            expect(createdElements.H3[0].textContent).toBe("translated Music Matrix");
+            expect(createdElements.a[0].textContent).toBe("translated Download Matrix");
         });
     });
 

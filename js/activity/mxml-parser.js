@@ -921,21 +921,21 @@ function _mergeLyrics(existing, incoming) {
  * @returns {Array} the pushed block literals
  */
 function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], staccato = false) {
-   if (staccato) {
-       const noteBlockId = blockId + 5;
-       const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId + 4, lyrics);
-       const hiddenId = noteBlockId + noteBlocks.length;
-       noteBlocks[noteBlocks.length - 1][4][1] = null;
-       return [
-           [blockId, "newstaccato", 0, 0, [prevId, blockId + 1, blockId + 4, hiddenId]],
-           [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
-           [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
-           [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
-           [blockId + 4, "vspace", 0, 0, [blockId, noteBlockId]],
-           ...noteBlocks,
-           [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
-       ];
-   }
+    if (staccato) {
+        const noteBlockId = blockId + 5;
+        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId + 4, lyrics);
+        const hiddenId = noteBlockId + noteBlocks.length;
+        noteBlocks[noteBlocks.length - 1][4][1] = null;
+        return [
+            [blockId, "newstaccato", 0, 0, [prevId, blockId + 1, blockId + 4, hiddenId]],
+            [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+            [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+            [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
+            [blockId + 4, "vspace", 0, 0, [blockId, noteBlockId]],
+            ...noteBlocks,
+            [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
+        ];
+    }
 
     // A chord is the note itself plus content.chord, each its own pitch (or
     // playdrum) block chained inside the newnote's clamp, after any lyrics.
@@ -1213,6 +1213,12 @@ function _applyRepeats(
                 noteStartIds[startIndex + index]
             ])
         );
+        const cloneNoteIds = new Map(
+            Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
+                startIndex + index,
+                noteIds[startIndex + index]
+            ])
+        );
         const cloneNoteEndIds = new Map(
             Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
                 startIndex + index,
@@ -1252,6 +1258,7 @@ function _applyRepeats(
             ]);
             sourceBlocks = sourceBlocks.filter(block => !removedIds.has(block[0]));
             cloneNoteStartIds.set(index, note[0]);
+            cloneNoteIds.set(index, note[0]);
             cloneNoteEndIds.set(index, innerHidden[0]);
         }
 
@@ -1273,7 +1280,7 @@ function _applyRepeats(
         lastBlock[4][1] = null;
         durationOverrides.forEach(({ index, duration }) => {
             if (index >= startIndex && index <= endIndex) {
-                _setNoteDuration(blocks, idMap.get(cloneNoteStartIds.get(index)), duration);
+                _setNoteDuration(blocks, idMap.get(cloneNoteIds.get(index)), duration);
             }
         });
         blockId += blocks.length;
