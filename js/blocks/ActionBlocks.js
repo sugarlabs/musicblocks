@@ -1207,6 +1207,13 @@ function setupActionBlocks(activity) {
                 });
             }
 
+            for (const registryName of ["_listeners", "_captureListeners"]) {
+                const registry = activity.stage[registryName];
+                if (registry && Object.getPrototypeOf(registry) !== null) {
+                    activity.stage[registryName] = Object.assign(Object.create(null), registry);
+                }
+            }
+
             // Trigger the event on the activity's stage.
             activity.stage.dispatchEvent(args[0]);
         }

@@ -757,15 +757,18 @@ describe("Logo setTurtleListener", () => {
             mockActivity.stage.addEventListener("existingEvent", existingListener);
             logo = new Logo(mockActivity);
             const listener = jest.fn();
+            const replacementListener = jest.fn();
 
             expect(() => {
                 logo.setTurtleListener(0, eventName, listener);
+                logo.setTurtleListener(0, eventName, replacementListener);
                 logo.stage.dispatchEvent(eventName);
                 logo.stage.dispatchEvent("existingEvent");
             }).not.toThrow();
 
-            expect(listener).toHaveBeenCalledTimes(1);
-            expect(listener.mock.calls[0][0].type).toBe(eventName);
+            expect(listener).not.toHaveBeenCalled();
+            expect(replacementListener).toHaveBeenCalledTimes(1);
+            expect(replacementListener.mock.calls[0][0].type).toBe(eventName);
             expect(existingListener).toHaveBeenCalledTimes(1);
             expect(Object.getPrototypeOf(logo.stage._listeners)).toBeNull();
             expect(
@@ -834,6 +837,26 @@ describe("Logo clearTurtleListeners", () => {
             false
         );
         expect(turtle.listeners).toEqual({ clickListener: persistentListener });
+    });
+
+    test("cleans up inherited event names while preserving persistent listeners", () => {
+        mockActivity.stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+        logo = new Logo(mockActivity);
+        const nonpersistentListener = jest.fn();
+        const persistentListener = jest.fn();
+
+        logo.setTurtleListener(0, "__proto__", nonpersistentListener);
+        logo.setTurtleListener(0, "constructor", persistentListener, true);
+        logo.clearTurtleListeners(true);
+
+        expect(Object.prototype.hasOwnProperty.call(turtle.listeners, "__proto__")).toBe(false);
+        expect(turtle.listeners.constructor).toBe(persistentListener);
+        expect(() => {
+            logo.stage.dispatchEvent("__proto__");
+            logo.stage.dispatchEvent("constructor");
+        }).not.toThrow();
+        expect(nonpersistentListener).not.toHaveBeenCalled();
+        expect(persistentListener).toHaveBeenCalledTimes(1);
     });
 
     test("does nothing when a turtle has no listeners object", () => {

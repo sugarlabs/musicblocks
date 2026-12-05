@@ -476,6 +476,18 @@ describe("ActionBlocks", () => {
             }
         );
 
+        test("broadcasts constructor on an untouched EaselJS stage with an ordinary listener", () => {
+            const stage = new (loadEaselJS().Stage)(document.createElement("canvas"));
+            const listener = jest.fn();
+            stage.addEventListener("ordinaryEvent", listener);
+            activity.stage = stage;
+
+            expect(() => getBlock("dispatch").flow(["constructor"], logo, 0, 15)).not.toThrow();
+            expect(listener).not.toHaveBeenCalled();
+            stage.dispatchEvent("ordinaryEvent");
+            expect(listener).toHaveBeenCalledTimes(1);
+        });
+
         test.each(inheritedActionNames)("creates an event for inherited property %s", name => {
             const block = getBlock("dispatch");
 
