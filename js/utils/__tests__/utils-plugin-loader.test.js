@@ -332,3 +332,185 @@ describe("updatePluginObj - prototype pollution guard", () => {
         expect(activity.pluginObjs["ARGPLUGINS"]["a"]).toBe("code");
     });
 });
+
+describe("parameter and setter plugins", () => {
+    let processPluginData;
+    let updatePluginObj;
+    let PluginController;
+    let originalCreateObjectURL;
+    let originalRevokeObjectURL;
+    let originalBlob;
+    let appendChildSpy;
+
+    // Same shape as plugins/nutrition.json's parameter blocks, plus a setter.
+    const pluginWith = sections =>
+        JSON.stringify(
+            Object.assign(
+                {
+                    PALETTEPLUGINS: { food: "<svg></svg>" },
+                    HIGHLIGHTSTROKECOLORS: { food: "#123456" },
+                    PARAMETERPLUGINS: {
+                        fiber: "value = logo.pluginVars.nutrition.fiber + turtle + blk;"
+                    },
+                    SETTERPLUGINS: {
+                        setfiber:
+                            "logo.setterCalls.push({ turtle: turtle, blk: blk, value: value });"
+                    }
+                },
+                sections
+            )
+        );
+
+    const createLogo = () => ({
+        pluginVars: { nutrition: { fiber: 3 } },
+        setterCalls: []
+    });
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.resetModules();
+        document.head.innerHTML = "";
+
+        global._ = msg => msg;
+        global.PALETTEICONS = {};
+        global.PALETTEFILLCOLORS = {};
+        global.PALETTESTROKECOLORS = {};
+        global.PALETTEHIGHLIGHTCOLORS = {};
+        global.HIGHLIGHTSTROKECOLORS = {};
+        global.MULTIPALETTES = [[], [], []];
+        global.platformColor = { paletteColors: {} };
+        window.__mb_plugin_registry = {};
+
+        originalCreateObjectURL = URL.createObjectURL;
+        originalRevokeObjectURL = URL.revokeObjectURL;
+        originalBlob = global.Blob;
+        global.Blob = class {
+            constructor(parts) {
+                this.parts = parts;
+            }
+        };
+        const blobs = new Map();
+        URL.createObjectURL = jest.fn(blob => {
+            const url = `blob:plugin-${blobs.size}`;
+            blobs.set(url, blob);
+            return url;
+        });
+        URL.revokeObjectURL = jest.fn();
+
+        // Run each Blob script the way the browser would: as a classic, non-strict script.
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            Function(blobs.get(script.src).parts.join(""))();
+            script.onload();
+            return script;
+        });
+
+        ({ processPluginData, updatePluginObj } = require("../plugin-utils.js"));
+        ({ PluginController } = require("../../activity/plugin-controller.js"));
+    });
+
+    afterEach(() => {
+        appendChildSpy.mockRestore();
+        URL.createObjectURL = originalCreateObjectURL;
+        URL.revokeObjectURL = originalRevokeObjectURL;
+        global.Blob = originalBlob;
+        document.head.innerHTML = "";
+        delete window.__mb_plugin_registry;
+        delete globalThis.value;
+        jest.useRealTimers();
+    });
+
+    it("returns the value a parameter plugin assigns, without leaking it as a global", async () => {
+        const activity = createActivity();
+        await processPluginData(activity, pluginWith({}), "plugins/nutrition.json");
+
+        const parameter = activity.logo.evalParameterDict.fiber;
+        expect(typeof parameter).toBe("function");
+
+        // As Blocks.updateParameterBlock calls it through Logo.safePluginExecute:
+        // code(logo, turtle, blk, name).
+        expect(parameter(createLogo(), 2, 10, "fiber")).toBe(15);
+        expect("value" in globalThis).toBe(false);
+    });
+
+    it("passes turtle, blk and value to a setter plugin in that order", async () => {
+        const activity = createActivity();
+        await processPluginData(activity, pluginWith({}), "plugins/nutrition.json");
+
+        const setter = activity.logo.evalSetterDict.setfiber;
+        expect(typeof setter).toBe("function");
+
+        // As Blocks.blockSetter calls it through Logo.safePluginExecute:
+        // code(logo, turtle, blk, value).
+        const logo = createLogo();
+        setter(logo, 0, 17, 99);
+        expect(logo.setterCalls).toEqual([{ turtle: 0, blk: 17, value: 99 }]);
+    });
+
+    it("keeps parameter, setter and highlight stroke sections across a save and reload", async () => {
+        // First session: load the plugin and save it as loadPluginFromFileContent does.
+        const first = createActivity();
+        new PluginController(first).initializePluginState();
+        const loaded = await processPluginData(first, pluginWith({}), "plugins/nutrition.json");
+        updatePluginObj(first, loaded);
+        const stored = JSON.stringify(first.pluginObjs);
+
+        const saved = JSON.parse(stored);
+        expect(saved.PARAMETERPLUGINS).toEqual(JSON.parse(pluginWith({})).PARAMETERPLUGINS);
+        expect(saved.SETTERPLUGINS).toEqual(JSON.parse(pluginWith({})).SETTERPLUGINS);
+        expect(saved.HIGHLIGHTSTROKECOLORS).toEqual({ food: "#123456" });
+
+        // Next session: restore from storage as loadStoredPlugins does.
+        global.HIGHLIGHTSTROKECOLORS = {};
+        const second = createActivity();
+        new PluginController(second).initializePluginState();
+        const restored = await processPluginData(second, stored, "localStorage:plugins");
+        updatePluginObj(second, restored);
+
+        const logo = createLogo();
+        expect(second.logo.evalParameterDict.fiber(logo, 0, 1, "fiber")).toBe(4);
+        second.logo.evalSetterDict.setfiber(logo, 0, 17, 99);
+        expect(logo.setterCalls).toEqual([{ turtle: 0, blk: 17, value: 99 }]);
+        expect(HIGHLIGHTSTROKECOLORS.food).toBe("#123456");
+        expect(second.pluginObjs).toEqual(saved);
+    });
+
+    it("leaves other sections alone when a plugin has none of the three", async () => {
+        const activity = createActivity();
+        new PluginController(activity).initializePluginState();
+        activity.pluginObjs.PARAMETERPLUGINS.kept = "value = 1;";
+
+        updatePluginObj(activity, { ARGPLUGINS: { a: "code" } });
+
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toEqual({ kept: "value = 1;" });
+        expect(activity.pluginObjs.SETTERPLUGINS).toEqual({});
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({});
+        expect(activity.pluginObjs.ARGPLUGINS).toEqual({ a: "code" });
+    });
+
+    it("adds the sections to plugin objects saved before they were persisted", () => {
+        // pluginObjs as an older build initialised it, without the three sections.
+        const activity = {
+            pluginObjs: {
+                PALETTEPLUGINS: {},
+                PALETTEFILLCOLORS: {},
+                PALETTESTROKECOLORS: {},
+                PALETTEHIGHLIGHTCOLORS: {},
+                FLOWPLUGINS: {},
+                ARGPLUGINS: {},
+                BLOCKPLUGINS: {},
+                MACROPLUGINS: {},
+                ONLOAD: {},
+                ONSTART: {},
+                ONSTOP: {}
+            }
+        };
+
+        updatePluginObj(activity, JSON.parse(pluginWith({})));
+
+        expect(activity.pluginObjs.PARAMETERPLUGINS).toHaveProperty("fiber");
+        expect(activity.pluginObjs.SETTERPLUGINS).toHaveProperty("setfiber");
+        expect(activity.pluginObjs.HIGHLIGHTSTROKECOLORS).toEqual({ food: "#123456" });
+    });
+});

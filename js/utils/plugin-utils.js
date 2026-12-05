@@ -248,7 +248,7 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk, par
                 const setterCode = obj["SETTERPLUGINS"][setter];
                 const registryName = `setter_${setter}_${Math.random().toString(36).slice(2, 11)}`;
                 blobScriptContent += `
-window.__mb_plugin_registry["${registryName}"] = function(logo, blk, value, turtle) {
+window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk, value) {
     ${setterCode}
 };
 `;
@@ -281,9 +281,12 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, blk, value, turt
                 const registryName = `param_${parameter}_${Math.random()
                     .toString(36)
                     .slice(2, 11)}`;
+                // Parameter code reports its result by assigning to `value`.
                 blobScriptContent += `
 window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
+    var value;
     ${paramCode}
+    return value;
 };
 `;
                 activity.logo.evalParameterDict[parameter] = registryName;
@@ -550,6 +553,16 @@ const updatePluginObj = (activity, obj) => {
         }
     }
 
+    if ("HIGHLIGHTSTROKECOLORS" in obj) {
+        if (!("HIGHLIGHTSTROKECOLORS" in activity.pluginObjs)) {
+            activity.pluginObjs["HIGHLIGHTSTROKECOLORS"] = {};
+        }
+        for (const name of Object.keys(obj["HIGHLIGHTSTROKECOLORS"])) {
+            if (isUnsafeObjectKey(name)) continue;
+            activity.pluginObjs["HIGHLIGHTSTROKECOLORS"][name] = obj["HIGHLIGHTSTROKECOLORS"][name];
+        }
+    }
+
     if ("FLOWPLUGINS" in obj) {
         for (const flow of Object.keys(obj["FLOWPLUGINS"])) {
             if (isUnsafeObjectKey(flow)) continue;
@@ -575,6 +588,26 @@ const updatePluginObj = (activity, obj) => {
         for (const macro of Object.keys(obj["MACROPLUGINS"])) {
             if (isUnsafeObjectKey(macro)) continue;
             activity.pluginObjs["MACROPLUGINS"][macro] = obj["MACROPLUGINS"][macro];
+        }
+    }
+
+    if ("SETTERPLUGINS" in obj) {
+        if (!("SETTERPLUGINS" in activity.pluginObjs)) {
+            activity.pluginObjs["SETTERPLUGINS"] = {};
+        }
+        for (const setter of Object.keys(obj["SETTERPLUGINS"])) {
+            if (isUnsafeObjectKey(setter)) continue;
+            activity.pluginObjs["SETTERPLUGINS"][setter] = obj["SETTERPLUGINS"][setter];
+        }
+    }
+
+    if ("PARAMETERPLUGINS" in obj) {
+        if (!("PARAMETERPLUGINS" in activity.pluginObjs)) {
+            activity.pluginObjs["PARAMETERPLUGINS"] = {};
+        }
+        for (const parameter of Object.keys(obj["PARAMETERPLUGINS"])) {
+            if (isUnsafeObjectKey(parameter)) continue;
+            activity.pluginObjs["PARAMETERPLUGINS"][parameter] = obj["PARAMETERPLUGINS"][parameter];
         }
     }
 
