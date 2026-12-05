@@ -2065,5 +2065,7 @@
   "inside %s, section %s, at the start": "inside %s, section %s, at the start",
   "That place is no longer available. Move cancelled.": "That place is no longer available. Move cancelled.",
   "argument %s of %s": "argument %s of %s",
-  "argument %s of %s, replacing %s": "argument %s of %s, replacing %s"
+  "argument %s of %s, replacing %s": "argument %s of %s, replacing %s",
+  "argument %s of %s, above %s": "argument %s of %s, above %s",
+  "Dropped %s: %s": "Dropped %s: %s"
 }

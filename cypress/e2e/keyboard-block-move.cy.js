@@ -29,6 +29,20 @@ const context = win => {
     return { clamp, last, bodySlot };
 };
 
+// Where every live block sits, so a test can tell that nothing moved.
+const positions = win =>
+    getBlocks(win)
+        .blockList.map((b, i) => ({ i, b }))
+        .filter(({ b }) => b && !b.trash && b.container)
+        .map(({ i, b }) => ({ i, x: b.container.x, y: b.container.y }));
+
+// The dock a block sits in: its parent and which of the parent's connections holds it.
+const dockOf = (win, blk) => {
+    const { blockList } = getBlocks(win);
+    const parent = blockList[blk].connections[0];
+    return { parent, slot: parent === null ? null : blockList[parent].connections.indexOf(blk) };
+};
+
 const pressOn = (blk, keys) =>
     cy.get(`#accessible-block-${blk}`).focus().type(keys, { force: true, delay: 30 });
 
@@ -86,19 +100,23 @@ describe("Keyboard block move", () => {
     it("cancels with Escape and leaves every block where it was", () => {
         cy.window().then(win => {
             const { last } = context(win);
-            cy.wrap({ last, parent: getBlocks(win).blockList[last].connections[0] }).as("before");
+            cy.wrap({ last, dock: dockOf(win, last), where: positions(win) }).as("before");
         });
         cy.get("@before").then(({ last }) => pressOn(last, "m{downarrow}{downarrow}{esc}"));
-        cy.get("@before").then(({ last, parent }) =>
+        cy.get("@before").then(({ last, dock, where }) =>
             cy.window().then(win => {
                 expect(getBlocks(win)._keyboardMove, "state cleared").to.not.be.ok;
-                expect(getBlocks(win).blockList[last].connections[0]).to.equal(parent);
+                expect(dockOf(win, last), "still in its dock").to.deep.equal(dock);
+                expect(positions(win), "no block moved").to.deep.equal(where);
             })
         );
     });
 
     it("drops the block into the clamp with Enter, then undoes it with Ctrl+Z", () => {
-        cy.window().then(win => cy.wrap(context(win)).as("ctx"));
+        cy.window().then(win => {
+            const ctx = context(win);
+            cy.wrap({ ...ctx, original: dockOf(win, ctx.last) }).as("ctx");
+        });
         cy.get("@ctx").then(({ last }) => pressOn(last, "m"));
 
         cy.window().then(win => {
@@ -127,16 +145,21 @@ describe("Keyboard block move", () => {
                 );
             })
         );
-        cy.window().should(win => {
-            expect(win.document.activeElement.id, "focus returns to the moved block").to.match(
-                /^accessible-block-/
-            );
-        });
+        cy.get("@ctx").then(({ last }) =>
+            cy.window().should(win => {
+                expect(win.document.activeElement.id, "focus returns to the moved block").to.equal(
+                    `accessible-block-${last}`
+                );
+            })
+        );
 
         cy.get("body").type("{ctrl}z", { delay: 30 });
-        cy.get("@ctx").then(({ clamp, last }) =>
+        cy.get("@ctx").then(({ last, original }) =>
             cy.window().should(win => {
-                expect(getBlocks(win).blockList[last].connections[0]).to.not.equal(clamp);
+                expect(dockOf(win, last), "back in its original dock").to.deep.equal(original);
+                expect(
+                    getBlocks(win).blockList[original.parent].connections[original.slot]
+                ).to.equal(last);
             })
         );
     });

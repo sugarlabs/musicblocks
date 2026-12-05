@@ -3852,6 +3852,171 @@ describe("Block Foundation", () => {
                 );
             });
 
+            it("announces inserting, not replacing, for an occupied slot of an argument clamp", () => {
+                const makeClamp = (idx, connections) => {
+                    const clamp = makeTargetBlock(idx, {
+                        name: "namedcalcArg",
+                        docks: [
+                            [0, 0, "numberout"],
+                            [30, 10, "anyin"],
+                            [30, 30, "numberin"]
+                        ],
+                        connections
+                    });
+                    clamp.protoblock.style = "argclamp";
+                    clamp.isArgumentLikeBlock = () => true;
+                    return clamp;
+                };
+                const occupant = makeTargetBlock(2, {
+                    name: "number",
+                    docks: [[0, 0, "numberout"]],
+                    connections: [1],
+                    value: 4
+                });
+                const clamp = makeClamp(1, [null, null, 2]);
+                occupant.connections = [1];
+                testBlocks.blockList = [block, clamp, occupant];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 2, dockX: 30, dockY: 30 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 2 of namedcalcArg block, above number, value: 4",
+                    { interrupt: false }
+                );
+            });
+
+            it("still announces replacing for the name slot of an argument clamp", () => {
+                const clamp = makeTargetBlock(1, {
+                    name: "namedcalcArg",
+                    docks: [
+                        [0, 0, "numberout"],
+                        [30, 10, "anyin"]
+                    ],
+                    connections: [null, 2]
+                });
+                clamp.protoblock.style = "argclamp";
+                clamp.isArgumentLikeBlock = () => true;
+                const occupant = makeTargetBlock(2, {
+                    name: "text",
+                    docks: [[0, 0, "textout"]],
+                    connections: [1],
+                    value: "verse"
+                });
+                testBlocks.blockList = [block, clamp, occupant];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 30, dockY: 10 }
+                ]);
+
+                press(block._setupAccessibleElement(), "m");
+
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "argument 1 of namedcalcArg block, replacing text, value: verse",
+                    { interrupt: false }
+                );
+            });
+
+            it("asks for a canvas refresh whenever the keyboard indicator changes, including on cancel", () => {
+                const a = makeTargetBlock(1, {
+                    name: "repeat",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 80, "in"],
+                        [0, 120, "in"]
+                    ],
+                    connections: [null, null, null]
+                });
+                testBlocks.blockList = [block, a];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 80 },
+                    { targetBlock: 1, connectionIndex: 2, dockX: 0, dockY: 120 }
+                ]);
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                press(el, "m");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(1);
+                press(el, "ArrowDown");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(2);
+                press(el, "Escape");
+                expect(block.activity.refreshCanvas).toHaveBeenCalledTimes(3);
+            });
+
+            describe("a drop that is still settling", () => {
+                let target;
+                let release;
+
+                beforeEach(() => {
+                    target = makeTargetBlock(1, {
+                        name: "right",
+                        docks: [
+                            [0, 0, "out"],
+                            [0, 40, "in"]
+                        ],
+                        connections: [null, null]
+                    });
+                    testBlocks.blockList = [block, target];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 1, connectionIndex: 1, dockX: 0, dockY: 40 }
+                    ]);
+                    testBlocks.dropBlockAtTarget.mockImplementation(
+                        () => new Promise(resolve => (release = () => resolve(true)))
+                    );
+                });
+
+                it("cannot be overlapped by a new pick-up", async () => {
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+                    testBlocks.findKeyboardDropTargets.mockClear();
+
+                    press(el, "m");
+                    expect(testBlocks.findKeyboardDropTargets).not.toHaveBeenCalled();
+                    expect(testBlocks._keyboardMove).toBeNull();
+
+                    release();
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                    press(el, "m");
+                    expect(testBlocks.findKeyboardDropTargets).toHaveBeenCalledTimes(1);
+                    expect(testBlocks._keyboardMove).not.toBeNull();
+                });
+
+                it("does not take focus back from a block the user moved to", async () => {
+                    const other = document.createElement("div");
+                    other.tabIndex = 0;
+                    document.body.appendChild(other);
+                    try {
+                        const el = block._setupAccessibleElement();
+                        el.focus();
+                        press(el, "m");
+                        press(el, "Enter");
+
+                        other.focus();
+                        release();
+                        await new Promise(resolve => setTimeout(resolve, 0));
+
+                        expect(document.activeElement).toBe(other);
+                    } finally {
+                        other.remove();
+                    }
+                });
+
+                it("announces the confirmed drop, replacing any choice still queued", async () => {
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+                    release();
+                    await new Promise(resolve => setTimeout(resolve, 0));
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "Dropped forward block: after right block",
+                        { interrupt: true }
+                    );
+                });
+            });
+
             it("announces cancellation when dropBlockAtTarget refuses the drop", async () => {
                 const target = makeTargetBlock(1, {
                     name: "right",
@@ -3943,7 +4108,7 @@ describe("Block Foundation", () => {
                 expect(document.activeElement).toBe(recreatedEl);
             });
 
-            it("stops propagation for handled carrying keys, while Tab and blur cancel without blocking Tab", () => {
+            it("stops propagation for handled carrying keys, while Tab and blur cancel without blocking Tab", async () => {
                 const target = makeTargetBlock(1, {
                     name: "right",
                     docks: [
@@ -3972,6 +4137,8 @@ describe("Block Foundation", () => {
                     press(el, " ");
                     expect(parentListener).not.toHaveBeenCalled();
                     expect(block.activate).not.toHaveBeenCalled();
+                    // Let the drop settle; a new pick-up is ignored until it has.
+                    await new Promise(resolve => setTimeout(resolve, 0));
 
                     press(el, "m");
                     const tabEvt = press(el, "Tab");

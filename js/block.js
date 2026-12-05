@@ -5703,6 +5703,24 @@ class Block {
                 typeof occupant.getAccessibleLabel === "function"
                     ? occupant.getAccessibleLabel()
                     : occupant.name || "block";
+            // An argument clamp keeps the occupant and slides it down a slot; only its name
+            // slot (connection 1) is a true replacement.
+            const insertsAbove =
+                typeof targetBlock.isArgClamp === "function" &&
+                targetBlock.isArgClamp() &&
+                !(
+                    typeof targetBlock.isArgumentLikeBlock === "function" &&
+                    targetBlock.isArgumentLikeBlock() &&
+                    target.connectionIndex === 1
+                );
+            if (insertsAbove) {
+                return _formatMessage(
+                    _("argument %s of %s, above %s"),
+                    String(argNum),
+                    targetLabel,
+                    occupantLabel
+                );
+            }
             return _formatMessage(
                 _("argument %s of %s, replacing %s"),
                 String(argNum),
@@ -5730,6 +5748,10 @@ class Block {
         } else if (typeof this.blocks.showSnapIndicator === "function") {
             this.blocks.showSnapIndicator(target);
         }
+        // The indicator moves without anything else asking for a frame.
+        if (this.activity && typeof this.activity.refreshCanvas === "function") {
+            this.activity.refreshCanvas();
+        }
     }
 
     /**
@@ -5739,6 +5761,11 @@ class Block {
      */
     _startKeyboardMove() {
         if (!this.blocks || typeof this.blocks.findKeyboardDropTargets !== "function") {
+            return;
+        }
+        // A drop can still be settling its connections; moving again now could leave a block
+        // linked to two parents.
+        if (this.blocks._keyboardDropPending) {
             return;
         }
         const targets = this.blocks.findKeyboardDropTargets(this.blockIndex);
@@ -5796,9 +5823,7 @@ class Block {
             return;
         }
         this.blocks._keyboardMove = null;
-        if (typeof this.blocks.hideSnapIndicator === "function") {
-            this.blocks.hideSnapIndicator();
-        }
+        this._updateKeyboardMoveIndicator(null);
         this._announceScreenReader(_("Move cancelled"), { interrupt: true });
     }
 
@@ -5812,20 +5837,37 @@ class Block {
         const { blk, targets, index } = moveState;
         const target = targets[index];
         this.blocks._keyboardMove = null;
+        // Describe the target now: once the block is dropped the structure around it changes.
+        const targetLabel = this._formatKeyboardDropTarget(target);
+        const focusBefore = typeof document !== "undefined" ? document.activeElement : null;
         let dropped = true;
         if (typeof this.blocks.dropBlockAtTarget === "function") {
-            dropped = await this.blocks.dropBlockAtTarget(blk, target);
+            this.blocks._keyboardDropPending = true;
+            try {
+                dropped = await this.blocks.dropBlockAtTarget(blk, target);
+            } finally {
+                this.blocks._keyboardDropPending = false;
+            }
         }
+        // The result replaces any choice or connection message still waiting to be read.
         if (dropped === false) {
             this._announceScreenReader(_("That place is no longer available. Move cancelled."), {
                 interrupt: true
             });
         } else if (target && target.ownStack) {
             this._announceScreenReader(_("moved to its own stack"), { interrupt: true });
+        } else if (targetLabel) {
+            this._announceScreenReader(
+                _formatMessage(_("Dropped %s: %s"), this.getAccessibleLabel(), targetLabel),
+                { interrupt: true }
+            );
         }
+        // Give focus back to the moved block unless the user has already moved on.
         if (typeof document !== "undefined" && document.getElementById) {
+            const active = document.activeElement;
+            const stillHere = !active || active === document.body || active === focusBefore;
             const updatedEl = document.getElementById("accessible-block-" + blk);
-            if (updatedEl && typeof updatedEl.focus === "function") {
+            if (stillHere && updatedEl && typeof updatedEl.focus === "function") {
                 updatedEl.focus();
             }
         }

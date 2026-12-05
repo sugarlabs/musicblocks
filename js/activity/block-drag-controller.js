@@ -405,10 +405,41 @@ class BlockDragController {
     }
 
     /**
+     * Whether block `blk` may not be dragged out of its note: a Silence block, the vspace
+     * attached to one, or any block above one in its stack. This is the rule the pointer
+     * applies when a block is picked up, so keyboard moves honour it too.
+     * @param {number} blk - Block index.
+     * @public
+     * @returns {boolean}
+     */
+    isSilenceProtected(blk) {
+        const blockList = this.blocks.blockList;
+        const block = blockList && blockList[blk];
+        if (!block) {
+            return false;
+        }
+        if (block.name === "rest2") {
+            return true;
+        }
+        const next = block.connections ? blockList[block.connections[1]] : null;
+        if (block.name === "vspace" && next && next.name === "rest2") {
+            return true;
+        }
+        let check = next;
+        for (let guard = 0; check && guard < blockList.length; guard++) {
+            if (check.name === "rest2") {
+                return true;
+            }
+            check = check.connections ? blockList[check.connections[1]] : null;
+        }
+        return false;
+    }
+
+    /**
      * Find all legal keyboard drop targets across the workspace for block `blk`.
      * Ignores distance, excludes `blk`'s own drag group, orders stacks in reading
-     * order (with the current dock first if connected), and appends `{ ownStack: true }`
-     * when `blk` is currently connected.
+     * order (with the current dock first if connected), and always ends with
+     * `{ ownStack: true }`. Returns no targets for a block that may not be moved.
      * @param {number} blk - Block index to move.
      * @public
      * @returns {Array<{ targetBlock: number, connectionIndex: number, dockX: number, dockY: number } | { ownStack: true }>}
@@ -426,6 +457,9 @@ class BlockDragController {
             !myBlock.docks[0] ||
             !myBlock.container
         ) {
+            return [];
+        }
+        if (this.isSilenceProtected(blk)) {
             return [];
         }
 
@@ -520,9 +554,7 @@ class BlockDragController {
             return a.connectionIndex - b.connectionIndex;
         });
 
-        if (isConnected) {
-            targets.push({ ownStack: true });
-        }
+        targets.push({ ownStack: true });
 
         return targets;
     }
@@ -551,7 +583,8 @@ class BlockDragController {
             !myBlock.container ||
             !myBlock.docks ||
             myBlock.docks.length === 0 ||
-            !myBlock.docks[0]
+            !myBlock.docks[0] ||
+            this.isSilenceProtected(blk)
         ) {
             if (typeof blocks.hideSnapIndicator === "function") {
                 blocks.hideSnapIndicator();
@@ -615,7 +648,7 @@ class BlockDragController {
         blocks.dragStartY = myBlock.container.y;
         blocks.moveStackRelative(blk, dx, dy);
 
-        const result = blocks.blockMoved(blk);
+        const result = blocks.blockMoved(blk, true);
         if (result && typeof result.then === "function") {
             await result;
         }
@@ -630,10 +663,13 @@ class BlockDragController {
     /**
      * Handle connections when blocks are moved.
      * @param - thisBlock -new variable
+     * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
+     *   block ends up docked somewhere else without having moved on the canvas, as happens
+     *   when a keyboard drop lands on a dock at the block's own position.
      * @public
      * @returns {void}
      */
-    async blockMoved(thisBlock) {
+    async blockMoved(thisBlock, recordDockChange = false) {
         const blocks = this.blocks;
         if (typeof blocks.hideSnapIndicator === "function") {
             blocks.hideSnapIndicator();
@@ -645,6 +681,7 @@ class BlockDragController {
             const myBlock = blocks.blockList[thisBlock];
             if (myBlock && myBlock.container) {
                 if (
+                    recordDockChange ||
                     myBlock.container.x !== blocks.dragStartX ||
                     myBlock.container.y !== blocks.dragStartY
                 ) {
@@ -1455,8 +1492,11 @@ class BlockDragController {
         blocks.activity.refreshCanvas();
         if (move) {
             move.to = blocks.dockOf(myBlock);
-            blocks.actionHistory.push(move);
-            blocks.redoActionHistory = [];
+            const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
+            if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
+                blocks.actionHistory.push(move);
+                blocks.redoActionHistory = [];
+            }
         }
 
         if (blocks.activity.turtles.running()) {
@@ -1488,6 +1528,7 @@ const setupBlockDragController = blocks => {
     blocks.findDockCandidate = (...args) => controller.findDockCandidate(...args);
     blocks.findKeyboardDropTargets = (...args) => controller.findKeyboardDropTargets(...args);
     blocks.dropBlockAtTarget = (...args) => controller.dropBlockAtTarget(...args);
+    blocks.isSilenceProtected = (...args) => controller.isSilenceProtected(...args);
 
     return controller;
 };
