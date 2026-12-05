@@ -1523,23 +1523,283 @@ describe("GraphicsBlocks", () => {
                 realLogo.step();
                 expect(realLogo.stepQueue[0]).toEqual([]);
 
-                // Sync-counter yield and _exportingNotation yield both preserve invocation arguments
-                realActivity.blocks.blockList[22] = makeLogoBlock("childOnly", [null, null], () => [
-                    21, 1
-                ]);
+                // TLA+ step-mode & yield counterexample: two activations of the same Wrap block
+                // sharing bucket [15] must remove and dispatch only their own signal identity.
+                const spyRunFromBlockNow = jest.spyOn(realLogo, "runFromBlockNow");
+                const spyDispatchEvent = jest.spyOn(realActivity.stage, "dispatchEvent");
                 jest.useFakeTimers();
                 try {
+                    realLogo.turtleDelay = global.TURTLESTEP;
+                    realActivity.blocks.blockList[11].value = "on";
+                    realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
+                    // Step child (12): schedules outer A's continuation (15) with ["_wrap_0_10"]
+                    realLogo.step();
+                    expect(realLogo.stepQueue[0]).toHaveLength(1);
+                    expect(realLogo.stepQueue[0][0].blk).toBe(15);
+                    expect(realLogo.stepQueue[0][0].clampSignals).toEqual(["_wrap_0_10"]);
+
+                    // Interleaved second activation B ("off") on the same block (10 -> bucket 15)
+                    // yields past _YIELD_AFTER_SYNC_RUNS right before its blk-15 continuation.
+                    realActivity.blocks.blockList[12] = makeLogoBlock(
+                        "yieldBeforeEnd",
+                        [10, null],
+                        () => {
+                            realLogo._syncCounter = realLogo._YIELD_AFTER_SYNC_RUNS - 1;
+                        }
+                    );
+                    realActivity.blocks.blockList[11].value = "off";
+                    realLogo.runFromBlockNow(realLogo, 0, 10, 1, null, 0);
+                    expect(tur0.endOfClampSignals[15]).toEqual(["_wrap_0_10", "_wrap_0_10_1"]);
+                    expect(tur0.painter.wrap).toBe(false);
+
+                    // Step A's continuation FIRST (with 15 -> 21 so turtle run stays active):
+                    // must remove ONLY "_wrap_0_10" and keep B active.
+                    realActivity.blocks.blockList[15].connections = [10, 21];
+                    realLogo.step();
+                    expect(tur0.endOfClampSignals[15]).toEqual(["_wrap_0_10_1"]);
+                    expect(Object.keys(tur0.listeners)).toEqual(["_wrap_0_10_1"]);
+                    expect(tur0.painter.wrap).toBe(false);
+                    expect(realLogo.stepQueue[0]).toHaveLength(1);
+                    expect(realLogo.stepQueue[0][0].blk).toBe(21);
+
+                    // Now resume B's yielded continuation (["_wrap_0_10_1"]): restores null cleanly
+                    realActivity.blocks.blockList[15].connections = [10, null];
+                    jest.runOnlyPendingTimers();
+                    expect(spyRunFromBlockNow).toHaveBeenLastCalledWith(
+                        realLogo,
+                        0,
+                        15,
+                        1,
+                        null,
+                        0,
+                        ["_wrap_0_10_1"]
+                    );
+                    expect(tur0.endOfClampSignals[15]).toEqual([]);
+                    expect(tur0.listeners).toEqual({});
+                    expect(tur0.painter.wrap).toBeNull();
+                    realLogo.step();
+                    expect(realLogo.stepQueue[0]).toEqual([]);
+
+                    // Sync-counter yield and _exportingNotation yield preserve owned signals and
+                    // handle empty ([]), nonzero (["_wrap_0_10"]), unowned (undefined), and already-flushed cases.
+                    realActivity.blocks.blockList[22] = makeLogoBlock(
+                        "nextFlowNoClamp",
+                        [null, 21],
+                        () => undefined
+                    );
+                    // 1) Sync yield with empty owned signals ([]) does not pop or dispatch foreign signal
+                    let emptyYieldObserved = null;
+                    realActivity.blocks.blockList[21] = makeLogoBlock(
+                        "eventEnd",
+                        [20, 23],
+                        () => undefined
+                    );
+                    realActivity.blocks.blockList[23] = makeLogoBlock(
+                        "probeAfter21",
+                        [21, null],
+                        () => {
+                            emptyYieldObserved = {
+                                endOfClampSignals21: tur0.endOfClampSignals[21].slice(),
+                                dispatched: spyDispatchEvent.mock.calls.map(c => c[0])
+                            };
+                        }
+                    );
+                    tur0.endOfClampSignals[21] = ["_foreign_sig"];
+                    spyDispatchEvent.mockClear();
+                    realLogo._syncCounter = realLogo._YIELD_AFTER_SYNC_RUNS - 1;
+                    realLogo.turtleDelay = 0;
+                    realLogo.runFromBlockNow(realLogo, 0, 22, 1, null, 0);
+                    expect(tur0.endOfClampSignals[21]).toEqual(["_foreign_sig"]);
+                    expect(emptyYieldObserved).toBeNull();
+                    jest.runOnlyPendingTimers();
+                    expect(spyRunFromBlockNow).toHaveBeenLastCalledWith(
+                        realLogo,
+                        0,
+                        21,
+                        1,
+                        null,
+                        0,
+                        []
+                    );
+                    expect(emptyYieldObserved).toEqual({
+                        endOfClampSignals21: ["_foreign_sig"],
+                        dispatched: []
+                    });
+                    realActivity.blocks.blockList[21] = makeLogoBlock(
+                        "eventEnd",
+                        [20, null],
+                        () => undefined
+                    );
+
+                    // 1b) Sync yield for childFlow (unowned -> undefined) preserves 6-arg queueStart call
+                    realActivity.blocks.blockList[22] = makeLogoBlock(
+                        "childOnly",
+                        [null, null],
+                        () => [21, 1]
+                    );
                     realLogo._syncCounter = realLogo._YIELD_AFTER_SYNC_RUNS - 1;
                     realLogo.turtleDelay = 0;
                     realLogo.runFromBlockNow(realLogo, 0, 22, 1, null, 0);
                     jest.runOnlyPendingTimers();
+                    expect(spyRunFromBlockNow).toHaveBeenLastCalledWith(
+                        realLogo,
+                        0,
+                        21,
+                        1,
+                        null,
+                        0
+                    );
 
+                    // 2) Export yield with unowned continuation (undefined) drains remaining signals
+                    // and skips null slots previously nulled by dispatchUnissuedSignals
+                    tur0.endOfClampSignals[21] = [null, "_foreign_sig"];
+                    spyDispatchEvent.mockClear();
                     realLogo.runningLilypond = true;
                     realLogo._syncCounter = realLogo._EXPORT_YIELD_AFTER_SYNC_RUNS - 1;
-                    realLogo.runFromBlock(realLogo, 0, 21, 0, null, 0);
+                    realLogo.runFromBlock(realLogo, 0, 21, 0, null);
                     jest.runOnlyPendingTimers();
                     realLogo.runningLilypond = false;
+                    expect(spyRunFromBlockNow).toHaveBeenLastCalledWith(realLogo, 0, 21, 0, null);
+                    expect(tur0.endOfClampSignals[21]).toEqual([]);
+                    expect(spyDispatchEvent).toHaveBeenCalledWith("_foreign_sig");
+                    expect(spyDispatchEvent).not.toHaveBeenCalledWith(null);
+
+                    // 3) Sync yield (_YIELD_AFTER_SYNC_RUNS) with nonzero owned signals (["_wrap_0_10_1"])
+                    // preserves B ("_wrap_0_10"), B's queued continuation, and queueStart
+                    let midRunSnapshot = null;
+                    realActivity.blocks.blockList[21] = makeLogoBlock(
+                        "probeEnd",
+                        [15, null],
+                        () => {
+                            midRunSnapshot = {
+                                endOfClampSignals15: tur0.endOfClampSignals[15].slice(),
+                                listeners: Object.keys(tur0.listeners),
+                                wrap: tur0.painter.wrap,
+                                queueLength: tur0.queue.length,
+                                queueHeadSignals: tur0.queue[0]
+                                    ? tur0.queue[0]._clampSignals.slice()
+                                    : null
+                            };
+                        }
+                    );
+                    realActivity.blocks.blockList[15].connections = [10, 21];
+                    realActivity.blocks.blockList[12] = makeLogoBlock(
+                        "yieldChild",
+                        [10, null],
+                        () => {
+                            realLogo._syncCounter = realLogo._YIELD_AFTER_SYNC_RUNS - 1;
+                        }
+                    );
+                    tur0.endOfClampSignals = {};
+                    tur0.queue.length = 0;
+
+                    // Outer B ("off") owns "_wrap_0_10" and queues blk-15 at queue[0]
+                    realActivity.blocks.blockList[11].value = "off";
+                    wrapInstance.flow(["off", "unused"], realLogo, 0, 10);
+                    tur0.queue.push({
+                        blk: 15,
+                        count: 1,
+                        parentBlk: 10,
+                        args: null,
+                        _clampSignals: ["_wrap_0_10"]
+                    });
+
+                    // Inner A ("on") enters at queueStart = 1, owns "_wrap_0_10_1", and yields before blk-15
+                    realActivity.blocks.blockList[11].value = "on";
+                    realLogo.turtleDelay = 0;
+                    realLogo.runFromBlockNow(realLogo, 0, 10, 1, null, 1);
+                    expect(tur0.endOfClampSignals[15]).toEqual(["_wrap_0_10", "_wrap_0_10_1"]);
+                    expect(tur0.painter.wrap).toBe(true);
+
+                    // Resuming A past _YIELD_AFTER_SYNC_RUNS passes queueStart=1 and ["_wrap_0_10_1"],
+                    // removes ONLY "_wrap_0_10_1", and preserves B ("_wrap_0_10") + queue[0]
+                    jest.runOnlyPendingTimers();
+                    expect(spyRunFromBlockNow).toHaveBeenCalledWith(realLogo, 0, 15, 1, null, 1, [
+                        "_wrap_0_10_1"
+                    ]);
+                    expect(midRunSnapshot).toEqual({
+                        endOfClampSignals15: ["_wrap_0_10"],
+                        listeners: ["_wrap_0_10"],
+                        wrap: false,
+                        queueLength: 1,
+                        queueHeadSignals: ["_wrap_0_10"]
+                    });
+
+                    // Reset cleanly before testing _EXPORT_YIELD_AFTER_SYNC_RUNS with nonzero array
+                    tur0.queue.length = 0;
+                    tur0.endOfClampSignals = {};
+                    realLogo.clearTurtleListeners();
+                    expect(tur0.painter.wrap).toBeNull();
+
+                    // 4) Export yield (_EXPORT_YIELD_AFTER_SYNC_RUNS) with nonzero owned signals (["_wrap_0_10"])
+                    realActivity.blocks.blockList[11].value = "on";
+                    wrapInstance.flow(["on", "unused"], realLogo, 0, 10);
+                    realActivity.blocks.blockList[11].value = "off";
+                    wrapInstance.flow(["off", "unused"], realLogo, 0, 10);
+                    tur0.queue.push({
+                        blk: 15,
+                        count: 1,
+                        parentBlk: 10,
+                        args: null,
+                        _clampSignals: ["_wrap_0_10_1"]
+                    });
+                    expect(tur0.endOfClampSignals[15]).toEqual(["_wrap_0_10", "_wrap_0_10_1"]);
+                    expect(tur0.painter.wrap).toBe(false);
+
+                    const origProbe = realActivity.blocks.blockList[21];
+                    realActivity.blocks.blockList[21] = makeLogoBlock(
+                        "probeEnd",
+                        [15, null],
+                        () => {
+                            midRunSnapshot = {
+                                endOfClampSignals15: tur0.endOfClampSignals[15].slice(),
+                                listeners: Object.keys(tur0.listeners),
+                                wrap: tur0.painter.wrap,
+                                queueLength: tur0.queue.length,
+                                queueHeadSignals: tur0.queue[0]
+                                    ? tur0.queue[0]._clampSignals.slice()
+                                    : null
+                            };
+                            realActivity.blocks.blockList[15].connections = [10, null];
+                        }
+                    );
+
+                    midRunSnapshot = null;
+                    spyRunFromBlockNow.mockClear();
+                    realLogo.runningLilypond = true;
+                    realLogo._syncCounter = realLogo._EXPORT_YIELD_AFTER_SYNC_RUNS - 1;
+                    realLogo.runFromBlock(realLogo, 0, 15, 0, null, ["_wrap_0_10"]);
+                    expect(midRunSnapshot).toBeNull();
+                    jest.runOnlyPendingTimers();
+                    realLogo.runningLilypond = false;
+                    realActivity.blocks.blockList[21] = origProbe;
+                    expect(spyRunFromBlockNow).toHaveBeenCalledWith(
+                        realLogo,
+                        0,
+                        15,
+                        0,
+                        null,
+                        undefined,
+                        ["_wrap_0_10"]
+                    );
+                    expect(midRunSnapshot).toEqual({
+                        endOfClampSignals15: ["_wrap_0_10_1"],
+                        listeners: ["_wrap_0_10_1"],
+                        wrap: false,
+                        queueLength: 1,
+                        queueHeadSignals: ["_wrap_0_10_1"]
+                    });
+                    expect(tur0.endOfClampSignals[15]).toEqual([]);
+                    expect(tur0.listeners).toEqual({});
+                    expect(tur0.painter.wrap).toBeNull();
+
+                    // 5) Continuation whose owned signal was already flushed (null in bucket) is a safe no-op
+                    tur0.endOfClampSignals[15] = [null];
+                    realLogo.runFromBlockNow(realLogo, 0, 15, 1, null, 0, ["_wrap_0_10"]);
+                    expect(tur0.endOfClampSignals[15]).toEqual([null]);
                 } finally {
+                    spyRunFromBlockNow.mockRestore();
+                    spyDispatchEvent.mockRestore();
                     jest.useRealTimers();
                 }
             });

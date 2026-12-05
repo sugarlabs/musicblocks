@@ -97,7 +97,7 @@ class Queue {
         this.count = count;
         this.parentBlk = parentBlk;
         this.args = args;
-        this._clampSignalCount = undefined;
+        this._clampSignals = undefined;
     }
 
     /**
@@ -117,7 +117,7 @@ class Queue {
             item.count = count;
             item.parentBlk = parentBlk;
             item.args = args;
-            item._clampSignalCount = undefined;
+            item._clampSignals = undefined;
             return item;
         }
         return new Queue(blk, count, parentBlk, args);
@@ -131,7 +131,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
-            item._clampSignalCount = undefined;
+            item._clampSignals = undefined;
             Queue._pool.push(item);
         }
     }
@@ -1417,7 +1417,7 @@ class Logo {
                 tur.delayParameters["flow"],
                 tur.delayParameters["arg"],
                 undefined,
-                tur.delayParameters["clampSignalCount"]
+                tur.delayParameters["clampSignals"]
             );
             tur.delayParameters = null;
         } else if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
@@ -1432,7 +1432,7 @@ class Logo {
                     tur.delayParameters["flow"],
                     tur.delayParameters["arg"],
                     undefined,
-                    tur.delayParameters["clampSignalCount"]
+                    tur.delayParameters["clampSignals"]
                 );
                 tur.delayParameters = null;
             }
@@ -1820,9 +1820,9 @@ class Logo {
                         typeof stepItem === "object" && stepItem !== null
                             ? (stepItem.receivedArg ?? null)
                             : null;
-                    const clampSignalCount =
+                    const clampSignals =
                         typeof stepItem === "object" && stepItem !== null
-                            ? stepItem.clampSignalCount
+                            ? stepItem.clampSignals
                             : undefined;
                     if (blk !== null && blk !== undefined) {
                         this._invokeRunFromBlockNow(
@@ -1832,7 +1832,7 @@ class Logo {
                             isflow,
                             receivedArg,
                             undefined,
-                            clampSignalCount
+                            clampSignals
                         );
                     }
                     Logo._recycleStepItem(stepItem);
@@ -2243,6 +2243,37 @@ class Logo {
     }
 
     /**
+     * Dispatches end-of-clamp signals owned by the current continuation, or
+     * drains all remaining signals on `blk` when no explicit ownership list is
+     * attached (direct `runFromBlockNow` / legacy `Queue` entries).
+     *
+     * @private
+     */
+    _dispatchContinuationSignals(logo, tur, blk, ownedSignals) {
+        if (!(blk in tur.endOfClampSignals)) {
+            return;
+        }
+        const signals = tur.endOfClampSignals[blk];
+        if (Array.isArray(ownedSignals)) {
+            for (let i = ownedSignals.length - 1; i >= 0; i--) {
+                const idx = signals.lastIndexOf(ownedSignals[i]);
+                if (idx !== -1) {
+                    const [signal] = signals.splice(idx, 1);
+                    logo.stage.dispatchEvent(signal);
+                }
+            }
+            return;
+        }
+        while (signals.length > 0) {
+            const signal = signals.pop();
+            // eslint-disable-next-line eqeqeq
+            if (signal != null) {
+                logo.stage.dispatchEvent(signal);
+            }
+        }
+    }
+
+    /**
      * Forwards optional queueStart/clamp-signal arguments to runFromBlockNow only
      * when present, preserving the 5-argument signature for standard invocations.
      *
@@ -2257,7 +2288,7 @@ class Logo {
         queueStart,
         expectedClampSignals
     ) {
-        if (typeof expectedClampSignals === "number") {
+        if (Array.isArray(expectedClampSignals)) {
             logo.runFromBlockNow(
                 logo,
                 turtle,
@@ -2291,7 +2322,7 @@ class Logo {
      *     evaluation.
      * @param {*} receivedArg - Argument passed down from an enclosing action
      *     call; forwarded unchanged to `runFromBlockNow`.
-     * @param {number} [expectedClampSignals] - Number of end-of-clamp signals
+     * @param {string[]} [expectedClampSignals] - End-of-clamp signal names
      *     owned by this scheduled continuation, if any.
      * @returns {void}
      */
@@ -2372,7 +2403,7 @@ class Logo {
                     blk: blk,
                     flow: isflow,
                     arg: receivedArg,
-                    clampSignalCount: expectedClampSignals
+                    clampSignals: expectedClampSignals
                 };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
@@ -2396,7 +2427,7 @@ class Logo {
                     blk: blk,
                     flow: isflow,
                     arg: receivedArg,
-                    clampSignalCount: expectedClampSignals
+                    clampSignals: expectedClampSignals
                 };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
@@ -2657,10 +2688,10 @@ class Logo {
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
                 }
                 if (pushedContinuation) {
-                    pushedContinuation._clampSignalCount =
+                    pushedContinuation._clampSignals =
                         nextFlow in tur.endOfClampSignals
-                            ? tur.endOfClampSignals[nextFlow].length - prevContinuationSignals
-                            : 0;
+                            ? tur.endOfClampSignals[nextFlow].slice(prevContinuationSignals)
+                            : [];
                 }
 
                 if (res) {
@@ -2675,20 +2706,12 @@ class Logo {
                                     : queueStart;
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
-                                if (popped && popped.blk in tur.endOfClampSignals) {
-                                    const signals = tur.endOfClampSignals[popped.blk];
-                                    let remaining =
-                                        typeof popped._clampSignalCount === "number"
-                                            ? popped._clampSignalCount
-                                            : signals.length;
-                                    while (signals.length > 0 && remaining > 0) {
-                                        const signal = signals.pop();
-                                        remaining--;
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
-                                }
+                                logo._dispatchContinuationSignals(
+                                    logo,
+                                    tur,
+                                    popped.blk,
+                                    popped._clampSignals
+                                );
                                 Queue.recycle(popped);
                             }
                         } else {
@@ -2759,21 +2782,7 @@ class Logo {
             const activeClampSignals = expectedClampSignals;
             expectedClampSignals = undefined;
             if (blk !== logo._ignoringBlock) {
-                if (blk in tur.endOfClampSignals) {
-                    const signals = tur.endOfClampSignals[blk];
-                    let remaining =
-                        typeof activeClampSignals === "number"
-                            ? activeClampSignals
-                            : signals.length;
-                    while (signals.length > 0 && remaining > 0) {
-                        const signal = signals.pop();
-                        remaining--;
-                        // eslint-disable-next-line eqeqeq
-                        if (signal != null) {
-                            logo.stage.dispatchEvent(signal);
-                        }
-                    }
-                }
+                logo._dispatchContinuationSignals(logo, tur, blk, activeClampSignals);
             }
 
             if (logo.statusMatrix && logo.statusMatrix.isOpen && !logo.inStatusMatrix) {
@@ -2808,7 +2817,7 @@ class Logo {
             let nextBlock = null;
             let parentBlk = null;
             let passArg = null;
-            let nextSignalCount;
+            let nextClampSignals;
 
             if (
                 tur.actionBoundaries &&
@@ -2827,7 +2836,7 @@ class Logo {
                 passArg = lastQueue.args;
 
                 if (lastQueue.count === 1) {
-                    nextSignalCount = lastQueue._clampSignalCount;
+                    nextClampSignals = lastQueue._clampSignals;
                     tur.queue.pop();
                     Queue.recycle(lastQueue);
                 } else {
@@ -2947,7 +2956,7 @@ class Logo {
                                     isflow,
                                     passArg,
                                     queueStart,
-                                    nextSignalCount
+                                    nextClampSignals
                                 ),
                             0,
                             () => logo.stopTurtle || tur.runGeneration !== generation
@@ -2964,11 +2973,11 @@ class Logo {
                         }
                         blk = nextBlock;
                         receivedArg = passArg;
-                        expectedClampSignals = nextSignalCount;
+                        expectedClampSignals = nextClampSignals;
                         continue;
                     }
                 } else {
-                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg, nextSignalCount);
+                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg, nextClampSignals);
                     if (profilingEnabled) {
                         Logo._recordBlockTiming(logo, blk, profilingStart);
                         tracker.exitBlock();
@@ -3301,22 +3310,22 @@ class Logo {
 
 Logo._stepItemPool = [];
 
-Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg, clampSignalCount) {
+Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg, clampSignals) {
     if (Logo._stepItemPool.length > 0) {
         const item = Logo._stepItemPool.pop();
         item.blk = blk;
         item.isflow = isflow;
         item.receivedArg = receivedArg;
-        item.clampSignalCount = clampSignalCount;
+        item.clampSignals = clampSignals;
         return item;
     }
-    return { blk, isflow, receivedArg, clampSignalCount };
+    return { blk, isflow, receivedArg, clampSignals };
 };
 
 Logo._recycleStepItem = function _recycleStepItem(item) {
     if (item && typeof item === "object" && Logo._stepItemPool.length < 128) {
         item.receivedArg = null;
-        item.clampSignalCount = undefined;
+        item.clampSignals = undefined;
         Logo._stepItemPool.push(item);
     }
 };
