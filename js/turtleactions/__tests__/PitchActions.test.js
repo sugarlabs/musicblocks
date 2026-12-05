@@ -991,6 +991,21 @@ describe("Tests for Singer.PitchActions setup", () => {
             Singer.PitchActions.setRegister(5.7, 0);
             expect(turtle.singer.register).toBe(5);
         });
+        test("check for Infinity", () => {
+            Singer.PitchActions.setRegister(0, 0);
+            Singer.PitchActions.setRegister(Infinity, 0);
+            expect(turtle.singer.register).toBe(0);
+        });
+        test("check for -Infinity", () => {
+            Singer.PitchActions.setRegister(0, 0);
+            Singer.PitchActions.setRegister(-Infinity, 0);
+            expect(turtle.singer.register).toBe(0);
+        });
+        test("check for NaN", () => {
+            Singer.PitchActions.setRegister(0, 0);
+            Singer.PitchActions.setRegister(NaN, 0);
+            expect(turtle.singer.register).toBe(0);
+        });
     });
 
     describe("Tests for invert", () => {
