@@ -2604,6 +2604,43 @@ describe("BlockDragController", () => {
                 ).resolves.toBe(false);
             });
 
+            it("does not protect a literal argument of a pitch that sits above a Silence block", () => {
+                const pitch = makeFlowBlock({
+                    x: 0,
+                    y: 0,
+                    docks: [
+                        [0, 0, "out"],
+                        [40, 10, "anyin"],
+                        [40, 20, "anyin"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, 1, null, 2],
+                    name: "pitch"
+                });
+                const literal = makeFlowBlock({
+                    x: 40,
+                    y: 10,
+                    docks: [[0, 0, "numberout"]],
+                    connections: [0],
+                    name: "number"
+                });
+                const silence = makeFlowBlock({
+                    x: 0,
+                    y: 40,
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [0, null],
+                    name: "rest2"
+                });
+                const blocks = makeKeyboardBlocks([pitch, literal, silence]);
+
+                expect(blocks.isSilenceProtected(0)).toBe(true);
+                expect(blocks.isSilenceProtected(1)).toBe(false);
+                expect(blocks.findKeyboardDropTargets(1)).not.toEqual([]);
+            });
+
             it("still lets the note that contains the Silence block move", () => {
                 const blocks = makeNote();
                 expect(blocks.findKeyboardDropTargets(1).length).toBeGreaterThan(0);

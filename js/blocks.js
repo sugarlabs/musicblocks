@@ -8200,7 +8200,8 @@ class Blocks {
                 parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
-            await this.blockMoved(blk);
+            // Keep the recorded dock when several docks sit at the same spot.
+            await this.blockMoved(blk, false, { targetBlock: parent, connectionIndex: slot });
             return true;
         };
 
