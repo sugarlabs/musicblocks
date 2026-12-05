@@ -1400,6 +1400,86 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("custom modes", () => {
+        const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+        const exportModes = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "modename",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.getSavedCustomModes = jest.fn(() => [
+                { name: "Zelda", ...zelda },
+                { name: "Mine", pattern: [6, 6] }
+            ]);
+        });
+
+        afterEach(() => {
+            delete global.getSavedCustomModes;
+        });
+
+        it("saves the definition of a custom mode with its mode name block", () => {
+            expect(exportModes("Zelda")).toEqual([
+                ["modename", { value: "Zelda", customMode: zelda }]
+            ]);
+        });
+
+        it("saves a mode that predates the EDO field", () => {
+            expect(exportModes("Mine")).toEqual([
+                ["modename", { value: "Mine", customMode: { pattern: [6, 6] } }]
+            ]);
+        });
+
+        it("leaves a built-in mode as just its name", () => {
+            expect(exportModes("major", "dorian")).toEqual([
+                ["modename", { value: "major" }],
+                ["modename", { value: "dorian" }]
+            ]);
+        });
+
+        it("reads the saved modes once per save", () => {
+            exportModes("Zelda", "major", "Zelda");
+
+            expect(getSavedCustomModes).toHaveBeenCalledTimes(1);
+        });
+
+        it("matches the saved mode whatever the letter case", () => {
+            expect(exportModes("zelda")).toEqual([
+                ["modename", { value: "zelda", customMode: zelda }]
+            ]);
+        });
+
+        describe("with the real saved mode reader", () => {
+            beforeEach(() => {
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                localStorage.clear();
+            });
+
+            it("saves just the name when no mode is saved", () => {
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+            });
+
+            it("saves just the name when storage cannot be read", () => {
+                const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                    throw new Error("SecurityError");
+                });
+
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+                getItem.mockRestore();
+            });
+        });
+    });
+
     it("remaps connections to dense indices", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
