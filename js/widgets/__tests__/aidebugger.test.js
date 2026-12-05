@@ -1528,6 +1528,8 @@ describe("AIDebuggerWidget", () => {
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 80px)");
 
             expect(mockWidgetWindow.addButton).toHaveBeenCalledWith(
                 "reload.svg",
@@ -1660,29 +1662,64 @@ describe("AIDebuggerWidget", () => {
             sendSpy.mockRestore();
         });
 
-        test("Enter keypress on messageInput triggers _sendMessage, other keys do not", () => {
+        test("Enter keypress on messageInput triggers _sendMessage unless composing via IME", () => {
             const sendSpy = jest.spyOn(debuggerWidget, "_sendMessage").mockImplementation(() => {});
 
             debuggerWidget.messageInput.onkeypress({ key: "a" });
             expect(sendSpy).not.toHaveBeenCalled();
 
+            debuggerWidget.messageInput.onkeypress({ key: "Enter", isComposing: true });
+            expect(sendSpy).not.toHaveBeenCalled();
+
+            debuggerWidget.messageInput.onkeypress({ key: "Enter", keyCode: 229 });
+            expect(sendSpy).not.toHaveBeenCalled();
+
             debuggerWidget.messageInput.onkeypress({ key: "Enter" });
-            expect(sendSpy).toHaveBeenCalled();
+            expect(sendSpy).toHaveBeenCalledTimes(1);
             sendSpy.mockRestore();
         });
 
-        test("_addWelcomeMessage respects _THIS_IS_MUSIC_BLOCKS_ flag", () => {
-            global._THIS_IS_MUSIC_BLOCKS_ = true;
-            debuggerWidget._addWelcomeMessage();
-            expect(debuggerWidget.chatLog.textContent).toContain(
-                "Welcome to Music Blocks Debugger!"
+        test("sets ARIA semantics, accessible names, and button types across chat UI", () => {
+            expect(debuggerWidget.chatLog.getAttribute("role")).toBe("log");
+            expect(debuggerWidget.chatLog.getAttribute("aria-live")).toBe("polite");
+            expect(debuggerWidget.chatLog.getAttribute("aria-label")).toBe(
+                "AI Debugger conversation"
             );
+            expect(debuggerWidget.messageInput.getAttribute("aria-label")).toBe(
+                "Ask a question, or say what to change or make"
+            );
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(debuggerWidget.messageInput.style.outline).not.toBe("none");
+            expect(debuggerWidget._borrowButton.getAttribute("aria-label")).toBe(
+                "Borrow from another project"
+            );
+            expect(debuggerWidget.sendButton.type).toBe("button");
+            debuggerWidget.widgetWindow
+                .getWidgetBody()
+                .querySelectorAll("button")
+                .forEach(btn => {
+                    expect(btn.type).toBe("button");
+                });
+        });
 
-            global._THIS_IS_MUSIC_BLOCKS_ = false;
-            debuggerWidget._addWelcomeMessage();
-            expect(debuggerWidget.chatLog.textContent).toContain(
-                "Welcome to Turtle Blocks Debugger!"
-            );
+        test("_addWelcomeMessage localizes strings via _() and respects _THIS_IS_MUSIC_BLOCKS_", () => {
+            const originalUnderscore = global._;
+            global._ = jest.fn(text => `TR:${text}`);
+            try {
+                global._THIS_IS_MUSIC_BLOCKS_ = true;
+                debuggerWidget._addWelcomeMessage();
+                expect(debuggerWidget.chatLog.textContent).toContain(
+                    "TR:Welcome to Music Blocks Debugger!"
+                );
+
+                global._THIS_IS_MUSIC_BLOCKS_ = false;
+                debuggerWidget._addWelcomeMessage();
+                expect(debuggerWidget.chatLog.textContent).toContain(
+                    "TR:Welcome to Turtle Blocks Debugger!"
+                );
+            } finally {
+                global._ = originalUnderscore;
+            }
         });
     });
 
@@ -2083,10 +2120,14 @@ describe("AIDebuggerWidget", () => {
         });
 
         test("scales to 100% when maximized", () => {
+            isMax = false;
+            debuggerWidget._scale();
             isMax = true;
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("100%");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("100%");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("");
         });
 
         test("scales to fixed dimensions when not maximized", () => {
@@ -2094,6 +2135,8 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 80px)");
         });
     });
 
@@ -3147,7 +3190,68 @@ describe("AIDebuggerWidget", () => {
             expect(activity.blocks.blockList[0].highlight).toHaveBeenCalled();
             linked.dispatchEvent(new Event("mouseleave"));
             expect(activity.blocks.blockList[0].unhighlight).toHaveBeenCalled();
+
+            expect(linked.tabIndex).toBe(0);
+            expect(linked.getAttribute("aria-label")).toContain("repeat 4");
+            linked.dispatchEvent(new Event("focus"));
+            expect(activity.blocks.blockList[0].highlight).toHaveBeenCalledTimes(2);
+            linked.dispatchEvent(new Event("blur"));
+            expect(activity.blocks.blockList[0].unhighlight).toHaveBeenCalledTimes(2);
             expect(activity.blocks.blockList[3].highlight).not.toHaveBeenCalled();
+        });
+
+        test("keeps focused block highlighted across pointer hover until blur", () => {
+            const makeBlock = (name, label) => ({
+                name: name,
+                trash: false,
+                protoblock: { staticLabels: [label] },
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            });
+            activity.refreshCanvas = jest.fn();
+            const repeatBlock = makeBlock("repeat", "repeat");
+            const pitchBlock = makeBlock("pitch", "pitch");
+            activity.blocks.blockList = [repeatBlock, pitchBlock];
+
+            const body = document.createElement("div");
+            body.innerHTML = "<p>Check <code>repeat 4</code> and <code>pitch name E</code>.</p>";
+            widget._linkBlockNames(body);
+            const [repeatLink, pitchLink] = body.querySelectorAll("code");
+
+            // Focus -> mouseenter -> mouseleave on the same reference keeps highlight until blur.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(1);
+
+            // Moving pointer over another link while focused temporarily switches, then restores focus.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(2);
+
+            pitchLink.dispatchEvent(new Event("mouseenter"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(2);
+            expect(pitchBlock.highlight).toHaveBeenCalledTimes(1);
+
+            pitchLink.dispatchEvent(new Event("mouseleave"));
+            expect(pitchBlock.unhighlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(3);
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+
+            // Blurring while still hovering keeps highlight until pointer exits.
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("focus"));
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(4);
         });
 
         test("shows the backend's error and leaves the project alone", async () => {
