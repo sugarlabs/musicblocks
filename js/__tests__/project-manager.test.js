@@ -515,6 +515,48 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
+    it("recovers from corrupt, non-array saved-session data and triggers session recovery", async () => {
+        const sessionData = JSON.stringify({ invalid: "not an array of blocks" });
+        const removeItem = jest.fn();
+        const activity = makeActivity({
+            storage: {
+                currentProject: "CorruptProject",
+                ["SESSIONCorruptProject"]: sessionData,
+                removeItem
+            }
+        });
+        activity.sessionData = sessionData;
+
+        activity.blocks.loadNewBlocks = jest.fn(data => {
+            const token = 42;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", {
+                    token,
+                    error: new Error("Invalid block data: expected an array of blocks.")
+                });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith({
+            invalid: "not an array of blocks"
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+            expect.objectContaining({ message: expect.stringContaining("Invalid block data") }),
+            { operation: "loadSessionData" }
+        );
+        expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
     it("deletes the session key when removeItem is not a function", async () => {
         const storage = {
             currentProject: "Bad",
@@ -1031,6 +1073,7 @@ describe("prepareExport", () => {
             x: 10,
             y: 20,
             orientation: 90,
+            muted: false,
             painter: { color: 50, value: 60, stroke: 3, chroma: 80 }
         };
         activity.turtles.getTurtle.mockReturnValue(turtle);
@@ -1049,6 +1092,33 @@ describe("prepareExport", () => {
         const result = JSON.parse(pm.prepareExport());
         expect(result[0][1][0]).toBe("start");
         expect(result[0][1][1]).toMatchObject({ id: 0, xcor: 10, ycor: 20 });
+        expect(result[0][1][1]).not.toHaveProperty("muted");
+    });
+
+    it("saves a muted mouse as muted", () => {
+        const activity = makeActivity();
+        activity.turtles.getTurtle.mockReturnValue({
+            id: 0,
+            x: 0,
+            y: 0,
+            orientation: 0,
+            muted: true,
+            painter: { color: 0, value: 50, stroke: 5, chroma: 100 }
+        });
+        activity.blocks.blockList = [
+            {
+                name: "start",
+                trash: false,
+                value: 0,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1]).toMatchObject({ id: 0, muted: true });
     });
 
     it("exports collapsed block correctly", () => {

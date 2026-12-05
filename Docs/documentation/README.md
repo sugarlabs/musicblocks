@@ -192,8 +192,9 @@ the canvas.
 
 - **Show Grids**: Displays a grid overlay on the canvas for alignment
       and organization.
-- **Clear Screen**: Clears the entire canvas, removing all blocks and
-      drawings.
+- **Clear Screen**: Clears drawings, grids, overlays, and temporary canvas
+      state, resets turtles, and clears box values, heaps, and dictionaries.
+      Block programs remain in the workspace.
 - **Toggle Display Size**: Adjusts the size of the canvas or blocks
       for a better viewing experience.
 
@@ -340,6 +341,7 @@ For further details on how to use these toolbars effectively, you can refer to t
 | `Ctrl + Y` or `Ctrl + Shift + Z` | `Control + Y` or `Control + Shift + Z` | Redo the last undone block action. |
 | `Shift + Space`           | `Shift + Space`            | Toggle the zoom level of the stage.                    |
 | `ESC`                     | `ESC`                     | Hide the block search bar when the search input is focused. |
+| `Shift + Enter` or `Shift + Space` | `Shift + Return` or `Shift + Space` | Collapse or expand the focused block, when a collapsible block (such as Start, Action or Note) has keyboard focus. `Enter` or `Space` on its own still activates the block. |
 
 ### 2. Navigation Shortcuts
 

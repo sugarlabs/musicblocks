@@ -1966,13 +1966,22 @@ describe("Logo doStopTurtles", () => {
         );
     });
 
-    test("doStopTurtles clears runningMIDI and restores default cursor", () => {
+    test("doStopTurtles clears all notation export flags and restores default cursor", () => {
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.doStopTurtles();
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -2125,6 +2134,135 @@ describe("Logo doStopTurtles", () => {
 
             clearIntervalSpy.mockRestore();
         });
+    });
+});
+
+// ─── Logo stopTurtle set by a block ──────────────────────────────────────────
+
+describe("Logo stopTurtle set by a block", () => {
+    let logo;
+    let turtle;
+    let mockActivity;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        setupLogoEnv();
+        turtle = createMockTurtle();
+        mockActivity = createMockActivity(turtle);
+        logo = new Logo(mockActivity);
+        mockActivity.logo = logo;
+        logo.sounds = [];
+        logo.synth = makeSynth();
+        logo._restoreConnections = jest.fn();
+        logo.deps.instruments = { 0: {} };
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    const startRun = () => {
+        logo.stopTurtle = false;
+        logo._alreadyRunning = true;
+        turtle.running = true;
+        mockActivity.turtles.running.mockReturnValue(true);
+    };
+
+    test("ends the run the way Stop does once the block returns", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        expect(stop).not.toHaveBeenCalled();
+
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo._alreadyRunning).toBe(false);
+        expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+    });
+
+    test("ends the run once when several blocks stop it", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        logo.stopTurtle = true;
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    test("ends a run whose turtles are still running after Play was released", () => {
+        startRun();
+        logo._alreadyRunning = false;
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    test("does nothing when the run already ended", () => {
+        logo.stopTurtle = false;
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).not.toHaveBeenCalled();
+    });
+
+    test("leaves a new run alone if Play starts one before the stop is handled", () => {
+        startRun();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.stopTurtle = true;
+        logo.stopTurtle = false;
+        jest.runOnlyPendingTimers();
+
+        expect(stop).not.toHaveBeenCalled();
+        expect(logo._alreadyRunning).toBe(true);
+    });
+
+    test("does not stop a second time after the Stop button", () => {
+        startRun();
+        mockActivity.turtles.markAllAsStopped.mockImplementation(() => {
+            turtle.running = false;
+            mockActivity.turtles.running.mockReturnValue(false);
+        });
+        const stop = jest.spyOn(logo, "doStopTurtles");
+
+        logo.doStopTurtles();
+        jest.runOnlyPendingTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(logo.stopTurtle).toBe(true);
+    });
+
+    test("frees Play and shows the blocks after a block reports an error", () => {
+        const next = makeFlowBlock("print");
+        const failing = makeFlowBlock("broken");
+        failing.connections = [null, 1];
+        failing.protoblock.flow = jest.fn(() => {
+            mockActivity.errorMsg("Cannot divide by zero.", 0);
+            logo.stopTurtle = true;
+        });
+        logo.blockList = [failing, next];
+        logo.deps.config.showBlocksAfterRun = true;
+        startRun();
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+        jest.runOnlyPendingTimers();
+
+        expect(next.protoblock.flow).not.toHaveBeenCalled();
+        expect(logo._alreadyRunning).toBe(false);
+        expect(mockActivity.turtles.markAllAsStopped).toHaveBeenCalled();
+        expect(mockActivity.blocks.showBlocks).toHaveBeenCalled();
     });
 });
 
@@ -2446,26 +2584,44 @@ describe("Logo runLogoCommands", () => {
         expect(Singer.resetMasterVolume).toHaveBeenCalledWith(logo);
     });
 
-    test("clears runningMIDI and restores default cursor when there are no start blocks", () => {
+    test("clears all notation export flags and restores default cursor when there are no start blocks", () => {
         logo.blockList = [];
         mockActivity.blocks.stackList = [];
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
-    test("clears runningMIDI and restores default cursor when there are no turtles", () => {
+    test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
+        logo.runningLilypond = true;
+        logo.runningAbc = true;
+        logo.runningMxml = true;
+        logo.collectingStats = true;
         document.body.style.cursor = "wait";
 
         logo.runLogoCommands(null, null);
 
         expect(logo.runningMIDI).toBe(false);
+        expect(logo.runningLilypond).toBe(false);
+        expect(logo.runningAbc).toBe(false);
+        expect(logo.runningMxml).toBe(false);
+        expect(logo.collectingStats).toBe(false);
+        expect(logo._exportingNotation).toBe(false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -2528,6 +2684,52 @@ describe("Logo runLogoCommands", () => {
         logo.runLogoCommands(null, null);
 
         expect(logo.actions["my-action"]).toBe(2);
+    });
+
+    test("ends the run when an action name stops it", () => {
+        mockActivity.blocks.stackList = [0, 3];
+        logo.blockList = [
+            { name: "action", connections: [null, 1, 2], trash: false },
+            { name: "divide" },
+            { name: "print", connections: [null] },
+            { name: "start", value: 0, trash: false, connections: [] }
+        ];
+        logo.parseArg = jest.fn(() => {
+            logo.stopTurtle = true;
+        });
+        logo.runFromBlock = jest.fn();
+        const stop = jest.spyOn(logo, "doStopTurtles");
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        expect(mockActivity.onRunTurtle).not.toHaveBeenCalled();
+        expect(logo.runFromBlock).not.toHaveBeenCalled();
+    });
+
+    test("does not stop again when Stop ends the run first", () => {
+        mockActivity.blocks.stackList = [0];
+        logo.blockList = [
+            { name: "action", connections: [null, 1, 2], trash: false },
+            { name: "divide" },
+            { name: "print", connections: [null] }
+        ];
+        logo.parseArg = jest.fn(() => {
+            logo.stopTurtle = true;
+        });
+        const stop = jest.spyOn(logo, "doStopTurtles");
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        logo.doStopTurtles();
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(stop).toHaveBeenCalledTimes(1);
     });
 
     test("fires _cleanupAfterCompletion when _lastNoteTimeout is cancelled on re-run", () => {
@@ -3100,6 +3302,41 @@ describe("Logo runFromBlockNow", () => {
             jest.useRealTimers();
         });
 
+        test("a value block with an input ends its run without a full stop", () => {
+            jest.useFakeTimers();
+            logo.parseArg = jest.fn(() => 3);
+            logo.blockList = [
+                {
+                    name: "plus",
+                    value: 3,
+                    protoblock: { args: 2, dockTypes: ["numberout", "numberin", "numberin"] },
+                    connections: [null, 1, 2],
+                    isValueBlock: () => false,
+                    isArgBlock: () => true
+                },
+                { name: "number", value: 1, connections: [0] },
+                { name: "number", value: 2, connections: [0] }
+            ];
+            const stop = jest.spyOn(logo, "doStopTurtles");
+            logo._alreadyRunning = true;
+            turtle0.running = true;
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            jest.advanceTimersByTime(0);
+            expect(mockActivity.valueBarVisible).toBe(true);
+            jest.advanceTimersByTime(2999);
+            expect(mockActivity.valueBarVisible).toBe(true);
+            jest.advanceTimersByTime(1);
+            expect(mockActivity.valueBarVisible).toBe(false);
+            jest.useRealTimers();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("3");
+            expect(stop).not.toHaveBeenCalled();
+            expect(turtle0.queue).toHaveLength(0);
+            expect(logo._alreadyRunning).toBe(false);
+            expect(turtle0.running).toBe(false);
+        });
+
         test("doStopTurtles resets valueBarVisible even if it interrupts the window", () => {
             jest.useFakeTimers();
             logo.parseArg = jest.fn(() => 77);
@@ -3382,6 +3619,22 @@ describe("Logo runFromBlockNow", () => {
             logo.runningMxml = true;
             logo.runFromBlockNow(logo, 0, 0, 0, null);
             expect(mockActivity.save.afterSaveMxml).toHaveBeenCalled();
+
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            mockActivity.save.afterSaveMxml.mockImplementationOnce(() => {
+                throw new Error("MXML boom");
+            });
+            logo._exportNotationFinished = false;
+            logo.runningMxml = true;
+            document.body.style.cursor = "wait";
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("MXML boom"),
+                undefined
+            );
+            expect(logo.runningMxml).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            consoleSpy.mockRestore();
 
             logo._exportNotationFinished = false;
             turtle0.singer.suppressOutput = true;
