@@ -26,6 +26,7 @@ class ProjectStorage {
         this.defaultProjectName = _("My Project");
         this.LocalStorage = null;
         this.data = null;
+        this.baseData = null;
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -278,22 +279,28 @@ class ProjectStorage {
      * @returns {Promise<boolean>} true if saved, false if capped
      */
     async addCommitDraft(id, draft) {
-        if (!this.data.Projects[id]) return false;
+        if (!this.data?.Projects?.[id]) return false;
 
-        // Ensure the field exists on older project entries loaded from storage
-        if (!Array.isArray(this.data.Projects[id].commitDrafts)) {
-            this.data.Projects[id].commitDrafts = [];
-        }
+        return this._enqueueWrite(async existing => {
+            if (!this.data?.Projects?.[id]) return false;
 
-        const pendingCount = this.getPendingDraftCount(id);
-        if (pendingCount >= 5) {
-            // Cap reached — caller must show a blocking message to the student
-            return false;
-        }
+            // Ensure the field exists on older project entries loaded from storage
+            if (!Array.isArray(this.data.Projects[id].commitDrafts)) {
+                this.data.Projects[id].commitDrafts = [];
+            }
 
-        this.data.Projects[id].commitDrafts.push(draft);
-        await this.save();
-        return true;
+            this._mergeCommitDrafts(existing);
+
+            const pendingCount = this.getPendingDraftCount(id);
+            if (pendingCount >= 5) {
+                // Cap reached — caller must show a blocking message to the student
+                return false;
+            }
+
+            this.data.Projects[id].commitDrafts.push(draft);
+            await this._commitToStorage(existing);
+            return true;
+        });
     }
 
     /**
@@ -480,22 +487,88 @@ class ProjectStorage {
         }
     }
 
-    async save() {
-        const run = this._saveQueue.then(async () => {
-            this._saveInProgress = true;
-            try {
-                // Write backup of current persisted data before overwriting primary.
-                const existing = await this.get(this.LocalStorageKey);
-                if (existing !== null) {
-                    await this.set(this.BackupStorageKey, existing);
-                }
+    async _withCrossTabLock(fn) {
+        if (
+            typeof navigator !== "undefined" &&
+            navigator.locks &&
+            typeof navigator.locks.request === "function"
+        ) {
+            return navigator.locks.request("musicblocks-project-storage", fn);
+        }
+        return fn();
+    }
 
-                await this.set(this.LocalStorageKey, this.data);
-                this.TimeLastSaved = Date.now();
-            } finally {
-                this._saveInProgress = false;
+    _mergeCommitDrafts(existing) {
+        if (!existing || !existing.Projects) return;
+
+        for (const [id, proj] of Object.entries(this.data.Projects || {})) {
+            const existingProj = existing.Projects[id];
+            const baseProj = this.baseData?.Projects?.[id];
+
+            if (existingProj && existingProj.commitDrafts) {
+                const merged = new Map();
+                const baseDrafts = baseProj?.commitDrafts || [];
+                const localDrafts = proj.commitDrafts || [];
+
+                existingProj.commitDrafts.forEach(remoteDraft => {
+                    const inBase = baseDrafts.some(d => d.id === remoteDraft.id);
+                    const inLocal = localDrafts.some(d => d.id === remoteDraft.id);
+
+                    if (!inBase && !inLocal) {
+                        merged.set(remoteDraft.id, remoteDraft);
+                    }
+                });
+
+                localDrafts.forEach(localDraft => {
+                    const inBase = baseDrafts.some(d => d.id === localDraft.id);
+                    const remoteDraft = existingProj.commitDrafts.find(d => d.id === localDraft.id);
+
+                    if (inBase && !remoteDraft) {
+                        return;
+                    }
+
+                    if (
+                        remoteDraft &&
+                        remoteDraft.status === "synced" &&
+                        localDraft.status !== "synced"
+                    ) {
+                        merged.set(localDraft.id, remoteDraft);
+                    } else {
+                        merged.set(localDraft.id, localDraft);
+                    }
+                });
+
+                proj.commitDrafts = Array.from(merged.values()).sort(
+                    (a, b) => a.timestamp - b.timestamp
+                );
             }
-        });
+        }
+    }
+
+    async _commitToStorage(existing) {
+        // Write backup of current persisted data before overwriting primary.
+        if (existing !== null) {
+            await this.set(this.BackupStorageKey, existing);
+        }
+
+        const writtenData = JSON.parse(JSON.stringify(this.data));
+        await this.set(this.LocalStorageKey, writtenData);
+        this.baseData = writtenData;
+        this.TimeLastSaved = Date.now();
+    }
+
+    _enqueueWrite(fn) {
+        const run = this._saveQueue.then(() =>
+            this._withCrossTabLock(async () => {
+                this._saveInProgress = true;
+                try {
+                    const existing = await this.get(this.LocalStorageKey);
+                    return await fn(existing);
+                } finally {
+                    this._saveInProgress = false;
+                }
+            })
+        );
 
         // Keep the queue chain alive for later saves; callers observe the
         // failure through the returned promise.
@@ -504,6 +577,13 @@ class ProjectStorage {
         });
 
         return run;
+    }
+
+    async save() {
+        return this._enqueueWrite(async existing => {
+            this._mergeCommitDrafts(existing);
+            await this._commitToStorage(existing);
+        });
     }
 
     async restore() {
@@ -531,6 +611,12 @@ class ProjectStorage {
                 console.error("[ProjectStorage] Backup restore also failed:", backupError);
                 this.data = null;
             }
+        }
+
+        if (this.data) {
+            this.baseData = JSON.parse(JSON.stringify(this.data));
+        } else {
+            this.baseData = null;
         }
     }
 
