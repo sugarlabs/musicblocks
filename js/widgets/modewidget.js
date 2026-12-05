@@ -1605,6 +1605,12 @@ class ModeWidget {
             this.errorMsg(_("No mode to export."));
             return null;
         }
+        // Same rule as _saveCustomMode(): import refuses a tonic-only
+        // pattern, so exporting one would write a file that can't be read back.
+        if (pattern.length < 2) {
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
+            return null;
+        }
         return { pattern, edo };
     }
 
