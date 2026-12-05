@@ -44,10 +44,13 @@ class PluginController {
             PALETTEFILLCOLORS: {},
             PALETTESTROKECOLORS: {},
             PALETTEHIGHLIGHTCOLORS: {},
+            HIGHLIGHTSTROKECOLORS: {},
             FLOWPLUGINS: {},
             ARGPLUGINS: {},
             BLOCKPLUGINS: {},
             MACROPLUGINS: {},
+            SETTERPLUGINS: {},
+            PARAMETERPLUGINS: {},
             ONLOAD: {},
             ONSTART: {},
             ONSTOP: {}
@@ -160,6 +163,10 @@ class PluginController {
             delete obj["PALETTEHIGHLIGHTCOLORS"][paletteName];
             actuallyDeleted = true;
         }
+        if (obj["HIGHLIGHTSTROKECOLORS"] && paletteName in obj["HIGHLIGHTSTROKECOLORS"]) {
+            delete obj["HIGHLIGHTSTROKECOLORS"][paletteName];
+            actuallyDeleted = true;
+        }
 
         if (protoList && Array.isArray(protoList)) {
             for (let i = 0; i < protoList.length; i++) {
@@ -174,6 +181,14 @@ class PluginController {
                 }
                 if (obj["ARGPLUGINS"] && name in obj["ARGPLUGINS"]) {
                     delete obj["ARGPLUGINS"][name];
+                    actuallyDeleted = true;
+                }
+                if (obj["SETTERPLUGINS"] && name in obj["SETTERPLUGINS"]) {
+                    delete obj["SETTERPLUGINS"][name];
+                    actuallyDeleted = true;
+                }
+                if (obj["PARAMETERPLUGINS"] && name in obj["PARAMETERPLUGINS"]) {
+                    delete obj["PARAMETERPLUGINS"][name];
                     actuallyDeleted = true;
                 }
             }
