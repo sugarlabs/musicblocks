@@ -381,6 +381,7 @@ var buildScale = (keySignature, edo) => {
         // A custom mode is written in this EDO's own steps, so it is never respelled.
         if (
             obj[1] !== "custom" &&
+            isBuiltInMode(obj[1]) &&
             (!_stretchHitsNaturals(edoNames, currentEDO) ||
                 (edoHalfSteps.length === 7 && _namesAreMeantone(edoNames)))
         ) {
