@@ -852,6 +852,35 @@ describe("ProjectStorage", () => {
             expect(storage.getCurrentProjectName()).toBe("My Project");
         });
 
+        it("setRemixedFrom should remember the original project and save", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+
+            expect(storage.data.Projects.proj1.RemixedFrom).toEqual({
+                repoName: "guitar-song",
+                projectName: "Guitar Song"
+            });
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("setRemixedFrom should keep the credit when the repo link changes", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+            await storage.addGitRepoData("proj1", "remix-of-guitar-song", "", [], "key");
+
+            expect(storage.data.Projects.proj1.RemixedFrom.repoName).toBe("guitar-song");
+        });
+
+        it("setRemixedFrom should do nothing for a missing project or repo", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("nonexistent", "guitar-song", "Guitar Song");
+            await storage.setRemixedFrom("proj1", "", "Guitar Song");
+
+            expect(storage.data.Projects.nonexistent).toBeUndefined();
+            expect(storage.data.Projects.proj1.RemixedFrom).toBeUndefined();
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
         it("getCurrentProjectID should return current project ID", () => {
             expect(storage.getCurrentProjectID()).toBe("proj1");
         });
