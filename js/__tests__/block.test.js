@@ -2488,6 +2488,310 @@ describe("Block Foundation", () => {
 
             expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
         });
+
+        it("opens customNote pie menu on small drag jitter without moving block", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(true);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 103,
+                    stageY: 102,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 103, stageY: 102 });
+                handlers.click({ stageX: 103, stageY: 102, nativeEvent: { button: 0 } });
+
+                expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+                expect(block.blocks.blockMoved).not.toHaveBeenCalled();
+                expect(block.container.x).toBe(100);
+                expect(block.container.y).toBe(100);
+                expect(block._changeLabel).toHaveBeenCalledTimes(1);
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
+        it("still drags a customNote block cleanly when movement exceeds threshold", () => {
+            const origHasMouse = window.hasMouse;
+            const origAnnounce = global.announceToScreenReader;
+            window.hasMouse = true;
+            global.announceToScreenReader = jest.fn();
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks._cachedDragGroup = [3];
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.blocks.scheduleCheckBounds = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(false);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 120,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                // EaselJS dispatches click before pressup on mouse release.
+                handlers.click({ stageX: 120, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                handlers.pressup({ stageX: 120, stageY: 100 });
+
+                expect(block.blocks.moveBlockRelativeBatched).toHaveBeenCalledWith(3, 20, 0, true);
+                expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+            } finally {
+                window.hasMouse = origHasMouse;
+                global.announceToScreenReader = origAnnounce;
+            }
+        });
+
+        it("does not open pie menu or editor when flicking a value block on touch under 200ms", () => {
+            jest.useFakeTimers();
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = false;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.name = "customNote";
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                block._changeLabel = jest.fn();
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.blockMoved = jest.fn();
+                block.blocks.adjustDocks = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks._cachedDragGroup = [3];
+                block.blocks.clearCachedDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.blocks.unhighlight = jest.fn();
+                block.blocks.clearLongPress = jest.fn();
+                block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                block.blocks._updateViewportCulling = jest.fn();
+                block.blocks.scheduleCheckBounds = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.blocksContainer = { y: 0 };
+                block.activity.scrollBlockContainer = false;
+                block.activity.refreshCanvas = jest.fn();
+                block.activity.trashcan = {
+                    show: jest.fn(),
+                    hide: jest.fn(),
+                    overTrashcan: jest.fn().mockReturnValue(false),
+                    stopHighlightAnimation: jest.fn()
+                };
+                block._setDragGroupTrashHoverScale = jest.fn();
+                block.isValueBlock = jest.fn().mockReturnValue(true);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                global.hideDOMLabel = jest.fn();
+                block._checkWidgets = jest.fn();
+
+                // Flick 15px (past value dragThreshold 8, within 20px Manhattan) under 200ms;
+                // neither click (before pressup) nor pressup Android simulation should open input.
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 115,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.pressup({ stageX: 115, stageY: 100 });
+                expect(block.blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Wait past 200ms checkMoved timeout: timer must not re-enable input post-release.
+                jest.advanceTimersByTime(250);
+                handlers.click({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Fast 40px touch flick where EaselJS also dispatches click before pressup:
+                handlers.mousedown({ stageX: 115, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 155,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 155, stageY: 100 });
+                jest.advanceTimersByTime(250);
+
+                expect(block.blocks.blockMoved).toHaveBeenCalledTimes(2);
+                expect(block._changeLabel).not.toHaveBeenCalled();
+
+                // Clean touch tap with small jitter (<= 8px) still opens the pie menu without moving:
+                handlers.mousedown({ stageX: 155, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 158,
+                    stageY: 102,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+                handlers.click({ stageX: 158, stageY: 102, nativeEvent: { button: 0 } });
+                handlers.pressup({ stageX: 158, stageY: 102 });
+
+                expect(block._changeLabel).toHaveBeenCalledTimes(1);
+            } finally {
+                window.hasMouse = origHasMouse;
+                jest.useRealTimers();
+            }
+        });
+
+        it("does not move block during pressmove while wheelDiv pie menu is visible", () => {
+            const origHasMouse = window.hasMouse;
+            window.hasMouse = true;
+            try {
+                const { block, handlers } = makeClickBlock(false);
+                block.blocks.moveBlockRelativeBatched = jest.fn();
+                block.blocks.cacheDragGroup = jest.fn();
+                block.blocks.invalidateTopBlockCache = jest.fn();
+                block.blocks.raiseStackToTop = jest.fn();
+                block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                global.docById = jest.fn(id => ({
+                    style: { display: id === "wheelDiv" ? "block" : "none" }
+                }));
+
+                handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                handlers.pressmove({
+                    stageX: 140,
+                    stageY: 100,
+                    nativeEvent: { preventDefault: jest.fn() }
+                });
+
+                expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+            } finally {
+                window.hasMouse = origHasMouse;
+            }
+        });
+
+        it.each([true, false])(
+            "cancels longPressTimeout on small pressmove jitter so context menu does not replace editor (hasMouse=%s)",
+            mouseMode => {
+                const origHasMouse = window.hasMouse;
+                window.hasMouse = mouseMode;
+                jest.useFakeTimers();
+                try {
+                    const { block, handlers } = makeClickBlock(false);
+                    block.name = "customNote";
+                    block.hasValueDrivenLabel = jest.fn().mockReturnValue(true);
+                    block._changeLabel = jest.fn();
+                    block.blocks.triggerLongPress = jest.fn();
+                    block.blocks.clearLongPress = jest.fn();
+                    block.blocks.moveBlockRelativeBatched = jest.fn();
+                    block.blocks.cacheDragGroup = jest.fn();
+                    block.blocks.clearCachedDragGroup = jest.fn();
+                    block.blocks.invalidateTopBlockCache = jest.fn();
+                    block.blocks.raiseStackToTop = jest.fn();
+                    block.blocks.unhighlight = jest.fn();
+                    block.blocks.syncDragGroupSpatialGrid = jest.fn();
+                    block.blocks._updateViewportCulling = jest.fn();
+                    block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                    block.activity.blocksContainer = { y: 0 };
+                    block.activity.scrollBlockContainer = false;
+                    block.activity.refreshCanvas = jest.fn();
+                    block.activity.trashcan = { show: jest.fn(), hide: jest.fn() };
+                    block._setDragGroupTrashHoverScale = jest.fn();
+                    block.isCollapsible = jest.fn().mockReturnValue(false);
+                    global.docById = jest.fn().mockReturnValue({ style: { display: "none" } });
+                    global.hideDOMLabel = jest.fn();
+                    block._checkWidgets = jest.fn();
+
+                    handlers.mousedown({ stageX: 100, stageY: 100, nativeEvent: { button: 0 } });
+                    handlers.pressmove({
+                        stageX: 103,
+                        stageY: 102,
+                        nativeEvent: { preventDefault: jest.fn() }
+                    });
+                    jest.advanceTimersByTime(2000);
+
+                    expect(block.blocks.triggerLongPress).not.toHaveBeenCalled();
+                    expect(block.blocks.longPressTimeout).toBeNull();
+                    expect(block.blocks.moveBlockRelativeBatched).not.toHaveBeenCalled();
+
+                    handlers.pressup({ stageX: 103, stageY: 102 });
+                    handlers.click({ stageX: 103, stageY: 102, nativeEvent: { button: 0 } });
+                    expect(block._changeLabel).toHaveBeenCalledTimes(1);
+                } finally {
+                    window.hasMouse = origHasMouse;
+                    jest.useRealTimers();
+                }
+            }
+        );
+
+        it("_recordValueChange records customNote octave changes even when value string matches", () => {
+            const { block } = makeClickBlock(false);
+            block.name = "customNote";
+            block.blocks.actionHistory = [];
+            block.blocks.redoActionHistory = ["stale"];
+
+            block._recordValueChange("C", "C", "C", "C", "custom", "custom", 4, 5);
+            expect(block.blocks.actionHistory).toEqual([
+                {
+                    type: "value_change",
+                    blockId: block.blockIndex,
+                    oldValue: "C",
+                    newValue: "C",
+                    oldText: "C",
+                    newText: "C",
+                    oldCustomID: "custom",
+                    newCustomID: "custom",
+                    oldOctave: 4,
+                    newOctave: 5
+                }
+            ]);
+            expect(block.blocks.redoActionHistory).toEqual([]);
+        });
     });
 
     describe("_checkWidgets()", () => {
@@ -2908,6 +3212,38 @@ describe("Block Foundation", () => {
             expect(args[2]).toContain("custom");
             expect(args[3]).toBe("custom");
             expect(args[4]).toBe("C(+0¢)");
+        });
+
+        it("_changeLabel customNote seeds selectedCustom from active inTemperament when customID is null", () => {
+            global.piemenuCustomNotes = jest.fn();
+            global.piemenuPitches = jest.fn();
+            block.name = "customNote";
+            block.value = "C(+0¢)";
+            block.customID = null;
+            block.activity = {
+                logo: {
+                    customTemperamentDefined: true,
+                    synth: { inTemperament: "active_custom" }
+                },
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { y: 0 }
+            };
+            block.blocks = { blockScale: 1 };
+            block.container = { x: 0, y: 0 };
+            block.piemenuOKtoLaunch = jest.fn().mockReturnValue(true);
+            block._usePiemenu = jest.fn().mockReturnValue(true);
+
+            const customDef = {
+                0: [1, "C", 4],
+                1: [1.2, "D", 4],
+                pitchNumber: 2
+            };
+            addTemperamentToDictionary("active_custom", customDef);
+
+            block._changeLabel();
+            expect(global.piemenuCustomNotes).toHaveBeenCalledTimes(1);
+            const args = global.piemenuCustomNotes.mock.calls[0];
+            expect(args[3]).toBe("active_custom");
         });
     });
 
