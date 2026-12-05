@@ -1126,16 +1126,17 @@ function _createTempoBlocks(blockId, tempoBpm, timeSignature, prevId, nextFlowId
 }
 
 /**
- * Builds a set-synth-volume block for the imported voice's guitar timbre.
+ * Builds a set-synth-volume block for the imported voice's instrument.
  * @param {number} blockId - this volume block's starting id
  * @param {number} volume - volume in Music Blocks' 0..100 range
  * @param {number} prevId - the previous flow block's id
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {Array} the block literals
  */
-function _createVolumeBlocks(blockId, volume, prevId) {
+function _createVolumeBlocks(blockId, volume, prevId, instrumentName) {
     return [
         [blockId, "setsynthvolume", 0, 0, [prevId, blockId + 1, blockId + 2, null]],
-        [blockId + 1, ["voicename", { value: "guitar" }], 0, 0, [blockId]],
+        [blockId + 1, ["voicename", { value: instrumentName }], 0, 0, [blockId]],
         [blockId + 2, ["number", { value: volume }], 0, 0, [blockId]]
     ];
 }
@@ -1184,6 +1185,12 @@ function _initialTimeSignature(partEl) {
     };
 }
 
+/**
+ * Resolves the instrument of the first playable pitch in the imported stream.
+ * @param {Document} doc - MusicXML document
+ * @param {Element} partEl - MusicXML part
+ * @returns {string} resolved Music Blocks instrument name
+ */
 function _pitchedInstrumentName(doc, partEl) {
     const partId = partEl.getAttribute("id");
 
@@ -1193,14 +1200,21 @@ function _pitchedInstrumentName(doc, partEl) {
 
     if (!scorePart) return "electronic synth";
 
-    // Use the first playable pitched note, not the first listed instrument.
-    const firstPitchedNote = Array.from(partEl.querySelectorAll(":scope > measure > note")).find(
-        note =>
-            note.querySelector(":scope > pitch") !== null &&
-            note.querySelector(":scope > cue") === null &&
-            note.querySelector(":scope > grace") === null &&
-            note.querySelector(":scope > chord") === null
-    );
+    // Follow the same first-voice boundary as _processPart.
+    let firstPitchedNote = null;
+    outer: for (const measure of partEl.querySelectorAll(":scope > measure")) {
+        for (const note of measure.children) {
+            if (note.tagName === "backup") break;
+            if (note.tagName !== "note") continue;
+            if (
+                note.querySelector(":scope > pitch") !== null &&
+                note.querySelector(":scope > cue, :scope > grace, :scope > chord") === null
+            ) {
+                firstPitchedNote = note;
+                break outer;
+            }
+        }
+    }
 
     if (!firstPitchedNote) return "electronic synth";
 
@@ -1274,6 +1288,7 @@ function _pitchedInstrumentName(doc, partEl) {
  * @param {{root: string, mode: string}} keySignature
  * @param {number|null} tempoBpm - quarter notes per minute, or null to omit
  *     the tempo block entirely (MusicXML tempo is optional)
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{preamble: Array, settimbreId: number, nextBlockId: number}}
  */
 function _buildPreamble(
@@ -1875,6 +1890,7 @@ function _splitPartVoices(partEl) {
  * @param {number|null} initialTempoBpm
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{noteBlocks: Array, lastBlockId: number, producedNotes: boolean,
  *     firstBlockId: number}}
  */
@@ -1885,7 +1901,8 @@ function _processPart(
     timeSignature,
     initialTempoBpm,
     tempoChanges,
-    instrumentMap
+    instrumentMap,
+    instrumentName
 ) {
     const startingBlockId = blockId;
     const noteBlocks = [];
@@ -1944,7 +1961,7 @@ function _processPart(
             pendingKey = null;
         }
         pendingVolumes.forEach(volume => {
-            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
+            const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId, instrumentName);
             noteBlocks.push(...volumeBlocks);
             if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
             previousVolumeBlock = volumeBlocks[0];
@@ -2334,6 +2351,7 @@ function _processPart(
  * @param {number|null} tempoBpm - initial score-wide tempo, if present
  * @param {Array<{measureIndex: number, offset: number, tempoBpm: number}>} tempoChanges
  * @param {Map<string, string>} instrumentMap - lookup map for drum names
+ * @param {string} instrumentName - resolved instrument for the part
  * @returns {{blocks: Array, nextBlockId: number}}
  */
 function _buildPartBlocks(
@@ -2364,7 +2382,8 @@ function _buildPartBlocks(
         timeSignature,
         tempoBpm,
         tempoChanges,
-        instrumentMap
+        instrumentMap,
+        instrumentName
     );
 
     if (producedNotes) {
