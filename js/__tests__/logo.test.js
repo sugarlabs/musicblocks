@@ -4798,7 +4798,17 @@ describe("Logo notationMIDI", () => {
         logo._midiData = {};
 
         logo.notationMIDI(["C4", "E4"], ["kick", "snare drum"], 0.5, 0, 90, "piano", [3, 4]);
-        logo.notationMIDI("D4", null, 0.25, 0, 120, "flute", [6, 8]);
+        logo.notationMIDI(
+            "D4",
+            null,
+            0.25,
+            0,
+            120,
+            "flute",
+            [6, 8],
+            { note: 30, drums: {} },
+            "B♭ minor"
+        );
 
         expect(logo._midiData[0]).toEqual([
             {
@@ -4807,7 +4817,9 @@ describe("Logo notationMIDI", () => {
                 bpm: 90,
                 instrument: "piano",
                 drum: ["kick", "snare drum"],
-                meter: [3, 4]
+                meter: [3, 4],
+                volume: undefined,
+                key: undefined
             },
             {
                 note: "D4",
@@ -4815,7 +4827,9 @@ describe("Logo notationMIDI", () => {
                 bpm: 120,
                 instrument: "flute",
                 drum: null,
-                meter: [6, 8]
+                meter: [6, 8],
+                volume: { note: 30, drums: {} },
+                key: "B♭ minor"
             }
         ]);
     });
