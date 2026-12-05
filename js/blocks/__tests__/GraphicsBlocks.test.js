@@ -1795,8 +1795,56 @@ describe("GraphicsBlocks", () => {
 
                     // 5) Continuation whose owned signal was already flushed (null in bucket) is a safe no-op
                     tur0.endOfClampSignals[15] = [null];
+                    spyDispatchEvent.mockClear();
                     realLogo.runFromBlockNow(realLogo, 0, 15, 1, null, 0, ["_wrap_0_10"]);
+                    expect(spyDispatchEvent).not.toHaveBeenCalled();
                     expect(tur0.endOfClampSignals[15]).toEqual([null]);
+
+                    // 6) Pending stepQueue items keep the turtle active across _finishTurtle and deferred timers
+                    tur0.endOfClampSignals = {};
+                    realLogo.turtleDelay = global.TURTLESTEP;
+                    realActivity.blocks.blockList[11].value = "on";
+                    realActivity.blocks.blockList[12] = makeLogoBlock(
+                        "noop",
+                        [10, null],
+                        () => undefined
+                    );
+                    realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
+                    realLogo.step(); // schedules blk-15 (["_wrap_0_10"]) on stepQueue[0]
+                    expect(realLogo.stepQueue[0]).toHaveLength(1);
+                    expect(tur0.painter.wrap).toBe(true);
+
+                    // Unrelated direct run ending on the same turtle must NOT dispatch blk-15's signal early
+                    realLogo.runFromBlockNow(realLogo, 0, 21, 0, null, 0);
+                    jest.advanceTimersByTime(1100);
+                    expect(tur0.painter.wrap).toBe(true);
+                    expect(Object.keys(tur0.listeners)).toEqual(["_wrap_0_10"]);
+                    expect(tur0.endOfClampSignals[15]).toEqual(["_wrap_0_10"]);
+
+                    // Even if _finishTurtle was already scheduled before a step item was queued,
+                    // __checkCompletionState (100ms) and _lastNoteTimeout (1000ms) stay deferred
+                    const savedQueue = realLogo.stepQueue[0];
+                    realLogo.stepQueue[0] = [];
+                    realLogo._finishTurtle(realLogo, 0, 0);
+                    realLogo.stepQueue[0] = savedQueue;
+                    jest.advanceTimersByTime(150); // triggers __checkCompletionState while stepQueue is non-empty
+
+                    realLogo.stepQueue[0] = [];
+                    realLogo._finishTurtle(realLogo, 0, 0);
+                    jest.advanceTimersByTime(150); // triggers __checkCompletionState -> schedules _lastNoteTimeout
+                    realLogo.stepQueue[0] = savedQueue;
+                    jest.advanceTimersByTime(1000); // triggers _lastNoteTimeout while stepQueue is non-empty
+
+                    // Re-establish Wrap("on") -> step blk-15 -> final exit restores baseline cleanly
+                    realLogo.clearTurtleListeners();
+                    tur0.endOfClampSignals = {};
+                    realLogo.stepQueue[0] = [];
+                    realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
+                    realLogo.step();
+                    realLogo.step();
+                    expect(tur0.endOfClampSignals[15]).toEqual([]);
+                    expect(tur0.listeners).toEqual({});
+                    expect(tur0.painter.wrap).toBeNull();
                 } finally {
                     spyRunFromBlockNow.mockRestore();
                     spyDispatchEvent.mockRestore();

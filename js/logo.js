@@ -2990,7 +2990,7 @@ class Logo {
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }
-            } else {
+            } else if (!logo._hasPendingSteps(turtle)) {
                 logo._finishTurtle(logo, turtle, queueStart);
             }
 
@@ -3000,6 +3000,25 @@ class Logo {
             }
             break;
         }
+    }
+
+    /**
+     * Returns whether `turtle` still has pending step-mode continuations.
+     *
+     * @private
+     */
+    _hasPendingSteps(turtle) {
+        const queue = this.stepQueue[turtle];
+        return Boolean(queue && queue.length > 0);
+    }
+
+    /**
+     * Returns whether any turtle still has pending step-mode continuations.
+     *
+     * @private
+     */
+    _hasAnyPendingSteps() {
+        return Object.values(this.stepQueue).some(queue => queue.length > 0);
     }
 
     /**
@@ -3054,6 +3073,7 @@ class Logo {
 
             if (
                 !logo.turtles.running() &&
+                !logo._hasAnyPendingSteps() &&
                 queueStart === 0 &&
                 tur.singer.justCounting.length === 0
             ) {
@@ -3152,7 +3172,10 @@ class Logo {
                 }
                 logo._lastNoteTimeout = logo._timerManager.setTimeout(() => {
                     logo._lastNoteTimeout = null;
-                    if (logo.turtles && logo.turtles.running && logo.turtles.running()) {
+                    if (
+                        (logo.turtles && logo.turtles.running && logo.turtles.running()) ||
+                        logo._hasAnyPendingSteps()
+                    ) {
                         return;
                     }
                     if (logo.turtles && logo.turtles.turtleList) {
