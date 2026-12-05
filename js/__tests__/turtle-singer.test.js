@@ -29,6 +29,7 @@ global.saveMeterState = saveMeterState;
 global.restoreMeterState = restoreMeterState;
 
 const Singer = require("../turtle-singer");
+const { frequencyToPitch: realFrequencyToPitch } = require("../utils/musicutils-pitch");
 const setupRhythmActions = require("../turtleactions/RhythmActions");
 
 const mockGlobals = {
@@ -3019,6 +3020,70 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         );
         // The other notations read frequencies themselves.
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith([450], 4, 0, -1, []);
+    });
+
+    test("applies harmonic partial to a Hertz frequency", () => {
+        const blk = "harmonicHertzBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["A"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [39] };
+        turtleMock.singer.noteHertz = { [blk]: [450] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [1] };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[0, 1]];
+        turtleMock.singer.suppressOutput = false;
+
+        const savedFrequencyToPitch = global.frequencyToPitch;
+        global.frequencyToPitch = realFrequencyToPitch;
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.frequencyToPitch = savedFrequencyToPitch;
+        }
+
+        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(900);
+    });
+
+    test("applies harmonic partial to a cents-derived frequency", () => {
+        const blk = "harmonicCentsBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["A"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [50] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [1] };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[0, 1]];
+        turtleMock.singer.suppressOutput = false;
+
+        const savedGetNote = global.getNote;
+        const savedFrequencyToPitch = global.frequencyToPitch;
+        const savedPitchToFrequency = global.pitchToFrequency;
+
+        global.frequencyToPitch = realFrequencyToPitch;
+        global.getNote = jest.fn((pitch, octave) => [pitch, octave]);
+        global.pitchToFrequency = jest.fn((pitch, octave, cents) => {
+            return 440 * Math.pow(2, cents / 1200);
+        });
+
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.getNote = savedGetNote;
+            global.frequencyToPitch = savedFrequencyToPitch;
+            global.pitchToFrequency = savedPitchToFrequency;
+        }
+
+        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(904);
     });
 
     test("does not add a courtesy natural to a hertz note in a chord with its sharp", () => {
