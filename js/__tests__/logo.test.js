@@ -3999,6 +3999,20 @@ describe("Logo runCalculation", () => {
         expect(turtle0.calculating).toBe(0);
     });
 
+    test("runs the whole action even when the engine is due to yield", () => {
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = returnBlock(3);
+        last.connections = [0, null, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+        const yieldSpy = jest.spyOn(logo._timerManager, "setGuardedTimeout");
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(yieldSpy).not.toHaveBeenCalled();
+        expect(turtle0.calculating).toBe(0);
+    });
+
     test("restores the caller's state if the action throws", () => {
         const actionBoundaries = [1];
         const butNotThese = { 4: [0] };
