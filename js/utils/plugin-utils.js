@@ -281,11 +281,14 @@ window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk, val
                 const registryName = `param_${parameter}_${Math.random()
                     .toString(36)
                     .slice(2, 11)}`;
-                // Parameter code reports its result by assigning to `value`.
+                // Parameter code reports its result by assigning to `value`. The inner
+                // block lets the code declare its own `value` without a redeclaration error.
                 blobScriptContent += `
 window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
     var value;
-    ${paramCode}
+    {
+        ${paramCode}
+    }
     return value;
 };
 `;

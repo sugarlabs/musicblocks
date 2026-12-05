@@ -1092,6 +1092,33 @@ describe("parameter and setter plugins", () => {
         expect("value" in globalThis).toBe(false);
     });
 
+    it("supports legacy assignments, direct returns and lexical declarations of value", async () => {
+        const activity = createActivity();
+        // All parameters of one plugin share a single generated script.
+        await processPluginData(
+            activity,
+            pluginWith({
+                PARAMETERPLUGINS: {
+                    legacy: "value = 7;",
+                    direct: "return 42;",
+                    constValue: "const value = 43; return value;",
+                    letValue: "let value = 44; return value;",
+                    varValue: "var value = 45;"
+                }
+            }),
+            "plugins/nutrition.json"
+        );
+
+        const dict = activity.logo.evalParameterDict;
+        const logo = createLogo();
+        expect(dict.legacy(logo, 0, 1)).toBe(7);
+        expect(dict.direct(logo, 0, 1)).toBe(42);
+        expect(dict.constValue(logo, 0, 1)).toBe(43);
+        expect(dict.letValue(logo, 0, 1)).toBe(44);
+        expect(dict.varValue(logo, 0, 1)).toBe(45);
+        expect("value" in globalThis).toBe(false);
+    });
+
     it("passes turtle, blk and value to a setter plugin in that order", async () => {
         const activity = createActivity();
         await processPluginData(activity, pluginWith({}), "plugins/nutrition.json");
