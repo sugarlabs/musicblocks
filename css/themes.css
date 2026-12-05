@@ -1714,3 +1714,18 @@ table.black > tbody > tr > td.spacer {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
 }
+
+/* "what changed" line under each Time Travel moment */
+.git-tt-changes {
+    font-size: 12px;
+    font-weight: 600;
+    color: #4b5563;
+    margin: 2px 0 6px;
+    word-break: break-word;
+}
+.dark .git-tt-changes {
+    color: #d1d5db;
+}
+.highcontrast .git-tt-changes {
+    color: #fff !important;
+}
