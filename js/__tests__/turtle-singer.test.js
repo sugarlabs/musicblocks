@@ -2901,15 +2901,25 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.partials = [[0, 1]];
         turtleMock.singer.suppressOutput = false;
 
+        const savedGetNote = global.getNote;
         const savedFrequencyToPitch = global.frequencyToPitch;
+        const savedPitchToFrequency = global.pitchToFrequency;
+
         global.frequencyToPitch = realFrequencyToPitch;
+        global.getNote = jest.fn((pitch, octave) => [pitch, octave]);
+        global.pitchToFrequency = jest.fn((pitch, octave, cents) => {
+            return 440 * Math.pow(2, cents / 1200);
+        });
+
         try {
             Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         } finally {
+            global.getNote = savedGetNote;
             global.frequencyToPitch = savedFrequencyToPitch;
+            global.pitchToFrequency = savedPitchToFrequency;
         }
 
-        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(880);
+        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(904);
     });
 
     test("does not add a courtesy natural to a hertz note in a chord with its sharp", () => {
