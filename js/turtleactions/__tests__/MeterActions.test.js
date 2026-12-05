@@ -121,6 +121,15 @@ describe("setupMeterActions", () => {
         expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
     });
 
+    it("falls back to the default meter for fractional or non-integer beat counts", () => {
+        Singer.MeterActions.setMeter(3.5, 1 / 4, 0);
+        expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
+        expect(activity.logo.notation.notationMeter).toHaveBeenCalledWith(0, 4, 4);
+
+        Singer.MeterActions.setMeter(NaN, 1 / 4, 0);
+        expect(targetTurtle.singer.beatsPerMeasure).toBe(4);
+    });
+
     it("keeps ordinary beat counts unchanged", () => {
         Singer.MeterActions.setMeter(7, 1 / 4, 0);
         expect(targetTurtle.singer.beatsPerMeasure).toBe(7);
