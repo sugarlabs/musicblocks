@@ -557,7 +557,7 @@ class MusicBlocks {
             return;
         }
 
-        if (typeof index !== "number") {
+        if (typeof index !== "number" || !Number.isFinite(index)) {
             JSEditor.logConsole("Heap index must be a number.", "maroon");
             return;
         }

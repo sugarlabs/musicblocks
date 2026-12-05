@@ -146,7 +146,7 @@ function setupEnsembleBlocks(activity) {
                 return 0;
             } else {
                 let a = logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
-                if (typeof a === "number" && !Number.isNaN(a)) {
+                if (typeof a === "number" && Number.isFinite(a)) {
                     if (!(i in logo.turtleHeaps)) {
                         logo.turtleHeaps[i] = [];
                     }
