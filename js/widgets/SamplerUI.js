@@ -797,8 +797,19 @@ const SamplerUI = {
 
                     this.widgetWindow.getWidgetBody().appendChild(tunerContainer);
 
-                    await this.tuner.startTuner(this.pitchName);
-                    activity.textMsg(_("Tuner started."), 3000);
+                    try {
+                        await this.tuner.startTuner(this.pitchName);
+                        activity.textMsg(_("Tuner started."), 3000);
+                    } catch (err) {
+                        // If the microphone is not available, close the tuner so it can start fresh next time.
+                        activity.errorMsg(_("Microphone access denied."));
+                        tunerOn = false;
+                        tunerContainer.remove();
+                        this.tunerSegments = [];
+                        if (samplerCanvas) {
+                            samplerCanvas.style.display = "block";
+                        }
+                    }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();

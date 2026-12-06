@@ -1381,6 +1381,23 @@ describe("Sampler Widget", () => {
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
         });
 
+        test("tuner button reports a denied microphone and removes the tuner panel", async () => {
+            widget.init(mockActivity, 1);
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            widget.tuner.startTuner.mockRejectedValueOnce(new Error("Permission denied"));
+
+            await widget._tunerBtn.onclick();
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(_("Microphone access denied."));
+            expect(docById("tunerContainer")).toBeNull();
+            expect(widget.tunerSegments).toEqual([]);
+
+            // The tuner is not running, so clicking again will start it.
+            await widget._tunerBtn.onclick();
+            expect(widget.tuner.startTuner).toHaveBeenCalledTimes(2);
+            consoleSpy.mockRestore();
+        });
+
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
             widget.init(mockActivity, 1);
 
