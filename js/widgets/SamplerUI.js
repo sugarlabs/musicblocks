@@ -236,6 +236,7 @@ const SamplerUI = {
             let tunerAttempt = 0;
 
             const stopTuner = () => {
+                tunerAttempt++;
                 if (tunerOn) {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();
@@ -818,6 +819,7 @@ const SamplerUI = {
                     }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -851,6 +853,7 @@ const SamplerUI = {
                 const tunerContainer = docById("tunerContainer");
                 if (tunerContainer) {
                     tunerContainer.remove();
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }

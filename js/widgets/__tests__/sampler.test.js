@@ -1440,6 +1440,27 @@ describe("Sampler Widget", () => {
             expect(widget.tuner.stopTuner).toHaveBeenCalled();
         });
 
+        test("a tuner start cancelled by stopping does not report a denied microphone", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let rejectStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectStart = reject;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick(); // start, permission prompt pending
+            await widget._tunerBtn.onclick(); // user stops the tuner
+
+            rejectStart(new Error("Permission denied"));
+            await startClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
             widget.init(mockActivity, 1);
 
