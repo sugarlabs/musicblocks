@@ -1781,16 +1781,34 @@ class Palette {
             .map(panel => panel.getBoundingClientRect());
         const scale = blocks.blockScale / DEFAULTBLOCKSCALE;
         const acceptedRects = [];
+        const anchorX = Number.isFinite(this.activity.stageX)
+            ? rect.left + (this.activity.stageX * rect.width) / canvas.width
+            : rect.left + rect.width / 2;
+        const anchorY = Number.isFinite(this.activity.stageY)
+            ? rect.top + (this.activity.stageY * rect.height) / canvas.height
+            : rect.top + rect.height / 2;
+        const placements = targets
+            .map(target => {
+                const block = blocks.blockList[target.targetBlock];
+                const dock = block.docks[target.connectionIndex];
+                const point = block.container.localToGlobal(
+                    dock[0] - preview.docks[0][0] * scale,
+                    dock[1] - preview.docks[0][1] * scale
+                );
+                const left = rect.left + (point.x * rect.width) / canvas.width;
+                const top = rect.top + (point.y * rect.height) / canvas.height;
+                return {
+                    target,
+                    block,
+                    left,
+                    top,
+                    distance: (left - anchorX) ** 2 + (top - anchorY) ** 2
+                };
+            })
+            .sort((a, b) => a.distance - b.distance);
         document.body.appendChild(overlay);
-        for (const target of targets) {
-            const block = blocks.blockList[target.targetBlock];
-            const dock = block.docks[target.connectionIndex];
-            const point = block.container.localToGlobal(
-                dock[0] - preview.docks[0][0] * scale,
-                dock[1] - preview.docks[0][1] * scale
-            );
-            const left = rect.left + (point.x * rect.width) / canvas.width;
-            const top = rect.top + (point.y * rect.height) / canvas.height;
+        for (const { target, block, left, top } of placements) {
+            if (acceptedRects.length === 8) break;
             const button = document.createElement("button");
             button.type = "button";
             const previewLabel = _(preview.staticLabels?.[0] || preview.name || preview.blkname);

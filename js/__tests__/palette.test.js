@@ -1374,6 +1374,80 @@ describe("Palettes Class", () => {
             }
         });
 
+        test("tap placement shows the eight nearest visible docks", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const points = [
+                [500, 500],
+                [400, 500],
+                [600, 500],
+                [500, 400],
+                [500, 600],
+                [300, 500],
+                [700, 500],
+                [500, 300],
+                [500, 700],
+                [100, 100]
+            ];
+            mockActivity.stageX = 500;
+            mockActivity.stageY = 500;
+            mockActivity.blocks.blockList = points.map(([x, y], index) => ({
+                docks: [[0, 0, "out"]],
+                container: { localToGlobal: () => ({ x, y }) },
+                protoblock: {},
+                name: `target-${index}`
+            }));
+            mockActivity.blocks.blockScale = 1;
+            mockActivity.blocks.isLoading = () => false;
+            mockActivity.blocks.blockDragController = {
+                getEmptyDockTargets: () =>
+                    points.map((_, targetBlock) => ({ targetBlock, connectionIndex: 0 }))
+            };
+            mockActivity.canvas = {
+                width: 1000,
+                height: 1000,
+                getBoundingClientRect: () => ({
+                    left: 0,
+                    top: 0,
+                    right: 1000,
+                    bottom: 1000,
+                    width: 1000,
+                    height: 1000
+                })
+            };
+            const image = document.createElement("img");
+            const row = document.createElement("tr");
+            row.appendChild(image);
+            document.body.appendChild(row);
+            const originalRect = HTMLButtonElement.prototype.getBoundingClientRect;
+            HTMLButtonElement.prototype.getBoundingClientRect = function () {
+                const left = Number.parseFloat(this.style.left);
+                const top = Number.parseFloat(this.style.top);
+                return { left, top, right: left + 64, bottom: top + 48 };
+            };
+
+            try {
+                expect(
+                    palette._selectForPlacement(
+                        { dockTypes: ["in"] },
+                        { staticLabels: ["note"], docks: [[0, 0]], modname: "note" },
+                        image
+                    )
+                ).toBe(true);
+                const labels = Array.from(
+                    document.querySelectorAll("[data-tap-placement] button"),
+                    button => button.getAttribute("aria-label")
+                );
+                expect(labels).toHaveLength(8);
+                expect(labels).not.toContain("Place note — target-8");
+                expect(labels).not.toContain("Place note — target-9");
+            } finally {
+                HTMLButtonElement.prototype.getBoundingClientRect = originalRect;
+                palettes._cancelPlacement?.();
+                row.remove();
+            }
+        });
+
         test("hide and show toggle menu", () => {
             palettes.add("test");
             const palette = palettes.dict.test;
