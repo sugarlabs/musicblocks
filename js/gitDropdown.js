@@ -34,7 +34,7 @@ const gitStorage = {
             }
             return stored;
         } catch (error) {
-            console.warn(`Could not read the stored git state (${key}):`, error);
+            window.ErrorHandler?.debug?.(`Could not read the stored git state (${key}):`, error);
             return pending ? pending.value : null;
         }
     },
@@ -63,7 +63,7 @@ const gitStorage = {
                 previous = this._memory.get(key)?.previous;
             }
             this._memory.set(key, { value, previous });
-            console.warn(`Could not update the stored git state (${key}):`, error);
+            window.ErrorHandler?.debug?.(`Could not update the stored git state (${key}):`, error);
         }
     }
 };
