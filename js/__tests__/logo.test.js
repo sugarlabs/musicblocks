@@ -2659,6 +2659,57 @@ describe("Logo runLogoCommands", () => {
         expect(logo.actions["my-action"]).toBe(2);
     });
 
+    test("clears stale stepQueue items so an export started over paused step mode finishes", () => {
+        jest.useFakeTimers();
+        const savedPool = Logo._stepItemPool;
+        Logo._stepItemPool = [];
+        try {
+            mockActivity.turtles.running.mockImplementation(() =>
+                mockActivity.turtles.turtleList.some(t => t.running)
+            );
+            const staleItem = Logo._obtainStepItem(9, 1, "stale", ["_wrap_0_1"]);
+            logo.turtleDelay = TURTLESTEP;
+            logo.stepQueue = { 0: [staleItem] };
+            logo._unhighlightStepQueue = { 0: 9 };
+            turtle0.running = true;
+
+            mockActivity.blocks.stackList = [0];
+            logo.blockList = [
+                {
+                    name: "start",
+                    value: 0,
+                    trash: false,
+                    connections: [null, null],
+                    protoblock: {
+                        args: 0,
+                        dockTypes: [null],
+                        flow: jest.fn()
+                    },
+                    isValueBlock: () => false,
+                    isArgBlock: () => false
+                }
+            ];
+
+            logo.runningLilypond = true;
+            logo.runLogoCommands(null, null);
+
+            expect(logo.stepQueue).toEqual({});
+            expect(logo._unhighlightStepQueue).toEqual({});
+            expect(Logo._stepItemPool).toContain(staleItem);
+            expect(staleItem.clampSignals).toBeUndefined();
+
+            // Flush delayed start (0ms), __checkCompletionState (100ms), and _lastNoteTimeout (1000ms)
+            jest.advanceTimersByTime(1200);
+
+            expect(turtle0.running).toBe(false);
+            expect(logo.runningLilypond).toBe(false);
+            expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+        } finally {
+            Logo._stepItemPool = savedPool;
+            jest.useRealTimers();
+        }
+    });
+
     test("ends the run when an action name stops it", () => {
         mockActivity.blocks.stackList = [0, 3];
         logo.blockList = [

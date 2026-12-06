@@ -1801,6 +1801,9 @@ describe("GraphicsBlocks", () => {
                     expect(tur0.endOfClampSignals[15]).toEqual([null]);
 
                     // 6) Pending stepQueue items keep the turtle active across _finishTurtle and deferred timers
+                    realLogo._timerManager.clearAll();
+                    realLogo._lastNoteTimeout = null;
+                    realLogo._exportNotationFinished = false;
                     tur0.endOfClampSignals = {};
                     realLogo.turtleDelay = global.TURTLESTEP;
                     realActivity.blocks.blockList[11].value = "on";
@@ -1823,28 +1826,41 @@ describe("GraphicsBlocks", () => {
 
                     // Even if _finishTurtle was already scheduled before a step item was queued,
                     // __checkCompletionState (100ms) and _lastNoteTimeout (1000ms) stay deferred
-                    const savedQueue = realLogo.stepQueue[0];
-                    realLogo.stepQueue[0] = [];
-                    realLogo._finishTurtle(realLogo, 0, 0);
-                    realLogo.stepQueue[0] = savedQueue;
-                    jest.advanceTimersByTime(150); // triggers __checkCompletionState while stepQueue is non-empty
+                    const spyCleanup = jest.spyOn(realLogo, "_cleanupAfterCompletion");
+                    try {
+                        const savedQueue = realLogo.stepQueue[0];
+                        realLogo.stepQueue[0] = [];
+                        realLogo._finishTurtle(realLogo, 0, 0);
+                        realLogo.stepQueue[0] = savedQueue;
+                        jest.advanceTimersByTime(150); // triggers __checkCompletionState while stepQueue is non-empty
+                        expect(realLogo._lastNoteTimeout).toBeNull();
+                        expect(spyCleanup).not.toHaveBeenCalled();
 
-                    realLogo.stepQueue[0] = [];
-                    realLogo._finishTurtle(realLogo, 0, 0);
-                    jest.advanceTimersByTime(150); // triggers __checkCompletionState -> schedules _lastNoteTimeout
-                    realLogo.stepQueue[0] = savedQueue;
-                    jest.advanceTimersByTime(1000); // triggers _lastNoteTimeout while stepQueue is non-empty
+                        realLogo.stepQueue[0] = [];
+                        realLogo._finishTurtle(realLogo, 0, 0);
+                        jest.advanceTimersByTime(150); // triggers __checkCompletionState -> schedules _lastNoteTimeout
+                        expect(realLogo._lastNoteTimeout).not.toBeNull();
+                        expect(spyCleanup).not.toHaveBeenCalled();
+                        realLogo.stepQueue[0] = savedQueue;
+                        jest.advanceTimersByTime(1000); // triggers _lastNoteTimeout while stepQueue is non-empty
+                        expect(realLogo._lastNoteTimeout).toBeNull();
+                        expect(spyCleanup).not.toHaveBeenCalled();
 
-                    // Re-establish Wrap("on") -> step blk-15 -> final exit restores baseline cleanly
-                    realLogo.clearTurtleListeners();
-                    tur0.endOfClampSignals = {};
-                    realLogo.stepQueue[0] = [];
-                    realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
-                    realLogo.step();
-                    realLogo.step();
-                    expect(tur0.endOfClampSignals[15]).toEqual([]);
-                    expect(tur0.listeners).toEqual({});
-                    expect(tur0.painter.wrap).toBeNull();
+                        // Re-establish Wrap("on") -> step blk-15 -> final exit restores baseline cleanly
+                        realLogo.clearTurtleListeners();
+                        tur0.endOfClampSignals = {};
+                        realLogo.stepQueue[0] = [];
+                        realLogo.runFromBlockNow(realLogo, 0, 10, 0, null, 0);
+                        realLogo.step();
+                        realLogo.step();
+                        expect(tur0.endOfClampSignals[15]).toEqual([]);
+                        expect(tur0.listeners).toEqual({});
+                        expect(tur0.painter.wrap).toBeNull();
+                        jest.advanceTimersByTime(1100);
+                        expect(spyCleanup).toHaveBeenCalledTimes(1);
+                    } finally {
+                        spyCleanup.mockRestore();
+                    }
                 } finally {
                     spyRunFromBlockNow.mockRestore();
                     spyDispatchEvent.mockRestore();

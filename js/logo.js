@@ -1760,7 +1760,7 @@ class Logo {
         this.blocks.bringToTop();
 
         this._alreadyRunning = false;
-        this.stepQueue = {};
+        Logo._clearStepQueue(this);
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
             if (turtle.singer) {
@@ -1787,6 +1787,28 @@ class Logo {
         }
 
         this.deps.config.showBlocksAfterRun = false;
+    }
+
+    /**
+     * Clears and recycles all queued step-mode continuations for `logo`.
+     *
+     * @param {Logo} logo - The Logo instance (or bound mock context).
+     * @returns {void}
+     * @private
+     */
+    static _clearStepQueue(logo) {
+        if (logo.stepQueue) {
+            for (const turtle in logo.stepQueue) {
+                const queue = logo.stepQueue[turtle];
+                if (Array.isArray(queue)) {
+                    for (let i = 0; i < queue.length; i++) {
+                        Logo._recycleStepItem(queue[i]);
+                    }
+                }
+            }
+        }
+        logo.stepQueue = {};
+        logo._unhighlightStepQueue = {};
     }
 
     /**
@@ -2043,6 +2065,8 @@ class Logo {
 
         // Remove any listeners that might be still active.
         this.clearTurtleListeners();
+        // Discard any paused step-mode items so a fresh run or export can finish.
+        Logo._clearStepQueue(this);
 
         // Init the graphic state.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
