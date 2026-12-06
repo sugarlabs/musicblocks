@@ -14,7 +14,7 @@
  * MA 02110-1335 USA.
  */
 
-/* global _, ReflectionMatrix */
+/* global _, ReflectionMatrix, announceToScreenReader */
 /*
     Globals location
     - js/utils/utils.js
@@ -49,8 +49,8 @@ class ReflectionWindow {
 
         this.summaryButton.onclick = () => this.getAnalysis();
 
-        if (this.chatHistory.length < ReflectionMatrix.ANALYSIS_MIN_MESSAGES) {
-            this.summaryButton.style.background = "gray";
+        if (typeof this._syncSummaryButton === "function") {
+            this._syncSummaryButton();
         }
 
         this.widgetWindow.addButton(
@@ -108,8 +108,11 @@ class ReflectionWindow {
         }
 
         this.input = document.createElement("input");
+        this.input.type = "text";
         this.input.className = "input-query";
         this.input.placeholder = _("Type a message");
+        this.input.setAttribute("aria-label", _("Type a message"));
+        this.input.style.minWidth = "0";
         this.input.style.marginLeft = "10px";
         // The server refuses longer messages. A refused message stays in the
         // history, and one over 4000 characters made every later request fail.
@@ -125,8 +128,10 @@ class ReflectionWindow {
         };
 
         const sendBtn = document.createElement("button");
+        sendBtn.type = "button";
         sendBtn.className = "confirm-button";
         sendBtn.style.marginRight = "10px";
+        sendBtn.style.flexShrink = "0";
         sendBtn.innerText = _("Send");
         sendBtn.onclick = () => this.sendMessage();
         this.inputContainer.appendChild(sendBtn);
@@ -153,6 +158,7 @@ class ReflectionWindow {
         if (this.chatHistory.length === 0) this.triggerFirst = false;
         this.activity.isInputON = false;
         this._endSession();
+        announceToScreenReader(_("Reflection closed"));
         this.widgetWindow.destroy();
     }
 
@@ -182,22 +188,23 @@ class ReflectionWindow {
     changeMentor(mentor) {
         this.AImentor = mentor;
 
-        if (mentor === "meta") {
-            this.metaButton.style.background = "orange";
-        } else {
-            this.metaButton.style.removeProperty("background");
-        }
+        const mentorButtons = {
+            meta: this.metaButton,
+            code: this.codeButton,
+            music: this.musicButton
+        };
 
-        if (mentor === "code") {
-            this.codeButton.style.background = "orange";
-        } else {
-            this.codeButton.style.removeProperty("background");
-        }
-
-        if (mentor === "music") {
-            this.musicButton.style.background = "orange";
-        } else {
-            this.musicButton.style.removeProperty("background");
+        for (const [key, button] of Object.entries(mentorButtons)) {
+            if (!button) continue;
+            const isSelected = key === mentor;
+            if (isSelected) {
+                button.style.background = "orange";
+            } else {
+                button.style.removeProperty("background");
+            }
+            if (typeof button.setAttribute === "function") {
+                button.setAttribute("aria-pressed", String(isSelected));
+            }
         }
     }
 }

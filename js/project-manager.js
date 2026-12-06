@@ -24,7 +24,8 @@
    unescapeHTML,
    isSafeUrl,
    getTemperament,
-   getOctaveRatio,
+   getEffectiveOctaveRatio,
+   getSavedCustomModes,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -782,6 +783,10 @@ class ProjectManager {
         const collapse = flags.collapse;
 
         const __functionload = () => {
+            // Planet loads the project without _loadStart(), which is what
+            // otherwise turns keyboard input on once a load finishes.
+            that.keyboardEnableFlag = 1;
+
             setTimeout(() => {
                 if (!collapse && that.firstRun) {
                     that._toggleCollapsibleStacks();
@@ -828,6 +833,9 @@ class ProjectManager {
         if (that.turtles.running()) {
             that._doHardStopButton();
         }
+
+        // A run pressed while the old project was loading must not start the new one.
+        that._cancelPendingRun();
 
         // Clear the Git tracking for the new project — mirrors the
         // same cleanup done in activity.js _afterDelete (which is only
@@ -947,6 +955,7 @@ class ProjectManager {
 
         const restored = activity.logo.getRestoredConnections();
         const data = [];
+        let customModes = null;
         for (let blk = 0; blk < activity.blocks.blockList.length; blk++) {
             const myBlock = activity.blocks.blockList[blk];
             if (!myBlock || myBlock.trash) {
@@ -985,6 +994,18 @@ class ProjectManager {
                         ) {
                             args.manualAccidental = myBlock.manualAccidental;
                         }
+                        if (myBlock.name === "modename") {
+                            customModes ??= getSavedCustomModes();
+                            const lower = String(myBlock.value).toLowerCase();
+                            const mode = customModes.find(m => m.name.toLowerCase() === lower);
+                            if (mode) {
+                                args.customMode = {
+                                    pattern: mode.pattern,
+                                    edo: mode.edo,
+                                    temperamentKey: mode.temperamentKey
+                                };
+                            }
+                        }
                 }
             } else {
                 switch (myBlock.name) {
@@ -1018,6 +1039,10 @@ class ProjectManager {
                                 pensize: turtle.painter.stroke,
                                 grey: turtle.painter.chroma
                             };
+                            // Only muted mice store it, so other projects save as before.
+                            if (turtle.muted) {
+                                args.muted = true;
+                            }
                         }
                         break;
                     }
@@ -1034,7 +1059,7 @@ class ProjectManager {
                                 customName: customName,
                                 customTemperamentNotes: getTemperament(customName),
                                 startingPitch: activity.logo?.synth?.startingPitch || 392,
-                                octaveSpace: getOctaveRatio()
+                                octaveSpace: getEffectiveOctaveRatio(customName)
                             };
                         }
                         break;
@@ -1526,19 +1551,28 @@ class ProjectManager {
                             const cleanData = rawData.replace(/\n/g, " ");
                             let obj;
                             try {
-                                if (cleanData.includes("html")) {
-                                    let extracted;
-                                    extracted = extractProjectDataFromHTML(cleanData);
-                                    if (!extracted) {
-                                        that.errorMsg(
-                                            _("Cannot find project data in this HTML file.")
-                                        );
-                                        finishLoading();
-                                        return;
-                                    }
-                                    obj = JSON.parse(unescapeHTML(extracted));
-                                } else {
+                                try {
                                     obj = JSON.parse(cleanData);
+                                } catch (jsonErr) {
+                                    const isHtmlFile =
+                                        (that.fileChooser.files[0] &&
+                                            /\.html?$/i.test(that.fileChooser.files[0].name)) ||
+                                        cleanData.includes('class="code"') ||
+                                        /^\s*<(!DOCTYPE|html)/i.test(cleanData);
+                                    if (isHtmlFile) {
+                                        let extracted;
+                                        extracted = extractProjectDataFromHTML(cleanData);
+                                        if (!extracted) {
+                                            that.errorMsg(
+                                                _("Cannot find project data in this HTML file.")
+                                            );
+                                            finishLoading();
+                                            return;
+                                        }
+                                        obj = JSON.parse(unescapeHTML(extracted));
+                                    } else {
+                                        throw jsonErr;
+                                    }
                                 }
                                 for (const name in that.palettes.dict) {
                                     that.palettes.dict[name].hideMenu(true);
@@ -1576,7 +1610,6 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        console.debug(midi);
                         pm._midiImportBlocks(midi);
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
@@ -1734,17 +1767,27 @@ class ProjectManager {
                         const cleanData = rawData.replace(/\n/g, " ");
                         let obj;
                         try {
-                            if (cleanData.includes("html")) {
-                                let extracted;
-                                extracted = extractProjectDataFromHTML(cleanData);
-                                if (!extracted) {
-                                    that.errorMsg(_("Cannot find project data in this HTML file."));
-                                    finishLoading();
-                                    return;
-                                }
-                                obj = JSON.parse(unescapeHTML(extracted));
-                            } else {
+                            try {
                                 obj = JSON.parse(cleanData);
+                            } catch (jsonErr) {
+                                const isHtmlFile =
+                                    (files[0] && /\.html?$/i.test(files[0].name)) ||
+                                    cleanData.includes('class="code"') ||
+                                    /^\s*<(!DOCTYPE|html)/i.test(cleanData);
+                                if (isHtmlFile) {
+                                    let extracted;
+                                    extracted = extractProjectDataFromHTML(cleanData);
+                                    if (!extracted) {
+                                        that.errorMsg(
+                                            _("Cannot find project data in this HTML file.")
+                                        );
+                                        finishLoading();
+                                        return;
+                                    }
+                                    obj = JSON.parse(unescapeHTML(extracted));
+                                } else {
+                                    throw jsonErr;
+                                }
                             }
                             for (const name in that.blocks.palettes.dict) {
                                 that.palettes.dict[name].hideMenu(true);
@@ -1764,7 +1807,6 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    console.debug(midi);
                     pm._midiImportBlocks(midi);
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });

@@ -18,7 +18,7 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
 */
 
 /*
@@ -494,6 +494,11 @@ const _effectsInFlight = new WeakMap();
 // The output each synth should play into, as last set by routeInstrument().
 const _routedOutput = new WeakMap();
 
+// Resolves true once a URL sample's own buffer has loaded, false if it failed.
+// Waiting on this instead of Tone's global download queue means an unrelated
+// failing or stalled download cannot drop or delay this sample.
+const _sampleReady = new WeakMap();
+
 /**
  * Object containing effects associated with instruments in the timbre widget.
  * @type {Object.<number, Object>}
@@ -808,6 +813,10 @@ function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
     return Tone.gainToDb(gain);
 }
 
+function logRecordingDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
+}
+
 /**
  * Synth constructor function.
  * @constructor
@@ -1030,7 +1039,9 @@ function Synth() {
                 note = key.substring(0, 1) + "" + "b";
                 this.noteFrequencies[note] = this.noteFrequencies[key];
 
-                delete this.noteFrequencies[key];
+                if (note !== key) {
+                    delete this.noteFrequencies[key];
+                }
             } else if (
                 key.substring(1, key.length) === SHARP ||
                 key.substring(1, key.length) === "#"
@@ -1038,7 +1049,9 @@ function Synth() {
                 note = key.substring(0, 1) + "" + "#";
                 this.noteFrequencies[note] = this.noteFrequencies[key];
 
-                delete this.noteFrequencies[key];
+                if (note !== key) {
+                    delete this.noteFrequencies[key];
+                }
             }
         }
 
@@ -1898,11 +1911,20 @@ function Synth() {
             }
         } else {
             if (sourceName.length >= 4) {
-                if (sourceName.slice(0, 4) === "http") {
-                    instruments[turtle][sourceName] = new Tone.Sampler(sourceName).toDestination();
-                    instrumentsSource[instrumentName] = [1, "drum"];
-                } else if (sourceName.slice(0, 4) === "file") {
-                    instruments[turtle][sourceName] = new Tone.Sampler(sourceName).toDestination();
+                // A sample given as a URL is played as a drum, i.e. by calling
+                // start(). Tone.Player takes the URL directly, while Tone.Sampler
+                // expects a note-to-URL map and has no start(). Keep the player's
+                // own load promise so playback waits for this sample only.
+                if (sourceName.slice(0, 4) === "http" || sourceName.slice(0, 4) === "file") {
+                    let markReady;
+                    const ready = new Promise(resolve => (markReady = resolve));
+                    const player = new Tone.Player({
+                        url: sourceName,
+                        onload: () => markReady(true),
+                        onerror: () => markReady(false)
+                    }).toDestination();
+                    _sampleReady.set(player, ready);
+                    instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
                 } else if (sourceName === "drum") {
                     instruments[turtle][sourceName] = this._createSampleSynth(
@@ -2047,13 +2069,9 @@ function Synth() {
                 const notes1 = notes;
                 notes = this._getFrequency(notes, this.changeInTemperament);
                 if (notes === undefined) {
-                    if (notes1.substring(1, notes1.length - 1) === DOUBLEFLAT) {
-                        notes = notes1.substring(0, 1) + "bb" + notes1.substring(notes1.length - 1);
-                    } else if (notes1.substring(1, notes1.length - 1) === DOUBLESHARP) {
-                        notes = notes1.substring(0, 1) + "x" + notes1.substring(notes1.length - 1);
-                    } else {
-                        notes = notes1;
-                    }
+                    notes = notes1;
+                } else if (Array.isArray(notes)) {
+                    notes = notes.map((f, i) => (f !== undefined && !isNaN(f) ? f : notes1[i]));
                 }
             }
         }
@@ -2066,10 +2084,21 @@ function Synth() {
             }
         }
 
+        // Unresolved entries (non-numeric or NaN) keep their original value without cents applied.
         const detune = value => {
             const ratio = Math.pow(2, cents / 1200);
             const hertz = this._getFrequency(value, false);
-            return Array.isArray(hertz) ? hertz.map(f => f * ratio) : hertz * ratio;
+            return Array.isArray(hertz)
+                ? hertz.map((f, i) =>
+                      typeof f === "number" && !isNaN(f)
+                          ? f * ratio
+                          : Array.isArray(value)
+                            ? value[i]
+                            : value
+                  )
+                : typeof hertz === "number" && !isNaN(hertz)
+                  ? hertz * ratio
+                  : value;
         };
 
         if (cents) {
@@ -2571,18 +2600,57 @@ function Synth() {
 
                 tempSynth = instruments[turtle][instrumentName];
                 flag = instrumentsSource[instrumentName] ? instrumentsSource[instrumentName][0] : 0;
+            }
 
-                // Wait for the sample buffer to finish decoding so the reloaded
-                // instrument is audible on the first trigger after a Stop.
-                // Tone.js exposes buffer readiness as a boolean `loaded` flag (it
-                // is not a promise), so wait on the global download queue, like
-                // _performNotes() does, when the sample is not ready yet.
-                if (tempSynth && typeof tempSynth.loaded === "boolean" && !tempSynth.loaded) {
+            // Wait for the sample buffer to finish decoding so the sample is
+            // audible on the first trigger. This also covers a URL player that
+            // was registered before its download finished: start() throws while
+            // the buffer is not loaded. A URL sample waits on its own load
+            // promise, so an unrelated failing or stalled download cannot break
+            // it; other samples fall back to Tone's download queue. Re-check
+            // after waiting, because a second loadSynth() for the same URL can
+            // replace the player in the meantime.
+            while (tempSynth && typeof tempSynth.loaded === "boolean" && !tempSynth.loaded) {
+                const waitingFor = tempSynth;
+                let ready = true;
+                const ownReady = _sampleReady.get(waitingFor);
+                if (ownReady) {
+                    ready = await ownReady;
+                } else {
                     try {
                         await Tone.ToneAudioBuffer.loaded();
                     } catch (e) {
                         console.debug("Error waiting for sample to load:", e);
                     }
+                }
+
+                if (!ready) {
+                    // This sample's own download failed; do not start an empty buffer.
+                    return;
+                }
+
+                if (this._instrumentEpoch !== epoch) {
+                    return; // Exit gracefully - instruments were disposed
+                }
+
+                const current = instruments[turtle][instrumentName];
+                if (!current) {
+                    return; // Exit gracefully - the instrument is gone
+                }
+
+                if (current !== waitingFor) {
+                    // Wait for the player that replaced it as well.
+                    tempSynth = current;
+                    flag = instrumentsSource[instrumentName]
+                        ? instrumentsSource[instrumentName][0]
+                        : 0;
+                } else if (!current.loaded) {
+                    // This one will not load any further. A URL sample is
+                    // dropped; other samples are still tried, as before.
+                    if (ownReady) {
+                        return;
+                    }
+                    break;
                 }
             }
 
@@ -2858,33 +2926,177 @@ function Synth() {
         Tone.Destination.volume.rampTo(0, 0.01);
     };
 
+    this._recordingSessionId = 0;
+    this._recordingStartPromise = null;
+    this._stopPromiseBySession = new Map();
+    this._cancelledSessions = new Set();
+
     /**
-     * Starts Recording
+     * Checks if a recording startup is currently in progress
+     * @function
+     * @memberof Synth
+     * @returns {boolean}
+     */
+    this.isRecordingStarting = () => {
+        return Boolean(this._recordingStartPromise);
+    };
+
+    const _disposeRecordingAnalyser = () => {
+        if (this.analyser) {
+            try {
+                if (this.mic && typeof this.mic.disconnect === "function") {
+                    this.mic.disconnect(this.analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof this.analyser.dispose === "function") {
+                    this.analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+            this.analyser = null;
+        }
+    };
+
+    const _disposeSessionResources = (analyser, mic, recorder, sessionToken) => {
+        if (analyser) {
+            try {
+                if (mic && typeof mic.disconnect === "function") {
+                    mic.disconnect(analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof analyser.dispose === "function") {
+                    analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+        }
+        if (mic) {
+            try {
+                if (typeof mic.close === "function") {
+                    mic.close();
+                }
+            } catch (e) {
+                logRecordingDebug("Error closing mic:", e);
+            }
+            try {
+                if (typeof mic.dispose === "function") {
+                    mic.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing mic:", e);
+            }
+        }
+        if (recorder) {
+            try {
+                if (typeof recorder.stop === "function" && recorder.state === "started") {
+                    recorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping recorder in cleanup:", e);
+            }
+            try {
+                if (typeof recorder.dispose === "function") {
+                    recorder.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing sampler recorder:", e);
+            }
+        }
+        if (this._recordingSessionId === sessionToken) {
+            this.micRecorder = null;
+            this.mic = null;
+            this.analyser = null;
+        }
+    };
+
+    /**
+     * Starts Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.startRecording = async () => {
-        await Tone.start();
-
-        if (this.mic) {
-            this.mic.close();
-            if (typeof this.mic.dispose === "function") {
-                this.mic.dispose();
-            }
-            this.mic = null;
+        if (this.micRecorder && this.micRecorder.state === "started") {
+            return;
         }
-        if (this.recorder) {
-            if (typeof this.recorder.dispose === "function") {
-                this.recorder.dispose();
-            }
-            this.recorder = null;
+        if (this._recordingStartPromise) {
+            return await this._recordingStartPromise;
         }
 
-        this.mic = new Tone.UserMedia();
-        this.recorder = new Tone.Recorder();
-        await this.mic.open();
-        this.mic.connect(this.recorder);
-        this.recorder.start();
+        const startTask = (async () => {
+            const currentSession = ++this._recordingSessionId;
+            _disposeSessionResources(this.analyser, this.mic, this.micRecorder, currentSession);
+
+            let mic = null;
+            let recorder = null;
+
+            const abortIfCancelled = () => {
+                if (
+                    this._recordingSessionId !== currentSession ||
+                    this._cancelledSessions.has(currentSession)
+                ) {
+                    const err = new Error("Recording start cancelled");
+                    err.name = "AbortError";
+                    throw err;
+                }
+            };
+
+            try {
+                mic = new Tone.UserMedia();
+                // Separate from this.recorder, which "save as wav" uses.
+                recorder = new Tone.Recorder();
+
+                await Tone.start();
+                abortIfCancelled();
+
+                await mic.open();
+                abortIfCancelled();
+
+                if (typeof mic.connect === "function") {
+                    mic.connect(recorder);
+                }
+                abortIfCancelled();
+
+                if (typeof recorder.start === "function") {
+                    recorder.start();
+                }
+                abortIfCancelled();
+
+                this.mic = mic;
+                this.micRecorder = recorder;
+            } catch (err) {
+                _disposeSessionResources(null, mic, recorder, currentSession);
+                if (this._recordingSessionId === currentSession) {
+                    this.mic = null;
+                    this.micRecorder = null;
+                    this.analyser = null;
+                }
+                if (err && err.name === "AbortError") {
+                    logRecordingDebug("Recording startup cancelled");
+                } else {
+                    logRecordingDebug("Failed to start recording:", err);
+                }
+                throw err;
+            } finally {
+                this._cancelledSessions.delete(currentSession);
+            }
+        })();
+
+        this._recordingStartPromise = startTask;
+        try {
+            await startTask;
+        } finally {
+            if (this._recordingStartPromise === startTask) {
+                this._recordingStartPromise = null;
+            }
+        }
     };
 
     const _disposeRecordingPlayer = () => {
@@ -2926,28 +3138,85 @@ function Synth() {
     };
 
     /**
-     * Stops Recording
+     * Stops Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.stopRecording = async () => {
-        if (!this.recorder || !this.mic) {
+        if (this._recordingStartPromise) {
+            this._cancelledSessions.add(this._recordingSessionId);
+            this._recordingSessionId++;
+            this._recordingStartPromise = null;
+        }
+        const currentSession = this._recordingSessionId;
+        if (this._stopPromiseBySession.has(currentSession)) {
+            try {
+                return await this._stopPromiseBySession.get(currentSession);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        if (!this.micRecorder && !this.mic) {
             return null;
         }
+
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-        this.recording = await this.recorder.stop();
-        this.mic.close();
-        if (typeof this.mic.dispose === "function") {
-            this.mic.dispose();
-        }
+
+        const currentRecorder = this.micRecorder;
+        const currentMic = this.mic;
+        const currentAnalyser = this.analyser;
+
+        this.micRecorder = null;
         this.mic = null;
-        if (typeof this.recorder.dispose === "function") {
-            this.recorder.dispose();
+        this.analyser = null;
+
+        const stopTask = (async () => {
+            let blob = null;
+            try {
+                if (currentRecorder && typeof currentRecorder.stop === "function") {
+                    blob = await currentRecorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping sampler recorder:", e);
+            } finally {
+                _disposeSessionResources(
+                    currentAnalyser,
+                    currentMic,
+                    currentRecorder,
+                    currentSession
+                );
+            }
+
+            if (blob) {
+                let sessionAudioURL = null;
+                if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+                    try {
+                        sessionAudioURL = URL.createObjectURL(blob);
+                    } catch (e) {
+                        logRecordingDebug("Error creating recording URL:", e);
+                    }
+                }
+                if (currentSession === this._recordingSessionId) {
+                    this.recording = blob;
+                    this.audioURL = sessionAudioURL;
+                    return this.audioURL;
+                }
+                if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
+                    URL.revokeObjectURL(sessionAudioURL);
+                }
+                return null;
+            }
+            return null;
+        })();
+
+        this._stopPromiseBySession.set(currentSession, stopTask);
+        try {
+            return await stopTask;
+        } finally {
+            this._stopPromiseBySession.delete(currentSession);
         }
-        this.recorder = null;
-        this.audioURL = URL.createObjectURL(this.recording);
-        return this.audioURL;
     };
 
     /**
@@ -3011,12 +3280,11 @@ function Synth() {
      * @memberof Synth
      */
     this.LiveWaveForm = () => {
-        if (this.analyser) {
-            this.mic.disconnect(this.analyser);
-            this.analyser.dispose();
-        }
+        _disposeRecordingAnalyser();
         this.analyser = new Tone.Analyser("waveform", 8192);
-        this.mic.connect(this.analyser);
+        if (this.mic && typeof this.mic.connect === "function") {
+            this.mic.connect(this.analyser);
+        }
     };
 
     /**
@@ -3025,6 +3293,13 @@ function Synth() {
      * @memberof Synth
      */
     this.getWaveFormValues = () => {
+        if (
+            !this.analyser ||
+            this.analyser.disposed ||
+            typeof this.analyser.getValue !== "function"
+        ) {
+            return null;
+        }
         const values = this.analyser.getValue();
         return values;
     };
@@ -3041,15 +3316,8 @@ function Synth() {
         this._instrumentEpoch++;
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-
-        if (this.analyser) {
-            try {
-                this.mic.disconnect(this.analyser);
-                this.analyser.dispose();
-            } catch (e) {
-                console.debug("Error disposing analyser:", e);
-            }
-            this.analyser = null;
+        if (!this.micRecorder || this.micRecorder.state !== "started") {
+            _disposeRecordingAnalyser();
         }
 
         for (const turtle in instruments) {
@@ -3121,6 +3389,9 @@ function Synth() {
     this.playbackRate = 1;
     this.defaultBPMFactor = 1;
     this.recorder = null;
+    this.micRecorder = null;
+    this.analyser = null;
+    this._recordingStartPromise = null;
     this.samples = null;
     this.samplesManifest = null;
     this.sampleCentAdjustments = {}; // Initialize the sampleCentAdjustments object

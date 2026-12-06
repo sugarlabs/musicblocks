@@ -176,6 +176,21 @@ class ProjectStorage {
     }
 
     /**
+     * Remembers which Planet project a remix was made from, so the remix
+     * can credit it. Kept outside GitRepoData because addGitRepoData()
+     * replaces that object whenever the repo link is updated.
+     * @param {string} id           project ID of the remix
+     * @param {string} repoName     repo slug of the original project
+     * @param {string} projectName  name of the original project
+     */
+    async setRemixedFrom(id, repoName, projectName) {
+        const project = this.data.Projects[id];
+        if (!project || !repoName) return;
+        project.RemixedFrom = { repoName, projectName: projectName || "" };
+        await this.save();
+    }
+
+    /**
      * Stores the GitHub repo slug for a project that has a repo but
      * has NOT yet been published to the planet (visible=0).
      * Also stores description, tags, and the ownership key so Time Travel
@@ -408,8 +423,9 @@ class ProjectStorage {
         return this.data.CurrentProject;
     }
 
-    setCurrentProjectID(id) {
+    async setCurrentProjectID(id) {
         this.data.CurrentProject = id;
+        await this.save();
     }
 
     encodeTB(tb) {

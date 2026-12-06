@@ -59,7 +59,7 @@ beforeAll(() => {
     global.base64Encode = jest.fn(x => x);
     global.debugLog = jest.fn();
     global.getTemperament = jest.fn(() => [440]);
-    global.getOctaveRatio = jest.fn(() => 2);
+    global.getEffectiveOctaveRatio = jest.fn(() => 2);
     global.transcribeMidi = jest.fn();
     // AMD-style require stub so _midiImportBlocks confirm button doesn't crash
     global.amdRequire = jest.fn((deps, cb) => cb && cb());
@@ -149,6 +149,7 @@ const makeActivity = (overrides = {}) => ({
     loadStartWrapper: jest.fn(),
     sendAllToTrash: jest.fn(),
     _doHardStopButton: jest.fn(),
+    _cancelPendingRun: jest.fn(),
     _allClear: jest.fn(),
     _toggleCollapsibleStacks: jest.fn(),
     _changeBlockVisibility: jest.fn(),
@@ -514,6 +515,48 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
+    it("recovers from corrupt, non-array saved-session data and triggers session recovery", async () => {
+        const sessionData = JSON.stringify({ invalid: "not an array of blocks" });
+        const removeItem = jest.fn();
+        const activity = makeActivity({
+            storage: {
+                currentProject: "CorruptProject",
+                ["SESSIONCorruptProject"]: sessionData,
+                removeItem
+            }
+        });
+        activity.sessionData = sessionData;
+
+        activity.blocks.loadNewBlocks = jest.fn(data => {
+            const token = 42;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", {
+                    token,
+                    error: new Error("Invalid block data: expected an array of blocks.")
+                });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith({
+            invalid: "not an array of blocks"
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+            expect.objectContaining({ message: expect.stringContaining("Invalid block data") }),
+            { operation: "loadSessionData" }
+        );
+        expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
     it("deletes the session key when removeItem is not a function", async () => {
         const storage = {
             currentProject: "Bad",
@@ -811,6 +854,26 @@ describe("_loadProject", () => {
         jest.useRealTimers();
     });
 
+    it("turns keyboard input on once the project from Planet has loaded", () => {
+        const planet = {
+            getCurrentProjectName: jest.fn(() => "Test"),
+            openProjectFromPlanet: jest.fn(),
+            initialiseNewProject: jest.fn()
+        };
+        const activity = makeActivity({ planet });
+        delete activity.keyboardEnableFlag;
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+
+        pm._loadProject("proj-1", { run: true, show: false, collapse: false });
+        jest.advanceTimersByTime(2500);
+        expect(activity.keyboardEnableFlag).toBeFalsy();
+
+        global.pubsub.emit("finishedLoading");
+        expect(activity.keyboardEnableFlag).toBe(1);
+        jest.useRealTimers();
+    });
+
     it("handles missing getCurrentProjectName gracefully", () => {
         const planet = {
             getCurrentProjectName: null,
@@ -1010,6 +1073,7 @@ describe("prepareExport", () => {
             x: 10,
             y: 20,
             orientation: 90,
+            muted: false,
             painter: { color: 50, value: 60, stroke: 3, chroma: 80 }
         };
         activity.turtles.getTurtle.mockReturnValue(turtle);
@@ -1028,6 +1092,33 @@ describe("prepareExport", () => {
         const result = JSON.parse(pm.prepareExport());
         expect(result[0][1][0]).toBe("start");
         expect(result[0][1][1]).toMatchObject({ id: 0, xcor: 10, ycor: 20 });
+        expect(result[0][1][1]).not.toHaveProperty("muted");
+    });
+
+    it("saves a muted mouse as muted", () => {
+        const activity = makeActivity();
+        activity.turtles.getTurtle.mockReturnValue({
+            id: 0,
+            x: 0,
+            y: 0,
+            orientation: 0,
+            muted: true,
+            painter: { color: 0, value: 50, stroke: 5, chroma: 100 }
+        });
+        activity.blocks.blockList = [
+            {
+                name: "start",
+                trash: false,
+                value: 0,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1]).toMatchObject({ id: 0, muted: true });
     });
 
     it("exports collapsed block correctly", () => {
@@ -1309,6 +1400,86 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("custom modes", () => {
+        const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+        const exportModes = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "modename",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.getSavedCustomModes = jest.fn(() => [
+                { name: "Zelda", ...zelda },
+                { name: "Mine", pattern: [6, 6] }
+            ]);
+        });
+
+        afterEach(() => {
+            delete global.getSavedCustomModes;
+        });
+
+        it("saves the definition of a custom mode with its mode name block", () => {
+            expect(exportModes("Zelda")).toEqual([
+                ["modename", { value: "Zelda", customMode: zelda }]
+            ]);
+        });
+
+        it("saves a mode that predates the EDO field", () => {
+            expect(exportModes("Mine")).toEqual([
+                ["modename", { value: "Mine", customMode: { pattern: [6, 6] } }]
+            ]);
+        });
+
+        it("leaves a built-in mode as just its name", () => {
+            expect(exportModes("major", "dorian")).toEqual([
+                ["modename", { value: "major" }],
+                ["modename", { value: "dorian" }]
+            ]);
+        });
+
+        it("reads the saved modes once per save", () => {
+            exportModes("Zelda", "major", "Zelda");
+
+            expect(getSavedCustomModes).toHaveBeenCalledTimes(1);
+        });
+
+        it("matches the saved mode whatever the letter case", () => {
+            expect(exportModes("zelda")).toEqual([
+                ["modename", { value: "zelda", customMode: zelda }]
+            ]);
+        });
+
+        describe("with the real saved mode reader", () => {
+            beforeEach(() => {
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                localStorage.clear();
+            });
+
+            it("saves just the name when no mode is saved", () => {
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+            });
+
+            it("saves just the name when storage cannot be read", () => {
+                const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                    throw new Error("SecurityError");
+                });
+
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+                getItem.mockRestore();
+            });
+        });
+    });
+
     it("remaps connections to dense indices", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
@@ -1435,6 +1606,16 @@ describe("newProject / _afterDelete", () => {
         jest.useFakeTimers();
         pm._afterDelete();
         expect(activity._doHardStopButton).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    it("cancels a run still waiting for the old project to load", () => {
+        const activity = makeActivity();
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+        pm._afterDelete();
+        expect(activity._doHardStopButton).not.toHaveBeenCalled();
+        expect(activity._cancelPendingRun).toHaveBeenCalled();
         jest.useRealTimers();
     });
 
@@ -2219,6 +2400,53 @@ describe("prepareExport additional block types", () => {
         expect(result[0][1][1].customName).toBe("myScale");
     });
 
+    it("exports each custom temperament with its own octave space", () => {
+        const temperaments = require("../utils/musicutils-temperament");
+        const tritave = { pitchNumber: 1, octaveRatio: 3, 0: [1, "C", 4] };
+        const octave = { pitchNumber: 1, octaveRatio: 2, 0: [1, "C", 4] };
+        temperaments.TEMPERAMENT.tritave = tritave;
+        temperaments.TEMPERAMENT.octave = octave;
+        global.getTemperament = temperaments.getTemperament;
+        global.getEffectiveOctaveRatio = temperaments.getEffectiveOctaveRatio;
+        try {
+            const activity = makeActivity();
+            activity.blocks.customTemperamentDefined = true;
+            const block = (name, connections, value = null) => ({
+                name,
+                trash: false,
+                value,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections,
+                isValueBlock: () => name === "text"
+            });
+            activity.blocks.blockList = [
+                block("temperament1", [null, 1]),
+                block("text", [0], "tritave"),
+                block("temperament1", [null, 3]),
+                block("text", [2], "octave")
+            ];
+
+            const result = JSON.parse(new ProjectManager(activity).prepareExport());
+
+            expect(result[0][1][1]).toMatchObject({
+                customName: "tritave",
+                customTemperamentNotes: tritave,
+                octaveSpace: 3
+            });
+            expect(result[2][1][1]).toMatchObject({
+                customName: "octave",
+                customTemperamentNotes: octave,
+                octaveSpace: 2
+            });
+        } finally {
+            delete temperaments.TEMPERAMENT.tritave;
+            delete temperaments.TEMPERAMENT.octave;
+            global.getTemperament = jest.fn(() => [440]);
+            global.getEffectiveOctaveRatio = jest.fn(() => 2);
+        }
+    });
+
     const makeStandIn = (name, unknownBlock, isValueBlock, connections = [null]) => ({
         name,
         trash: false,
@@ -2680,6 +2908,61 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler loads a JSON project containing the word 'html' without false-positive error", async () => {
+        const expectedProject = [
+            [0, "start", 0, 0, [null, 1]],
+            [1, ["text", { value: "learning html" }], 0, 0, [0]]
+        ];
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(expectedProject);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const stageListeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
+        };
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn(() => 7)
+        };
+        const activity = makeActivity({ stage, blocks });
+        activity.sendAllToTrash = jest.fn(() => {
+            stage.dispatchEvent("trashsignal");
+        });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "learning-html.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(blocks.loadNewBlocks).toHaveBeenCalledWith(expectedProject);
     });
 
     it("change handler preserves the old project and saves the import after loading", async () => {
@@ -3537,6 +3820,65 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler loads a JSON project containing the word 'html' without false-positive error", async () => {
+        const expectedProject = [
+            [0, "start", 0, 0, [null, 1]],
+            [1, ["text", { value: "learning html" }], 0, 0, [0]]
+        ];
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(expectedProject);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const stageListeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
+        };
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn(() => 7)
+        };
+        const activity = makeActivity({ stage, blocks });
+        activity.sendAllToTrash = jest.fn(() => {
+            stage.dispatchEvent("trashsignal");
+        });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "dropped-project.json" }] }
+        });
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(blocks.loadNewBlocks).toHaveBeenCalledWith(expectedProject);
     });
 
     it("drop handler clears without saving an empty project and saves after loading", async () => {
