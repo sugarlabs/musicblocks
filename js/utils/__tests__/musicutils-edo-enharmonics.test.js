@@ -85,6 +85,8 @@ describe("getNote: movable Do on a degree the EDO table doesn't spell", () => {
         expect(movable("ti", "G major", "equal19")).toEqual(["F♯", 4]);
         expect(movable("mi♭", "C major", "equal19")).toEqual(["E♭", 4]);
         expect(movable("do♭", "C major", "equal")).toEqual(["B", 3]);
+        // 17 EDO doesn't space accidentals as meantone does, so there is no slot to find.
+        expect(movable("fa♭", "C major", "equal17")).toEqual(["E", 4]);
     });
 });
 
