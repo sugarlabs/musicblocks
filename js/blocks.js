@@ -6102,6 +6102,8 @@ class Blocks {
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
+                    } else if (this.blockList[b].name === "temperamentname") {
+                        currentTemperamentNames.push(this.blockList[b].value);
                     }
                 }
 
@@ -6188,7 +6190,10 @@ class Blocks {
                             }
                             break;
                         case "temperament1":
-                            if (Array.isArray(blockObjs[blkData[4][1]]?.[1])) {
+                            if (
+                                blkData[1][1]?.customTemperamentNotes &&
+                                Array.isArray(blockObjs[blkData[4][1]]?.[1])
+                            ) {
                                 temperamentNames[b] = blkData[4][1];
                             }
                             break;
@@ -6343,9 +6348,7 @@ class Blocks {
                     currentTemperamentNames.push(name);
                     if (name !== oldName) {
                         label[1] = { value: name };
-                        if (blockObjs[b][1][1]?.customTemperamentNotes) {
-                            blockObjs[b][1][1].customName = name;
-                        }
+                        blockObjs[b][1][1].customName = name;
                         if (!renamedTemperaments.has(oldName)) {
                             renamedTemperaments.set(oldName, name);
                         }
@@ -6355,12 +6358,17 @@ class Blocks {
                 if (renamedTemperaments.size > 0) {
                     for (const blkData of blockObjs) {
                         name = typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
-                        const arg = blockObjs[blkData[4][1]]?.[1];
-                        if (
-                            ["settemperament", "temperament"].includes(name) &&
-                            renamedTemperaments.has(arg?.[1]?.value)
-                        ) {
-                            arg[1] = { value: renamedTemperaments.get(arg[1].value) };
+                        if (name === "modename") {
+                            const mode = blkData[1][1]?.customMode;
+                            if (renamedTemperaments.has(mode?.temperamentKey)) {
+                                mode.temperamentKey = renamedTemperaments.get(mode.temperamentKey);
+                            }
+                        } else if (["settemperament", "temperament"].includes(name)) {
+                            const arg = blockObjs[blkData[4][1]]?.[1];
+                            const value = Array.isArray(arg) ? (arg[1]?.value ?? arg[1]) : null;
+                            if (renamedTemperaments.has(value)) {
+                                arg[1] = { value: renamedTemperaments.get(value) };
+                            }
                         }
                     }
                 }

@@ -3943,15 +3943,16 @@ describe("Blocks Foundation", () => {
         // "custom", so merging two such projects must not let one tuning
         // overwrite the other in the TEMPERAMENT dictionary.
         describe("custom temperament renames when merging", () => {
-            const merge = (workspaceName, project) => {
+            const merge = (workspaceName, project, workspace = []) => {
                 const blocks = new Blocks(mockActivity);
                 mockActivity.palettes.updatePalettes = jest.fn();
                 blocks.blockList = workspaceName
                     ? [
                           { name: "temperament1", trash: false, connections: [null, 1, null] },
-                          { name: "text", value: workspaceName, trash: false, connections: [0] }
+                          { name: "text", value: workspaceName, trash: false, connections: [0] },
+                          ...workspace
                       ]
-                    : [];
+                    : workspace;
                 blocks.protoBlockDict = { custompitch: { hidden: true } };
                 for (const name of [
                     "start",
@@ -3960,6 +3961,7 @@ describe("Blocks Foundation", () => {
                     "settemperament",
                     "temperamentname",
                     "temperament",
+                    "modename",
                     "notename",
                     "number",
                     "hidden"
@@ -3968,6 +3970,7 @@ describe("Blocks Foundation", () => {
                 }
                 blocks.setActionProtoVisibility = jest.fn();
                 blocks._updateSpatialGrid = jest.fn();
+                blocks._restoreCustomModes = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn(
                     (name, offset, conns, postProcess, args) => {
                         if (name === "temperament1") {
@@ -4072,6 +4075,65 @@ describe("Blocks Foundation", () => {
                 ]);
 
                 expect(project[4][1][1]).toEqual({ value: "equal" });
+            });
+
+            it.each([
+                ["settemperament", { value: "custom" }],
+                ["settemperament", "custom"],
+                ["temperament", { value: "custom" }],
+                ["temperament", "custom"]
+            ])("renames a %s selection saved as %p", (blockName, value) => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, blockName, 0, 0, [null, 4, null]],
+                    [4, ["temperamentname", value], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("keeps the name of a pasted temperament that shares its tuning", () => {
+                const project = merge("custom", [
+                    [0, "temperament1", 0, 0, [null, 1, 2, null]],
+                    [1, ["text", { value: "custom" }], 0, 0, [0]],
+                    [2, "hidden", 0, 0, [0, null]],
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+                expect(project[4][1][1]).toEqual({ value: "custom" });
+                expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
+            });
+
+            it("does not take a name still selected in the workspace", () => {
+                const project = merge(
+                    "custom",
+                    [...definition(0, "custom")],
+                    [{ name: "temperamentname", value: "custom1", trash: false, connections: [] }]
+                );
+
+                expect(project[1][1][1]).toEqual({ value: "custom2" });
+            });
+
+            it("points a merged custom mode at the renamed temperament", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [
+                        3,
+                        [
+                            "modename",
+                            {
+                                value: "tuned",
+                                customMode: { pattern: [1], edo: 1, temperamentKey: "custom" }
+                            }
+                        ],
+                        0,
+                        0,
+                        [null]
+                    ]
+                ]);
+
+                expect(project[3][1][1].customMode.temperamentKey).toBe("custom1");
             });
         });
 
