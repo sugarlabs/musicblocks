@@ -49,6 +49,36 @@ const doRecordButton = activity => {
  * @param {object} activityInstance - The activity instance.
  */
 const setupActivityRecorder = activityInstance => {
+    let sharedDisplayStream = null;
+    let activeRecorderStop = null;
+
+    const isStreamActive = stream => {
+        if (!stream) {
+            return false;
+        }
+        if (typeof stream.active === "boolean" && !stream.active) {
+            return false;
+        }
+        const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+        return tracks.length > 0 && tracks.every(track => track.readyState !== "ended");
+    };
+
+    const stopStreamTracks = stream => {
+        if (!stream) {
+            return;
+        }
+        stream.oninactive = null;
+        const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+        tracks.forEach(track => track.stop());
+        if (stream === sharedDisplayStream) {
+            sharedDisplayStream = null;
+        }
+    };
+
+    const releaseSharedDisplayStream = () => {
+        stopStreamTracks(sharedDisplayStream);
+    };
+
     activityInstance._doRecordButton = () => {
         const that = activityInstance;
         const start = document.getElementById("record");
@@ -58,6 +88,7 @@ const setupActivityRecorder = activityInstance => {
         let currentStream = null;
         let audioDestination = null;
         let startupPending = false;
+        let activeMode = "screen";
 
         /**
          * Dispatches to canvas-only or full-screen recording based on
@@ -73,8 +104,11 @@ const setupActivityRecorder = activityInstance => {
             }
 
             if (mode === "canvas") {
+                activeMode = "canvas";
+                releaseSharedDisplayStream();
                 return await recordCanvasOnly();
             } else {
+                activeMode = "screen";
                 return await recordScreenWithTools();
             }
         }
@@ -147,8 +181,15 @@ const setupActivityRecorder = activityInstance => {
         async function recordScreenWithTools() {
             flag = 1;
 
+            if (isStreamActive(sharedDisplayStream)) {
+                currentStream = sharedDisplayStream;
+                return currentStream;
+            }
+
+            sharedDisplayStream = null;
+
             try {
-                currentStream = await navigator.mediaDevices.getDisplayMedia({
+                const stream = await navigator.mediaDevices.getDisplayMedia({
                     preferCurrentTab: "True",
                     systemAudio: "include",
                     audio: "True",
@@ -161,6 +202,24 @@ const setupActivityRecorder = activityInstance => {
                     },
                     preferredVideoCodecs: "auto"
                 });
+                sharedDisplayStream = stream;
+                currentStream = stream;
+
+                const tracks = typeof stream.getTracks === "function" ? stream.getTracks() : [];
+                tracks.forEach(track => {
+                    if (typeof track.addEventListener === "function") {
+                        track.addEventListener("ended", () => {
+                            if (sharedDisplayStream !== stream) {
+                                return;
+                            }
+                            sharedDisplayStream = null;
+                            if (activeRecorderStop) {
+                                activeRecorderStop();
+                            }
+                        });
+                    }
+                });
+
                 return currentStream;
             } catch (error) {
                 ErrorHandler.capture(error, { operation: "screenCapture" });
@@ -170,11 +229,23 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Cleans up all active media tracks and recorder state.
+         * Cleans up active media tracks and recorder state.
+         * @param {object} [options] - Cleanup options.
+         * @param {boolean} [options.preserveDisplayStream=false] - Keep the
+         *     shared display-capture stream alive so subsequent screen
+         *     recordings do not re-prompt for permission.
          */
-        function cleanupStreams() {
+        function cleanupStreams(options = {}) {
+            const preserveDisplayStream =
+                Boolean(options.preserveDisplayStream) &&
+                currentStream &&
+                currentStream === sharedDisplayStream;
+
             if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
+                currentStream.oninactive = null;
+                if (!preserveDisplayStream) {
+                    stopStreamTracks(currentStream);
+                }
                 currentStream = null;
             }
             if (audioDestination) {
@@ -194,6 +265,7 @@ const setupActivityRecorder = activityInstance => {
                 }
                 audioDestination = null;
             }
+            activeRecorderStop = null;
             mediaRecorder = null;
         }
 
@@ -216,7 +288,7 @@ const setupActivityRecorder = activityInstance => {
             };
 
             if (!recordedChunks || recordedChunks.length === 0) {
-                cleanupStreams();
+                cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
                 showAlert(_("Recorded file is empty. File not saved."));
                 flag = 0;
                 isExecuting = false;
@@ -228,7 +300,7 @@ const setupActivityRecorder = activityInstance => {
             const blob = new Blob(recordedChunks, { type: "video/webm" });
 
             if (blob.size === 0) {
-                cleanupStreams();
+                cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
                 showAlert(_("Recorded file is empty. File not saved."));
                 flag = 0;
                 isExecuting = false;
@@ -236,7 +308,7 @@ const setupActivityRecorder = activityInstance => {
                 return;
             }
 
-            cleanupStreams();
+            cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
 
             const finalizeSave = filename => {
                 if (filename === null || filename === undefined || filename.trim() === "") {
@@ -278,17 +350,22 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Stops the media recorder and cleans up the canvas stream.
+         * Stops the media recorder and tears down the current stream.
          */
         function stopRec() {
             flag = 0;
+            activeRecorderStop = null;
 
-            if (mediaRecorder && typeof mediaRecorder.stop === "function") {
+            if (
+                mediaRecorder &&
+                mediaRecorder.state !== "inactive" &&
+                typeof mediaRecorder.stop === "function"
+            ) {
                 mediaRecorder.stop();
             }
 
             if (currentStream) {
-                currentStream.getTracks().forEach(track => track.stop());
+                stopStreamTracks(currentStream);
             }
 
             debugLog("Stopped recording");
@@ -297,17 +374,25 @@ const setupActivityRecorder = activityInstance => {
         /**
          * Creates and starts a MediaRecorder for the given stream.
          * @param {MediaStream} stream - The stream to record.
+         * @param {boolean} resizeBeforeStart - Whether to sync canvas size
+         *     before starting the recorder (for screen-share banners).
          * @returns {MediaRecorder}
          */
-        function createRecorder(stream) {
+        function createRecorder(stream, resizeBeforeStart) {
             flag = 1;
             start.classList.add("recording");
             that.textMsg(_("Recording started. Click stop to finish."));
             start.removeEventListener("click", createRecorder, true);
             let recordedChunks = [];
             mediaRecorder = new MediaRecorder(stream);
+            activeRecorderStop = () => {
+                stopRec();
+            };
             stream.oninactive = function () {
                 debugLog("Recording stream ended; saving.");
+                if (sharedDisplayStream === stream) {
+                    sharedDisplayStream = null;
+                }
                 stopRec();
                 flag = 0;
             };
@@ -323,11 +408,12 @@ const setupActivityRecorder = activityInstance => {
                 }
             };
 
-            mediaRecorder.start(200);
-            setTimeout(() => {
-                debugLog("Resizing for Record", that.canvas.height);
+            if (resizeBeforeStart && typeof that._onResize === "function") {
+                debugLog("Resizing for Record", that.canvas && that.canvas.height);
                 that._onResize();
-            }, 500);
+            }
+
+            mediaRecorder.start(200);
             return mediaRecorder;
         }
 
@@ -348,7 +434,7 @@ const setupActivityRecorder = activityInstance => {
                 startupPending = true;
                 try {
                     const stream = await recordScreen();
-                    mediaRecorder = createRecorder(stream);
+                    mediaRecorder = createRecorder(stream, activeMode !== "canvas");
                     if (flag === 1) {
                         start.removeEventListener("click", handler);
 
@@ -357,7 +443,9 @@ const setupActivityRecorder = activityInstance => {
                                 mediaRecorder.stop();
                                 start.classList.remove("recording");
                                 flag = 0;
-                                cleanupStreams();
+                                cleanupStreams({
+                                    preserveDisplayStream: activeMode === "screen"
+                                });
                             }
                             start.removeEventListener("click", stopHandler);
                             // Do NOT call recording() here — onstop fires saveFile
