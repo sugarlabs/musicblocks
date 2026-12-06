@@ -3939,6 +3939,142 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // The Temperament widget names the first temperament of every project
+        // "custom", so merging two such projects must not let one tuning
+        // overwrite the other in the TEMPERAMENT dictionary.
+        describe("custom temperament renames when merging", () => {
+            const merge = (workspaceName, project) => {
+                const blocks = new Blocks(mockActivity);
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.blockList = workspaceName
+                    ? [
+                          { name: "temperament1", trash: false, connections: [null, 1, null] },
+                          { name: "text", value: workspaceName, trash: false, connections: [0] }
+                      ]
+                    : [];
+                blocks.protoBlockDict = { custompitch: { hidden: true } };
+                for (const name of [
+                    "start",
+                    "temperament1",
+                    "text",
+                    "settemperament",
+                    "temperamentname",
+                    "temperament",
+                    "notename",
+                    "number",
+                    "hidden"
+                ]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._updateSpatialGrid = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn(
+                    (name, offset, conns, postProcess, args) => {
+                        if (name === "temperament1") {
+                            postProcess(args);
+                        }
+                    }
+                );
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+                return project;
+            };
+
+            const notes = { pitchNumber: 1, 0: [1, "C", 4] };
+            const definition = (id, name) => [
+                [
+                    id,
+                    [
+                        "temperament1",
+                        {
+                            customName: name,
+                            customTemperamentNotes: { ...notes },
+                            octaveSpace: 2
+                        }
+                    ],
+                    0,
+                    0,
+                    [null, id + 1, id + 2, null]
+                ],
+                [id + 1, ["text", { value: name }], 0, 0, [id]],
+                [id + 2, "hidden", 0, 0, [id, null]]
+            ];
+            const selection = (id, name) => [
+                [id, "settemperament", 0, 0, [null, id + 1, id + 2, id + 3, null]],
+                [id + 1, ["temperamentname", { value: name }], 0, 0, [id]],
+                [id + 2, ["notename", { value: "C" }], 0, 0, [id]],
+                [id + 3, ["number", { value: 4 }], 0, 0, [id]]
+            ];
+
+            it("registers a merged temperament under a new name", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[0][1][1].customName).toBe("custom1");
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledTimes(1);
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith("custom1", {
+                    octaveRatio: 2,
+                    ...notes
+                });
+                expect(global.deleteTemperamentFromList).not.toHaveBeenCalledWith("custom");
+            });
+
+            it("points a merged temperament widget at the renamed temperament", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, "temperament", 0, 0, [null, 4, null, null]],
+                    [4, ["temperamentname", { value: "custom" }], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("keeps each selection on the temperament it chose", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...definition(3, "custom1"),
+                    ...selection(6, "custom"),
+                    ...selection(10, "custom1")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(project[4][1][1]).toEqual({ value: "custom11" });
+                expect(project[7][1][1]).toEqual({ value: "custom1" });
+                expect(project[11][1][1]).toEqual({ value: "custom11" });
+                expect(global.addTemperamentToDictionary.mock.calls.map(call => call[0])).toEqual([
+                    "custom1",
+                    "custom11"
+                ]);
+            });
+
+            it("keeps the names of a project loaded into an empty workspace", () => {
+                const project = merge(null, [
+                    ...definition(0, "custom"),
+                    ...selection(3, "custom")
+                ]);
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+                expect(project[4][1][1]).toEqual({ value: "custom" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "custom",
+                    expect.any(Object)
+                );
+            });
+
+            it("leaves selections of other temperaments alone", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    ...selection(3, "equal")
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "equal" });
+            });
+        });
+
         it("accepts valid parent-child stacks without false cycle detection", () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];
@@ -6122,6 +6258,20 @@ describe("Blocks Foundation", () => {
 
             expect(mockBlock.text.text).toBe("beat.wav");
             expect(mockBlock.container.updateCache).toHaveBeenCalled();
+        });
+
+        it.each([
+            ["a listed temperament by its label", "equal", "12EDO"],
+            ["a custom temperament not registered yet by its name", "custom1", "custom1"],
+            ["no temperament as equal", "", "equal"]
+        ])("labels %s", (_, value, label) => {
+            global.getTemperamentsList.mockReturnValue([["12EDO", "equal", "equal"]]);
+            const mockBlock = createMockBlock({ name: "temperamentname", value });
+
+            blocks.blockList = [mockBlock];
+            blocks.updateBlockText(0);
+
+            expect(mockBlock.text.text).toBe(label);
         });
 
         it("truncates non-empty audiofile filename exceeding default maxLength", () => {

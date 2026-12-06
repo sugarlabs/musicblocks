@@ -2582,7 +2582,7 @@ class Blocks {
                 case "temperamentname":
                     // eslint-disable-next-line no-case-declarations
                     const temperaments = getTemperamentsList();
-                    label = _(temperaments[0][1]); /** equal by default */
+                    label = myBlock.value || _(temperaments[0][1]);
                     for (let i = 0; i < temperaments.length; i++) {
                         if (temperaments[i][1] === myBlock.value) {
                             if (temperaments[i][0].length === 0) {
@@ -6078,6 +6078,7 @@ class Blocks {
                 /** We'll need a list of existing storein and action names. */
                 const currentActionNames = [];
                 const currentStoreinNames = [];
+                const currentTemperamentNames = [];
                 for (let b = 0; b < this.blockList.length; b++) {
                     if (!this.blockList[b] || this.blockList[b].trash) {
                         continue;
@@ -6095,6 +6096,12 @@ class Blocks {
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
+                    } else if (this.blockList[b].name === "temperament1") {
+                        if (this.blockList[b].connections[1] !== null) {
+                            currentTemperamentNames.push(
+                                this.blockList[this.blockList[b].connections[1]].value
+                            );
+                        }
                     }
                 }
 
@@ -6109,6 +6116,7 @@ class Blocks {
                 const stringValues = Object.create(null); /** label: [blocks with that label] */
                 const actionNames = {}; /** action block: label block */
                 const storeinNames = {}; /** storein block: label block */
+                const temperamentNames = {}; /** temperament1 block: label block */
                 const doNames = {}; /** do block: label block, nameddo block value */
 
                 /** widget, note, action, and start blocks that need to be collapsed. */
@@ -6177,6 +6185,11 @@ class Blocks {
                         case "storein":
                             if (blkData[4][1] !== null) {
                                 storeinNames[b] = blkData[4][1];
+                            }
+                            break;
+                        case "temperament1":
+                            if (Array.isArray(blockObjs[blkData[4][1]]?.[1])) {
+                                temperamentNames[b] = blkData[4][1];
                             }
                             break;
                         case "nameddo":
@@ -6309,6 +6322,45 @@ class Blocks {
                                     doBlkData[1][1] = { value: renamedActions.get(oldName) };
                                 }
                             }
+                        }
+                    }
+                }
+
+                /**
+                 * A custom temperament is stored by name, so a merged one that
+                 * shares a name with one already here gets a new name, and the
+                 * blocks that select it follow.
+                 */
+                const renamedTemperaments = new Map(); /** old name: new name */
+                for (const b in temperamentNames) {
+                    const label = blockObjs[temperamentNames[b]][1];
+                    const oldName = typeof label[1] === "object" ? label[1].value : label[1];
+                    name = oldName;
+                    for (let i = 1; currentTemperamentNames.includes(name); i++) {
+                        name = oldName + i;
+                    }
+
+                    currentTemperamentNames.push(name);
+                    if (name !== oldName) {
+                        label[1] = { value: name };
+                        if (blockObjs[b][1][1]?.customTemperamentNotes) {
+                            blockObjs[b][1][1].customName = name;
+                        }
+                        if (!renamedTemperaments.has(oldName)) {
+                            renamedTemperaments.set(oldName, name);
+                        }
+                    }
+                }
+
+                if (renamedTemperaments.size > 0) {
+                    for (const blkData of blockObjs) {
+                        name = typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
+                        const arg = blockObjs[blkData[4][1]]?.[1];
+                        if (
+                            ["settemperament", "temperament"].includes(name) &&
+                            renamedTemperaments.has(arg?.[1]?.value)
+                        ) {
+                            arg[1] = { value: renamedTemperaments.get(arg[1].value) };
                         }
                     }
                 }
