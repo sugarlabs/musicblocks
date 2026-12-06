@@ -501,11 +501,12 @@ describe("recorder", () => {
                 oninactive: null,
                 getTracks: () => [mockTrack]
             };
-            const mockTrack2 = makeTrack();
+            const mockVideoTrack2 = makeTrack();
+            const mockAudioTrack2 = makeTrack();
             const mockDisplayStream2 = {
                 active: true,
                 oninactive: null,
-                getTracks: () => [mockTrack2]
+                getTracks: () => [mockVideoTrack2, mockAudioTrack2]
             };
 
             const getDisplayMedia = jest
@@ -578,6 +579,17 @@ describe("recorder", () => {
             await mockStart._recordHandler();
             expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(2);
             expect(recorderStreams[recorderStreams.length - 1]).toBe(mockDisplayStream2);
+
+            const stopHandler3 = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            stopHandler3();
+
+            // Only the audio track ends on its own; the video track never fires
+            // its own "ended" event, but the whole stream still has to be torn
+            // down instead of leaving that track capturing in the background.
+            mockAudioTrack2.emit("ended");
+            expect(mockVideoTrack2.stop).toHaveBeenCalled();
         });
 
         it("stops recording and clears shared stream when track ends mid-recording", async () => {
