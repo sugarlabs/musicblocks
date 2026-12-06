@@ -250,6 +250,55 @@ describe("CallGraphWidget", () => {
         expect(widget.graphRoot.getAttribute("transform")).toBe(
             `translate(${dragStartX + 50}, ${dragStartY + 20}) scale(${dragStartScale})`
         );
+
+        // Touch drag to pan
+        const touchStartX = widget.transform.x;
+        const touchStartY = widget.transform.y;
+        const touchStartEvt = new Event("touchstart", { bubbles: true });
+        touchStartEvt.touches = [{ clientX: 50, clientY: 60 }];
+        widget.svg.dispatchEvent(touchStartEvt);
+        expect(widget.isPanning).toBe(true);
+
+        const touchMoveEvt = new Event("touchmove", { bubbles: true, cancelable: true });
+        touchMoveEvt.touches = [{ clientX: 80, clientY: 85 }];
+        window.dispatchEvent(touchMoveEvt);
+        window.dispatchEvent(new Event("touchend", { bubbles: true }));
+        expect(widget.isPanning).toBe(false);
+        expect(widget.transform.x).toBe(touchStartX + 30);
+        expect(widget.transform.y).toBe(touchStartY + 25);
+    });
+
+    test("manages activity.isInputON and stops keydown propagation on search input", () => {
+        activity.isInputON = false;
+        const widget = new CallGraphWidget(activity);
+
+        widget.searchInput.dispatchEvent(new FocusEvent("focus"));
+        expect(activity.isInputON).toBe(true);
+
+        const keySpy = jest.fn();
+        window.addEventListener("keydown", keySpy);
+        try {
+            widget.searchInput.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "r", bubbles: true })
+            );
+            expect(keySpy).not.toHaveBeenCalled();
+        } finally {
+            window.removeEventListener("keydown", keySpy);
+        }
+
+        // Destroy while focused resets isInputON cleanly
+        widget.destroy();
+        expect(activity.isInputON).toBe(false);
+
+        // Unrelated widget focus is preserved if search did not own focus
+        const widget2 = new CallGraphWidget(activity);
+        activity.isInputON = true;
+        widget2.searchInput.dispatchEvent(new FocusEvent("focus"));
+        widget2.searchInput.dispatchEvent(new FocusEvent("blur"));
+        expect(activity.isInputON).toBe(false);
+        activity.isInputON = true;
+        widget2.destroy();
+        expect(activity.isInputON).toBe(true);
     });
 
     test("destroy removes listeners and cleans up references", () => {
@@ -420,7 +469,8 @@ describe("CallGraphWidget", () => {
     });
 
     test("handles missing dependencies gracefully and guards against null layout or graphRoot", () => {
-        const consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const origDebugLog = global.debugLog;
+        global.debugLog = jest.fn();
         const widget = new CallGraphWidget(activity);
 
         const origAnalyzer = global.CallGraphAnalyzer;
@@ -430,10 +480,10 @@ describe("CallGraphWidget", () => {
             const { CallGraphWidget: ModWidget } = require("../CallGraphWidget.js");
             const w = new ModWidget(activity);
             w.refresh();
-            expect(consoleErrorSpy).toHaveBeenCalledWith("Code Map dependencies not loaded.");
+            expect(global.debugLog).toHaveBeenCalledWith("Code Map dependencies not loaded.");
         });
         global.CallGraphAnalyzer = origAnalyzer;
-        consoleErrorSpy.mockRestore();
+        global.debugLog = origDebugLog;
 
         // Calling fitToView with null currentLayout
         widget.currentLayout = null;
@@ -829,13 +879,21 @@ describe("CallGraphWidget", () => {
         expect(nodeEl.getAttribute("aria-label")).toContain(emojiName);
         expect(nodeEl.querySelector("title").textContent).toContain(emojiName);
 
-        // Verify fallback when Intl.Segmenter is unavailable
+        // Verify fallback when Intl.Segmenter is unavailable (including combining marks & ZWJ)
         const origSegmenter = Intl.Segmenter;
         Intl.Segmenter = undefined;
         try {
             const fallbackText = widget._formatNodeLabel("", emojiName, 220);
             expect(fallbackText).toBe("abcdefghijklmnopqrstu🎵…");
             expect(fallbackText).not.toContain("\uFFFD");
+
+            const combiningName = "abcdefghijklmnopqrstue\u0301extra";
+            expect(widget._formatNodeLabel("", combiningName, 220)).toBe(
+                "abcdefghijklmnopqrstue\u0301…"
+            );
+
+            const zwjName = "abcdefghijklmnopqrstu👩‍💻extra";
+            expect(widget._formatNodeLabel("", zwjName, 220)).toBe("abcdefghijklmnopqrstu👩‍💻…");
         } finally {
             Intl.Segmenter = origSegmenter;
         }
@@ -852,15 +910,17 @@ describe("CallGraphWidget", () => {
 
         const actionNode = widget.currentLayout.positionedNodes.find(n => n.id === "action:melody");
         const targetBlock = activity.blocks.blockList.find(b => b.id === 10);
+        const targetIdx = activity.blocks.blockList.indexOf(targetBlock);
         targetBlock.unhighlight.mockClear();
 
+        // Production logo._currentlyHighlightedBlock stores a block index (js/logo.js)
         expect(widget.focusNode(actionNode)).toBe(true);
-        activity.logo = { _currentlyHighlightedBlock: targetBlock };
+        activity.logo = { _currentlyHighlightedBlock: targetIdx };
 
         jest.advanceTimersByTime(1600);
         expect(targetBlock.unhighlight).not.toHaveBeenCalled();
 
-        // Also protected on widget destroy while playback owns the highlight
+        // Also protected on widget destroy while playback owns the highlight (object or index)
         expect(widget.focusNode(actionNode)).toBe(true);
         widget.destroy();
         expect(targetBlock.unhighlight).not.toHaveBeenCalled();
@@ -949,12 +1009,31 @@ describe("CallGraphWidget", () => {
             };
         };
 
-        // 1. Opening AFTER a failed load whose _loadCounter stayed > 0 must NOT get stuck waiting
+        // 1. Opening AFTER a failed load whose _loadCounter stayed > 0 must NOT get stuck waiting,
+        //    and when constructed idle it subscribes to finishedLoading for future updates
         activity.blocks = makeLoaderBlocks(false);
         activity.blocks._loadCounter = 3;
         const staleCounterWidget = new CallGraphWidget(activity);
         expect(analyzeSpy).toHaveBeenCalledTimes(1);
         expect(staleCounterWidget.summaryBadge.textContent).not.toBe("Loading project...");
+        activity.blocks.blockList = [
+            { id: 40, name: "action", connections: [null, 41, null], trash: false },
+            {
+                id: 41,
+                name: "text",
+                value: "constructedIdleUpdate",
+                connections: [40],
+                trash: false
+            }
+        ];
+        global.pubsub.emit("finishedLoading");
+        await Promise.resolve();
+        expect(analyzeSpy).toHaveBeenCalledTimes(2);
+        expect(
+            staleCounterWidget.graphRoot.querySelector(
+                '[data-node-id="action:constructedIdleUpdate"]'
+            )
+        ).not.toBeNull();
         staleCounterWidget.destroy();
 
         // 2. Fresh widget opened during load stays in Loading until finishedLoading triggers runAfterLoad

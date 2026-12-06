@@ -674,14 +674,35 @@ describe("CallGraphAnalyzer", () => {
         expect(trashedNameResult.nodes[0].isIncomplete).toBe(true);
         expect(trashedNameResult.nodes[0].label).toContain("unnamed_");
 
-        // Action definition with whitespace-only name
-        const whitespaceNameResult = CallGraphAnalyzer.analyze([
+        // Action definition with empty name
+        const emptyNameResult = CallGraphAnalyzer.analyze([
             { id: 1, name: "action", connections: [null, 2, 3], trash: false },
-            { id: 2, name: "text", value: "    ", trash: false },
+            { id: 2, name: "text", value: "", trash: false },
             { id: 3, name: "forward", connections: [1], trash: false }
         ]);
-        expect(whitespaceNameResult.nodes[0].isIncomplete).toBe(true);
-        expect(whitespaceNameResult.nodes[0].label).toContain("unnamed_");
+        expect(emptyNameResult.nodes[0].isIncomplete).toBe(true);
+        expect(emptyNameResult.nodes[0].label).toContain("unnamed_");
+
+        // Action definition and call with whitespace-only name match playback exact-key lookup
+        const whitespaceNameResult = CallGraphAnalyzer.analyze([
+            { id: 1, name: "action", connections: [null, 2, 3], trash: false },
+            { id: 2, name: "text", value: "   ", trash: false },
+            { id: 3, name: "forward", connections: [1], trash: false },
+            { id: 4, name: "start", connections: [null, 5], trash: false },
+            { id: 5, name: "nameddo", privateData: "   ", connections: [4], trash: false }
+        ]);
+        const wsAction = whitespaceNameResult.nodes.find(n => n.id === "action:   ");
+        expect(wsAction).toBeDefined();
+        expect(wsAction.isIncomplete).toBe(false);
+        expect(whitespaceNameResult.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    source: "start:4",
+                    target: "action:   ",
+                    isMissing: false
+                })
+            ])
+        );
     });
 
     test("handles named calls with value instead of privateData and empty target names", () => {
@@ -760,15 +781,8 @@ describe("CallGraphAnalyzer", () => {
         expect(dupResult.edges).toHaveLength(1);
     });
 
-    test("exercises DFS cycle extraction with dead-ends, outside-SCC edges, and empty cycle key", () => {
+    test("exercises DFS cycle extraction with dead-ends and outside-SCC edges", () => {
         const analyzer = new CallGraphAnalyzer([]);
-        expect(analyzer._getCanonicalCycleKey([])).toBe("");
-        expect(analyzer._getCanonicalCycleKey(["action:B", "action:A", "action:B"])).toBe(
-            JSON.stringify(["action:A", "action:B"])
-        );
-        expect(
-            analyzer._getCanonicalCycleKey(["action:C", "action:A", "action:B", "action:C"])
-        ).toBe(JSON.stringify(["action:A", "action:B", "action:C"]));
 
         // Construct an SCC where DFS backtracks:
         // A -> Branch1 -> DeadEnd (dead-end within SCC)
@@ -942,7 +956,7 @@ describe("CallGraphAnalyzer", () => {
             { blockIndex: 11, name: "action", connections: [null, 12, null], trash: false },
             { blockIndex: 12, name: "text", value: "trashedName", connections: [11], trash: true },
             { blockIndex: 13, name: "action", connections: [null, 14, null], trash: false },
-            { blockIndex: 14, name: "text", value: "   ", connections: [13], trash: false }
+            { blockIndex: 14, name: "text", value: "", connections: [13], trash: false }
         ];
         const liveUnnamedRes = CallGraphAnalyzer.analyze(liveUnnamedActionBlocks, {
             includeRoots: false

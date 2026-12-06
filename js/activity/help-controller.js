@@ -96,30 +96,30 @@ class HelpController {
             return existingWidget;
         }
 
-        if (this._codeMapLoadPromise) {
-            return this._codeMapLoadPromise;
+        if (!this._codeMapLoadPromise) {
+            this._codeMapLoadPromise = (async () => {
+                await lazyLoad([
+                    "widgets/CallGraphAnalyzer",
+                    "widgets/CallGraphLayout",
+                    "widgets/CallGraphWidget"
+                ]);
+                if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
+                    this.activity.codeMapWidget = new CallGraphWidget(this.activity);
+                }
+                return this.activity.codeMapWidget;
+            })()
+                .catch(err => {
+                    if (typeof debugLog === "function") {
+                        debugLog("Failed to open Code Map:", err);
+                    }
+                    return null;
+                })
+                .finally(() => {
+                    this._codeMapLoadPromise = null;
+                });
         }
 
-        this._codeMapLoadPromise = (async () => {
-            await lazyLoad([
-                "widgets/CallGraphAnalyzer",
-                "widgets/CallGraphLayout",
-                "widgets/CallGraphWidget"
-            ]);
-            if (!this.activity.codeMapWidget || !this.activity.codeMapWidget.isOpen) {
-                this.activity.codeMapWidget = new CallGraphWidget(this.activity);
-            }
-            return this.activity.codeMapWidget;
-        })();
-
-        try {
-            return await this._codeMapLoadPromise;
-        } catch (err) {
-            console.error("Failed to open Code Map:", err);
-            return null;
-        } finally {
-            this._codeMapLoadPromise = null;
-        }
+        return this._codeMapLoadPromise;
     }
 
     showKeyboardShortcuts() {

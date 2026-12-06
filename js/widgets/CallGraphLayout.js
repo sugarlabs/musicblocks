@@ -177,6 +177,7 @@ class CallGraphLayout {
         }
 
         const sortedRanks = Array.from(rankGroups.keys()).sort((a, b) => a - b);
+        const rankWidths = new Map();
         let maxRankWidth = 0;
 
         for (const r of sortedRanks) {
@@ -196,6 +197,7 @@ class CallGraphLayout {
             for (let i = 0; i < group.length; i++) {
                 rankWidth += group[i].width + (i > 0 ? colGap : 0);
             }
+            rankWidths.set(r, rankWidth);
             if (rankWidth > maxRankWidth) {
                 maxRankWidth = rankWidth;
             }
@@ -208,12 +210,7 @@ class CallGraphLayout {
             const group = rankGroups.get(r);
             const rankY = padding + r * (nodeHeight + rankGap);
 
-            let totalGroupWidth = 0;
-            for (let i = 0; i < group.length; i++) {
-                totalGroupWidth += group[i].width + (i > 0 ? colGap : 0);
-            }
-
-            let startX = centerX - totalGroupWidth / 2;
+            let startX = centerX - rankWidths.get(r) / 2;
             for (const n of group) {
                 n.x = Math.round(startX + n.width / 2);
                 n.y = Math.round(rankY + n.height / 2);

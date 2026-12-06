@@ -12,10 +12,12 @@
 /*
    global
 
-   docById, _, pubsub, CallGraphAnalyzer, CallGraphLayout, PALETTEFILLCOLORS, PALETTESTROKECOLORS
+   docById, _, pubsub, debugLog, CallGraphAnalyzer, CallGraphLayout, PALETTEFILLCOLORS, PALETTESTROKECOLORS
  */
 
 /* exported CallGraphWidget */
+
+const _t = msg => (typeof _ === "function" ? _(msg) : msg);
 
 /**
  * Interactive Code Map Widget for Sugar Labs MusicBlocks.
@@ -43,6 +45,7 @@ class CallGraphWidget {
         };
         this.isPanning = false;
         this.startPanPoint = { x: 0, y: 0 };
+        this._searchFocused = false;
         this._pendingLoadRefresh = false;
         this._lastLoadFailed = false;
 
@@ -123,7 +126,7 @@ class CallGraphWidget {
      * @private
      */
     _setupWindow() {
-        const title = typeof _ === "function" ? _("Code Map") : "Code Map";
+        const title = _t("Code Map");
         this.widgetWindow = window.widgetWindows.windowFor(this, title, "code map");
         this.widgetWindow.clear();
         this.widgetWindow.show();
@@ -135,11 +138,7 @@ class CallGraphWidget {
         }
 
         // Window controls
-        const refreshBtn = this.widgetWindow.addButton(
-            "reload.svg",
-            24,
-            typeof _ === "function" ? _("Refresh") : "Refresh"
-        );
+        const refreshBtn = this.widgetWindow.addButton("reload.svg", 24, _t("Refresh"));
         if (refreshBtn && refreshBtn.dataset) {
             refreshBtn.dataset.codemapAction = "refresh";
         }
@@ -147,11 +146,7 @@ class CallGraphWidget {
             this.refresh();
         };
 
-        const fitBtn = this.widgetWindow.addButton(
-            "icon-expand.svg",
-            24,
-            typeof _ === "function" ? _("Fit to View") : "Fit to View"
-        );
+        const fitBtn = this.widgetWindow.addButton("icon-expand.svg", 24, _t("Fit to View"));
         if (fitBtn && fitBtn.dataset) {
             fitBtn.dataset.codemapAction = "fit";
         }
@@ -197,15 +192,28 @@ class CallGraphWidget {
         const searchInput = document.createElement("input");
         searchInput.type = "search";
         searchInput.className = "codemap-search-input";
-        searchInput.placeholder =
-            typeof _ === "function" ? _("Filter actions...") : "Filter actions...";
-        searchInput.setAttribute(
-            "aria-label",
-            typeof _ === "function" ? _("Filter actions") : "Filter actions"
-        );
+        searchInput.placeholder = _t("Filter actions...");
+        searchInput.setAttribute("aria-label", _t("Filter actions"));
         searchInput.oninput = e => {
             this.currentFilter = (e.target.value || "").trim().toLowerCase();
             this._applyFilter();
+        };
+        searchInput.onfocus = () => {
+            this._searchFocused = true;
+            if (this.activity) {
+                this.activity.isInputON = true;
+            }
+        };
+        searchInput.onblur = () => {
+            if (this._searchFocused && this.activity) {
+                this.activity.isInputON = false;
+            }
+            this._searchFocused = false;
+        };
+        searchInput.onkeydown = e => {
+            if (typeof e.stopPropagation === "function") {
+                e.stopPropagation();
+            }
         };
         this.searchInput = searchInput;
         searchContainer.appendChild(searchInput);
@@ -230,10 +238,7 @@ class CallGraphWidget {
         svg.setAttribute("class", "codemap-svg");
         svg.setAttribute("tabindex", "0");
         svg.setAttribute("role", "application");
-        svg.setAttribute(
-            "aria-label",
-            typeof _ === "function" ? _("Action Call Graph") : "Action Call Graph"
-        );
+        svg.setAttribute("aria-label", _t("Action Call Graph"));
         this.svg = svg;
 
         // SVG Defs (Markers)
@@ -292,14 +297,23 @@ class CallGraphWidget {
      * @private
      */
     _bindInteractions() {
+        const getCoords = e => {
+            const point = e.touches?.[0] || e.changedTouches?.[0] || e;
+            return { x: point.clientX, y: point.clientY };
+        };
+
         this._onMouseDown = e => {
-            if (e.target.closest && e.target.closest(".codemap-node")) {
-                return; // Allow node click
+            if (e.target?.closest && e.target.closest(".codemap-node")) {
+                return; // Allow node click/tap
+            }
+            const pt = getCoords(e);
+            if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
+                return;
             }
             this.isPanning = true;
             this.startPanPoint = {
-                x: e.clientX - this.transform.x,
-                y: e.clientY - this.transform.y
+                x: pt.x - this.transform.x,
+                y: pt.y - this.transform.y
             };
             this.svg.style.cursor = "grabbing";
         };
@@ -308,8 +322,15 @@ class CallGraphWidget {
             if (!this.isPanning) {
                 return;
             }
-            this.transform.x = e.clientX - this.startPanPoint.x;
-            this.transform.y = e.clientY - this.startPanPoint.y;
+            if (e.touches && typeof e.preventDefault === "function") {
+                e.preventDefault();
+            }
+            const pt = getCoords(e);
+            if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
+                return;
+            }
+            this.transform.x = pt.x - this.startPanPoint.x;
+            this.transform.y = pt.y - this.startPanPoint.y;
             this._updateTransform();
         };
 
@@ -347,8 +368,12 @@ class CallGraphWidget {
         };
 
         this.svg.addEventListener("mousedown", this._onMouseDown);
+        this.svg.addEventListener("touchstart", this._onMouseDown, { passive: true });
         window.addEventListener("mousemove", this._onMouseMove);
+        window.addEventListener("touchmove", this._onMouseMove, { passive: false });
         window.addEventListener("mouseup", this._onMouseUp);
+        window.addEventListener("touchend", this._onMouseUp);
+        window.addEventListener("touchcancel", this._onMouseUp);
         this.viewport.addEventListener("wheel", this._onWheel, { passive: false });
     }
 
@@ -358,8 +383,7 @@ class CallGraphWidget {
     refresh() {
         if (this._isProjectLoading()) {
             if (this.summaryBadge) {
-                this.summaryBadge.textContent =
-                    typeof _ === "function" ? _("Loading project...") : "Loading project...";
+                this.summaryBadge.textContent = _t("Loading project...");
             }
             this._deferRefreshAfterLoad();
             return;
@@ -370,18 +394,20 @@ class CallGraphWidget {
         const Analyzer =
             typeof CallGraphAnalyzer !== "undefined"
                 ? CallGraphAnalyzer
-                : require
+                : typeof require === "function"
                   ? require("./CallGraphAnalyzer.js").CallGraphAnalyzer
                   : null;
         const Layout =
             typeof CallGraphLayout !== "undefined"
                 ? CallGraphLayout
-                : require
+                : typeof require === "function"
                   ? require("./CallGraphLayout.js").CallGraphLayout
                   : null;
 
         if (!Analyzer || !Layout) {
-            console.error("Code Map dependencies not loaded.");
+            if (typeof debugLog === "function") {
+                debugLog("Code Map dependencies not loaded.");
+            }
             return;
         }
 
@@ -527,8 +553,7 @@ class CallGraphWidget {
      * @private
      */
     _renderLoadFailedState() {
-        const failedMsg =
-            typeof _ === "function" ? _("Project load failed.") : "Project load failed.";
+        const failedMsg = _t("Project load failed.");
         this._syncThemeColors();
         if (this.summaryBadge) {
             this.summaryBadge.textContent = failedMsg;
@@ -544,24 +569,23 @@ class CallGraphWidget {
      * @returns {string}
      */
     _getNodeTypeLabel(node) {
-        const t = msg => (typeof _ === "function" ? _(msg) : msg);
         if (node.type === "start") {
             const rootMap = {
                 drum: "Drum",
                 status: "Status",
                 oscilloscope: "Oscilloscope"
             };
-            return t(rootMap[node.rootType] || "Start");
+            return _t(rootMap[node.rootType] || "Start");
         }
         if (node.type === "action") {
-            const base = t("Action");
-            return node.isRecursive ? `${base}, ${t("Recursive")}` : base;
+            const base = _t("Action");
+            return node.isRecursive ? `${base}, ${_t("Recursive")}` : base;
         }
         if (node.type === "missing") {
-            return t("Missing Action");
+            return _t("Missing Action");
         }
         if (node.type === "dynamic") {
-            return t("Dynamic Call");
+            return _t("Dynamic Call");
         }
         return node.type;
     }
@@ -582,9 +606,7 @@ class CallGraphWidget {
         // Render Empty State if no nodes exist
         if (positionedNodes.length === 0) {
             this._renderEmptyMessage(
-                typeof _ === "function"
-                    ? _("No action definitions or start stacks found in workspace.")
-                    : "No action definitions or start stacks found in workspace."
+                _t("No action definitions or start stacks found in workspace.")
             );
             return;
         }
@@ -604,9 +626,7 @@ class CallGraphWidget {
 
             // Tooltip title
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-            const recSuffix = edge.isRecursive
-                ? ` (${typeof _ === "function" ? _("Recursive") : "Recursive"})`
-                : "";
+            const recSuffix = edge.isRecursive ? ` (${_t("Recursive")})` : "";
             title.textContent = `${edge.callType}: ${edge.source} -> ${edge.target}${recSuffix}`;
             path.appendChild(title);
 
@@ -705,12 +725,8 @@ class CallGraphWidget {
             // Accessibility tooltip
             const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
             const focusHint = hasWorkspaceTarget
-                ? typeof _ === "function"
-                    ? _("Click to focus block in workspace")
-                    : "Click to focus block in workspace"
-                : typeof _ === "function"
-                  ? _("No definition block in workspace")
-                  : "No definition block in workspace";
+                ? _t("Click to focus block in workspace")
+                : _t("No definition block in workspace");
             title.textContent = `${node.label} (${typeLabel})\n${focusHint}`;
             nodeG.appendChild(title);
 
@@ -743,7 +759,7 @@ class CallGraphWidget {
      * @param {Object} summary
      * @param {Array<Array<string>>} cycles
      */
-    _updateSummary(summary, cycles) {
+    _updateSummary(summary) {
         if (!this.summaryBadge) {
             return;
         }
@@ -753,40 +769,20 @@ class CallGraphWidget {
         const recCount = summary.recursiveActionsCount || 0;
 
         const actionLabel =
-            totalActions === 1
-                ? typeof _ === "function"
-                    ? _("1 Action")
-                    : "1 Action"
-                : typeof _ === "function"
-                  ? _("%s Actions").replace("%s", totalActions)
-                  : `${totalActions} Actions`;
+            totalActions === 1 ? _t("1 Action") : _t("%s Actions").replace("%s", totalActions);
         const callLabel =
-            totalCalls === 1
-                ? typeof _ === "function"
-                    ? _("1 Call")
-                    : "1 Call"
-                : typeof _ === "function"
-                  ? _("%s Calls").replace("%s", totalCalls)
-                  : `${totalCalls} Calls`;
+            totalCalls === 1 ? _t("1 Call") : _t("%s Calls").replace("%s", totalCalls);
 
         let statusText = `${actionLabel} • ${callLabel}`;
         if (recCount > 0) {
-            const recLabel =
-                typeof _ === "function"
-                    ? _("%s Recursive").replace("%s", recCount)
-                    : `${recCount} Recursive`;
-            statusText += ` • ⚠️ ${recLabel}`;
+            statusText += ` • ⚠️ ${_t("%s Recursive").replace("%s", recCount)}`;
             this.summaryBadge.className = "codemap-summary-badge codemap-summary-warning";
         } else {
             this.summaryBadge.className = "codemap-summary-badge";
         }
 
         if (summary.missingTargetsCount > 0) {
-            const missingLabel =
-                typeof _ === "function"
-                    ? _("%s Missing").replace("%s", summary.missingTargetsCount)
-                    : `${summary.missingTargetsCount} Missing`;
-            statusText += ` • ${missingLabel}`;
+            statusText += ` • ${_t("%s Missing").replace("%s", summary.missingTargetsCount)}`;
         }
 
         this.summaryBadge.textContent = statusText;
@@ -827,17 +823,42 @@ class CallGraphWidget {
         const fullText = `${iconText || ""}${label || ""}`;
         const availableWidth = Math.max(80, (cardWidth || 160) - 24);
         const maxChars = Math.max(8, Math.floor(availableWidth / 8.5));
-        const graphemes =
-            typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
-                ? Array.from(
-                      new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(fullText),
-                      s => s.segment
-                  )
-                : Array.from(fullText);
+        let graphemes;
+        if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+            graphemes = Array.from(
+                new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(fullText),
+                s => s.segment
+            );
+        } else {
+            graphemes =
+                fullText.match(
+                    /\p{RI}{2}|\P{M}[\p{M}\p{Emoji_Modifier}]*(?:\u200d\P{M}[\p{M}\p{Emoji_Modifier}]*)*/gu
+                ) || Array.from(fullText);
+        }
         if (graphemes.length <= maxChars) {
             return fullText;
         }
         return `${graphemes.slice(0, maxChars - 1).join("")}…`;
+    }
+
+    /**
+     * Checks whether playback currently owns the highlight on the given block.
+     * `logo._currentlyHighlightedBlock` stores a block index (or block in tests).
+     *
+     * @private
+     * @param {Object} block
+     * @returns {boolean}
+     */
+    _isPlaybackHighlighted(block) {
+        const active = this.activity?.logo?._currentlyHighlightedBlock;
+        if (active === null || active === undefined || !block) {
+            return false;
+        }
+        const blockList = this.activity?.blocks?.blockList;
+        if (active === block || (blockList && blockList[active] === block)) {
+            return true;
+        }
+        return this._resolveBlockById(active) === block;
     }
 
     /**
@@ -973,10 +994,7 @@ class CallGraphWidget {
 
             const timerId = setTimeout(() => {
                 this._highlightTimers.delete(block);
-                if (!this.isOpen) {
-                    return;
-                }
-                if (this.activity?.logo?._currentlyHighlightedBlock === block) {
+                if (!this.isOpen || this._isPlaybackHighlighted(block)) {
                     return;
                 }
                 if (typeof block.unhighlight === "function") {
@@ -1059,6 +1077,10 @@ class CallGraphWidget {
      */
     destroy() {
         this.isOpen = false;
+        if (this._searchFocused && this.activity) {
+            this.activity.isInputON = false;
+        }
+        this._searchFocused = false;
 
         if (this._maximizeTimer !== null) {
             clearTimeout(this._maximizeTimer);
@@ -1072,7 +1094,7 @@ class CallGraphWidget {
                 if (
                     block &&
                     typeof block.unhighlight === "function" &&
-                    this.activity?.logo?._currentlyHighlightedBlock !== block
+                    !this._isPlaybackHighlighted(block)
                 ) {
                     block.unhighlight();
                     released = true;
@@ -1086,12 +1108,16 @@ class CallGraphWidget {
 
         if (this.svg && this._onMouseDown) {
             this.svg.removeEventListener("mousedown", this._onMouseDown);
+            this.svg.removeEventListener("touchstart", this._onMouseDown);
         }
         if (this._onMouseMove) {
             window.removeEventListener("mousemove", this._onMouseMove);
+            window.removeEventListener("touchmove", this._onMouseMove);
         }
         if (this._onMouseUp) {
             window.removeEventListener("mouseup", this._onMouseUp);
+            window.removeEventListener("touchend", this._onMouseUp);
+            window.removeEventListener("touchcancel", this._onMouseUp);
         }
         if (this.viewport && this._onWheel) {
             this.viewport.removeEventListener("wheel", this._onWheel);

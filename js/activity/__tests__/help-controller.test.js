@@ -486,17 +486,27 @@ describe("HelpController.showCodeMap", () => {
         expect(controller._codeMapLoadPromise).toBeNull();
     });
 
-    test("recovers from lazyLoad failure so subsequent clicks can retry", async () => {
-        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    test("recovers from lazyLoad failure and deduplicates concurrent failures without unhandled rejections", async () => {
         const activity = makeActivity();
         const controller = new HelpController(activity);
-        global.lazyLoad.mockRejectedValueOnce(new Error("network error"));
+        let rejectLoad;
+        global.lazyLoad.mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectLoad = reject;
+                })
+        );
 
-        const failed = await controller.showCodeMap();
-        expect(failed).toBeNull();
+        const p1 = controller.showCodeMap();
+        const p2 = controller.showCodeMap();
+        expect(global.lazyLoad).toHaveBeenCalledTimes(1);
+
+        rejectLoad(new Error("network error"));
+        const [failed1, failed2] = await Promise.all([p1, p2]);
+        expect(failed1).toBeNull();
+        expect(failed2).toBeNull();
         expect(controller._codeMapLoadPromise).toBeNull();
-        expect(errorSpy).toHaveBeenCalledWith("Failed to open Code Map:", expect.any(Error));
-        errorSpy.mockRestore();
+        expect(global.debugLog).toHaveBeenCalledWith("Failed to open Code Map:", expect.any(Error));
 
         const recovered = await controller.showCodeMap();
         expect(recovered).toBeInstanceOf(CallGraphWidgetMock);

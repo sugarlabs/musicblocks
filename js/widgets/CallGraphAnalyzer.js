@@ -11,6 +11,10 @@
 
 /* exported CallGraphAnalyzer */
 
+const ROOT_BLOCK_NAMES = new Set(["start", "drum", "status", "oscilloscope"]);
+const NAMED_CALL_TYPES = new Set(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg"]);
+const ORDINARY_CALL_TYPES = new Set(["do", "calc", "doArg", "calcArg"]);
+
 /**
  * Pure call-graph analyzer for MusicBlocks workspaces.
  *
@@ -240,7 +244,7 @@ class CallGraphAnalyzer {
                 }
 
                 if (Array.isArray(block.connections)) {
-                    const isOrdinaryCall = ["do", "calc", "doArg", "calcArg"].includes(block.name);
+                    const isOrdinaryCall = ORDINARY_CALL_TYPES.has(block.name);
                     for (let i = 1; i < block.connections.length; i++) {
                         const childId = block.connections[i];
                         if (childId === null || childId === undefined) {
@@ -293,30 +297,18 @@ class CallGraphAnalyzer {
             }
         }
 
-        // 6. Traverse from each Action definition body
-        for (const [name, def] of actionDefs.entries()) {
-            const callerNodeId = `action:${name}`;
-            const actionBlock = blocks.get(def.blockId);
-            if (
-                actionBlock &&
-                Array.isArray(actionBlock.connections) &&
-                actionBlock.connections[2] !== null &&
-                actionBlock.connections[2] !== undefined
-            ) {
-                traverseContext(actionBlock.connections[2], callerNodeId);
-            }
-        }
-
-        for (const def of unnamedActionDefs) {
-            const callerNodeId = `action-unnamed:${def.blockId}`;
-            const actionBlock = blocks.get(def.blockId);
-            if (
-                actionBlock &&
-                Array.isArray(actionBlock.connections) &&
-                actionBlock.connections[2] !== null &&
-                actionBlock.connections[2] !== undefined
-            ) {
-                traverseContext(actionBlock.connections[2], callerNodeId);
+        // 6. Traverse from each Action definition body (named and unnamed)
+        const actionBodies = [
+            ...Array.from(actionDefs.entries(), ([name, def]) => [`action:${name}`, def.blockId]),
+            ...unnamedActionDefs.map(def => [`action-unnamed:${def.blockId}`, def.blockId])
+        ];
+        for (const [callerNodeId, blockId] of actionBodies) {
+            const actionBlock = blocks.get(blockId);
+            const bodyId = Array.isArray(actionBlock?.connections)
+                ? actionBlock.connections[2]
+                : null;
+            if (bodyId !== null && bodyId !== undefined) {
+                traverseContext(bodyId, callerNodeId);
             }
         }
 
@@ -503,7 +495,7 @@ class CallGraphAnalyzer {
             name = String(nameBlock.privateData);
         }
 
-        if (!name.trim()) {
+        if (name.length === 0) {
             return { name: `unnamed_${blockId}`, isIncomplete: true, isUnnamed: true };
         }
 
@@ -519,10 +511,9 @@ class CallGraphAnalyzer {
      */
     _findRoots(blocks) {
         const roots = [];
-        const rootNames = new Set(["start", "drum", "status", "oscilloscope"]);
 
         for (const [id, block] of blocks.entries()) {
-            if (block.trash || !rootNames.has(block.name)) {
+            if (block.trash || !ROOT_BLOCK_NAMES.has(block.name)) {
                 continue;
             }
             // Root blocks must have connections[0] === null (top of stack)
@@ -562,19 +553,7 @@ class CallGraphAnalyzer {
         if (!block || block.trash) {
             return false;
         }
-
-        const callTypes = new Set([
-            "nameddo",
-            "namedcalc",
-            "nameddoArg",
-            "namedcalcArg",
-            "do",
-            "calc",
-            "doArg",
-            "calcArg"
-        ]);
-
-        return callTypes.has(block.name);
+        return NAMED_CALL_TYPES.has(block.name) || ORDINARY_CALL_TYPES.has(block.name);
     }
 
     /**
@@ -587,11 +566,7 @@ class CallGraphAnalyzer {
      * @returns {{ targetName: string, isMissing: boolean, isDynamic: boolean }}
      */
     _resolveCallTarget(callBlock, blocks, actionDefs) {
-        const isNamedCall = ["nameddo", "namedcalc", "nameddoArg", "namedcalcArg"].includes(
-            callBlock.name
-        );
-
-        if (isNamedCall) {
+        if (NAMED_CALL_TYPES.has(callBlock.name)) {
             let targetName = "";
             if (callBlock.privateData !== undefined && callBlock.privateData !== null) {
                 targetName = String(callBlock.privateData);
@@ -599,7 +574,7 @@ class CallGraphAnalyzer {
                 targetName = String(callBlock.value);
             }
 
-            if (!targetName.trim()) {
+            if (targetName.length === 0) {
                 return { targetName: "", isMissing: true, isDynamic: false };
             }
 
@@ -634,7 +609,7 @@ class CallGraphAnalyzer {
 
         if (isStaticText) {
             const targetName = String(targetChildBlock.value);
-            if (!targetName.trim()) {
+            if (targetName.length === 0) {
                 return { targetName: "", isMissing: true, isDynamic: false };
             }
             return {
@@ -803,31 +778,6 @@ class CallGraphAnalyzer {
         }
 
         return null;
-    }
-
-    /**
-     * Produces a canonical string key for a cycle to deduplicate rotated variants.
-     *
-     * @private
-     * @param {Array<string>} cycle
-     * @returns {string}
-     */
-    _getCanonicalCycleKey(cycle) {
-        // cycle format: [A, B, C, A] -> elements without the closing duplicate: [A, B, C]
-        const elements = cycle.slice(0, -1);
-        if (elements.length === 0) {
-            return "";
-        }
-
-        let minIdx = 0;
-        for (let i = 1; i < elements.length; i++) {
-            if (elements[i] < elements[minIdx]) {
-                minIdx = i;
-            }
-        }
-
-        const rotated = elements.slice(minIdx).concat(elements.slice(0, minIdx));
-        return JSON.stringify(rotated);
     }
 }
 
