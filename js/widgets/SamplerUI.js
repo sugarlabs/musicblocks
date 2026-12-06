@@ -233,6 +233,7 @@ const SamplerUI = {
             };
 
             let tunerOn = false;
+            let tunerAttempt = 0;
 
             const stopTuner = () => {
                 if (tunerOn) {
@@ -725,6 +726,7 @@ const SamplerUI = {
 
                 if (!tunerOn) {
                     tunerOn = true;
+                    const attempt = ++tunerAttempt;
 
                     const samplerCanvas = docByClass("samplerCanvas")[0];
                     if (samplerCanvas) {
@@ -801,6 +803,10 @@ const SamplerUI = {
                         await this.tuner.startTuner(this.pitchName);
                         activity.textMsg(_("Tuner started."), 3000);
                     } catch (err) {
+                        // A new start attempt has begun, so don't change the current tuner state.
+                        if (attempt !== tunerAttempt) {
+                            return;
+                        }
                         // If the microphone is not available, close the tuner so it can start fresh next time.
                         activity.errorMsg(_("Microphone access denied."));
                         tunerOn = false;

@@ -1383,19 +1383,61 @@ describe("Sampler Widget", () => {
 
         test("tuner button reports a denied microphone and removes the tuner panel", async () => {
             widget.init(mockActivity, 1);
-            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-            widget.tuner.startTuner.mockRejectedValueOnce(new Error("Permission denied"));
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            const samplerCanvas = document.createElement("canvas");
+            samplerCanvas.className = "samplerCanvas";
+            document.body.prepend(samplerCanvas);
+
+            let displayDuringStartup;
+            widget.tuner.startTuner.mockImplementationOnce(() => {
+                displayDuringStartup = samplerCanvas.style.display;
+                return Promise.reject(new Error("Permission denied"));
+            });
 
             await widget._tunerBtn.onclick();
 
+            expect(displayDuringStartup).toBe("none");
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(_("Microphone access denied."));
             expect(docById("tunerContainer")).toBeNull();
             expect(widget.tunerSegments).toEqual([]);
+            expect(samplerCanvas.style.display).toBe("block");
 
             // The tuner is not running, so clicking again will start it.
             await widget._tunerBtn.onclick();
             expect(widget.tuner.startTuner).toHaveBeenCalledTimes(2);
-            consoleSpy.mockRestore();
+        });
+
+        test("a stale tuner startup failure does not clear a newer tuner attempt", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            const samplerCanvas = document.createElement("canvas");
+            samplerCanvas.className = "samplerCanvas";
+            document.body.prepend(samplerCanvas);
+
+            let rejectFirst;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectFirst = reject;
+                    })
+            );
+
+            const firstClick = widget._tunerBtn.onclick(); // attempt 1, still pending
+            await widget._tunerBtn.onclick(); // stops the tuner
+            await widget._tunerBtn.onclick(); // attempt 2 succeeds
+
+            rejectFirst(new Error("Permission denied"));
+            await firstClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(docById("tunerContainer")).not.toBeNull();
+            expect(widget.tunerSegments.length).toBeGreaterThan(0);
+            expect(samplerCanvas.style.display).toBe("none");
+
+            // The newer attempt is still running, so closing the widget stops it.
+            widget.tuner.stopTuner.mockClear();
+            widgetWindow.onclose();
+            expect(widget.tuner.stopTuner).toHaveBeenCalled();
         });
 
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
