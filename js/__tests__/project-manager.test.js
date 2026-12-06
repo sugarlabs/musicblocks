@@ -1584,10 +1584,10 @@ describe("saveLocally", () => {
         expect(storage["SESSIONMy Project"]).toBe("[full]");
     });
 
-    it("skips saving when the blocks have not been created yet", () => {
+    it.each([null, undefined])("skips saving when the blocks are %p", blocks => {
         const storage = { "currentProject": "My Project", "SESSIONMy Project": "[saved]" };
         const activity = makeActivity({ storage, canvas: { width: 100 } });
-        activity.blocks = undefined;
+        activity.blocks = blocks;
         const pm = new ProjectManager(activity);
         pm.prepareExport = jest.fn(() => "[]");
 
