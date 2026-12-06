@@ -1192,6 +1192,11 @@ class ProjectManager {
     saveLocally(options = {}) {
         const activity = this.activity;
 
+        // The blocks are created later in init(), so there is nothing to save yet.
+        if (!activity.blocks) {
+            return;
+        }
+
         // Don't replace the saved session with a partly loaded project.
         if (activity.blocks.isLoading()) {
             activity.blocks.runAfterLoad(this._saveAfterLoad);

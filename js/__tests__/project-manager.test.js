@@ -1583,6 +1583,18 @@ describe("saveLocally", () => {
 
         expect(storage["SESSIONMy Project"]).toBe("[full]");
     });
+
+    it("skips saving when the blocks have not been created yet", () => {
+        const storage = { "currentProject": "My Project", "SESSIONMy Project": "[saved]" };
+        const activity = makeActivity({ storage, canvas: { width: 100 } });
+        activity.blocks = undefined;
+        const pm = new ProjectManager(activity);
+        pm.prepareExport = jest.fn(() => "[]");
+
+        expect(() => pm.saveLocally()).not.toThrow();
+        expect(pm.prepareExport).not.toHaveBeenCalled();
+        expect(storage["SESSIONMy Project"]).toBe("[saved]");
+    });
 });
 
 // ---------------------------------------------------------------------------
