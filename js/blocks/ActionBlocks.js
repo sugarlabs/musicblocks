@@ -1066,7 +1066,7 @@ function setupActionBlocks(activity) {
                         // elapsed time since it has been falling behind.
                         if (logo._exportingNotation) {
                             tur.singer.turtleTime = logo._exportTime;
-                            logo._exportWaits[turtle] = 0;
+                            logo._exportClock[turtle] = logo._exportTime;
                         } else {
                             tur.singer.turtleTime =
                                 activity.logo.firstNoteTime === null

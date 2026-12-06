@@ -29,7 +29,7 @@ global.NOINPUTERRORMSG = "No input";
 global.NOACTIONERRORMSG = "No action";
 global.Notation = jest.fn().mockImplementation(() => ({}));
 global.Synth = jest.fn().mockImplementation(() => ({}));
-global.Singer = {};
+global.Singer = { masterBPM: 240 };
 global.last = arr => arr[arr.length - 1];
 global.instruments = { 0: {}, 1: {}, 2: {} };
 
@@ -46,6 +46,7 @@ Object.assign(global, require("../logoconstants"));
 
 class StubBlock {
     constructor(name) {
+        this.dockTypes = [];
         StubBlock.created[name] = this;
     }
     setPalette() {}
@@ -55,6 +56,7 @@ class StubBlock {
     makeMacro() {}
     setCapability() {}
     changeName() {}
+    updateDockValue() {}
     setup() {}
 }
 StubBlock.created = {};
@@ -64,11 +66,14 @@ global.LeftBlock = StubBlock;
 global.BooleanBlock = StubBlock;
 global.FlowClampBlock = StubBlock;
 global.StackClampBlock = StubBlock;
+global.BaseBlock = StubBlock;
 
 const { Logo, Queue } = require("../logo");
 global.Queue = Queue;
 const { setupActionBlocks } = require("../blocks/ActionBlocks");
 const { setupEnsembleBlocks } = require("../blocks/EnsembleBlocks");
+const { setupExtrasBlocks } = require("../blocks/ExtrasBlocks");
+const { setupFlowBlocks } = require("../blocks/FlowBlocks");
 
 function createTurtle(name) {
     return {
@@ -84,6 +89,7 @@ function createTurtle(name) {
         },
         singer: {
             turtleTime: 0,
+            bpm: [],
             inNoteBlock: [],
             backward: [],
             suppressOutput: true,
@@ -122,7 +128,9 @@ describe("Notation exports keep the order the mice play in", () => {
 
     const textBlock = (value, parent) => ({
         name: "text",
-        value,
+        get value() {
+            return typeof value === "function" ? value() : value;
+        },
         connections: [parent],
         protoblock: { parameter: false, dockTypes: ["textout"] },
         isValueBlock: () => true,
@@ -146,13 +154,16 @@ describe("Notation exports keep the order the mice play in", () => {
     const wait = (secs, parent) =>
         flowBlock("wait", [parent, null], (args, l, turtle) => turtles[turtle].doWait(secs));
 
-    // "label:beats" is a note, a number a wait, [name, ...text] a block with text arguments.
+    // "label:beats" is a note, a number a wait, a function a block that calls it
+    // and [name, ...text] a block with text arguments.
     const addStack = (blocks, stack) => {
         let parent = null;
         for (const item of stack) {
             const id = blocks.length;
             if (typeof item === "number") {
                 blocks.push(wait(item, parent));
+            } else if (typeof item === "function") {
+                blocks.push(flowBlock("call", [parent, null], item));
             } else if (Array.isArray(item)) {
                 const [name, ...values] = item;
                 const block = named(name, parent, values);
@@ -232,6 +243,8 @@ describe("Notation exports keep the order the mice play in", () => {
         global.activity = activity;
         setupActionBlocks(activity);
         setupEnsembleBlocks(activity);
+        setupExtrasBlocks(activity);
+        setupFlowBlocks(activity);
     });
 
     afterEach(() => {
@@ -290,5 +303,40 @@ describe("Notation exports keep the order the mice play in", () => {
         );
 
         expect(played).toEqual(["a1", "b1", "a2", "b2", "b1", "a3", "a4", "b2", "a5", "saved"]);
+    });
+
+    test("counts the time of a wait block once before an event", () => {
+        exportAbc(
+            [
+                ["a1:1", ["wait", 1], ["dispatch", "go"], "a2:1"],
+                ["b1:1", "b2:1", "b3:1"],
+                [["listen", "go", "part"]]
+            ],
+            { part: ["c1:1"] }
+        );
+
+        expect(played).toEqual(["a1", "b1", "b2", "c1", "b3", "a2", "saved"]);
+    });
+
+    test("sends an event after wait for at the time the wait ends", () => {
+        let flag = false;
+        exportAbc(
+            [
+                ["a1:2", ["waitFor", () => flag], ["dispatch", "go"]],
+                [
+                    "b1:5",
+                    () => {
+                        flag = true;
+                    },
+                    "b2:0.1",
+                    "b3:0.1",
+                    "b4:1"
+                ],
+                [["listen", "go", "part"]]
+            ],
+            { part: ["c1:0.25", "c2:0.25"] }
+        );
+
+        expect(played).toEqual(["a1", "b1", "b2", "c1", "b3", "b4", "c2", "saved"]);
     });
 });

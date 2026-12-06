@@ -3380,9 +3380,8 @@ describe("Logo runFromBlock", () => {
             ]);
         });
 
-        test("counts a wait toward the time of the next step", () => {
-            turtle0.singer.turtleTime = 1;
-            turtle1.singer.turtleTime = 1.25;
+        test("moves a turtle on by a wait its notes do not cover", () => {
+            turtle1.singer.turtleTime = 0.25;
             turtle0.waitTime = 500;
 
             logo.runFromBlock(logo, 0, 3, 0, null);
@@ -3393,6 +3392,21 @@ describe("Logo runFromBlock", () => {
             expect(ran).toEqual([
                 [1, 7],
                 [0, 3]
+            ]);
+        });
+
+        test("counts a wait once when it also moves the turtle time", () => {
+            turtle0.singer.turtleTime = 1;
+            turtle1.singer.turtleTime = 1.5;
+            turtle0.waitTime = 1000;
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 3],
+                [1, 7]
             ]);
         });
 

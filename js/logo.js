@@ -2358,16 +2358,17 @@ class Logo {
 
     _resetExportSteps() {
         this._exportSteps = [];
-        this._exportWaits = {};
+        this._exportClock = {};
         this._exportTime = 0;
         this._exportStepsPending = false;
     }
 
     /**
-     * Queues the next block of a turtle during a notation export at the
-     * musical time it would run at: the time of its notes plus its waits.
-     * Steps run earliest first, so voices meet each other's events, names
-     * and syncs where they do when the project plays.
+     * Queues the next block of a turtle during a notation export at the time
+     * it would run at when the project plays: after the waits it has taken
+     * since its last step and never before its notes end. Steps run earliest
+     * first, so voices meet each other's events, names and syncs where they
+     * do when the project plays.
      *
      * @param {number} turtle - Index of the turtle.
      * @param {number} blk - Index of the block to run.
@@ -2377,10 +2378,13 @@ class Logo {
      */
     _queueExportStep(turtle, blk, isflow, receivedArg) {
         const tur = this.turtles.ithTurtle(turtle);
-        this._exportWaits[turtle] = (this._exportWaits[turtle] || 0) + tur.waitTime / 1000;
+        const time = Math.max(
+            tur.singer.turtleTime,
+            (this._exportClock[turtle] || 0) + tur.waitTime / 1000
+        );
+        this._exportClock[turtle] = time;
         tur.doWait(0);
 
-        const time = tur.singer.turtleTime + this._exportWaits[turtle];
         const steps = this._exportSteps;
         let i = steps.length;
         while (i > 0 && steps[i - 1].time > time) i--;
