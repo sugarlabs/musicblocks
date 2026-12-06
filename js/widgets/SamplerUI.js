@@ -160,6 +160,7 @@ const SamplerUI = {
                 }
 
                 if (tunerOn) {
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -802,14 +803,25 @@ const SamplerUI = {
 
                     try {
                         await this.tuner.startTuner(this.pitchName);
-                        activity.textMsg(_("Tuner started."), 3000);
+                        if (attempt === tunerAttempt) {
+                            activity.textMsg(_("Tuner started."), 3000);
+                        }
                     } catch (err) {
                         // A new start attempt has begun, so don't change the current tuner state.
                         if (attempt !== tunerAttempt) {
                             return;
                         }
                         // If the microphone is not available, close the tuner so it can start fresh next time.
-                        activity.errorMsg(_("Microphone access denied."));
+                        if (err && err.name === "NotAllowedError") {
+                            activity.errorMsg(_("Microphone access denied."));
+                        } else {
+                            activity.errorMsg(
+                                _("Microphone access failed: %s").replace(
+                                    /%s/g,
+                                    (err && err.message) || ""
+                                )
+                            );
+                        }
                         tunerOn = false;
                         tunerContainer.remove();
                         this.tunerSegments = [];

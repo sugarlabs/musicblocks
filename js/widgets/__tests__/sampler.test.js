@@ -1391,7 +1391,7 @@ describe("Sampler Widget", () => {
             let displayDuringStartup;
             widget.tuner.startTuner.mockImplementationOnce(() => {
                 displayDuringStartup = samplerCanvas.style.display;
-                return Promise.reject(new Error("Permission denied"));
+                return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
             });
 
             await widget._tunerBtn.onclick();
@@ -1459,6 +1459,65 @@ describe("Sampler Widget", () => {
             await startClick;
 
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("tuner button reports a missing microphone with the failure message", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+            widget.tuner.startTuner.mockRejectedValueOnce(
+                new DOMException("Requested device not found", "NotFoundError")
+            );
+
+            await widget._tunerBtn.onclick();
+
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                _("Microphone access failed: %s").replace(/%s/g, "Requested device not found")
+            );
+            expect(mockActivity.errorMsg).not.toHaveBeenCalledWith(_("Microphone access denied."));
+            expect(docById("tunerContainer")).toBeNull();
+        });
+
+        test("closing the widget during a pending tuner start does not report a denial", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let rejectStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise((_resolve, reject) => {
+                        rejectStart = reject;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick();
+            widgetWindow.onclose();
+
+            rejectStart(new DOMException("Permission denied", "NotAllowedError"));
+            await startClick;
+
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a tuner start that finishes after being stopped does not report started", async () => {
+            widget.init(mockActivity, 1);
+            document.body.appendChild(widgetWindow.getWidgetBody());
+
+            let resolveStart;
+            widget.tuner.startTuner.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        resolveStart = resolve;
+                    })
+            );
+
+            const startClick = widget._tunerBtn.onclick();
+            await widget._tunerBtn.onclick(); // user stops the tuner
+            mockActivity.textMsg.mockClear();
+
+            resolveStart();
+            await startClick;
+
+            expect(mockActivity.textMsg).not.toHaveBeenCalledWith(_("Tuner started."), 3000);
         });
 
         test("onclose does not call stopRecording/stopTuner when neither is active", () => {
