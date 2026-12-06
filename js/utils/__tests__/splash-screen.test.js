@@ -137,4 +137,51 @@ describe("splash-screen", () => {
 
         expect(setItemSpy).not.toHaveBeenCalledWith("languagePreference", expect.anything());
     });
+
+    test("a saved Japanese preference overrides an English browser language", () => {
+        Object.defineProperty(navigator, "language", { value: "en-US", configurable: true });
+        localStorage.setItem("languagePreference", "ja-kanji");
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        expect(document.getElementById("loading-media").innerHTML).toContain(
+            "loading-animation-ja.png"
+        );
+    });
+
+    test("still renders the splash media when reading the stored preference throws", () => {
+        const getItemSpy = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("storage unavailable");
+        });
+
+        require("../splash-screen");
+
+        expect(() => domContentLoadedCallback()).not.toThrow();
+        expect(document.getElementById("loading-media").innerHTML).toContain("<video");
+
+        getItemSpy.mockRestore();
+    });
+
+    test("does not reload when writing the new language preference throws", () => {
+        // jsdom's location.reload() is a non-configurable own property, so it
+        // cannot be mocked directly. It throws jsdom's "Not implemented:
+        // navigation" error through console.error whenever it actually runs,
+        // and splash-screen.js never calls console.error itself, so a silent
+        // console.error is a reliable signal that reload was never reached.
+        const setItemSpy = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+            throw new Error("storage unavailable");
+        });
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        document.getElementById("frFR").click();
+
+        expect(errorSpy).not.toHaveBeenCalled();
+
+        setItemSpy.mockRestore();
+        errorSpy.mockRestore();
+    });
 });

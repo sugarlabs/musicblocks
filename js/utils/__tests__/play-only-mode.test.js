@@ -36,6 +36,21 @@ describe("isPlayOnlyScreenSize", () => {
         const { isPlayOnlyScreenSize } = require("../play-only-mode");
         expect(isPlayOnlyScreenSize(1024, 900)).toBe(false);
     });
+
+    test("is false exactly at the width and height breakpoints", () => {
+        const { isPlayOnlyScreenSize } = require("../play-only-mode");
+        expect(isPlayOnlyScreenSize(768, 600)).toBe(false);
+    });
+
+    test("is true one pixel below the width breakpoint", () => {
+        const { isPlayOnlyScreenSize } = require("../play-only-mode");
+        expect(isPlayOnlyScreenSize(767, 600)).toBe(true);
+    });
+
+    test("is true one pixel below the height breakpoint", () => {
+        const { isPlayOnlyScreenSize } = require("../play-only-mode");
+        expect(isPlayOnlyScreenSize(768, 599)).toBe(true);
+    });
 });
 
 describe("play-only-mode DOMContentLoaded wiring", () => {
@@ -128,5 +143,27 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
         resizeCall[1]();
 
         expect(document.body.classList.contains("play-only")).toBe(true);
+    });
+
+    test("removes the notification, class, and hidden elements when resizing back up", () => {
+        Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
+
+        require("../play-only-mode");
+        domContentLoadedCallback();
+
+        expect(document.body.classList.contains("play-only")).toBe(true);
+        expect(document.getElementById("persistentNotification")).not.toBeNull();
+        expect(document.getElementById("grid").style.display).toBe("none");
+
+        const resizeCall = windowAddEventListenerSpy.mock.calls.find(call => call[0] === "resize");
+        Object.defineProperty(window, "innerWidth", { value: 1200, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+        resizeCall[1]();
+
+        expect(document.body.classList.contains("play-only")).toBe(false);
+        expect(document.getElementById("persistentNotification")).toBeNull();
+        expect(document.getElementById("grid").style.display).toBe("");
+        expect(document.getElementById("palette").style.display).toBe("");
     });
 });

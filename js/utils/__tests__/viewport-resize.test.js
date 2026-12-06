@@ -48,14 +48,23 @@ describe("viewport-resize", () => {
         expect(document.documentElement.style.getPropertyValue("--vh")).toBe("10px");
     });
 
-    test("updates --vh on window resize", () => {
+    test("updates --vh and restretches the canvases on window resize", () => {
         Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
         require("../viewport-resize");
+        jest.advanceTimersByTime(150);
 
+        document.querySelectorAll("canvas").forEach(c => {
+            c.style.width = "50%";
+            c.style.height = "50%";
+        });
         Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
         window.dispatchEvent(new Event("resize"));
 
         expect(document.documentElement.style.getPropertyValue("--vh")).toBe("5px");
+        document.querySelectorAll("canvas").forEach(c => {
+            expect(c.style.width).toBe("100%");
+            expect(c.style.height).toBe("100%");
+        });
     });
 
     test("stretches every canvas to fill its container after the initial delay", () => {
@@ -69,18 +78,23 @@ describe("viewport-resize", () => {
         });
     });
 
-    test("re-runs the canvas resize on fullscreenchange", () => {
+    test("updates --vh and re-runs the canvas resize on fullscreenchange", () => {
+        Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
         require("../viewport-resize");
         jest.advanceTimersByTime(150);
 
         document.querySelectorAll("canvas").forEach(c => {
             c.style.width = "50%";
+            c.style.height = "50%";
         });
+        Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
 
         document.dispatchEvent(new Event("fullscreenchange"));
 
+        expect(document.documentElement.style.getPropertyValue("--vh")).toBe("8px");
         document.querySelectorAll("canvas").forEach(c => {
             expect(c.style.width).toBe("100%");
+            expect(c.style.height).toBe("100%");
         });
     });
 });

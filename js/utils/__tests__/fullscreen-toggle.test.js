@@ -90,21 +90,30 @@ describe("fullscreen-toggle", () => {
         expect(typeof window.setIcon).toBe("function");
     });
 
-    test("registers listeners for every vendor-prefixed fullscreenchange event", () => {
-        const addEventListenerSpy = jest.spyOn(document, "addEventListener");
+    test("every vendor-prefixed fullscreenchange event updates the icon and tooltip", () => {
+        global._ = text => text;
+        Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
 
-        require("../fullscreen-toggle");
+        const events = [
+            "fullscreenchange",
+            "webkitfullscreenchange",
+            "mozfullscreenchange",
+            "MSFullscreenChange"
+        ];
 
-        const registered = addEventListenerSpy.mock.calls.map(call => call[0]);
-        expect(registered).toEqual(
-            expect.arrayContaining([
-                "fullscreenchange",
-                "webkitfullscreenchange",
-                "mozfullscreenchange",
-                "MSFullscreenChange"
-            ])
-        );
+        for (const eventName of events) {
+            jest.resetModules();
+            document.body.innerHTML = `
+                <button id="FullScreen" class="tooltipped"><i id="FullScrIcon"></i></button>
+            `;
+            require("../fullscreen-toggle");
 
-        addEventListenerSpy.mockRestore();
+            document.dispatchEvent(new Event(eventName));
+
+            expect(document.getElementById("FullScrIcon").textContent).toBe("");
+            expect(document.getElementById("FullScreen").getAttribute("data-tooltip")).toBe(
+                "Enter Fullscreen"
+            );
+        }
     });
 });

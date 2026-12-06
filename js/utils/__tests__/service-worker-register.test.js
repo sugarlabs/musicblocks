@@ -73,11 +73,15 @@ describe("service-worker-register", () => {
     };
 
     test("does nothing when serviceWorker is unsupported", () => {
-        setServiceWorker(undefined);
+        delete navigator.serviceWorker;
+        window.MB_ENV = "production";
 
         require("../service-worker-register");
+        domContentLoadedCallback();
 
-        expect(() => domContentLoadedCallback()).not.toThrow();
+        expect(debugSpy).not.toHaveBeenCalled();
+        expect(logSpy).not.toHaveBeenCalled();
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     test("skips registration in dev mode without allowLocalPwa", () => {
@@ -141,5 +145,21 @@ describe("service-worker-register", () => {
             "[PWA Builder] Service worker registration failed:",
             failure
         );
+    });
+
+    test("stays disabled in dev mode when reading allowLocalPwa from storage throws", () => {
+        const register = jest.fn();
+        setServiceWorker({ controller: null, register });
+        window.MB_ENV = "development";
+        const getItemSpy = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("storage unavailable");
+        });
+
+        require("../service-worker-register");
+        domContentLoadedCallback();
+
+        expect(register).not.toHaveBeenCalled();
+
+        getItemSpy.mockRestore();
     });
 });
