@@ -1191,11 +1191,12 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 added: 2,
                 removed: 0,
                 newActions: ["chorus"],
-                removedActions: ["verse"]
+                removedActions: ["verse"],
+                edited: true
             });
 
             expect(gitDropdown._diffProjects(project({ notes: 5 }), project({ notes: 2 }))).toEqual(
-                { added: 0, removed: 3, newActions: [], removedActions: [] }
+                { added: 0, removed: 3, newActions: [], removedActions: [], edited: true }
             );
         });
 
@@ -1207,8 +1208,78 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 added: 0,
                 removed: 0,
                 newActions: [],
-                removedActions: []
+                removedActions: [],
+                edited: false
             });
+        });
+
+        test("counts a note and its pitch, not the value blocks plugged into them", () => {
+            mockActivity.blocks.protoBlockDict = {
+                start: { dockTypes: ["unavailable", "in", "unavailable"] },
+                newnote: { dockTypes: ["out", "numberin", "in", "in"] },
+                pitch: { dockTypes: ["out", "solfegein", "anyin", "in"] },
+                divide: { dockTypes: ["numberout", "anyin", "anyin"] },
+                number: { dockTypes: ["numberout"] },
+                solfege: { dockTypes: ["solfegeout"] },
+                vspace: { dockTypes: ["vspaceout", "vspacein"] }
+            };
+            const start = [0, ["start", { collapsed: false }], 100, 100, [null, null, null]];
+            const note = [
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, 5, null]],
+                [2, "divide", 0, 0, [1, 3, 4]],
+                [3, ["number", { value: 1 }], 0, 0, [2]],
+                [4, ["number", { value: 4 }], 0, 0, [2]],
+                [5, "vspace", 0, 0, [1, 6]],
+                [6, "pitch", 0, 0, [5, 7, 8, null]],
+                [7, ["solfege", { value: "sol" }], 0, 0, [6]],
+                [8, ["number", { value: 4 }], 0, 0, [6]],
+                [9, "mystery", 0, 0, [null]]
+            ];
+
+            const diff = gitDropdown._diffProjects([start], [start, ...note]);
+
+            // newnote, pitch, and the unknown block, which is counted to be safe
+            expect(diff.added).toBe(3);
+            expect(diff.removed).toBe(0);
+        });
+
+        test("says when blocks changed but nothing was added or removed", () => {
+            const melody = (pitch, x = 0) => [
+                [0, ["start", { collapsed: false }], x, 100, [null, 1, null]],
+                [1, "pitch", x, 0, [0, 2, 3, null]],
+                [2, ["solfege", { value: pitch }], 0, 0, [1]],
+                [3, ["number", { value: 4 }], 0, 0, [1]]
+            ];
+
+            const newPitch = gitDropdown._diffProjects(melody("sol"), melody("do"));
+            expect(newPitch).toEqual({
+                added: 0,
+                removed: 0,
+                newActions: [],
+                removedActions: [],
+                edited: true
+            });
+            expect(gitDropdown._changeSummaryText(newPitch)).toBe("changed some blocks");
+
+            // moving blocks around isn't a change
+            expect(gitDropdown._diffProjects(melody("sol"), melody("sol", 400)).edited).toBe(false);
+            // the line only says it when there's nothing else to say
+            expect(gitDropdown._changeSummaryText({ ...newPitch, added: 1 })).toBe("+1 block");
+        });
+
+        test("treats data with no blocks in it as broken instead of an empty project", async () => {
+            expect(gitDropdown._parseProjectData("[null]")).toBeNull();
+            expect(gitDropdown._parseProjectData([])).toBeNull();
+            expect(gitDropdown._parseProjectData({ blocks: [] })).toBeNull();
+
+            respond({ "new-sha": project({ notes: 2 }), "old-sha": "[null]" });
+            gitDropdown._renderHistoryPanel([
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ]);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()).toEqual([null, null]);
         });
 
         test("writes a short line, using singular and plural strings", () => {

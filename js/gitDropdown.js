@@ -24,6 +24,9 @@ class GitDropdownUI {
         // Only the newest moments get a "what changed" line, to keep fetches low
         this._MAX_CHANGE_SUMMARIES = 10;
         this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
+        // Blocks with these top docks stack like pieces of the program. Other
+        // blocks plug into a slot (numbers, pitch names, math) and aren't counted.
+        this._STACK_DOCKS = new Set(["out", "unavailable", "caseout"]);
     }
 
     init(activity) {
@@ -1819,15 +1822,31 @@ class GitDropdownUI {
                 return null;
             }
         }
-        return Array.isArray(blocks) ? blocks : null;
+        if (!Array.isArray(blocks)) return null;
+        // Something like [null] isn't a project, and comparing it would show a false change
+        return blocks.some(block => Array.isArray(block) && block.length >= 2) ? blocks : null;
+    }
+
+    /**
+     * Whether a block counts as one piece of the program. Blocks that plug
+     * into another block's slot are left out, so adding a note counts the
+     * note and its pitch, not the numbers inside them.
+     */
+    _isCountedBlock(name) {
+        const proto = this.activity?.blocks?.protoBlockDict?.[name];
+        const dock = proto && Array.isArray(proto.dockTypes) ? proto.dockTypes[0] : null;
+        // Unknown blocks (e.g. from a plugin that isn't loaded) are still counted
+        return !dock || this._STACK_DOCKS.has(dock);
     }
 
     /**
      * Counts the blocks in a saved project by name and lists its action names.
-     * Hidden helper blocks aren't counted, since students never see them.
+     * Also builds a signature of every block, its value and what it connects
+     * to, so edits that keep the same blocks (like a new pitch) still show up.
+     * Positions aren't part of it, since moving blocks around changes nothing.
      *
      * @param {Array} blocks  saved project, one [id, name, x, y, connections] per block
-     * @returns {{counts: Map<string, number>, actions: Set<string>}}
+     * @returns {{counts: Map<string, number>, actions: Set<string>, signature: string}}
      */
     _summarizeProject(blocks) {
         const counts = new Map();
@@ -1843,9 +1862,20 @@ class GitDropdownUI {
             return value && typeof value === "object" ? value.value : value;
         };
 
+        const parts = [];
         for (const block of byId.values()) {
             const name = nameOf(block);
             if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) continue;
+
+            const links = Array.isArray(block[4])
+                ? block[4].map(id => {
+                      const other = byId.get(id);
+                      return other ? nameOf(other) : null;
+                  })
+                : [];
+            parts.push(JSON.stringify([name, valueOf(block) ?? null, links]));
+
+            if (!this._isCountedBlock(name)) continue;
             counts.set(name, (counts.get(name) || 0) + 1);
 
             if (name === "action" && Array.isArray(block[4])) {
@@ -1856,12 +1886,13 @@ class GitDropdownUI {
                 }
             }
         }
-        return { counts, actions };
+        return { counts, actions, signature: parts.sort().join("\n") };
     }
 
     /**
-     * Compares two saved projects.
-     * @returns {{added: number, removed: number, newActions: string[], removedActions: string[]}}
+     * Compares two saved projects. edited is true when anything differs,
+     * even if the block counts and actions stay the same.
+     * @returns {{added: number, removed: number, newActions: string[], removedActions: string[], edited: boolean}}
      */
     _diffProjects(beforeBlocks, afterBlocks) {
         const before = this._summarizeProject(beforeBlocks);
@@ -1880,15 +1911,17 @@ class GitDropdownUI {
             added,
             removed,
             newActions: [...after.actions].filter(a => !before.actions.has(a)),
-            removedActions: [...before.actions].filter(a => !after.actions.has(a))
+            removedActions: [...before.actions].filter(a => !after.actions.has(a)),
+            edited: before.signature !== after.signature
         };
     }
 
     /**
      * Turns a project diff into a short line, like "+4 blocks, -1 block,
-     * new action: chorus". Returns "" when nothing changed.
+     * new action: chorus", or "changed some blocks" when only values or
+     * connections changed. Returns "" when nothing changed.
      */
-    _changeSummaryText({ added, removed, newActions, removedActions }) {
+    _changeSummaryText({ added, removed, newActions, removedActions, edited }) {
         const fill = (text, value) => text.replace(/%s/g, () => value);
         const parts = [];
         if (added === 1) parts.push(_("+1 block"));
@@ -1897,6 +1930,7 @@ class GitDropdownUI {
         else if (removed > 1) parts.push(fill(_("-%s blocks"), removed));
         newActions.forEach(name => parts.push(fill(_("new action: %s"), name)));
         removedActions.forEach(name => parts.push(fill(_("removed action: %s"), name)));
+        if (parts.length === 0 && edited) parts.push(_("changed some blocks"));
         return parts.join(", ");
     }
 
