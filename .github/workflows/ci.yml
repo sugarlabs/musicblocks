@@ -32,9 +32,15 @@ jobs:
         name: Lint commit messages
         runs-on: ubuntu-latest
         timeout-minutes: 30
-        # Renovate commit messages follow Conventional Commits automatically.
-        # Skip linting to avoid false failures on bot-generated commits.
-        if: "github.actor != 'renovate[bot]'"
+        # Renovate and Dependabot write Conventional Commits subjects, but
+        # Dependabot's body has long links that break body-max-line-length.
+        # Skip linting to avoid false failures on bot-generated commits. Check
+        # the PR author too: when a maintainer approves a bot PR's workflows,
+        # the run's actor can be the maintainer.
+        if: >-
+            github.actor != 'renovate[bot]' &&
+            github.actor != 'dependabot[bot]' &&
+            github.event.pull_request.user.login != 'dependabot[bot]'
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
