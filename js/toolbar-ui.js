@@ -1161,6 +1161,9 @@ class ToolbarUI {
             recordCanvasOnly.onclick = e => {
                 e.preventDefault();
                 safeStorageSet("musicBlocksRecordMode", "canvas");
+                if (typeof this.activity.releaseSharedDisplayStream === "function") {
+                    this.activity.releaseSharedDisplayStream();
+                }
                 updateModeHighlight();
 
                 // Reset arrow after selection

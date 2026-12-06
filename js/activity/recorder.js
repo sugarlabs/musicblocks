@@ -79,6 +79,8 @@ const setupActivityRecorder = activityInstance => {
         stopStreamTracks(sharedDisplayStream);
     };
 
+    activityInstance.releaseSharedDisplayStream = releaseSharedDisplayStream;
+
     activityInstance._doRecordButton = () => {
         const that = activityInstance;
         const start = document.getElementById("record");
@@ -186,7 +188,7 @@ const setupActivityRecorder = activityInstance => {
                 return currentStream;
             }
 
-            sharedDisplayStream = null;
+            stopStreamTracks(sharedDisplayStream);
 
             try {
                 const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -212,9 +214,11 @@ const setupActivityRecorder = activityInstance => {
                             if (sharedDisplayStream !== stream) {
                                 return;
                             }
-                            sharedDisplayStream = null;
                             if (activeRecorderStop) {
+                                sharedDisplayStream = null;
                                 activeRecorderStop();
+                            } else {
+                                stopStreamTracks(stream);
                             }
                         });
                     }

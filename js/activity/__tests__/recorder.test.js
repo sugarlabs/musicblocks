@@ -501,13 +501,40 @@ describe("recorder", () => {
                 oninactive: null,
                 getTracks: () => [mockTrack]
             };
+            const mockTrack2 = makeTrack();
+            const mockDisplayStream2 = {
+                active: true,
+                oninactive: null,
+                getTracks: () => [mockTrack2]
+            };
 
+            const getDisplayMedia = jest
+                .fn()
+                .mockResolvedValueOnce(mockDisplayStream)
+                .mockResolvedValueOnce(mockDisplayStream2);
             Object.defineProperty(global.navigator, "mediaDevices", {
-                value: { getDisplayMedia: jest.fn().mockResolvedValue(mockDisplayStream) },
+                value: { getDisplayMedia },
                 configurable: true
             });
             global.localStorage = { getItem: jest.fn(() => null) };
             jest.spyOn(window, "prompt").mockReturnValue("my-recording");
+
+            const recorderStreams = [];
+            global.MediaRecorder = class {
+                constructor(stream) {
+                    recorderStreams.push(stream);
+                    this.state = "inactive";
+                    this.onstop = null;
+                    this.ondataavailable = null;
+                }
+                start() {
+                    this.state = "recording";
+                }
+                stop() {
+                    this.state = "inactive";
+                    if (this.onstop) this.onstop();
+                }
+            };
 
             const { doRecordButton, setupActivityRecorder } = require("../recorder");
             const instance = {
@@ -546,10 +573,11 @@ describe("recorder", () => {
             mockDisplayStream.active = false;
             mockTrack.emit("ended");
 
-            // Third clip: re-prompts getDisplayMedia
+            // Third clip: re-prompts getDisplayMedia and records the new live stream
             doRecordButton(instance);
             await mockStart._recordHandler();
             expect(global.navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledTimes(2);
+            expect(recorderStreams[recorderStreams.length - 1]).toBe(mockDisplayStream2);
         });
 
         it("stops recording and clears shared stream when track ends mid-recording", async () => {
