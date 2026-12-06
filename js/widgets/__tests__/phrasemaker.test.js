@@ -1107,6 +1107,94 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker._readjustNotesBlocks).toHaveBeenCalled();
     });
+    test("_tieNotes parses string DOM IDs numerically across single and multi-digit columns", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+
+        phraseMaker._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+        phraseMaker.activity = {
+            logo: {
+                tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+            }
+        };
+
+        await phraseMaker._tieNotes({ id: "2" }, { id: "10" });
+
+        expect(phraseMaker.activity.logo.tupletRhythms).toHaveLength(3);
+        expect(phraseMaker.activity.logo.tupletRhythms[0]).toEqual(["notes", 0, 4]);
+        expect(phraseMaker.activity.logo.tupletRhythms[1]).toEqual(["notes", 1, 4]);
+        expect(phraseMaker.activity.logo.tupletRhythms[2][0]).toBe("notes");
+        expect(phraseMaker.activity.logo.tupletRhythms[2][1]).toBe(2);
+        expect(phraseMaker.activity.logo.tupletRhythms[2][2]).toBeCloseTo(4 / 9);
+        expect(phraseMaker._blockMapHelper).toEqual([
+            [[0, 0], [0]],
+            [[0, 1], [1]],
+            [[0, 2], [2]],
+            [[0, 3], [2]],
+            [[0, 4], [2]],
+            [[0, 5], [2]],
+            [[0, 6], [2]],
+            [[0, 7], [2]],
+            [[0, 8], [2]],
+            [[0, 9], [2]],
+            [[0, 10], [2]]
+        ]);
+        expect(phraseMaker._readjustNotesBlocks).toHaveBeenCalledTimes(1);
+    });
+    test("_tieNotes merges adjacent 9 and 10 string IDs without duplicating columns", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+
+        phraseMaker._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+        phraseMaker.activity = {
+            logo: {
+                tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+            }
+        };
+
+        await phraseMaker._tieNotes({ id: "9" }, { id: "10" });
+
+        expect(phraseMaker.activity.logo.tupletRhythms).toHaveLength(10);
+        expect(phraseMaker.activity.logo.tupletRhythms[9]).toEqual(["notes", 9, 2]);
+    });
+    test("_tieNotes treats reverse and forward string ID selection identically", async () => {
+        const makeFixture = () => {
+            const pm = phraseMaker;
+            pm._readjustNotesBlocks = jest.fn();
+            pm._syncMarkedBlocks = jest.fn();
+            pm._restartGrid = jest.fn();
+            pm._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+            pm.activity = {
+                logo: {
+                    tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+                }
+            };
+        };
+
+        makeFixture();
+        await phraseMaker._tieNotes({ id: "10" }, { id: "2" });
+        const reverseRhythms = phraseMaker.activity.logo.tupletRhythms;
+
+        makeFixture();
+        await phraseMaker._tieNotes({ id: "2" }, { id: "10" });
+        expect(reverseRhythms).toEqual(phraseMaker.activity.logo.tupletRhythms);
+    });
+    test("_tieNotes returns early on non-numeric or out-of-range cell IDs", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        const initialRhythms = [
+            ["notes", 0, 4],
+            ["notes", 1, 4]
+        ];
+        phraseMaker.activity = { logo: { tupletRhythms: [...initialRhythms] } };
+
+        await phraseMaker._tieNotes({ id: "" }, { id: "1" });
+        await phraseMaker._tieNotes({ id: "0" }, { id: "5" });
+
+        expect(phraseMaker._readjustNotesBlocks).not.toHaveBeenCalled();
+        expect(phraseMaker.activity.logo.tupletRhythms).toEqual(initialRhythms);
+    });
     test("_setNoteCell handles pitch and hertz", () => {
         phraseMaker._noteStored = ["C4", "440"];
         phraseMaker.rowLabels = ["C", "hertz"];
@@ -1365,6 +1453,57 @@ describe("PhraseMaker Widget", () => {
         phraseMaker.blockNo = 0;
 
         phraseMaker.makeClickable();
+    });
+    test("makeClickable uses currentTarget cell when mousedown/mouseup fires on nested anchor", () => {
+        const anchorDown = { id: "" };
+        const anchorUp = { id: "" };
+        const listeners0 = {};
+        const listeners10 = {};
+        const cell0 = {
+            id: "2",
+            style: {},
+            setAttribute: jest.fn(),
+            addEventListener: jest.fn((evt, cb) => {
+                listeners0[evt] = cb;
+            }),
+            removeEventListener: jest.fn(),
+            getAttribute: jest.fn()
+        };
+        const cell10 = {
+            id: "10",
+            style: {},
+            setAttribute: jest.fn(),
+            addEventListener: jest.fn((evt, cb) => {
+                listeners10[evt] = cb;
+            }),
+            removeEventListener: jest.fn(),
+            getAttribute: jest.fn()
+        };
+        phraseMaker.rowLabels = ["C"];
+        phraseMaker._rows = [{ cells: [cell0, cell10] }];
+        phraseMaker._noteValueRow = { cells: [cell0, cell10] };
+        phraseMaker._tupletValueRow = { cells: [] };
+        phraseMaker._notesToPlay = [
+            [["C"], 4],
+            [["C"], 4]
+        ];
+        phraseMaker._colBlocks = [
+            [0, 0],
+            [0, 1]
+        ];
+        phraseMaker._rowBlocks = [0];
+        phraseMaker._rowMap = [0];
+        phraseMaker._rowOffset = [0];
+        phraseMaker._blockMap = { 0: [] };
+        phraseMaker.blockNo = 0;
+        phraseMaker._tieNotes = jest.fn();
+
+        phraseMaker.makeClickable();
+
+        listeners0.mousedown({ target: anchorDown, currentTarget: cell0 });
+        listeners10.mouseup({ target: anchorUp, currentTarget: cell10 });
+
+        expect(phraseMaker._tieNotes).toHaveBeenCalledWith(cell0, cell10);
     });
     test("audio proxy methods execute", () => {
         global.PhraseMakerAudio = {

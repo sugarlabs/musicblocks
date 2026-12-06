@@ -3826,14 +3826,16 @@ class PhraseMaker {
      * @private
      */
     async _tieNotes(mouseDownCell, mouseUpCell) {
-        let downCellId = null;
-        let upCellId = null;
-        if (mouseDownCell.id < mouseUpCell.id) {
-            downCellId = mouseDownCell.id;
-            upCellId = mouseUpCell.id;
-        } else {
-            downCellId = mouseUpCell.id;
-            upCellId = mouseDownCell.id;
+        const parsedDownId = parseInt(mouseDownCell?.id, 10);
+        const parsedUpId = parseInt(mouseUpCell?.id, 10);
+        if (Number.isNaN(parsedDownId) || Number.isNaN(parsedUpId)) {
+            return;
+        }
+        const downCellId = Math.min(parsedDownId, parsedUpId);
+        const upCellId = Math.max(parsedDownId, parsedUpId);
+        const rhythms = this.activity?.logo?.tupletRhythms;
+        if (!Array.isArray(rhythms) || downCellId < 0 || upCellId >= rhythms.length) {
+            return;
         }
 
         this._blockMapHelper = [];
@@ -3842,30 +3844,24 @@ class PhraseMaker {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
         }
         let j = i;
-        for (let i = downCellId; i <= upCellId; i++) {
-            this._blockMapHelper.push([this._colBlocks[i], [j]]);
+        for (let k = downCellId; k <= upCellId; k++) {
+            this._blockMapHelper.push([this._colBlocks[k], [j]]);
         }
         j++;
-        for (let i = parseInt(upCellId, 10) + 1; i < this.activity.logo.tupletRhythms.length; i++) {
-            this._blockMapHelper.push([this._colBlocks[i], [j]]);
+        for (let k = upCellId + 1; k < rhythms.length; k++) {
+            this._blockMapHelper.push([this._colBlocks[k], [j]]);
             j++;
         }
 
         let newNote = 0;
-        for (let i = downCellId; i <= upCellId; i++) {
-            newNote = newNote + 1 / parseFloat(this.activity.logo.tupletRhythms[i][2]);
+        for (let k = downCellId; k <= upCellId; k++) {
+            newNote = newNote + 1 / parseFloat(rhythms[k][2]);
         }
 
-        this.activity.logo.tupletRhythms = this.activity.logo.tupletRhythms
+        this.activity.logo.tupletRhythms = rhythms
             .slice(0, downCellId)
-            .concat([
-                [
-                    this.activity.logo.tupletRhythms[downCellId][0],
-                    this.activity.logo.tupletRhythms[downCellId][1],
-                    1 / newNote
-                ]
-            ])
-            .concat(this.activity.logo.tupletRhythms.slice(parseInt(upCellId, 10) + 1));
+            .concat([[rhythms[downCellId][0], rhythms[downCellId][1], 1 / newNote]])
+            .concat(rhythms.slice(upCellId + 1));
 
         await this._readjustNotesBlocks();
         this._syncMarkedBlocks();
@@ -4291,18 +4287,19 @@ class PhraseMaker {
             }
 
             const __mouseDownHandler = event => {
-                this._mouseDownCell = event.target;
+                this._mouseDownCell = event.currentTarget || event.target;
             };
 
             const __mouseUpHandler = event => {
-                this._mouseUpCell = event.target;
+                const targetCell = event.currentTarget || event.target;
+                this._mouseUpCell = targetCell;
                 if (this._mouseDownCell && this._mouseDownCell !== this._mouseUpCell) {
                     this._tieNotes(this._mouseDownCell, this._mouseUpCell);
                 } else if (this._mouseDownCell) {
-                    const nodes = Array.prototype.slice.call(event.target.parentElement.children);
+                    const nodes = Array.prototype.slice.call(targetCell.parentElement.children);
                     this._createpiesubmenu(
-                        nodes.indexOf(event.target),
-                        event.target.getAttribute("alt"),
+                        nodes.indexOf(targetCell),
+                        targetCell.getAttribute("alt"),
                         "rhythmnote"
                     );
                 }
