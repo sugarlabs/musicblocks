@@ -81,6 +81,42 @@ describe("TempoSave", () => {
         expect(tempo.activity.textMsg).toHaveBeenCalledWith("New action block generated.", 3000);
     });
 
+    test("__save keeps a master tempo row a master tempo block", () => {
+        tempo.activity.blocks.blockList = {
+            0: { name: "setmasterbpm2" },
+            1: { name: "setbpm3" },
+            2: { name: "setmasterbpm" }
+        };
+        tempo.BPMBlocks = [0, 1, 2];
+        tempo.BPMs = [100, 120, 140];
+        tempo.beatValues = [1 / 8, 1 / 2, 0.25];
+
+        tempo._saveTempo();
+
+        const saved = loadNewBlocks.mock.calls.map(call => call[0]);
+        expect(saved.map(stack => stack[0][1][0])).toEqual([
+            "setmasterbpm2",
+            "setbpm3",
+            "setmasterbpm2"
+        ]);
+        // The beat value goes with it; the old master block counts in quarter notes.
+        expect(saved.map(stack => [stack[3][1][1].value, stack[4][1][1].value])).toEqual([
+            [1, 8],
+            [1, 2],
+            [1, 4]
+        ]);
+    });
+
+    test("__save writes beats per minute when the row has no block", () => {
+        tempo.activity.blocks.blockList = {};
+        tempo.BPMBlocks = [null];
+        tempo.BPMs = [100];
+
+        tempo.__save(0);
+
+        expect(loadNewBlocks.mock.calls[0][0][0][1][0]).toBe("setbpm3");
+    });
+
     test.each([
         [1 / 8, 1, 8],
         [3 / 8, 3, 8],

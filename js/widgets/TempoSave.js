@@ -24,8 +24,8 @@
 
 /**
  * @file TempoSave.js
- * @description Tempo widget save: making a beats per minute block for each row's tempo, and the
- * lock that debounces the Save tempo button.
+ * @description Tempo widget save: making a tempo block for each row, of the same kind as the
+ * row's own, and the lock that debounces the Save tempo button.
  *
  * The methods are moved as they were from the Tempo class, which copies them onto
  * Tempo.prototype (see Tempo.installModules), so `this` is still the widget.
@@ -39,9 +39,21 @@ class TempoSave {
     __save(i) {
         // Keep the beat value of the row's BPM block, so the new block plays at the same tempo.
         const beatValue = rationalToFraction(this._beatValue(i));
+        // Keep the row's kind of tempo too: a master tempo applies to every mouse, while
+        // "beats per minute" only changes the mouse that runs it.
+        const blockList = this.activity.blocks.blockList;
+        const source = this.BPMBlocks && blockList ? blockList[this.BPMBlocks[i]] : null;
+        const isMaster =
+            !!source && (source.name === "setmasterbpm2" || source.name === "setmasterbpm");
         const delta = i * 42;
         const newStack = [
-            [0, ["setbpm3", {}], 100 + delta, 100 + delta, [null, 1, 2, 5]],
+            [
+                0,
+                [isMaster ? "setmasterbpm2" : "setbpm3", {}],
+                100 + delta,
+                100 + delta,
+                [null, 1, 2, 5]
+            ],
             [1, ["number", { value: this.BPMs[i] }], 0, 0, [0]],
             [2, ["divide", {}], 0, 0, [0, 3, 4]],
             [3, ["number", { value: beatValue[0] }], 0, 0, [2]],
