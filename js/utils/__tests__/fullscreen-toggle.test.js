@@ -1,0 +1,110 @@
+/**
+ * @license
+ * MusicBlocks v3.8.0
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file fullscreen-toggle.test.js
+ * @description Tests for js/utils/fullscreen-toggle.js
+ */
+
+describe("fullscreen-toggle", () => {
+    beforeEach(() => {
+        jest.resetModules();
+        document.body.innerHTML = `
+            <button id="FullScreen" class="tooltipped"><i id="FullScrIcon"></i></button>
+        `;
+        delete global._;
+        delete window.jQuery;
+    });
+
+    afterEach(() => {
+        delete document.documentElement.requestFullscreen;
+        delete document.exitFullscreen;
+        delete document.fullscreenElement;
+    });
+
+    test("setIcon requests fullscreen and updates the icon when not fullscreen", () => {
+        document.documentElement.requestFullscreen = jest.fn();
+
+        const { setIcon } = require("../fullscreen-toggle");
+        setIcon();
+
+        expect(document.documentElement.requestFullscreen).toHaveBeenCalled();
+        expect(document.getElementById("FullScrIcon").textContent).toBe("");
+    });
+
+    test("setIcon exits fullscreen and updates the icon when already fullscreen", () => {
+        document.exitFullscreen = jest.fn();
+        Object.defineProperty(document, "fullscreenElement", {
+            value: document.body,
+            configurable: true
+        });
+
+        const { setIcon } = require("../fullscreen-toggle");
+        setIcon();
+
+        expect(document.exitFullscreen).toHaveBeenCalled();
+        expect(document.getElementById("FullScrIcon").textContent).toBe("");
+    });
+
+    test("handleFullscreenChange updates the tooltip text via the translation function", () => {
+        global._ = text => `translated:${text}`;
+        window.jQuery = jest.fn(() => ({ tooltip: jest.fn() }));
+        Object.defineProperty(document, "fullscreenElement", {
+            value: document.body,
+            configurable: true
+        });
+
+        const { handleFullscreenChange } = require("../fullscreen-toggle");
+        handleFullscreenChange();
+
+        const fullScreenBtn = document.getElementById("FullScreen");
+        expect(fullScreenBtn.getAttribute("data-tooltip")).toBe("translated:Exit Fullscreen");
+        expect(window.jQuery).toHaveBeenCalledWith(fullScreenBtn);
+    });
+
+    test("handleFullscreenChange runs without a translation function", () => {
+        Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+
+        const { handleFullscreenChange } = require("../fullscreen-toggle");
+        expect(() => handleFullscreenChange()).not.toThrow();
+        expect(document.getElementById("FullScrIcon").textContent).toBe("");
+    });
+
+    test("is reachable as window.setIcon for the inline onclick handler", () => {
+        require("../fullscreen-toggle");
+        expect(typeof window.setIcon).toBe("function");
+    });
+
+    test("registers listeners for every vendor-prefixed fullscreenchange event", () => {
+        const addEventListenerSpy = jest.spyOn(document, "addEventListener");
+
+        require("../fullscreen-toggle");
+
+        const registered = addEventListenerSpy.mock.calls.map(call => call[0]);
+        expect(registered).toEqual(
+            expect.arrayContaining([
+                "fullscreenchange",
+                "webkitfullscreenchange",
+                "mozfullscreenchange",
+                "MSFullscreenChange"
+            ])
+        );
+
+        addEventListenerSpy.mockRestore();
+    });
+});
