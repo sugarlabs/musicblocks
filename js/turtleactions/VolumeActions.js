@@ -44,6 +44,71 @@
  * @returns {void}
  */
 function setupVolumeActions(activity) {
+    const normalizeDrumName = name =>
+        name
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, " ")
+            .trim();
+
+    const resolveSynthName = synthname => {
+        if (synthname === DEFAULTVOICE || synthname === _(DEFAULTVOICE)) return DEFAULTVOICE;
+        if (synthname === "custom" || synthname === _("custom")) return "custom";
+        if (typeof synthname !== "string") return null;
+
+        const trimmed = synthname.trim();
+        if (!trimmed) return null;
+
+        const normalizedSynthName = trimmed.toLowerCase();
+        for (const voice in VOICENAMES) {
+            const entry = VOICENAMES[voice];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0].trim().toLowerCase() : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1].trim().toLowerCase() : "";
+            if (
+                (displayName && displayName === normalizedSynthName) ||
+                (technicalName && technicalName === normalizedSynthName)
+            ) {
+                return entry[1];
+            }
+        }
+
+        const normalizedDrum = normalizeDrumName(trimmed);
+        if (!normalizedDrum) return null;
+
+        for (const drum in DRUMNAMES) {
+            const entry = DRUMNAMES[drum];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0] : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1] : "";
+            const normDisplay = displayName ? normalizeDrumName(displayName) : "";
+            const normTech = technicalName ? normalizeDrumName(technicalName) : "";
+
+            if (normDisplay && normDisplay === normalizedDrum) {
+                return technicalName;
+            }
+
+            if (normTech && normTech === normalizedDrum) {
+                if (technicalName.replace("-", " ") === synthname) {
+                    return synthname;
+                }
+                return technicalName;
+            }
+        }
+
+        return null;
+    };
+
+    const cleanupTurtleListener = (tur, listenerName, listener) => {
+        if (activity.logo?.stage && typeof activity.logo.stage.removeEventListener === "function") {
+            activity.logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
+    };
+
     Singer.VolumeActions = class {
         /**
          * Increases/decreases the volume of the contained notes by a specified amount for every note played.
@@ -74,7 +139,7 @@ function setupVolumeActions(activity) {
 
             tur.singer.inCrescendo.push(true);
 
-            const listenerName = "_crescendo_" + turtle;
+            const listenerName = activity.logo.constructListenerName("crescendo", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -82,7 +147,12 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndCrescendo(
                         turtle,
@@ -148,7 +218,7 @@ function setupVolumeActions(activity) {
                 activity.logo.notation.notationBeginArticulation(turtle);
             }
 
-            const listenerName = "_articulation_" + turtle;
+            const listenerName = activity.logo.constructListenerName("articulation", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -156,7 +226,12 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
                 for (const synth of synthList) {
                     tur.singer.synthVolume[synth].pop();
                     Singer.setSynthVolume(
@@ -230,43 +305,13 @@ function setupVolumeActions(activity) {
          */
         static setSynthVolume(synthname, volume, turtle, blk) {
             if (!Number.isFinite(volume)) return;
-            let synth = null;
+            let synth = resolveSynthName(synthname);
             let firstConnection = null;
             let lastConnection = null;
 
             if (activity.logo.blockList && activity.logo.blockList[blk]) {
                 firstConnection = activity.logo.blockList[blk].connections[0];
                 lastConnection = last(activity.logo.blockList[blk].connections);
-            }
-
-            if (synthname === DEFAULTVOICE || synthname === _(DEFAULTVOICE)) {
-                synth = DEFAULTVOICE;
-            } else if (synthname === "custom" || synthname === _("custom")) {
-                synth = "custom";
-            }
-
-            if (synth === null) {
-                for (const voice in VOICENAMES) {
-                    if (VOICENAMES[voice][0] === synthname) {
-                        synth = VOICENAMES[voice][1];
-                        break;
-                    } else if (VOICENAMES[voice][1] === synthname) {
-                        synth = synthname;
-                        break;
-                    }
-                }
-            }
-
-            if (synth === null) {
-                for (const drum in DRUMNAMES) {
-                    if (DRUMNAMES[drum][0].replace("-", " ") === synthname) {
-                        synth = DRUMNAMES[drum][1];
-                        break;
-                    } else if (DRUMNAMES[drum][1].replace("-", " ") === synthname) {
-                        synth = synthname;
-                        break;
-                    }
-                }
             }
 
             if (synth === null) {
@@ -295,7 +340,15 @@ function setupVolumeActions(activity) {
                 if (firstConnection === null && lastConnection === null) {
                     activity.logo._timerManager.setGuardedTimeout(
                         () => {
-                            activity.logo.synth.trigger(0, "G4", 1 / 4, synth, null, null, false);
+                            activity.logo.synth.trigger(
+                                turtle,
+                                "G4",
+                                1 / 4,
+                                synth,
+                                null,
+                                null,
+                                false
+                            );
                         },
                         250,
                         () => activity.logo.stopTurtle
@@ -322,9 +375,13 @@ function setupVolumeActions(activity) {
          */
         static getSynthVolume(targetSynth, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
+            const synth = resolveSynthName(targetSynth) || targetSynth;
 
-            if (Object.prototype.hasOwnProperty.call(tur.singer.synthVolume, targetSynth)) {
-                return last(tur.singer.synthVolume[targetSynth]);
+            if (
+                synth !== null &&
+                Object.prototype.hasOwnProperty.call(tur.singer.synthVolume, synth)
+            ) {
+                return last(tur.singer.synthVolume[synth]);
             }
 
             return 50;

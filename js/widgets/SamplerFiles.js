@@ -83,15 +83,18 @@ const SamplerFiles = {
 
             reader.onload = () => {
                 // if the file is of .wav type, save it
+                const mimeType = reader.result.substring(
+                    reader.result.indexOf(":") + 1,
+                    reader.result.indexOf(";")
+                );
                 if (
-                    reader.result.substring(
-                        reader.result.indexOf(":") + 1,
-                        reader.result.indexOf(";")
-                    ) === "audio/wav"
+                    ["audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav"].includes(mimeType)
                 ) {
                     if (reader.result.length <= 1333333) {
                         this.sampleData = reader.result;
                         this.sampleName = sampleFile.name;
+                        this._isRecordedSample = false;
+                        this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
                         this._addSample();
                     } else {
                         this.activity.errorMsg(

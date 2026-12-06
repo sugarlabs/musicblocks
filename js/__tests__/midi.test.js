@@ -18,11 +18,12 @@
  */
 
 const { getClosestStandardNoteValue, transcribeMidi } = require("../midi");
+const { MIDI_INSTRUMENTS } = require("../utils/musicutils-constants");
 
 const mockMidi = {
     header: {
         ppq: 480,
-        tempos: [{ bpm: 120 }],
+        tempos: [{ bpm: 120, ticks: 0 }],
         timeSignatures: [{ timeSignature: [4, 4], ticks: 0 }]
     },
     tracks: [
@@ -126,10 +127,12 @@ describe("transcribeMidi", () => {
             36: ["kick drum"],
             41: ["tom tom"]
         }));
+        global.getMidiInstrument = jest.fn(() => MIDI_INSTRUMENTS);
 
         global.VOICENAMES = [
             ["piano", "acoustic grand piano"],
-            ["guitar", "acoustic guitar (nylon)"]
+            ["guitar", "guitar"],
+            ["acoustic guitar", "acoustic guitar"]
         ];
 
         global.activity = {
@@ -309,22 +312,196 @@ describe("transcribeMidi", () => {
         await transcribeMidi(overlappingNotesMidi);
 
         const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
-        expect(loadedBlocks.filter(block => block[1] === "pitch")).toHaveLength(3);
+        expect(loadedBlocks.filter(block => block[1] === "pitch")).toHaveLength(2);
     });
 
-    it("should assign correct instruments to tracks", async () => {
-        await transcribeMidi(mockMidi);
-        expect(loadNewBlocksSpy).toHaveBeenCalled();
+    it("maps every unique exported program to its Music Blocks instrument", async () => {
+        const expected = Object.entries(MIDI_INSTRUMENTS).filter(
+            ([name, program]) => name !== "default" && program !== 81
+        );
+        const midi = {
+            header: mockMidi.header,
+            tracks: expected.map(([name, number], index) => ({
+                instrument: { name: `unrelated instrument ${index}`, number, percussion: false },
+                channel: index % 9,
+                notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+            }))
+        };
+
+        await transcribeMidi(midi);
 
         const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
-        const instrumentBlocks = loadedBlocks.filter(
-            block => Array.isArray(block[1]) && block[1][0] === "settimbre"
-        );
-        const nonPercussionTracks = mockMidi.tracks.filter(track => !track.instrument.percussion);
-        instrumentBlocks.forEach((block, index) => {
-            const instrumentName = nonPercussionTracks[index].instrument.name;
-            expect(block[1][1].value).toBe(instrumentName);
-        });
+        expect(
+            loadedBlocks
+                .filter(block => Array.isArray(block[1]) && block[1][0] === "voicename")
+                .map(block => block[1][1].value)
+        ).toEqual(expected.map(([name]) => name));
+    });
+
+    it("maps every saxophone program to saxophone", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [64, 65, 66, 67].map(number => ({
+                instrument: { name: "unrelated instrument", number, percussion: false },
+                channel: 0,
+                notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+            }))
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks
+                .filter(block => Array.isArray(block[1]) && block[1][0] === "voicename")
+                .map(block => block[1][1].value)
+        ).toEqual(["saxophone", "saxophone", "saxophone", "saxophone"]);
+    });
+
+    it("does not let a conflicting name override mapped saxophone programs", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [64, 65, 66, 67].map(number => ({
+                instrument: { name: "acoustic grand piano", number, percussion: false },
+                channel: 0,
+                notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+            }))
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks
+                .filter(block => Array.isArray(block[1]) && block[1][0] === "voicename")
+                .map(block => block[1][1].value)
+        ).toEqual(["saxophone", "saxophone", "saxophone", "saxophone"]);
+    });
+
+    it("uses the General MIDI name to disambiguate program 81", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "lead 2 (sawtooth)", number: 81, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1][1]
+                .value
+        ).toBe("sawtooth");
+    });
+
+    it("does not let a conflicting name override mapped program 81", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "acoustic guitar", number: 81, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1][1]
+                .value
+        ).toBe("electronic synth");
+    });
+
+    it("keeps the name lookup fallback for an unmapped program", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "acoustic guitar (nylon)", number: 1, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1][1]
+                .value
+        ).toBe("acoustic guitar");
+    });
+
+    it("defaults unmapped programs with no instrument name to electronic synth", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "", number: 1, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1][1]
+                .value
+        ).toBe("electronic synth");
+    });
+
+    it("defaults unmapped programs without matching name to electronic synth", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "unrecognized instrument", number: 115, percussion: false },
+                    channel: 0,
+                    notes: [{ name: "C4", midi: 60, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.find(block => Array.isArray(block[1]) && block[1][0] === "voicename")[1][1]
+                .value
+        ).toBe("electronic synth");
+    });
+
+    it("does not assign a melodic instrument to a percussion track", async () => {
+        const midi = {
+            header: mockMidi.header,
+            tracks: [
+                {
+                    instrument: { name: "alto sax", number: 65, percussion: true },
+                    channel: 9,
+                    notes: [{ name: "Kick Drum", midi: 36, time: 0, duration: 0.5 }]
+                }
+            ]
+        };
+
+        await transcribeMidi(midi);
+
+        const loadedBlocks = loadNewBlocksSpy.mock.calls[0][0];
+        expect(
+            loadedBlocks.some(block => Array.isArray(block[1]) && block[1][0] === "voicename")
+        ).toBe(false);
+        expect(loadedBlocks.some(block => block[1] === "playdrum")).toBe(true);
     });
 
     it("should generate correct note durations", async () => {
@@ -365,6 +542,14 @@ describe("transcribeMidi", () => {
     // each newnote and each trailing pitch docks to, so the emitted graph ends
     // up with connections that the target block does not reciprocate.
     const blockName = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
+
+    // The instrument each imported track plays, from its set instrument block.
+    const instrumentsOf = blocks => {
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => blockName(block) === "settimbre")
+            .map(block => byIndex.get(block[4][1])[1][1].value);
+    };
 
     /**
      * Mirrors the integrity check Blocks.adjustDocks() performs: for every
@@ -459,6 +644,65 @@ describe("transcribeMidi", () => {
         expect(pitchBlocks[0][4][3]).toBe(pitchBlocks[1][0]);
         expect(pitchBlocks[1][4][3]).toBeNull();
     });
+    // Follow the generated Start/action connections, rather than treating array order as
+    // playback order. Each Start stack has its own clock and tempo.
+    const readPlayback = blocks => {
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        const value = id => byIndex.get(id)[1][1].value;
+        const fraction = id => {
+            const divide = byIndex.get(id);
+            return value(divide[4][1]) / value(divide[4][2]);
+        };
+        const actions = new Map(
+            blocks
+                .filter(block => blockName(block) === "action")
+                .map(block => [value(block[4][1]), block[4][2]])
+        );
+        const notes = [];
+        const walk = (id, clock) => {
+            while (id !== null) {
+                const block = byIndex.get(id);
+                expect(block).toBeDefined();
+                const name = blockName(block);
+                if (name === "nameddo") {
+                    walk(actions.get(block[1][1].value), clock);
+                } else if (name === "settimbre") {
+                    walk(block[4][2], clock);
+                } else if (name === "setbpm3") {
+                    clock.bpm = value(block[4][1]) * fraction(block[4][2]) * 4;
+                } else if (name === "newnote") {
+                    const duration = (fraction(block[4][1]) * 240) / clock.bpm;
+                    const pitches = [];
+                    let child = byIndex.get(block[4][2]);
+                    while (child) {
+                        const childName = blockName(child);
+                        if (childName === "pitch") {
+                            pitches.push(`${value(child[4][1])}${value(child[4][2])}`);
+                        } else if (childName === "playdrum") {
+                            pitches.push(value(child[4][1]));
+                        }
+                        child = byIndex.get(child[4][child[4].length - 1]);
+                    }
+                    const end = Math.round((clock.seconds + duration) * 1e8) / 1e8;
+                    notes.push({ start: clock.seconds, end, pitches, voice: clock.voice });
+                    clock.seconds = end;
+                }
+                id = block[4][block[4].length - 1];
+            }
+        };
+        blocks
+            .filter(block => blockName(block) === "start")
+            .forEach((block, voice) => {
+                walk(block[4][1], { seconds: 0, bpm: 120, voice });
+            });
+        return notes;
+    };
+
+    const attacksOf = notes =>
+        notes
+            .flatMap(({ start, end, pitches }) => pitches.map(pitch => [pitch, start, end]))
+            .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2]);
+
     describe("polyphonic note boundaries", () => {
         const { Midi } = require("@tonejs/midi");
 
@@ -472,26 +716,154 @@ describe("transcribeMidi", () => {
             const parsed = new Midi(file.toArray());
             await transcribeMidi(parsed, 1000);
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
-            const byIndex = new Map(blocks.map(block => [block[0], block]));
-            const events = blocks
-                .filter(block => blockName(block) === "newnote")
-                .map(block => {
-                    const divide = byIndex.get(block[4][1]);
-                    const numerator = byIndex.get(divide[4][1])[1][1].value;
-                    const denominator = byIndex.get(divide[4][2])[1][1].value;
-                    const pitches = [];
-                    let child = byIndex.get(byIndex.get(block[4][2])[4][1]);
-                    while (child && blockName(child) === "pitch") {
-                        const pitch = byIndex.get(child[4][1])[1][1].value;
-                        const octave = byIndex.get(child[4][2])[1][1].value;
-                        pitches.push(`${pitch}${octave}`);
-                        child = byIndex.get(child[4][3]);
-                    }
-                    return [(numerator / denominator) * 2, pitches];
-                });
+            const playback = readPlayback(blocks);
+            const boundaries = [...new Set([0, ...playback.flatMap(n => [n.start, n.end])])].sort(
+                (a, b) => a - b
+            );
+            const events = boundaries
+                .slice(0, -1)
+                .map((start, index) => [
+                    boundaries[index + 1] - start,
+                    playback.filter(n => n.start <= start && n.end > start).flatMap(n => n.pitches)
+                ]);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
-            return { events, blocks, parsed };
+            return { events, blocks, parsed, playback };
         };
+
+        it("attacks a held note once while a shorter note enters and leaves", async () => {
+            const { playback, blocks } = await importNotes([
+                [60, 0, 2],
+                [64, 0.5, 1]
+            ]);
+            expect(attacksOf(playback)).toEqual([
+                ["C4", 0, 2],
+                ["E4", 0.5, 1]
+            ]);
+            expect(blocks.filter(b => blockName(b) === "start")).toHaveLength(2);
+        });
+
+        it("keeps a sustained chord while another voice plays repeated notes", async () => {
+            const { playback } = await importNotes([
+                [60, 0, 2],
+                [67, 0, 2],
+                [64, 0.5, 1],
+                [64, 1, 1.5]
+            ]);
+            expect(attacksOf(playback)).toEqual([
+                ["C4", 0, 2],
+                ["G4", 0, 2],
+                ["E4", 0.5, 1],
+                ["E4", 1, 1.5]
+            ]);
+        });
+
+        it("keeps the same-pitch reattack at a shared end/start boundary", async () => {
+            const { playback } = await importNotes([
+                [60, 0, 1],
+                [60, 1, 2],
+                [64, 0.5, 1.5]
+            ]);
+            expect(attacksOf(playback)).toEqual([
+                ["C4", 0, 1],
+                ["E4", 0.5, 1.5],
+                ["C4", 1, 2]
+            ]);
+        });
+
+        it("keeps independent voices aligned across tempo changes and nonstandard gaps", async () => {
+            const file = new Midi();
+            file.header.tempos = [
+                { ticks: 0, bpm: 120 },
+                { ticks: 480, bpm: 60 }
+            ];
+            file.header.update();
+            const track = file.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 1440 });
+            track.addNote({ midi: 64, ticks: 240, durationTicks: 240 });
+            track.addNote({ midi: 67, ticks: 600, durationTicks: 240 });
+            track.addNote({ midi: 69, ticks: 960, durationTicks: 240 });
+            const decoded = new Midi(file.toArray());
+            await transcribeMidi(decoded, 1000);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(attacksOf(readPlayback(blocks))).toEqual([
+                ["C4", 0, 2.5],
+                ["E4", 0.25, 0.5],
+                ["G4", 0.75, 1.25],
+                ["A4", 1.5, 2]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps a long held note and a late voice entry at their full lengths", async () => {
+            const { playback } = await importNotes([
+                [60, 0, 8],
+                [64, 4, 4.5]
+            ]);
+            expect(attacksOf(playback)).toEqual([
+                ["C4", 0, 8],
+                ["E4", 4, 4.5]
+            ]);
+        });
+
+        it("copies the source track's instrument and name to its extra voices", async () => {
+            const { blocks } = await importNotes([
+                [60, 0, 2],
+                [64, 0.5, 1]
+            ]);
+            const byIndex = new Map(blocks.map(b => [b[0], b]));
+            expect(instrumentsOf(blocks)).toEqual(["piano", "piano"]);
+            expect(
+                blocks
+                    .filter(b => blockName(b) === "setturtlename2")
+                    .map(b => byIndex.get(b[4][1])[1][1].value)
+            ).toEqual(["track0 voice 1", "track0 voice 2"]);
+        });
+
+        it("does not restart a held drum when another drum is struck", async () => {
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.channel = 9;
+            track.addNote({ midi: 38, time: 0, duration: 2 });
+            track.addNote({ midi: 36, time: 0.5, duration: 0.5 });
+            track.addNote({ midi: 41, time: 0.5, duration: 0.5 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(attacksOf(readPlayback(blocks))).toEqual([
+                ["snare drum", 0, 2],
+                ["kick drum", 0.5, 1],
+                ["tom tom", 0.5, 1]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it.each([0, 1, 2, 3, 4, 5, 6])(
+            "honours a %i note-block limit across voices without orphaned stacks",
+            async limit => {
+                const file = new Midi();
+                file.header.setTempo(120);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, time: 0, duration: 2 });
+                track.addNote({ midi: 64, time: 0.5, duration: 0.5 });
+                track.addNote({ midi: 67, time: 0.75, duration: 0.5 });
+                await transcribeMidi(new Midi(file.toArray()), limit);
+                const blocks = loadNewBlocksSpy.mock.calls[0][0];
+                expect(blocks.filter(b => blockName(b) === "newnote")).toHaveLength(
+                    Math.min(limit, 5)
+                );
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+                expect(blocks.every((block, index) => block[0] === index)).toBe(true);
+                // An action starts with its first note, or the volume it plays at.
+                for (const action of blocks.filter(b => blockName(b) === "action")) {
+                    expect(["newnote", "setsynthvolume"]).toContain(
+                        blockName(blocks[action[4][2]])
+                    );
+                }
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.length).toBeLessThanOrEqual(3);
+                expect(new Set(attacks.map(a => a[0])).size).toBe(attacks.length);
+            }
+        );
 
         it.each([
             [
@@ -605,8 +977,18 @@ describe("transcribeMidi", () => {
         ])(
             "preserves %s through MIDI decoding and block generation",
             async (_, notes, expected) => {
-                const { events } = await importNotes(notes);
+                const { events, playback, parsed } = await importNotes(notes);
                 expect(events).toEqual(expected);
+                expect(attacksOf(playback)).toEqual(
+                    parsed.tracks[0].notes
+                        .filter(
+                            note =>
+                                Math.round((note.time + note.duration) * 100) >
+                                Math.round(note.time * 100)
+                        )
+                        .map(note => [note.name, note.time, note.time + note.duration])
+                        .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
+                );
             }
         );
 
@@ -622,7 +1004,15 @@ describe("transcribeMidi", () => {
                 index * 0.5,
                 index * 0.5 + 1
             ]);
-            const { events, blocks, parsed } = await importNotes(notes);
+            const { events, blocks, parsed, playback } = await importNotes(notes);
+            expect(attacksOf(playback)).toEqual(
+                parsed.tracks[0].notes.map(note => [
+                    note.name,
+                    note.time,
+                    note.time + note.duration
+                ])
+            );
+            expect(blocks.every((block, index) => block[0] === index)).toBe(true);
             expect(blocks.filter(block => blockName(block) === "action").length).toBeGreaterThan(1);
             expect(events).toHaveLength(61);
             events.forEach(([duration, pitches], index) => {
@@ -651,18 +1041,14 @@ describe("transcribeMidi", () => {
             await transcribeMidi(new Midi(file.toArray()), 1000);
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
-            expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(2);
-            expect(
-                blocks
-                    .filter(block => blockName(block) === "voicename")
-                    .map(block => block[1][1].value)
-            ).toEqual(["piano", "guitar"]);
+            expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(3);
+            expect(instrumentsOf(blocks)).toEqual(["piano", "piano", "guitar"]);
             expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(4);
             expect(
                 blocks
                     .filter(block => blockName(block) === "notename")
                     .map(block => block[1][1].value)
-            ).toEqual(["C", "C", "E", "E", "G"]);
+            ).toEqual(["C", "E", "G"]);
         });
 
         it("preserves active pitches for 100 deterministic overlapping tracks", async () => {
@@ -677,7 +1063,12 @@ describe("transcribeMidi", () => {
                     const start = random(5) * 0.5;
                     return [60 + index, start, start + (1 + random(4)) * 0.5];
                 });
-                const { events, parsed } = await importNotes(notes);
+                const { events, parsed, playback } = await importNotes(notes);
+                expect(attacksOf(playback)).toEqual(
+                    parsed.tracks[0].notes
+                        .map(note => [note.name, note.time, note.time + note.duration])
+                        .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
+                );
                 const source = parsed.tracks[0].notes;
                 const boundaries = [
                     ...new Set([
@@ -707,22 +1098,24 @@ describe("transcribeMidi", () => {
         // Writes a real MIDI file with @tonejs/midi and reads it back, so every note carries
         // the time in seconds the library derives from the file's tempo map.
         // lengths are in quarter notes; a negative length is a rest.
-        const midiFile = ({ tempos = [], timeSignature = null, lengths }) => {
+        const midiFile = ({ tempos = [], timeSignature = null, lengths, tracks = [lengths] }) => {
             const midi = new Midi();
             midi.header.tempos = tempos.map(([ticks, bpm]) => ({ ticks, bpm }));
             if (timeSignature) {
                 midi.header.timeSignatures = [{ ticks: 0, timeSignature }];
             }
             midi.header.update();
-            const track = midi.addTrack();
-            track.instrument.number = 0;
-            let ticks = 0;
-            lengths.forEach((quarters, index) => {
-                const durationTicks = Math.abs(quarters) * PPQ;
-                if (quarters > 0) {
-                    track.addNote({ midi: 60 + index, ticks, durationTicks });
-                }
-                ticks += durationTicks;
+            tracks.forEach(trackLengths => {
+                const track = midi.addTrack();
+                track.instrument.number = 0;
+                let ticks = 0;
+                trackLengths.forEach((quarters, index) => {
+                    const durationTicks = Math.abs(quarters) * PPQ;
+                    if (quarters > 0) {
+                        track.addNote({ midi: 60 + index, ticks, durationTicks });
+                    }
+                    ticks += durationTicks;
+                });
             });
             return new Midi(midi.toArray());
         };
@@ -928,6 +1321,94 @@ describe("transcribeMidi", () => {
             expect(seconds).toBeCloseTo(lastNote.time + lastNote.duration, 2);
         });
 
+        describe("long and tied lengths", () => {
+            // Where each track's notes and rests start in whole notes, then where it ends
+            const trackPositions = blocks => {
+                const byIndex = new Map(blocks.map(block => [block[0], block]));
+                const tracks = [];
+                let positions;
+                blocks.forEach(block => {
+                    if (blockName(block) === "action") {
+                        const track = parseInt(numberOf(byIndex, block[4][1]).slice(5));
+                        positions = tracks[track] = tracks[track] || [0];
+                    } else if (blockName(block) === "newnote") {
+                        const divide = byIndex.get(block[4][1]);
+                        const value =
+                            numberOf(byIndex, divide[4][1]) / numberOf(byIndex, divide[4][2]);
+                        positions.push(positions[positions.length - 1] + value);
+                    }
+                });
+                return tracks;
+            };
+
+            it("keeps a rest of several bars at its full length", async () => {
+                const blocks = await importBlocks(midiFile({ lengths: [-8, 1, 1] }));
+
+                expect(noteValues(blocks)).toEqual(["2/1", "1/4", "1/4"]);
+            });
+
+            it("keeps a track that comes in after a long rest in time with the others", async () => {
+                const blocks = await importBlocks(
+                    midiFile({ tracks: [Array(12).fill(1), [-8, 1, 1, 1, 1]] })
+                );
+
+                const [melody, bass] = trackPositions(blocks);
+                expect(bass[1]).toBe(melody[8]);
+                expect(bass[bass.length - 1]).toBe(melody[melody.length - 1]);
+            });
+
+            it("keeps a note held over several bars at its full length", async () => {
+                const blocks = await importBlocks(midiFile({ lengths: [9, 11.5, 1] }));
+
+                expect(noteValues(blocks)).toEqual(["9/4", "23/8", "1/4"]);
+            });
+
+            it("keeps a note that runs across a tempo change at its own length", async () => {
+                // One second at 120 bpm then one at 240 bpm, all played at 120 bpm
+                const blocks = await importBlocks(
+                    midiFile({
+                        tempos: [
+                            [0, 120],
+                            [2 * PPQ, 240]
+                        ],
+                        lengths: [6, 1]
+                    })
+                );
+
+                expect(noteValues(blocks)).toEqual(["1/1", "1/4"]);
+                expect(midTrackTempoChanges(blocks).map(t => t.quarterNotesPerMinute)).toEqual([
+                    240
+                ]);
+            });
+
+            it("writes tied lengths exactly", async () => {
+                const blocks = await importBlocks(
+                    midiFile({ lengths: [2.5, 0.5, 1, 5, 3, 3.5, 0.5, 1.75] })
+                );
+
+                expect(noteValues(blocks)).toEqual([
+                    "5/8",
+                    "1/8",
+                    "1/4",
+                    "5/4",
+                    "3/4",
+                    "7/8",
+                    "1/8",
+                    "7/16"
+                ]);
+            });
+
+            it("does not let rounding add up along a track", async () => {
+                const lengths = Array(12).fill(1.1);
+                const blocks = await importBlocks(midiFile({ lengths }));
+
+                const total = noteValues(blocks)
+                    .map(value => value.split("/").map(Number))
+                    .reduce((sum, [numerator, denominator]) => sum + numerator / denominator, 0);
+                expect(Math.abs(total - (12 * 1.1) / 4)).toBeLessThan(1 / 32);
+            });
+        });
+
         describe("dotted notes and triplets", () => {
             // Pitches of the imported notes, in order, as [note name, octave].
             const pitchesOf = blocks => {
@@ -1019,7 +1500,7 @@ describe("transcribeMidi", () => {
         });
     });
 
-    it("should preserve master's chunking behavior and emit exactly 121 blocks for a 100 limit", async () => {
+    it("stops at the requested 100 note-block limit across action chunks", async () => {
         const { Midi } = require("@tonejs/midi");
         const PPQ = 480;
         const midi = new Midi();
@@ -1039,10 +1520,336 @@ describe("transcribeMidi", () => {
             block => Array.isArray(block[1]) && block[1][0] === "newnote"
         );
 
-        // This asserts that totalnoteblockCount only counts closed chunks.
-        // For this specific synthetic file, chunks are exactly 25 notes long.
-        // 4 chunks * 25 = 100. It breaks exactly on note 101, yielding 100 blocks.
         // This exactly matches the legacy `master` behavior.
         expect(noteBlocks.length).toBe(100);
+    });
+
+    describe("velocity", () => {
+        // Quarter notes at 120 bpm: each lasts half a second.
+        const midiFile = ({ velocities, names, percussion = false }) => ({
+            header: {
+                ppq: 480,
+                tempos: [{ ticks: 0, bpm: 120 }],
+                timeSignatures: [{ ticks: 0, timeSignature: [4, 4] }]
+            },
+            tracks: [
+                {
+                    instrument: { name: "acoustic grand piano", percussion },
+                    channel: percussion ? 9 : 0,
+                    notes: velocities.flatMap((velocity, i) =>
+                        (Array.isArray(velocity) ? velocity : [velocity]).map((v, j) => ({
+                            name: names ? names[i] : ["C4", "E4", "G4"][j],
+                            midi: 60 + j,
+                            time: i * 0.5,
+                            duration: 0.5,
+                            velocity: v
+                        }))
+                    )
+                }
+            ]
+        });
+
+        // What the imported track plays, in order: "volume N" for each set synth volume
+        // block and "note" for each note.
+        const importFlow = async file => {
+            await transcribeMidi(file);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(block => [block[0], block]));
+            const flow = [];
+            for (const block of blocks) {
+                const name = blockName(block);
+                if (name === "start") break;
+                if (name === "setsynthvolume") {
+                    const voice = byIndex.get(block[4][1])[1][1].value;
+                    flow.push(`${voice} ${byIndex.get(block[4][2])[1][1].value}`);
+                }
+                if (name === "newnote") flow.push("note");
+            }
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            return flow;
+        };
+
+        it("sets the volume where the velocity changes", async () => {
+            const flow = await importFlow(midiFile({ velocities: [0.1, 0.1, 1, 0.5] }));
+
+            expect(flow).toEqual([
+                "piano 10",
+                "note",
+                "note",
+                "piano 100",
+                "note",
+                "piano 50",
+                "note"
+            ]);
+        });
+
+        it("reads back the velocities Save as MIDI writes", async () => {
+            const flow = await importFlow(midiFile({ velocities: [13 / 127, 64 / 127, 1] }));
+
+            expect(flow).toEqual(["piano 10", "note", "piano 50", "note", "piano 100", "note"]);
+        });
+
+        it("adds no block for the default volume or small changes", async () => {
+            const flow = await importFlow(midiFile({ velocities: [0.5, 0.55, 0.46, 0.59] }));
+
+            expect(flow).toEqual(["note", "note", "note", "note"]);
+        });
+
+        it("plays a chord at the volume of its loudest note", async () => {
+            const flow = await importFlow(midiFile({ velocities: [[0.2, 0.9, 0.4]] }));
+
+            expect(flow).toEqual(["piano 90", "note"]);
+        });
+
+        it("keeps the volume over a rest and for notes with no velocity", async () => {
+            const file = midiFile({ velocities: [0.9, 0.9, undefined] });
+            // A gap after the first note becomes a rest.
+            file.tracks[0].notes[1].time = 1;
+            file.tracks[0].notes[2].time = 1.5;
+            const flow = await importFlow(file);
+
+            expect(flow).toEqual(["piano 90", "note", "note", "note", "note"]);
+        });
+
+        it("sets the volume after a tempo change at the same note", async () => {
+            const file = midiFile({ velocities: [0.5, 1] });
+            file.header.tempos.push({ ticks: 480, bpm: 60 });
+            await transcribeMidi(file);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(block => [block[0], block]));
+            const setbpm = blocks.find(block => blockName(block) === "setbpm3");
+            const vspace = byIndex.get(setbpm[4][3]);
+
+            expect(blockName(byIndex.get(vspace[4][1]))).toBe("setsynthvolume");
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("sets the volume at the start of a later action", async () => {
+            // The first action holds 25 notes, so the 26th starts the next one.
+            const velocities = Array.from({ length: 27 }, (_, i) => (i < 25 ? 0.5 : 1));
+            await transcribeMidi(midiFile({ velocities, names: velocities.map(() => "C4") }));
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(block => [block[0], block]));
+            const actions = blocks.filter(block => blockName(block) === "action");
+
+            expect(actions).toHaveLength(2);
+            expect(blockName(byIndex.get(actions[1][4][2]))).toBe("setsynthvolume");
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        // A drum track whose notes are given as [midi number, velocity], one chord per entry.
+        const drumFile = chords => {
+            const file = midiFile({ velocities: [], percussion: true });
+            file.tracks[0].notes = chords.flatMap((chord, i) =>
+                chord.map(([midi, velocity]) => ({
+                    name: "C2",
+                    midi,
+                    time: i * 0.5,
+                    duration: 0.5,
+                    velocity
+                }))
+            );
+            return file;
+        };
+
+        it("sets the volume of a drum where its velocity changes", async () => {
+            const flow = await importFlow(drumFile([[[38, 0.2]], [[38, 0.2]], [[38, 0.9]]]));
+
+            expect(flow).toEqual(["snare drum 20", "note", "note", "snare drum 90", "note"]);
+        });
+
+        it("keeps a volume for each drum", async () => {
+            const flow = await importFlow(
+                drumFile([
+                    [
+                        [38, 0.9],
+                        [36, 0.3]
+                    ],
+                    [
+                        [38, 0.9],
+                        [36, 0.8]
+                    ],
+                    [[41, 0.52]]
+                ])
+            );
+
+            expect(flow).toEqual([
+                "snare drum 90",
+                "kick drum 30",
+                "note",
+                "kick drum 80",
+                "note",
+                "note"
+            ]);
+        });
+
+        it("sets the volume of an unknown drum, which plays as a kick drum", async () => {
+            const flow = await importFlow(drumFile([[[99, 0.9]]]));
+
+            expect(flow).toEqual(["kick drum 90", "note"]);
+        });
+
+        it("reads back the drum velocities Save as MIDI writes", async () => {
+            const flow = await importFlow(drumFile([[[38, 25 / 127]], [[38, 114 / 127]]]));
+
+            expect(flow).toEqual(["snare drum 20", "note", "snare drum 90", "note"]);
+        });
+    });
+
+    describe("source track names", () => {
+        const importedNames = () => {
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(b => [b[0], b]));
+            return blocks
+                .filter(b => blockName(b) === "setturtlename2")
+                .map(b => byIndex.get(b[4][1])[1][1].value);
+        };
+
+        it("uses a non-empty MIDI track name", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.name = "Piano";
+            track.addNote({ midi: 60, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(b => [b[0], b]));
+            const names = blocks
+                .filter(b => blockName(b) === "setturtlename2")
+                .map(b => byIndex.get(b[4][1])[1][1].value);
+            expect(names).toEqual(["Piano"]);
+        });
+
+        it("falls back to trackN for an unnamed track", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.addNote({ midi: 60, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(b => [b[0], b]));
+            const names = blocks
+                .filter(b => blockName(b) === "setturtlename2")
+                .map(b => byIndex.get(b[4][1])[1][1].value);
+            expect(names).toEqual(["track0"]);
+        });
+
+        it("appends a voice suffix for multi-voice tracks", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.name = "Strings";
+            track.addNote({ midi: 60, time: 0, duration: 2 });
+            track.addNote({ midi: 64, time: 0.5, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            const byIndex = new Map(blocks.map(b => [b[0], b]));
+            const names = blocks
+                .filter(b => blockName(b) === "setturtlename2")
+                .map(b => byIndex.get(b[4][1])[1][1].value);
+            expect(names).toEqual(["Strings voice 1", "Strings voice 2"]);
+        });
+
+        it("trims a padded MIDI track name", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.name = "  Piano  ";
+            track.addNote({ midi: 60, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["Piano"]);
+        });
+
+        it("falls back to trackN for a whitespace-only track name", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.name = "   ";
+            track.addNote({ midi: 60, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["track0"]);
+        });
+
+        it("deduplicates repeated source track names", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            for (const name of ["Piano", "Piano", "Piano 2"]) {
+                const track = file.addTrack();
+                track.name = name;
+                track.addNote({ midi: 60, time: 0, duration: 1 });
+            }
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["Piano", "Piano 2", "Piano 2 2"]);
+        });
+
+        it("deduplicates fallback names", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const unnamed = file.addTrack();
+            unnamed.addNote({ midi: 60, time: 0, duration: 1 });
+            const named = file.addTrack();
+            named.name = "track0";
+            named.addNote({ midi: 64, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["track0", "track0 2"]);
+        });
+
+        it("deduplicates multi-voice labels", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const strings = file.addTrack();
+            strings.name = "Strings";
+            strings.addNote({ midi: 60, time: 0, duration: 2 });
+            strings.addNote({ midi: 64, time: 0.5, duration: 1 });
+            const other = file.addTrack();
+            other.name = "Strings voice 1";
+            other.addNote({ midi: 67, time: 0, duration: 1 });
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual([
+                "Strings voice 1",
+                "Strings voice 2",
+                "Strings voice 1 2"
+            ]);
+        });
+
+        it("avoids names already used by mice in the workspace", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.name = "Piano";
+            track.addNote({ midi: 60, time: 0, duration: 1 });
+            activity.turtles = {
+                getTurtleCount: () => 1,
+                getTurtle: () => ({ name: "Piano" })
+            };
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["Piano 2"]);
+        });
+
+        it("treats numeric workspace turtle names as strings when reserving names", async () => {
+            const { Midi } = require("@tonejs/midi");
+            const file = new Midi();
+            file.header.setTempo(120);
+            for (const name of ["7", "0"]) {
+                const track = file.addTrack();
+                track.name = name;
+                track.addNote({ midi: 60, time: 0, duration: 1 });
+            }
+            activity.turtles = {
+                getTurtleCount: () => 2,
+                getTurtle: index => ({ name: [7, 0][index] })
+            };
+            await transcribeMidi(new Midi(file.toArray()), 1000);
+            expect(importedNames()).toEqual(["7 2", "0 2"]);
+        });
     });
 });

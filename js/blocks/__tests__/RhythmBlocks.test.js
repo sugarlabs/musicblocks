@@ -31,6 +31,7 @@ const Blocks = jest.requireActual("../../blocks");
 
 global._ = s => s;
 global.NOINPUTERRORMSG = "NO_INPUT";
+global.NANERRORMSG = "Not a number.";
 global.DEFAULTDRUM = "kick";
 global.DEFAULTBLOCKSCALE = 1.0;
 global.last = arr => (arr && arr.length > 0 ? arr[arr.length - 1] : null);
@@ -369,6 +370,23 @@ describe("RhythmBlocks", () => {
     });
 
     describe("NewSwing2Block", () => {
+        test("handles zero swing value", () => {
+            const block = getBlock("newswing2");
+            block.flow([0, 1 / 8, true], logo, 0, 10);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Swing value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                1 / 24,
+                1 / 8,
+                0,
+                10
+            );
+        });
+
         test("calls addSwing with valid arguments", () => {
             const block = getBlock("newswing2");
             block.flow([1 / 24, 1 / 8, true], logo, 0, 10);
@@ -398,7 +416,11 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newswing2");
             block.flow([1 / 24, 0, true], logo, 0, 10);
 
-            expect(activity.errorMsg).toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Note value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
             expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
                 1 / 24,
                 1 / 8,
@@ -415,7 +437,7 @@ describe("RhythmBlocks", () => {
             block.flow([2, true], logo, 0, 10);
 
             expect(turtle.singer.skipFactor).toBe(2);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_skip_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(10, 0, "_skip_0_10");
         });
 
         test("handles null skip value", () => {
@@ -424,6 +446,127 @@ describe("RhythmBlocks", () => {
             block.flow([null, true], logo, 0, 10);
 
             expect(turtle.singer.skipFactor).toBe(0);
+        });
+
+        test("nested skip notes blocks each undo their own factor", () => {
+            const listeners = {};
+            logo.setTurtleListener.mockImplementation((t, name, fn) => (listeners[name] = fn));
+            turtle.singer.skipFactor = 1;
+            const block = getBlock("skipnotes");
+            block.flow([3, true], logo, 0, 10);
+            block.flow([2, true], logo, 0, 11);
+
+            listeners._skip_0_11();
+            expect(turtle.singer.skipFactor).toBe(4);
+            listeners._skip_0_10();
+            expect(turtle.singer.skipFactor).toBe(1);
+        });
+
+        // Mirrors the skip check in Singer.processNote (js/turtle-singer.js).
+        const playNotes = count => {
+            const silenced = [];
+            for (let i = 0; i < count; i++) {
+                let forceSilence = false;
+                if (turtle.singer.skipFactor > 1) {
+                    if (turtle.singer.skipIndex % turtle.singer.skipFactor > 0) {
+                        forceSilence = true;
+                    }
+                    turtle.singer.skipIndex += 1;
+                }
+                silenced.push(forceSilence);
+            }
+            return silenced;
+        };
+
+        const runClamp = (skip, noteCount) => {
+            let listener;
+            logo.setTurtleListener.mockImplementationOnce((t, name, fn) => {
+                listener = fn;
+            });
+            getBlock("skipnotes").flow([skip, true], logo, 0, 10);
+            const silenced = playNotes(noteCount);
+            listener();
+            return silenced;
+        };
+
+        test("starts counting notes from zero for each clamp", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 3;
+            getBlock("skipnotes").flow([1, true], logo, 0, 10);
+
+            expect(turtle.singer.skipIndex).toBe(0);
+        });
+
+        test("identical clamps in a row skip the same notes", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 0;
+
+            const first = runClamp(1, 3);
+            const second = runClamp(1, 3);
+
+            expect(first).toEqual([false, true, false]);
+            expect(second).toEqual([false, true, false]);
+            expect(turtle.singer.skipFactor).toBe(1);
+        });
+
+        test("larger skip values restart their pattern for each clamp", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 0;
+
+            const first = runClamp(2, 4);
+            const second = runClamp(2, 4);
+
+            expect(first).toEqual([false, true, true, false]);
+            expect(second).toEqual([false, true, true, false]);
+        });
+
+        test("resumes the enclosing count, including notes counted inside the clamp", () => {
+            turtle.singer.skipFactor = 2;
+            turtle.singer.skipIndex = 5;
+
+            runClamp(1, 3);
+
+            expect(turtle.singer.skipIndex).toBe(8);
+            expect(turtle.singer.skipFactor).toBe(2);
+        });
+
+        test("does not reset the count when the skip value is rejected", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 4;
+            getBlock("skipnotes").flow([0, true], logo, 0, 10);
+
+            expect(turtle.singer.skipIndex).toBe(4);
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+        });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "rejects non-finite skip value %p without corrupting skipFactor or registering listeners",
+            badValue => {
+                turtle.singer.skipFactor = 1;
+                turtle.singer.skipIndex = 4;
+
+                const result = getBlock("skipnotes").flow([badValue, true], logo, 0, 10);
+
+                expect(result).toBeUndefined();
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(turtle.singer.skipFactor).toBe(1);
+                expect(turtle.singer.skipIndex).toBe(4);
+                expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+                expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            }
+        );
+
+        test("subsequent valid skip clamp continues skipping notes after a non-finite clamp", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 0;
+
+            getBlock("skipnotes").flow([Infinity, true], logo, 0, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+            expect(turtle.singer.skipFactor).toBe(1);
+
+            const silenced = runClamp(2, 4);
+            expect(silenced).toEqual([false, true, true, false]);
+            expect(turtle.singer.skipFactor).toBe(1);
         });
     });
 
@@ -451,11 +594,36 @@ describe("RhythmBlocks", () => {
             );
         });
 
-        test("handles negative factor", () => {
+        test("shows a positive-number message for a negative factor", () => {
             const block = getBlock("multiplybeatfactor");
             block.flow([-1, true], logo, 0, 10);
 
-            expect(activity.errorMsg).toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Multiply note value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(global.global.Singer.RhythmActions.multiplyNoteValue).toHaveBeenCalledWith(
+                2,
+                0,
+                10
+            );
+        });
+
+        test("shows a positive-number message for a zero factor", () => {
+            const block = getBlock("multiplybeatfactor");
+            block.flow([0, true], logo, 0, 10);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Multiply note value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(global.global.Singer.RhythmActions.multiplyNoteValue).toHaveBeenCalledWith(
+                2,
+                0,
+                10
+            );
         });
     });
 

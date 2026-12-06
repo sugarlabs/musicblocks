@@ -15,7 +15,7 @@
    _, toFraction, last, SHARP, FLAT, frequencyToPitch, NATURAL,
    DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps, NOTATIONTUPLETVALUE,
    NOTATIONNOTE, NOTATIONDURATION, NOTATIONROUNDDOWN, NOTATIONSTACCATO,
-   NOTATIONDOTCOUNT, getCurrentEDO
+   NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets
  */
 
 /*
@@ -25,7 +25,7 @@
      
       - js/utils/musicutils.js
           toFraction, frequencyToPitch, NATURAL, DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps,
-          getCurrentEDO
+          getCurrentEDO, plainUnwritableTuplets
      
      - js/utils/utils.js
          _, last
@@ -36,6 +36,9 @@
  */
 
 /* exported saveLilypondOutput, escapeLilypondString */
+
+// Lilypond has no limit, but a larger count is what is left of a note at a bar line.
+const LILYPOND_MAX_TUPLET = 32;
 
 // This header is prepended to the Lilypond output.
 const LILYPONDHEADER =
@@ -95,11 +98,12 @@ const lilypondBeat = beat => {
         : { duration: String(denominator), beats: numerator };
 };
 
-const processLilypondNotes = (lilypond, logo, turtle) => {
+const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.notationStaging) => {
     // obj = [instructions] or
     // obj = [note, duration, dotCount, tupletValue, roundDown, insideChord, staccato]
 
     logo.notationNotes[turtle] = "\\meter\n";
+    staging[turtle] = plainUnwritableTuplets(staging[turtle], LILYPOND_MAX_TUPLET);
 
     const __toLilynote = note => {
         // Lilypond notes use is for sharp, es for flat,
@@ -123,9 +127,12 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
             "𝄫": "eses",
             "♯": "is",
             "♭": "es",
+            "-2": ",,,,,",
+            "-1": ",,,,",
             "10": "'''''''",
-            "1": ",, ",
-            "2": ", ",
+            "0": ",,,",
+            "1": ",,",
+            "2": ",",
             "3": "",
             "4": "'",
             "5": "''",
@@ -136,8 +143,9 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
         };
 
         return (
-            note.replace(/[♮♯♭𝄪𝄫]|10|[1-9]/gu, match => replacements[match]).toLowerCase() +
-            (natural ? "!" : "")
+            note
+                .replace(/[♮♯♭𝄪𝄫]|10|-[12]|[0-9]/gu, match => replacements[match] ?? match)
+                .toLowerCase() + (natural ? "!" : "")
         );
     };
 
@@ -147,9 +155,41 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
     let queueDecrescendo = false;
     // With nested forevers, only the innermost one ever repeats, and a
     // forever with no notes after it has nothing to repeat.
-    const staged = logo.notation.notationStaging[turtle];
+    const staged = staging[turtle];
     const lastRepeat = staged.lastIndexOf("begin repeat");
     const repeatStart = staged.slice(lastRepeat + 1).some(Array.isArray) ? lastRepeat : -1;
+    // Lilypond cannot end a slur or hairpin on the note it starts on ("cannot end
+    // slur", "unterminated slur"), so one that covers fewer than two notes is left
+    // out: both its begin and its end marker are skipped.
+    const skippedSpanners = new Set();
+    const openSpanners = { slur: [], crescendo: [], decrescendo: [] };
+    let notesStaged = 0;
+    for (let s = 0; s < staged.length; s++) {
+        const entry = staged[s];
+        if (Array.isArray(entry)) {
+            notesStaged++;
+            continue;
+        }
+        if (entry === "markup" || entry === "markdown") {
+            s++; // The text that follows is not a marker.
+            continue;
+        }
+        const match =
+            typeof entry === "string" && entry.match(/^(begin|end) (slur|crescendo|decrescendo)$/);
+        if (!match) {
+            continue;
+        }
+        const [, edge, kind] = match;
+        if (edge === "begin") {
+            openSpanners[kind].push({ index: s, notesBefore: notesStaged });
+        } else if (openSpanners[kind].length > 0) {
+            const begin = openSpanners[kind].pop();
+            if (notesStaged - begin.notesBefore < 2) {
+                skippedSpanners.add(begin.index);
+                skippedSpanners.add(s);
+            }
+        }
+    }
     let articulation = false;
     let targetDuration = 0;
     let tupletDuration = 0;
@@ -182,9 +222,9 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
         let ii;
 
         while (k < count) {
-            tupletDuration = 2 * logo.notation.notationStaging[turtle][i + j][NOTATIONDURATION];
+            tupletDuration = 2 * staging[turtle][i + j][NOTATIONDURATION];
 
-            notes = logo.notation.notationStaging[turtle][i + j][NOTATIONNOTE];
+            notes = staging[turtle][i + j][NOTATIONNOTE];
             if (typeof notes === "object") {
                 // A staged note with no pitches is silence for its duration, the same as
                 // one staged as ["R"], which is what the note outside a tuplet does with
@@ -209,14 +249,13 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                     logo.notationNotes[turtle] += ">";
                 }
 
-                logo.notationNotes[turtle] +=
-                    logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN];
+                logo.notationNotes[turtle] += staging[turtle][i + j][NOTATIONROUNDDOWN];
 
                 if (articulation) {
                     logo.notationNotes[turtle] += "->";
                 }
 
-                if (logo.notation.notationStaging[turtle][i + j][NOTATIONSTACCATO]) {
+                if (staging[turtle][i + j][NOTATIONSTACCATO]) {
                     logo.notationNotes[turtle] += " \\staccato ";
                 }
 
@@ -224,7 +263,7 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
 
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
-            } else if (logo.notation.notationStaging[turtle][i + j] === "tie") {
+            } else if (staging[turtle][i + j] === "tie") {
                 logo.notationNotes[turtle] += "~";
                 j++; // Jump to next note.
                 k++; // Increment notes in tuplet.
@@ -237,11 +276,13 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
         // Workaround to a Lilypond "feature": if a slur or hairpin
         // ends on the last note of a tuplet, the closing ) or \! must
         // be inside the closing } of the tuplet. Same for markup.
-        let nextObj = logo.notation.notationStaging[turtle][i + j];
+        let nextObj = staging[turtle][i + j];
         while (
             ["end slur", "end crescendo", "end decrescendo", "markup", "markdown"].includes(nextObj)
         ) {
-            if (nextObj === "end slur") {
+            if (skippedSpanners.has(i + j)) {
+                j += 1; // Its begin marker was skipped too.
+            } else if (nextObj === "end slur") {
                 logo.notationNotes[turtle] += ")  ";
                 j += 1;
             } else if (nextObj === "end crescendo" || nextObj === "end decrescendo") {
@@ -250,18 +291,16 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
             } else if (nextObj === "markup") {
                 logo.notationNotes[turtle] +=
                     "^\\markup { \\abs-fontsize #6 { " +
-                    toLilypondString(logo.notation.notationStaging[turtle][i + j + 1]) +
+                    toLilypondString(staging[turtle][i + j + 1]) +
                     " } } ";
                 j += 2;
             } else {
                 logo.notationNotes[turtle] +=
-                    "_\\markup { " +
-                    toLilypondString(logo.notation.notationStaging[turtle][i + j + 1]) +
-                    " } ";
+                    "_\\markup { " + toLilypondString(staging[turtle][i + j + 1]) + " } ";
                 j += 2;
             }
 
-            nextObj = logo.notation.notationStaging[turtle][i + j];
+            nextObj = staging[turtle][i + j];
         }
 
         logo.notationNotes[turtle] += "} ";
@@ -269,8 +308,11 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
         return j;
     };
 
-    for (let i = 0; i < logo.notation.notationStaging[turtle].length; i++) {
-        let obj = logo.notation.notationStaging[turtle][i];
+    for (let i = 0; i < staging[turtle].length; i++) {
+        if (skippedSpanners.has(i)) {
+            continue;
+        }
+        let obj = staging[turtle][i];
         if (typeof obj === "string") {
             switch (obj) {
                 case "swing":
@@ -279,7 +321,7 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                 case "tempo": {
                     // The same tempo counted in the note the beat divides into, because
                     // Lilypond has nowhere to put the rest of a tied beat.
-                    const tempoBeat = lilypondBeat(logo.notation.notationStaging[turtle][i + 2]);
+                    const tempoBeat = lilypondBeat(staging[turtle][i + 2]);
                     // What Lilypond needs as a whole unsigned number is the count after
                     // the "=", not the beats per minute, so the beat is counted first and
                     // the tempo left out only if that count is not one, the way abc.js and
@@ -287,9 +329,7 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                     const beatsPerMinute =
                         tempoBeat === null
                             ? NaN
-                            : Math.round(
-                                  logo.notation.notationStaging[turtle][i + 1] * tempoBeat.beats
-                              );
+                            : Math.round(staging[turtle][i + 1] * tempoBeat.beats);
                     if (Number.isFinite(beatsPerMinute) && beatsPerMinute > 0) {
                         logo.notationNotes[turtle] +=
                             "\\tempo " + tempoBeat.duration + " = " + beatsPerMinute + "\n";
@@ -300,15 +340,13 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                 case "markup":
                     logo.notationNotes[turtle] +=
                         "^\\markup { \\abs-fontsize #6 { " +
-                        toLilypondString(logo.notation.notationStaging[turtle][i + 1]) +
+                        toLilypondString(staging[turtle][i + 1]) +
                         " } } ";
                     i += 1;
                     break;
                 case "markdown":
                     logo.notationNotes[turtle] +=
-                        "_\\markup { " +
-                        toLilypondString(logo.notation.notationStaging[turtle][i + 1]) +
-                        " } ";
+                        "_\\markup { " + toLilypondString(staging[turtle][i + 1]) + " } ";
                     i += 1;
                     break;
                 case "break":
@@ -359,18 +397,15 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                     logo.notationNotes[turtle] += "~";
                     break;
                 case "key":
-                    keySignature =
-                        logo.notation.notationStaging[turtle][i + 1] +
-                        " " +
-                        logo.notation.notationStaging[turtle][i + 2];
-                    key = logo.notation.notationStaging[turtle][i + 1]
+                    keySignature = staging[turtle][i + 1] + " " + staging[turtle][i + 2];
+                    key = staging[turtle][i + 1]
                         .toLowerCase()
                         .replace(FLAT, "es")
                         .replace(SHARP, "is")
                         .replace(NATURAL, "")
                         .replace(DOUBLESHARP, "isis")
                         .replace(DOUBLEFLAT, "eses");
-                    mode = logo.notation.notationStaging[turtle][i + 2];
+                    mode = staging[turtle][i + 2];
                     // Lilypond knows about common modes.
                     if (
                         [
@@ -460,17 +495,13 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                     break;
                 case "meter":
                     logo.notationNotes[turtle] +=
-                        " \\time " +
-                        logo.notation.notationStaging[turtle][i + 1] +
-                        "/" +
-                        logo.notation.notationStaging[turtle][i + 2] +
-                        "\n";
+                        " \\time " + staging[turtle][i + 1] + "/" + staging[turtle][i + 2] + "\n";
                     i += 2;
                     break;
                 case "pickup": {
                     // \partial takes a duration, so a tied beat goes in as that many of
                     // the note it divides into: five sixteenths is "\partial 16*5".
-                    const pickupBeat = lilypondBeat(logo.notation.notationStaging[turtle][i + 1]);
+                    const pickupBeat = lilypondBeat(staging[turtle][i + 1]);
                     if (pickupBeat !== null) {
                         logo.notationNotes[turtle] +=
                             " \\partial " +
@@ -545,8 +576,8 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
             // While you are at it, add up the durations.
             if (obj[NOTATIONTUPLETVALUE] !== null) {
                 let f;
-                targetDuration = 1 / logo.notation.notationStaging[turtle][i][NOTATIONDURATION];
-                tupletDuration = 1 / logo.notation.notationStaging[turtle][i][NOTATIONROUNDDOWN];
+                targetDuration = 1 / staging[turtle][i][NOTATIONDURATION];
+                tupletDuration = 1 / staging[turtle][i][NOTATIONROUNDDOWN];
                 totalTupletDuration =
                     1 / (obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1]);
 
@@ -569,64 +600,47 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                 let j = 1;
                 let k = 1;
                 while (k < obj[NOTATIONTUPLETVALUE][0] * obj[NOTATIONTUPLETVALUE][1]) {
-                    if (i + j >= logo.notation.notationStaging[turtle].length) {
+                    if (i + j >= staging[turtle].length) {
                         incompleteTuplet = j;
                         break;
                     }
 
-                    if (logo.notation.notationStaging[turtle][i + j] === "tie") {
+                    if (staging[turtle][i + j] === "tie") {
                         k++; // Increment notes in tuplet.
                         j++;
                     } else if ([1, 0.5, 0.25, 0.125, 0.0625].includes(totalTupletDuration)) {
                         // Break up tuplet on POW2 values
                         incompleteTuplet = j;
                         break;
-                    } else if (
-                        logo.notation.notationStaging[turtle][i + j][NOTATIONTUPLETVALUE] === null
-                    ) {
+                    } else if (staging[turtle][i + j][NOTATIONTUPLETVALUE] === null) {
                         incompleteTuplet = j;
                         break;
                     } else if (
-                        logo.notation.notationStaging[turtle][i + j][NOTATIONTUPLETVALUE][0] !==
+                        staging[turtle][i + j][NOTATIONTUPLETVALUE][0] !==
                         obj[NOTATIONTUPLETVALUE][0]
                     ) {
                         // Match if sharing same factor, e.g., 1/3, 1/6, 1/12
                         incompleteTuplet = j;
                         break;
                     } else {
-                        if (
-                            logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN] >
-                            commonTupletNote
-                        ) {
-                            f =
-                                logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN] /
-                                commonTupletNote;
-                            commonTupletNote =
-                                logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN];
+                        if (staging[turtle][i + j][NOTATIONROUNDDOWN] > commonTupletNote) {
+                            f = staging[turtle][i + j][NOTATIONROUNDDOWN] / commonTupletNote;
+                            commonTupletNote = staging[turtle][i + j][NOTATIONROUNDDOWN];
                             tupletNoteCounter *= f;
                             tupletNoteCounter += 1;
-                        } else if (
-                            logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN] <
-                            commonTupletNote
-                        ) {
-                            f =
-                                commonTupletNote /
-                                logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN];
+                        } else if (staging[turtle][i + j][NOTATIONROUNDDOWN] < commonTupletNote) {
+                            f = commonTupletNote / staging[turtle][i + j][NOTATIONROUNDDOWN];
                             tupletNoteCounter += f;
                         } else {
                             tupletNoteCounter += 1;
                         }
 
-                        targetDuration +=
-                            1 / logo.notation.notationStaging[turtle][i + j][NOTATIONDURATION];
-                        tupletDuration +=
-                            1 / logo.notation.notationStaging[turtle][i + j][NOTATIONROUNDDOWN];
+                        targetDuration += 1 / staging[turtle][i + j][NOTATIONDURATION];
+                        tupletDuration += 1 / staging[turtle][i + j][NOTATIONROUNDDOWN];
                         totalTupletDuration +=
                             1 /
-                            (logo.notation.notationStaging[turtle][i + j][NOTATIONTUPLETVALUE][0] *
-                                logo.notation.notationStaging[turtle][i + j][
-                                    NOTATIONTUPLETVALUE
-                                ][1]);
+                            (staging[turtle][i + j][NOTATIONTUPLETVALUE][0] *
+                                staging[turtle][i + j][NOTATIONTUPLETVALUE][1]);
                         j++; // Jump to next note.
                         k++; // Increment notes in tuplet.
                     }
@@ -704,7 +718,8 @@ const processLilypondNotes = (lilypond, logo, turtle) => {
                         logo.notationNotes[turtle] += ">";
                     }
 
-                    logo.notationNotes[turtle] += obj[NOTATIONDURATION];
+                    logo.notationNotes[turtle] +=
+                        obj[NOTATIONDURATION] === 0.5 ? "\\breve" : obj[NOTATIONDURATION];
                     for (let d = 0; d < obj[NOTATIONDOTCOUNT]; d++) {
                         logo.notationNotes[turtle] += ".";
                     }
@@ -789,9 +804,15 @@ const saveLilypondOutput = function (activity) {
 
     let turtleCount = 0;
     const clef = [];
-    const freygish = ""; // A place to store custom mode definitions
+    const lilypondState = { freygish: "" };
 
-    turtleCount += Object.keys(activity.logo.notation.notationStaging).length;
+    const clonedStaging = {};
+    for (const key in activity.logo.notation.notationStaging) {
+        const entries = activity.logo.notation.notationStaging[key];
+        clonedStaging[key] = Array.isArray(entries) ? [...entries] : entries;
+    }
+
+    turtleCount += Object.keys(clonedStaging).length;
 
     const startDrums = turtleCount;
     for (const t in activity.logo.notation.notationDrumStaging) {
@@ -805,10 +826,11 @@ const saveLilypondOutput = function (activity) {
         }
 
         if (foundNotes) {
-            activity.logo.notation.notationStaging[turtleCount.toString()] =
-                activity.logo.notation.notationDrumStaging[t];
+            clonedStaging[turtleCount.toString()] = [
+                ...activity.logo.notation.notationDrumStaging[t]
+            ];
         } else {
-            activity.logo.notation.notationStaging[turtleCount.toString()] = [];
+            clonedStaging[turtleCount.toString()] = [];
         }
         turtleCount += 1;
     }
@@ -820,29 +842,30 @@ const saveLilypondOutput = function (activity) {
 
     // Each turtle also gets a drum slot, so the last voice with notes is not
     // necessarily the last slot.
-    const lastVoice = Object.keys(activity.logo.notation.notationStaging)
-        .filter(t => activity.logo.notation.notationStaging[t].length > 0)
+    const lastVoice = Object.keys(clonedStaging)
+        .filter(t => clonedStaging[t].length > 0)
         .pop();
 
     const occupiedShortNames = new Set();
     let drumStaves = 0;
-    for (const t in activity.logo.notation.notationStaging) {
+    for (const t in clonedStaging) {
         let tNumber = t;
         if (typeof t === "string") {
             tNumber = Number(t);
         }
 
-        if (activity.logo.notation.notationStaging[t].length > 0) {
+        if (clonedStaging[t].length > 0) {
             let octaveTotal = 0;
             let noteCount = 0;
-            for (let i = 0; i < activity.logo.notation.notationStaging[t].length; i++) {
-                const obj = activity.logo.notation.notationStaging[t][i];
+            for (let i = 0; i < clonedStaging[t].length; i++) {
+                const obj = clonedStaging[t][i];
                 if (typeof obj === "object") {
                     for (let ii = 0; ii < obj[0].length; ii++) {
                         if (obj[0][ii] === "R") {
                             continue;
                         } else if (typeof obj[0][ii] === "string") {
-                            octaveTotal += Number(obj[0][ii].slice(-1));
+                            const match = String(obj[0][ii]).match(/(-?\d+)$/);
+                            octaveTotal += match ? Number(match[1]) : 4;
                         } else {
                             const pitchObj = frequencyToPitch(obj[0][ii]);
                             octaveTotal += pitchObj[1];
@@ -859,30 +882,25 @@ const saveLilypondOutput = function (activity) {
                 console.debug(
                     octaveTotal + " " + noteCount + " " + Math.floor(0.5 + octaveTotal / noteCount)
                 );
-                switch (Math.floor(0.5 + octaveTotal / noteCount)) {
-                    case 0:
-                    case 1:
-                    case 2:
-                        clef.push("bass_8");
-                        break;
-                    case 3:
-                        clef.push("bass");
-                        break;
-                    default:
-                        clef.push("treble");
-                        break;
+                const avgOctave = Math.floor(0.5 + octaveTotal / noteCount);
+                if (avgOctave <= 2) {
+                    clef.push("bass_8");
+                } else if (avgOctave === 3) {
+                    clef.push("bass");
+                } else {
+                    clef.push("treble");
                 }
             } else {
                 clef.push("treble");
             }
 
-            this.freygish = "";
-            processLilypondNotes(this, activity.logo, t);
+            lilypondState.freygish = "";
+            processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
 
-            if (this.freygish !== "") {
-                activity.logo.notationOutput += this.freygish;
+            if (lilypondState.freygish !== "") {
+                activity.logo.notationOutput += lilypondState.freygish;
             }
 
             let label = "";
@@ -1043,7 +1061,7 @@ const saveLilypondOutput = function (activity) {
             }
 
             if (clef[tNumber] === CLEFS[c]) {
-                if (activity.logo.notation.notationStaging[t].length > 0) {
+                if (clonedStaging[t].length > 0) {
                     activity.logo.notationOutput += "      \\" + voiceIdentifiers[t] + "Voice\n";
                 }
             }
@@ -1061,7 +1079,7 @@ const saveLilypondOutput = function (activity) {
 
             // Drum parts are written in \drummode, which a TabStaff cannot read.
             if (clef[tNumber] === CLEFS[c] && tNumber < startDrums) {
-                if (activity.logo.notation.notationStaging[t].length > 0) {
+                if (clonedStaging[t].length > 0) {
                     activity.logo.notationOutput +=
                         '         \\context TabVoice = "' +
                         voiceIdentifiers[t] +

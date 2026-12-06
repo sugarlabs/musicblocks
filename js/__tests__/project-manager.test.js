@@ -10,7 +10,15 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 const path = require("path");
+const { Blob } = require("node:buffer");
+const { DecompressionStream } = require("node:stream/web");
+const { TextDecoder } = require("node:util");
 const { PubSub } = require("../pubsub");
+const { makeMXL } = require("./helpers/mxl.js");
+
+const originalBlob = global.Blob;
+const originalDecompressionStream = global.DecompressionStream;
+const originalTextDecoder = global.TextDecoder;
 
 // ---------------------------------------------------------------------------
 // Globals required by project-manager.js at call time (not load time)
@@ -21,6 +29,9 @@ let pubsubInstance;
 beforeAll(() => {
     pubsubInstance = new PubSub();
 
+    global.Blob = Blob;
+    global.DecompressionStream = DecompressionStream;
+    global.TextDecoder = TextDecoder;
     global._ = key => key;
     global.pubsub = pubsubInstance;
     global.DATAOBJS = [{ name: "start" }];
@@ -48,10 +59,16 @@ beforeAll(() => {
     global.base64Encode = jest.fn(x => x);
     global.debugLog = jest.fn();
     global.getTemperament = jest.fn(() => [440]);
-    global.getOctaveRatio = jest.fn(() => 2);
+    global.getEffectiveOctaveRatio = jest.fn(() => 2);
     global.transcribeMidi = jest.fn();
     // AMD-style require stub so _midiImportBlocks confirm button doesn't crash
     global.amdRequire = jest.fn((deps, cb) => cb && cb());
+});
+
+afterAll(() => {
+    global.Blob = originalBlob;
+    global.DecompressionStream = originalDecompressionStream;
+    global.TextDecoder = originalTextDecoder;
 });
 
 afterEach(() => {
@@ -72,6 +89,7 @@ beforeAll(() => {
         path.resolve(__dirname, "../project-manager.js")
     ));
 });
+const { MAX_MXL_ARCHIVE_SIZE } = require("../project-manager.js");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -79,7 +97,7 @@ beforeAll(() => {
 
 const makeActivity = (overrides = {}) => ({
     canvas: { width: 800 },
-    logo: { synth: { startingPitch: 392 } },
+    logo: { synth: { startingPitch: 392 }, getRestoredConnections: () => new Map() },
     turtles: {
         running: jest.fn(() => false),
         getTurtleCount: jest.fn(() => 0),
@@ -131,6 +149,7 @@ const makeActivity = (overrides = {}) => ({
     loadStartWrapper: jest.fn(),
     sendAllToTrash: jest.fn(),
     _doHardStopButton: jest.fn(),
+    _cancelPendingRun: jest.fn(),
     _allClear: jest.fn(),
     _toggleCollapsibleStacks: jest.fn(),
     _changeBlockVisibility: jest.fn(),
@@ -140,6 +159,7 @@ const makeActivity = (overrides = {}) => ({
     textMsg: jest.fn(),
     refreshCanvas: jest.fn(),
     parseABC: jest.fn(),
+    parseMXML: jest.fn(),
     toolbar: {
         closeAuxToolbar: jest.fn()
     },
@@ -527,6 +547,48 @@ describe("_loadStart", () => {
         expect(activity.justLoadStart).toHaveBeenCalled();
     });
 
+    it("recovers from corrupt, non-array saved-session data and triggers session recovery", async () => {
+        const sessionData = JSON.stringify({ invalid: "not an array of blocks" });
+        const removeItem = jest.fn();
+        const activity = makeActivity({
+            storage: {
+                currentProject: "CorruptProject",
+                ["SESSIONCorruptProject"]: sessionData,
+                removeItem
+            }
+        });
+        activity.sessionData = sessionData;
+
+        activity.blocks.loadNewBlocks = jest.fn(data => {
+            const token = 42;
+            setTimeout(() => {
+                global.pubsub.emit("loadFailed", {
+                    token,
+                    error: new Error("Invalid block data: expected an array of blocks.")
+                });
+            }, 0);
+            return token;
+        });
+
+        const pm = new ProjectManager(activity);
+        await pm._loadStart(activity);
+
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith({
+            invalid: "not an array of blocks"
+        });
+
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+            expect.objectContaining({ message: expect.stringContaining("Invalid block data") }),
+            { operation: "loadSessionData" }
+        );
+        expect(removeItem).toHaveBeenCalledWith("SESSIONCorruptProject");
+        expect(activity.sendAllToTrash).toHaveBeenCalledWith(false, false);
+        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.justLoadStart).toHaveBeenCalled();
+    });
+
     it("deletes the session key when removeItem is not a function", async () => {
         const storage = {
             currentProject: "Bad",
@@ -824,6 +886,26 @@ describe("_loadProject", () => {
         jest.useRealTimers();
     });
 
+    it("turns keyboard input on once the project from Planet has loaded", () => {
+        const planet = {
+            getCurrentProjectName: jest.fn(() => "Test"),
+            openProjectFromPlanet: jest.fn(),
+            initialiseNewProject: jest.fn()
+        };
+        const activity = makeActivity({ planet });
+        delete activity.keyboardEnableFlag;
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+
+        pm._loadProject("proj-1", { run: true, show: false, collapse: false });
+        jest.advanceTimersByTime(2500);
+        expect(activity.keyboardEnableFlag).toBeFalsy();
+
+        global.pubsub.emit("finishedLoading");
+        expect(activity.keyboardEnableFlag).toBe(1);
+        jest.useRealTimers();
+    });
+
     it("handles missing getCurrentProjectName gracefully", () => {
         const planet = {
             getCurrentProjectName: null,
@@ -1023,6 +1105,7 @@ describe("prepareExport", () => {
             x: 10,
             y: 20,
             orientation: 90,
+            muted: false,
             painter: { color: 50, value: 60, stroke: 3, chroma: 80 }
         };
         activity.turtles.getTurtle.mockReturnValue(turtle);
@@ -1041,6 +1124,33 @@ describe("prepareExport", () => {
         const result = JSON.parse(pm.prepareExport());
         expect(result[0][1][0]).toBe("start");
         expect(result[0][1][1]).toMatchObject({ id: 0, xcor: 10, ycor: 20 });
+        expect(result[0][1][1]).not.toHaveProperty("muted");
+    });
+
+    it("saves a muted mouse as muted", () => {
+        const activity = makeActivity();
+        activity.turtles.getTurtle.mockReturnValue({
+            id: 0,
+            x: 0,
+            y: 0,
+            orientation: 0,
+            muted: true,
+            painter: { color: 0, value: 50, stroke: 5, chroma: 100 }
+        });
+        activity.blocks.blockList = [
+            {
+                name: "start",
+                trash: false,
+                value: 0,
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1]).toMatchObject({ id: 0, muted: true });
     });
 
     it("exports collapsed block correctly", () => {
@@ -1175,6 +1285,121 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("Pitch-Drum Matrix cells", () => {
+        const block = (name, extra = {}) => ({
+            name,
+            trash: false,
+            value: null,
+            collapsed: false,
+            container: { x: 0, y: 0 },
+            connections: [null],
+            isValueBlock: () => false,
+            ...extra
+        });
+
+        // Block 0 is in the trash, so the matrix (1), pitch (2) and drum (3) become 0, 1 and 2.
+        const exportMatrix = drumCells => {
+            const activity = makeActivity();
+            activity.blocks.blockList = [
+                block("pitch", { trash: true }),
+                block("pitchdrummatrix", { drumCells }),
+                block("pitch"),
+                block("playdrum")
+            ];
+            const pm = new ProjectManager(activity);
+            return JSON.parse(pm.prepareExport())[0][1];
+        };
+
+        it("exports the selected cells with the block ids renumbered like connections", () => {
+            expect(
+                exportMatrix([
+                    [2, 3, 0],
+                    // The second row of a repeated pitch block.
+                    [2, 3, 1],
+                    // A pitch in the trash, and a drum no longer in the project.
+                    [0, 3, 0],
+                    [2, 9, 0]
+                ])
+            ).toEqual([
+                "pitchdrummatrix",
+                {
+                    collapsed: false,
+                    drumCells: [
+                        [1, 2, 0],
+                        [1, 2, 1]
+                    ]
+                }
+            ]);
+        });
+
+        it("exports only the collapsed state when there are no cells", () => {
+            expect(exportMatrix()).toEqual(["pitchdrummatrix", { collapsed: false }]);
+        });
+    });
+
+    describe("while a duplicate notes clamp plays", () => {
+        const block = (name, connections, trash = false) => ({
+            name,
+            trash,
+            value: null,
+            collapsed: false,
+            container: { x: 0, y: 0 },
+            connections,
+            isValueBlock: () => false
+        });
+
+        it("saves the clamp as it was built", () => {
+            const activity = makeActivity();
+            activity.blocks.blockList = [
+                block("duplicatenotes", [null, null, 1, null]),
+                block("newnote", [0, 2]),
+                block("hidden", [1, null]),
+                block("newnote", [null, 4]),
+                block("hidden", [3, null])
+            ];
+            activity.logo.getRestoredConnections = () =>
+                new Map([
+                    [2, [1, 3]],
+                    [3, [2, 4]]
+                ]);
+
+            const result = JSON.parse(new ProjectManager(activity).prepareExport());
+
+            expect(result.map(b => b[4])).toEqual([
+                [null, null, 1, null],
+                [0, 2],
+                [1, 3],
+                [2, 4],
+                [3, null]
+            ]);
+            expect(activity.blocks.blockList[2].connections).toEqual([1, null]);
+            expect(activity.blocks.blockList[3].connections).toEqual([null, 4]);
+        });
+
+        it("renumbers the restored connections past trashed blocks", () => {
+            const activity = makeActivity();
+            activity.blocks.blockList = [
+                block("note", [null], true),
+                block("newnote", [null, 2]),
+                block("hidden", [1, null]),
+                block("newnote", [null, null])
+            ];
+            activity.logo.getRestoredConnections = () =>
+                new Map([
+                    [2, [1, 3]],
+                    [3, [2, null]]
+                ]);
+
+            const result = JSON.parse(new ProjectManager(activity).prepareExport());
+
+            expect(result.map(b => b[4])).toEqual([
+                [null, 1],
+                [0, 2],
+                [1, null]
+            ]);
+        });
+    });
+
     describe("customsample", () => {
         const exportSample = connections => {
             const activity = makeActivity();
@@ -1204,6 +1429,86 @@ describe("prepareExport", () => {
                 "customsample",
                 { value: ["tuned", "data:audio/wav;base64,AAAA", "la", 4, 50] }
             ]);
+        });
+    });
+
+    describe("custom modes", () => {
+        const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+        const exportModes = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "modename",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.getSavedCustomModes = jest.fn(() => [
+                { name: "Zelda", ...zelda },
+                { name: "Mine", pattern: [6, 6] }
+            ]);
+        });
+
+        afterEach(() => {
+            delete global.getSavedCustomModes;
+        });
+
+        it("saves the definition of a custom mode with its mode name block", () => {
+            expect(exportModes("Zelda")).toEqual([
+                ["modename", { value: "Zelda", customMode: zelda }]
+            ]);
+        });
+
+        it("saves a mode that predates the EDO field", () => {
+            expect(exportModes("Mine")).toEqual([
+                ["modename", { value: "Mine", customMode: { pattern: [6, 6] } }]
+            ]);
+        });
+
+        it("leaves a built-in mode as just its name", () => {
+            expect(exportModes("major", "dorian")).toEqual([
+                ["modename", { value: "major" }],
+                ["modename", { value: "dorian" }]
+            ]);
+        });
+
+        it("reads the saved modes once per save", () => {
+            exportModes("Zelda", "major", "Zelda");
+
+            expect(getSavedCustomModes).toHaveBeenCalledTimes(1);
+        });
+
+        it("matches the saved mode whatever the letter case", () => {
+            expect(exportModes("zelda")).toEqual([
+                ["modename", { value: "zelda", customMode: zelda }]
+            ]);
+        });
+
+        describe("with the real saved mode reader", () => {
+            beforeEach(() => {
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                localStorage.clear();
+            });
+
+            it("saves just the name when no mode is saved", () => {
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+            });
+
+            it("saves just the name when storage cannot be read", () => {
+                const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                    throw new Error("SecurityError");
+                });
+
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+                getItem.mockRestore();
+            });
         });
     });
 
@@ -1333,6 +1638,16 @@ describe("newProject / _afterDelete", () => {
         jest.useFakeTimers();
         pm._afterDelete();
         expect(activity._doHardStopButton).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    it("cancels a run still waiting for the old project to load", () => {
+        const activity = makeActivity();
+        const pm = new ProjectManager(activity);
+        jest.useFakeTimers();
+        pm._afterDelete();
+        expect(activity._doHardStopButton).not.toHaveBeenCalled();
+        expect(activity._cancelPendingRun).toHaveBeenCalled();
         jest.useRealTimers();
     });
 
@@ -2140,47 +2455,123 @@ describe("prepareExport additional block types", () => {
         expect(result[0][1][1].customName).toBe("myScale");
     });
 
-    it("exports nopValueBlock with privateData as exportName", () => {
-        const activity = makeActivity();
-        activity.blocks.blockList = [
-            {
-                name: "nopValueBlock",
+    it("exports each custom temperament with its own octave space", () => {
+        const temperaments = require("../utils/musicutils-temperament");
+        const tritave = { pitchNumber: 1, octaveRatio: 3, 0: [1, "C", 4] };
+        const octave = { pitchNumber: 1, octaveRatio: 2, 0: [1, "C", 4] };
+        temperaments.TEMPERAMENT.tritave = tritave;
+        temperaments.TEMPERAMENT.octave = octave;
+        global.getTemperament = temperaments.getTemperament;
+        global.getEffectiveOctaveRatio = temperaments.getEffectiveOctaveRatio;
+        try {
+            const activity = makeActivity();
+            activity.blocks.customTemperamentDefined = true;
+            const block = (name, connections, value = null) => ({
+                name,
                 trash: false,
-                value: null,
+                value,
                 collapsed: false,
-                privateData: "myCustomBlock",
                 container: { x: 0, y: 0 },
-                connections: [null],
-                isValueBlock: () => false
-            }
-        ];
-        const pm = new ProjectManager(activity);
-        const result = JSON.parse(pm.prepareExport());
-        expect(result[0][1]).toBe("myCustomBlock");
+                connections,
+                isValueBlock: () => name === "text"
+            });
+            activity.blocks.blockList = [
+                block("temperament1", [null, 1]),
+                block("text", [0], "tritave"),
+                block("temperament1", [null, 3]),
+                block("text", [2], "octave")
+            ];
+
+            const result = JSON.parse(new ProjectManager(activity).prepareExport());
+
+            expect(result[0][1][1]).toMatchObject({
+                customName: "tritave",
+                customTemperamentNotes: tritave,
+                octaveSpace: 3
+            });
+            expect(result[2][1][1]).toMatchObject({
+                customName: "octave",
+                customTemperamentNotes: octave,
+                octaveSpace: 2
+            });
+        } finally {
+            delete temperaments.TEMPERAMENT.tritave;
+            delete temperaments.TEMPERAMENT.octave;
+            global.getTemperament = jest.fn(() => [440]);
+            global.getEffectiveOctaveRatio = jest.fn(() => 2);
+        }
     });
 
-    it("exports matrixData block with notes and count", () => {
-        window.savedMatricesNotes = [["C4"]];
-        window.savedMatricesCount = [4];
+    const makeStandIn = (name, unknownBlock, isValueBlock, connections = [null]) => ({
+        name,
+        trash: false,
+        value: null,
+        collapsed: false,
+        privateData: Array.isArray(unknownBlock) ? unknownBlock[0] : unknownBlock,
+        unknownBlock,
+        container: { x: 0, y: 0 },
+        connections,
+        isValueBlock: () => isValueBlock
+    });
+
+    it("exports nopValueBlock with the name it was loaded with", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [makeStandIn("nopValueBlock", "pi", true)];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1]).toBe("pi");
+    });
+
+    it("exports the math stand-ins with the name they were loaded with", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            makeStandIn("nopOneArgMathBlock", "floor", false, [null, null]),
+            makeStandIn("nopTwoArgMathBlock", "atan2", false, [null, null, null])
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result.map(entry => entry[1])).toEqual(["floor", "atan2"]);
+    });
+
+    it("exports a stand-in with the arguments it was loaded with", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            makeStandIn("nopValueBlock", ["pluginvalue", { value: 7 }], true)
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1]).toEqual(["pluginvalue", { value: 7 }]);
+    });
+
+    it("preserves legacy matrixData through an unknown-block stand-in", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            makeStandIn("nopZeroArgBlock", ["matrixData", { notes: [["C4"]], count: [4] }], false, [
+                null,
+                null
+            ])
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1]).toEqual(["matrixData", { notes: [["C4"]], count: [4] }]);
+    });
+
+    it("never exports a null block name for a stand-in", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
             {
-                name: "matrixData",
+                name: "nopOneArgBlock",
                 trash: false,
                 value: null,
                 collapsed: false,
                 container: { x: 0, y: 0 },
-                connections: [null],
+                connections: [null, null, null],
                 isValueBlock: () => false
             }
         ];
         const pm = new ProjectManager(activity);
         const result = JSON.parse(pm.prepareExport());
-        expect(result[0][1][1]).toMatchObject({
-            notes: [["C4"]],
-            count: [4]
-        });
-        expect(activity.hasMatrixDataBlock).toBe(true);
+        expect(result[0][1]).toBe("nopOneArgBlock");
     });
 
     it("exports wrapmode block with value", () => {
@@ -2492,6 +2883,52 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
+    it.each([
+        ["an object", '{"name":"equal","pitchNumber":12}'],
+        ["a list of numbers", "[1,2,3]"],
+        ["a list with one empty list", "[[]]"],
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+    ])("change handler rejects %s and leaves the project alone", async (_label, rawData) => {
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = rawData;
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const planet = {
+            saveLocally: jest.fn().mockResolvedValue(),
+            closePlanet: jest.fn(),
+            initialiseNewProject: jest.fn().mockResolvedValue()
+        };
+        const activity = makeActivity({ planet });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "temperament-equal.json" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(planet.saveLocally).not.toHaveBeenCalled();
+        expect(planet.initialiseNewProject).not.toHaveBeenCalled();
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
     it("change handler reports HTML without project data once and preserves the workspace", () => {
         origFileReader = global.FileReader;
         class MockFR {
@@ -2526,6 +2963,61 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler loads a JSON project containing the word 'html' without false-positive error", async () => {
+        const expectedProject = [
+            [0, "start", 0, 0, [null, 1]],
+            [1, ["text", { value: "learning html" }], 0, 0, [0]]
+        ];
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(expectedProject);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const stageListeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
+        };
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn(() => 7)
+        };
+        const activity = makeActivity({ stage, blocks });
+        activity.sendAllToTrash = jest.fn(() => {
+            stage.dispatchEvent("trashsignal");
+        });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "learning-html.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(blocks.loadNewBlocks).toHaveBeenCalledWith(expectedProject);
     });
 
     it("change handler preserves the old project and saves the import after loading", async () => {
@@ -3054,6 +3546,264 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
+    it("change handler parses MusicXML files through activity.parseMXML", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(null);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await readers[3].promise;
+
+        expect(activity.parseMXML).toHaveBeenCalledWith("<score-partwise></score-partwise>");
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler imports a compressed MusicXML archive", async () => {
+        origFileReader = global.FileReader;
+        const score = "<score-partwise/>";
+        const archive = makeMXL(score);
+        const archiveBuffer = archive.buffer.slice(
+            archive.byteOffset,
+            archive.byteOffset + archive.byteLength
+        );
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = archiveBuffer;
+                this.onload = null;
+                this.readAsArrayBuffer = jest.fn(() => {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                });
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(null);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.mxl", size: archive.byteLength }];
+        handlers.change();
+        await readers[3].promise;
+
+        expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(activity.fileChooser.files[0]);
+        expect(activity.parseMXML).toHaveBeenCalledWith(score);
+        expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("change handler rejects compressed MusicXML archives above the size limit", () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.readAsArrayBuffer = jest.fn();
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "too-large.mxl", size: MAX_MXL_ARCHIVE_SIZE + 1 }];
+        handlers.change();
+
+        expect(readers[3].readAsArrayBuffer).not.toHaveBeenCalled();
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(expect.any(Error), {
+            operation: "mxmlImport"
+        });
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+    });
+
+    it("change handler reports a rejected parseMXML call and restores state", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        const mxmlError = new Error("MusicXML import failed");
+        activity.parseMXML.mockRejectedValueOnce(mxmlError);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await readers[3].promise;
+
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(mxmlError, {
+            operation: "mxmlImport"
+        });
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler waits for the deferred block load before finishing a MusicXML import", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await readers[3].promise;
+
+        // parseMXML has resolved, but loadNewBlocks() -- which it started --
+        // finishes asynchronously, so the import must still be pending.
+        expect(activity.loading).toBe(true);
+        expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 42 });
+
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler reports a deferred block-load failure for a MusicXML import", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await readers[3].promise;
+
+        expect(activity.loading).toBe(true);
+
+        const deferredError = new Error("deferred block load failed");
+        global.pubsub.emit("loadFailed", { token: 42, error: deferredError });
+
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
+            operation: "mxmlImport"
+        });
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("change handler ignores finishedLoading/loadFailed events that belong to an unrelated load", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "song.xml" }];
+        handlers.change();
+        await readers[3].promise;
+
+        global.pubsub.emit("loadFailed", { token: 999, error: new Error("unrelated") });
+        expect(activity.loading).toBe(true);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 42 });
+        expect(activity.loading).toBe(false);
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
     it("drop handler cleans up when file is empty", () => {
         origFileReader = global.FileReader;
         class MockFR {
@@ -3127,6 +3877,65 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
+    it("drop handler loads a JSON project containing the word 'html' without false-positive error", async () => {
+        const expectedProject = [
+            [0, "start", 0, 0, [null, 1]],
+            [1, ["text", { value: "learning html" }], 0, 0, [0]]
+        ];
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = JSON.stringify(expectedProject);
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const stageListeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                if (!stageListeners[event]) stageListeners[event] = [];
+                stageListeners[event].push(listener);
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete stageListeners[event];
+            }),
+            dispatchEvent: jest.fn(event => {
+                for (const listener of stageListeners[event] || []) {
+                    listener();
+                }
+            })
+        };
+        const blocks = {
+            ...makeActivity().blocks,
+            loadNewBlocks: jest.fn(() => 7)
+        };
+        const activity = makeActivity({ stage, blocks });
+        activity.sendAllToTrash = jest.fn(() => {
+            stage.dispatchEvent("trashsignal");
+        });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "dropped-project.json" }] }
+        });
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+        expect(blocks.loadNewBlocks).toHaveBeenCalledWith(expectedProject);
+    });
+
     it("drop handler clears without saving an empty project and saves after loading", async () => {
         origFileReader = global.FileReader;
         class MockFR {
@@ -3190,6 +3999,56 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.saveLocally.mock.invocationCallOrder[0]).toBeGreaterThan(
             blocks.loadNewBlocks.mock.invocationCallOrder[0]
         );
+    });
+
+    it.each([
+        ["an object", '{"name":"equal","pitchNumber":12}'],
+        ["a list of numbers", "[1,2,3]"],
+        ["a list with one empty list", "[[]]"],
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+    ])("drop handler rejects %s and leaves the project alone", async (_label, rawData) => {
+        origFileReader = global.FileReader;
+        class MockFR {
+            constructor() {
+                this.result = rawData;
+                this.onload = null;
+            }
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const planet = {
+            saveLocally: jest.fn().mockResolvedValue(),
+            closePlanet: jest.fn(),
+            initialiseNewProject: jest.fn().mockResolvedValue()
+        };
+        const activity = makeActivity({ planet });
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "temperament-equal.json" }] }
+        });
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(planet.saveLocally).not.toHaveBeenCalled();
+        expect(planet.initialiseNewProject).not.toHaveBeenCalled();
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
     it("drop handler catches a deferred block-load failure and restores state", async () => {
@@ -3326,6 +4185,220 @@ describe("_setupFileHandlers inner callbacks", () => {
             "Cannot load project from the file. Please check the file type."
         );
         expect(activity.parseABC).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler imports MusicXML and cleans up after parsing", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(null);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "song.xml" }] }
+        });
+        await readers[3].promise;
+
+        expect(activity.parseMXML).toHaveBeenCalledWith("<score-partwise></score-partwise>");
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler imports a compressed MusicXML archive", async () => {
+        origFileReader = global.FileReader;
+        const score = "<score-partwise/>";
+        const archive = makeMXL(score);
+        const archiveBuffer = archive.buffer.slice(
+            archive.byteOffset,
+            archive.byteOffset + archive.byteLength
+        );
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = archiveBuffer;
+                this.onload = null;
+                this.readAsArrayBuffer = jest.fn(() => {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                });
+                readers.push(this);
+            }
+            readAsText() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(null);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+        const file = { name: "song.mxl", size: archive.byteLength };
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [file] }
+        });
+        await readers[3].promise;
+
+        expect(readers[3].readAsArrayBuffer).toHaveBeenCalledWith(file);
+        expect(activity.parseMXML).toHaveBeenCalledWith(score);
+        expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("drop handler reports a rejected parseMXML call and restores state", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const activity = makeActivity();
+        const mxmlError = new Error("MusicXML import failed");
+        activity.parseMXML.mockRejectedValueOnce(mxmlError);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "song.xml" }] }
+        });
+        await readers[3].promise;
+
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(mxmlError, {
+            operation: "mxmlImport"
+        });
+        expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler waits for the deferred block load before finishing a MusicXML import", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "song.xml" }] }
+        });
+        await readers[3].promise;
+
+        expect(activity.loading).toBe(true);
+        expect(activity.stopLoadAnimation).not.toHaveBeenCalled();
+
+        global.pubsub.emit("finishedLoading", { token: 42 });
+
+        expect(activity.loading).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+    });
+
+    it("drop handler reports a deferred block-load failure for a MusicXML import", async () => {
+        origFileReader = global.FileReader;
+        const readers = [];
+        class MockFR {
+            constructor() {
+                this.result = "<score-partwise></score-partwise>";
+                this.onload = null;
+                readers.push(this);
+            }
+            readAsText() {
+                this.promise = this.onload({ target: { result: this.result } });
+                return this.promise;
+            }
+            readAsArrayBuffer() {}
+        }
+        global.FileReader = MockFR;
+        jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+        const activity = makeActivity();
+        activity.parseMXML.mockResolvedValueOnce(42);
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        handlers.drop({
+            stopPropagation: jest.fn(),
+            preventDefault: jest.fn(),
+            dataTransfer: { files: [{ name: "song.xml" }] }
+        });
+        await readers[3].promise;
+
+        expect(activity.loading).toBe(true);
+
+        const deferredError = new Error("deferred block load failed");
+        global.pubsub.emit("loadFailed", { token: 42, error: deferredError });
+
+        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
+            operation: "mxmlImport"
+        });
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();

@@ -22,6 +22,7 @@
 
 // Set up globals required by help.js
 global._ = str => str;
+global.announceToScreenReader = jest.fn();
 global.docById = jest.fn(id => document.getElementById(id));
 global.getMacroExpansion = jest.fn(() => []);
 
@@ -192,6 +193,13 @@ describe("HelpWidget", () => {
             expect(mockWidgetWindow.show).toHaveBeenCalled();
         });
 
+        test("announces Help opened", () => {
+            const activity = createMockActivity();
+            new HelpWidget(activity, false);
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help opened");
+        });
+
         test("sets widgetWindow reference", () => {
             const activity = createMockActivity();
             const hw = new HelpWidget(activity, false);
@@ -214,6 +222,16 @@ describe("HelpWidget", () => {
             expect(mockWidgetWindow.onclose).toBeDefined();
             mockWidgetWindow.onclose();
             expect(hw.isOpen).toBe(false);
+        });
+
+        test("announces Help closed on onclose", () => {
+            const activity = createMockActivity();
+            new HelpWidget(activity, false);
+            announceToScreenReader.mockClear();
+
+            mockWidgetWindow.onclose();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
         });
 
         test("onclose calls widgetWindow.destroy", () => {
@@ -630,6 +648,96 @@ describe("HelpWidget", () => {
             }
         });
 
+        test("_showPage makes regular semi-transparent SVG icons full strength in light mode without white filter", () => {
+            const svg =
+                '<svg xmlns="http://www.w3.org/2000/svg"><path style="fill:#292929;fill-opacity:0.4;stroke:#292929;stroke-opacity:0.4;opacity:0.4"/><rect style="fill:#ffffff;opacity:0"/></svg>';
+            const src = "data:image/svg+xml;base64," + window.btoa(svg);
+            HELPCONTENT.push(["Light Mode Icon", "Icon description", src]);
+
+            try {
+                const activity = createMockActivity();
+                const hw = new HelpWidget(activity, false);
+                jest.runAllTimers();
+
+                hw._showPage(HELPCONTENT.length - 1);
+
+                const helpBody = document.getElementById("helpBodyDiv");
+                const img = helpBody.querySelector("img");
+                const normalizedSvg = window.atob(
+                    img.getAttribute("src").replace("data:image/svg+xml;base64,", "")
+                );
+
+                expect(img.classList.contains("help-tour-icon")).toBe(true);
+                expect(img.classList.contains("help-tour-white-icon")).toBe(false);
+                expect(normalizedSvg).toContain("fill-opacity:1");
+                expect(normalizedSvg).toContain("stroke-opacity:1");
+                expect(normalizedSvg).toContain("opacity:1");
+                expect(normalizedSvg).toContain("opacity:0");
+            } finally {
+                HELPCONTENT.pop();
+            }
+        });
+
+        test("_showPage makes regular semi-transparent SVG icons full strength and applies white filter in dark mode", () => {
+            const svg =
+                '<svg xmlns="http://www.w3.org/2000/svg"><path style="fill:#292929;fill-opacity:0.4;stroke:#292929;stroke-opacity:0.4;opacity:0.4"/><rect style="fill:#ffffff;opacity:0"/></svg>';
+            const src = "data:image/svg+xml;base64," + window.btoa(svg);
+            HELPCONTENT.push(["Dark Mode Icon", "Icon description", src]);
+            document.body.classList.add("dark");
+
+            try {
+                const activity = createMockActivity();
+                const hw = new HelpWidget(activity, false);
+                jest.runAllTimers();
+
+                hw._showPage(HELPCONTENT.length - 1);
+
+                const helpBody = document.getElementById("helpBodyDiv");
+                const img = helpBody.querySelector("img");
+                const normalizedSvg = window.atob(
+                    img.getAttribute("src").replace("data:image/svg+xml;base64,", "")
+                );
+
+                expect(img.classList.contains("help-tour-icon")).toBe(true);
+                expect(img.classList.contains("help-tour-white-icon")).toBe(true);
+                expect(normalizedSvg).toContain("fill-opacity:1");
+                expect(normalizedSvg).toContain("stroke-opacity:1");
+                expect(normalizedSvg).toContain("opacity:1");
+                expect(normalizedSvg).toContain("opacity:0");
+            } finally {
+                HELPCONTENT.pop();
+            }
+        });
+
+        test("_showPage preserves regular black-and-white SVG icon details in dark mode", () => {
+            const svg =
+                '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:#292929;opacity:0.4"/><path style="fill:#ffffff"/></svg>';
+            const src = "data:image/svg+xml;base64," + window.btoa(svg);
+            HELPCONTENT.push(["Dark Black White Icon", "Icon description", src]);
+            document.body.classList.add("dark");
+
+            try {
+                const activity = createMockActivity();
+                const hw = new HelpWidget(activity, false);
+                jest.runAllTimers();
+
+                hw._showPage(HELPCONTENT.length - 1);
+
+                const helpBody = document.getElementById("helpBodyDiv");
+                const img = helpBody.querySelector("img");
+                const normalizedSvg = window.atob(
+                    img.getAttribute("src").replace("data:image/svg+xml;base64,", "")
+                );
+
+                expect(img.classList.contains("help-tour-icon")).toBe(true);
+                expect(img.classList.contains("help-tour-white-icon")).toBe(false);
+                expect(normalizedSvg).toContain("opacity:1");
+                expect(normalizedSvg).toContain("fill:#ffffff");
+            } finally {
+                HELPCONTENT.pop();
+            }
+        });
+
         test("_showPage preserves regular black-and-white SVG icon details in high contrast mode", () => {
             const svg =
                 '<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:#292929;opacity:0.4"/><path style="fill:#ffffff"/></svg>';
@@ -878,6 +986,25 @@ describe("HelpWidget", () => {
             blockHelpSpy.mockRestore();
         });
 
+        test("announces Help closed before showing the tour starter hint", () => {
+            const activity = createMockActivity();
+            new HelpWidget(activity, false);
+            announceToScreenReader.mockClear();
+
+            mockWidgetWindow.onclose();
+
+            // Both must fire: textMsg() itself also calls announceToScreenReader
+            // in production, and the shared live region queues rather than lets
+            // the hint silently overwrite "Help closed" before it's read.
+            const announceOrder = announceToScreenReader.mock.invocationCallOrder[0];
+            const textMsgOrder = activity.textMsg.mock.invocationCallOrder[0];
+            expect(announceToScreenReader).toHaveBeenCalledWith("Help closed");
+            expect(activity.textMsg).toHaveBeenCalledWith(
+                "Start by dragging a block from the left panel and connect it to the Start block."
+            );
+            expect(announceOrder).toBeLessThan(textMsgOrder);
+        });
+
         test("closing a custom card does not show the tour starter hint", () => {
             const activity = createMockActivity();
             HelpWidget.showCard(activity, {
@@ -927,6 +1054,16 @@ describe("HelpWidget", () => {
                 ...overrides
             };
         }
+
+        test("does not re-announce Help opened when paging to another block", () => {
+            const activity = createMockActivity();
+            const hw = new HelpWidget(activity, false);
+            announceToScreenReader.mockClear();
+
+            hw._blockHelp(createBlockMock());
+
+            expect(announceToScreenReader).not.toHaveBeenCalled();
+        });
 
         test("load button loads simple block when helpString length < 4", () => {
             const activity = createMockActivity();
@@ -1440,7 +1577,7 @@ describe("block help artwork", () => {
 
     test.each([
         ["en", undefined, "documentation"],
-        ["he", undefined, "documentation"],
+        ["he", undefined, "documentation-he"],
         ["es", undefined, "documentation-es"],
         ["pt", undefined, "documentation-pt"],
         ["ja", undefined, "documentation-ja"],
@@ -1534,5 +1671,111 @@ describe("block help artwork", () => {
 
         const img = document.querySelector("#helpBodyDiv img.blockImage");
         expect(img.getAttribute("src")).toBe("Docs/documentation-es/pitch_block.svg");
+    });
+});
+
+describe("block help image alt text", () => {
+    test("uses the translated block label", () => {
+        const hw = Object.create(HelpWidget.prototype);
+        expect(hw._blockImageAlt({ staticLabels: ["set instrument"] }, "settimbre")).toBe(
+            "set instrument"
+        );
+    });
+
+    test("falls back to the block name when there is no label", () => {
+        const hw = Object.create(HelpWidget.prototype);
+        expect(hw._blockImageAlt({ staticLabels: [""] }, "heap")).toBe("heap");
+        expect(hw._blockImageAlt({ staticLabels: [] }, "heap")).toBe("heap");
+        expect(hw._blockImageAlt(undefined, "heap")).toBe("heap");
+    });
+
+    test("help for a block on the canvas sets the image alt", () => {
+        const activity = createMockActivity({
+            blockList: [
+                {
+                    name: "settimbre",
+                    protoblock: {
+                        staticLabels: ["set instrument"],
+                        helpString: ["Set instrument help", "documentation"]
+                    }
+                }
+            ]
+        });
+        activity.blocks.activeBlock = 0;
+
+        new HelpWidget(activity, true);
+        jest.runAllTimers();
+
+        const img = document.querySelector("#helpBodyDiv img.blockImage");
+        expect(img.getAttribute("src")).toBe("Docs/documentation/settimbre_block.svg");
+        expect(img.alt).toBe("set instrument");
+    });
+
+    test("help opened for a named block sets the image alt", () => {
+        const block = {
+            name: "pitch",
+            staticLabels: ["pitch"],
+            helpString: ["Pitch help", "documentation"],
+            beginnerModeBlock: true,
+            palette: { name: "pitch", palettes: { showPalette: jest.fn() } }
+        };
+        const activity = createMockActivity({ protoBlockDict: { pitch: block } });
+
+        HelpWidget.showBlockHelp(activity, "pitch");
+        jest.runAllTimers();
+
+        const img = document.querySelector("#helpBodyDiv img.blockImage");
+        expect(img.alt).toBe("pitch");
+    });
+});
+
+describe("Hebrew block help artwork", () => {
+    afterEach(() => {
+        localStorage.languagePreference = "en";
+    });
+
+    test("help for a block on the canvas uses documentation-he", () => {
+        localStorage.languagePreference = "he";
+        const activity = createMockActivity({
+            blockList: [
+                {
+                    name: "repeat",
+                    protoblock: {
+                        staticLabels: ["repeat"],
+                        helpString: ["Repeat help", "documentation"]
+                    }
+                }
+            ]
+        });
+        activity.blocks.activeBlock = 0;
+
+        new HelpWidget(activity, true);
+        jest.runAllTimers();
+
+        const img = document.querySelector("#helpBodyDiv img.blockImage");
+        expect(img.getAttribute("src")).toBe("Docs/documentation-he/repeat_block.svg");
+    });
+});
+
+describe("committed block help artwork", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const docsDir = path.join(__dirname, "..", "..", "..", "Docs");
+    const folders = fs.readdirSync(docsDir).filter(dir => /^documentation(-|$)/.test(dir));
+
+    test.each(folders)("every block image in %s is a complete, non-empty SVG", folder => {
+        const broken = fs
+            .readdirSync(path.join(docsDir, folder))
+            .filter(file => file.endsWith("_block.svg"))
+            .filter(file => {
+                const svg = fs.readFileSync(path.join(docsDir, folder, file), "utf8");
+                // A cut-off file never closes the <svg>, and an empty one
+                // is saved with a zero width or height and nothing in it.
+                return (
+                    !svg.trimEnd().endsWith("</svg>") ||
+                    /<svg[^>]*\s(?:width|height)="0(?:\.0+)?(?:px)?"/.test(svg)
+                );
+            });
+        expect(broken).toEqual([]);
     });
 });
