@@ -54,6 +54,9 @@ class ReflectionSession {
             };
             this.chatHistory.push(turn);
             this._unansweredTurn = turn;
+            if (typeof this._syncSummaryButton === "function") {
+                this._syncSummaryButton();
+            }
 
             const reply = await this.generateBotReply(
                 nextMessage.text,
