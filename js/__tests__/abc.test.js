@@ -2037,7 +2037,7 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         expect(notes[0].pitches.map(p => p.name)).toEqual(["C", "E"]);
     });
 
-    it("exports bare-string pitches inside an incomplete triplet and handles nullish notes", () => {
+    it("exports bare-string pitches inside an incomplete triplet and handles null chord continuations", () => {
         const body = exportBody([tri("C4"), tri("D4"), quarter("G4")]);
         expect(body).toBe("(3:2:2C2D2 G4 ");
         const notes = parseNotes(body).filter(e => e.el_type === "note");
@@ -2051,6 +2051,54 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         ]);
         expect(nullishBody).toBe("(3:2:2[C]2D2 G4 ");
         expect(parseNotes(nullishBody).filter(e => e.el_type === "note")).toHaveLength(3);
+
+        const midChordNullBody = exportBody([
+            tri(["C4"], 1),
+            tri(null, 1),
+            tri(["E4"], 1),
+            tri(["D4"]),
+            tri(["F4"])
+        ]);
+        expect(midChordNullBody).toBe("(3:2[CE]2D2F2 ");
+        expect(parseNotes(midChordNullBody).filter(e => e.el_type === "note")).toHaveLength(3);
+    });
+
+    it("emits timed rests for standalone null pitches inside complete and incomplete tuplets", () => {
+        const midNullBody = exportBody([tri(["C4"]), tri(null), tri(["D4"])]);
+        expect(midNullBody).toBe("(3:2C2z2D2 ");
+        const midNotes = parseNotes(midNullBody).filter(e => e.el_type === "note");
+        expect(midNotes).toHaveLength(3);
+        expect(midNotes[1].rest).toBeDefined();
+
+        const leadNullBody = exportBody([tri(null), tri(["C4"]), tri(["D4"])]);
+        expect(leadNullBody).toBe("(3:2z2C2D2 ");
+        const leadNotes = parseNotes(leadNullBody).filter(e => e.el_type === "note");
+        expect(leadNotes).toHaveLength(3);
+        expect(leadNotes[0].rest).toBeDefined();
+
+        const incompleteNullBody = exportBody([tri(["C4"]), tri(null), quarter(["G4"])]);
+        expect(incompleteNullBody).toBe("(3:2:2C2z2 G4 ");
+        const incompleteNotes = parseNotes(incompleteNullBody).filter(e => e.el_type === "note");
+        expect(incompleteNotes).toHaveLength(3);
+        expect(incompleteNotes[1].rest).toBeDefined();
+
+        const barNullBody = exportBody([
+            tri(["C4"]),
+            tri(null),
+            tri(["D4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            tri(["C4"]),
+            tri(["D4"]),
+            tri(["E4"]),
+            quarter(["G4"])
+        ]);
+        expect(barNullBody).toBe("(3:2C2z2D2 (3:2C2D2E2 (3:2C2D2E2 (3:2C2D2E2 | G4 ");
+        expect(parseNotes(barNullBody).some(e => e.el_type === "bar")).toBe(true);
     });
 
     it("exports dotted sequential chord components inside a tuplet with accurate duration", () => {

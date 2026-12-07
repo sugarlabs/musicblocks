@@ -752,8 +752,14 @@ class AbcExporter {
             }
 
             const rawNote = tupletNotes[NOTATIONNOTE];
-            const noteList =
-                typeof rawNote === "string" ? (rawNote === "" ? [] : [rawNote]) : rawNote;
+            const isChordContinuation =
+                activeChordId > 0 && tupletNotes[NOTATIONINSIDECHORD] === activeChordId;
+            let noteList = rawNote;
+            if (typeof rawNote === "string") {
+                noteList = rawNote === "" ? [] : [rawNote];
+            } else if ((rawNote === null || rawNote === undefined) && !isChordContinuation) {
+                noteList = [];
+            }
 
             if (Array.isArray(noteList)) {
                 // A staged note with no pitches is silence for its duration, the same as
@@ -801,7 +807,7 @@ class AbcExporter {
                     activeChordId = 0;
                     k++;
                 }
-            } else if (activeChordId > 0 && tupletNotes[NOTATIONINSIDECHORD] === activeChordId) {
+            } else if (isChordContinuation) {
                 if (closesTupletChord(i + j, activeChordId, tupletNotes[NOTATIONTUPLETVALUE])) {
                     this.parts.push("]");
                     emitTupletDuration(tupletNotes);
@@ -843,7 +849,13 @@ class AbcExporter {
             this.counter += 1;
         }
 
-        let notes = typeof obj[NOTATIONNOTE] === "string" ? [obj[NOTATIONNOTE]] : obj[NOTATIONNOTE];
+        const rawObjNote = obj[NOTATIONNOTE];
+        let notes = [];
+        if (typeof rawObjNote === "string") {
+            notes = rawObjNote === "" ? [] : [rawObjNote];
+        } else if (Array.isArray(rawObjNote)) {
+            notes = rawObjNote;
+        }
         if (notes.length === 0) {
             notes = ["R"];
         }
@@ -939,7 +951,9 @@ class AbcExporter {
                     this.parts.push("[");
                 }
 
-                this.parts.push(this.__toABCnote(notes[0]));
+                if (!((rawObjNote === null || rawObjNote === undefined) && inChordContinuation)) {
+                    this.parts.push(this.__toABCnote(notes[0]));
+                }
 
                 if (
                     i === this.staging.length - 1 ||
