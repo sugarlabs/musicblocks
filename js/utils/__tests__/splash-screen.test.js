@@ -169,6 +169,23 @@ describe("splash-screen", () => {
         getItemSpy.mockRestore();
     });
 
+    test("routes the loading text through the translation function once i18next is initialized", () => {
+        global.LOADING_TEXTS = ["one"];
+        global.requirejs = jest.fn((deps, callback) => callback(text => `translated:${text}`));
+        window.requirejs = global.requirejs;
+        window.i18next = { isInitialized: true };
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        jest.advanceTimersByTime(3000);
+        jest.advanceTimersByTime(1500);
+
+        expect(document.getElementById("loadingText").textContent).toBe("translated:one");
+
+        delete window.i18next;
+    });
+
     test("does not reload when writing the new language preference throws", () => {
         // jsdom's location.reload() is a non-configurable own property, so it
         // cannot be mocked directly. It throws jsdom's "Not implemented:

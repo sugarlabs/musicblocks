@@ -90,6 +90,34 @@ describe("fullscreen-toggle", () => {
         expect(typeof window.setIcon).toBe("function");
     });
 
+    test.each(["webkitRequestFullscreen", "msRequestFullscreen", "mozRequestFullscreen"])(
+        "openFullscreen falls back to %s when requestFullscreen is unavailable",
+        methodName => {
+            const method = jest.fn();
+            document.documentElement[methodName] = method;
+
+            const { openFullscreen } = require("../fullscreen-toggle");
+            openFullscreen();
+
+            expect(method).toHaveBeenCalled();
+            delete document.documentElement[methodName];
+        }
+    );
+
+    test.each(["webkitExitFullscreen", "msExitFullscreen", "mozExitFullscreen"])(
+        "closeFullscreen falls back to %s when exitFullscreen is unavailable",
+        methodName => {
+            const method = jest.fn();
+            document[methodName] = method;
+
+            const { closeFullscreen } = require("../fullscreen-toggle");
+            closeFullscreen();
+
+            expect(method).toHaveBeenCalled();
+            delete document[methodName];
+        }
+    );
+
     test("every vendor-prefixed fullscreenchange event updates the icon and tooltip", () => {
         global._ = text => text;
         Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
