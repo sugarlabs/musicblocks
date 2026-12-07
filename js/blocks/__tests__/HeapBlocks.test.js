@@ -484,4 +484,67 @@ describe("setupHeapBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", 70);
         });
     });
+
+    describe("SortHeapBlock", () => {
+        it("should sort numbers numerically and place numbers before strings", () => {
+            setTurtleHeap(0, ["sol", 10, "do", 2, -3]);
+            const sortHeapBlock = createdBlocks["sortHeap"];
+            sortHeapBlock.flow([], logo, 0);
+            expect(logo.turtleHeaps[0]).toEqual([-3, 2, 10, "do", "sol"]);
+        });
+
+        it("should initialize an empty heap when sorting an uninitialized turtle heap", () => {
+            const sortHeapBlock = createdBlocks["sortHeap"];
+            sortHeapBlock.flow([], logo, 5);
+            expect(logo.turtleHeaps[5]).toEqual([]);
+        });
+    });
+
+    describe("HeapContainsBlock", () => {
+        it("should return true if value is in the heap and false otherwise", () => {
+            setTurtleHeap(0, [10, "C4", 30]);
+            const blk = 80;
+            activity.blocks.blockList[blk] = { connections: [null, 81] };
+            const containsBlock = createdBlocks["heapContains"];
+
+            logo.parseArg.mockReturnValue("C4");
+            expect(containsBlock.arg(logo, 0, blk, null)).toBe(true);
+
+            logo.parseArg.mockReturnValue("D4");
+            expect(containsBlock.arg(logo, 0, blk, null)).toBe(false);
+            expect(containsBlock.arg(logo, 9, blk, null)).toBe(false);
+        });
+
+        it("should call errorMsg and return false if input connection is null", () => {
+            const blk = 82;
+            activity.blocks.blockList[blk] = { connections: [null, null] };
+            const containsBlock = createdBlocks["heapContains"];
+            expect(containsBlock.arg(logo, 0, blk, null)).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", blk);
+        });
+    });
+
+    describe("HeapIndexOfBlock", () => {
+        it("should return the 1-based index when present and -1 when absent", () => {
+            setTurtleHeap(0, ["do", "re", "mi"]);
+            const blk = 90;
+            activity.blocks.blockList[blk] = { connections: [null, 91] };
+            const indexOfBlock = createdBlocks["heapIndexOf"];
+
+            logo.parseArg.mockReturnValue("re");
+            expect(indexOfBlock.arg(logo, 0, blk, null)).toBe(2);
+
+            logo.parseArg.mockReturnValue("fa");
+            expect(indexOfBlock.arg(logo, 0, blk, null)).toBe(-1);
+            expect(indexOfBlock.arg(logo, 9, blk, null)).toBe(-1);
+        });
+
+        it("should call errorMsg and return -1 if input connection is null", () => {
+            const blk = 92;
+            activity.blocks.blockList[blk] = { connections: [null, null] };
+            const indexOfBlock = createdBlocks["heapIndexOf"];
+            expect(indexOfBlock.arg(logo, 0, blk, null)).toBe(-1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", blk);
+        });
+    });
 });
