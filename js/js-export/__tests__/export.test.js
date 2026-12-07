@@ -972,4 +972,20 @@ describe("MusicBlocks Class", () => {
             expect(mockMouse.run).toHaveBeenCalledTimes(1);
         });
     });
+
+    describe("Heap sort and query methods", () => {
+        test("sortHeap sorts numbers before strings, heapContains and heapIndexOf query entries", () => {
+            globalActivity.logo.turtleHeaps = { 0: ["sol", 10, "do", 2, -1] };
+            musicBlocks.sortHeap();
+            expect(globalActivity.logo.turtleHeaps[0]).toEqual([-1, 2, 10, "do", "sol"]);
+
+            expect(musicBlocks.heapContains("do")).toBe(true);
+            expect(musicBlocks.heapContains("fa")).toBe(false);
+            expect(musicBlocks.heapContains(null)).toBe(false);
+
+            expect(musicBlocks.heapIndexOf("do")).toBe(4);
+            expect(musicBlocks.heapIndexOf("fa")).toBe(-1);
+            expect(musicBlocks.heapIndexOf(undefined)).toBe(-1);
+        });
+    });
 });
