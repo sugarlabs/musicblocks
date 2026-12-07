@@ -3488,3 +3488,306 @@ table {
 .pitch-staircase-step.active {
     background-color: var(--color-selector-selected);
 }
+
+
+
+
+/* =====================================================
+   MUSIC BLOCKS - MODERN PALETTE SIDEBAR
+   Consolidated CSS-only redesign
+   ===================================================== */
+
+/* 1. Main sidebar */
+#palette.flex-palette {
+    width: fit-content !important;
+    max-width: 190px !important;
+    flex: 0 0 auto !important;
+    align-self: flex-start;
+    box-sizing: border-box;
+
+    background: #172338 !important;
+    color: #f1f5f9 !important;
+
+    border: 1px solid #347fc2 !important;
+    border-radius: 12px !important;
+
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+
+    overflow: visible !important;
+
+    transition:
+        height 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 180ms ease;
+}
+
+/* 2. Inner container */
+#palette.flex-palette > div {
+    width: auto !important;
+    max-width: 100%;
+    flex: 0 0 auto !important;
+    box-sizing: border-box;
+
+    background: #172338 !important;
+    border-radius: 11px !important;
+
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+/* 3. Tables */
+#palette.flex-palette table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box;
+
+    background: transparent !important;
+    color: #f1f5f9 !important;
+}
+
+#palette.flex-palette table td,
+#palette.flex-palette table tr,
+#palette.flex-palette table tbody,
+#palette.flex-palette table thead {
+    background-color: transparent !important;
+}
+
+/* 4. Top toolbar */
+#palette.flex-palette table:first-of-type {
+    background: #10284b !important;
+    border-radius: 10px 10px 0 0 !important;
+    overflow: hidden;
+    border-bottom: 1px solid #347fc2;
+}
+
+#palette.flex-palette table:first-of-type td {
+    border: none !important;
+    border-radius: 7px !important;
+    overflow: hidden;
+
+    transition:
+        background-color 180ms ease,
+        box-shadow 180ms ease;
+}
+
+/* Toolbar hover */
+#palette.flex-palette table:first-of-type td:hover {
+    background-color: #285687 !important;
+}
+
+/* Selected toolbar item */
+#palette.flex-palette table:first-of-type td[aria-selected="true"] {
+    background: #1d4777 !important;
+    box-shadow: inset 0 -3px 0 #49baff;
+}
+
+/* Toolbar icons */
+#palette.flex-palette table:first-of-type td img {
+    object-fit: contain;
+    border-radius: 5px;
+}
+
+/* 5. Category list */
+#palette.flex-palette table:nth-of-type(2) {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    table-layout: auto;
+
+    background: #172338 !important;
+    border-radius: 0 0 10px 10px;
+}
+
+/* Search and category rows */
+#palette.flex-palette table:nth-of-type(2) tr {
+    background: transparent !important;
+    border: none !important;
+
+    transition:
+        background-color 180ms ease;
+}
+
+/* 6. Individual category items */
+#palette.flex-palette table:nth-of-type(2) tbody tr {
+    border-radius: 8px !important;
+    overflow: hidden;
+    clip-path: inset(0 round 8px);
+
+    box-sizing: border-box;
+    margin: 2px 3px !important;
+}
+
+/* Category cells */
+#palette.flex-palette table:nth-of-type(2) tbody tr td {
+    background: transparent !important;
+    border: none !important;
+    vertical-align: middle;
+    box-sizing: border-box;
+}
+
+/* Category icon alignment */
+#palette.flex-palette table:nth-of-type(2) tbody tr td:first-child {
+    padding-left: 7px !important;
+}
+
+/* Category labels */
+#palette.flex-palette table:nth-of-type(2) tbody tr td:last-child {
+    color: #e2eaf5 !important;
+    font-size: 15px !important;
+    font-weight: 500;
+
+    max-width: 115px !important;
+    padding-left: 5px !important;
+    padding-right: 8px !important;
+}
+
+/* Category icons */
+#palette.flex-palette table:nth-of-type(2) img {
+    object-fit: contain;
+    vertical-align: middle;
+}
+
+/* Category hover */
+#palette.flex-palette table:nth-of-type(2) tbody tr:hover,
+#palette.flex-palette table:nth-of-type(2) tbody tr:hover td {
+    background: #293e59 !important;
+}
+
+/* 7. Search row */
+#palette.flex-palette table:nth-of-type(2) tr:first-child {
+    background: #1e3049 !important;
+    border-bottom: 1px solid #347fc2 !important;
+    border-radius: 8px !important;
+}
+
+#palette.flex-palette table:nth-of-type(2) tr:first-child:hover {
+    background: #294361 !important;
+}
+
+/* 8. Keyboard accessibility */
+#palette.flex-palette [data-keyboard-focus="true"] {
+    background: #294d76 !important;
+    outline: 2px solid #55bdff !important;
+    outline-offset: -2px;
+    border-radius: 6px;
+}
+
+/* 9. Collapse / expand arrow */
+#palette {
+    position: relative;
+    z-index: 20;
+}
+
+#palette #paletteToggle {
+    position: absolute !important;
+    left: calc(100% - 1px) !important;
+    right: auto !important;
+
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+
+    width: 28px !important;
+    min-width: 28px !important;
+
+    border: 1px solid #347fc2 !important;
+    border-left: 0 !important;
+    border-radius: 0 16px 16px 0 !important;
+
+    background: #1d4777 !important;
+    color: #fff !important;
+
+    z-index: 30 !important;
+    box-shadow: 3px 3px 8px rgba(0, 0, 0, 0.2);
+
+    transition:
+        background-color 180ms ease,
+        box-shadow 180ms ease;
+}
+
+#palette #paletteToggle:hover {
+    background: #28649c !important;
+}
+
+/* 10. Dark theme */
+.dark #palette.flex-palette,
+.dark #palette.flex-palette > div {
+    background: #121c2d !important;
+}
+
+/* 11. High contrast theme */
+.highcontrast #palette.flex-palette {
+    border: 2px solid #ffffff !important;
+    box-shadow: none;
+    border-radius: 12px !important;
+}
+
+.highcontrast #palette.flex-palette td {
+    color: #ffffff !important;
+}
+
+.highcontrast #palette.flex-palette [data-keyboard-focus="true"] {
+    outline: 3px solid #ffffff !important;
+}
+
+/* 12. Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+    #palette.flex-palette,
+    #palette.flex-palette > div,
+    #palette.flex-palette tr,
+    #palette #paletteToggle {
+        transition: none !important;
+    }
+}
+
+
+/* =========================================
+   Palette - Remove Right-Side Empty Space
+   ========================================= */
+
+/* Keep sidebar sized to its content */
+#palette.flex-palette {
+    width: max-content !important;
+    max-width: 190px !important;
+    box-sizing: border-box;
+}
+
+/* Let inner container use the sidebar width */
+#palette.flex-palette > div {
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+}
+
+/* Fill the available sidebar width */
+#palette.flex-palette table:first-of-type,
+#palette.flex-palette table:nth-of-type(2) {
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    margin: 0 !important;
+}
+
+/* Remove unwanted right-side cell spacing */
+#palette.flex-palette table td {
+    padding-right: 0 !important;
+}
+
+/* Keep category labels properly aligned */
+#palette.flex-palette table:nth-of-type(2) td:last-child {
+    padding-right: 8px !important;
+}
+
+/* Prevent content from overflowing */
+#palette.flex-palette table {
+    table-layout: auto;
+}
+
+/* Preserve rounded edges */
+#palette.flex-palette {
+    border-radius: 12px !important;
+}
+
+#palette.flex-palette > div {
+    border-radius: 11px !important;
+}
