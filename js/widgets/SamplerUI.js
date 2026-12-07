@@ -623,15 +623,21 @@ const SamplerUI = {
                     }
                     try {
                         const url = await this.activity.logo.synth.stopRecording();
-                        if (url) {
-                            this.recordingURL = url;
+                        const recordedURL =
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo.synth &&
+                                this.activity.logo.synth.audioDataURL) ||
+                            url;
+                        if (recordedURL) {
+                            this.recordingURL = recordedURL;
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
-                                this.sampleData = url;
-                                this.sampleName = `Recorded Audio ${url}`;
+                                this.sampleData = recordedURL;
+                                this.sampleName = `Recorded Audio ${recordedURL}`;
                                 this._isRecordedSample = true;
                             }
                             if (this._playbackBtn && this._playbackBtn.classList) {
@@ -661,13 +667,10 @@ const SamplerUI = {
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
-                    if (
-                        this.activity &&
-                        this.activity.logo &&
-                        this.activity.logo.synth &&
-                        this.activity.logo.synth.audioURL
-                    ) {
-                        this.recordingURL = this.activity.logo.synth.audioURL;
+                    const synth = this.activity && this.activity.logo && this.activity.logo.synth;
+                    const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                    if (recordedURL) {
+                        this.recordingURL = recordedURL;
                     }
                     if (this.recordingURL) {
                         this.sampleData = this.recordingURL;

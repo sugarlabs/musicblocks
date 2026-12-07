@@ -3137,6 +3137,28 @@ function Synth() {
         }
     };
 
+    const _blobToDataURL = blob =>
+        new Promise(resolve => {
+            if (typeof FileReader === "undefined" || !blob || typeof blob !== "object") {
+                resolve(null);
+                return;
+            }
+            try {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    resolve(typeof reader.result === "string" ? reader.result : null);
+                };
+                reader.onerror = () => {
+                    logRecordingDebug("Error converting recording blob to data URL:", reader.error);
+                    resolve(null);
+                };
+                reader.readAsDataURL(blob);
+            } catch (e) {
+                logRecordingDebug("Error reading recording blob as data URL:", e);
+                resolve(null);
+            }
+        });
+
     /**
      * Stops Recording (Sampler microphone capture)
      * @function
@@ -3163,6 +3185,7 @@ function Synth() {
 
         _disposeRecordingPlayer();
         _revokeRecordingURL();
+        this.audioDataURL = null;
 
         const currentRecorder = this.micRecorder;
         const currentMic = this.mic;
@@ -3198,9 +3221,11 @@ function Synth() {
                         logRecordingDebug("Error creating recording URL:", e);
                     }
                 }
+                const sessionAudioDataURL = await _blobToDataURL(blob);
                 if (currentSession === this._recordingSessionId) {
                     this.recording = blob;
                     this.audioURL = sessionAudioURL;
+                    this.audioDataURL = sessionAudioDataURL;
                     return this.audioURL;
                 }
                 if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
@@ -3378,6 +3403,7 @@ function Synth() {
     this.noteFrequencies = {};
     this.startingPitch = "C4";
     this.audioURL = null;
+    this.audioDataURL = null;
     this.player = null;
     this.recording = null;
     this.startingPitchOctave = 4;

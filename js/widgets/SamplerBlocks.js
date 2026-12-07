@@ -124,14 +124,10 @@ const SamplerBlocks = {
                     !that.sampleData ||
                     that.sampleData === that.recordingURL ||
                     Boolean(that._isRecordedSample);
-                if (
-                    that.activity &&
-                    that.activity.logo &&
-                    that.activity.logo.synth &&
-                    that.activity.logo.synth.audioURL &&
-                    isRecorded
-                ) {
-                    that.recordingURL = that.activity.logo.synth.audioURL;
+                const synth = that.activity && that.activity.logo && that.activity.logo.synth;
+                const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                if (recordedURL && isRecorded) {
+                    that.recordingURL = recordedURL;
                     that.sampleData = that.recordingURL;
                     that.sampleName = `Recorded Audio ${that.recordingURL}`;
                     that._isRecordedSample = true;

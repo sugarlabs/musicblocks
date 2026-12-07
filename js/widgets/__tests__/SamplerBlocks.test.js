@@ -272,4 +272,59 @@ describe("SamplerBlocks", () => {
             global.CUSTOMSAMPLES = originalCustomSamples;
         }
     });
+
+    test("__save persists synth.audioDataURL (data: URL) instead of revocable blob URL across teardown and subsequent takes", () => {
+        const originalCustomSamples = global.CUSTOMSAMPLES;
+        global.CUSTOMSAMPLES = [];
+        const widget = makeWidget();
+        widget._setWidgetTimeout = fn => fn();
+        widget._addSample = () => {
+            global.CUSTOMSAMPLES.push([
+                widget.sampleName,
+                widget.sampleData,
+                widget.samplePitch,
+                widget.sampleOctave,
+                widget.centAdjustmentValue || 0
+            ]);
+        };
+
+        try {
+            const synth = {
+                audioURL: "blob:http://localhost/take-1",
+                audioDataURL: "data:audio/wav;base64,dGFrZTE="
+            };
+            widget.activity = {
+                textMsg: jest.fn(),
+                logo: { synth },
+                blocks: {
+                    loadNewBlocks: jest.fn()
+                }
+            };
+            widget.recordingURL = "blob:http://localhost/take-1";
+            widget.sampleData = "blob:http://localhost/take-1";
+            widget._isRecordedSample = true;
+            widget.samplePitch = "do";
+            widget.sampleOctave = "4";
+
+            widget.__save();
+
+            expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleData.startsWith("data:")).toBe(true);
+            const firstStack = widget.activity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(firstStack[1][1][1].value[1]).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(firstStack[2][1][1].value[1]).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(global.CUSTOMSAMPLES[0][1]).toBe("data:audio/wav;base64,dGFrZTE=");
+
+            // Simulate disposeAllInstruments() revoking blob URL and recording a second take
+            synth.audioURL = null;
+            synth.audioURL = "blob:http://localhost/take-2";
+            synth.audioDataURL = "data:audio/wav;base64,dGFrZTI=";
+
+            // Take 1 saved in CUSTOMSAMPLES and block stack remains an intact data: URL
+            expect(global.CUSTOMSAMPLES[0][1]).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(firstStack[1][1][1].value[1]).toBe("data:audio/wav;base64,dGFrZTE=");
+        } finally {
+            global.CUSTOMSAMPLES = originalCustomSamples;
+        }
+    });
 });
