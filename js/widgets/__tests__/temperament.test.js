@@ -1682,6 +1682,18 @@ describe("TemperamentWidget export tests", () => {
             (1200 * Math.log2(3)).toFixed(2)
         ]);
     });
+
+    test("_exportKbm downloads a valid .kbm file anchored to frequencies[0]", () => {
+        seedExportState();
+        widget.frequencies = [432, ...widget.frequencies.slice(1)];
+        const downloadSpy = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportKbm();
+
+        expect(downloadSpy).toHaveBeenCalledTimes(1);
+        expect(downloadSpy.mock.calls[0][1]).toBe("temperament-custom1.kbm");
+        expect(downloadSpy.mock.calls[0][0]).toContain("432");
+    });
 });
 
 describe("TemperamentWidget import tests", () => {
@@ -1755,5 +1767,32 @@ describe("TemperamentWidget import tests", () => {
             3000
         );
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
+    });
+
+    test("_importFile imports a .kbm file and calibrates reference frequency", () => {
+        seedImportState(widget);
+        feedFile(widget, "a432.kbm", "0\n0\n127\n60\n60\n432\n5");
+
+        widget._importFile();
+
+        expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+            expect.stringContaining("a432"),
+            expect.objectContaining({ pitchNumber: 5, octaveRatio: 2 })
+        );
+        expect(widget.activity.textMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Temperament imported:"),
+            3000
+        );
+    });
+
+    test("_importFile reports an error on invalid .kbm content", () => {
+        seedImportState(widget);
+        feedFile(widget, "bad.kbm", "not-a-valid-kbm");
+
+        widget._importFile();
+
+        expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Error reading .kbm file:")
+        );
     });
 });
