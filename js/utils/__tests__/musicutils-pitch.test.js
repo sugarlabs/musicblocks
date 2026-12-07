@@ -433,5 +433,26 @@ describe("musicutils-pitch", () => {
             expect(Number.isFinite(res5[1])).toBe(true);
             expect(Number.isFinite(res5[2])).toBe(true);
         });
+
+        it("skips invalid ratios and falls back to EDO when non-EDO lacks an A label", () => {
+            const { TEMPERAMENT } = require("../musicutils-temperament");
+            TEMPERAMENT.__test_bad_ratio = {
+                isEDO: false,
+                noteLabels: ["C", "X", "A"],
+                ratios: [1, -1, 5 / 3]
+            };
+            TEMPERAMENT.__test_no_a = {
+                isEDO: false,
+                noteLabels: ["C", "D"],
+                ratios: [1, 9 / 8]
+            };
+            try {
+                expect(pitch.frequencyToPitch(440, "__test_bad_ratio")).toEqual(["A", 4, 0]);
+                expect(pitch.frequencyToPitch(440, "__test_no_a")).toEqual(["A", 4, 0]);
+            } finally {
+                delete TEMPERAMENT.__test_bad_ratio;
+                delete TEMPERAMENT.__test_no_a;
+            }
+        });
     });
 });
