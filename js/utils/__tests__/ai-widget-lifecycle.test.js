@@ -326,5 +326,30 @@ describe("ai-widget-lifecycle", () => {
             expect(first.querySelector("div").id).toBe(first.getAttribute("aria-labelledby"));
             expect(second.querySelector("div").id).toBe(second.getAttribute("aria-labelledby"));
         });
+
+        it("replaces only banners with the same prefix when classPrefix is omitted", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send again to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(container.querySelectorAll(".reflection-consent-banner")).toHaveLength(1);
+            expect(container.querySelectorAll(".ai-consent-banner")).toHaveLength(2);
+        });
     });
 });

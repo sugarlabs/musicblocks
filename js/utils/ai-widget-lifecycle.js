@@ -153,14 +153,18 @@ function createWidgetLifecycle(widget, isActive) {
             const prefix = options.classPrefix || "ai";
 
             // Pressing again while the banner is up would stack a second one.
-            for (const old of container.querySelectorAll(`.${prefix}-consent-banner`)) {
-                old.remove();
+            // Filter by consentPrefix so a default ("ai") banner does not remove another widget's banner.
+            for (const old of container.querySelectorAll(".ai-consent-banner")) {
+                if (old.dataset.consentPrefix === prefix) {
+                    old.remove();
+                }
             }
 
             const titleId = `${prefix}-consent-title-${++consentTitleCounter}`;
 
             const banner = document.createElement("div");
             banner.className = `ai-consent-banner ${prefix}-consent-banner`;
+            banner.dataset.consentPrefix = prefix;
             banner.setAttribute("role", "region");
             banner.setAttribute("aria-labelledby", titleId);
             banner.style.padding = "16px 20px";
