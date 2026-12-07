@@ -112,6 +112,14 @@ describe("ReflectionWindow", () => {
             open();
 
             expect(button("Summary").style.background).toBe("gray");
+            expect(button("Summary").getAttribute("aria-disabled")).toBe("true");
+        });
+
+        test("marks Summary enabled when history meets minimum length", () => {
+            open(Array.from({ length: 10 }, () => ({ role: "meta", content: "Hi" })));
+
+            expect(button("Summary").style.background).toBe("");
+            expect(button("Summary").getAttribute("aria-disabled")).toBe("false");
         });
 
         test("wires each button to its action", () => {
@@ -171,6 +179,17 @@ describe("ReflectionWindow", () => {
             reflection.inputContainer.querySelector("button").onclick();
 
             expect(send).toHaveBeenCalledTimes(2);
+        });
+
+        test("sets accessible input label, flex shrinking, and button type", () => {
+            const reflection = open();
+            const sendBtn = reflection.inputContainer.querySelector("button");
+
+            expect(reflection.input.type).toBe("text");
+            expect(reflection.input.getAttribute("aria-label")).toBe("Type a message");
+            expect(reflection.input.style.minWidth).toBe("0");
+            expect(sendBtn.type).toBe("button");
+            expect(sendBtn.style.flexShrink).toBe("0");
         });
     });
 
@@ -249,6 +268,20 @@ describe("ReflectionWindow", () => {
             expect(reflection.AImentor).toBe("code");
             expect(reflection.codeButton.style.background).toBe("orange");
             expect(cleared.sort()).toEqual(["metaButton", "musicButton"]);
+        });
+
+        test("updates aria-pressed on real mentor toolbar buttons", () => {
+            const reflection = open();
+
+            expect(reflection.metaButton.getAttribute("aria-pressed")).toBe("true");
+            expect(reflection.codeButton.getAttribute("aria-pressed")).toBe("false");
+            expect(reflection.musicButton.getAttribute("aria-pressed")).toBe("false");
+
+            reflection.changeMentor("code");
+
+            expect(reflection.metaButton.getAttribute("aria-pressed")).toBe("false");
+            expect(reflection.codeButton.getAttribute("aria-pressed")).toBe("true");
+            expect(reflection.musicButton.getAttribute("aria-pressed")).toBe("false");
         });
     });
 });
