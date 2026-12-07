@@ -153,7 +153,10 @@ jobs:
                               repo,
                               commit_sha: run.head_sha
                             });
-                            const openPr = prs.find(p => p.state === "open") || prs[0];
+                            const openPr = prs.find(
+                              p => p.state === "open" && p.head && p.head.sha === run.head_sha &&
+                                (!run.head_branch || p.head.ref === run.head_branch)
+                            );
                             if (openPr) number = openPr.number;
                           }
                           if (!number) {
@@ -203,7 +206,9 @@ jobs:
                         const stateBranch = "automation/pr-push-state";
                         const statePath = "pr-push-state.json";
                         const pushedAt = new Date().toISOString();
-                        const eventSha = context.eventName === "push" ? context.sha : null;
+                        const eventSha = context.eventName === "push"
+                          ? context.sha
+                          : (matching[0] && matching[0].head && matching[0].head.sha) || null;
                         const branchRef = `heads/${stateBranch}`;
                         const maxAttempts = 3;
 
@@ -251,8 +256,14 @@ jobs:
                           let updated = false;
                           for (const pr of matching) {
                             const key = String(pr.number);
+                            const prSha = context.eventName === "workflow_run"
+                              ? (pr.head && pr.head.sha) || eventSha
+                              : eventSha;
+                            if (context.eventName === "workflow_run" && state[key] && prSha && state[key].sha === prSha) {
+                              continue;
+                            }
                             if (!newerPush(state[key], pushedAt)) continue;
-                            state[key] = pushRecord(pr, pushedAt, actor, eventSha);
+                            state[key] = pushRecord(pr, pushedAt, actor, prSha);
                             core.info(`Recorded push for PR #${pr.number} by ${actor} at ${pushedAt}.`);
                             updated = true;
                           }
