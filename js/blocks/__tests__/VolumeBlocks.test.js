@@ -443,6 +443,69 @@ describe("setupVolumeBlocks", () => {
             outerListener();
             expect(last(turtleObj.singer.synthVolume.piano)).toBe(50);
         });
+
+        it("matches drum names case-insensitively and stores under canonical technicalName", () => {
+            const setSynthVol2Block = createdBlocks["setsynthvolume2"];
+            const turtleObj = activity.turtles.ithTurtle(turtleIndex);
+            turtleObj.singer.instrumentNames = ["piano"];
+            turtleObj.singer.synthVolume = {};
+            turtleObj.singer.crescendoInitialVolume = {};
+            logo.synth.loadSynth = jest.fn();
+
+            DRUMNAMES.HiHat = ["hi-hat", "hihat"];
+            DRUMNAMES.BassDrum = ["bass drum", "bass-drum"];
+            DRUMNAMES.GrosseCaisse = ["grosse caisse", "caisse-claire"];
+            DRUMNAMES.Taiko = ["taiko", "japanese drum"];
+            try {
+                setSynthVol2Block.flow(["Hi Hat", 75, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "hihat");
+                expect(last(turtleObj.singer.synthVolume.hihat)).toBe(75);
+
+                setSynthVol2Block.flow(["hi-hat", 80, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "hihat");
+                expect(last(turtleObj.singer.synthVolume.hihat)).toBe(80);
+
+                setSynthVol2Block.flow(["Bass Drum", 65, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "bass-drum");
+                expect(last(turtleObj.singer.synthVolume["bass-drum"])).toBe(65);
+
+                setSynthVol2Block.flow(["bass-drum", 70, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "bass-drum");
+                expect(last(turtleObj.singer.synthVolume["bass-drum"])).toBe(70);
+
+                // Hyphenated technicalName must resolve to canonical key regardless of input spelling.
+                setSynthVol2Block.flow(["caisse claire", 55, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "caisse-claire");
+                expect(last(turtleObj.singer.synthVolume["caisse-claire"])).toBe(55);
+                expect(turtleObj.singer.synthVolume["caisse claire"]).toBeUndefined();
+
+                setSynthVol2Block.flow([" JAPANESE-DRUM ", 60, 100], logo, turtleIndex, "blkSSV2");
+                expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, "japanese drum");
+                expect(last(turtleObj.singer.synthVolume["japanese drum"])).toBe(60);
+
+                expect(activity.errorMsg).not.toHaveBeenCalledWith("Synth not found", "blkSSV2");
+            } finally {
+                delete DRUMNAMES.HiHat;
+                delete DRUMNAMES.BassDrum;
+                delete DRUMNAMES.GrosseCaisse;
+                delete DRUMNAMES.Taiko;
+            }
+        });
+
+        it("treats whitespace-only synth input as unknown and falls back to DEFAULTVOICE", () => {
+            const setSynthVol2Block = createdBlocks["setsynthvolume2"];
+            const turtleObj = activity.turtles.ithTurtle(turtleIndex);
+            turtleObj.singer.instrumentNames = ["piano"];
+            turtleObj.singer.synthVolume = {};
+            turtleObj.singer.crescendoInitialVolume = {};
+            logo.synth.loadSynth = jest.fn();
+
+            setSynthVol2Block.flow(["   ", 70, 100], logo, turtleIndex, "blkSSV2");
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Synth not found", "blkSSV2");
+            expect(logo.synth.loadSynth).toHaveBeenCalledWith(turtleIndex, DEFAULTVOICE);
+            expect(last(turtleObj.singer.synthVolume[DEFAULTVOICE])).toBe(70);
+        });
     });
 
     describe("SetSynthVolumeBlock", () => {
@@ -587,6 +650,14 @@ describe("setupVolumeBlocks", () => {
             );
             expect(ret).toEqual([99, 1]);
         });
+
+        it("should still play the notes inside when the value is 0", () => {
+            const decBlock = createdBlocks["decrescendo"];
+            activity.blocks.blockList["blkDec0"] = { name: "decrescendo" };
+            const ret = decBlock.flow([0, 99], logo, turtleIndex, "blkDec0");
+            expect(Singer.VolumeActions.doCrescendo).not.toHaveBeenCalled();
+            expect(ret).toEqual([99, 1]);
+        });
     });
 
     describe("CrescendoBlock", () => {
@@ -600,6 +671,14 @@ describe("setupVolumeBlocks", () => {
                 turtleIndex,
                 "blkCres"
             );
+            expect(ret).toEqual([88, 1]);
+        });
+
+        it("should still play the notes inside when the value is 0", () => {
+            const cresBlock = createdBlocks["crescendo"];
+            activity.blocks.blockList["blkCres0"] = { name: "crescendo" };
+            const ret = cresBlock.flow([0, 88], logo, turtleIndex, "blkCres0");
+            expect(Singer.VolumeActions.doCrescendo).not.toHaveBeenCalled();
             expect(ret).toEqual([88, 1]);
         });
     });

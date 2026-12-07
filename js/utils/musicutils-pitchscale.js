@@ -313,6 +313,43 @@ var getSharpFlatPreference = keySignature => {
 };
 
 /**
+ * Where a letter with one sharp or flat sits in an EDO name table that leaves it out, for a
+ * table that spaces sharps and flats as meantone does (X♯ one chromatic step above X, the
+ * step being C→D minus E→F). 19 EDO writes E♯ and B♯ but not F♭ and C♭, which are the
+ * same pitches there; the 12-EDO fallback played F♭ as E and C♭ as B instead.
+ * @param {Array<string>} edoNames - generateNoteNames(edo).
+ * @param {string} name - A letter with one ♯ or ♭, e.g. "F♭".
+ * @returns {Array|null} [the table's name for that pitch, octave shift], or null.
+ */
+var _edoEnharmonicSlot = (edoNames, name) => {
+    const match = /^([A-G])([♯♭])$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const n = edoNames.length;
+    const at = letter => edoNames.indexOf(letter);
+    const chromatic = at("D") - at("C") - (at("F") - at("E"));
+    if (["C", "D", "E", "F"].some(letter => at(letter) === -1) || chromatic < 1) {
+        return null;
+    }
+    const meantone = ["C", "D", "E", "F", "G", "A", "B"].every(letter => {
+        const sharp = at(letter + SHARP);
+        const flat = at(letter + FLAT);
+        return (
+            at(letter) !== -1 &&
+            (sharp === -1 || sharp === (at(letter) + chromatic) % n) &&
+            (flat === -1 || flat === (at(letter) - chromatic + n) % n)
+        );
+    });
+    if (!meantone) {
+        return null;
+    }
+    const position = at(match[1]) + (match[2] === SHARP ? chromatic : -chromatic);
+    const octaveShift = Math.floor(position / n);
+    return [edoNames[position - octaveShift * n], octaveShift];
+};
+
+/**
  * Convert a pitch, octave, and key signature to a numeric representation.
  * @function
  * @param {string} pitch - The pitch name (e.g., C, D, E).
@@ -591,16 +628,31 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
         }
 
-        // Special case: diminished 2nd (from unison)
+        // A diminished 2nd sounds the same as the unison but is a second, so it
+        // takes the next letter name spelled at the root's pitch: C to D𝄫, E to F♭,
+        // E𝄪 to F♯. Work this out from pitch numbers in a fixed reference octave
+        // (since getNumber clamps octaves outside 0..10) rather than from the major
+        // 2nd, which can need more accidentals than priorAttrs holds (F𝄪♯ from E𝄪).
         else if (interval === "diminished 2") {
-            majorNote = findMajorInterval("perfect 1");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
+            const letter = pitches[(pitches.indexOf(pitch1.toUpperCase()) + 1) % 7];
+            const octave = letter === "C" ? octave1 + 1 : octave1;
+            const normalizedRoot = note1
+                .replaceAll(SHARP + SHARP, DOUBLESHARP)
+                .replaceAll(FLAT + FLAT, DOUBLEFLAT);
+            const refOctave = 4;
+            const nextRefOctave = letter === "C" ? refOctave + 1 : refOctave;
+            const offset =
+                getNumber(normalizedRoot, refOctave, "equal") -
+                getNumber(letter, nextRefOctave, "equal");
+            const naturalIndex = priorAttrs.indexOf("");
+            if (offset < -2) {
+                accidental = DOUBLEFLAT + FLAT.repeat(-offset - 2);
+            } else if (offset > 2) {
+                accidental = DOUBLESHARP + SHARP.repeat(offset - 2);
             } else {
-                accidental = priorAttrs[index1 - 1];
+                accidental = priorAttrs[naturalIndex + offset];
             }
+            majorNote = [letter, octave];
         }
 
         // Handle standard diminished intervals not covered by microtonal cases
@@ -1001,6 +1053,8 @@ var getNoteFromSolfege = (
         offset = 0;
     }
 
+    // The key's offset, before the syllable's own accidental is added to it.
+    const keyOffset = offset;
     if (sharpFlat) {
         if (doubleSharp) {
             offset += 2;
@@ -1063,12 +1117,28 @@ var getNoteFromSolfege = (
         }
 
         let note = thisScale[index];
-        // In non-12 EDO temperaments, enharmonic spellings are distinct
-        // pitches, so the resolved note must honor the input's accidental.
-        // Use the already-parsed doubleSharp/normalizedNoteArg values rather
-        // than re-checking the raw noteArg, so ASCII ("##") and Unicode
-        // (DOUBLESHARP) double-sharp spellings resolve the same way.
-        if (octaveLength !== 12 && sharpFlat) {
+        const degreeName =
+            octaveLength !== 12 && movable
+                ? _movableDegreeName(keySignature, octaveLength, solfegePart, offset - keyOffset)
+                : null;
+        if (degreeName !== null) {
+            // getScaleAndHalfSteps() hands every natural tonic the flat list, so ti in
+            // G major came out G♭. 12 EDO respells it by the key later; outside 12 EDO
+            // G♭ and F♯ are different pitches, so take the degree from the scale this EDO
+            // builds for the key, the one Scalar Step walks. Its octave is the one that
+            // puts its letter nearest the 12-EDO note: C♭ for a B goes up one, B♯ for a
+            // C down one, and a 5-EDO scale that runs out of letters carries on above.
+            const letterPosition = (name, oct) => 7 * oct + "CDEFGAB".indexOf(name[0]);
+            octave += Math.round(
+                (letterPosition(note, octave) - letterPosition(degreeName, octave)) / 7
+            );
+            note = degreeName;
+        } else if (octaveLength !== 12 && sharpFlat) {
+            // In non-12 EDO temperaments, enharmonic spellings are distinct
+            // pitches, so the resolved note must honor the input's accidental.
+            // Use the already-parsed doubleSharp/normalizedNoteArg values rather
+            // than re-checking the raw noteArg, so ASCII ("##") and Unicode
+            // (DOUBLESHARP) double-sharp spellings resolve the same way.
             if (
                 doubleSharp ||
                 normalizedNoteArg.slice(-1) === "#" ||
@@ -1086,6 +1156,72 @@ var getNoteFromSolfege = (
         }
 
         return [note, octave, transpositionFloor];
+    }
+
+    return null;
+};
+
+/**
+ * The name movable Do gives a syllable outside 12 EDO: the degree of the scale the
+ * temperament builds for the key, moved by the syllable's own accidental. ti♯ in G
+ * major is F𝄪, which 19 EDO plays as G♭, not the G the 12-EDO lists give.
+ * @param {string} keySignature - The key, e.g. "G major".
+ * @param {number} edo - Pitches per octave.
+ * @param {string} syllable - The natural syllable, do to ti.
+ * @param {number} accidental - Chromatic steps the syllable adds (♯ +1, 𝄫 -2, …).
+ * @returns {string|null} The note name, or null when the scale isn't seven notes
+ *     or the temperament has no name for the altered degree.
+ */
+const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
+    const buildScaleFn =
+        typeof buildScale === "function"
+            ? buildScale
+            : typeof require !== "undefined"
+              ? require("./musicutils-buildscale").buildScale
+              : null;
+    const scale = buildScaleFn ? buildScaleFn(keySignature, edo)[0] : [];
+    const degree = SOLFEGENAMES.indexOf(syllable);
+    // Any seven-note scale names its degrees, even when an EDO without double
+    // sharps spells one with a letter twice: E♯ major in 19 EDO is E♯ G♭ A♭ A♯ B♯
+    // D♭ E♭ (F𝄪 is G♭ there), and the 12-EDO fallback, F G A A♯ C D E, is
+    // another set of pitches.
+    if (scale.length !== 8 || degree === -1) {
+        return null;
+    }
+
+    const name = scale[degree];
+    let alteration = accidental;
+    for (const sign of name.slice(1)) {
+        alteration += { [SHARP]: 1, [FLAT]: -1, [DOUBLESHARP]: 2, [DOUBLEFLAT]: -2 }[sign] || 0;
+    }
+
+    if (Math.abs(alteration) > 2) {
+        return null;
+    }
+
+    // The name as the temperament's own table spells it: 31 EDO writes a double
+    // sharp as ♯♯. 19 EDO has no double sharps, so F𝄪 is the step a sharp is
+    // above F♯ again: G♭ there.
+    const names = generateNoteNames(edo);
+    const letter = name[0];
+    const sign = alteration > 0 ? SHARP : FLAT;
+    const spellings =
+        alteration === 0
+            ? [""]
+            : Math.abs(alteration) === 1
+              ? [sign]
+              : [alteration > 0 ? DOUBLESHARP : DOUBLEFLAT, sign + sign];
+    for (const accidentals of spellings) {
+        if (names.includes(letter + accidentals)) {
+            return letter + accidentals;
+        }
+    }
+
+    const natural = names.indexOf(letter);
+    const single = names.indexOf(letter + sign);
+    if (Math.abs(alteration) === 2 && natural !== -1 && single !== -1) {
+        const n = names.length;
+        return names[(((2 * single - natural) % n) + n) % n];
     }
 
     return null;
@@ -1297,11 +1433,25 @@ function getNote(
             // would prematurely convert them to enharmonic equivalents and corrupt
             // the octave calculation.
             const edoNames = generateNoteNames(octaveLength);
-            const normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            let normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            // Fixed Do with an accidental names a letter: mi♯ is E♯. Resolving it in
+            // 12-EDO semitones instead gave F, a different pitch in 19 and 31 EDO.
+            const solfegeLetter = /^(do|re|mi|fa|sol|la|ti|si)([♯♭])$/u.exec(normalizedName);
+            if (!movable && solfegeLetter !== null) {
+                normalizedName =
+                    { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B", si: "B" }[
+                        solfegeLetter[1]
+                    ] + solfegeLetter[2];
+            }
             const edoIdx = edoNames.indexOf(normalizedName);
             const keyTonic = keySignature ? keySignatureToMode(keySignature)[0] : null;
+            const enharmonicSlot =
+                edoIdx === -1 ? _edoEnharmonicSlot(edoNames, normalizedName) : null;
             if (edoIdx !== -1) {
                 note = edoNames[edoIdx];
+            } else if (enharmonicSlot !== null) {
+                note = enharmonicSlot[0];
+                octave += enharmonicSlot[1];
             } else if (
                 normalizedName === "C" + FLAT &&
                 keyTonic === "C" + FLAT &&
@@ -1665,7 +1815,8 @@ var MusicUtilsPitchScale = {
     getNoteFromInterval,
     numberToPitch,
     getNoteFromSolfege,
-    getNote
+    getNote,
+    _edoEnharmonicSlot
 };
 
 if (typeof module !== "undefined" && module.exports) {
