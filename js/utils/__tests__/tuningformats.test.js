@@ -19,6 +19,9 @@
 
 const {
     parseSclFile,
+    parseKbmFile,
+    serializeKbmFile,
+    resolveKbmFrequency,
     parseModeJson,
     parseTemperamentJson,
     EDO_MIN,
@@ -324,5 +327,132 @@ describe("parseTemperamentJson", () => {
         expect(() =>
             parseTemperamentJson(JSON.stringify({ ...base, interval: ["perfect 1", "perfect 8"] }))
         ).toThrow("invalid interval");
+    });
+});
+
+describe("Scala .kbm support", () => {
+    it("parses a 0-size linear .kbm file with comments and CRLF", () => {
+        const content = [
+            "! Linear A4=432Hz mapping",
+            "0",
+            "0",
+            "127",
+            "60",
+            "69",
+            "432.0",
+            "12"
+        ].join("\r\n");
+
+        const kbm = parseKbmFile(content);
+        expect(kbm).toEqual({
+            mapSize: 0,
+            firstMidiNote: 0,
+            lastMidiNote: 127,
+            middleNote: 60,
+            referenceNote: 69,
+            referenceFrequency: 432,
+            formalOctave: 12,
+            mapping: []
+        });
+    });
+
+    it("parses an explicit mapping with unmapped 'x' keys and inline comments", () => {
+        const content = [
+            "! 7-note diatonic white-key mapping",
+            "12",
+            "21",
+            "108",
+            "60 C4",
+            "69 A4",
+            "440.0 Hz",
+            "7",
+            "0",
+            "x",
+            "1",
+            "x",
+            "2",
+            "3",
+            "x",
+            "4",
+            "x",
+            "5",
+            "x",
+            "6"
+        ].join("\n");
+
+        const kbm = parseKbmFile(content);
+        expect(kbm.mapSize).toBe(12);
+        expect(kbm.formalOctave).toBe(7);
+        expect(kbm.mapping).toEqual([0, null, 1, null, 2, 3, null, 4, null, 5, null, 6]);
+    });
+
+    it("rejects invalid .kbm files (empty, missing headers, inverted MIDI range, bad freq, wrong entry count)", () => {
+        expect(() => parseKbmFile("")).toThrow("empty content");
+        expect(() => parseKbmFile("0\n0\n127")).toThrow("at least 7 header lines");
+        expect(() => parseKbmFile("0\n70\n60\n60\n69\n440\n12")).toThrow(
+            "last MIDI note is less than first MIDI note"
+        );
+        expect(() => parseKbmFile("0\n0\n127\n60\n69\n-440\n12")).toThrow(
+            "reference frequency must be positive"
+        );
+        expect(() => parseKbmFile("2\n0\n127\n60\n69\n440\n12\n0")).toThrow(
+            "expected 2 mapping entries, got 1"
+        );
+        expect(() => parseKbmFile("1\n0\n127\n60\n69\n440\n12\n0\n1")).toThrow(
+            "expected 1 mapping entries, got more"
+        );
+        expect(() => parseKbmFile("1\n0\n127\n60\n69\n440\n12\nbad")).toThrow(
+            "invalid mapping entry"
+        );
+    });
+
+    it("serializes and round-trips .kbm definitions including unmapped keys", () => {
+        const def = {
+            mapSize: 4,
+            firstMidiNote: 36,
+            lastMidiNote: 96,
+            middleNote: 60,
+            referenceNote: 69,
+            referenceFrequency: 415,
+            formalOctave: 3,
+            mapping: [0, null, 1, 2]
+        };
+        const text = serializeKbmFile(def, "Baroque 415Hz");
+        expect(text).toContain("! Baroque 415Hz");
+        expect(parseKbmFile(text)).toEqual(def);
+    });
+
+    it("resolves frequencies accurately for A4=432Hz and unmapped/out-of-range keys", () => {
+        const scl = parseSclFile(
+            [
+                "12-EDO",
+                "12",
+                "100.0",
+                "200.0",
+                "300.0",
+                "400.0",
+                "500.0",
+                "600.0",
+                "700.0",
+                "800.0",
+                "900.0",
+                "1000.0",
+                "1100.0",
+                "1200.0"
+            ].join("\n")
+        );
+        const kbm = parseKbmFile("0\n21\n108\n60\n69\n432\n12");
+
+        const a4 = resolveKbmFrequency(kbm, scl.pitches, 69);
+        expect(a4.frequency).toBeCloseTo(432, 6);
+
+        const c4 = resolveKbmFrequency(kbm, scl.pitches, 60);
+        expect(c4.frequency).toBeCloseTo(432 * Math.pow(2, -9 / 12), 6);
+
+        expect(resolveKbmFrequency(kbm, scl.pitches, 10)).toBeNull();
+
+        const mappedKbm = parseKbmFile("2\n0\n127\n60\n60\n256\n1\n0\nx");
+        expect(resolveKbmFrequency(mappedKbm, scl.pitches, 60).frequency).toBeCloseTo(256, 6);
+        expect(resolveKbmFrequency(mappedKbm, scl.pitches, 61)).toBeNull();
     });
 });
