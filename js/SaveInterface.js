@@ -321,9 +321,10 @@ class SaveInterface {
         const finishDownload = name => {
             const dotExtension = extension ? "." + extension.toLowerCase() : "";
             const trimmedName = typeof name === "string" ? name.trim() : "";
+            const isDotOnly = /^\.+$/.test(trimmedName);
             const hasOnlyExtension =
                 dotExtension !== "" && trimmedName.toLowerCase() === dotExtension;
-            if (trimmedName === "" || hasOnlyExtension) {
+            if (trimmedName === "" || isDotOnly || hasOnlyExtension) {
                 console.debug("save cancelled");
                 // downloadURL() won't run to free a Blob URL, so free it here.
                 if (typeof URL.revokeObjectURL === "function") {
@@ -381,10 +382,16 @@ class SaveInterface {
                 filename = prompt(_("Filename:"), defaultfilename);
             }
         } else {
-            if (fileExt(defaultfilename) !== extension) {
-                defaultfilename += "." + extension;
+            const trimmedDefault =
+                typeof defaultfilename === "string" ? defaultfilename.trim() : "";
+            if (trimmedDefault === "" || /^\.+$/.test(trimmedDefault)) {
+                filename = trimmedDefault;
+            } else {
+                if (fileExt(defaultfilename) !== extension) {
+                    defaultfilename += "." + extension;
+                }
+                filename = defaultfilename;
             }
-            filename = defaultfilename;
         }
 
         console.debug("saving to " + filename);

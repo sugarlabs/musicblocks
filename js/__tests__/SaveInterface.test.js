@@ -233,8 +233,8 @@ describe("download", () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-svg");
     });
 
-    it.each(["", "   ", ".html", "  .HTML  "])(
-        "cancels download and revokes Blob URL when prompt receives blank or extension-only filename %j (#10051)",
+    it.each(["", "   ", ".", "..", "...", " . ", ".html", "  .HTML  "])(
+        "cancels download and revokes Blob URL when prompt receives blank, dot-only, or extension-only filename %j (#10051)",
         async blankName => {
             global.URL.revokeObjectURL = jest.fn();
             const onSuccess = jest.fn();
