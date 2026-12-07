@@ -3589,6 +3589,69 @@ describe("Blocks Foundation", () => {
 
                 expect(project[6][1][1]).toEqual({ value: "action" });
             });
+
+            it.each([
+                ["an empty workspace", [], ["foo", "foo1", "foo"], ["foo", "foo1", "foo2"]],
+                [
+                    "a small non-empty workspace",
+                    [
+                        { name: "action", trash: false, connections: [null, 1, null, null] },
+                        { name: "text", value: "action", trash: false, connections: [0] }
+                    ],
+                    ["action", "action2", "action"],
+                    ["action1", "action2", "action3"]
+                ]
+            ])(
+                "assigns unique action names in %s when collisions exceed blockList.length",
+                (_label, existingBlocks, incomingNames, expectedNames) => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = existingBlocks;
+                    const proto = { hasCapability: () => false, dockTypes: [] };
+                    blocks.protoBlockDict = { action: proto, text: proto, hidden: proto };
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn();
+                    mockActivity._suppressRefresh = true;
+
+                    const count = incomingNames.length;
+                    const project = [
+                        ...incomingNames.flatMap((name, i) => [
+                            [
+                                i * 2,
+                                ["action", { collapsed: false }],
+                                i * 100,
+                                0,
+                                [null, i * 2 + 1, count * 2 + i, null]
+                            ],
+                            [i * 2 + 1, ["text", { value: name }], 0, 0, [i * 2]]
+                        ]),
+                        ...incomingNames.map((_, i) => [
+                            count * 2 + i,
+                            "hidden",
+                            0,
+                            0,
+                            [i * 2, null]
+                        ])
+                    ];
+
+                    blocks._loadNewBlocksNow(project, 1);
+
+                    const existingNames = existingBlocks
+                        .filter(b => b.name === "text")
+                        .map(b => b.value);
+                    const names = incomingNames.map((_, i) => project[i * 2 + 1][1][1].value);
+                    expect(names).toEqual(expectedNames);
+                    expect(new Set([...existingNames, ...names]).size).toBe(
+                        existingNames.length + count
+                    );
+
+                    const builtActions = blocks._makeNewBlockWithConnections.mock.calls.filter(
+                        ([name]) => name === "action"
+                    );
+                    expect(builtActions.map(([, , conns]) => conns)).toEqual(
+                        incomingNames.map((_, i) => [null, i * 2 + 1, count * 2 + i, null])
+                    );
+                }
+            );
         });
 
         // A custom mode is saved in the browser of whoever made it, so a

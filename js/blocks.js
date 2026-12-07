@@ -6254,8 +6254,8 @@ class Blocks {
                     while (currentActionNames.includes(name)) {
                         name = oldName + i.toString();
                         i += 1;
-                        /** Should never happen... but just in case. */
-                        if (i > this.blockList.length) {
+                        /** Unreachable (N names, N + 1 candidates); safety guard only. */
+                        if (i > currentActionNames.length + 1) {
                             console.debug("Could not generate unique action name.");
                             break;
                         }
