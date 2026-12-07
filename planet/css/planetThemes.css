@@ -53,6 +53,12 @@
 .dark #view-more-chips {
     color: #e0e0e0 !important;
 }
+
+.dark .chipselect.cursor:not(.selected-special):hover,
+.dark .chipselect.cursor:not(.selected-special):focus-visible {
+    background-color: #2f6b2f;
+    color: #ffffff;
+}
 .dark #local-projects .card {
     background-color: #2a2a2a;
     color: #e0e0e0;
