@@ -1169,12 +1169,11 @@ class Logo {
             nextBlock = this.deps.utils.last(this.blockList[blk].connections);
         }
 
-        if (nextBlock !== null) {
-            if (nextBlock in tur.endOfClampSignals) {
-                tur.endOfClampSignals[nextBlock].push(listenerName);
-            } else {
-                tur.endOfClampSignals[nextBlock] = [listenerName];
-            }
+        const signalKey = nextBlock !== undefined ? nextBlock : null;
+        if (signalKey in tur.endOfClampSignals) {
+            tur.endOfClampSignals[signalKey].push(listenerName);
+        } else {
+            tur.endOfClampSignals[signalKey] = [listenerName];
         }
     }
 
