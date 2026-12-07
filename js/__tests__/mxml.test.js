@@ -2108,6 +2108,18 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(first.querySelector("time-modification")).toBeNull();
         expect(first.querySelector('tie[type="start"]')).not.toBeNull();
         expect(measures[1].querySelector('tie[type="stop"]')).not.toBeNull();
+        // No eighths add up to the 122 divisions left, so the continuation is one eighth
+        // at the ratio that makes it exactly that long.
+        const [rest] = Array.from(measures[1].querySelectorAll("note")).filter(
+            element => element.querySelector("voice").textContent === "2"
+        );
+        expect(rest.querySelector("type").textContent).toBe("eighth");
+        const actual = Number(rest.querySelector("actual-notes").textContent);
+        const normal = Number(rest.querySelector("normal-notes").textContent);
+        expect([actual, normal]).toEqual([96, 61]);
+        expect(((1536 / 8) * normal) / actual).toBe(
+            Number(rest.querySelector("duration").textContent)
+        );
     });
 
     it("gives a passage that starts while an earlier one still sounds voices of its own", () => {

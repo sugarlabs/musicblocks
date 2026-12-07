@@ -389,6 +389,27 @@ const _noteLength = (obj, divisionsPerWholeNote) => {
  * @returns {?Array<[number, number, number]>} [note value, dots, divisions] for each note, or
  *   null when no notes MusicXML has a type for add up to the length exactly.
  */
+/**
+ * The tuplet ratio that makes a note of the given size last exactly length divisions.
+ * @param {number} length - the divisions the note must last
+ * @param {number} size - the divisions the note lasts without a ratio
+ * @returns {?{actualNotes: number, normalNotes: number}} null when either is not a whole
+ *   number of divisions, or no ratio is needed
+ */
+const _exactRatio = (length, size) => {
+    const divisions = Math.round(length);
+    if (
+        !Number.isInteger(size) ||
+        Math.abs(length - divisions) > DIVISIONS_EPSILON ||
+        divisions <= 0 ||
+        divisions === size
+    ) {
+        return null;
+    }
+    const divisor = _gcd(size, divisions);
+    return { actualNotes: size / divisor, normalNotes: divisions / divisor };
+};
+
 const _tiedNoteValues = (length, divisionsPerWholeNote, timeModification = null) => {
     const scale = timeModification
         ? timeModification.normalNotes / timeModification.actualNotes
@@ -963,7 +984,15 @@ class MusicXMLExporter {
                                 values = _tiedNoteValues(fits, divisionsPerWholeNote);
                                 if (values !== null) partTuplet = null;
                             }
-                            if (values === null) values = [[null, 0, fits]];
+                            if (values === null) {
+                                // No notes add up to the part, so it is one note of its own
+                                // value under the exact ratio that gives its length.
+                                const noteValue = timeModification
+                                    ? note.entry[MXML_ROUNDDOWN]
+                                    : note.entry[1];
+                                partTuplet = _exactRatio(fits, divisionsPerWholeNote / noteValue);
+                                values = [[partTuplet ? noteValue : null, 0, fits]];
+                            }
                         }
                         if (values !== null) {
                             // Rests are cut the same way, but never tied.
