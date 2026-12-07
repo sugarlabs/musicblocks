@@ -137,7 +137,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
             let noteBeatValue, arg0, arg1;
             arg0 = getNoteCount(args[0], 3, blk);
 
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || !Number.isFinite(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 1 / 4;
             } else if (args[1] <= 0) {
@@ -1125,7 +1125,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
             let arg0, arg1;
             arg0 = getNoteCount(args[0], 3, blk);
 
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || !Number.isFinite(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 1 / 2;
             } else if (args[1] <= 0) {

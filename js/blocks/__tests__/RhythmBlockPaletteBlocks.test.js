@@ -305,6 +305,20 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             }
         });
 
+        it("shows the missing-input message for a NaN or Infinity note value", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const notFinite of [NaN, Infinity, -Infinity]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([2, notFinite], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkRhythm");
+                logo._timerManager.clearAll();
+            }
+        });
+
         it("should process rhythm inside tuplet with legacy non-object state", () => {
             const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
             logo.inMatrix = false;
@@ -894,6 +908,20 @@ describe("setupRhythmBlockPaletteBlocks", () => {
                     "No input provided",
                     "blkSTuplet"
                 );
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows the missing-input message for a NaN or Infinity note value", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const notFinite of [NaN, Infinity, -Infinity]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([3, notFinite], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkSTuplet");
                 logo._timerManager.clearAll();
             }
         });
