@@ -238,6 +238,18 @@ function setupToneActions(activity) {
 
             chorusDepth /= 100;
 
+            if (chorusRate <= 0) {
+                activity.errorMsg(_("Chorus rate must be greater than 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
+            if (delayTime < 0) {
+                activity.errorMsg(_("Chorus delay time must be greater than or equal to 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
             if (chorusDepth < 0 || chorusDepth > 1) {
                 activity.errorMsg(_("Depth is out of range."), blk);
                 activity.logo.stopTurtle = true;
@@ -293,6 +305,24 @@ function setupToneActions(activity) {
             octaves = safeNumber(octaves);
             baseFrequency = safeNumber(baseFrequency);
 
+            if (rate <= 0) {
+                activity.errorMsg(_("Phaser rate must be greater than 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
+            if (octaves < 0) {
+                activity.errorMsg(_("Phaser octaves must be greater than or equal to 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
+            if (baseFrequency <= 0) {
+                activity.errorMsg(_("Phaser base frequency must be greater than 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
             const tur = activity.turtles.ithTurtle(turtle);
 
             tur.singer.rate.push(rate);
@@ -341,6 +371,12 @@ function setupToneActions(activity) {
             depth = safeNumber(depth);
 
             depth /= 100;
+
+            if (frequency <= 0) {
+                activity.errorMsg(_("Tremolo frequency must be greater than 0."), blk);
+                activity.logo.stopTurtle = true;
+                return;
+            }
 
             if (depth < 0 || depth > 1) {
                 //.TRANS: Depth is the intesity of the tremolo or chorus effect.
@@ -437,6 +473,12 @@ function setupToneActions(activity) {
                     _("Partial must be less than or equal to %s.").replace(/%s/g, MAX_HARMONIC),
                     blk
                 );
+                activity.logo.stopTurtle = true;
+                return;
+            }
+
+            if (!Number.isInteger(harmonic)) {
+                activity.errorMsg(_("Partial must be a whole number."), blk);
                 activity.logo.stopTurtle = true;
                 return;
             }
