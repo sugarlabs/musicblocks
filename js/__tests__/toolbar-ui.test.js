@@ -224,6 +224,30 @@ describe("ToolbarUI - Visual Helpers", () => {
         }
     );
 
+    test.each([true, false])(
+        "init translates the My Project dropdown items (music blocks: %s)",
+        isMusicBlocks => {
+            const elements = new Map();
+            global.document.getElementById = jest.fn(id => {
+                if (!elements.has(id)) elements.set(id, createMockElement(id));
+                return elements.get(id);
+            });
+            global._THIS_IS_MUSIC_BLOCKS_ = isMusicBlocks;
+            global._ = jest.fn(text => `translated: ${text}`);
+
+            toolbar.init({ beginnerMode: false });
+
+            const labels = {
+                "git-create": "Track my project",
+                "git-commit": "Mark this moment",
+                "git-history": "Time travel"
+            };
+            for (const [id, label] of Object.entries(labels)) {
+                expect(elements.get(id)?.textContent).toBe(`translated: ${label}`);
+            }
+        }
+    );
+
     test("renderWrapIcon sets aria-label alongside data-tooltip, and updates both on toggle", () => {
         const mockWrapIcon = createMockElement("wrapTurtle");
         global.document.getElementById = jest.fn(id => {
