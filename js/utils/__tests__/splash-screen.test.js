@@ -24,10 +24,12 @@
 describe("splash-screen", () => {
     let domContentLoadedCallback;
     let addEventListenerSpy;
+    let originalLanguage;
 
     beforeEach(() => {
         jest.resetModules();
         jest.useFakeTimers();
+        originalLanguage = navigator.language;
 
         document.body.innerHTML = `
             <div id="loading-media"></div>
@@ -69,6 +71,10 @@ describe("splash-screen", () => {
         delete global.THIS_IS_TURTLE_BLOCKS;
         delete global.getSplashScreenSrc;
         delete global.LOADING_TEXTS;
+        Object.defineProperty(navigator, "language", {
+            value: originalLanguage,
+            configurable: true
+        });
     });
 
     test("renders the video splash by default", () => {
