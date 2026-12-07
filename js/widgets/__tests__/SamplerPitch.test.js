@@ -97,6 +97,15 @@ describe("SamplerPitch", () => {
         expect(widget._calculateFrequency()).toBe(261);
     });
 
+    test("_calculateFrequency guards out-of-bounds pitchCenter and invalid EDO", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: -1, accidentalCenter: 2, octaveCenter: 4 });
+        expect(widget._calculateFrequency()).toBe(261);
+        Object.assign(widget, { pitchCenter: 99, accidentalCenter: NaN, octaveCenter: Infinity });
+        expect(Number.isFinite(widget._calculateFrequency(0))).toBe(true);
+        expect(Number.isFinite(widget._calculateFrequency(NaN))).toBe(true);
+    });
+
     test("_parseSamplePitch reads the pitch, accidental and octave back", () => {
         const widget = makeWidget();
         Object.assign(widget, { samplePitch: "sol♭", sampleOctave: 3 });
