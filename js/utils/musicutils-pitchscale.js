@@ -938,7 +938,9 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
             temperament = "equal";
         }
         const octaveLength = TEMPERAMENT[temperament]["pitchNumber"];
-        const pitchIdx = pitchNumber % octaveLength;
+        // A pitch number below the starting pitch counts down from the top of
+        // the octave below; % alone gave a negative step that isn't in the table.
+        const pitchIdx = ((pitchNumber % octaveLength) + octaveLength) % octaveLength;
         const octaveFactor = Math.floor(pitchNumber / octaveLength);
 
         pitchNumber = pitchIdx + "";
