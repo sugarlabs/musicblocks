@@ -214,5 +214,18 @@ describe("JustLatticeMath", () => {
                 global._ = realGettext;
             }
         });
+
+        test("handles negative septimal exponents and unknown note/solfege accidentals", () => {
+            const subSeptimal = JustLatticeMath.computeCell(0, 0, -1, {
+                baseFreq: 261.6255653005986,
+                rootName: "C"
+            });
+            expect(subSeptimal.num).toBe(8);
+            expect(subSeptimal.den).toBe(7);
+            expect(subSeptimal.noteLabel).toContain("7+");
+
+            expect(JustLatticeMath.normalizeRootName("do###")).toBe("C");
+            expect(JustLatticeMath.normalizeRootName("X")).toBe("C");
+        });
     });
 });

@@ -1780,5 +1780,61 @@ describe("setupWidgetBlocks", () => {
             expect(logo._pendingJustRoot).toBeUndefined();
             expect(logo._pendingJustOctave).toBeUndefined();
         });
+
+        it("justkeyboard handles pitch/setkey2 clamps, plus/minus arithmetic, reuse, loading guard, and errors", () => {
+            const justKb = getBlock("justkeyboard");
+
+            // pitch block + setkey2 + arithmetic plus/minus/unknown/self-cycle
+            activity.blocks.blockList = {
+                justBlk: { connections: [null, "setkeyBlk", "endBlk"] },
+                setkeyBlk: { name: "setkey2", connections: ["justBlk", "rootNameBlk", "pitchBlk"] },
+                rootNameBlk: { name: "notename", value: "D" },
+                pitchBlk: {
+                    name: "pitch",
+                    connections: ["setkeyBlk", "pitchNote", "minusBlk", "hertzBlk"]
+                },
+                pitchNote: { name: "notename", value: "F#" },
+                minusBlk: { name: "minus", connections: ["pitchBlk", "plusBlk", "num1"] },
+                plusBlk: { name: "plus", connections: ["minusBlk", "num3", "num3"] },
+                num3: { name: "number", value: 3 },
+                num1: { name: "number", value: 1 },
+                hertzBlk: { name: "hertz", connections: ["pitchBlk", "badOp", "hertzBlk"] },
+                badOp: { name: "modulo", connections: ["hertzBlk", "num3", "num1"] }
+            };
+
+            const flowRes = justKb.flow(["D"], logo, 0, "justBlk");
+            expect(flowRes).toBeUndefined();
+            expect(logo._pendingJustRoot).toBe("F#");
+            expect(logo._pendingJustOctave).toBe(5);
+            expect(logo._pendingJustBaseFreq).toBeUndefined();
+
+            // Standalone setkey2 passes arg through
+            activity.blocks.blockList = {
+                justBlk: { connections: [null, "setkeyBlk", "endBlk"] },
+                setkeyBlk: { name: "setkey2", connections: ["justBlk", "rootNameBlk", null] },
+                rootNameBlk: { name: "notename", value: "G" }
+            };
+            expect(justKb.flow(["G"], logo, 0, "justBlk")).toEqual(["G", 1]);
+            expect(logo._pendingJustRoot).toBe("G");
+
+            // Missing blockList fallback
+            activity.blocks.blockList = null;
+            expect(justKb.flow([], logo, 0, "justBlk")).toBeUndefined();
+
+            // Reusing already-open justKeyboard and guarding while "loading"
+            const existingWidget = {
+                syncFromTurtle: jest.fn(),
+                widgetWindow: { show: jest.fn() }
+            };
+            logo.justKeyboard = existingWidget;
+            const listener = logo.setTurtleListener.mock.calls.slice(-1)[0][2];
+            listener();
+            expect(existingWidget.syncFromTurtle).toHaveBeenCalledWith(0);
+            expect(existingWidget.widgetWindow.show).toHaveBeenCalled();
+
+            logo.justKeyboard = "loading";
+            listener();
+            expect(logo.insideJustKeyboard).toBe(false);
+        });
     });
 });
