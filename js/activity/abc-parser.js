@@ -24,8 +24,12 @@ const _ABC_ACCIDENTAL_SUFFIX = {
     flat: "♭",
     dblsharp: "𝄪",
     dblflat: "𝄫",
+    quartersharp: "",
+    quarterflat: "",
     natural: ""
 };
+
+const _ABC_QUARTER_TONE_CENTS = { quartersharp: 50, quarterflat: -50 };
 
 /**
  * Maps abcjs key.acc values ("b", "#", "") to the Music Blocks
@@ -66,7 +70,7 @@ const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat
  * and "c''" becomes "c".  The octave itself comes from pitch.pitch.
  */
 function _stripAbcAccidentalPrefix(name) {
-    return name.replace(/^[\^_=]+/, "").replace(/[,']+$/, "");
+    return name.replace(/^[\^_=]+\/?/, "").replace(/[,']+$/, "");
 }
 
 // Converts an abcjs pitch object to a Music Blocks note name.
@@ -119,11 +123,14 @@ function _createPitchBlocks(
 ) {
     const duration = toFraction(pitchDuration);
     const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
+    const hasQuarterTone = inlineAccidentals.some(
+        accidental => _ABC_QUARTER_TONE_CENTS[accidental] !== undefined
+    );
 
     const noteBlocks = [
         [
             blockId,
-            ["newnote", { collapsed: true }],
+            ["newnote", { collapsed: !hasQuarterTone }],
             0,
             0,
             [blockId - 1, blockId + 1, blockId + 4, hiddenBlockId]
@@ -141,10 +148,11 @@ function _createPitchBlocks(
             keySignature,
             inlineAccidentals[i]
         ).toUpperCase();
+        const cents = _ABC_QUARTER_TONE_CENTS[inlineAccidentals[i]];
         noteBlocks.push(
             [
                 id,
-                "pitch",
+                cents === undefined ? "pitch" : "custompitch",
                 0,
                 0,
                 [
@@ -154,7 +162,18 @@ function _createPitchBlocks(
                     i === chord.length - 1 ? null : id + 3
                 ]
             ],
-            [id + 1, ["notename", { value: adjustedNote }], 0, 0, [id]],
+            [
+                id + 1,
+                cents === undefined
+                    ? ["notename", { value: adjustedNote }]
+                    : [
+                          "customNote",
+                          { value: `${adjustedNote}(${cents > 0 ? "+" : ""}${cents}¢)` }
+                      ],
+                0,
+                0,
+                [id]
+            ],
             [id + 2, ["number", { value: _abcToStandardValue(pitch.pitch) }], 0, 0, [id]]
         );
     });
