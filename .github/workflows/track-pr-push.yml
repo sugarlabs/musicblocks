@@ -14,6 +14,9 @@ on:
     workflow_run:
         workflows: ["CI"]
         types: [completed]
+    schedule:
+        - cron: "0 19 * * *"
+    workflow_dispatch:
 
 permissions:
     contents: write
@@ -38,6 +41,13 @@ jobs:
                         if (typeof value !== "string" || value.length === 0) return null;
                         const time = Date.parse(value);
                         return Number.isFinite(time) ? time : null;
+                      }
+
+                      function isBotUser(user) {
+                        if (!user || typeof user !== "object") return false;
+                        const login = typeof user.login === "string" ? user.login.trim() : "";
+                        const type = typeof user.type === "string" ? user.type.trim() : "";
+                        return type.toLowerCase() === "bot" || login.toLowerCase().endsWith("[bot]");
                       }
 
                       function humanActor(actor, sender) {
@@ -131,13 +141,17 @@ jobs:
                         return parsed;
                       }
 
+                      const PUSH_TRACKING_START = Date.parse("2026-10-29T00:00:00Z");
+
                       async function run() {
                         const owner = context.repo.owner;
                         const repo = context.repo.repo;
                         const payload = context.payload || {};
-                        const actor = humanActor(context.actor, payload.sender);
+                        const isScheduleLike =
+                          context.eventName === "schedule" || context.eventName === "workflow_dispatch";
+                        const actor = isScheduleLike ? null : humanActor(context.actor, payload.sender);
 
-                        if (!actor) {
+                        if (!isScheduleLike && !actor) {
                           core.info("Actor is missing, not a user, or ambiguous; not recording activity.");
                           return;
                         }
@@ -145,7 +159,15 @@ jobs:
                         let matching = [];
                         let workflowRunId = null;
 
-                        if (context.eventName === "workflow_run") {
+                        if (isScheduleLike) {
+                          const prs = await github.paginate(github.rest.pulls.list, {
+                            owner,
+                            repo,
+                            state: "open",
+                            per_page: 100
+                          });
+                          matching = prs.filter(pr => pr && !pr.draft && !isBotUser(pr.user));
+                        } else if (context.eventName === "workflow_run") {
                           const run = payload.workflow_run || {};
                           if (run.event !== "pull_request") {
                             core.info("workflow_run is not for a pull_request; skipping.");
@@ -301,9 +323,54 @@ jobs:
                           let updated = false;
                           for (const pr of matching) {
                             const key = String(pr.number);
-                            const prSha = context.eventName === "workflow_run"
-                              ? eventSha
-                              : eventSha;
+                            if (isScheduleLike) {
+                              const prHeadSha = pr.head && typeof pr.head.sha === "string" ? pr.head.sha : null;
+                              if (!prHeadSha) continue;
+                              const existing = state[key];
+                              if (existing && existing.sha === prHeadSha) continue;
+
+                              // Leave pre-tracking-start historical PRs untouched unless they already have state.
+                              const createdMs = parseTime(pr.created_at);
+                              if (!existing && (createdMs === null || createdMs < PUSH_TRACKING_START)) {
+                                continue;
+                              }
+
+                              let commitActor = null;
+                              try {
+                                const commitRes = await github.rest.repos.getCommit({
+                                  owner,
+                                  repo,
+                                  ref: prHeadSha
+                                });
+                                const commitAuthor = commitRes.data && commitRes.data.author;
+                                const commitCommitter = commitRes.data && commitRes.data.committer;
+                                if (isBotUser(commitAuthor) || isBotUser(commitCommitter)) {
+                                  core.info(`Skipping bot head commit on PR #${pr.number}.`);
+                                  continue;
+                                }
+                                commitActor =
+                                  (commitAuthor && commitAuthor.login) ||
+                                  (commitCommitter && commitCommitter.login) ||
+                                  (pr.user && pr.user.login) ||
+                                  null;
+                              } catch (commitErr) {
+                                core.warning(`Could not inspect commit ${prHeadSha} for PR #${pr.number}: ${commitErr.message}`);
+                                commitActor = (pr.user && pr.user.login) || null;
+                              }
+
+                              if (!commitActor || commitActor.toLowerCase().endsWith("[bot]")) continue;
+
+                              // If initializing missing record for a post-tracking-start PR whose head may never have triggered CI,
+                              // seed with pr.created_at so untouched PRs don't get artificially refreshed; head moves get pushedAt=now.
+                              const recordTime = existing && existing.sha ? pushedAt : pr.created_at;
+                              if (existing && !newerPush(existing, recordTime)) continue;
+                              state[key] = pushRecord(pr, recordTime, commitActor, prHeadSha, null);
+                              core.info(`Reconciled push state for PR #${pr.number} (${prHeadSha}) by ${commitActor}.`);
+                              updated = true;
+                              continue;
+                            }
+
+                            const prSha = eventSha;
                             if (
                               context.eventName === "workflow_run" &&
                               state[key] &&

@@ -11,7 +11,7 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   workflow_run:
-    workflows: ["CI"]
+    workflows: ["CI", "PR Category Check"]
     types: [completed]
 
 permissions:
@@ -21,7 +21,11 @@ permissions:
 
 jobs:
   check-pr-category:
-    if: github.event_name == 'pull_request' || github.event.workflow_run.event == 'pull_request'
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       (github.event.workflow_run.name != 'PR Category Check' ||
+        github.event.workflow_run.conclusion == 'success'))
     name: Validate PR Category & Auto-Label
     runs-on: ubuntu-latest
     timeout-minutes: 30
