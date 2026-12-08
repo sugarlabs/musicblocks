@@ -434,6 +434,8 @@ describe("setupIntervalsActions", () => {
         test("calculates correct semitones for repeated accidentals such as C### and G###", () => {
             // C### and G### are both 3 sharps above their natural notes; distance is 7 semitones (fifth)
             expect(Singer.IntervalsActions.GetIntervalSemitones("C###", "G###", 0)).toBe(7);
+            // Unequal repeated accidentals ensure the third accidental on the destination is counted
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C##", "G###", 0)).toBe(8);
             // Dbbb and Abbb are both 3 flats below their natural notes; distance is 7 semitones
             expect(Singer.IntervalsActions.GetIntervalSemitones("Dbbb", "Abbb", 0)).toBe(7);
         });
@@ -540,16 +542,24 @@ describe("setupIntervalsActions", () => {
             expect(check("C##", "Dbb", -2)).toBe("30 steps,  one octave below");
         });
 
-        test("31-EDO unmapped fallback counts active-step octaves rather than semitone octaves (C##6 to Dbb4)", () => {
+        test("31-EDO unmapped fallback counts active-step octaves rather than semitone octaves (C##6 to Dbb4 and C##4 to Ebb6)", () => {
             logo.synth.inTemperament = "equal31";
 
-            const notes = { firstNote: "C##", secondNote: "Dbb", octave: -2 };
-            GetNotesForInterval.mockReturnValueOnce(notes);
-            GetNotesForInterval.mockReturnValueOnce(notes);
+            const downNotes = { firstNote: "C##", secondNote: "Dbb", octave: -2 };
+            GetNotesForInterval.mockReturnValueOnce(downNotes);
+            GetNotesForInterval.mockReturnValueOnce(downNotes);
 
             expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe(
                 "30 steps,  one octave below"
             );
+
+            // C##4 up to Ebb6 in 31-EDO spans 68 steps (two active-step octaves + 6 steps)
+            // while semitones = 24 only triggers one semitone-octave reduction (24 -> 12).
+            const upNotes = { firstNote: "C##", secondNote: "Ebb", octave: 2 };
+            GetNotesForInterval.mockReturnValueOnce(upNotes);
+            GetNotesForInterval.mockReturnValueOnce(upNotes);
+
+            expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe("6 steps, plus two octaves");
         });
 
         test("1/4 comma meantone recognizes diatonic intervals", () => {

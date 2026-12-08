@@ -284,11 +284,11 @@ function setupIntervalsActions(activity) {
             if (semitones > 21) {
                 while (semitones > 12) {
                     semitones -= 12;
-                    if (totalIntervals >= temperamentLength) {
-                        totalIntervals -= temperamentLength;
-                        stepOctavesRemoved += 1;
-                    }
                     octavesRemoved += 1;
+                }
+                while (totalIntervals >= temperamentLength) {
+                    totalIntervals -= temperamentLength;
+                    stepOctavesRemoved += 1;
                 }
             }
 
