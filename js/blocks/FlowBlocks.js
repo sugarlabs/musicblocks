@@ -74,6 +74,40 @@ function setupFlowBlocks(activity) {
             logo.setTurtleListener(turtle, listenerName, __listener);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
+            // If setDispatchBlock did not register listenerName on a reachable
+            // continuation block (e.g. backward is the last block in a stack
+            // or repeat body, or its reverse-order predecessor is an enclosing
+            // backward/action boundary), track the enclosing queue boundary so
+            // runFromBlockNow pops this frame as soon as childFlow finishes.
+            let hasReachableDispatch = false;
+            for (const targetBlk in tur.endOfClampSignals) {
+                const signals = tur.endOfClampSignals[targetBlk];
+                const idx = signals ? signals.lastIndexOf(listenerName) : -1;
+                if (idx !== -1) {
+                    const target = activity.blocks.blockList[targetBlk];
+                    if (target && (target.name === "backward" || target.name === "action")) {
+                        signals.splice(idx, 1);
+                        if (signals.length === 0) {
+                            delete tur.endOfClampSignals[targetBlk];
+                        }
+                    } else {
+                        hasReachableDispatch = true;
+                    }
+                    break;
+                }
+            }
+
+            if (!hasReachableDispatch) {
+                if (!tur._backwardClampBoundaries) {
+                    tur._backwardClampBoundaries = [];
+                }
+                tur._backwardClampBoundaries.push({
+                    boundary: tur.queue ? tur.queue.length : 0,
+                    listenerName,
+                    runDepth: logo._runDepth || 0
+                });
+            }
+
             // Push the current block to the backward stack
             tur.singer.backward.push(blk);
 
