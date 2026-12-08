@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global toFraction, TARGETBPM */
+/* global toFraction */
 
 /* exported setupActivityAbcParser */
 
@@ -759,21 +759,38 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
     let next = 0;
     for (const { start, end, tempo } of staffRecord.repeatArray) {
         stack.push(...segments.slice(next, start));
+        const hasTempoChange = staffRecord.baseBlocks
+            .slice(start, end + 1)
+            .some(([blocks]) => blocks.some(block => block[1] === "setbpm3"));
+        let tempoBox;
+        if (hasTempoChange && !tempo) {
+            tempoBox = `abc repeat tempo ${staffRecord.voiceNumber} ${start}`;
+            const capture = [
+                blockId,
+                ["storein2", { value: tempoBox }],
+                0,
+                0,
+                [null, blockId + 1, null]
+            ];
+            staffRecord.repeatBlock.push(capture, [blockId + 1, "bpmfactor", 0, 0, [blockId]]);
+            stack.push(capture);
+            blockId += 2;
+        }
         const repeat = [blockId, "repeat", 0, 0, [null, blockId + 1, null, null]];
         const count = [blockId + 1, ["number", { value: 2 }], 0, 0, [blockId]];
         staffRecord.repeatBlock.push(repeat, count);
         const repeatedSegments = segments.slice(start, end + 1);
-        const hasTempoChange = staffRecord.baseBlocks
-            .slice(start, end + 1)
-            .some(([blocks]) => blocks.some(block => block[1] === "setbpm3"));
-        if (hasTempoChange && tempo) {
+        if (hasTempoChange) {
             const reset = [];
             blockId += 2;
             _createAbcTempoBlocks(
-                { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] },
+                tempo
+                    ? { bpm: tempo.bpm, duration: [tempo.duration[0] / tempo.duration[1]] }
+                    : { bpm: 90, duration: [1 / 4] },
                 blockId,
                 reset
             );
+            if (tempoBox) reset[1][1] = ["namedbox", { value: tempoBox }];
             staffRecord.repeatBlock.push(...reset);
             _chainBlocks([reset[0], ...repeatedSegments], repeat, 2);
             reset[0][4][3] = reset[5][0];
@@ -851,14 +868,8 @@ const setupActivityAbcParser = activityInstance => {
                             repeatArray: [],
                             repeatStart: null,
                             repeatFrom: 0,
-                            currentTempo: tempo ?? {
-                                bpm: typeof TARGETBPM === "number" ? TARGETBPM : 90,
-                                duration: [1, 4]
-                            },
-                            repeatFromTempo: tempo ?? {
-                                bpm: typeof TARGETBPM === "number" ? TARGETBPM : 90,
-                                duration: [1, 4]
-                            },
+                            currentTempo: tempo,
+                            repeatFromTempo: tempo,
                             repeatStartTempo: null,
                             nameddoIds: [],
                             barAccidentals: [],

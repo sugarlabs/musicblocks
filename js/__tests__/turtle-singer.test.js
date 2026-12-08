@@ -2474,6 +2474,9 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
 
     test("ordinary ties separated by tempo blocks retain pairwise playback", () => {
         Singer.RhythmActions.doTie(0, "outerTie");
+        for (const blk of ["note1", "note2", "note3", "note4"]) {
+            seedNoteBlock(singer, blk, "C", 4, 4);
+        }
         Object.assign(activityMock.blocks.blockList, {
             note2: { name: "newnote", connections: ["before", null, null, "after"] },
             before: { name: "hidden", connections: ["tempo1", "note2"] },
@@ -2484,12 +2487,29 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
             note3: { name: "newnote" }
         });
         for (const blk of ["note1", "note2", "note3", "note4"]) {
-            seedNoteBlock(singer, blk, "C", 4, 4);
             singer.inNoteBlock = [blk];
             Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         }
         expect(getScheduledEvents()).toHaveLength(2);
         expect(getScheduledEvents().map(event => event.beatValue)).toEqual([0.5, 0.5]);
+    });
+
+    test("tie cleanup uses the tempo saved with its deferred note", () => {
+        let cleanup;
+        activityMock.logo.setTurtleListener = jest.fn((_, __, listener) => {
+            cleanup = listener;
+        });
+        Singer.RhythmActions.doTie(0, "outerTie");
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+        singer.bpm.push(60);
+        cleanup();
+
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.25);
+        expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {

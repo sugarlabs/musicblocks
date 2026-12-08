@@ -403,6 +403,22 @@ describe("Header tempo", () => {
         expect(byId.get(hidden[4][1])[4][0]).toBe(hidden[0]);
     });
 
+    test("captures the runtime tempo for a repeat without a header tempo", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n|: C [Q:1/4=60] D :|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const capture = byId.get(repeat[4][0]);
+        const reset = byId.get(repeat[4][2]);
+        const savedBpm = byId.get(reset[4][1]);
+
+        expect(capture[1][0]).toBe("storein2");
+        expect(byId.get(capture[4][1])[1]).toBe("bpmfactor");
+        expect(reset[1]).toBe("setbpm3");
+        expect(savedBpm[1]).toEqual(["namedbox", { value: capture[1][1].value }]);
+        expect(byId.get(reset[4][2])[1]).toBe("divide");
+    });
+
     test("uses the tempo in effect at the start of each successive repeat", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nL:1/4\nQ:1/4=120\nK:C\n" + "|: C [Q:1/4=80] D :| |: E [Q:1/4=60] F :|"
