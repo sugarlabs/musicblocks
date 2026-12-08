@@ -1787,7 +1787,11 @@ describe("setupWidgetBlocks", () => {
             // pitch block + setkey2 + arithmetic plus/minus/unknown/self-cycle
             activity.blocks.blockList = {
                 justBlk: { connections: [null, "setkeyBlk", "endBlk"] },
-                setkeyBlk: { name: "setkey2", connections: ["justBlk", "rootNameBlk", "pitchBlk"] },
+                setkeyBlk: {
+                    name: "setkey2",
+                    connections: ["justBlk", "rootNameBlk", "modeBlk", "pitchBlk"]
+                },
+                modeBlk: { name: "modename", value: "major" },
                 rootNameBlk: { name: "notename", value: "D" },
                 pitchBlk: {
                     name: "pitch",
@@ -1811,7 +1815,11 @@ describe("setupWidgetBlocks", () => {
             // Standalone setkey2 passes arg through
             activity.blocks.blockList = {
                 justBlk: { connections: [null, "setkeyBlk", "endBlk"] },
-                setkeyBlk: { name: "setkey2", connections: ["justBlk", "rootNameBlk", null] },
+                setkeyBlk: {
+                    name: "setkey2",
+                    connections: ["justBlk", "rootNameBlk", "modeBlk", null]
+                },
+                modeBlk: { name: "modename", value: "major" },
                 rootNameBlk: { name: "notename", value: "G" }
             };
             expect(justKb.flow(["G"], logo, 0, "justBlk")).toEqual(["G", 1]);

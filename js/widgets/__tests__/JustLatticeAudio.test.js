@@ -268,4 +268,39 @@ describe("JustLatticeAudio", () => {
         expect(await pending).toBe(false);
         expect(audio._activeVoices.size).toBe(0);
     });
+
+    test("rejects stale startNote and cancels pending sequence chord when stopped during instrument load", async () => {
+        let resolveLoad;
+        synth.loadSynth = jest.fn(
+            () =>
+                new Promise(resolve => {
+                    resolveLoad = resolve;
+                })
+        );
+        const audio = new JustLatticeAudio(activity);
+
+        const pendingNote = audio.startNote("0,0,0", 261.63);
+        synth._instrumentEpoch = 2;
+        resolveLoad(true);
+        expect(await pendingNote).toBe(false);
+        expect(synth.startSound).not.toHaveBeenCalled();
+        expect(audio._activeVoices.size).toBe(0);
+
+        // Next sequence playback canceled while playChord awaits instrument load
+        let resolveChordLoad;
+        synth.loadSynth = jest.fn(
+            () =>
+                new Promise(resolve => {
+                    resolveChordLoad = resolve;
+                })
+        );
+        const seqAudio = new JustLatticeAudio(activity);
+        seqAudio.playSequence([{ freqs: [261.63, 327.03], beats: 1 }], 120);
+        jest.advanceTimersByTime(0);
+        seqAudio.stopSequence();
+        resolveChordLoad(true);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(synth.trigger).not.toHaveBeenCalled();
+    });
 });
