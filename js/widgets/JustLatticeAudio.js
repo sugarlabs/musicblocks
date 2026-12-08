@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global DEFAULTVOICE, ManagedTimer, PREVIEWVOLUME, Singer, Tone, last */
+/* global DEFAULTVOICE, instruments, ManagedTimer, PREVIEWVOLUME, Singer, Tone, last */
 
 /* exported JustLatticeAudio */
 
@@ -104,13 +104,24 @@ class JustLatticeAudio {
             this._loadedEpoch = currentEpoch;
             this._loadedVoice = this.voice;
             this._loadPromise = (async () => {
-                if (typeof synth.createDefaultSynth === "function") {
+                const turtleInstruments =
+                    typeof instruments !== "undefined" && instruments
+                        ? instruments[this.turtle]
+                        : null;
+                const hasExistingInstruments =
+                    turtleInstruments && Object.keys(turtleInstruments).length > 0;
+                if (!hasExistingInstruments && typeof synth.createDefaultSynth === "function") {
                     synth.createDefaultSynth(this.turtle);
                 }
-                await synth.loadSynth(this.turtle, this.voice);
+                const loaded = await synth.loadSynth(this.turtle, this.voice);
+                if (!loaded) {
+                    throw new Error("Failed to load voice: " + this.voice);
+                }
                 return true;
             })().catch(() => {
                 this._loadPromise = null;
+                this._loadedEpoch = null;
+                this._loadedVoice = null;
                 return false;
             });
             const ok = await this._loadPromise;
@@ -276,8 +287,8 @@ class JustLatticeAudio {
      * @private
      */
     _clearTimers() {
-        if (this._timerManager && typeof this._timerManager.clearAllTimeouts === "function") {
-            this._timerManager.clearAllTimeouts();
+        if (this._timerManager && typeof this._timerManager.clearAll === "function") {
+            this._timerManager.clearAll();
         }
         for (const id of this._activeTimeouts) {
             clearTimeout(id);
@@ -344,21 +355,9 @@ class JustLatticeAudio {
      * @returns {void}
      */
     stopSequence() {
-        const wasPlaying = this.isPlaying;
         this._clearTimers();
         this.isPlaying = false;
         this.activeStep = -1;
-
-        // synth.stop() halts the shared transport, so only call it for our own playback;
-        // otherwise closing the widget or pressing Escape would cut off a running project.
-        if (
-            wasPlaying &&
-            this.logo &&
-            this.logo.synth &&
-            typeof this.logo.synth.stop === "function"
-        ) {
-            this.logo.synth.stop();
-        }
 
         if (typeof this._onDoneCallback === "function") {
             const cb = this._onDoneCallback;
