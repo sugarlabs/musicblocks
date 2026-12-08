@@ -8364,7 +8364,7 @@ msgstr ""
 
 #: js/widgets/legobricks.js:172
 msgid "LEGO Bricks - Phrase Maker with %s pitch rows (sorted by frequency, Instrument)"
-msgstr "Bricks LEGO - Onye na-eme akpaokwu nwere ahịrị % s pitch (ahaziri site na ugboro ole, ngwa)"
+msgstr "Bricks LEGO - Onye na-eme akpaokwu nwere ahịrị %s pitch (ahaziri site na ugboro ole, ngwa)"
 
 #: js/widgets/pitchstaircase.js:180
 msgid "Click on a note to create a new step."
