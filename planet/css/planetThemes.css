@@ -54,8 +54,8 @@
     color: #e0e0e0 !important;
 }
 
-.dark .chipselect.cursor:not(.selected-special):hover,
-.dark .chipselect.cursor:not(.selected-special):focus-visible {
+.dark .chipselect.cursor:not(.selected):not(.selected-special):hover,
+.dark .chipselect.cursor:not(.selected):not(.selected-special):focus-visible {
     background-color: #2f6b2f;
     color: #ffffff;
 }
@@ -376,7 +376,13 @@
     border: 2px solid #ffff00;
 }
 
-.highcontrast .chipselect.cursor:hover:not(.selected-special) {
+.highcontrast .chipselect.cursor:not(.selected):not(.selected-special):focus,
+.highcontrast .chipselect.cursor:not(.selected):not(.selected-special):focus-visible {
+    background-color: #000000;
+    color: #ffff00;
+}
+
+.highcontrast .chipselect.cursor:hover:not(.selected):not(.selected-special) {
     background-color: #000080;
     color: #ffff00;
 }
