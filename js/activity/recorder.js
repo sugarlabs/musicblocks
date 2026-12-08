@@ -270,7 +270,14 @@ const setupActivityRecorder = activityInstance => {
                     defaultValue: _("recording"),
                     okText: _("Save"),
                     cancelText: _("Cancel")
-                }).then(result => finalizeSave(result));
+                })
+                    .then(result => finalizeSave(result))
+                    .catch(error => {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
+                        }
+                        finalizeSave(null);
+                    });
             } else {
                 const filename = window.prompt(_("Enter file name"));
                 finalizeSave(filename);

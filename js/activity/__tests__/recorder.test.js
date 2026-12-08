@@ -601,5 +601,68 @@ describe("recorder", () => {
             expect(() => stopHandler()).not.toThrow();
             expect(audioTrack.stop).toHaveBeenCalled();
         });
+
+        it("resets recorder state and re-arms recording if MBDialog.prompt rejects", async () => {
+            const promptErr = new Error("prompt closed");
+            global.window.MBDialog = {
+                prompt: jest.fn().mockRejectedValue(promptErr),
+                alert: jest.fn()
+            };
+
+            let recorderInstance;
+            const OrigMediaRecorder = global.MediaRecorder;
+            global.MediaRecorder = class extends OrigMediaRecorder {
+                constructor(stream) {
+                    super(stream);
+                    recorderInstance = this;
+                }
+                stop() {
+                    if (this.ondataavailable) {
+                        this.ondataavailable({ data: { size: 42 } });
+                    }
+                    super.stop();
+                }
+            };
+
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = {
+                textMsg: jest.fn(),
+                canvas: { height: 600 },
+                _onResize: jest.fn(),
+                logo: { synth: { tone: Tone } }
+            };
+            setupActivityRecorder(instance);
+            mockStart.dispatchEvent.mockImplementation(() => {
+                const lastCall = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop();
+                return lastCall[1]();
+            });
+
+            await doRecordButton(instance);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            const stopHandler = mockStart.addEventListener.mock.calls
+                .filter(c => c[0] === "click")
+                .pop()[1];
+            expect(recorderInstance.state).toBe("recording");
+            stopHandler();
+
+            // Flush the rejected MBDialog.prompt microtasks
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(promptErr, {
+                operation: "saveRecordingPrompt"
+            });
+            expect(global.window.MBDialog.alert).toHaveBeenCalled();
+
+            // Subsequent recording attempt must not be blocked by stale isExecuting
+            const prevDispatchCount = mockStart.dispatchEvent.mock.calls.length;
+            doRecordButton(instance);
+            expect(mockStart.dispatchEvent.mock.calls.length).toBe(prevDispatchCount + 1);
+        });
     });
 });
