@@ -2823,6 +2823,69 @@ describe("Palettes Class", () => {
             expect(boxesHideMenu).toHaveBeenCalled();
             expect(boxesShow).toHaveBeenCalled();
         });
+
+        test("tracks active palette when Palette.show opens boxes after rhythm", () => {
+            const existingBody = { remove: jest.fn() };
+            const palDiv = {
+                childNodes: [{ style: {} }],
+                offsetLeft: 0,
+                offsetTop: 0,
+                children: [{ offsetWidth: 40 }],
+                style: { zIndex: 10 },
+                parentNode: { appendChild: jest.fn() }
+            };
+            const createdBody = {
+                id: "",
+                dataset: {},
+                style: {},
+                classList: { add: jest.fn() },
+                appendChild: jest.fn()
+            };
+            let currentBody = existingBody;
+            global.docById = jest.fn(id => {
+                if (id === "PaletteBody") return currentBody;
+                if (id === "palette") return palDiv;
+                if (id === "PaletteBody_items") {
+                    return {
+                        style: {},
+                        appendChild: jest.fn(),
+                        getBoundingClientRect: jest.fn(() => ({ top: 100 }))
+                    };
+                }
+                return { style: {} };
+            });
+            const origCreateElement = document.createElement.bind(document);
+            jest.spyOn(document, "createElement").mockImplementation(tag => {
+                if (tag === "table") {
+                    currentBody = createdBody;
+                    return createdBody;
+                }
+                return origCreateElement(tag);
+            });
+
+            palettes.add("rhythm");
+            palettes.add("boxes");
+            palettes.activePalette = "rhythm";
+
+            // Simulate OpenPaletteBlock.flow calling Palette.show() directly
+            const boxesPalette = palettes.dict["boxes"];
+            jest.spyOn(boxesPalette, "_hideMenuItems").mockImplementation(() => {
+                currentBody = null;
+            });
+            jest.spyOn(boxesPalette, "_showMenuItems").mockImplementation(() => {});
+            const boxesHideMenu = jest.spyOn(boxesPalette, "hideMenu");
+            const boxesShow = jest.spyOn(boxesPalette, "show");
+
+            boxesPalette.show();
+            expect(palettes.activePalette).toBe("boxes");
+            expect(createdBody.dataset.paletteName).toBe("boxes");
+
+            palettes.updatePalettes("boxes");
+
+            expect(boxesHideMenu).toHaveBeenCalled();
+            expect(boxesShow).toHaveBeenCalledTimes(2);
+            jest.restoreAllMocks();
+        });
     });
 
     describe("setBlocks method", () => {

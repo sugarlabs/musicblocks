@@ -7743,7 +7743,7 @@ class Blocks {
                 }
 
                 if (updatePalettes) {
-                    this.activity.palettes.updatePalettes("boxes");
+                    this.activity.palettes.updatePalettes("action");
                 }
 
                 updatePalettes = false;
@@ -8866,7 +8866,11 @@ class Blocks {
      * @returns {string|undefined} Block argument value if present
      */
     _getBlockValueArg(blkData) {
-        const rawArg = blkData?.[1]?.[1];
+        const descriptor = blkData?.[1];
+        if (!Array.isArray(descriptor)) {
+            return undefined;
+        }
+        const rawArg = descriptor[1];
         if (typeof rawArg === "string") {
             return rawArg;
         }
@@ -8882,14 +8886,7 @@ class Blocks {
      * @returns {boolean}
      */
     _isBuiltinBoxName(name) {
-        return (
-            name === "box" ||
-            name === "box1" ||
-            name === "box2" ||
-            name === _("box") ||
-            name === _("box1") ||
-            name === _("box2")
-        );
+        return name === "box" || name === "box1" || name === "box2" || name === _("box");
     }
 
     /**

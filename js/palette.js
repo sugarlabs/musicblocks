@@ -1077,9 +1077,11 @@ class Palettes {
             // Show the palette after adding/deleting dynamic blocks,
             // unless a different palette menu is currently open.
             if (showPalette in this.dict) {
-                const wasOpen = Boolean(docById("PaletteBody"));
+                const palBody = docById("PaletteBody");
+                const wasOpen = Boolean(palBody);
+                const openPaletteName = palBody?.dataset?.paletteName ?? this.activePalette;
                 const otherPaletteOpen =
-                    wasOpen && this.activePalette !== null && this.activePalette !== showPalette;
+                    wasOpen && openPaletteName !== null && openPaletteName !== showPalette;
 
                 if (!otherPaletteOpen) {
                     this.dict[showPalette].hideMenu();
@@ -1600,6 +1602,12 @@ class Palette {
         }
         const palBody = document.createElement("table");
         palBody.id = "PaletteBody";
+        if (palBody.dataset) {
+            palBody.dataset.paletteName = this.name;
+        }
+        if (this.palettes) {
+            this.palettes.activePalette = this.name;
+        }
         const palBodyHeight = window.innerHeight - this.palettes.top - this.palettes.cellSize - 26;
 
         const thead = document.createElement("thead");

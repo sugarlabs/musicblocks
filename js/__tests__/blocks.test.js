@@ -7945,5 +7945,89 @@ describe("sendStackToTrash – turtle container guard", () => {
             expect(blocks.newNamedboxBlock).not.toHaveBeenCalledWith("trashedVar");
             expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
         });
+
+        it("ignores string-form no-arg storein2 and namedbox descriptors", () => {
+            const blocks = createMinimalBlocks();
+            const blockObjs = [
+                [0, "storein2", 0, 0, [null, null, null]],
+                [1, "namedbox", 0, 0, [null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(localActivity.palettes.updatePalettes).not.toHaveBeenCalled();
+        });
+
+        it("does not treat translated box1/box2 labels as built-in box identities", async () => {
+            const origUnderscore = global._;
+            global._ = jest.fn(key => {
+                if (key === "box1") return "caja1";
+                if (key === "box2") return "caja2";
+                return key;
+            });
+            try {
+                const blocks = createMinimalBlocks();
+                blocks._loadCounter = 1;
+                blocks.blocksToCollapse = [];
+                blocks._findDrumURLs = jest.fn();
+                blocks.updateBlockPositions = jest.fn();
+                blocks._cleanupStacks = jest.fn();
+                blocks.actionMetadata = jest.fn();
+                blocks.newNameddoBlock = jest.fn();
+                blocks._rebuildSpatialGrid = jest.fn();
+
+                const blockObjs = [
+                    [0, "storein", 0, 0, [null, 1, null]],
+                    [1, ["text", { value: "caja1" }], 0, 0, [0]]
+                ];
+
+                blocks.loadNewBlocks(blockObjs);
+
+                expect(blocks.newStorein2Block).toHaveBeenCalledWith("caja1");
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("caja1");
+                expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+                // Simulate missing myBox_caja1 during cleanupAfterLoad too
+                delete blocks.protoBlockDict["myBox_caja1"];
+                blocks._loadCounter = 1;
+                blocks.newNamedboxBlock.mockClear();
+                localActivity.palettes.updatePalettes.mockClear();
+                blocks.blockList = [
+                    { blockIndex: 0, name: "storein", connections: [null, 1, null], trash: false },
+                    { blockIndex: 1, name: "text", value: "caja1", trash: false }
+                ];
+
+                await blocks.cleanupAfterLoad();
+
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("caja1");
+                expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+            } finally {
+                global._ = origUnderscore;
+            }
+        });
+
+        it("keeps updating the action palette after registering actions in cleanupAfterLoad", async () => {
+            const blocks = createMinimalBlocks();
+            blocks._loadCounter = 1;
+            blocks.blocksToCollapse = [];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+            blocks.newNameddoBlock = jest.fn(() => true);
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks.blockList = [
+                { blockIndex: 0, name: "action", connections: [null, 1, null, null], trash: false },
+                { blockIndex: 1, name: "text", value: "foo", trash: false }
+            ];
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newNameddoBlock).toHaveBeenCalledWith("foo", false, false);
+            expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("action");
+            expect(localActivity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
     });
 });
