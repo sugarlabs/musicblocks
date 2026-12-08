@@ -353,6 +353,17 @@ jobs:
                               const prHeadSha = pr.head && typeof pr.head.sha === "string" ? pr.head.sha : null;
                               if (!prHeadSha) continue;
                               let existing = state[key];
+                              const originalSha =
+                                existing && typeof existing.sha === "string" && existing.sha.length > 0
+                                  ? existing.sha
+                                  : null;
+                              const originalBotSha =
+                                existing &&
+                                typeof existing.observedBotSha === "string" &&
+                                existing.observedBotSha.length > 0
+                                  ? existing.observedBotSha
+                                  : null;
+                              let readyApplied = false;
 
                               // Detect Draft-to-Ready transitions independently of head SHA changes.
                               const baselineMs =
@@ -369,24 +380,19 @@ jobs:
                                   baselineMs
                                 );
                                 if (readyEv && (!existing || newerPush(existing, readyEv.pushedAt))) {
-                                  const preservedBotSha =
-                                    existing &&
-                                    existing.observedBotSha === prHeadSha &&
-                                    existing.sha !== prHeadSha
-                                      ? existing.observedBotSha
-                                      : null;
                                   const nextRecord = pushRecord(
                                     pr,
                                     readyEv.pushedAt,
                                     readyEv.actor,
-                                    prHeadSha,
+                                    originalSha || prHeadSha,
                                     null
                                   );
-                                  if (preservedBotSha) {
-                                    nextRecord.observedBotSha = preservedBotSha;
+                                  if (originalBotSha && nextRecord.sha !== originalBotSha) {
+                                    nextRecord.observedBotSha = originalBotSha;
                                   }
                                   state[key] = nextRecord;
                                   existing = nextRecord;
+                                  readyApplied = true;
                                   core.info(
                                     `Recorded Draft-to-Ready transition for PR #${pr.number} by ${readyEv.actor} at ${readyEv.pushedAt}.`
                                   );
@@ -395,8 +401,9 @@ jobs:
                               }
 
                               if (
-                                existing &&
-                                (existing.sha === prHeadSha || existing.observedBotSha === prHeadSha)
+                                (originalSha && originalSha === prHeadSha) ||
+                                (originalBotSha && originalBotSha === prHeadSha) ||
+                                (!originalSha && readyApplied)
                               ) {
                                 continue;
                               }
@@ -432,7 +439,59 @@ jobs:
                               }
 
                               if (isBotCommit) {
-                                // Track observed bot head separately without refreshing pushedAt.
+                                // Inspect unrecorded commits before exempting the bot head.
+                                const anchorSha = originalSha || originalBotSha;
+                                let commits = null;
+                                try {
+                                  commits = await github.paginate(github.rest.pulls.listCommits, {
+                                    owner,
+                                    repo,
+                                    pull_number: pr.number,
+                                    per_page: 100
+                                  });
+                                } catch (rangeErr) {
+                                  core.warning(`Could not inspect commit range for PR #${pr.number}: ${rangeErr.message}`);
+                                  continue;
+                                }
+
+                                let rangeCommits = commits;
+                                if (anchorSha) {
+                                  const anchorIdx = commits.findIndex(c => c && c.sha === anchorSha);
+                                  if (anchorIdx === -1) {
+                                    core.info(`Previous SHA ${anchorSha} missing on PR #${pr.number}; preserving unrecordedHead guard.`);
+                                    continue;
+                                  }
+                                  rangeCommits = commits.slice(anchorIdx + 1);
+                                }
+
+                                let lastHuman = null;
+                                let lastHumanActor = null;
+                                for (const c of rangeCommits) {
+                                  if (!c || isBotUser(c.author) || isBotUser(c.committer)) continue;
+                                  const cActor =
+                                    (c.author && c.author.login) ||
+                                    (c.committer && c.committer.login) ||
+                                    (pr.user && pr.user.login) ||
+                                    null;
+                                  if (cActor && !cActor.toLowerCase().endsWith("[bot]")) {
+                                    lastHuman = c;
+                                    lastHumanActor = cActor;
+                                  }
+                                }
+
+                                if (lastHuman) {
+                                  const recordTime = anchorSha ? pushedAt : pr.created_at;
+                                  if (!existing || newerPush(existing, recordTime)) {
+                                    const humanRec = pushRecord(pr, recordTime, lastHumanActor, lastHuman.sha, null);
+                                    humanRec.observedBotSha = prHeadSha;
+                                    state[key] = humanRec;
+                                    core.info(`Recorded intervening human commit ${lastHuman.sha} and bot head ${prHeadSha} on PR #${pr.number}.`);
+                                    updated = true;
+                                  }
+                                  continue;
+                                }
+
+                                // Verified bot-only range: track observedBotSha without resetting pushedAt.
                                 if (existing) {
                                   existing.observedBotSha = prHeadSha;
                                 } else {
@@ -454,7 +513,7 @@ jobs:
 
                               // If initializing missing record for a post-tracking-start PR whose head may never have triggered CI,
                               // seed with pr.created_at so untouched PRs don't get artificially refreshed; head moves get pushedAt=now.
-                              const recordTime = existing && existing.sha ? pushedAt : pr.created_at;
+                              const recordTime = originalSha ? pushedAt : pr.created_at;
                               if (existing && !newerPush(existing, recordTime)) continue;
                               state[key] = pushRecord(pr, recordTime, commitActor, prHeadSha, null);
                               core.info(`Reconciled push state for PR #${pr.number} (${prHeadSha}) by ${commitActor}.`);
