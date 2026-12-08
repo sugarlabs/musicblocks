@@ -138,8 +138,6 @@ class StatusMatrix {
             });
         };
 
-        // console.debug("active turtles: " + turtles.turtleList.length);
-
         const body = this._statusTable.createTBody();
 
         // One row per field, one column per mouse (plus the labels)
