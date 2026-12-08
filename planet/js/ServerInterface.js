@@ -267,11 +267,26 @@ class ServerInterface {
             if (!res.ok) {
                 const text = await res.text().catch(() => "");
                 console.warn(`[ServerInterface] ${method} ${path} → HTTP ${res.status}`, text);
+
+                let response;
                 try {
-                    return JSON.parse(text);
+                    response = JSON.parse(text);
                 } catch (_) {
                     return null;
                 }
+
+                if (!response || typeof response !== "object" || Array.isArray(response)) {
+                    return {
+                        error: `HTTP_${res.status}`,
+                        status: res.status
+                    };
+                }
+
+                return {
+                    ...response,
+                    error: response.error || response.message || `HTTP_${res.status}`,
+                    status: res.status
+                };
             }
             return await res.json();
         } catch (err) {
