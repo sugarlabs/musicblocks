@@ -289,30 +289,61 @@ window.widgetWindows = {
         const toolbarBottom = this._getToolbarBottom();
 
         for (const win of Object.values(this.openWindows)) {
-            if (!win || win._frame.style.display === "none") continue;
+            this._handleWindowResize(win, toolbarBottom);
+        }
+    },
+    _handleWindowResize(win, toolbarBottom = this._getToolbarBottom()) {
+        if (!win || win._frame.style.display === "none") return;
 
-            if (win._maximized) {
-                win._frame.style.top = `${toolbarBottom}px`;
-                if (!win._rolled) {
-                    win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
-                }
-                continue;
+        if (win._maximized) {
+            win._toolbarRestorePosition = null;
+            win._frame.style.top = `${toolbarBottom}px`;
+            if (!win._rolled) {
+                win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
             }
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            // Preserve the existing small-screen behavior for floating windows.
-            if (window.innerWidth <= 600) continue;
+        // Preserve the existing small-screen behavior for floating windows.
+        if (window.innerWidth <= 600) {
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            const rect = win._frame.getBoundingClientRect();
-            const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
-            const y = Math.min(
-                Math.max(rect.top, toolbarBottom),
-                Math.max(toolbarBottom, window.innerHeight - rect.height)
-            );
+        const rect = win._frame.getBoundingClientRect();
+        const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
+        let top = rect.top;
+        const restorePosition = win._toolbarRestorePosition;
 
-            if (x !== rect.left || y !== rect.top) {
-                win.setPosition(x, y);
+        if (restorePosition) {
+            if (Math.abs(rect.top - restorePosition.clampedTop) > 1) {
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom < restorePosition.clampedTop) {
+                top = restorePosition.top;
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom > restorePosition.clampedTop) {
+                restorePosition.clampedTop = toolbarBottom;
             }
         }
+
+        if (top < toolbarBottom) {
+            if (!win._toolbarRestorePosition) {
+                win._toolbarRestorePosition = { top, clampedTop: toolbarBottom };
+            } else {
+                win._toolbarRestorePosition.clampedTop = toolbarBottom;
+            }
+        }
+
+        const y = Math.min(
+            Math.max(top, toolbarBottom),
+            Math.max(toolbarBottom, window.innerHeight - rect.height)
+        );
+
+        if (x !== rect.left || y !== rect.top) {
+            win.setPosition(x, y);
+        }
+        if (typeof win.onresize === "function") win.onresize();
     },
     _initGlobalListeners() {
         if (this._globalListenersInitialized) return;
@@ -443,6 +474,7 @@ class WidgetWindow {
         this._visible = true;
         this._rolled = false;
         this._savedPos = null;
+        this._toolbarRestorePosition = null;
         this._maximized = false;
         this._fullscreenEnabled = fullscreen;
         this.timerManager = typeof ManagedTimer !== "undefined" ? new ManagedTimer() : null;
@@ -1055,6 +1087,7 @@ class WidgetWindow {
         this._frame.style.maxWidth = "100vw";
         this._frame.style.minWidth =
             window.innerWidth && window.innerWidth <= 600 ? "0px" : "470px";
+        this.onresize();
     }
 
     /**
@@ -1170,6 +1203,14 @@ class WidgetWindow {
      * @returns {WidgetWindow} this
      */
     onmaximize() {
+        return this;
+    }
+
+    /**
+     * @public
+     * @returns {WidgetWindow} this
+     */
+    onresize() {
         return this;
     }
 
@@ -1325,6 +1366,7 @@ class WidgetWindow {
             this._rollButton.setAttribute("aria-label", _("Roll up window"));
             this._rollButton.title = _("Minimize");
         }
+        this.onresize();
         return this;
     }
 }

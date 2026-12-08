@@ -918,6 +918,37 @@ describe("widgetWindows", () => {
             }
         });
 
+        test("restores toolbar-clamped positions with subpixel layout differences", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow("Subpixel toolbar restore");
+                win.setPosition(100, 64);
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: parseFloat(win._frame.style.top) + 0.5,
+                    width: 300,
+                    height: 300
+                });
+
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("128px");
+
+                auxToolbar.style.display = "none";
+                window.widgetWindows._handleResize();
+                expect(win._frame.style.top).toBe("64.5px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
         test("repositions hidden windows when they are shown after a resize", () => {
             const single = createTestWindow("Single");
             const all = createTestWindow("All");
@@ -1012,6 +1043,120 @@ describe("widgetWindows", () => {
                 toolbars.remove();
             }
         });
+
+        test("resizes a floating window after clamping it below the auxiliary toolbar", () => {
+            const { toolbars } = createToolbarLayout("block");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow();
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: 64,
+                    width: 900,
+                    height: 650
+                });
+                let topWhenResized;
+                win.onresize = jest.fn(() => {
+                    topWhenResized = win._frame.style.top;
+                });
+
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("128px");
+                expect(win.onresize).toHaveBeenCalled();
+                expect(topWhenResized).toBe("128px");
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
+        test("restores a floating window and its content height when the auxiliary toolbar closes", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const win = createTestWindow();
+                win.setPosition(100, 64);
+                win._frame.getBoundingClientRect = () => ({
+                    left: 100,
+                    top: parseFloat(win._frame.style.top),
+                    width: 900,
+                    height: 650
+                });
+                let bodyHeight;
+                win.onresize = jest.fn(() => {
+                    bodyHeight = Math.min(
+                        600,
+                        window.innerHeight - parseFloat(win._frame.style.top) - 33
+                    );
+                });
+
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("128px");
+                expect(bodyHeight).toBe(539);
+
+                auxToolbar.style.display = "none";
+                window.widgetWindows._handleResize();
+
+                expect(win._frame.style.top).toBe("64px");
+                expect(bodyHeight).toBe(600);
+                expect(win.onresize).toHaveBeenCalledTimes(2);
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
+
+        test("reflows only the requested window when individually resized", () => {
+            const { toolbars, auxToolbar } = createToolbarLayout("none");
+            const originalWidth = window.innerWidth;
+            const originalHeight = window.innerHeight;
+            window.innerWidth = 1024;
+            window.innerHeight = 700;
+
+            try {
+                const target = createTestWindow("Target");
+                const other = createTestWindow("Other");
+
+                target.setPosition(100, 64);
+                other.setPosition(100, 200);
+                target.onresize = jest.fn();
+                other.onresize = jest.fn();
+                for (const win of [target, other]) {
+                    win._frame.getBoundingClientRect = () => ({
+                        left: 100,
+                        top: parseFloat(win._frame.style.top),
+                        width: 300,
+                        height: 300
+                    });
+                }
+
+                expect(target._frame.style.top).toBe("64px");
+                auxToolbar.style.display = "block";
+                window.widgetWindows._handleWindowResize(target);
+
+                expect(target._frame.style.top).toBe("128px");
+                expect(other._frame.style.top).toBe("200px");
+                expect(target.onresize).toHaveBeenCalledTimes(1);
+                expect(other.onresize).not.toHaveBeenCalled();
+            } finally {
+                window.innerWidth = originalWidth;
+                window.innerHeight = originalHeight;
+                toolbars.remove();
+            }
+        });
     });
 
     describe("_maximize and _restore", () => {
@@ -1097,6 +1242,19 @@ describe("widgetWindows", () => {
 
             expect(win._frame.style.width).toBe("auto");
             expect(win._frame.style.height).toBe("auto");
+        });
+
+        test("_restore runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow();
+            win._maximize();
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+
+            win._restore();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
         });
 
         test("_restore clears _savedPos", () => {
@@ -1413,6 +1571,19 @@ describe("widgetWindows", () => {
             win.unroll();
             expect(win._frame.style.minHeight).toBe("420px");
             expect(win._frame.style.minWidth).toBe("470px");
+        });
+
+        test("unroll runs the resize callback after restoring frame dimensions", () => {
+            const win = createTestWindow("testUnrollResizeCallback");
+            win.onresize = jest.fn(() => {
+                win._frame.style.minHeight = "372px";
+            });
+            win._rollup();
+
+            win.unroll();
+
+            expect(win.onresize).toHaveBeenCalledTimes(1);
+            expect(win._frame.style.minHeight).toBe("372px");
         });
 
         test("unroll on narrow screens (<= 600px) does not force minWidth 470px", () => {

@@ -215,6 +215,8 @@ function AIDebuggerWidget() {
         widgetWindow.getWidgetBody().style.width = CHATWIDTH + "px";
         widgetWindow.getWidgetBody().style.height = CHATHEIGHT + "px";
 
+        widgetWindow.onresize = this._scale.bind(this);
+
         widgetWindow.onclose = () => {
             this._clearBlockHighlights();
             this._lifecycle.unmount();
@@ -251,6 +253,9 @@ function AIDebuggerWidget() {
         this._createLayout();
         this._showStart();
         widgetWindow.sendToCenter();
+        if (typeof window.widgetWindows._handleWindowResize === "function") {
+            window.widgetWindows._handleWindowResize(widgetWindow);
+        }
         this.activity.textMsg(_("Debugger initialized"));
     };
 
@@ -385,6 +390,7 @@ function AIDebuggerWidget() {
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
         this.messageInput.style.flex = "1";
+        this.messageInput.style.minWidth = "0";
         this.messageInput.style.padding = "12px";
         this.messageInput.style.backgroundColor = "var(--color-bg-primary)";
         this.messageInput.style.color = "var(--color-text-primary)";
@@ -439,6 +445,7 @@ function AIDebuggerWidget() {
 
         const actionRow = document.createElement("div");
         actionRow.style.display = "flex";
+        actionRow.style.flexWrap = "wrap";
         actionRow.style.gap = "10px";
 
         this._borrowButton = document.createElement("button");
@@ -2233,14 +2240,36 @@ function AIDebuggerWidget() {
      * @private
      */
     this._scale = function () {
+        const frame = this.widgetWindow.getWidgetFrame();
         if (this.widgetWindow.isMaximized()) {
             const body = this.widgetWindow.getWidgetBody();
             body.style.width = "100%";
             body.style.height = "100%";
+            body.style.maxWidth = "";
+            body.style.maxHeight = "";
         } else {
             const body = this.widgetWindow.getWidgetBody();
-            body.style.width = CHATWIDTH + "px";
-            body.style.height = CHATHEIGHT + "px";
+            const toolbar = body.parentElement?.querySelector(".wfbToolbar");
+            const toolbarWidth =
+                window.innerWidth > 600 ? toolbar?.getBoundingClientRect().width || 0 : 0;
+            const availableWidth = Math.max(0, window.innerWidth - toolbarWidth - 32);
+            body.style.width = `${Math.min(CHATWIDTH, availableWidth)}px`;
+            body.style.maxWidth = "calc(100vw - 32px)";
+            body.style.maxHeight = "calc(100vh - 80px)";
+            body.style.boxSizing = "border-box";
+            const frameTop = frame.getBoundingClientRect().top;
+            const titleBar = this.widgetWindow.getDragElement();
+            const titleBarHeight =
+                titleBar.getBoundingClientRect().height || titleBar.offsetHeight || 29;
+            const frameBorderHeight = frame.offsetHeight - frame.clientHeight || 4;
+            const availableHeight =
+                window.innerHeight - frameTop - titleBarHeight - frameBorderHeight;
+            const bodyHeight = Math.max(0, Math.min(CHATHEIGHT, availableHeight));
+
+            body.style.height = `${bodyHeight}px`;
+            frame.style.minHeight = this.widgetWindow._rolled
+                ? "0px"
+                : `${Math.min(420, bodyHeight + titleBarHeight + frameBorderHeight)}px`;
         }
     };
 }
