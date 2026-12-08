@@ -1829,15 +1829,15 @@ describe("Utility Functions (logic-only)", () => {
             const c4 = 261.6255653005986;
             try {
                 for (const steps of [5, 7, 8, 10, 11]) {
-                    define("equal custom", steps, c4);
+                    define("even steps", steps, c4);
                     const names = generateNoteNames(steps);
                     names.forEach((name, i) => {
-                        expect(getCustomFrequency(name + "4", "equal custom")).toBeCloseTo(
+                        expect(getCustomFrequency(name + "4", "even steps")).toBeCloseTo(
                             c4 * Math.pow(2, i / steps),
                             6
                         );
                     });
-                    expect(getCustomFrequency(names[steps - 1] + "3", "equal custom")).toBeCloseTo(
+                    expect(getCustomFrequency(names[steps - 1] + "3", "even steps")).toBeCloseTo(
                         (c4 * Math.pow(2, (steps - 1) / steps)) / 2,
                         6
                     );
@@ -1846,14 +1846,14 @@ describe("Utility Functions (logic-only)", () => {
                 // Starting on D, the step count starts there too.
                 Synth.startingPitch = "D4";
                 const d4 = 293.6647679174076;
-                define("equal custom", 7, d4);
-                expect(getCustomFrequency("D4", "equal custom")).toBeCloseTo(d4, 6);
-                expect(getCustomFrequency("C5", "equal custom")).toBeCloseTo(
+                define("even steps", 7, d4);
+                expect(getCustomFrequency("D4", "even steps")).toBeCloseTo(d4, 6);
+                expect(getCustomFrequency("C5", "even steps")).toBeCloseTo(
                     d4 * Math.pow(2, 6 / 7),
                     6
                 );
             } finally {
-                delete global.TEMPERAMENT["equal custom"];
+                delete global.TEMPERAMENT["even steps"];
             }
         });
 
