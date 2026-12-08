@@ -116,7 +116,6 @@ const piemenuBlockContext = block => {
     const dockTypes = Array.isArray(protoblock.dockTypes) ? protoblock.dockTypes : [];
     const isReporter =
         (typeof block.isArgBlock === "function" && block.isArgBlock()) ||
-        (typeof block.isArgumentLikeBlock === "function" && block.isArgumentLikeBlock()) ||
         ["value", "arg", "argclamparg"].includes(blockStyle) ||
         (dockTypes.length > 0 && dockTypes[0] !== "out");
     const isTrashed = !!(block.trash || (activeBlockEntry && activeBlockEntry.trash));
