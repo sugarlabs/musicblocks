@@ -254,4 +254,175 @@ describe("JustKeyboardWidget", () => {
         body.querySelector("#justLatticeClearBtn").click();
         expect(widget.lastInspectedCell).toBeNull();
     });
+
+    test("handles window/visibility/Escape listeners, root overrides, and syncFromTurtle", async () => {
+        activity.logo._pendingJustBaseFreq = 440;
+        activity.logo._pendingJustRoot = "F#";
+        const widget = new JustKeyboardWidget(activity);
+        activity.logo.justKeyboard = widget;
+        expect(widget.rootName).toBe("F#");
+        expect(widget.baseFreq).toBe(440);
+
+        const flushMicrotasks = async () => {
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
+        };
+
+        // Blur and visibilitychange release unlatched voices
+        const cell = body.querySelector('.just-lattice-cell[data-cell-key="0,0,0"]');
+        cell.dispatchEvent(new Event("pointerdown"));
+        await flushMicrotasks();
+        window.dispatchEvent(new Event("blur"));
+        expect(synth.stopSound).toHaveBeenCalledTimes(1);
+
+        cell.dispatchEvent(new Event("pointerdown"));
+        await flushMicrotasks();
+        const origHiddenDesc = Object.getOwnPropertyDescriptor(document, "hidden");
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+        try {
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(synth.stopSound).toHaveBeenCalledTimes(2);
+        } finally {
+            if (origHiddenDesc) {
+                Object.defineProperty(document, "hidden", origHiddenDesc);
+            } else {
+                delete document.hidden;
+            }
+        }
+
+        // syncFromTurtle switches to pending root+octave and _syncControlsFromState adds unknown root options
+        delete activity.logo._pendingJustBaseFreq;
+        activity.logo._pendingJustRoot = "Gb";
+        activity.logo._pendingJustOctave = 5;
+        widget.syncFromTurtle(3);
+        expect(widget.turtleIndex).toBe(3);
+        expect(widget.rootName).toBe("Gb");
+        expect(widget.octaveShift).toBe(1);
+        expect(body.querySelector("#justLatticeRootSelect").value).toBe("Gb");
+        widget.rootName = "F##";
+        widget._syncControlsFromState();
+        expect(body.querySelector("#justLatticeRootSelect").value).toBe("F##");
+
+        // Escape stops sequence playback if active
+        widget.audio.isPlaying = true;
+        const stopSeqSpy = jest.spyOn(widget.audio, "stopSequence");
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        expect(stopSeqSpy).toHaveBeenCalledTimes(1);
+
+        // Save timer cleanup on window close resets logo.justKeyboard
+        widget.recordedSteps = [
+            { notes: [{ num: 1, den: 1, octaveShift: 0 }], durationDenominator: 4 }
+        ];
+        widget.saveToBlocks();
+        widgetWindow.onclose();
+        expect(activity.logo.justKeyboard).toBeNull();
+    });
+
+    test("covers startingPitch fallback, toolbar controls, latch toggling, playback, save fallbacks, and keyboard nav", async () => {
+        const flushMicrotasks = async () => {
+            for (let i = 0; i < 6; i++) {
+                await Promise.resolve();
+            }
+        };
+        activity.turtles.ithTurtle = jest.fn(() => null);
+        activity.logo.synth.startingPitch = 440;
+        const widget = new JustKeyboardWidget(activity);
+        expect(widget.baseFreq).toBe(440);
+
+        // Frequency input valid + invalid
+        const freqInput = body.querySelector("#justLatticeBaseFreqInput");
+        freqInput.value = "432";
+        freqInput.dispatchEvent(new Event("change"));
+        expect(widget.baseFreq).toBe(432);
+        freqInput.value = "not-a-number";
+        freqInput.dispatchEvent(new Event("change"));
+        expect(freqInput.value).toBe("432.00");
+
+        // Octave buttons + Harmonic limit select
+        body.querySelector("#justLatticeOctaveUpBtn").click();
+        expect(widget.octaveShift).toBe(1);
+        body.querySelector("#justLatticeOctaveDownBtn").click();
+        expect(widget.octaveShift).toBe(0);
+
+        const limitSelect = body.querySelector("#justLatticeLimitSelect");
+        limitSelect.value = "1";
+        limitSelect.dispatchEvent(new Event("change"));
+        expect(widget.septimalC).toBe(1);
+
+        // Pan controls
+        body.querySelector("#justLatticePanLeftBtn").click();
+        body.querySelector("#justLatticePanDownBtn").click();
+        body.querySelector("#justLatticePanUpBtn").click();
+        body.querySelector("#justLatticePanRightBtn").click();
+        body.querySelector("#justLatticePanCenterBtn").click();
+        expect(widget.centerA).toBe(0);
+        expect(widget.centerB).toBe(0);
+
+        // Empty/unknown presets
+        widget.applyPreset("");
+        widget.applyPreset("does-not-exist");
+
+        // Empty recording play warns user
+        const playBtn = body.querySelector("#justLatticePlayBtn");
+        playBtn.click();
+        expect(activity.errorMsg).toHaveBeenCalled();
+
+        // Latch toggle on then off while recording
+        body.querySelector("#justLatticeLatchBtn").click();
+        body.querySelector("#justLatticeRecordBtn").click();
+        const originCell = body.querySelector('.just-lattice-cell[data-cell-key="0,0,1"]');
+        originCell.dispatchEvent(new Event("pointerdown"));
+        await flushMicrotasks();
+        expect(widget.heldCells.size).toBe(1);
+        // Save fallback from heldCells while recordedSteps is empty
+        widget.recordedSteps = [];
+        expect(widget.saveToBlocks()).toBe(true);
+        jest.advanceTimersByTime(1000);
+
+        originCell.dispatchEvent(new Event("pointerdown"));
+        expect(widget.heldCells.size).toBe(0);
+
+        // Save fallback from activePreset
+        widget.recordedSteps = [];
+        widget.applyPreset("major-triad");
+        expect(widget.saveToBlocks()).toBe(true);
+        jest.advanceTimersByTime(1000);
+
+        // Play recorded sequence through onStep -> stop early -> full onDone
+        body.querySelector("#justLatticeLatchBtn").click();
+        widget.recordedSteps = [
+            {
+                notes: [widget.MathEngine.computeCell(0, 0, 1, { baseFreq: 432 })],
+                durationDenominator: 4
+            }
+        ];
+        playBtn.click();
+        expect(widget.audio.isPlaying).toBe(true);
+        playBtn.click();
+        expect(widget.audio.isPlaying).toBe(false);
+        playBtn.click();
+        jest.advanceTimersByTime(1000);
+        expect(widget.audio.isPlaying).toBe(false);
+
+        // 2D keyboard navigation + Space/Enter + keyup + pointerup + scrollIntoView
+        const centerBtn = body.querySelector('.just-lattice-cell[data-row="2"][data-col="3"]');
+        body.querySelectorAll(".just-lattice-cell").forEach(btn => {
+            btn.scrollIntoView = jest.fn();
+        });
+        centerBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+        expect(widget.focusedRow).toBe(1);
+        const movedCell = body.querySelector('.just-lattice-cell[data-row="1"][data-col="3"]');
+        expect(movedCell.scrollIntoView).toHaveBeenCalled();
+        movedCell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+        expect(widget.focusedRow).toBe(2);
+        centerBtn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+        await flushMicrotasks();
+        centerBtn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
+        centerBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+        centerBtn.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })
+        );
+        centerBtn.dispatchEvent(new Event("pointerup"));
+    });
 });
