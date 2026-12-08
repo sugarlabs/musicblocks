@@ -310,9 +310,14 @@ describe("SamplerBlocks", () => {
 
             expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
             expect(widget.sampleData.startsWith("data:")).toBe(true);
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
             const firstStack = widget.activity.blocks.loadNewBlocks.mock.calls[0][0];
+            expect(firstStack[1][1][1].value[0]).toBe(widget.sampleName);
             expect(firstStack[1][1][1].value[1]).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(firstStack[2][1][1].value[0]).toBe(widget.sampleName);
             expect(firstStack[2][1][1].value[1]).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(global.CUSTOMSAMPLES[0][0]).toBe(widget.sampleName);
             expect(global.CUSTOMSAMPLES[0][1]).toBe("data:audio/wav;base64,dGFrZTE=");
 
             // Simulate disposeAllInstruments() revoking blob URL and recording a second take

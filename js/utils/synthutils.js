@@ -3251,7 +3251,8 @@ function Synth() {
      */
     this.playRecording = async onEnded => {
         _disposeRecordingPlayer();
-        if (!this.audioURL) {
+        const recordingSrc = this.audioURL || this.audioDataURL;
+        if (!recordingSrc) {
             if (typeof onEnded === "function") {
                 onEnded();
             }
@@ -3282,7 +3283,7 @@ function Synth() {
         if ("onended" in this.player) {
             this.player.onended = handleEnded;
         }
-        await this.player.load(this.audioURL);
+        await this.player.load(recordingSrc);
         this.player.start();
         if (this.player.buffer && this.player.buffer.duration) {
             const durationMs = Math.ceil(this.player.buffer.duration * 1000) + 100;

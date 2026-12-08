@@ -1177,6 +1177,8 @@ describe("Sampler Widget", () => {
 
             expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
             expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
 
             // Even after blob URL is revoked, playback uses persistent data URL
             mockActivity.logo.synth.audioURL = null;
@@ -1184,6 +1186,8 @@ describe("Sampler Widget", () => {
 
             expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
             expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
             expect(widget._addSample).toHaveBeenCalled();
         });
 

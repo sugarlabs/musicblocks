@@ -31,7 +31,20 @@
  * SamplerBlocks.install.call(this), so `this` is still the widget.
  */
 
+const formatRecordedSampleName = url => {
+    if (typeof url === "string" && url.startsWith("data:")) {
+        let hash = 2166136261;
+        for (let i = 0; i < url.length; i++) {
+            hash ^= url.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+    }
+    return `Recorded Audio ${url}`;
+};
+
 const SamplerBlocks = {
+    formatRecordedSampleName,
     /**
      * Adds these methods to a SampleWidget instance.
      * @returns {void}
@@ -129,7 +142,7 @@ const SamplerBlocks = {
                 if (recordedURL && isRecorded) {
                     that.recordingURL = recordedURL;
                     that.sampleData = that.recordingURL;
-                    that.sampleName = `Recorded Audio ${that.recordingURL}`;
+                    that.sampleName = formatRecordedSampleName(that.recordingURL);
                     that._isRecordedSample = true;
                 }
                 that._addSample();
