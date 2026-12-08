@@ -656,22 +656,32 @@ async function handleMasterCiRun({ github, context, core }) {
         if (hasRecordedRun(workflowRun.id, openIssue.body, comments)) {
             return { action: "skipped-duplicate-run" };
         }
-        const lastGreenRun = await findLatestRunBefore({
-            github,
-            owner,
-            repo,
-            workflowId: workflowRun.workflow_id,
-            beforeCreatedAt: workflowRun.created_at,
-            conclusion: "success"
-        });
-        const { suspects, totalSuspectCount } = await collectSuspectCommits({
-            github,
-            owner,
-            repo,
-            lastGreenSha: lastGreenRun ? lastGreenRun.head_sha : null,
-            headSha: workflowRun.head_sha,
-            core
-        });
+        let suspects;
+        let totalSuspectCount;
+        try {
+            const lastGreenRun = await findLatestRunBefore({
+                github,
+                owner,
+                repo,
+                workflowId: workflowRun.workflow_id,
+                beforeCreatedAt: workflowRun.created_at,
+                conclusion: "success"
+            });
+            ({ suspects, totalSuspectCount } = await collectSuspectCommits({
+                github,
+                owner,
+                repo,
+                lastGreenSha: lastGreenRun ? lastGreenRun.head_sha : null,
+                headSha: workflowRun.head_sha,
+                core
+            }));
+        } catch (err) {
+            if (core && core.warning) {
+                core.warning(
+                    `Failed to collect suspect attribution for update comment on run #${workflowRun.id}: ${err.message}`
+                );
+            }
+        }
         await github.rest.issues.createComment({
             owner,
             repo,

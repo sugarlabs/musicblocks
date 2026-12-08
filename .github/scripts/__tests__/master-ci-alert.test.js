@@ -821,5 +821,41 @@ describe("master-ci-alert", () => {
             expect(commentBody).toContain("bbbbbbb");
             expect(commentBody).toContain("#10999");
         });
+
+        test("still posts failure update comment when attribution history lookup fails (HTTP 503)", async () => {
+            const github = createMockGithub({
+                openIssues: [
+                    {
+                        number: 101,
+                        title: "[CI] Master branch CI failure",
+                        body: "<!-- master-ci-alert:v1 -->\n<!-- run:499 -->",
+                        user: { login: "github-actions[bot]" }
+                    }
+                ],
+                jobs: [{ name: "Lint", conclusion: "failure", steps: [] }]
+            });
+            github.rest.actions.listWorkflowRuns
+                .mockResolvedValueOnce({ data: { workflow_runs: [] } })
+                .mockRejectedValueOnce(new Error("HTTP 503 Service Unavailable"));
+            const core = createMockCore();
+
+            const res = await handleMasterCiRun({
+                github,
+                context: createMockContext({ id: 502, created_at: "2026-12-03T11:00:00Z" }),
+                core
+            });
+
+            expect(res.action).toBe("updated-open-issue");
+            expect(core.warning).toHaveBeenCalledWith(
+                expect.stringContaining("HTTP 503 Service Unavailable")
+            );
+            const commentBody = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(commentBody).toContain("<!-- run:502 -->");
+            expect(commentBody).toContain(
+                "<!-- master-ci-alert:latest-run-at:2026-12-03T11:00:00Z -->"
+            );
+            expect(commentBody).toContain("**Failed jobs:**");
+            expect(commentBody).not.toContain("**Suspect commits since last green run:**");
+        });
     });
 });
