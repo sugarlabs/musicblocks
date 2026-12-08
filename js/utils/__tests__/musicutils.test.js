@@ -1342,6 +1342,17 @@ describe("frequencyToPitch", () => {
         expect(result[0]).toBe("A");
         expect(result[1]).toBe(4);
     });
+
+    it.each(["just intonation", "Pythagorean"])(
+        "should spell sharps with ♯ in %s, like equal temperament",
+        temperament => {
+            expect(frequencyToPitch(277.18, "equal")[0]).toBe("D♭");
+            const [name, octave] = frequencyToPitch(277.18, temperament);
+            expect(name).toBe("C♯");
+            expect(octave).toBe(4);
+            expect(frequencyToPitch(466.16, temperament)[0]).toBe("A♯");
+        }
+    );
 });
 
 describe("cents calculations", () => {
