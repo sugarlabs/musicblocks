@@ -38,15 +38,24 @@ jobs:
               const run = context.payload.workflow_run;
               let prNumber = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
               if (!prNumber && run.head_sha) {
-                const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  commit_sha: run.head_sha
-                });
-                const matched = prs.find(
-                  p => p.head && p.head.sha === run.head_sha && (!run.head_branch || p.head.ref === run.head_branch)
-                );
-                if (matched) prNumber = matched.number;
+                const runHeadRepo = run.head_repository && run.head_repository.full_name;
+                if (runHeadRepo) {
+                  const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    commit_sha: run.head_sha
+                  });
+                  const matched = prs.find(
+                    p =>
+                      p.state === 'open' &&
+                      p.head &&
+                      p.head.sha === run.head_sha &&
+                      p.head.repo &&
+                      p.head.repo.full_name === runHeadRepo &&
+                      (!run.head_branch || p.head.ref === run.head_branch)
+                  );
+                  if (matched) prNumber = matched.number;
+                }
               }
               if (!prNumber) {
                 core.info('No matching pull request found for this workflow_run; skipping.');

@@ -92,7 +92,7 @@ jobs:
                         return next >= previous;
                       }
 
-                      function pushRecord(pr, pushedAt, actor, sha) {
+                      function pushRecord(pr, pushedAt, actor, sha, workflowRunId = null) {
                         const head = (pr && pr.head) || {};
                         const headRepo =
                           head.repo &&
@@ -102,13 +102,17 @@ jobs:
                             : null;
                         const eventSha = typeof sha === "string" && sha.length > 0 ? sha : null;
                         const headSha = typeof head.sha === "string" && head.sha.length > 0 ? head.sha : null;
-                        return {
+                        const record = {
                           pushedAt,
                           sha: eventSha || headSha,
                           actor: actor || null,
                           branch: typeof head.ref === "string" && head.ref.length > 0 ? head.ref : null,
                           headRepo
                         };
+                        if (Number.isFinite(workflowRunId)) {
+                          record.workflowRunId = workflowRunId;
+                        }
+                        return record;
                       }
 
                       function decodeState(data) {
@@ -139,6 +143,7 @@ jobs:
                         }
 
                         let matching = [];
+                        let workflowRunId = null;
 
                         if (context.eventName === "workflow_run") {
                           const run = payload.workflow_run || {};
@@ -146,15 +151,26 @@ jobs:
                             core.info("workflow_run is not for a pull_request; skipping.");
                             return;
                           }
+                          workflowRunId = Number.isFinite(run.id) ? run.id : null;
                           let number = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
                           if (!number && run.head_sha) {
+                            const runHeadRepo = run.head_repository && run.head_repository.full_name;
+                            if (!runHeadRepo) {
+                              core.info("workflow_run is missing head_repository; skipping.");
+                              return;
+                            }
                             const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
                               owner,
                               repo,
                               commit_sha: run.head_sha
                             });
                             const openPr = prs.find(
-                              p => p.state === "open" && p.head && p.head.sha === run.head_sha &&
+                              p =>
+                                p.state === "open" &&
+                                p.head &&
+                                p.head.sha === run.head_sha &&
+                                p.head.repo &&
+                                p.head.repo.full_name === runHeadRepo &&
                                 (!run.head_branch || p.head.ref === run.head_branch)
                             );
                             if (openPr) number = openPr.number;
@@ -171,6 +187,12 @@ jobs:
                             });
                             const fetched = openPullRequest(response.data);
                             if (!fetched) return;
+                            if (!fetched.head || !run.head_sha || fetched.head.sha !== run.head_sha) {
+                              core.info(
+                                `PR #${number} head moved (${fetched.head && fetched.head.sha} !== ${run.head_sha}); skipping.`
+                              );
+                              return;
+                            }
                             matching = [fetched];
                           } catch (err) {
                             core.warning(`Could not load PR #${number}: ${err.message}`);
@@ -205,10 +227,15 @@ jobs:
 
                         const stateBranch = "automation/pr-push-state";
                         const statePath = "pr-push-state.json";
-                        const pushedAt = new Date().toISOString();
+                        const pushedAt =
+                          context.eventName === "workflow_run" &&
+                          payload.workflow_run &&
+                          typeof payload.workflow_run.created_at === "string"
+                            ? payload.workflow_run.created_at
+                            : new Date().toISOString();
                         const eventSha = context.eventName === "push"
                           ? context.sha
-                          : (matching[0] && matching[0].head && matching[0].head.sha) || null;
+                          : (payload.workflow_run && payload.workflow_run.head_sha) || null;
                         const branchRef = `heads/${stateBranch}`;
                         const maxAttempts = 3;
 
@@ -257,13 +284,18 @@ jobs:
                           for (const pr of matching) {
                             const key = String(pr.number);
                             const prSha = context.eventName === "workflow_run"
-                              ? (pr.head && pr.head.sha) || eventSha
+                              ? eventSha
                               : eventSha;
-                            if (context.eventName === "workflow_run" && state[key] && prSha && state[key].sha === prSha) {
+                            if (
+                              context.eventName === "workflow_run" &&
+                              workflowRunId !== null &&
+                              state[key] &&
+                              state[key].workflowRunId === workflowRunId
+                            ) {
                               continue;
                             }
                             if (!newerPush(state[key], pushedAt)) continue;
-                            state[key] = pushRecord(pr, pushedAt, actor, prSha);
+                            state[key] = pushRecord(pr, pushedAt, actor, prSha, workflowRunId);
                             core.info(`Recorded push for PR #${pr.number} by ${actor} at ${pushedAt}.`);
                             updated = true;
                           }
