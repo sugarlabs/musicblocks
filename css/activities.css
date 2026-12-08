@@ -3734,6 +3734,7 @@ table {
     #palette.flex-palette,
     #palette.flex-palette > div,
     #palette.flex-palette tr,
+    #palette.flex-palette td,
     #palette #paletteToggle {
         transition: none !important;
     }
@@ -3790,4 +3791,139 @@ table {
 
 #palette.flex-palette > div {
     border-radius: 11px !important;
+}
+
+
+/* =====================================================
+   MUSIC BLOCKS PALETTE - AUTOMATIC THEME SUPPORT
+   ===================================================== */
+
+/* Default palette: Light theme */
+#palette.flex-palette {
+    --palette-bg: #ffffff;
+    --palette-text: #1e293b;
+    --palette-toolbar: #e8f2ff;
+    --palette-toolbar-hover: #cfe5ff;
+    --palette-toolbar-selected: #bfdbfe;
+    --palette-category-hover: #e8f2ff;
+    --palette-search-bg: #f1f5f9;
+    --palette-search-border: #93c5fd;
+    --palette-border: #60a5fa;
+    --palette-focus: #2563eb;
+    --palette-toggle: #2563eb;
+    --palette-toggle-hover: #1d4ed8;
+}
+
+/* Dark theme */
+body.dark #palette.flex-palette {
+    --palette-bg: #172338;
+    --palette-text: #f1f5f9;
+    --palette-toolbar: #10284b;
+    --palette-toolbar-hover: #285687;
+    --palette-toolbar-selected: #1d4777;
+    --palette-category-hover: #293e59;
+    --palette-search-bg: #1e3049;
+    --palette-search-border: #347fc2;
+    --palette-border: #347fc2;
+    --palette-focus: #55bdff;
+    --palette-toggle: #1d4777;
+    --palette-toggle-hover: #28649c;
+}
+
+/* Apply theme colors to the sidebar */
+#palette.flex-palette,
+#palette.flex-palette > div {
+    background: var(--palette-bg) !important;
+    color: var(--palette-text) !important;
+    border-color: var(--palette-border) !important;
+}
+
+/* Tables */
+#palette.flex-palette table {
+    color: var(--palette-text) !important;
+}
+
+/* Toolbar */
+#palette.flex-palette table:first-of-type {
+    background: var(--palette-toolbar) !important;
+    border-bottom-color: var(--palette-border) !important;
+}
+
+#palette.flex-palette table:first-of-type td:hover {
+    background: var(--palette-toolbar-hover) !important;
+}
+
+#palette.flex-palette table:first-of-type td[aria-selected="true"] {
+    background: var(--palette-toolbar-selected) !important;
+}
+
+/* Category list */
+#palette.flex-palette table:nth-of-type(2) {
+    background: var(--palette-bg) !important;
+}
+
+/* Category text */
+#palette.flex-palette table:nth-of-type(2)
+tbody tr td:last-child {
+    color: var(--palette-text) !important;
+}
+
+/* Category hover */
+#palette.flex-palette table:nth-of-type(2)
+tbody tr:hover,
+#palette.flex-palette table:nth-of-type(2)
+tbody tr:hover td {
+    background: var(--palette-category-hover) !important;
+}
+
+/* Search row */
+#palette.flex-palette table:nth-of-type(2) tr:first-child {
+    background: var(--palette-search-bg) !important;
+    border-bottom-color: var(--palette-search-border) !important;
+}
+
+#palette.flex-palette table:nth-of-type(2) tr:first-child:hover {
+    background: var(--palette-category-hover) !important;
+}
+
+/* Keyboard focus */
+#palette.flex-palette [data-keyboard-focus="true"] {
+    background: var(--palette-category-hover) !important;
+    outline-color: var(--palette-focus) !important;
+}
+
+/* Collapse button */
+#palette #paletteToggle {
+    background: var(--palette-toggle) !important;
+    border-color: var(--palette-border) !important;
+}
+
+#palette #paletteToggle:hover {
+    background: var(--palette-toggle-hover) !important;
+}
+
+/* High contrast theme */
+body.highcontrast #palette.flex-palette {
+    --palette-bg: #000000;
+    --palette-text: #ffffff;
+    --palette-toolbar: #000000;
+    --palette-toolbar-hover: #333333;
+    --palette-toolbar-selected: #333333;
+    --palette-category-hover: #333333;
+    --palette-search-bg: #000000;
+    --palette-search-border: #ffffff;
+    --palette-border: #ffffff;
+    --palette-focus: #ffff00;
+    --palette-toggle: #000000;
+    --palette-toggle-hover: #333333;
+}
+
+body.highcontrast #palette.flex-palette {
+    border: 2px solid #ffffff !important;
+    box-shadow: none !important;
+}
+
+body.highcontrast #palette.flex-palette
+[data-keyboard-focus="true"] {
+    outline: 3px solid #ffff00 !important;
 }
