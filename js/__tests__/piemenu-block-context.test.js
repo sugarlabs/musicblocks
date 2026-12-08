@@ -679,8 +679,12 @@ describe("piemenuBlockContext Play from here", () => {
             "in"
         ];
 
+        const doArgBlock = midStackBlock({ isArgumentLikeBlock: jest.fn(() => true) });
+        doArgBlock.blocks.blockList["active-id"].protoblock.dockTypes = ["out", "numberin", "in"];
+
         piemenuBlockContext(pitchBlock);
         piemenuBlockContext(namedDoArgBlock);
+        piemenuBlockContext(doArgBlock);
 
         for (const wheel of global.wheelnav.mock.instances) {
             expect(wheel.initWheel).toHaveBeenCalledWith(
@@ -731,7 +735,6 @@ describe("piemenuBlockContext Play from here", () => {
         });
         const trashedBlk = midStackBlock({ trash: true });
         const argBlk = midStackBlock({ isArgBlock: jest.fn(() => true) });
-        const argLikeBlk = midStackBlock({ isArgumentLikeBlock: jest.fn(() => true) });
         const styleValBlk = midStackBlock();
         styleValBlk.blocks.blockList["active-id"].protoblock.style = "value";
         const reporterDockBlk = midStackBlock();
@@ -740,7 +743,7 @@ describe("piemenuBlockContext Play from here", () => {
             "numberin"
         ];
 
-        for (const blk of [topBlk, trashedBlk, argBlk, argLikeBlk, styleValBlk, reporterDockBlk]) {
+        for (const blk of [topBlk, trashedBlk, argBlk, styleValBlk, reporterDockBlk]) {
             piemenuBlockContext(blk);
         }
 
