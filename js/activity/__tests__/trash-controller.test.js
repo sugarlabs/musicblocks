@@ -341,6 +341,44 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("action");
     });
 
+    test("does not rewrite action label or regenerate artwork when restored name has no collision", () => {
+        const activity = makeActivity();
+        const actionArg = {
+            value: "action1",
+            text: { text: "existingLabel" },
+            label: { value: "existingLabel" },
+            container: { updateCache: jest.fn() }
+        };
+        const nameddo = {
+            ...makeBlock({ name: "nameddo" }),
+            privateData: "action1",
+            value: "action1",
+            text: { text: "existingLabel" },
+            overrideName: "existingLabel",
+            container: { cache: jest.fn(), bitmapCache: {}, updateCache: jest.fn() }
+        };
+        activity.blocks.blockList.actionArgId = actionArg;
+        activity.blocks.blockList.nameddoId = nameddo;
+        activity.blocks.blockArt.nameddoId = "<svg></svg>";
+        const block = makeBlock({ name: "action", connections: [null, "actionArgId"] });
+        activity.blocks.blockList.blk1 = block;
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.findDragGroup.mockImplementation(() => {
+            activity.blocks.dragGroup = ["blk1", "nameddoId"];
+        });
+        activity.blocks.findUniqueActionName.mockReturnValue("action1");
+
+        const controller = new TrashController(activity);
+        controller.restoreTrashById("blk1");
+
+        expect(activity.blocks.findUniqueActionName).toHaveBeenCalledWith("action1");
+        expect(actionArg.value).toBe("action1");
+        expect(actionArg.text.text).toBe("existingLabel");
+        expect(actionArg.container.updateCache).not.toHaveBeenCalled();
+        expect(nameddo.regenerateArtwork).not.toHaveBeenCalled();
+        expect(activity.blocks.newNameddoBlock).toHaveBeenCalledWith("action1", false, false);
+    });
+
     test("restores a trashed action block with no argument block without throwing", () => {
         const activity = makeActivity();
         const block = makeBlock({ name: "action", connections: [null, null] });
