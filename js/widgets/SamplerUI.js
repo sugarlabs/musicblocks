@@ -37,25 +37,24 @@
  * SamplerUI.install.call(this, deps), so `this` is still the widget.
  */
 
-const formatRecordedSampleName = url => {
-    if (
-        typeof SamplerBlocks !== "undefined" &&
-        typeof SamplerBlocks.formatRecordedSampleName === "function"
-    ) {
-        return SamplerBlocks.formatRecordedSampleName(url);
-    }
-    if (typeof url === "string" && url.startsWith("data:")) {
-        let hash = 2166136261;
-        for (let i = 0; i < url.length; i++) {
-            hash ^= url.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-        }
-        return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
-    }
-    return `Recorded Audio ${url}`;
-};
-
 const SamplerUI = {
+    _formatRecordedSampleName(url) {
+        if (
+            typeof SamplerBlocks !== "undefined" &&
+            typeof SamplerBlocks.formatRecordedSampleName === "function"
+        ) {
+            return SamplerBlocks.formatRecordedSampleName(url);
+        }
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
@@ -655,7 +654,7 @@ const SamplerUI = {
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
                                 this.sampleData = recordedURL;
-                                this.sampleName = formatRecordedSampleName(recordedURL);
+                                this.sampleName = SamplerUI._formatRecordedSampleName(recordedURL);
                                 this._isRecordedSample = true;
                             }
                             if (this._playbackBtn && this._playbackBtn.classList) {
@@ -692,7 +691,7 @@ const SamplerUI = {
                     }
                     if (this.recordingURL) {
                         this.sampleData = this.recordingURL;
-                        this.sampleName = formatRecordedSampleName(this.recordingURL);
+                        this.sampleName = SamplerUI._formatRecordedSampleName(this.recordingURL);
                         this._isRecordedSample = true;
                         this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
                         this._addSample();
