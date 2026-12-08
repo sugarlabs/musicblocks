@@ -1646,6 +1646,7 @@ function getNote(
         note = getCustomNote(noteArg);
         const cleanNote = typeof note === "string" ? note.replace(/\(.*?\)/g, "") : note;
         let pitchNumber = null;
+        let fromOctave = null;
         // Ensure the temperament exists before accessing it
         if (TEMPERAMENT[temperament]) {
             for (const number in TEMPERAMENT[temperament]) {
@@ -1669,6 +1670,7 @@ function getNote(
                         } else {
                             pitchNumber = number;
                         }
+                        fromOctave = Number(ele[2]);
                         break;
                     }
                 }
@@ -1713,10 +1715,20 @@ function getNote(
             inOctave = inOctave + 1;
         }
         pitchNumber = pitchNumber + "";
-        if (TEMPERAMENT[temperament][pitchNumber].length > 3) {
-            note = TEMPERAMENT[temperament][pitchNumber][3];
+        const target = TEMPERAMENT[temperament][pitchNumber];
+        if (target.length > 3) {
+            note = target[3];
         } else {
-            note = TEMPERAMENT[temperament][pitchNumber][1];
+            note = target[1];
+        }
+        // Each step is stored with the octave of its own name, and a step's
+        // frequency is worked out from that octave (Synth.getCustomFrequency),
+        // so moving to a step whose name is in another octave moves the
+        // octave with it: in a temperament that starts on A4, three steps up
+        // from A4 is C5, not C4.
+        const toOctave = Number(target[2]);
+        if (Number.isFinite(fromOctave) && Number.isFinite(toOctave)) {
+            inOctave += toOctave - fromOctave;
         }
         octave = inOctave;
     } else {

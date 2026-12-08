@@ -5239,6 +5239,49 @@ describe("getNote additional paths", () => {
         }
     });
 
+    it("moves the octave with a transposition across C in a custom temperament", () => {
+        // Just intonation from A4, named as the Temperament widget names an
+        // import: each step after the tuning passes C is in octave 5.
+        const ratios = [
+            1,
+            16 / 15,
+            9 / 8,
+            6 / 5,
+            5 / 4,
+            4 / 3,
+            45 / 32,
+            3 / 2,
+            8 / 5,
+            5 / 3,
+            9 / 5,
+            15 / 8
+        ];
+        const names = ["A", "B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭"];
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            entry["" + i] = [ratio, names[i], i < 3 ? 4 : 5];
+        });
+        TEMPERAMENT["justFromA"] = entry;
+        // Name and octave only: a downward transposition reports -0 cents.
+        const transpose = (note, octave, steps) =>
+            getNote(note, octave, steps, "C major", false, undefined, undefined, "justFromA").slice(
+                0,
+                2
+            );
+        try {
+            expect(transpose("A", 4, 3)).toEqual(["C", 5]);
+            expect(transpose("B", 4, 3)).toEqual(["D", 5]);
+            expect(transpose("D", 5, 3)).toEqual(["F", 5]);
+            expect(transpose("A♭", 5, 1)).toEqual(["A", 5]);
+            expect(transpose("C", 5, -1)).toEqual(["B", 4]);
+            expect(transpose("A", 4, -1)).toEqual(["A♭", 4]);
+            // No transposition leaves the octave alone.
+            expect(transpose("C", 5, 0)).toEqual(["C", 5]);
+        } finally {
+            delete TEMPERAMENT["justFromA"];
+        }
+    });
+
     it("preserves accidentals for non-predefined temperament systems", () => {
         addTemperamentToDictionary("nonstrict", {
             pitchNumber: 12,
