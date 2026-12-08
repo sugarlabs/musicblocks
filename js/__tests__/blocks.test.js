@@ -122,7 +122,7 @@ global.deleteTemperamentFromList = jest.fn();
 global.getDrumSynthName = jest.fn();
 global.getNoiseName = jest.fn();
 global.getNoiseSynthName = jest.fn();
-global.getTemperamentsList = jest.fn();
+global.getTemperamentsList = jest.fn(() => []);
 global.getVoiceSynthName = jest.fn();
 global.i18nSolfege = jest.fn();
 global.MathUtility = {
@@ -3943,7 +3943,8 @@ describe("Blocks Foundation", () => {
         // "custom", so merging two such projects must not let one tuning
         // overwrite the other in the TEMPERAMENT dictionary.
         describe("custom temperament renames when merging", () => {
-            const merge = (workspaceName, project, workspace = []) => {
+            const merge = (workspaceName, project, workspace = [], registered = []) => {
+                global.getTemperamentsList.mockReturnValue(registered);
                 const blocks = new Blocks(mockActivity);
                 mockActivity.palettes.updatePalettes = jest.fn();
                 blocks.blockList = workspaceName
@@ -3962,6 +3963,8 @@ describe("Blocks Foundation", () => {
                     "temperamentname",
                     "temperament",
                     "modename",
+                    "storein2",
+                    "namedbox",
                     "notename",
                     "number",
                     "hidden"
@@ -4054,6 +4057,18 @@ describe("Blocks Foundation", () => {
                 ]);
             });
 
+            it("renames a definition whose label was saved as a plain value", () => {
+                const project = definition(0, "custom");
+                project[1][1][1] = "custom";
+                merge("custom", project);
+
+                expect(project[1][1][1]).toEqual({ value: "custom1" });
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "custom1",
+                    expect.any(Object)
+                );
+            });
+
             it("keeps the names of a project loaded into an empty workspace", () => {
                 const project = merge(null, [
                     ...definition(0, "custom"),
@@ -4105,14 +4120,59 @@ describe("Blocks Foundation", () => {
                 expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
             });
 
-            it("does not take a name still selected in the workspace", () => {
+            it("does not take a registered name that a box may still select", () => {
                 const project = merge(
                     "custom",
-                    [...definition(0, "custom")],
-                    [{ name: "temperamentname", value: "custom1", trash: false, connections: [] }]
+                    definition(0, "custom"),
+                    [],
+                    [["custom1", "custom1", "custom1"]]
                 );
 
                 expect(project[1][1][1]).toEqual({ value: "custom2" });
+            });
+
+            it("keeps the names of a project loaded over a trashed one", () => {
+                const project = merge(
+                    null,
+                    definition(0, "custom"),
+                    [{ name: "start", trash: true, connections: [] }],
+                    [["custom", "custom", "custom"]]
+                );
+
+                expect(project[1][1][1]).toEqual({ value: "custom" });
+            });
+
+            it("renames a temperament name stored in a box", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "tuning" }], 0, 0, [null, 4, null]],
+                    [4, ["temperamentname", { value: "custom" }], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("renames a text name given to a selection", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, "settemperament", 0, 0, [null, 4, null]],
+                    [4, ["text", "custom"], 0, 0, [3]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("leaves a box named like the temperament alone", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "custom" }], 0, 0, [null, 4, 5]],
+                    [4, ["temperamentname", { value: "equal" }], 0, 0, [3]],
+                    [5, "settemperament", 0, 0, [3, 6, null]],
+                    [6, ["namedbox", { value: "custom" }], 0, 0, [5]]
+                ]);
+
+                expect(project[3][1][1]).toEqual({ value: "custom" });
+                expect(project[6][1][1]).toEqual({ value: "custom" });
             });
 
             it("points a merged custom mode at the renamed temperament", () => {

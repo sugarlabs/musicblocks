@@ -6102,9 +6102,11 @@ class Blocks {
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
-                    } else if (this.blockList[b].name === "temperamentname") {
-                        currentTemperamentNames.push(this.blockList[b].value);
                     }
+                }
+
+                if (this.blockList.some(blk => blk && !blk.trash)) {
+                    currentTemperamentNames.push(...getTemperamentsList().map(t => t[1]));
                 }
 
                 /** We need to track two-arg blocks in case they need expanding. */
@@ -6356,6 +6358,13 @@ class Blocks {
                 }
 
                 if (renamedTemperaments.size > 0) {
+                    const renameLiteral = literal => {
+                        const value = literal[1]?.value ?? literal[1];
+                        if (renamedTemperaments.has(value)) {
+                            literal[1] = { value: renamedTemperaments.get(value) };
+                        }
+                    };
+
                     for (const blkData of blockObjs) {
                         name = typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
                         if (name === "modename") {
@@ -6363,11 +6372,12 @@ class Blocks {
                             if (renamedTemperaments.has(mode?.temperamentKey)) {
                                 mode.temperamentKey = renamedTemperaments.get(mode.temperamentKey);
                             }
+                        } else if (name === "temperamentname" && Array.isArray(blkData[1])) {
+                            renameLiteral(blkData[1]);
                         } else if (["settemperament", "temperament"].includes(name)) {
                             const arg = blockObjs[blkData[4][1]]?.[1];
-                            const value = Array.isArray(arg) ? (arg[1]?.value ?? arg[1]) : null;
-                            if (renamedTemperaments.has(value)) {
-                                arg[1] = { value: renamedTemperaments.get(value) };
+                            if (Array.isArray(arg) && arg[0] === "text") {
+                                renameLiteral(arg);
                             }
                         }
                     }
