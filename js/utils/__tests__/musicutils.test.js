@@ -5560,24 +5560,7 @@ describe("_getStepSize with temperament", () => {
     });
 });
 
-describe("numberToPitch custom temperament fallback", () => {
-    it("falls back to equal temperament for missing custom temperament entries", () => {
-        addTemperamentToDictionary("test19", {
-            pitchNumber: 19,
-            interval: TEMPERAMENT.equal.interval
-        });
-        // Pitch 0 in 19-EDO = A (starting pitch)
-        expect(numberToPitch(0, "test19", "A4", 0)).toEqual(["A", 4]);
-        // Pitch 19 in 19-EDO = A in next octave
-        expect(numberToPitch(19, "test19", "A4", 0)).toEqual(["A", 5]);
-    });
-
-    it("reports error and falls back when temperament is missing", () => {
-        const activity = { errorMsg: jest.fn() };
-        expect(numberToPitch(0, "nonexistent", "C4", 0, activity)).toEqual(["C", 4]);
-        expect(activity.errorMsg).toHaveBeenCalled();
-    });
-
+describe("numberToPitch in an equally tempered custom temperament", () => {
     it("names an equally tempered custom temperament's steps as getNote spells them", () => {
         // What the Temperament widget stores: each step under the nearest
         // 12-EDO name, which in 10 steps puts E on step 3.
@@ -5620,6 +5603,25 @@ describe("numberToPitch custom temperament fallback", () => {
         } finally {
             delete TEMPERAMENT["even steps"];
         }
+    });
+});
+
+describe("numberToPitch custom temperament fallback", () => {
+    it("falls back to equal temperament for missing custom temperament entries", () => {
+        addTemperamentToDictionary("test19", {
+            pitchNumber: 19,
+            interval: TEMPERAMENT.equal.interval
+        });
+        // Pitch 0 in 19-EDO = A (starting pitch)
+        expect(numberToPitch(0, "test19", "A4", 0)).toEqual(["A", 4]);
+        // Pitch 19 in 19-EDO = A in next octave
+        expect(numberToPitch(19, "test19", "A4", 0)).toEqual(["A", 5]);
+    });
+
+    it("reports error and falls back when temperament is missing", () => {
+        const activity = { errorMsg: jest.fn() };
+        expect(numberToPitch(0, "nonexistent", "C4", 0, activity)).toEqual(["C", 4]);
+        expect(activity.errorMsg).toHaveBeenCalled();
     });
 });
 

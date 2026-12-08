@@ -957,12 +957,12 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
             temperament = "equal";
         }
         const octaveLength = TEMPERAMENT[temperament]["pitchNumber"];
+        const pitchIdx = pitchNumber % octaveLength;
+        const octaveFactor = Math.floor(pitchNumber / octaveLength);
         const edoPitch = equalCustomPitch(temperament, octaveLength, startPitch, pitchNumber);
         if (edoPitch !== null) {
             return edoPitch;
         }
-        const pitchIdx = pitchNumber % octaveLength;
-        const octaveFactor = Math.floor(pitchNumber / octaveLength);
 
         pitchNumber = pitchIdx + "";
         if (TEMPERAMENT[temperament][pitchNumber] === undefined) {
