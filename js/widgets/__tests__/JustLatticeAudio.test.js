@@ -35,9 +35,11 @@ describe("JustLatticeAudio", () => {
             stop: jest.fn()
         };
         activity = { logo: { synth } };
+        global.instruments = undefined;
     });
 
     afterEach(() => {
+        delete global.instruments;
         jest.useRealTimers();
     });
 
@@ -123,14 +125,51 @@ describe("JustLatticeAudio", () => {
         expect(synth.setMasterVolume).toHaveBeenLastCalledWith(50);
     });
 
-    test("stopSequence stops the transport only while its own sequence plays", () => {
-        const audio = new JustLatticeAudio(activity);
+    test("stopSequence cancels only widget playback and leaves shared transport untouched", () => {
+        const timerManager = {
+            setTimeout: jest.fn((cb, delay) => setTimeout(cb, delay)),
+            clearAll: jest.fn()
+        };
+        const audio = new JustLatticeAudio(activity, { timerManager });
+        const onDone = jest.fn();
+
         audio.stopSequence();
         expect(synth.stop).not.toHaveBeenCalled();
 
-        audio.playSequence([{ freqs: [261.63] }, { freqs: [327.03] }], 120);
+        audio.playSequence([{ freqs: [261.63] }, { freqs: [327.03] }], 120, null, onDone);
         audio.stopSequence();
-        expect(synth.stop).toHaveBeenCalledTimes(1);
+
+        expect(timerManager.clearAll).toHaveBeenCalled();
+        expect(onDone).toHaveBeenCalledTimes(1);
+        expect(audio.isPlaying).toBe(false);
+        expect(synth.stop).not.toHaveBeenCalled();
+    });
+
+    test("preserves existing turtle instruments instead of calling createDefaultSynth", async () => {
+        global.instruments = { 0: { custom: { name: "timbre-synth" } } };
+        const audio = new JustLatticeAudio(activity);
+
+        const ok = await audio.startNote("0,0,0", 261.63);
+
+        expect(ok).toBe(true);
+        expect(synth.createDefaultSynth).not.toHaveBeenCalled();
+        expect(synth.loadSynth).toHaveBeenCalledWith(0, "electronic synth");
+    });
+
+    test("treats null return from loadSynth as failed load and allows retry", async () => {
+        synth.loadSynth = jest
+            .fn()
+            .mockResolvedValueOnce(null)
+            .mockResolvedValueOnce({ name: "loaded-synth" });
+        const audio = new JustLatticeAudio(activity);
+
+        expect(await audio.startNote("0,0,0", 261.63)).toBe(false);
+        expect(synth.startSound).not.toHaveBeenCalled();
+
+        audio.stopNote("0,0,0");
+        expect(await audio.startNote("0,0,0", 261.63)).toBe(true);
+        expect(synth.loadSynth).toHaveBeenCalledTimes(2);
+        expect(synth.startSound).toHaveBeenCalledTimes(1);
     });
 
     test("cold-start playChord loads synth once before triggering frequencies", async () => {
