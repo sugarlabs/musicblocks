@@ -254,7 +254,7 @@ describe("download", () => {
         }
     );
 
-    it("preserves numeric and valid direct defaultfilenames and cancels extension-only or dot-only ones (#10051)", () => {
+    it("preserves numeric and valid direct defaultfilenames (#10051)", () => {
         global.URL.revokeObjectURL = jest.fn();
         const onSuccess = jest.fn();
 
@@ -264,17 +264,22 @@ describe("download", () => {
         instance.download("json", "blob:heap", "heap", onSuccess);
         expect(mockDownloadURL).toHaveBeenCalledWith("heap.json", "blob:heap");
         expect(onSuccess).toHaveBeenCalledTimes(2);
+    });
 
-        mockDownloadURL.mockClear();
-        onSuccess.mockClear();
+    it.each([".json", " .JSON ", ".", "   "])(
+        "cancels download and revokes Blob URL once for invalid direct defaultfilename %j (#10051)",
+        invalid => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
 
-        for (const invalid of [".json", " .JSON ", ".", "   "]) {
             instance.download("json", "blob:bad", invalid, onSuccess);
+
             expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
             expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:bad");
             expect(onSuccess).not.toHaveBeenCalled();
         }
-    });
+    );
 
     it("cancels download cleanly when native prompt returns empty or whitespace string (#10051)", () => {
         global.URL.revokeObjectURL = jest.fn();
