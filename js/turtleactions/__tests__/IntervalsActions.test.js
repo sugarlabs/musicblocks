@@ -28,6 +28,7 @@ describe("setupIntervalsActions", () => {
 
         global._ = x => x;
         global.NOINPUTERRORMSG = "NOINPUT";
+        global.NANERRORMSG = "Not a number.";
 
         // Mock temperament globals only for this test
         global.isCustomTemperament = jest.fn(() => false);
@@ -931,6 +932,31 @@ describe("setupIntervalsActions", () => {
     test("setSemitoneInterval rounds a negative value up with Math.ceil", () => {
         Singer.IntervalsActions.setSemitoneInterval(-2.5, 0, "blk");
         expect(turtle.singer.semitoneIntervals).toEqual([[-2, 1]]);
+    });
+
+    test("setSemitoneInterval rejects Infinity with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(Infinity, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+        expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+    });
+
+    test("setSemitoneInterval rejects -Infinity with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(-Infinity, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+    });
+
+    test("setSemitoneInterval rejects NaN with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(NaN, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+    });
+
+    test("setSemitoneInterval still accepts a finite value after a rejection", () => {
+        Singer.IntervalsActions.setSemitoneInterval(Infinity, 0, "blk");
+        Singer.IntervalsActions.setSemitoneInterval(5, 0, "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([[5, 1]]);
     });
 
     test("setSemitoneInterval does not dispatch when blk is not registered", () => {
