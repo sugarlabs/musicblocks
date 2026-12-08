@@ -10,6 +10,13 @@ global.downloadTextFile = DomHelpers.downloadTextFile;
 global.createSharePopup = DomHelpers.createSharePopup;
 global.closeSharePopup = DomHelpers.closeSharePopup;
 global.announceToScreenReader = jest.fn();
+const { EQUIVALENTSHARPS, EQUIVALENTFLATS } = require("../../utils/musicutils-constants");
+global.EQUIVALENTSHARPS = EQUIVALENTSHARPS;
+global.EQUIVALENTFLATS = EQUIVALENTFLATS;
+global.window = global.window || {};
+global._ = global._ || (text => text);
+const MusicUtils = require("../../utils/musicutils");
+global.generateNoteNames = MusicUtils.generateNoteNames;
 
 const setupImportGlobals = () => {
     global._ = jest.fn(text => text);
@@ -608,7 +615,7 @@ describe("TemperamentWidget basic tests", () => {
             pitchNumber: 2,
             octaveRatio: 2,
             0: [1, "C", 4],
-            1: [2, "C", 4]
+            1: [2, "D", 4]
         });
         expect(global.Singer.clearPitchToFrequencyCache).toHaveBeenCalled();
     });
@@ -638,6 +645,46 @@ describe("TemperamentWidget basic tests", () => {
             }
         };
     };
+
+    test("_save gives each step of a 19-tone temperament its own name (#10839)", () => {
+        jest.useFakeTimers();
+        const saved = [global.frequencyToPitch, global.parseNoteString];
+        global.frequencyToPitch = MusicUtils.frequencyToPitch;
+        global.parseNoteString = MusicUtils.parseNoteString;
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        setupSaveMocks();
+
+        widget.pitchNumber = 19;
+        widget.powerBase = 2;
+        widget.ratios = [];
+        widget.cents = [];
+        for (let i = 0; i <= 19; i++) {
+            widget.ratios.push(Math.pow(2, i / 19));
+            widget.cents.push((1200 * i) / 19);
+        }
+        widget.frequencies = widget.ratios.map(ratio => String(261.6255653005986 * ratio));
+
+        widget._save();
+        jest.runAllTimers();
+        [global.frequencyToPitch, global.parseNoteString] = saved;
+        jest.useRealTimers();
+
+        const entry = global.addTemperamentToDictionary.mock.calls[0][1];
+        const names = [];
+        for (let i = 0; i < 19; i++) {
+            names.push(entry["" + i][1]);
+            expect(entry["" + i][2]).toBe(4);
+        }
+        expect(names).toEqual(MusicUtils.generateNoteNames(19));
+
+        // The generated "define temperament" stack spells the same names.
+        const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+        const texts = stack
+            .filter(block => Array.isArray(block[1]) && block[1][0] === "text")
+            .map(block => block[1][1].value)
+            .slice(2);
+        expect(texts).toEqual(names.map(name => name + "4"));
+    });
 
     test("_save shows an error instead of throwing when pitch data is sparse", () => {
         global.Singer.clearPitchToFrequencyCache = jest.fn();
@@ -1706,7 +1753,7 @@ describe("TemperamentWidget import tests", () => {
             pitchNumber: 2,
             octaveRatio: 2,
             0: [1, "C", 4],
-            1: [1.25, "C", 4]
+            1: [1.25, "D", 4]
         });
         expect(global.updateTemperaments).toHaveBeenCalled();
         expect(global.setOctaveRatio).not.toHaveBeenCalled();
@@ -1755,5 +1802,68 @@ describe("TemperamentWidget import tests", () => {
             3000
         );
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
+    });
+});
+
+describe("custom temperament step names (#10839)", () => {
+    const { uniqueStepNames } = TemperamentWidget;
+    // Nearest 12-EDO names of the 19 steps of 19-EDO from C4.
+    const nearest19 = "C D♭ D♭ D E♭ E♭ E E F G♭ G♭ G A♭ A♭ A A B♭ B B"
+        .split(" ")
+        .map(name => [name, 4]);
+
+    test("keeps nearest-pitch names that are already unique", () => {
+        const steps = [
+            ["C", 4],
+            ["E", 4],
+            ["G", 4]
+        ];
+        expect(uniqueStepNames(steps)).toBe(steps);
+    });
+
+    test("names a 19-step temperament with 19-EDO's own names", () => {
+        const names = uniqueStepNames(nearest19);
+        expect(names.map(step => step[0])).toEqual(MusicUtils.generateNoteNames(19));
+        expect(names.every(step => step[1] === 4)).toBe(true);
+    });
+
+    test("counts the names from the first step and moves up an octave at C", () => {
+        const fromA = nearest19
+            .slice(14)
+            .concat(nearest19.slice(0, 14))
+            .map((step, i) => {
+                return [step[0], i < 5 ? 4 : 5];
+            });
+        const names = uniqueStepNames(fromA);
+        expect(names.slice(0, 6)).toEqual([
+            ["A", 4],
+            ["A♯", 4],
+            ["B♭", 4],
+            ["B", 4],
+            ["B♯", 4],
+            ["C", 5]
+        ]);
+    });
+
+    test("an imported 19-tone tuning can play every step", () => {
+        const widget = new TemperamentWidget();
+        setupImportGlobals();
+        global.frequencyToPitch = MusicUtils.frequencyToPitch;
+        seedImportState(widget);
+        widget.frequencies = [261.6255653005986];
+        const ratios = [];
+        for (let i = 0; i <= 19; i++) {
+            ratios.push(Math.pow(2, i / 19));
+        }
+
+        expect(widget._registerImportedTemperament("19 tone", 19, ratios)).toBe(true);
+
+        const entry = global.addTemperamentToDictionary.mock.calls[0][1];
+        const names = [];
+        for (let i = 0; i < 19; i++) {
+            expect(entry["" + i][0]).toBe(ratios[i]);
+            names.push(entry["" + i][1]);
+        }
+        expect(new Set(names).size).toBe(19);
     });
 });
