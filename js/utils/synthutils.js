@@ -13,13 +13,12 @@
 /*
    global
 
-   last, Tone, getTemperament, pitchToNumber,
+   last, Tone, getTemperament, pitchToNumber, generateNoteNames,
    getNoteFromInterval, FLAT, SHARP, pitchToFrequency, getCustomNote,
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
-   generateNoteNames
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
 */
 
 /*
@@ -1248,11 +1247,9 @@ function Synth() {
                 "C Major"
             );
             if (typeof oneNote !== "number") {
-                const thisTemperament = getTemperament(customID);
-                const target = _stripCents(oneNote);
                 const equalFrequency = __getEqualStepFrequency(
-                    thisTemperament,
-                    target,
+                    getTemperament(customID),
+                    _stripCents(oneNote),
                     octave,
                     pitchParsed,
                     startPitchFrequency
@@ -1260,6 +1257,8 @@ function Synth() {
                 if (equalFrequency !== null) {
                     return equalFrequency;
                 }
+                const thisTemperament = getTemperament(customID);
+                const target = _stripCents(oneNote);
                 for (const pitchNumber in thisTemperament) {
                     if (pitchNumber !== "pitchNumber") {
                         const n3 = thisTemperament[pitchNumber][3];
