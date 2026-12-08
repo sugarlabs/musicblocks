@@ -1889,6 +1889,45 @@ class Logo {
     }
 
     /**
+     * Resolves the turtle index to run when starting execution from a specific
+     * block (including mid-stack or nested blocks).
+     *
+     * @param {number} startHere - The starting block index.
+     * @returns {number} The resolved turtle index.
+     */
+    _resolveTurtleForBlock(startHere) {
+        const turtleCount = this.turtles.getTurtleCount();
+        let turtle = 0;
+        while (turtle < turtleCount) {
+            const candidate = this.turtles.getTurtle(turtle);
+            if (!candidate || !candidate.inTrash) {
+                break;
+            }
+            ++turtle;
+        }
+
+        const ownerBlockId =
+            this.blocks && typeof this.blocks.findTopBlock === "function"
+                ? this.blocks.findTopBlock(startHere)
+                : startHere;
+        // eslint-disable-next-line eqeqeq
+        const resolvedId = ownerBlockId != null ? ownerBlockId : startHere;
+        const ownerBlock = this.blockList && this.blockList[resolvedId];
+        if (
+            ownerBlock &&
+            ["start", "drum"].includes(ownerBlock.name) &&
+            // eslint-disable-next-line eqeqeq
+            ownerBlock.value != null
+        ) {
+            const ownerTurtle = this.turtles.getTurtle(ownerBlock.value);
+            if (!ownerTurtle || !ownerTurtle.inTrash) {
+                turtle = ownerBlock.value;
+            }
+        }
+        return turtle;
+    }
+
+    /**
      * Initialises interpreter state and launches all turtle execution queues.
      *
      * This is the main entry point for program execution. It proceeds in two
@@ -2198,19 +2237,11 @@ class Logo {
         } else if (startHere != null) {
             // If a block to start from was passed, find its associated
             // turtle, i.e., which turtle should we use?
-            let turtle = 0;
-            while (
-                this.turtles.getTurtle(turtle).inTrash &&
-                turtle < this.turtles.getTurtleCount()
-            ) {
-                ++turtle;
-            }
-
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                turtle = this.blockList[startHere].value;
-            }
-
+            const turtle = this._resolveTurtleForBlock(startHere);
             const tur = this.turtles.ithTurtle(turtle);
+            if (!tur) {
+                return;
+            }
 
             tur.queue = [];
             tur.parentFlowQueue = [];

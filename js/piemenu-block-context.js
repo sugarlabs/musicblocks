@@ -110,6 +110,34 @@ const piemenuBlockContext = block => {
         soloButton = labels.length - 1;
     }
 
+    const activeBlockEntry = block.blocks.blockList[blockBlock];
+    const blockStyle =
+        activeBlockEntry && activeBlockEntry.protoblock
+            ? activeBlockEntry.protoblock.style
+            : block.protoblock && block.protoblock.style;
+    const isValueOrArg =
+        (typeof block.isArgBlock === "function" && block.isArgBlock()) ||
+        (typeof block.isTwoArgBlock === "function" && block.isTwoArgBlock()) ||
+        (typeof block.isArgClampBlock === "function" && block.isArgClampBlock()) ||
+        ["value", "arg", "twoarg", "argclamp", "argclamparg"].includes(blockStyle);
+    const isTrashed = !!(block.trash || (activeBlockEntry && activeBlockEntry.trash));
+    const canPlayFromHere =
+        topBlock !== null &&
+        topBlock !== undefined &&
+        blockBlock !== topBlock &&
+        !isValueOrArg &&
+        !isTrashed &&
+        !!(
+            block.activity &&
+            block.activity.logo &&
+            typeof block.activity.logo.runLogoCommands === "function"
+        );
+    let playFromHereButton = null;
+    if (canPlayFromHere) {
+        labels.push("imgsrc:header-icons/play-button.svg");
+        playFromHereButton = labels.length - 1;
+    }
+
     const message = block.blocks.blockList[block.blocks.activeBlock].protoblock.helpString;
 
     let helpButton;
@@ -160,6 +188,36 @@ const piemenuBlockContext = block => {
             wheelItem.navItem.forEach(applyAriaLabel);
         }
     };
+
+    if (playFromHereButton !== null) {
+        //.TRANS: run the stack starting from this block
+        const playFromHereLabel = _("Play from here");
+        wheel.navItems[playFromHereButton].setTooltip(playFromHereLabel);
+        setWheelItemAriaLabel(wheel.navItems[playFromHereButton], playFromHereLabel);
+        wheel.navItems[playFromHereButton].navigateFunction = () => {
+            docById("contextWheelDiv").style.display = "none";
+            const runFromHere = () => {
+                that.activity.logo.runLogoCommands(blockBlock);
+                if (
+                    that.activity.toolbar &&
+                    typeof that.activity.toolbar.highlightStop === "function"
+                ) {
+                    that.activity.toolbar.highlightStop(platformColor.stopIconcolor);
+                }
+            };
+            if (that.activity.turtles && that.activity.turtles.running()) {
+                that.activity.logo.doStopTurtles();
+                const timerManager = that.activity.logo._timerManager;
+                if (timerManager && typeof timerManager.setTimeout === "function") {
+                    timerManager.setTimeout(runFromHere, 250);
+                } else {
+                    setTimeout(runFromHere, 250);
+                }
+            } else {
+                runFromHere();
+            }
+        };
+    }
 
     if (mouse) {
         //.TRANS: play this mouse silently, or hear it again
