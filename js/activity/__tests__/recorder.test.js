@@ -672,13 +672,92 @@ describe("recorder", () => {
             expect(recorderInstance.state).toBe("recording");
         });
 
-        it("resets recorder state and re-arms recording even if cancellation alert throws", async () => {
-            const promptErr = new Error("prompt closed");
+        it.each([
+            [
+                "throws synchronously",
+                alertErr => () => {
+                    throw alertErr;
+                }
+            ],
+            ["returns a rejected promise", alertErr => () => Promise.reject(alertErr)]
+        ])(
+            "resets recorder state and re-arms recording even if cancellation alert %s",
+            async (_label, makeAlertImpl) => {
+                const promptErr = new Error("prompt closed");
+                const alertErr = new Error("alert failed");
+                global.window.MBDialog = {
+                    prompt: jest.fn().mockRejectedValue(promptErr),
+                    alert: jest.fn(makeAlertImpl(alertErr))
+                };
+
+                let recorderInstance;
+                const OrigMediaRecorder = global.MediaRecorder;
+                global.MediaRecorder = class extends OrigMediaRecorder {
+                    constructor(stream) {
+                        super(stream);
+                        recorderInstance = this;
+                    }
+                    stop() {
+                        if (this.ondataavailable) {
+                            this.ondataavailable({ data: { size: 42 } });
+                        }
+                        super.stop();
+                    }
+                };
+
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = {
+                    textMsg: jest.fn(),
+                    canvas: { height: 600 },
+                    _onResize: jest.fn(),
+                    logo: { synth: { tone: Tone } }
+                };
+                setupActivityRecorder(instance);
+                mockStart.dispatchEvent.mockImplementation(() => {
+                    const lastCall = mockStart.addEventListener.mock.calls
+                        .filter(c => c[0] === "click")
+                        .pop();
+                    return lastCall[1]();
+                });
+
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+
+                const startHandler = mockStart._recordHandler;
+                const stopHandler = mockStart.addEventListener.mock.calls
+                    .filter(c => c[0] === "click")
+                    .pop()[1];
+                expect(recorderInstance.state).toBe("recording");
+                stopHandler();
+
+                await Promise.resolve();
+                await Promise.resolve();
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(alertErr, {
+                    operation: "saveRecordingAlert"
+                });
+                expect(mockStart._recordHandler).not.toBe(startHandler);
+
+                const prevRecorder = recorderInstance;
+                await doRecordButton(instance);
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(recorderInstance).not.toBe(prevRecorder);
+                expect(recorderInstance.state).toBe("recording");
+            }
+        );
+
+        it("reports download failure separately without entering cancellation path", async () => {
+            const downloadErr = new Error("createObjectURL failed");
+            global.URL.createObjectURL = jest.fn(() => {
+                throw downloadErr;
+            });
             global.window.MBDialog = {
-                prompt: jest.fn().mockRejectedValue(promptErr),
-                alert: jest.fn(() => {
-                    throw new Error("alert failed");
-                })
+                prompt: jest.fn().mockResolvedValue("my-track"),
+                alert: jest.fn()
             };
 
             let recorderInstance;
@@ -719,13 +798,22 @@ describe("recorder", () => {
             const stopHandler = mockStart.addEventListener.mock.calls
                 .filter(c => c[0] === "click")
                 .pop()[1];
-            expect(recorderInstance.state).toBe("recording");
             stopHandler();
 
             await Promise.resolve();
             await Promise.resolve();
             await Promise.resolve();
 
+            expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(downloadErr, {
+                operation: "saveRecordingFile"
+            });
+            expect(global.ErrorHandler.recoverable).not.toHaveBeenCalledWith(expect.anything(), {
+                operation: "saveRecordingPrompt"
+            });
+            expect(global.window.MBDialog.alert).toHaveBeenCalledWith(
+                "Could not save recording.",
+                "Save recording"
+            );
             expect(mockStart._recordHandler).not.toBe(startHandler);
 
             const prevRecorder = recorderInstance;

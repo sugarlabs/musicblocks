@@ -262,16 +262,23 @@ const setupActivityRecorder = activityInstance => {
                         return;
                     }
 
-                    const url = URL.createObjectURL(blob);
-                    const downloadLink = document.createElement("a");
-                    downloadLink.href = url;
-                    downloadLink.download = `${filename}.webm`;
-                    document.body.appendChild(downloadLink);
-                    downloadLink.click();
-                    URL.revokeObjectURL(url);
-                    document.body.removeChild(downloadLink);
+                    try {
+                        const url = URL.createObjectURL(blob);
+                        const downloadLink = document.createElement("a");
+                        downloadLink.href = url;
+                        downloadLink.download = `${filename}.webm`;
+                        document.body.appendChild(downloadLink);
+                        downloadLink.click();
+                        URL.revokeObjectURL(url);
+                        document.body.removeChild(downloadLink);
 
-                    that.textMsg(_("Recording stopped. File saved."));
+                        that.textMsg(_("Recording stopped. File saved."));
+                    } catch (saveError) {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(saveError, { operation: "saveRecordingFile" });
+                        }
+                        showAlert(_("Could not save recording."));
+                    }
                 } finally {
                     flag = 0;
                     isExecuting = false;
@@ -287,14 +294,15 @@ const setupActivityRecorder = activityInstance => {
                     defaultValue: _("recording"),
                     okText: _("Save"),
                     cancelText: _("Cancel")
-                })
-                    .then(result => finalizeSave(result))
-                    .catch(error => {
+                }).then(
+                    result => finalizeSave(result),
+                    error => {
                         if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
                             ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
                         }
                         finalizeSave(null);
-                    });
+                    }
+                );
             } else {
                 const filename = window.prompt(_("Enter file name"));
                 finalizeSave(filename);
