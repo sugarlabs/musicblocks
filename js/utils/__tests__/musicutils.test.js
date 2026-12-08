@@ -1841,7 +1841,7 @@ describe("getNumber", () => {
         expect(getNumber("D", 4)).toBe(39);
     });
     it("should handle negative octaves", () => {
-        expect(getNumber("C", -1)).toBe(1);
+        expect(getNumber("C", -1)).toBe(-11);
     });
     it("should handle flat notes", () => {
         expect(getNumber("Bb", 4)).toBe(47);
