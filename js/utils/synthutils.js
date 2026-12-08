@@ -18,7 +18,8 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
+   generateNoteNames
 */
 
 /*
@@ -1181,6 +1182,59 @@ function Synth() {
      */
     this.getCustomFrequency = (notes, customID) => {
         const _stripCents = n => (typeof n === "string" ? n.replace(/\(.*\)/, "") : n);
+        // getNote spells an equally tempered custom temperament with the
+        // EDO's own names (generateNoteNames), while each step stores the
+        // 12-EDO name nearest to it, so in 7 steps E is the step stored as
+        // E♭ and B the one stored as B♭: matching the stored names left those
+        // notes silent, and in 8 to 11 steps sent D, E, F or G to the step
+        // below. Count the steps from the starting pitch in the EDO names.
+        const __getEqualStepFrequency = (
+            thisTemperament,
+            target,
+            octave,
+            startParsed,
+            startPitchFrequency
+        ) => {
+            const steps = Number(thisTemperament && thisTemperament.pitchNumber);
+            if (
+                !Number.isInteger(steps) ||
+                steps < 1 ||
+                steps === 12 ||
+                !Number.isFinite(octave) ||
+                typeof generateNoteNames !== "function" ||
+                !isEquallyTempered(customID)
+            ) {
+                return null;
+            }
+            for (let i = 0; i < steps; i++) {
+                // A name given to a custom pitch still means that pitch.
+                if (
+                    Array.isArray(thisTemperament[i]) &&
+                    target === _stripCents(thisTemperament[i][3])
+                ) {
+                    return null;
+                }
+            }
+            const names = generateNoteNames(steps);
+            const index = names.indexOf(target);
+            const startIndex = names.indexOf(_stripCents(getCustomNote(startParsed[0])));
+            if (names.length !== steps || index === -1 || startIndex === -1) {
+                return null;
+            }
+            const distance = octave * steps + index - (startParsed[1] * steps + startIndex);
+            const step = ((distance % steps) + steps) % steps;
+            const entry = thisTemperament[step];
+            if (!Array.isArray(entry) || !Number.isFinite(Number(entry[0]))) {
+                return null;
+            }
+            const ratio =
+                typeof getEffectiveOctaveRatio === "function"
+                    ? getEffectiveOctaveRatio(thisTemperament || customID)
+                    : getOctaveRatio();
+            return Number(
+                entry[0] * startPitchFrequency * Math.pow(ratio, (distance - step) / steps)
+            );
+        };
         const __getCustomFrequency = (oneNote, startingPitch) => {
             const parsed = parseNoteString(oneNote);
             const octave = parsed[1];
@@ -1196,6 +1250,16 @@ function Synth() {
             if (typeof oneNote !== "number") {
                 const thisTemperament = getTemperament(customID);
                 const target = _stripCents(oneNote);
+                const equalFrequency = __getEqualStepFrequency(
+                    thisTemperament,
+                    target,
+                    octave,
+                    pitchParsed,
+                    startPitchFrequency
+                );
+                if (equalFrequency !== null) {
+                    return equalFrequency;
+                }
                 for (const pitchNumber in thisTemperament) {
                     if (pitchNumber !== "pitchNumber") {
                         const n3 = thisTemperament[pitchNumber][3];
