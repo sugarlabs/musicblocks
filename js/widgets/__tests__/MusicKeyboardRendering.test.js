@@ -192,20 +192,23 @@ describe("MusicKeyboardRendering", () => {
         expect(firstDurationCell.getAttribute("tabindex")).toBe("-1");
         expect(keyboard._createpiesubmenu).toHaveBeenCalledWith("cells-1", "250", "0.25");
 
-        const workspaceKeydown = jest.fn();
-        document.addEventListener("keydown", workspaceKeydown, { once: true });
-        const left = new KeyboardEvent("keydown", {
-            key: "ArrowLeft",
-            cancelable: true,
-            bubbles: true
-        });
-        secondCell.dispatchEvent(left);
-        document.removeEventListener("keydown", workspaceKeydown);
-        expect(left.defaultPrevented).toBe(true);
-        expect(workspaceKeydown).not.toHaveBeenCalled();
-        expect(document.activeElement).toBe(firstDurationCell);
-        expect(firstDurationCell.getAttribute("tabindex")).toBe("0");
-        expect(secondCell.getAttribute("tabindex")).toBe("-1");
+        for (const [from, key, to] of [
+            [secondCell, "ArrowRight", secondCell],
+            [secondCell, "ArrowLeft", firstDurationCell],
+            [firstDurationCell, "ArrowLeft", firstDurationCell],
+            [firstDurationCell, "ArrowRight", secondCell]
+        ]) {
+            from.focus();
+            const workspaceKeydown = jest.fn();
+            document.addEventListener("keydown", workspaceKeydown, { once: true });
+            const arrow = new KeyboardEvent("keydown", { key, cancelable: true, bubbles: true });
+            from.dispatchEvent(arrow);
+            document.removeEventListener("keydown", workspaceKeydown);
+            expect(arrow.defaultPrevented).toBe(true);
+            expect(workspaceKeydown).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(to);
+            expect(to.getAttribute("tabindex")).toBe("0");
+        }
 
         expect(secondGridCell.getAttribute("tabindex")).toBe("-1");
         expect(secondGridCell.getAttribute("role")).toBe("button");
