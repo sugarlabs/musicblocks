@@ -6009,9 +6009,8 @@ class Blocks {
                     return;
                 }
 
-                /** We'll need a list of existing storein and action names. */
+                /** We'll need a list of existing action names. */
                 const currentActionNames = [];
-                const currentStoreinNames = [];
                 for (let b = 0; b < this.blockList.length; b++) {
                     if (!this.blockList[b] || this.blockList[b].trash) {
                         continue;
@@ -6020,12 +6019,6 @@ class Blocks {
                     if (this.blockList[b].name === "action") {
                         if (this.blockList[b].connections[1] !== null) {
                             currentActionNames.push(
-                                this.blockList[this.blockList[b].connections[1]].value
-                            );
-                        }
-                    } else if (this.blockList[b].name === "storein") {
-                        if (this.blockList[b].connections[1] !== null) {
-                            currentStoreinNames.push(
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
@@ -6042,7 +6035,7 @@ class Blocks {
                 /** Add a palette entry for any new storein blocks. */
                 const stringValues = Object.create(null); /** label: [blocks with that label] */
                 const actionNames = {}; /** action block: label block */
-                const storeinNames = {}; /** storein block: label block */
+                const boxNames = new Set(); /** unique box names across storein/storein2/namedbox */
                 const doNames = {}; /** do block: label block, nameddo block value */
 
                 /** widget, note, action, and start blocks that need to be collapsed. */
@@ -6110,9 +6103,21 @@ class Blocks {
                             break;
                         case "storein":
                             if (blkData[4][1] !== null) {
-                                storeinNames[b] = blkData[4][1];
+                                const labelBlk = blockObjs[blkData[4][1]];
+                                const boxName = this._getBlockValueArg(labelBlk);
+                                if (typeof boxName === "string") {
+                                    boxNames.add(boxName);
+                                }
                             }
                             break;
+                        case "storein2":
+                        case "namedbox": {
+                            const boxName = this._getBlockValueArg(blkData);
+                            if (typeof boxName === "string") {
+                                boxNames.add(boxName);
+                            }
+                            break;
+                        }
                         case "nameddo":
                         case "namedcalc":
                         case "nameddoArg":
@@ -6144,19 +6149,9 @@ class Blocks {
                 }
 
                 let updatePalettes = false;
-                /** Make sure new storein names have palette entries. */
-                for (const b in storeinNames) {
-                    const blkData = blockObjs[storeinNames[b]];
-                    if (!currentStoreinNames.includes(blkData[1][1])) {
-                        if (typeof blkData[1][1] === "string") {
-                            name = blkData[1][1];
-                        } else {
-                            name = blkData[1][1]["value"];
-                        }
-
-                        /** this.newStoreinBlock(name); */
-                        this.newStorein2Block(name);
-                        this.newNamedboxBlock(name);
+                /** Make sure new storein/storein2/namedbox names have palette entries. */
+                for (const boxName of boxNames) {
+                    if (this._ensureBoxPaletteEntries(boxName)) {
                         updatePalettes = true;
                     }
                 }
@@ -6248,7 +6243,7 @@ class Blocks {
                 }
 
                 if (updatePalettes) {
-                    this.activity.palettes.updatePalettes("action");
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 /**
@@ -7748,30 +7743,29 @@ class Blocks {
                 }
 
                 if (updatePalettes) {
-                    this.activity.palettes.updatePalettes("action");
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 updatePalettes = false;
                 for (const blk of Object.keys(this.blockList)) {
-                    if (this.blockList[blk]?.name === "storein" && !this.blockList[blk].trash) {
-                        const myBlock = this.blockList[blk];
-                        const c = myBlock.connections[1];
-                        if (c !== null && this.blockList[c].value !== _("box")) {
-                            const name = this.blockList[c].value;
-                            if (name !== null) {
-                                /** Is there an old block with this name still around? */
-                                if (
-                                    this.protoBlockDict["myStorein_" + name] === undefined ||
-                                    this.protoBlockDict["yourStorein2_" + name] === undefined
-                                ) {
-                                    /** this.newStoreinBlock(this.blockList[c].value); */
-                                    this.newStorein2Block(this.blockList[c].value);
-                                    this.newNamedboxBlock(this.blockList[c].value);
-                                    updatePalettes = true;
-                                }
-                            }
-                        }
+                    const myBlock = this.blockList[blk];
+                    if (!myBlock || myBlock.trash) {
+                        continue;
                     }
+                    let boxName;
+                    if (myBlock.name === "storein") {
+                        const c = myBlock.connections[1];
+                        boxName = c !== null ? this.blockList[c]?.value : undefined;
+                    } else if (myBlock.name === "storein2" || myBlock.name === "namedbox") {
+                        boxName = myBlock.privateData;
+                    }
+                    if (this._ensureBoxPaletteEntries(boxName)) {
+                        updatePalettes = true;
+                    }
+                }
+
+                if (updatePalettes) {
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 document.body.style.cursor = "default";
@@ -8864,6 +8858,71 @@ class Blocks {
                 );
             });
         };
+    }
+
+    /**
+     * Extract the string or object `value` argument from serialized block data.
+     * @param {Array} blkData - Serialized block entry from project data
+     * @returns {string|undefined} Block argument value if present
+     */
+    _getBlockValueArg(blkData) {
+        const rawArg = blkData?.[1]?.[1];
+        if (typeof rawArg === "string") {
+            return rawArg;
+        }
+        if (rawArg && typeof rawArg === "object") {
+            return rawArg.value;
+        }
+        return undefined;
+    }
+
+    /**
+     * Return true for built-in box names that already have fixed palette blocks.
+     * @param {string} name - Box name
+     * @returns {boolean}
+     */
+    _isBuiltinBoxName(name) {
+        return (
+            name === "box" ||
+            name === "box1" ||
+            name === "box2" ||
+            name === _("box") ||
+            name === _("box1") ||
+            name === _("box2")
+        );
+    }
+
+    /**
+     * Ensure palette entries exist for a named box variable.
+     * @param {string} name - Box name
+     * @returns {boolean} True if missing entries were registered
+     */
+    _ensureBoxPaletteEntries(name) {
+        if (
+            typeof name !== "string" ||
+            name.length === 0 ||
+            (typeof isUnsafeObjectKey === "function" && isUnsafeObjectKey(name)) ||
+            name === "__proto__" ||
+            name === "constructor" ||
+            name === "prototype" ||
+            this._isBuiltinBoxName(name)
+        ) {
+            return false;
+        }
+        const hasStorein2 = Object.prototype.hasOwnProperty.call(
+            this.protoBlockDict,
+            "yourStorein2_" + name
+        );
+        const hasNamedbox = Object.prototype.hasOwnProperty.call(
+            this.protoBlockDict,
+            "myBox_" + name
+        );
+        if (hasStorein2 && hasNamedbox) {
+            return false;
+        }
+        this.newStorein2Block(name);
+        this.newNamedboxBlock(name);
+        return true;
     }
 }
 // Export Blocks

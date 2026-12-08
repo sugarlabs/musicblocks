@@ -1074,18 +1074,19 @@ class Palettes {
     updatePalettes(showPalette) {
         // eslint-disable-next-line eqeqeq
         if (showPalette != null) {
-            // Show the action palette after adding/deleting new
-            // nameddo blocks.
+            // Show the palette after adding/deleting dynamic blocks,
+            // unless a different palette menu is currently open.
             if (showPalette in this.dict) {
-                let wasOpen = false;
-                if (docById("PaletteBody")) {
-                    wasOpen = true;
-                }
+                const wasOpen = Boolean(docById("PaletteBody"));
+                const otherPaletteOpen =
+                    wasOpen && this.activePalette !== null && this.activePalette !== showPalette;
 
-                this.dict[showPalette].hideMenu();
+                if (!otherPaletteOpen) {
+                    this.dict[showPalette].hideMenu();
 
-                if (wasOpen) {
-                    this.dict[showPalette].show();
+                    if (wasOpen) {
+                        this.dict[showPalette].show();
+                    }
                 }
             }
         }

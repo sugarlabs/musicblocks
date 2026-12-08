@@ -2784,6 +2784,45 @@ describe("Palettes Class", () => {
             expect(mockHideMenu).toHaveBeenCalled();
             expect(mockShow).not.toHaveBeenCalled();
         });
+
+        test("does not close or overwrite a different active palette when PaletteBody is open", () => {
+            const boxesHideMenu = jest.fn();
+            const boxesShow = jest.fn();
+            const actionHideMenu = jest.fn();
+            palettes.dict = {
+                boxes: { hideMenu: boxesHideMenu, show: boxesShow },
+                action: { hideMenu: actionHideMenu, show: jest.fn() }
+            };
+            palettes.activePalette = "action";
+            global.docById = jest.fn(id => {
+                if (id === "PaletteBody") return {};
+                return { style: {} };
+            });
+
+            palettes.updatePalettes("boxes");
+
+            expect(boxesHideMenu).not.toHaveBeenCalled();
+            expect(boxesShow).not.toHaveBeenCalled();
+            expect(actionHideMenu).not.toHaveBeenCalled();
+        });
+
+        test("refreshes the open palette when activePalette matches showPalette", () => {
+            const boxesHideMenu = jest.fn();
+            const boxesShow = jest.fn();
+            palettes.dict = {
+                boxes: { hideMenu: boxesHideMenu, show: boxesShow }
+            };
+            palettes.activePalette = "boxes";
+            global.docById = jest.fn(id => {
+                if (id === "PaletteBody") return {};
+                return { style: {} };
+            });
+
+            palettes.updatePalettes("boxes");
+
+            expect(boxesHideMenu).toHaveBeenCalled();
+            expect(boxesShow).toHaveBeenCalled();
+        });
     });
 
     describe("setBlocks method", () => {

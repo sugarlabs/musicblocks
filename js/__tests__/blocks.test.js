@@ -2985,6 +2985,8 @@ describe("Blocks Foundation", () => {
                 const blocks = new Blocks(mockActivity);
                 blocks.blockList = [];
                 blocks.setActionProtoVisibility = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
 
                 // A corrupt project file: dock 0 is the parent, so a single
@@ -3288,6 +3290,8 @@ describe("Blocks Foundation", () => {
                     blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
                 }
                 blocks.setActionProtoVisibility = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
                 mockActivity._suppressRefresh = true;
                 mockActivity.errorMsg.mockClear();
@@ -3350,6 +3354,8 @@ describe("Blocks Foundation", () => {
                     blocks.protoBlockDict[known] = { hasCapability: () => false, dockTypes: [] };
                 }
                 blocks.setActionProtoVisibility = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
                 mockActivity._suppressRefresh = true;
                 mockActivity.errorMsg.mockClear();
@@ -3420,6 +3426,8 @@ describe("Blocks Foundation", () => {
                     blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
                 }
                 blocks.setActionProtoVisibility = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
                 mockActivity._suppressRefresh = true;
                 blocks.loadNewBlocks(project);
@@ -3553,6 +3561,8 @@ describe("Blocks Foundation", () => {
                     blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
                 }
                 blocks.setActionProtoVisibility = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn();
                 mockActivity._suppressRefresh = true;
                 blocks.loadNewBlocks(project);
@@ -7794,6 +7804,146 @@ describe("sendStackToTrash – turtle container guard", () => {
             blocksInstance.disposeBlock(0);
 
             expect(blocksInstance.trashPositions[0]).toBeUndefined();
+        });
+    });
+
+    describe("Namedbox and storein2 palette registration on load", () => {
+        let localActivity;
+        let loadContainer;
+
+        beforeEach(() => {
+            localActivity = {
+                palettes: {
+                    dict: {
+                        boxes: { add: jest.fn() }
+                    },
+                    show: jest.fn(),
+                    updatePalettes: jest.fn(),
+                    showPalette: jest.fn()
+                },
+                logo: { synth: { loadSynth: jest.fn(), preloadProjectSamples: jest.fn() } },
+                blocksContainer: { x: 0, y: 0 },
+                canvas: { width: 800, height: 600 },
+                refreshCanvas: jest.fn(),
+                errorMsg: jest.fn(),
+                setSelectionMode: jest.fn(),
+                stopLoadAnimation: jest.fn(),
+                setHomeContainers: jest.fn(),
+                __tick: jest.fn(),
+                _suppressRefresh: false
+            };
+            loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+            global.pubsub = { emit: jest.fn() };
+        });
+
+        afterEach(() => {
+            loadContainer.remove();
+            delete global.pubsub;
+        });
+
+        function createMinimalBlocks() {
+            const blocks = new Blocks(localActivity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {
+                storein: { style: "twoarg", expandable: false, hasCapability: () => false },
+                storein2: { style: "arg", expandable: false, hasCapability: () => false },
+                namedbox: { style: "param", expandable: false, hasCapability: () => false },
+                text: { style: "value", expandable: false, hasCapability: () => false }
+            };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._processOneBlock = jest.fn();
+            blocks.customTemperamentDefined = true;
+            blocks.newStorein2Block = jest.fn(name => {
+                blocks.protoBlockDict["yourStorein2_" + name] = {};
+            });
+            blocks.newNamedboxBlock = jest.fn(name => {
+                blocks.protoBlockDict["myBox_" + name] = {};
+            });
+            return blocks;
+        }
+
+        it("registers storein label and refreshes the boxes palette in loadNewBlocks", () => {
+            const blocks = createMinimalBlocks();
+            const blockObjs = [
+                [0, "storein", 0, 0, [null, 1, null]],
+                [1, ["text", { value: "tempoBox" }], 0, 0, [0]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("tempoBox");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("tempoBox");
+            expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+            expect(localActivity.palettes.updatePalettes).not.toHaveBeenCalledWith("action");
+        });
+
+        it("registers direct storein2 and namedbox blocks and refreshes boxes palette", () => {
+            const blocks = createMinimalBlocks();
+            const blockObjs = [
+                [0, ["storein2", { value: "aiVar" }], 0, 0, [null, null, null]],
+                [1, ["namedbox", { value: "aiRead" }], 0, 0, [null]],
+                [2, ["namedbox", "legacyVar"], 0, 0, [null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("aiVar");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("aiVar");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("aiRead");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("aiRead");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("legacyVar");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("legacyVar");
+            expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("skips built-in boxes, unsafe keys, and already-registered entries", () => {
+            const blocks = createMinimalBlocks();
+            blocks.protoBlockDict["yourStorein2_existing"] = {};
+            blocks.protoBlockDict["myBox_existing"] = {};
+
+            const blockObjs = [
+                [0, ["namedbox", { value: "box" }], 0, 0, [null]],
+                [1, ["namedbox", { value: "box1" }], 0, 0, [null]],
+                [2, ["storein2", { value: "box2" }], 0, 0, [null, null, null]],
+                [3, ["namedbox", { value: "__proto__" }], 0, 0, [null]],
+                [4, ["namedbox", { value: "existing" }], 0, 0, [null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(localActivity.palettes.updatePalettes).not.toHaveBeenCalled();
+        });
+
+        it("repairs missing myBox_/yourStorein2_ entries and updates boxes palette in cleanupAfterLoad", async () => {
+            const blocks = createMinimalBlocks();
+            blocks._loadCounter = 1;
+            blocks.blocksToCollapse = [];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks.actionMetadata = jest.fn();
+            blocks.newNameddoBlock = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+
+            // Simulate state where storein2 entry existed before namedbox entry was added
+            blocks.protoBlockDict["yourStorein2_score"] = {};
+            blocks.blockList = [
+                { blockIndex: 0, name: "namedbox", privateData: "score", trash: false },
+                { blockIndex: 1, name: "storein2", privateData: "count", trash: false },
+                { blockIndex: 2, name: "namedbox", privateData: "trashedVar", trash: true }
+            ];
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("count");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("count");
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalledWith("trashedVar");
+            expect(localActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
         });
     });
 });
