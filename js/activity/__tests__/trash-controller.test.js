@@ -374,8 +374,14 @@ describe("TrashController.restoreTrashById", () => {
         expect(activity.blocks.findUniqueActionName).toHaveBeenCalledWith("action1");
         expect(actionArg.value).toBe("action1");
         expect(actionArg.text.text).toBe("existingLabel");
+        expect(actionArg.label.value).toBe("existingLabel");
         expect(actionArg.container.updateCache).not.toHaveBeenCalled();
+        expect(nameddo.privateData).toBe("action1");
+        expect(nameddo.value).toBe("action1");
+        expect(nameddo.text.text).toBe("existingLabel");
+        expect(nameddo.overrideName).toBe("existingLabel");
         expect(nameddo.regenerateArtwork).not.toHaveBeenCalled();
+        expect(nameddo.container.updateCache).not.toHaveBeenCalled();
         expect(activity.blocks.newNameddoBlock).toHaveBeenCalledWith("action1", false, false);
     });
 
