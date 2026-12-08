@@ -20,7 +20,7 @@
    DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
    DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR, docById, DOUBLEFLAT,
    DOUBLESHARP, DRUMNAMES, EASTINDIANSOLFNOTES, EFFECTSNAMES,
-    EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
+    ErrorHandler, EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
    getModeNumbers, getNoiseName, getTemperament, getTemperamentKeys,
     getTemperamentsList, getTextWidth, hideDOMLabel, HIGHLIGHTSTROKECOLORS,
     i18nSolfege, INVERTMODES, isCustomTemperament, isEquallyTempered, last, MEDIASAFEAREA,
@@ -5948,7 +5948,9 @@ class Block {
                     event.stopPropagation();
                     // A failure here would otherwise be an unhandled rejection the user never hears.
                     Promise.resolve(this._confirmKeyboardDrop(moveState)).catch(error => {
-                        console.error("Keyboard block move failed:", error);
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(error, { operation: "keyboardBlockMove" });
+                        }
                         this._announceScreenReader(_("Could not move the block."), {
                             interrupt: true
                         });

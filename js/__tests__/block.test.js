@@ -3705,7 +3705,8 @@ describe("Block Foundation", () => {
             });
 
             it("announces a failed drop instead of leaving an unhandled rejection", async () => {
-                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const origHandler = global.ErrorHandler;
+                global.ErrorHandler = { recoverable: jest.fn() };
                 try {
                     testBlocks.blockList = [block];
                     testBlocks.findKeyboardDropTargets.mockReturnValue([
@@ -3722,11 +3723,14 @@ describe("Block Foundation", () => {
                         "Could not move the block.",
                         { interrupt: true }
                     );
-                    expect(errorSpy).toHaveBeenCalled();
+                    expect(global.ErrorHandler.recoverable).toHaveBeenCalledWith(
+                        expect.any(Error),
+                        { operation: "keyboardBlockMove" }
+                    );
                     // The pending-drop guard is released, so the user can try again.
                     expect(testBlocks._keyboardDropPending).toBe(false);
                 } finally {
-                    errorSpy.mockRestore();
+                    global.ErrorHandler = origHandler;
                 }
             });
 
