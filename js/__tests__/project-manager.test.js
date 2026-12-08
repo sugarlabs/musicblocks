@@ -1480,6 +1480,62 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("custom chord", () => {
+        const minor7 = [
+            [0, 0],
+            [1, 1],
+            [4, 0],
+            [5, 1]
+        ];
+
+        const exportChords = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "chordname",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.CHORDVALUES = [
+                [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ],
+                minor7
+            ];
+        });
+
+        afterEach(() => {
+            delete global.CHORDVALUES;
+        });
+
+        it("saves the custom chord with its chord name block", () => {
+            expect(exportChords("custom")).toEqual([
+                ["chordname", { value: "custom", customChord: minor7 }]
+            ]);
+        });
+
+        it("leaves a built-in chord as just its name", () => {
+            expect(exportChords("triad (root position)")).toEqual([
+                ["chordname", { value: "triad (root position)" }]
+            ]);
+        });
+
+        it("saves a copy, not the live chord", () => {
+            const [[, args]] = exportChords("custom");
+            CHORDVALUES[1][0][1] = 7;
+
+            expect(args.customChord[0]).toEqual([0, 0]);
+        });
+    });
+
     it("remaps connections to dense indices", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [

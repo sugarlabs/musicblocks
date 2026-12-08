@@ -26,6 +26,7 @@
    getTemperament,
    getEffectiveOctaveRatio,
    getSavedCustomModes,
+   CHORDVALUES,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -1005,6 +1006,17 @@ class ProjectManager {
                                     temperamentKey: mode.temperamentKey
                                 };
                             }
+                        }
+                        // The custom chord lives in memory only, so it is
+                        // saved with the chord name block that plays it.
+                        if (
+                            myBlock.name === "chordname" &&
+                            myBlock.value === "custom" &&
+                            typeof CHORDVALUES !== "undefined"
+                        ) {
+                            args.customChord = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                                ...step
+                            ]);
                         }
                 }
             } else {

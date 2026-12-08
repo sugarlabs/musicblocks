@@ -29,7 +29,8 @@
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
     announceToScreenReader, MUSICALMODES, getSavedCustomModes,
-    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
+    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES,
+    setCustomChord
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -61,7 +62,7 @@
         getDrumSynthName, getNoiseName, getNoiseSynthName,
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
         splitScaleDegree, splitSolfege, updateTemperaments,
-        MUSICALMODES, getSavedCustomModes
+        MUSICALMODES, getSavedCustomModes, setCustomChord
    - js/utils/musicutils-constants.js
         PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
    - js/utils/utils-logic.js
@@ -5673,6 +5674,40 @@ class Blocks {
         };
 
         /**
+         * Restores the custom chord saved with a project's chord name blocks.
+         * The Arpeggio widget keeps the custom chord in memory only, so a
+         * project carries it on its "custom" chord name block.
+         * @param - blockObjs - Block Objects
+         * @private
+         * @returns {void}
+         */
+        this._restoreCustomChord = blockObjs => {
+            if (typeof setCustomChord !== "function") return;
+
+            const isStep = step =>
+                Array.isArray(step) &&
+                step.length === 2 &&
+                ((step[0] === "-" && step[1] === "-") ||
+                    (Number.isInteger(step[0]) && Number.isInteger(step[1])));
+
+            for (const blkData of blockObjs) {
+                if (!Array.isArray(blkData[1]) || blkData[1][0] !== "chordname") continue;
+
+                const { value, customChord } = blkData[1][1] ?? {};
+                if (
+                    value !== "custom" ||
+                    !Array.isArray(customChord) ||
+                    customChord.length === 0 ||
+                    !customChord.every(isStep)
+                ) {
+                    continue;
+                }
+
+                setCustomChord(customChord.map(step => [...step]));
+            }
+        };
+
+        /**
          * Load new blocks. Queues the call instead of running it immediately
          * if another load is still in progress, so the two loads' bookkeeping
          * never overlaps (issue #8392).
@@ -6621,6 +6656,7 @@ class Blocks {
                 }
 
                 this._restoreCustomModes(blockObjs);
+                this._restoreCustomChord(blockObjs);
 
                 /** We add new blocks to the end of the block list. */
                 const blockOffset = this.blockList.length;
