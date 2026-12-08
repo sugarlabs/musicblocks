@@ -643,6 +643,7 @@ describe("recorder", () => {
             await Promise.resolve();
             await Promise.resolve();
 
+            const startHandler = mockStart._recordHandler;
             const stopHandler = mockStart.addEventListener.mock.calls
                 .filter(c => c[0] === "click")
                 .pop()[1];
@@ -658,6 +659,7 @@ describe("recorder", () => {
                 operation: "saveRecordingPrompt"
             });
             expect(global.window.MBDialog.alert).toHaveBeenCalled();
+            expect(mockStart._recordHandler).not.toBe(startHandler);
 
             // Subsequent recording attempt must not be blocked by stale isExecuting
             const prevDispatchCount = mockStart.dispatchEvent.mock.calls.length;
