@@ -429,6 +429,25 @@ describe("SearchController.prepSearchWidget", () => {
 
         expect(activity.searchController.searchSuggestions[0].argLabels).toBe("");
     });
+
+    test("lists boxes named with a number and the blocks after them", () => {
+        // A Store in block with a number block in its name slot makes box
+        // blocks whose label is the number itself.
+        const box5 = makeProtoBlock("namedbox", "", false, []);
+        box5.staticLabels = [5];
+        const box0 = makeProtoBlock("namedbox", "", false, []);
+        box0.staticLabels = [0];
+        const activity = makeActivity({
+            myBox_5: box5,
+            myBox_0: box0,
+            drum: makeProtoBlock("drum", "drum")
+        });
+        setupSearchController(activity);
+
+        expect(() => activity.searchController.prepSearchWidget()).not.toThrow();
+        const labels = activity.searchController.searchSuggestions.map(s => s.label);
+        expect(labels).toEqual(expect.arrayContaining(["5", "0", "drum"]));
+    });
 });
 
 // ---------------------------------------------------------------------------
