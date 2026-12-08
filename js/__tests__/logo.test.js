@@ -5623,12 +5623,24 @@ describe("Logo.processSpeak", () => {
             expect(logo._resolveTurtleForBlock(1)).toBe(1);
         });
 
-        test("runLogoCommands(startHere) returns safely when no valid turtle is available", () => {
+        test("runLogoCommands(startHere) creates a turtle when none exist and runs on it", () => {
+            const baseTurtle = logo.turtles.ithTurtle(0);
+            const createdTurtle = {
+                ...baseTurtle,
+                singer: { ...baseTurtle.singer },
+                painter: { ...baseTurtle.painter },
+                inTrash: false,
+                running: false
+            };
             logo.turtles.turtleList = [];
-            logo.turtles.turtleCount = jest.fn(() => 1);
-            logo.turtles.getTurtleCount = jest.fn(() => 0);
-            logo.turtles.getTurtle = jest.fn(() => null);
-            logo.turtles.ithTurtle = jest.fn(() => null);
+            logo.turtles.turtleCount = jest.fn(() => logo.turtles.turtleList.length);
+            logo.turtles.getTurtleCount = jest.fn(() => logo.turtles.turtleList.length);
+            logo.turtles.addTurtle = jest.fn(() => {
+                logo.turtles.turtleList.push(createdTurtle);
+                return createdTurtle;
+            });
+            logo.turtles.getTurtle = jest.fn(i => logo.turtles.turtleList[i]);
+            logo.turtles.ithTurtle = jest.fn(i => logo.turtles.turtleList[i]);
             logo.blocks.findTopBlock = jest.fn(() => 0);
             logo.blockList = [
                 { name: "note", value: null, trash: false, connections: [null, null] }
@@ -5636,8 +5648,11 @@ describe("Logo.processSpeak", () => {
             logo.blocks.blockList = logo.blockList;
             const runSpy = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
 
-            expect(() => logo.runLogoCommands(0, null)).not.toThrow();
-            expect(runSpy).not.toHaveBeenCalled();
+            logo.runLogoCommands(0, null);
+
+            expect(logo.turtles.addTurtle).toHaveBeenCalledWith(null);
+            expect(runSpy).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+            expect(createdTurtle.running).toBe(true);
             runSpy.mockRestore();
         });
 

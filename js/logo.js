@@ -2239,9 +2239,6 @@ class Logo {
             // turtle, i.e., which turtle should we use?
             const turtle = this._resolveTurtleForBlock(startHere);
             const tur = this.turtles.ithTurtle(turtle);
-            if (!tur) {
-                return;
-            }
 
             tur.queue = [];
             tur.parentFlowQueue = [];
