@@ -31,7 +31,7 @@ class GIFAnimator {
         this.frameRequestId = null;
         this.isRunning = false;
         this.gifCounter = 0; // Generates unique animation IDs
-        this.epoch = 0; // Incremented on stopAll() to cancel in-flight loads
+        this.generation = 0; // Incremented on stopAll() to cancel in-flight loads
     }
 
     /**
@@ -57,7 +57,7 @@ class GIFAnimator {
      * @returns {Promise<string|null>} A unique GIF ID or null if not animated.
      */
     async createAnimation(dataURL, canvas, x, y, width, height, rotation) {
-        const epoch = this.epoch;
+        const generation = this.generation;
         try {
             if (!window.SuperGif) {
                 throw new Error("libgif.js (SuperGif) is not loaded");
@@ -72,7 +72,7 @@ class GIFAnimator {
             const gifPlayer = new window.SuperGif({ gif: img });
             await new Promise(resolve => gifPlayer.load(resolve));
 
-            if (epoch !== this.epoch) {
+            if (generation !== this.generation) {
                 gifPlayer.pause();
                 if (img.parentNode) {
                     img.parentNode.removeChild(img);
@@ -242,7 +242,7 @@ class GIFAnimator {
      * Stops all animations and resets internal state, freeing all resources.
      */
     stopAll() {
-        this.epoch++;
+        this.generation += 1;
         this.animations.forEach(anim => {
             anim.disposed = true;
             if (anim.gifPlayer) {

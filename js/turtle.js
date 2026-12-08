@@ -696,7 +696,7 @@ Turtle.TurtleView = class {
         }
 
         const gifAnimator = this.activity.gifAnimator;
-        const animatorEpoch = gifAnimator ? gifAnimator.epoch : undefined;
+        const animatorGeneration = gifAnimator ? gifAnimator.generation : undefined;
         const requestId = ++this._imageRequestId;
 
         // HARD CLEANUP: kill previous GIF before loading a new one
@@ -739,7 +739,7 @@ Turtle.TurtleView = class {
                     this.orientation
                 );
 
-                if (gifAnimator.epoch !== animatorEpoch) {
+                if (gifAnimator.generation !== animatorGeneration) {
                     return;
                 }
 
@@ -780,7 +780,7 @@ Turtle.TurtleView = class {
             // static image on top of whatever a newer request set up.
             if (
                 requestId !== this._imageRequestId ||
-                (gifAnimator && gifAnimator.epoch !== animatorEpoch)
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
             ) {
                 return;
             }

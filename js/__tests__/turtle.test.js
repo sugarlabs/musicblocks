@@ -1755,7 +1755,7 @@ describe("Turtle.TurtleView", () => {
             const view = withImageMembers(makeView());
             let resolveCreate;
             const gifAnimator = {
-                epoch: 0,
+                generation: 0,
                 isAnimatedGIF: jest.fn(() => true),
                 createAnimation: jest.fn(
                     () =>
@@ -1768,7 +1768,7 @@ describe("Turtle.TurtleView", () => {
             view.activity.gifAnimator = gifAnimator;
 
             const pending = view.doShowImage(64, "dance.gif");
-            gifAnimator.epoch++;
+            gifAnimator.generation += 1;
             resolveCreate(null);
             await pending;
 
@@ -1777,10 +1777,10 @@ describe("Turtle.TurtleView", () => {
             expect(view._media).toHaveLength(0);
         });
 
-        it("ignores a pending static image when stopAll() increments epoch, while allowing later loads", async () => {
+        it("ignores a pending static image when stopAll() increments generation, while allowing later loads", async () => {
             const view = withImageMembers(makeView());
             const gifAnimator = {
-                epoch: 0,
+                generation: 0,
                 isAnimatedGIF: jest.fn(() => false),
                 createAnimation: jest.fn(),
                 stopAnimation: jest.fn()
@@ -1788,7 +1788,7 @@ describe("Turtle.TurtleView", () => {
             view.activity.gifAnimator = gifAnimator;
 
             await view.doShowImage(55, "first.png");
-            gifAnimator.epoch++;
+            gifAnimator.generation += 1;
             images[0].onload();
 
             expect(view.imageContainer.addChild).not.toHaveBeenCalled();
