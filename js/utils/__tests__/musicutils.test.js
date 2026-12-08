@@ -5577,6 +5577,37 @@ describe("numberToPitch custom temperament fallback", () => {
         expect(numberToPitch(0, "nonexistent", "C4", 0, activity)).toEqual(["C", 4]);
         expect(activity.errorMsg).toHaveBeenCalled();
     });
+
+    it("counts a pitch number below the starting pitch down into the octave below", () => {
+        const ratios = [
+            1,
+            16 / 15,
+            9 / 8,
+            6 / 5,
+            5 / 4,
+            4 / 3,
+            45 / 32,
+            3 / 2,
+            8 / 5,
+            5 / 3,
+            9 / 5,
+            15 / 8
+        ];
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            const pitch = frequencyToPitch(261.6255653005986 * ratio);
+            entry[i] = [ratio, pitch[0], pitch[1]];
+        });
+        addTemperamentToDictionary("custom just", entry);
+        try {
+            expect(numberToPitch(39 - 1, "custom just", "C4", 39)).toEqual(["B", 3]);
+            expect(numberToPitch(39 - 2, "custom just", "C4", 39)).toEqual(["B♭", 3]);
+            expect(numberToPitch(39 - 12, "custom just", "C4", 39)).toEqual(["C", 3]);
+            expect(numberToPitch(39 - 13, "custom just", "C4", 39)).toEqual(["B", 2]);
+        } finally {
+            delete TEMPERAMENT["custom just"];
+        }
+    });
 });
 
 describe("actual drum lookup helpers", () => {
