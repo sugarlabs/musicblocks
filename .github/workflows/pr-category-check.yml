@@ -45,7 +45,7 @@ jobs:
                     repo: context.repo.repo,
                     commit_sha: run.head_sha
                   });
-                  const matched = prs.find(
+                  let matched = prs.find(
                     p =>
                       p.state === 'open' &&
                       p.head &&
@@ -54,6 +54,24 @@ jobs:
                       p.head.repo.full_name === runHeadRepo &&
                       (!run.head_branch || p.head.ref === run.head_branch)
                   );
+                  const runHeadOwner = runHeadRepo.split('/')[0];
+                  if (!matched && runHeadOwner && run.head_branch) {
+                    const { data: branchPrs } = await github.rest.pulls.list({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      state: 'open',
+                      head: `${runHeadOwner}:${run.head_branch}`
+                    });
+                    matched = branchPrs.find(
+                      p =>
+                        p.state === 'open' &&
+                        p.head &&
+                        p.head.sha === run.head_sha &&
+                        p.head.repo &&
+                        p.head.repo.full_name === runHeadRepo &&
+                        p.head.ref === run.head_branch
+                    );
+                  }
                   if (matched) prNumber = matched.number;
                 }
               }

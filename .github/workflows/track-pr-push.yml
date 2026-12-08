@@ -164,7 +164,7 @@ jobs:
                               repo,
                               commit_sha: run.head_sha
                             });
-                            const openPr = prs.find(
+                            let openPr = prs.find(
                               p =>
                                 p.state === "open" &&
                                 p.head &&
@@ -173,6 +173,24 @@ jobs:
                                 p.head.repo.full_name === runHeadRepo &&
                                 (!run.head_branch || p.head.ref === run.head_branch)
                             );
+                            const runHeadOwner = runHeadRepo.split("/")[0];
+                            if (!openPr && runHeadOwner && run.head_branch) {
+                              const { data: branchPrs } = await github.rest.pulls.list({
+                                owner,
+                                repo,
+                                state: "open",
+                                head: `${runHeadOwner}:${run.head_branch}`
+                              });
+                              openPr = branchPrs.find(
+                                p =>
+                                  p.state === "open" &&
+                                  p.head &&
+                                  p.head.sha === run.head_sha &&
+                                  p.head.repo &&
+                                  p.head.repo.full_name === runHeadRepo &&
+                                  p.head.ref === run.head_branch
+                              );
+                            }
                             if (openPr) number = openPr.number;
                           }
                           if (!number) {
@@ -288,9 +306,9 @@ jobs:
                               : eventSha;
                             if (
                               context.eventName === "workflow_run" &&
-                              workflowRunId !== null &&
                               state[key] &&
-                              state[key].workflowRunId === workflowRunId
+                              ((prSha && state[key].sha === prSha) ||
+                                (workflowRunId !== null && state[key].workflowRunId === workflowRunId))
                             ) {
                               continue;
                             }
