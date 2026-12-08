@@ -2360,3 +2360,185 @@ describe("octave-transposing ABC clefs", () => {
         }
     });
 });
+
+// ---------------------------------------------------------------------------
+// Lyrics (w: lines) - ABCJS attaches them to note events as element.lyric,
+// one { syllable, divider } entry per verse.
+// ---------------------------------------------------------------------------
+describe("Lyrics", () => {
+    const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) {
+                    expect(blocks[connection][4]).toContain(position);
+                }
+            });
+        });
+    };
+
+    // The first print on each voice is the tune title; lyric prints follow it.
+    const lyricTexts = blocks =>
+        blocksOfType(blocks, "print")
+            .slice(1)
+            .map(print => blocks.find(block => block[0] === print[4][1])[1][1].value);
+
+    // A note's first lyric print: its vspace leads to the print when it has one,
+    // and to the pitch content when it does not.
+    const firstStackChildOf = (blocks, note) => blocks[note[4][2]][4][1];
+
+    test("imports a w: syllable into the note as a print block", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nCDEF|\nw: Hel-lo world test\n");
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo", "world", "test"]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(4);
+        expectLoadable(blocks);
+    });
+
+    test("nests the lyric between the note's vspace and its content", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nC D|\nw: Hel-lo\n");
+        const notes = blocksOfType(blocks, "newnote");
+
+        const firstPrint = blocks[firstStackChildOf(blocks, notes[0])];
+        expect(firstPrint[1]).toBe("print");
+        expect(blocks[firstPrint[4][1]][1]).toEqual(["text", { value: "Hel-" }]);
+        // After the word comes the note's pitch content, not another print.
+        expect(blocks[firstPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("keeps one print per verse and links them in order", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\nCDEF|\nw: Hel-lo world test\nw: One two three four\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual([
+            "Hel-",
+            "One",
+            "lo",
+            "two",
+            "world",
+            "three",
+            "test",
+            "four"
+        ]);
+
+        const firstNote = blocksOfType(blocks, "newnote")[0];
+        const firstPrint = blocks[firstStackChildOf(blocks, firstNote)];
+        const secondPrint = blocks[firstPrint[4][2]];
+        expect(secondPrint[1]).toBe("print");
+        expect(blocks[secondPrint[4][1]][1][1].value).toBe("One");
+        expect(blocks[secondPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("skips empty syllables from melismas and skipped verse slots", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\nC D E F|\nw: Hel-lo _ world\nw: * * three *\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo", "three", "world"]);
+
+        // The note sung only on "three" has a single print, not a blank one.
+        const thirdNote = blocksOfType(blocks, "newnote")[2];
+        const firstPrint = blocks[firstStackChildOf(blocks, thirdNote)];
+        expect(blocks[firstPrint[4][1]][1][1].value).toBe("three");
+        expect(blocks[firstPrint[4][2]][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("attaches lyrics to a chord without dropping its pitches", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\n[CEG] D|\nw: chord word\n");
+
+        expect(lyricTexts(blocks)).toEqual(["chord", "word"]);
+
+        const chord = blocksOfType(blocks, "newnote")[0];
+        const names = [];
+        let pitch = blocks[blocks[firstStackChildOf(blocks, chord)][4][2]];
+        while (pitch && pitch[1] === "pitch") {
+            names.push(blocks[pitch[4][1]][1][1].value);
+            pitch = pitch[4][3] === null ? null : blocks[pitch[4][3]];
+        }
+        expect(names).toEqual(["C", "E", "G"]);
+        expectLoadable(blocks);
+    });
+
+    test("leaves notes without lyrics plain", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\nCD EF|\nw: Hel-lo\n");
+
+        expect(lyricTexts(blocks)).toEqual(["Hel-", "lo"]);
+        const lastNote = blocksOfType(blocks, "newnote")[3];
+        // A note with no lyric goes straight from vspace to its pitch content.
+        expect(blocks[firstStackChildOf(blocks, lastNote)][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("keeps two verses on a staccato chord and continues after it", async () => {
+        const blocks = await parse(
+            "X:1\nL:1/4\nK:C\n.[CEG] D E|\nw: chord word two\nw: first more three\n"
+        );
+
+        expect(lyricTexts(blocks)).toEqual(["chord", "first", "word", "more", "two", "three"]);
+
+        const staccato = blocksOfType(blocks, "newstaccato")[0];
+        const chord = blocks[blocks[staccato[4][2]][4][1]];
+        const firstPrint = blocks[firstStackChildOf(blocks, chord)];
+        const secondPrint = blocks[firstPrint[4][2]];
+        expect(blocks[firstPrint[4][1]][1][1].value).toBe("chord");
+        expect(blocks[secondPrint[4][1]][1][1].value).toBe("first");
+        expect(blocks[secondPrint[4][2]][1]).toBe("pitch");
+
+        // The chord's hidden block ends the clamp; the staccato's hidden block
+        // leads on to the next note.
+        expect(blocks[chord[4][3]][4][1]).toBeNull();
+        expect(blocks[staccato[4][3]][4][1]).toBe(blocksOfType(blocks, "newnote")[1][0]);
+        expectLoadable(blocks);
+    });
+
+    test("shows a lyric when a tempo-split note starts", async () => {
+        const blocks = await parse(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G2 A2|\n" +
+                "w: hello world\n"
+        );
+
+        const tie = blocksOfType(blocks, "tie")[0];
+        const first = blocks[tie[4][1]];
+        const tempo = blocks[blocks[first[4][3]][4][1]];
+        const second = blocks[blocks[tempo[4][3]][4][1]];
+
+        // The syllable belongs to the first piece so it prints at the note's
+        // onset; the later piece begins with its pitch content.
+        const print = blocks[firstStackChildOf(blocks, first)];
+        expect(print[1]).toBe("print");
+        expect(blocks[print[4][1]][1][1].value).toBe("hello");
+        expect(blocks[print[4][2]][1]).toBe("pitch");
+        expect(blocks[firstStackChildOf(blocks, second)][1]).toBe("pitch");
+        expectLoadable(blocks);
+    });
+
+    test("tolerates empty and non-array lyric payloads", async () => {
+        const blocks = await parseAndCapture(
+            makeTune({
+                staves: [
+                    {
+                        meter: { value: [{ num: 4, den: 4 }] },
+                        key: { root: "C", mode: "major", accidentals: [] },
+                        voices: [
+                            [
+                                { ...makeNote("C", 0), lyric: [] },
+                                { ...makeNote("D", 1), lyric: {} }
+                            ]
+                        ]
+                    }
+                ]
+            })
+        );
+
+        expect(lyricTexts(blocks)).toEqual([]);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(2);
+        expectLoadable(blocks);
+    });
+});
