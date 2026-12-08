@@ -2067,5 +2067,8 @@
   "argument %s of %s": "argument %s of %s",
   "argument %s of %s, replacing %s": "argument %s of %s, replacing %s",
   "argument %s of %s, below %s": "argument %s of %s, below %s",
-  "Dropped %s: %s": "Dropped %s: %s"
+  "Dropped %s: %s": "Dropped %s: %s",
+  "where it is now": "where it is now",
+  "Left where it was.": "Left where it was.",
+  "Could not move the block.": "Could not move the block."
 }

@@ -97,6 +97,26 @@ describe("Keyboard block move", () => {
         cy.get("@ctx").then(({ last }) => pressOn(last, "{esc}"));
     });
 
+    it("will not pick up Start, so the whole program cannot be pushed aside", () => {
+        cy.window().then(win => {
+            const start = byName(win, "start")[0].i;
+            cy.wrap({
+                start,
+                where: positions(win),
+                history: (getBlocks(win).actionHistory || []).length
+            }).as("before");
+        });
+        cy.get("@before").then(({ start }) => pressOn(start, "m{enter}"));
+        cy.get("@before").then(({ where, history }) =>
+            cy.window().then(win => {
+                const blocks = getBlocks(win);
+                expect(blocks._keyboardMove, "no carrying state").to.not.be.ok;
+                expect(positions(win), "no block moved").to.deep.equal(where);
+                expect((blocks.actionHistory || []).length, "no undo step added").to.equal(history);
+            })
+        );
+    });
+
     it("cancels with Escape and leaves every block where it was", () => {
         cy.window().then(win => {
             const { last } = context(win);

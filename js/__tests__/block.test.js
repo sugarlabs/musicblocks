@@ -3552,6 +3552,7 @@ describe("Block Foundation", () => {
                 testBlocks.hideSnapIndicator = jest.fn();
                 testBlocks.dropBlockAtTarget = jest.fn().mockResolvedValue(undefined);
                 testBlocks.findKeyboardDropTargets = jest.fn().mockReturnValue([]);
+                testBlocks.countBlocksBelow = jest.fn().mockReturnValue(0);
                 testBlocks.dragGroup = [0];
                 press = (el, key, init = {}) => {
                     const evt = new KeyboardEvent("keydown", {
@@ -3593,10 +3594,7 @@ describe("Block Foundation", () => {
                     connections: [null, null, null, null]
                 });
                 testBlocks.blockList = [block, repeat];
-                testBlocks.dragGroup = [0];
-                testBlocks.findDragGroup = jest.fn(() => {
-                    testBlocks.dragGroup = [0, 2, 3];
-                });
+                testBlocks.countBlocksBelow.mockReturnValue(2);
                 const targets = [
                     { targetBlock: 1, connectionIndex: 2, dockX: 20, dockY: 30 },
                     { targetBlock: 1, connectionIndex: 3, dockX: 0, dockY: 80 }
@@ -3607,7 +3605,7 @@ describe("Block Foundation", () => {
                 const evt = press(el, "m");
 
                 expect(evt.defaultPrevented).toBe(true);
-                expect(testBlocks.findDragGroup).toHaveBeenCalledWith(0);
+                expect(testBlocks.countBlocksBelow).toHaveBeenCalledWith(0);
                 expect(testBlocks._keyboardMove).toEqual({ blk: 0, targets, index: 0 });
                 expect(testBlocks.showSnapIndicator).toHaveBeenCalledWith(targets[0]);
                 expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
@@ -3620,6 +3618,116 @@ describe("Block Foundation", () => {
                     "inside repeat block, at the start",
                     { interrupt: false }
                 );
+            });
+
+            it('does not say "blocks below" for a block with nothing after it in its stack', () => {
+                testBlocks.blockList = [block];
+                // The block's own arguments are not blocks below it.
+                testBlocks.dragGroup = [0, 5, 6, 7];
+                testBlocks.countBlocksBelow.mockReturnValue(0);
+                testBlocks.findKeyboardDropTargets.mockReturnValue([{ stay: true }]);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    1,
+                    "Picked up forward block. Use the arrow keys to choose a place, Enter to drop, Escape to cancel.",
+                    { interrupt: true }
+                );
+                expect(global.announceToScreenReader).toHaveBeenNthCalledWith(
+                    2,
+                    "where it is now",
+                    { interrupt: false }
+                );
+            });
+
+            it("says there is nowhere to move a block that has no targets, such as Start", () => {
+                testBlocks.blockList = [block];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([]);
+
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+
+                expect(testBlocks._keyboardMove).toBeUndefined();
+                expect(global.announceToScreenReader).toHaveBeenCalledWith(
+                    "Nowhere to move this block.",
+                    { interrupt: true }
+                );
+            });
+
+            it("drops at the stay target without moving anything and says it was left alone", async () => {
+                testBlocks.blockList = [block];
+                testBlocks.findKeyboardDropTargets.mockReturnValue([
+                    { stay: true },
+                    { targetBlock: 0, connectionIndex: 1, dockX: 0, dockY: 40 }
+                ]);
+                const el = block._setupAccessibleElement();
+                press(el, "m");
+                press(el, "Enter");
+
+                expect(testBlocks.dropBlockAtTarget).toHaveBeenCalledWith(0, { stay: true });
+                await Promise.resolve();
+                await Promise.resolve();
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Left where it was.",
+                    { interrupt: true }
+                );
+            });
+
+            it("names the block a spacer hangs from instead of the spacer itself", () => {
+                const note = makeTargetBlock(1, {
+                    name: "note",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, 2]
+                });
+                const spacer = makeTargetBlock(2, {
+                    name: "vspace",
+                    docks: [
+                        [0, 0, "vspaceout"],
+                        [0, 20, "vspacein"]
+                    ],
+                    connections: [1, null]
+                });
+                testBlocks.blockList = [block, note, spacer];
+
+                expect(
+                    block._formatKeyboardDropTarget({
+                        targetBlock: 2,
+                        connectionIndex: 1,
+                        dockX: 0,
+                        dockY: 20
+                    })
+                ).toBe("after note block");
+            });
+
+            it("announces a failed drop instead of leaving an unhandled rejection", async () => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                try {
+                    testBlocks.blockList = [block];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 0, connectionIndex: 1, dockX: 0, dockY: 40 }
+                    ]);
+                    testBlocks.dropBlockAtTarget.mockRejectedValue(new Error("boom"));
+                    const el = block._setupAccessibleElement();
+                    press(el, "m");
+                    press(el, "Enter");
+
+                    await new Promise(resolve => setTimeout(resolve, 0));
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "Could not move the block.",
+                        { interrupt: true }
+                    );
+                    expect(errorSpy).toHaveBeenCalled();
+                    // The pending-drop guard is released, so the user can try again.
+                    expect(testBlocks._keyboardDropPending).toBe(false);
+                } finally {
+                    errorSpy.mockRestore();
+                }
             });
 
             it("announces when there are no valid targets and ignores M with modifier keys", () => {

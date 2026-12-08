@@ -5626,6 +5626,9 @@ class Block {
         if (!target) {
             return "";
         }
+        if (target.stay) {
+            return _("where it is now");
+        }
         if (target.ownStack) {
             return _("on its own, as a new stack");
         }
@@ -5638,14 +5641,15 @@ class Block {
             typeof block.getAccessibleLabel === "function"
                 ? block.getAccessibleLabel()
                 : block.name || "block";
-        // A hidden connector has no artwork and no accessible element, so name the block
-        // it hangs from, which is what the listener can find in the workspace.
+        // A hidden connector has no artwork and no accessible element, and a spacer (vspace)
+        // has no readable name, so name the block it hangs from, which is what the listener
+        // can find in the workspace.
         let labelBlock = targetBlock;
         for (
             let guard = 0;
             guard < 10 &&
             labelBlock &&
-            ["hidden", "hiddennoflow"].includes(labelBlock.name) &&
+            ["hidden", "hiddennoflow", "vspace"].includes(labelBlock.name) &&
             labelBlock.connections &&
             blockList[labelBlock.connections[0]];
             guard++
@@ -5779,12 +5783,11 @@ class Block {
         this._updateKeyboardMoveIndicator(firstTarget);
 
         const label = this.getAccessibleLabel();
-        if (typeof this.blocks.findDragGroup === "function") {
-            this.blocks.findDragGroup(this.blockIndex);
-        }
-        const dragGroup = this.blocks.dragGroup;
+        // Only the blocks that follow in the stack count, not this block's own arguments.
         const belowCount =
-            Array.isArray(dragGroup) && dragGroup.length > 1 ? dragGroup.length - 1 : 0;
+            typeof this.blocks.countBlocksBelow === "function"
+                ? this.blocks.countBlocksBelow(this.blockIndex)
+                : 0;
         let pickupMsg;
         if (belowCount === 0) {
             pickupMsg = _formatMessage(
@@ -5854,6 +5857,8 @@ class Block {
             this._announceScreenReader(_("That place is no longer available. Move cancelled."), {
                 interrupt: true
             });
+        } else if (target && target.stay) {
+            this._announceScreenReader(_("Left where it was."), { interrupt: true });
         } else if (target && target.ownStack) {
             this._announceScreenReader(_("moved to its own stack"), { interrupt: true });
         } else if (targetLabel) {
@@ -5941,7 +5946,13 @@ class Block {
                 } else if (isConfirmKey) {
                     event.preventDefault();
                     event.stopPropagation();
-                    this._confirmKeyboardDrop(moveState);
+                    // A failure here would otherwise be an unhandled rejection the user never hears.
+                    Promise.resolve(this._confirmKeyboardDrop(moveState)).catch(error => {
+                        console.error("Keyboard block move failed:", error);
+                        this._announceScreenReader(_("Could not move the block."), {
+                            interrupt: true
+                        });
+                    });
                 } else if (event.key === "Escape") {
                     event.preventDefault();
                     event.stopPropagation();
