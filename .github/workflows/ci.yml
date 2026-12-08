@@ -175,7 +175,21 @@ jobs:
               shell: bash
 
             - name: Build project
-              run: npm run build --if-present
+              run: |
+                  rm -f dist/vendor.min.js
+                  npm run build
+
+            - name: Verify build outputs
+              run: |
+                  for file in \
+                    dist/vendor.min.js \
+                    dist/css/style.css \
+                    dist/css/keyboard.css \
+                    dist/css/windows.css
+                  do
+                    test -s "$file" || { echo "::error::Missing or empty build artifact: $file"; exit 1; }
+                  done
+                  node --check dist/vendor.min.js
 
     # ----------------------------------------------------------------------
     # Jest unit tests + coverage + Codecov upload
