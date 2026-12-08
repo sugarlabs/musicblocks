@@ -49,6 +49,15 @@ class GIFAnimator {
     }
 
     /**
+     * Removes a DOM element if it is currently attached.
+     */
+    _removeElement(el) {
+        if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+        }
+    }
+
+    /**
      * Creates and initializes a new GIF animation instance.
      *
      * Loads the GIF through SuperGif, extracts frame metadata, and registers
@@ -58,25 +67,26 @@ class GIFAnimator {
      */
     async createAnimation(dataURL, canvas, x, y, width, height, rotation) {
         const generation = this.generation;
+        let container = null;
         try {
             if (!window.SuperGif) {
                 throw new Error("libgif.js (SuperGif) is not loaded");
             }
 
-            // Hidden <img> element required by SuperGif
+            // Owned hidden container so SuperGif's replacement subtree can be removed cleanly
+            container = document.createElement("div");
+            container.style.display = "none";
             const img = document.createElement("img");
             img.src = dataURL;
-            img.style.display = "none";
-            document.body.appendChild(img);
+            container.appendChild(img);
+            document.body.appendChild(container);
 
             const gifPlayer = new window.SuperGif({ gif: img });
             await new Promise(resolve => gifPlayer.load(resolve));
 
             if (generation !== this.generation) {
                 gifPlayer.pause();
-                if (img.parentNode) {
-                    img.parentNode.removeChild(img);
-                }
+                this._removeElement(container);
                 return null;
             }
 
@@ -84,9 +94,7 @@ class GIFAnimator {
 
             // Ignore static (single-frame) GIFs
             if (totalFrames <= 1) {
-                if (img.parentNode) {
-                    img.parentNode.removeChild(img);
-                }
+                this._removeElement(container);
                 return null;
             }
 
@@ -102,7 +110,7 @@ class GIFAnimator {
                 height,
                 rotation,
                 disposed: false,
-                imgElement: img
+                containerElement: container
             };
 
             const gifId = this.generateGifId();
@@ -114,6 +122,7 @@ class GIFAnimator {
 
             return gifId;
         } catch (error) {
+            this._removeElement(container);
             console.error("Failed to create GIF animation:", error);
             return null;
         }
@@ -168,9 +177,7 @@ class GIFAnimator {
                 if (animation.gifPlayer) {
                     animation.gifPlayer.pause();
                 }
-                if (animation.imgElement && animation.imgElement.parentNode) {
-                    animation.imgElement.parentNode.removeChild(animation.imgElement);
-                }
+                this._removeElement(animation.containerElement);
                 this.animations.delete(gifId);
                 return;
             }
@@ -225,13 +232,11 @@ class GIFAnimator {
         const animation = this.animations.get(gifId);
         if (animation) {
             animation.disposed = true;
-            // Pause the GIF player and remove the hidden <img> from the DOM
+            // Pause the GIF player and remove the hidden container from the DOM
             if (animation.gifPlayer) {
                 animation.gifPlayer.pause();
             }
-            if (animation.imgElement && animation.imgElement.parentNode) {
-                animation.imgElement.parentNode.removeChild(animation.imgElement);
-            }
+            this._removeElement(animation.containerElement);
             // Release player reference
             animation.gifPlayer = null;
             this.animations.delete(gifId);
@@ -248,9 +253,7 @@ class GIFAnimator {
             if (anim.gifPlayer) {
                 anim.gifPlayer.pause();
             }
-            if (anim.imgElement && anim.imgElement.parentNode) {
-                anim.imgElement.parentNode.removeChild(anim.imgElement);
-            }
+            this._removeElement(anim.containerElement);
             // Release player reference
             anim.gifPlayer = null;
         });

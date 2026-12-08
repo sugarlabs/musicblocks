@@ -118,7 +118,7 @@ describe("GIFAnimator", () => {
             consoleSpy.mockRestore();
         });
 
-        test("aborts registration and cleans up img if stopAll() is called mid-load", async () => {
+        test("aborts registration and cleans up decoder subtree if stopAll() is called mid-load", async () => {
             let resolveLoad;
             mockSuperGifInstance.load.mockImplementation(callback => {
                 resolveLoad = callback;
@@ -126,7 +126,13 @@ describe("GIFAnimator", () => {
             const startSpy = jest.spyOn(animator, "start");
 
             const pending = animator.createAnimation(validGifData, mockCanvas, 0, 0, 100, 100, 0);
-            expect(document.body.querySelectorAll("img").length).toBe(1);
+            const img = document.body.querySelector("img");
+            expect(img).not.toBeNull();
+
+            // Simulate SuperGif replacing the <img> with a div.jsgif subtree
+            const decoderSubtree = document.createElement("div");
+            decoderSubtree.className = "jsgif";
+            img.parentNode.replaceChild(decoderSubtree, img);
 
             animator.stopAll();
             resolveLoad();
@@ -137,6 +143,7 @@ describe("GIFAnimator", () => {
             expect(animator.getActiveCount()).toBe(0);
             expect(animator.isRunning).toBe(false);
             expect(startSpy).not.toHaveBeenCalled();
+            expect(document.body.querySelectorAll(".jsgif").length).toBe(0);
             expect(document.body.querySelectorAll("img").length).toBe(0);
         });
     });
@@ -199,7 +206,7 @@ describe("GIFAnimator", () => {
             expect(document.body.querySelectorAll("img").length).toBe(0);
         });
 
-        test("handles disposed animation when imgElement is already detached", async () => {
+        test("handles disposed animation when containerElement is already detached", async () => {
             const id = await animator.createAnimation(
                 "data:image/gif;",
                 mockCanvas,
@@ -210,7 +217,7 @@ describe("GIFAnimator", () => {
                 0
             );
             const animation = animator.animations.get(id);
-            animation.imgElement.parentNode.removeChild(animation.imgElement);
+            animation.containerElement.parentNode.removeChild(animation.containerElement);
             animation.disposed = true;
 
             expect(() => animator.animate(performance.now())).not.toThrow();
