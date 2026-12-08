@@ -389,11 +389,14 @@ describe("JustKeyboardWidget", () => {
         expect(widget.saveToBlocks()).toBe(true);
         jest.advanceTimersByTime(1000);
 
-        // Play recorded sequence through onStep -> stop early -> full onDone
+        // Play recorded sequence through onStep -> stop early -> full onDone (with synth.trigger verified)
         body.querySelector("#justLatticeLatchBtn").click();
+        const seqCell = widget.MathEngine.computeCell(0, 0, 1, { baseFreq: 432 });
         widget.recordedSteps = [
             {
-                notes: [widget.MathEngine.computeCell(0, 0, 1, { baseFreq: 432 })],
+                notes: [seqCell],
+                freqs: [seqCell.freqHz],
+                beats: 1,
                 durationDenominator: 4
             }
         ];
@@ -401,7 +404,20 @@ describe("JustKeyboardWidget", () => {
         expect(widget.audio.isPlaying).toBe(true);
         playBtn.click();
         expect(widget.audio.isPlaying).toBe(false);
+        synth.trigger.mockClear();
         playBtn.click();
+        jest.advanceTimersByTime(0);
+        await flushMicrotasks();
+        expect(synth.trigger).toHaveBeenCalledWith(
+            0,
+            seqCell.freqHz,
+            expect.any(Number),
+            "electronic synth",
+            null,
+            null,
+            false,
+            0
+        );
         jest.advanceTimersByTime(1000);
         expect(widget.audio.isPlaying).toBe(false);
 
@@ -416,13 +432,27 @@ describe("JustKeyboardWidget", () => {
         expect(movedCell.scrollIntoView).toHaveBeenCalled();
         movedCell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
         expect(widget.focusedRow).toBe(2);
+
+        const startsBeforeSpace = synth.startSound.mock.calls.length;
+        const stopsBeforeSpace = synth.stopSound.mock.calls.length;
         centerBtn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
         await flushMicrotasks();
+        expect(synth.startSound).toHaveBeenCalledTimes(startsBeforeSpace + 1);
+        expect(centerBtn.classList.contains("just-lattice-cell-active")).toBe(true);
+
         centerBtn.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }));
+        expect(synth.stopSound).toHaveBeenCalledTimes(stopsBeforeSpace + 1);
+        expect(centerBtn.classList.contains("just-lattice-cell-active")).toBe(false);
+
+        const rowBeforeUnrelated = widget.focusedRow;
+        const colBeforeUnrelated = widget.focusedCol;
         centerBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
         centerBtn.dispatchEvent(
             new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })
         );
+        expect(widget.focusedRow).toBe(rowBeforeUnrelated);
+        expect(widget.focusedCol).toBe(colBeforeUnrelated);
+        expect(synth.startSound).toHaveBeenCalledTimes(startsBeforeSpace + 1);
         centerBtn.dispatchEvent(new Event("pointerup"));
     });
 });
