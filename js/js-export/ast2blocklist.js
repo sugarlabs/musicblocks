@@ -730,24 +730,20 @@ class AST2BlockList {
                 }
                 // Set children
                 if (pair.ast.children_properties !== undefined) {
-                    for (const child of _getPropertyValue(
-                        bodyAST,
-                        pair.ast.children_properties[0]
-                    )) {
-                        if (child.type !== "ReturnStatement") {
-                            _createNodeAndAddToTree(child, node);
-                        }
-                    }
-                    if (pair.ast.children_properties.length > 1) {
-                        node["children"].push({ name: "else" });
-                        for (const child of _getPropertyValue(
-                            bodyAST,
-                            pair.ast.children_properties[1]
-                        )) {
+                    const addChildren = propPath => {
+                        for (const child of _getPropertyValue(bodyAST, propPath)) {
                             if (child.type !== "ReturnStatement") {
                                 _createNodeAndAddToTree(child, node);
                             }
                         }
+                    };
+                    addChildren(pair.ast.children_properties[0]);
+                    if (pair.ast.children_properties.length > 1) {
+                        if (node["children"] === undefined) {
+                            node["children"] = [];
+                        }
+                        node["children"].push({ name: "else" });
+                        addChildren(pair.ast.children_properties[1]);
                     }
                 }
                 // Add the node to the children list of the parent.
@@ -941,6 +937,18 @@ class AST2BlockList {
 
                 // Process children
                 if (node["children"] !== undefined && node["children"].length > 0) {
+                    const attachChildGroup = (connectionIndex, firstChildBlockNumber) => {
+                        if (connectionIndex === undefined || firstChildBlockNumber === undefined) {
+                            return;
+                        }
+                        connections[connectionIndex] = firstChildBlockNumber;
+                        let childBlock = blockList[firstChildBlockNumber];
+                        let childProperty = _propertyOf(childBlock);
+                        if (childProperty.connections.prev !== undefined) {
+                            childBlock[4][childProperty.connections.prev] = blockNumber;
+                        }
+                    };
+
                     let elseIndex = node.children.findIndex(child => child.name === "else");
 
                     // Split children into if/else groups if applies (most cases first group will contain all children)
@@ -948,38 +956,24 @@ class AST2BlockList {
                         elseIndex !== -1 ? node.children.slice(0, elseIndex) : node.children;
                     let secondGroup = elseIndex !== -1 ? node.children.slice(elseIndex + 1) : [];
 
-                    // Process first children group
-                    let ret = _processChildren(
-                        firstGroup,
-                        argVSpaces - property.argument_v_spaces,
-                        blockList
-                    );
-                    vspaces += ret.vspaces;
-
-                    // Set child-parent connection for first group
-                    if (property.connections.child !== undefined) {
-                        connections[property.connections.child] = ret.firstChildBlockNumber;
-                        let childBlock = blockList[ret.firstChildBlockNumber];
-                        let childProperty = _propertyOf(childBlock);
-                        if (childProperty.connections.prev !== undefined) {
-                            childBlock[4][childProperty.connections.prev] = blockNumber;
-                        }
+                    // Skip empty branches so connection slots remain null without dangling vspaces.
+                    if (firstGroup.length > 0) {
+                        let ret = _processChildren(
+                            firstGroup,
+                            argVSpaces - property.argument_v_spaces,
+                            blockList
+                        );
+                        vspaces += ret.vspaces;
+                        attachChildGroup(property.connections.child, ret.firstChildBlockNumber);
                     }
 
-                    // Process second children group (else case in ifelse block)
-                    if (elseIndex !== -1) {
+                    if (secondGroup.length > 0) {
                         let ret = _processChildren(secondGroup, 0, blockList);
                         vspaces += ret.vspaces;
-                        // Set child-parent connection for second group
-                        if (property.connections.second_child !== undefined) {
-                            connections[property.connections.second_child] =
-                                ret.firstChildBlockNumber;
-                            let childBlock = blockList[ret.firstChildBlockNumber];
-                            let childProperty = _propertyOf(childBlock);
-                            if (childProperty.connections.prev !== undefined) {
-                                childBlock[4][childProperty.connections.prev] = blockNumber;
-                            }
-                        }
+                        attachChildGroup(
+                            property.connections.second_child,
+                            ret.firstChildBlockNumber
+                        );
                     }
                 }
 
