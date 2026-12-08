@@ -192,9 +192,18 @@ describe("MusicKeyboardRendering", () => {
         expect(firstDurationCell.getAttribute("tabindex")).toBe("-1");
         expect(keyboard._createpiesubmenu).toHaveBeenCalledWith("cells-1", "250", "0.25");
 
-        const left = { key: "ArrowLeft", preventDefault: jest.fn(), target: secondCell };
-        secondCell.onkeydown(left);
-        expect(left.preventDefault).toHaveBeenCalled();
+        const workspaceKeydown = jest.fn();
+        document.addEventListener("keydown", workspaceKeydown, { once: true });
+        const left = new KeyboardEvent("keydown", {
+            key: "ArrowLeft",
+            cancelable: true,
+            bubbles: true
+        });
+        secondCell.dispatchEvent(left);
+        document.removeEventListener("keydown", workspaceKeydown);
+        expect(left.defaultPrevented).toBe(true);
+        expect(workspaceKeydown).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(firstDurationCell);
         expect(firstDurationCell.getAttribute("tabindex")).toBe("0");
         expect(secondCell.getAttribute("tabindex")).toBe("-1");
 
