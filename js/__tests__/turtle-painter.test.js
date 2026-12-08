@@ -759,6 +759,57 @@ describe("Drawing - doForward", () => {
         delete mockTurtle._updateMediaPositions;
         expect(() => painter.doForward(10)).not.toThrow();
     });
+
+    test.each([
+        ["right", 795, 300, 90, 20, "M 795,300 ", "M 0,300 "],
+        ["left", 5, 300, 270, 20, "M 5,300 ", "M 800,300 "],
+        ["bottom", 400, 595, 0, 20, "M 400,595 ", "M 400,0 "],
+        ["top", 400, 5, 180, 20, "M 400,5 ", "M 400,600 "]
+    ])(
+        "doForward with wrap ON splits SVG path when wrapping across %s edge",
+        (_edge, startX, startY, heading, steps, firstOrigin, secondOrigin) => {
+            painter.wrap = true;
+            mockTurtle.container.x = startX;
+            mockTurtle.container.y = startY;
+            mockTurtle.orientation = heading;
+
+            painter.doForward(steps);
+            painter.closeSVG();
+
+            const paths = painter.svgOutput.match(/<path\b[^>]*>/g) || [];
+            expect(paths).toHaveLength(2);
+            expect(paths[0]).toContain(firstOrigin);
+            expect(paths[1]).toContain(secondOrigin);
+        }
+    );
+
+    test("doForward with wrap ON splits SVG path once on simultaneous corner wrap", () => {
+        painter.wrap = true;
+        mockTurtle.container.x = 799;
+        mockTurtle.container.y = 599;
+        mockTurtle.orientation = 45;
+
+        painter.doForward(10);
+        painter.closeSVG();
+
+        const paths = painter.svgOutput.match(/<path\b[^>]*>/g) || [];
+        expect(paths).toHaveLength(2);
+        expect(paths[0]).toContain("M 799,599 ");
+        expect(paths[1]).toContain("M 0,0 ");
+    });
+
+    test("doForward with wrap ON emits no SVG paths when pen is up", () => {
+        painter.wrap = true;
+        painter.doPenUp();
+        mockTurtle.container.x = 795;
+        mockTurtle.container.y = 300;
+        mockTurtle.orientation = 90;
+
+        painter.doForward(20);
+        painter.closeSVG();
+
+        expect(painter.svgOutput).toBe("");
+    });
 });
 
 describe("Drawing - doArc", () => {

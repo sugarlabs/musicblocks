@@ -928,21 +928,29 @@ class Painter {
             }
 
             while (steps >= 0) {
+                let wrapped = false;
                 if (this.turtle.container.x > w) {
                     this.turtle.container.x = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.x < 0) {
                     this.turtle.container.x = w;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y > h) {
                     this.turtle.container.y = 0;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
                 }
                 if (this.turtle.container.y < 0) {
                     this.turtle.container.y = h;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
+                    wrapped = true;
+                }
+                if (wrapped) {
+                    this.closeSVG();
                 }
 
                 // Start a new path for each segment; otherwise every stroke() redraws
