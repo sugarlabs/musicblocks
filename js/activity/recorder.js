@@ -288,21 +288,26 @@ const setupActivityRecorder = activityInstance => {
 
             // Single save flow: prefer MBDialog, fall back to native prompt
             if (window.MBDialog && typeof window.MBDialog.prompt === "function") {
-                window.MBDialog.prompt({
-                    title: _("Save recording"),
-                    message: _("Filename:"),
-                    defaultValue: _("recording"),
-                    okText: _("Save"),
-                    cancelText: _("Cancel")
-                }).then(
-                    result => finalizeSave(result),
-                    error => {
-                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
-                            ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
-                        }
-                        finalizeSave(null);
+                const handlePromptFailure = error => {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
                     }
-                );
+                    finalizeSave(null);
+                };
+
+                try {
+                    Promise.resolve(
+                        window.MBDialog.prompt({
+                            title: _("Save recording"),
+                            message: _("Filename:"),
+                            defaultValue: _("recording"),
+                            okText: _("Save"),
+                            cancelText: _("Cancel")
+                        })
+                    ).then(result => finalizeSave(result), handlePromptFailure);
+                } catch (error) {
+                    handlePromptFailure(error);
+                }
             } else {
                 const filename = window.prompt(_("Enter file name"));
                 finalizeSave(filename);
