@@ -233,7 +233,7 @@ function _organizeStaffs(lines) {
  *
  * @param {number} blockId - Current block ID counter.
  * @param {object} staff - The staff object from the parsed tune.
- * @param {string} title - The tune title (lowercased).
+ * @param {string} title - The tune title as written.
  * @param {string} instruction - The instrument name (lowercased).
  * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @returns {{ startBlock: Array, newBlockId: number }}
@@ -601,7 +601,7 @@ const setupActivityAbcParser = activityInstance => {
         const voiceBlocks = [];
         let blockId = 0;
         let voiceNumber = 0;
-        const title = (tune.metaText?.title ?? "title").toString().toLowerCase();
+        const title = (tune.metaText?.title ?? "title").toString();
         const instruction = (tune.metaText?.instruction ?? "guitar").toString().toLowerCase();
         const tempo = _tempoOf(tune.metaText?.tempo);
 
