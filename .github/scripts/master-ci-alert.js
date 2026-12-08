@@ -152,6 +152,7 @@ function summarizeCommitMessage(message) {
     const firstLine = String(message || "")
         .split(/\r?\n/)[0]
         .replace(/`/g, "'")
+        .replace(/</g, "&lt;")
         .trim();
     if (!firstLine) {
         return "(no commit message)";
@@ -170,10 +171,10 @@ function formatFailedJobs(failedJobs) {
         return ["- _(No individual failed job metadata reported; inspect the run link above.)_"];
     }
     return failedJobs.map(job => {
-        const label = job.htmlUrl ? `[${job.name}](${job.htmlUrl})` : job.name;
-        const steps = job.failedSteps.length
-            ? ` — step(s): \`${job.failedSteps.join("`, `")}\``
-            : "";
+        const safeName = String(job.name || "Unnamed job").replace(/</g, "&lt;");
+        const label = job.htmlUrl ? `[${safeName}](${job.htmlUrl})` : safeName;
+        const safeSteps = (job.failedSteps || []).map(step => String(step).replace(/</g, "&lt;"));
+        const steps = safeSteps.length ? ` — step(s): \`${safeSteps.join("`, `")}\`` : "";
         return `- **${label}** (\`${job.conclusion}\`)${steps}`;
     });
 }
@@ -262,22 +263,30 @@ function buildAlertBody({ workflowRun, failedJobs, lastGreenRun, suspects, total
  * @param {Object} params - Update metadata.
  * @returns {string} Formatted markdown comment.
  */
-function buildUpdateComment({ workflowRun, failedJobs }) {
+function buildUpdateComment({ workflowRun, failedJobs, suspects, totalSuspectCount }) {
     const shortSha = (workflowRun.head_sha || "").slice(0, 7) || "unknown";
     const runRef = workflowRun.html_url
         ? `[Run #${workflowRun.run_number || workflowRun.id}](${workflowRun.html_url})`
         : `Run #${workflowRun.run_number || workflowRun.id}`;
 
-    return [
+    const lines = [
         runMarker(workflowRun.id),
         workflowRun.created_at ? latestRunAtMarker(workflowRun.created_at) : "",
         `Still failing on \`master\` at \`${shortSha}\` (${runRef}).`,
         "",
         "**Failed jobs:**",
         ...formatFailedJobs(failedJobs)
-    ]
-        .filter(Boolean)
-        .join("\n");
+    ];
+
+    if (Array.isArray(suspects)) {
+        lines.push(
+            "",
+            "**Suspect commits since last green run:**",
+            ...formatSuspectCommits(suspects, totalSuspectCount)
+        );
+    }
+
+    return lines.filter(Boolean).join("\n");
 }
 
 /**
@@ -647,11 +656,27 @@ async function handleMasterCiRun({ github, context, core }) {
         if (hasRecordedRun(workflowRun.id, openIssue.body, comments)) {
             return { action: "skipped-duplicate-run" };
         }
+        const lastGreenRun = await findLatestRunBefore({
+            github,
+            owner,
+            repo,
+            workflowId: workflowRun.workflow_id,
+            beforeCreatedAt: workflowRun.created_at,
+            conclusion: "success"
+        });
+        const { suspects, totalSuspectCount } = await collectSuspectCommits({
+            github,
+            owner,
+            repo,
+            lastGreenSha: lastGreenRun ? lastGreenRun.head_sha : null,
+            headSha: workflowRun.head_sha,
+            core
+        });
         await github.rest.issues.createComment({
             owner,
             repo,
             issue_number: openIssue.number,
-            body: buildUpdateComment({ workflowRun, failedJobs })
+            body: buildUpdateComment({ workflowRun, failedJobs, suspects, totalSuspectCount })
         });
         return { action: "updated-open-issue" };
     }

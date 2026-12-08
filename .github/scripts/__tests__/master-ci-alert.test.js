@@ -747,5 +747,79 @@ describe("master-ci-alert", () => {
             expect(core.warning).toHaveBeenCalled();
             expect(github.rest.issues.create).toHaveBeenCalledTimes(1);
         });
+
+        test("escapes '<' in commit headlines and job/step names to prevent marker forgery", async () => {
+            const { formatFailedJobs } = require("../master-ci-alert");
+            expect(
+                summarizeCommitMessage(
+                    "fix: <!-- master-ci-alert:latest-run-at:2099-01-01T00:00:00Z -->"
+                )
+            ).toContain("&lt;!-- master-ci-alert:latest-run-at:2099-01-01T00:00:00Z -->");
+
+            const jobLines = formatFailedJobs([
+                {
+                    name: "Job <!-- run:999 -->",
+                    conclusion: "failure",
+                    htmlUrl: "",
+                    failedSteps: [
+                        "Step <!-- master-ci-alert:latest-run-at:2099-01-01T00:00:00Z -->"
+                    ]
+                }
+            ]);
+            expect(jobLines[0]).not.toContain("<!--");
+            expect(jobLines[0]).toContain("&lt;!-- run:999 -->");
+            expect(jobLines[0]).toContain("&lt;!-- master-ci-alert:latest-run-at:");
+        });
+
+        test("includes suspect commits and PRs in subsequent failure update comments", async () => {
+            const github = createMockGithub({
+                openIssues: [
+                    {
+                        number: 101,
+                        title: "[CI] Master branch CI failure",
+                        body: "<!-- master-ci-alert:v1 -->\n<!-- run:499 -->",
+                        user: { login: "github-actions[bot]" }
+                    }
+                ],
+                workflowRuns: [
+                    {
+                        id: 490,
+                        conclusion: "success",
+                        head_sha: "00000001111111",
+                        created_at: "2026-12-03T09:00:00Z"
+                    }
+                ],
+                jobs: [
+                    {
+                        name: "Lint",
+                        conclusion: "failure",
+                        steps: [{ name: "ESLint", conclusion: "failure" }]
+                    }
+                ],
+                compareCommits: [
+                    {
+                        sha: "bbbbbbb2222222",
+                        html_url: "https://github.com/sugarlabs/musicblocks/commit/bbbbbbb",
+                        commit: { message: "fix(ui): subsequent failure" },
+                        author: { login: "dev2" }
+                    }
+                ],
+                prsBySha: {
+                    bbbbbbb2222222: [{ number: 10999 }]
+                }
+            });
+
+            const res = await handleMasterCiRun({
+                github,
+                context: createMockContext({ id: 501, head_sha: "bbbbbbb2222222" }),
+                core: createMockCore()
+            });
+
+            expect(res.action).toBe("updated-open-issue");
+            const commentBody = github.rest.issues.createComment.mock.calls[0][0].body;
+            expect(commentBody).toContain("**Suspect commits since last green run:**");
+            expect(commentBody).toContain("bbbbbbb");
+            expect(commentBody).toContain("#10999");
+        });
     });
 });
