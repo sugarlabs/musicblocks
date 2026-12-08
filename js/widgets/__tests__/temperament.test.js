@@ -695,7 +695,9 @@ describe("TemperamentWidget basic tests", () => {
         // Play a note under the temperament's original tuning; this caches
         // its frequency under a key keyed on the temperament's name.
         global.pitchToFrequency = jest.fn(() => 440);
-        const beforeEdit = RealSinger.getCachedPitchToFrequency("C", 4, 0, null, "custom1");
+        const beforeEdit = RealSinger.getCachedPitchToFrequency("C", 4, 0, null, {
+            inTemperament: "custom1"
+        });
         expect(beforeEdit).toBe(440);
 
         widget.ratios = [1, 2];
@@ -709,7 +711,9 @@ describe("TemperamentWidget basic tests", () => {
 
         // The same pitch, under the same temperament name, must now recompute
         // rather than return the frequency cached before the edit.
-        const afterEdit = RealSinger.getCachedPitchToFrequency("C", 4, 0, null, "custom1");
+        const afterEdit = RealSinger.getCachedPitchToFrequency("C", 4, 0, null, {
+            inTemperament: "custom1"
+        });
         expect(afterEdit).toBe(466.16);
     });
 
