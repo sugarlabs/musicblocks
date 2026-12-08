@@ -4316,23 +4316,6 @@ class Block {
 
         const labelElem = _getStatic("labelDiv");
 
-        const safetext = text => {
-            // Best to avoid using these special characters in text strings
-            // without first converting them to their "safe" form.
-            const table = {
-                "<": "lt",
-                ">": "gt",
-                '"': "quot",
-                "'": "apos",
-                "&": "amp",
-                "\r": "#10",
-                "\n": "#13"
-            };
-            return text.toString().replace(/[<>"'\r\n&]/g, chr => {
-                return "&" + table[chr] + ";";
-            });
-        };
-
         if (this.name === "text") {
             // Create a new input element for this block
             const el = document.createElement("input");
@@ -4349,7 +4332,7 @@ class Block {
             labelElem.appendChild(el);
 
             this.label = el;
-            this.label.value = safetext(labelValue);
+            this.label.value = labelValue;
             this.label.style.display = "";
             labelElem.classList.add("hasKeyboard");
 
@@ -4942,7 +4925,7 @@ class Block {
                 labelElem.appendChild(el);
 
                 this.label = el;
-                this.label.value = safetext(labelValue);
+                this.label.value = labelValue;
                 labelElem.classList.add("hasKeyboard");
 
                 // set the position of cursor to the end (for number value)
