@@ -623,13 +623,15 @@ describe("piemenuBlockContext Play from here", () => {
     const midStackBlock = (overrides = {}) => {
         const block = makeBlock({
             isArgBlock: jest.fn(() => false),
-            isTwoArgBlock: jest.fn(() => false),
-            isArgClampBlock: jest.fn(() => false),
+            isArgumentLikeBlock: jest.fn(() => false),
             ...overrides
         });
         block.activity.logo = {
+            runGeneration: 1,
             runLogoCommands: jest.fn(),
-            doStopTurtles: jest.fn(),
+            doStopTurtles: jest.fn(() => {
+                block.activity.logo.runGeneration += 1;
+            }),
             _timerManager: { setTimeout: jest.fn(fn => fn()) }
         };
         block.activity.turtles = { running: jest.fn(() => false) };
@@ -658,6 +660,35 @@ describe("piemenuBlockContext Play from here", () => {
         );
     });
 
+    test("shows Play from here for executable twoarg and argclamp flow blocks", () => {
+        const pitchBlock = midStackBlock();
+        pitchBlock.blocks.blockList["active-id"].protoblock.style = "twoarg";
+        pitchBlock.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "out",
+            "numberin",
+            "numberin",
+            "in"
+        ];
+
+        const namedDoArgBlock = midStackBlock();
+        namedDoArgBlock.blocks.blockList["active-id"].protoblock.style = "argclamp";
+        namedDoArgBlock.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "out",
+            "numberin",
+            "in",
+            "in"
+        ];
+
+        piemenuBlockContext(pitchBlock);
+        piemenuBlockContext(namedDoArgBlock);
+
+        for (const wheel of global.wheelnav.mock.instances) {
+            expect(wheel.initWheel).toHaveBeenCalledWith(
+                expect.arrayContaining(["imgsrc:header-icons/play-button.svg"])
+            );
+        }
+    });
+
     test("stops running turtles before playing from a mid-stack block", () => {
         const block = midStackBlock();
         block.activity.turtles.running.mockReturnValue(true);
@@ -675,18 +706,41 @@ describe("piemenuBlockContext Play from here", () => {
         expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
     });
 
-    test("hides Play from here for top blocks, trashed blocks, and value/arg blocks", () => {
+    test("discards delayed launch if a newer run starts during the 250ms delay", () => {
+        jest.useFakeTimers();
+        const block = midStackBlock();
+        block.activity.turtles.running.mockReturnValue(true);
+        block.activity.logo._timerManager = null;
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        wheel.navItems[4].navigateFunction();
+
+        // Simulate user starting a newer run before the 250ms timeout fires.
+        block.activity.logo.runGeneration += 1;
+        jest.advanceTimersByTime(250);
+
+        expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test("hides Play from here for top blocks, trashed blocks, and reporter/arg blocks", () => {
         const topBlk = midStackBlock({
             blocks: { findTopBlock: jest.fn(() => "active-id") }
         });
         const trashedBlk = midStackBlock({ trash: true });
         const argBlk = midStackBlock({ isArgBlock: jest.fn(() => true) });
-        const twoArgBlk = midStackBlock({ isTwoArgBlock: jest.fn(() => true) });
-        const argClampBlk = midStackBlock({ isArgClampBlock: jest.fn(() => true) });
+        const argLikeBlk = midStackBlock({ isArgumentLikeBlock: jest.fn(() => true) });
         const styleValBlk = midStackBlock();
         styleValBlk.blocks.blockList["active-id"].protoblock.style = "value";
+        const reporterDockBlk = midStackBlock();
+        reporterDockBlk.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "numberout",
+            "numberin"
+        ];
 
-        for (const blk of [topBlk, trashedBlk, argBlk, twoArgBlk, argClampBlk, styleValBlk]) {
+        for (const blk of [topBlk, trashedBlk, argBlk, argLikeBlk, styleValBlk, reporterDockBlk]) {
             piemenuBlockContext(blk);
         }
 
