@@ -36,11 +36,13 @@ class JustLatticeAudio {
         this._loadedEpoch = null;
         this._loadedVoice = null;
         this._loadPromise = null;
+        this._instrumentLoaded = false;
         this._volumeApplied = false;
         this._disposed = false;
 
         this.isPlaying = false;
         this.activeStep = -1;
+        this._sequenceToken = 0;
         this._onDoneCallback = null;
 
         this._timerManager =
@@ -68,6 +70,7 @@ class JustLatticeAudio {
                 }
             }
             this._volumeApplied = false;
+            this._instrumentLoaded = false;
         }
 
         if (!this._volumeApplied && typeof synth.setMasterVolume === "function") {
@@ -103,6 +106,7 @@ class JustLatticeAudio {
         if (typeof synth.loadSynth === "function") {
             this._loadedEpoch = currentEpoch;
             this._loadedVoice = this.voice;
+            this._instrumentLoaded = false;
             this._loadPromise = (async () => {
                 const turtleInstruments =
                     typeof instruments !== "undefined" && instruments
@@ -117,11 +121,13 @@ class JustLatticeAudio {
                 if (!loaded) {
                     throw new Error("Failed to load voice: " + this.voice);
                 }
+                this._instrumentLoaded = true;
                 return true;
             })().catch(() => {
                 this._loadPromise = null;
                 this._loadedEpoch = null;
                 this._loadedVoice = null;
+                this._instrumentLoaded = false;
                 return false;
             });
             const ok = await this._loadPromise;
@@ -130,6 +136,7 @@ class JustLatticeAudio {
 
         this._loadedEpoch = currentEpoch;
         this._loadedVoice = this.voice;
+        this._instrumentLoaded = true;
         return true;
     }
 
@@ -158,8 +165,13 @@ class JustLatticeAudio {
         this._activeVoices.set(cellKey, entry);
 
         const ready = await this._ensureInstrument();
-        if (!ready || entry.cancelled || this._activeVoices.get(cellKey) !== entry) {
-            if (this._activeVoices.get(cellKey) === entry && entry.cancelled) {
+        if (
+            !ready ||
+            entry.cancelled ||
+            synth._instrumentEpoch !== entry.epoch ||
+            this._activeVoices.get(cellKey) !== entry
+        ) {
+            if (this._activeVoices.get(cellKey) === entry) {
                 this._activeVoices.delete(cellKey);
             }
             return false;
@@ -232,6 +244,7 @@ class JustLatticeAudio {
         return Boolean(
             !this._disposed &&
             synth &&
+            this._instrumentLoaded &&
             this._loadPromise &&
             this._loadedEpoch === synth._instrumentEpoch &&
             this._loadedVoice === this.voice &&
@@ -245,9 +258,10 @@ class JustLatticeAudio {
      *
      * @param {number[]} freqs
      * @param {number} [durationSec=1.0]
+     * @param {number|null} [sequenceToken=null]
      * @returns {Promise<boolean>}
      */
-    async playChord(freqs, durationSec = 1.0) {
+    async playChord(freqs, durationSec = 1.0, sequenceToken = null) {
         if (this._disposed || !Array.isArray(freqs) || freqs.length === 0) return false;
         const synth = this.logo && this.logo.synth;
         if (!synth || typeof synth.trigger !== "function") return false;
@@ -255,9 +269,18 @@ class JustLatticeAudio {
         const validFreqs = freqs.filter(f => Number.isFinite(f) && f > 0);
         if (validFreqs.length === 0) return false;
 
+        const expectedEpoch = synth._instrumentEpoch;
         if (!this._isInstrumentReadySync()) {
             const ready = await this._ensureInstrument();
-            if (!ready || this._disposed) return false;
+            if (
+                !ready ||
+                this._disposed ||
+                synth._instrumentEpoch !== expectedEpoch ||
+                (sequenceToken !== null &&
+                    (!this.isPlaying || this._sequenceToken !== sequenceToken))
+            ) {
+                return false;
+            }
         }
 
         for (const freq of validFreqs) {
@@ -320,6 +343,7 @@ class JustLatticeAudio {
         const secondsPerBeat = 60 / safeBpm;
 
         this.isPlaying = true;
+        const seqToken = this._sequenceToken;
         this._onDoneCallback = onDone;
 
         let offsetMs = 0;
@@ -330,17 +354,17 @@ class JustLatticeAudio {
             offsetMs += durationSec * 1000;
 
             this._setTimeout(() => {
-                if (!this.isPlaying) return;
+                if (!this.isPlaying || this._sequenceToken !== seqToken) return;
                 this.activeStep = index;
                 if (typeof onStep === "function") {
                     onStep(index, step);
                 }
-                this.playChord(step.freqs, Math.max(0.15, durationSec * 0.92));
+                this.playChord(step.freqs, Math.max(0.15, durationSec * 0.92), seqToken);
             }, stepDelayMs);
         });
 
         this._setTimeout(() => {
-            if (!this.isPlaying) return;
+            if (!this.isPlaying || this._sequenceToken !== seqToken) return;
             this.isPlaying = false;
             this.activeStep = -1;
             this._onDoneCallback = null;
@@ -355,6 +379,7 @@ class JustLatticeAudio {
      * @returns {void}
      */
     stopSequence() {
+        this._sequenceToken += 1;
         this._clearTimers();
         this.isPlaying = false;
         this.activeStep = -1;
