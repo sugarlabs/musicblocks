@@ -1957,3 +1957,42 @@ table.black > tbody > tr > td.spacer {
 .project-checker-item.project-checker-severity-notice:hover {
     border-left: 4px solid var(--color-info, #3b82f6) !important;
 }
+
+.project-checker-badge-error,
+.project-checker-tag-error {
+    background-color: #b91c1c !important;
+    color: #ffffff !important;
+}
+
+.project-checker-badge-warning,
+.project-checker-tag-warning {
+    background-color: #92400e !important;
+    color: #ffffff !important;
+}
+
+.project-checker-badge-notice,
+.project-checker-tag-notice {
+    background-color: #1d4ed8 !important;
+    color: #ffffff !important;
+}
+
+.highcontrast .project-checker-badge-error,
+.highcontrast .project-checker-tag-error {
+    background-color: #000000 !important;
+    color: #ff8080 !important;
+    border: 1px solid #ff8080 !important;
+}
+
+.highcontrast .project-checker-badge-warning,
+.highcontrast .project-checker-tag-warning {
+    background-color: #000000 !important;
+    color: #ffaa00 !important;
+    border: 1px solid #ffaa00 !important;
+}
+
+.highcontrast .project-checker-badge-notice,
+.highcontrast .project-checker-tag-notice {
+    background-color: #000000 !important;
+    color: #00ffff !important;
+    border: 1px solid #00ffff !important;
+}

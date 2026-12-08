@@ -139,7 +139,10 @@ class ProjectCheckerWindow {
             const msgDiv = document.createElement("div");
             const title = document.createElement("strong");
             title.className = "project-checker-clean-title";
-            title.textContent = gettext("All Clear!");
+            title.textContent =
+                report.summary.totalBlocks === 0
+                    ? gettext("Workspace is Empty")
+                    : gettext("All Clear!");
             title.style.display = "flex";
             title.style.alignItems = "center";
             title.style.gap = "6px";
@@ -149,7 +152,10 @@ class ProjectCheckerWindow {
 
             const desc = document.createElement("div");
             desc.className = "project-checker-clean-desc";
-            desc.textContent = gettext("No issues found. Your project is ready to play.");
+            desc.textContent =
+                report.summary.totalBlocks === 0
+                    ? gettext("Add blocks to check your project.")
+                    : gettext("No issues found by static check.");
             desc.style.fontSize = "13px";
             desc.style.marginTop = "2px";
             desc.style.color = "var(--color-text-secondary, #4b5563)";
@@ -194,7 +200,7 @@ class ProjectCheckerWindow {
             if (report.summary.errors > 0) {
                 const errBadge = document.createElement("span");
                 errBadge.className = "project-checker-badge project-checker-badge-error";
-                errBadge.style.backgroundColor = "var(--color-error, #ef4444)";
+                errBadge.style.backgroundColor = "#b91c1c";
                 errBadge.style.color = "#ffffff";
                 errBadge.style.padding = "3px 10px";
                 errBadge.style.borderRadius = "9999px";
@@ -208,7 +214,7 @@ class ProjectCheckerWindow {
             if (report.summary.warnings > 0) {
                 const warnBadge = document.createElement("span");
                 warnBadge.className = "project-checker-badge project-checker-badge-warning";
-                warnBadge.style.backgroundColor = "var(--color-warning, #f59e0b)";
+                warnBadge.style.backgroundColor = "#92400e";
                 warnBadge.style.color = "#ffffff";
                 warnBadge.style.padding = "3px 10px";
                 warnBadge.style.borderRadius = "9999px";
@@ -222,7 +228,7 @@ class ProjectCheckerWindow {
             if (report.summary.notices > 0) {
                 const noticeBadge = document.createElement("span");
                 noticeBadge.className = "project-checker-badge project-checker-badge-notice";
-                noticeBadge.style.backgroundColor = "var(--color-info, #3b82f6)";
+                noticeBadge.style.backgroundColor = "#1d4ed8";
                 noticeBadge.style.color = "#ffffff";
                 noticeBadge.style.padding = "3px 10px";
                 noticeBadge.style.borderRadius = "9999px";
@@ -302,15 +308,15 @@ class ProjectCheckerWindow {
 
                 if (item.severity === "error") {
                     tag.classList.add("project-checker-tag-error");
-                    tag.style.backgroundColor = "var(--color-error, #ef4444)";
+                    tag.style.backgroundColor = "#b91c1c";
                     tag.textContent = gettext("Error");
                 } else if (item.severity === "warning") {
                     tag.classList.add("project-checker-tag-warning");
-                    tag.style.backgroundColor = "var(--color-warning, #f59e0b)";
+                    tag.style.backgroundColor = "#92400e";
                     tag.textContent = gettext("Warning");
                 } else {
                     tag.classList.add("project-checker-tag-notice");
-                    tag.style.backgroundColor = "var(--color-info, #3b82f6)";
+                    tag.style.backgroundColor = "#1d4ed8";
                     tag.textContent = gettext("Notice");
                 }
                 leftCol.appendChild(tag);

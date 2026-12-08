@@ -67,7 +67,26 @@ describe("ProjectCheckerWindow", () => {
 
         new ProjectCheckerWindow(activity);
         expect(body.textContent).toContain("All Clear!");
-        expect(body.textContent).toContain("No issues found. Your project is ready to play.");
+        expect(body.textContent).toContain("No issues found by static check.");
+    });
+
+    test("distinguishes empty workspace from non-empty clean report and sets accessible severity colors", () => {
+        activity.blocks.blockList = [];
+        new ProjectCheckerWindow(activity);
+        expect(body.textContent).toContain("Workspace is Empty");
+        expect(body.textContent).toContain("Add blocks to check your project.");
+        expect(body.textContent).not.toContain("ready to play");
+
+        activity.blocks.blockList = [
+            { name: "start", trash: false, connections: [null, 1] },
+            { name: "nameddo", trash: false, privateData: "missingAct", connections: [0, 2] },
+            { name: "newnote", trash: false, connections: [1, null, null, null] }
+        ];
+        new ProjectCheckerWindow(activity);
+        const errBadge = body.querySelector(".project-checker-badge-error");
+        const warnBadge = body.querySelector(".project-checker-badge-warning");
+        expect(errBadge.style.backgroundColor).toBe("rgb(185, 28, 28)");
+        expect(warnBadge.style.backgroundColor).toBe("rgb(146, 64, 14)");
     });
 
     test("renders errors and locate button when issues are present", () => {
@@ -171,7 +190,7 @@ describe("ProjectCheckerWindow", () => {
     test("refresh re-runs validation and updates the view", () => {
         activity.blocks.blockList = [];
         const checker = new ProjectCheckerWindow(activity);
-        expect(body.textContent).toContain("All Clear!");
+        expect(body.textContent).toContain("Workspace is Empty");
 
         // Add an invalid block
         activity.blocks.blockList = [
