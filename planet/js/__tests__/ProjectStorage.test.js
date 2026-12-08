@@ -307,6 +307,24 @@ describe("ProjectStorage", () => {
             expect(await storage.get(storage.BackupStorageKey)).toMatchObject(backup);
         });
 
+        it("keeps recovered projects in memory when the primary write fails", async () => {
+            jest.spyOn(console, "warn").mockImplementation();
+            jest.spyOn(console, "error").mockImplementation();
+            const backup = { Projects: { song: { ProjectData: "saved blocks" } } };
+            await storage.set(storage.BackupStorageKey, backup);
+            await storage.set(storage.VersionKey, storage.Version);
+            mockLocalforage._store[storage.LocalStorageKey] = "corrupt!!!";
+            mockLocalforage.setItem.mockImplementation(async key => {
+                if (key === storage.LocalStorageKey) throw new Error("disk full");
+            });
+            global.localforage = mockLocalforage;
+
+            await expect(storage.init()).resolves.toBeUndefined();
+
+            expect(storage.data.Projects).toEqual(backup.Projects);
+            expect(await storage.get(storage.BackupStorageKey)).toEqual(backup);
+        });
+
         it("should restore data from primary storage", async () => {
             const projectData = {
                 Projects: { 123: { ProjectName: "My Song" } },

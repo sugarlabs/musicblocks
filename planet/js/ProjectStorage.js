@@ -37,6 +37,7 @@ class ProjectStorage {
         this.defaultProjectName = _("My Project");
         this.LocalStorage = null;
         this.data = null;
+        this._restoredFromBackup = false;
         this.LocalStorageKey = "ProjectData";
         this.BackupStorageKey = "ProjectData_backup";
         this.VersionKey = "StorageVersion";
@@ -539,6 +540,7 @@ class ProjectStorage {
     }
 
     async restore() {
+        this._restoredFromBackup = false;
         let currentData = await this.get(this.LocalStorageKey);
 
         try {
@@ -558,9 +560,17 @@ class ProjectStorage {
                         typeof backupData === "string" ? JSON.parse(backupData) : backupData;
                     if (isValidProjectStorage(recovered)) {
                         this.data = recovered;
+                        this._restoredFromBackup = true;
                         console.warn("[ProjectStorage] Restored from backup successfully.");
                         // Re-persist recovered data as primary.
-                        await this.set(this.LocalStorageKey, this.data);
+                        try {
+                            await this.set(this.LocalStorageKey, this.data);
+                        } catch (writeError) {
+                            console.error(
+                                "[ProjectStorage] Could not persist recovered data:",
+                                writeError
+                            );
+                        }
                     }
                 }
             } catch (backupError) {
@@ -596,7 +606,12 @@ class ProjectStorage {
         // Only persist if we already had data or this is a genuine first run.
         // Avoid overwriting backup with empty data on corruption.
         if (hadData) {
-            await this.save();
+            try {
+                await this.save();
+            } catch (error) {
+                if (!this._restoredFromBackup) throw error;
+                console.error("[ProjectStorage] Could not persist recovered data:", error);
+            }
         }
     }
 
