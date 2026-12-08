@@ -179,6 +179,7 @@ function isSpacerOrSentinel(blk) {
 function extractLiteralName(blkId, blockList) {
     const unwrappedId = unwrapSpacers(blkId, blockList);
     if (unwrappedId === null || unwrappedId === undefined) return null;
+    if (isDynamicBlock(unwrappedId, blockList)) return null;
     const blk = blockList[unwrappedId];
     if (!blk || blk.trash) return null;
 
@@ -208,7 +209,7 @@ function extractLiteralName(blkId, blockList) {
  * @param {Array} blockList - The blocks list
  * @returns {number|null} Evaluated numeric value or null
  */
-function extractLiteralNumber(blkId, blockList, ancestors = new Set()) {
+function extractLiteralNumber(blkId, blockList, ancestors = new Set(), integerText = false) {
     if (blkId !== null && blkId !== undefined && ancestors.has(blkId)) return null;
     const unwrappedId = unwrapSpacers(blkId, blockList);
     if (unwrappedId === null || unwrappedId === undefined || ancestors.has(unwrappedId)) {
@@ -222,10 +223,17 @@ function extractLiteralNumber(blkId, blockList, ancestors = new Set()) {
         return Number.isFinite(val) ? val : null;
     }
     if (blk.name === "text" || blk.name === "string") {
-        const val = Number(blk.value);
+        if (blk.value === null || blk.value === undefined || String(blk.value).trim() === "") {
+            return null;
+        }
+        const val = integerText ? parseInt(String(blk.value), 10) : Number(blk.value);
         return Number.isFinite(val) ? val : null;
     }
     if (typeof blk.isValueBlock === "function" && blk.isValueBlock()) {
+        if (isDynamicBlock(unwrappedId, blockList)) return null;
+        if (blk.value === null || blk.value === undefined || String(blk.value).trim() === "") {
+            return null;
+        }
         const val = Number(blk.value);
         return Number.isFinite(val) ? val : null;
     }
@@ -272,19 +280,19 @@ function isValidPitchName(val) {
     if (!clean) return false;
 
     // Check letter note names with optional accidentals and octave: e.g. C, Bb, F#4, Cx, Bbb-1
-    const letterMatch = clean.match(/^([a-g])([#b♭♯𝄪𝄫x*]|bb|##|♭♭|♯♯)*(-?\d+)?$/u);
+    const letterMatch = clean.match(/^([a-g])[#b♭♯𝄪𝄫x*]*(-?\d+)?$/u);
     if (letterMatch) {
         return true;
     }
 
     // Check solfege names with optional accidentals and octave: e.g. do, sol#, la4, ti♭
-    const solfegeMatch = clean.match(/^([a-z]+?)([#b♭♯𝄪𝄫x*]|bb|##|♭♭|♯♯)*(-?\d+)?$/u);
+    const solfegeMatch = clean.match(/^([a-z]+?)[#b♭♯𝄪𝄫x*]*(-?\d+)?$/u);
     if (solfegeMatch && VALID_SOLFEGE_ROOTS.has(solfegeMatch[1])) {
         return true;
     }
 
-    // Scale degree number with accidental e.g. "1#", "7b", "4♯"
-    const degreeMatch = clean.match(/^(\d+)([#b♭♯𝄪𝄫x*]|bb|##|♭♭|♯♯)*$/u);
+    // Scale degree number with optional accidentals (including natural sign) e.g. "1#", "7b", "5♮"
+    const degreeMatch = clean.match(/^(\d+)[#b♭♯𝄪𝄫x*♮]*$/u);
     if (degreeMatch) {
         const degree = Number(degreeMatch[1]);
         return degree > 0 && degree <= 57;
@@ -648,10 +656,10 @@ function validateProject(activity) {
         const b = blockList[id];
         if (!b || b.trash) continue;
 
-        // Check for static division/modulo by zero
+        // Check for static division/modulo by zero (playback parses text divisors via parseInt base 10)
         if (b.name === "divide" || b.name === "mod") {
             const divisorId = b.connections ? b.connections[2] : null;
-            const divisorVal = extractLiteralNumber(divisorId, blockList);
+            const divisorVal = extractLiteralNumber(divisorId, blockList, new Set(), true);
             if (divisorVal !== null && divisorVal === 0) {
                 items.push({
                     severity: "error",
@@ -706,40 +714,48 @@ function validateProject(activity) {
         ) {
             const bpmId = b.connections ? b.connections[1] : null;
             const bpmVal = extractLiteralNumber(bpmId, blockList);
-            if (bpmVal !== null) {
-                if (bpmVal <= 0) {
-                    items.push({
-                        severity: "error",
-                        code: VALIDATOR_CODES.ERR_INVALID_BPM,
-                        blockId: id,
-                        blockName: b.name,
-                        message: gettext("BPM must be a positive number.")
-                    });
-                } else if (bpmVal < 30 || bpmVal > 1000) {
+            const hasBeatInput =
+                b.name === "setmasterbpm2" || b.name === "setbpm3" || b.name === "setbpm2";
+            const beatId = hasBeatInput && b.connections ? b.connections[2] : null;
+            const beatVal = hasBeatInput ? extractLiteralNumber(beatId, blockList) : null;
+
+            if (bpmVal !== null && bpmVal <= 0) {
+                items.push({
+                    severity: "error",
+                    code: VALIDATOR_CODES.ERR_INVALID_BPM,
+                    blockId: id,
+                    blockName: b.name,
+                    message: gettext("BPM must be a positive number.")
+                });
+            }
+
+            if (hasBeatInput && beatVal !== null && beatVal <= 0) {
+                items.push({
+                    severity: "error",
+                    code: VALIDATOR_CODES.ERR_INVALID_BPM,
+                    blockId: id,
+                    blockName: b.name,
+                    message: gettext("Beat value must be a positive number.")
+                });
+            }
+
+            if (bpmVal !== null && bpmVal > 0) {
+                const effectiveBpm = hasBeatInput
+                    ? beatVal !== null && beatVal > 0
+                        ? (bpmVal * beatVal) / 0.25
+                        : null
+                    : bpmVal;
+                if (effectiveBpm !== null && (effectiveBpm < 30 || effectiveBpm > 1000)) {
                     items.push({
                         severity: "warning",
                         code: VALIDATOR_CODES.WARN_OUT_OF_RANGE,
                         blockId: id,
                         blockName: b.name,
-                        value: bpmVal,
+                        value: effectiveBpm,
                         message: formatMessage(
                             gettext("BPM %s is out of standard tempo range (30 to 1000)."),
-                            bpmVal
+                            effectiveBpm
                         )
-                    });
-                }
-            }
-
-            if (b.name === "setmasterbpm2" || b.name === "setbpm3") {
-                const beatId = b.connections ? b.connections[2] : null;
-                const beatVal = extractLiteralNumber(beatId, blockList);
-                if (beatVal !== null && beatVal <= 0) {
-                    items.push({
-                        severity: "error",
-                        code: VALIDATOR_CODES.ERR_INVALID_BPM,
-                        blockId: id,
-                        blockName: b.name,
-                        message: gettext("Beat value must be a positive number.")
                     });
                 }
             }

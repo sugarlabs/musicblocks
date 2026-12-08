@@ -1593,6 +1593,194 @@ describe("ProjectValidator", () => {
                 'First "a%sb", second "clean"'
             );
         });
+
+        test("treats blank text and dynamic namedbox divisors as unknown while parsing text divisors as integers", () => {
+            const makeDivideProject = divisorBlock => [
+                { name: "start", trash: false, connections: [null, 1] },
+                {
+                    name: "forward",
+                    trash: false,
+                    connections: [0, 2],
+                    protoblock: { args: 1, dockTypes: ["out", "numberin", "in"] }
+                },
+                {
+                    name: "divide",
+                    trash: false,
+                    connections: [1, 3, 4],
+                    protoblock: { args: 2, dockTypes: ["numberout", "anyin", "anyin"] }
+                },
+                {
+                    name: "number",
+                    trash: false,
+                    value: 10,
+                    isValueBlock: () => true,
+                    connections: [2]
+                },
+                divisorBlock
+            ];
+
+            const blankReport = validateProject({
+                blocks: {
+                    blockList: makeDivideProject({
+                        name: "text",
+                        trash: false,
+                        value: "   ",
+                        isValueBlock: () => true,
+                        connections: [2]
+                    })
+                }
+            });
+            expect(
+                blankReport.items.find(i => i.code === VALIDATOR_CODES.ERR_ZERO_DIVISION)
+            ).toBeUndefined();
+
+            const boxReport = validateProject({
+                blocks: {
+                    blockList: makeDivideProject({
+                        name: "namedbox",
+                        trash: false,
+                        value: null,
+                        isValueBlock: () => true,
+                        connections: [2]
+                    })
+                }
+            });
+            expect(
+                boxReport.items.find(i => i.code === VALIDATOR_CODES.ERR_ZERO_DIVISION)
+            ).toBeUndefined();
+
+            const truncatedReport = validateProject({
+                blocks: {
+                    blockList: makeDivideProject({
+                        name: "text",
+                        trash: false,
+                        value: "0.5",
+                        isValueBlock: () => true,
+                        connections: [2]
+                    })
+                }
+            });
+            expect(
+                truncatedReport.items.find(i => i.code === VALIDATOR_CODES.ERR_ZERO_DIVISION)
+            ).toBeDefined();
+        });
+
+        test("does not report namedbox action arguments as missing actions", () => {
+            const blockList = [
+                { name: "start", trash: false, connections: [null, 1] },
+                { name: "do", trash: false, connections: [0, 2, null] },
+                {
+                    name: "namedbox",
+                    trash: false,
+                    value: "box1",
+                    isValueBlock: () => true,
+                    connections: [1]
+                }
+            ];
+            const report = validateProject({ blocks: { blockList } });
+            expect(
+                report.items.find(i => i.code === VALIDATOR_CODES.ERR_MISSING_ACTION)
+            ).toBeUndefined();
+        });
+
+        test("validates long accidental strings in bounded time and accepts ♮ on scale degrees", () => {
+            const validNaturalReport = validateProject({
+                blocks: {
+                    blockList: [
+                        { name: "start", trash: false, connections: [null, 1] },
+                        {
+                            name: "pitch",
+                            trash: false,
+                            connections: [0, 2, null],
+                            protoblock: { args: 1, dockTypes: ["out", "anyin", "in"] }
+                        },
+                        {
+                            name: "scaledegree2",
+                            trash: false,
+                            value: "5♮",
+                            isValueBlock: () => true,
+                            connections: [1]
+                        }
+                    ]
+                }
+            });
+            expect(
+                validNaturalReport.items.find(i => i.code === VALIDATOR_CODES.ERR_INVALID_PITCH)
+            ).toBeUndefined();
+
+            const startMs = Date.now();
+            const longInvalidReport = validateProject({
+                blocks: {
+                    blockList: [
+                        { name: "start", trash: false, connections: [null, 1] },
+                        {
+                            name: "pitch",
+                            trash: false,
+                            connections: [0, 2, null],
+                            protoblock: { args: 1, dockTypes: ["out", "anyin", "in"] }
+                        },
+                        {
+                            name: "notename",
+                            trash: false,
+                            value: "C" + "#".repeat(100) + "!",
+                            isValueBlock: () => true,
+                            connections: [1]
+                        }
+                    ]
+                }
+            });
+            expect(Date.now() - startMs).toBeLessThan(100);
+            expect(
+                longInvalidReport.items.find(i => i.code === VALIDATOR_CODES.ERR_INVALID_PITCH)
+            ).toBeDefined();
+        });
+
+        test("validates effective quarter-note tempo on setmasterbpm2/setbpm3/setbpm2 and rejects non-positive setbpm2 beats", () => {
+            const makeTempoProject = (name, bpmVal, beatVal) => [
+                { name: "start", trash: false, connections: [null, 1] },
+                { name, trash: false, connections: [0, 2, 3, null] },
+                {
+                    name: "number",
+                    trash: false,
+                    value: bpmVal,
+                    isValueBlock: () => true,
+                    connections: [1]
+                },
+                {
+                    name: "number",
+                    trash: false,
+                    value: beatVal,
+                    isValueBlock: () => true,
+                    connections: [1]
+                }
+            ];
+
+            // 120 * (1/32) / 0.25 = 15 (< 30) -> should warn with value 15
+            const slowEffective = validateProject({
+                blocks: { blockList: makeTempoProject("setmasterbpm2", 120, 1 / 32) }
+            });
+            const slowWarn = slowEffective.items.find(
+                i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE
+            );
+            expect(slowWarn).toBeDefined();
+            expect(slowWarn.value).toBe(15);
+
+            // 20 * (1/2) / 0.25 = 40 (within 30..1000) -> no out-of-range warning
+            const okEffective = validateProject({
+                blocks: { blockList: makeTempoProject("setmasterbpm2", 20, 0.5) }
+            });
+            expect(
+                okEffective.items.find(i => i.code === VALIDATOR_CODES.WARN_OUT_OF_RANGE)
+            ).toBeUndefined();
+
+            // setbpm2 with non-positive beat value -> ERR_INVALID_BPM
+            const badBeat = validateProject({
+                blocks: { blockList: makeTempoProject("setbpm2", 120, 0) }
+            });
+            expect(
+                badBeat.items.find(i => i.code === VALIDATOR_CODES.ERR_INVALID_BPM)
+            ).toBeDefined();
+        });
     });
 
     describe("Large project handling", () => {
