@@ -125,6 +125,32 @@ jobs:
                         return record;
                       }
 
+                      async function latestReadyForReviewEvent(owner, repo, prNumber, afterMs) {
+                        try {
+                          const events = await github.paginate(github.rest.issues.listEvents, {
+                            owner,
+                            repo,
+                            issue_number: prNumber,
+                            per_page: 100
+                          });
+                          let latest = null;
+                          let latestMs = Number.isFinite(afterMs) ? afterMs : -1;
+                          for (const ev of events) {
+                            if (!ev || ev.event !== "ready_for_review" || isBotUser(ev.actor)) continue;
+                            const evMs = parseTime(ev.created_at);
+                            if (evMs === null || evMs <= latestMs) continue;
+                            const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
+                            if (!login) continue;
+                            latestMs = evMs;
+                            latest = { pushedAt: ev.created_at, actor: login };
+                          }
+                          return latest;
+                        } catch (err) {
+                          core.warning(`Could not inspect timeline events for PR #${prNumber}: ${err.message}`);
+                          return null;
+                        }
+                      }
+
                       function decodeState(data) {
                         if (!data || Array.isArray(data) || typeof data.content !== "string") {
                           throw new Error("Activity state file is missing or is not a file.");
@@ -326,8 +352,54 @@ jobs:
                             if (isScheduleLike) {
                               const prHeadSha = pr.head && typeof pr.head.sha === "string" ? pr.head.sha : null;
                               if (!prHeadSha) continue;
-                              const existing = state[key];
-                              if (existing && existing.sha === prHeadSha) continue;
+                              let existing = state[key];
+
+                              // Detect Draft-to-Ready transitions independently of head SHA changes.
+                              const baselineMs =
+                                parseTime(existing && existing.pushedAt) ?? parseTime(pr.created_at);
+                              const updatedMs = parseTime(pr.updated_at);
+                              if (
+                                updatedMs !== null &&
+                                (baselineMs === null || updatedMs > baselineMs)
+                              ) {
+                                const readyEv = await latestReadyForReviewEvent(
+                                  owner,
+                                  repo,
+                                  pr.number,
+                                  baselineMs
+                                );
+                                if (readyEv && (!existing || newerPush(existing, readyEv.pushedAt))) {
+                                  const preservedBotSha =
+                                    existing &&
+                                    existing.observedBotSha === prHeadSha &&
+                                    existing.sha !== prHeadSha
+                                      ? existing.observedBotSha
+                                      : null;
+                                  const nextRecord = pushRecord(
+                                    pr,
+                                    readyEv.pushedAt,
+                                    readyEv.actor,
+                                    prHeadSha,
+                                    null
+                                  );
+                                  if (preservedBotSha) {
+                                    nextRecord.observedBotSha = preservedBotSha;
+                                  }
+                                  state[key] = nextRecord;
+                                  existing = nextRecord;
+                                  core.info(
+                                    `Recorded Draft-to-Ready transition for PR #${pr.number} by ${readyEv.actor} at ${readyEv.pushedAt}.`
+                                  );
+                                  updated = true;
+                                }
+                              }
+
+                              if (
+                                existing &&
+                                (existing.sha === prHeadSha || existing.observedBotSha === prHeadSha)
+                              ) {
+                                continue;
+                              }
 
                               // Leave pre-tracking-start historical PRs untouched unless they already have state.
                               const createdMs = parseTime(pr.created_at);
@@ -336,6 +408,7 @@ jobs:
                               }
 
                               let commitActor = null;
+                              let isBotCommit = false;
                               try {
                                 const commitRes = await github.rest.repos.getCommit({
                                   owner,
@@ -345,17 +418,36 @@ jobs:
                                 const commitAuthor = commitRes.data && commitRes.data.author;
                                 const commitCommitter = commitRes.data && commitRes.data.committer;
                                 if (isBotUser(commitAuthor) || isBotUser(commitCommitter)) {
-                                  core.info(`Skipping bot head commit on PR #${pr.number}.`);
-                                  continue;
+                                  isBotCommit = true;
+                                } else {
+                                  commitActor =
+                                    (commitAuthor && commitAuthor.login) ||
+                                    (commitCommitter && commitCommitter.login) ||
+                                    (pr.user && pr.user.login) ||
+                                    null;
                                 }
-                                commitActor =
-                                  (commitAuthor && commitAuthor.login) ||
-                                  (commitCommitter && commitCommitter.login) ||
-                                  (pr.user && pr.user.login) ||
-                                  null;
                               } catch (commitErr) {
                                 core.warning(`Could not inspect commit ${prHeadSha} for PR #${pr.number}: ${commitErr.message}`);
                                 commitActor = (pr.user && pr.user.login) || null;
+                              }
+
+                              if (isBotCommit) {
+                                // Track observed bot head separately without refreshing pushedAt.
+                                if (existing) {
+                                  existing.observedBotSha = prHeadSha;
+                                } else {
+                                  state[key] = {
+                                    pushedAt: pr.created_at,
+                                    sha: null,
+                                    actor: null,
+                                    branch: (pr.head && pr.head.ref) || null,
+                                    headRepo: (pr.head && pr.head.repo && pr.head.repo.full_name) || null,
+                                    observedBotSha: prHeadSha
+                                  };
+                                }
+                                core.info(`Observed bot head ${prHeadSha} on PR #${pr.number} without resetting pushedAt.`);
+                                updated = true;
+                                continue;
                               }
 
                               if (!commitActor || commitActor.toLowerCase().endsWith("[bot]")) continue;

@@ -58,6 +58,12 @@ jobs:
                         );
                       }
 
+                      function hasUnrecordedHead(record, pr) {
+                        const headSha = pr && pr.head && pr.head.sha;
+                        if (!record || !record.sha || !headSha) return false;
+                        return record.sha !== headSha && record.observedBotSha !== headSha;
+                      }
+
                       function isBotAuthor(pr) {
                         const user = pr && pr.user;
                         const login = user && typeof user.login === "string" ? user.login : "";
@@ -294,13 +300,7 @@ jobs:
                           record,
                           currentPR.created_at
                         );
-                        const unrecordedHead = Boolean(
-                          record &&
-                            record.sha &&
-                            currentPR.head &&
-                            currentPR.head.sha &&
-                            record.sha !== currentPR.head.sha
-                        );
+                        const unrecordedHead = hasUnrecordedHead(record, currentPR);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
@@ -373,13 +373,7 @@ jobs:
                           record,
                           pr.created_at
                         );
-                        const unrecordedHead = Boolean(
-                          record &&
-                            record.sha &&
-                            pr.head &&
-                            pr.head.sha &&
-                            record.sha !== pr.head.sha
-                        );
+                        const unrecordedHead = hasUnrecordedHead(record, pr);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
