@@ -102,6 +102,7 @@ describe("ReflectionChatLog", () => {
             const dots = () => reflection.dotsContainer.textContent;
 
             expect(reflection.typingDiv.firstChild.textContent).toBe("Reading code");
+            expect(reflection.dotsContainer.getAttribute("aria-hidden")).toBe("true");
             expect(dots()).toBe("");
             jest.advanceTimersByTime(500);
             expect(dots()).toBe(".");

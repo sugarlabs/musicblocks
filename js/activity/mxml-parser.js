@@ -1228,7 +1228,7 @@ function _applyRepeats(
 
         for (const index of unwrappedNoteIndices) {
             const sourceById = new Map(sourceBlocks.map(block => [block[0], block]));
-            const wrapper = sourceById.get(noteStartIds[index]);
+            const wrapper = sourceById.get(noteIds[index]);
             if (!wrapper || wrapper[1] !== "newstaccato") continue;
 
             const divide = sourceById.get(wrapper[4][1]);
@@ -1257,8 +1257,10 @@ function _applyRepeats(
                 outerHidden[0]
             ]);
             sourceBlocks = sourceBlocks.filter(block => !removedIds.has(block[0]));
-            cloneNoteStartIds.set(index, note[0]);
             cloneNoteIds.set(index, note[0]);
+            if (cloneNoteStartIds.get(index) === wrapper[0]) {
+                cloneNoteStartIds.set(index, note[0]);
+            }
             cloneNoteEndIds.set(index, innerHidden[0]);
         }
 
