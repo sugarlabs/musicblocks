@@ -8,7 +8,6 @@ describe("Activity Event Listener Management", () => {
     let activity;
     let target;
     let listener;
-    let setupBlocksContainerEventsBody;
     let setupDependenciesBody;
     let sandbox;
 
@@ -47,9 +46,7 @@ describe("Activity Event Listener Management", () => {
             code = code.substring(0, splitPoint);
         }
 
-        // _setupBlocksContainerEvents is assigned inside the constructor, so the
-        // short-circuited constructor below never reaches it. Extract its source
-        // via bracket matching so it can be attached to the test instance directly.
+        // Keep the canvas setup in the instrumented constructor alongside init().
         const setupBlocksContainerEventsMarker = "this._setupBlocksContainerEvents = () => {";
         const setupStart = fullSource.indexOf(setupBlocksContainerEventsMarker);
         if (setupStart === -1) {
@@ -65,14 +62,9 @@ describe("Activity Event Listener Management", () => {
             else if (fullSource[setupEnd] === "}") braceDepth--;
             setupEnd++;
         }
-        const setupBody = fullSource.slice(
-            setupStart + setupBlocksContainerEventsMarker.length,
-            setupEnd - 1
-        );
-        setupBlocksContainerEventsBody = new Function(setupBody);
+        setupEnd += 1; // Include the semicolon after the assignment.
 
-        // Keep the real, instrumented init() assignment while skipping the heavy
-        // constructor setup around it.
+        // Skip the heavy constructor setup around the retained assignments.
         const constructorMarker = "constructor() {";
         const initMarker = "this.init = async () => {";
 
@@ -131,8 +123,12 @@ describe("Activity Event Listener Management", () => {
             throw new Error("Could not locate window resize handler in activity.js");
         }
 
+        const setupOffset = setupStart - constructorBodyStart;
+        const setupEndOffset = setupEnd - constructorBodyStart;
         const beforeInit =
-            preserveLines(beforeInitSource.slice(0, resizeSectionStart)) +
+            preserveLines(beforeInitSource.slice(0, setupOffset)) +
+            beforeInitSource.slice(setupOffset, setupEndOffset) +
+            preserveLines(beforeInitSource.slice(setupEndOffset, resizeSectionStart)) +
             beforeInitSource.slice(resizeSectionStart, resizeSectionEnd) +
             preserveLines(beforeInitSource.slice(resizeSectionEnd));
         const afterInit = preserveLines(code.slice(initEnd, constructorClosingBrace));
@@ -242,7 +238,6 @@ describe("Activity Event Listener Management", () => {
         activity.refreshCanvas = jest.fn();
         activity.doLargerBlocks = jest.fn();
         activity.doSmallerBlocks = jest.fn();
-        activity._setupBlocksContainerEvents = setupBlocksContainerEventsBody.bind(activity);
 
         document.body.innerHTML = '<canvas id="myCanvas"></canvas>';
     });
