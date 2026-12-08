@@ -5577,6 +5577,50 @@ describe("numberToPitch custom temperament fallback", () => {
         expect(numberToPitch(0, "nonexistent", "C4", 0, activity)).toEqual(["C", 4]);
         expect(activity.errorMsg).toHaveBeenCalled();
     });
+
+    it("names an equally tempered custom temperament's steps as getNote spells them", () => {
+        // What the Temperament widget stores: each step under the nearest
+        // 12-EDO name, which in 10 steps puts E on step 3.
+        const define = (name, steps, startHz) => {
+            const entry = { pitchNumber: steps, octaveRatio: 2 };
+            for (let i = 0; i < steps; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary(name, entry);
+        };
+        try {
+            for (const steps of [5, 7, 10]) {
+                define("even steps", steps, 261.6255653005986);
+                const names = generateNoteNames(steps);
+                for (let i = -1; i <= steps; i++) {
+                    const position = 4 * steps + i;
+                    const index = ((position % steps) + steps) % steps;
+                    const expected = [names[index], (position - index) / steps];
+                    const pitch = numberToPitch(i + 39, "even steps", "C4", 39);
+                    expect(pitch).toEqual(expected);
+                    expect(
+                        getNote(
+                            pitch[0],
+                            pitch[1],
+                            0,
+                            "C major",
+                            false,
+                            null,
+                            null,
+                            "even steps"
+                        ).slice(0, 2)
+                    ).toEqual(expected);
+                }
+            }
+
+            define("even steps", 7, 293.6647679174076);
+            expect(numberToPitch(39, "even steps", "D4", 39)).toEqual(["D", 4]);
+            expect(numberToPitch(45, "even steps", "D4", 39)).toEqual(["C", 5]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
+    });
 });
 
 describe("actual drum lookup helpers", () => {

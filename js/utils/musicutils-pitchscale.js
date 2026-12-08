@@ -808,6 +808,51 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
 };
 
 /**
+ * Names a step of an equally tempered custom temperament the way getNote
+ * spells it: with the EDO's own names, counted from the starting pitch.
+ * The name stored on each step is the nearest 12-EDO pitch, which getNote
+ * reads as a different step outside 12 (in 10 steps, step 3 is stored as E
+ * and E is step 4), so Pitch Number played the wrong step or nothing.
+ * @param {string} temperament - A custom temperament.
+ * @param {number} steps - Its steps per octave.
+ * @param {string} [startPitch] - Its starting pitch, e.g. "C4".
+ * @param {number} pitchNumber - Steps above the starting pitch.
+ * @returns {Array|null} [name, octave], or null to use the stored names.
+ */
+const equalCustomPitch = (temperament, steps, startPitch, pitchNumber) => {
+    steps = Number(steps);
+    if (
+        !Number.isInteger(steps) ||
+        steps < 1 ||
+        steps === 12 ||
+        !Number.isInteger(pitchNumber) ||
+        !isEquallyTempered(temperament)
+    ) {
+        return null;
+    }
+    const names = generateNoteNames(steps);
+    if (names.length !== steps) {
+        return null;
+    }
+    const spell = name =>
+        typeof name === "string"
+            ? name.charAt(0).toUpperCase() +
+              name.slice(1).replaceAll("#", SHARP).replaceAll("b", FLAT)
+            : name;
+    let start = typeof startPitch === "string" ? parseNoteString(startPitch) : null;
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        const first = TEMPERAMENT[temperament]["0"];
+        start = Array.isArray(first) ? [first[1], Number(first[2])] : null;
+    }
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        return null;
+    }
+    const position = start[1] * steps + names.indexOf(spell(start[0])) + pitchNumber;
+    const index = ((position % steps) + steps) % steps;
+    return [names[index], (position - index) / steps];
+};
+
+/**
  * Convert a pitch number to a pitch name (note and octave).
  * @function
  * @param {number} i - The pitch number.
@@ -912,6 +957,10 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
             temperament = "equal";
         }
         const octaveLength = TEMPERAMENT[temperament]["pitchNumber"];
+        const edoPitch = equalCustomPitch(temperament, octaveLength, startPitch, pitchNumber);
+        if (edoPitch !== null) {
+            return edoPitch;
+        }
         const pitchIdx = pitchNumber % octaveLength;
         const octaveFactor = Math.floor(pitchNumber / octaveLength);
 
