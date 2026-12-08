@@ -89,6 +89,9 @@ describe("Utility Functions (logic-only)", () => {
         global.DEFAULTDRUM = "kick drum";
         const musicutils = require("../musicutils");
         Object.assign(global, musicutils);
+        const { EQUIVALENTFLATS, EQUIVALENTSHARPS } = require("../musicutils-constants");
+        global.EQUIVALENTFLATS = EQUIVALENTFLATS;
+        global.EQUIVALENTSHARPS = EQUIVALENTSHARPS;
 
         const utils = require("../utils");
         Object.assign(global, utils);
@@ -1805,6 +1808,47 @@ describe("Utility Functions (logic-only)", () => {
             delete global.TEMPERAMENT.tritave;
             setOctaveRatio(2);
             Synth.startingPitch = startingPitch;
+        });
+
+        it("plays a sharp at the flat step of a 12-step custom temperament", () => {
+            // As the Temperament widget names an octave stretched to 2.02:1.
+            const names = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+            const stretched = { pitchNumber: 12, octaveRatio: 2.02 };
+            names.forEach((name, i) => {
+                stretched["" + i] = [Math.pow(2.02, i / 12), name, 4];
+            });
+            global.TEMPERAMENT.stretched = stretched;
+            try {
+                const gFlat = getCustomFrequency("G♭4", "stretched");
+                expect(gFlat).toBeCloseTo(261.6255653005986 * Math.pow(2.02, 6 / 12), 6);
+                expect(getCustomFrequency("F#4", "stretched")).toBe(gFlat);
+                expect(getCustomFrequency("F♯4", "stretched")).toBe(gFlat);
+                expect(getCustomFrequency("A#5", "stretched")).toBeCloseTo(
+                    getCustomFrequency("B♭4", "stretched") * 2.02,
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT.stretched;
+            }
+        });
+
+        it("keeps a sharp and a flat apart in a temperament where they differ", () => {
+            const names = "C C♯ D♭ D D♯ E♭ E E♯ F F♯ G♭ G G♯ A♭ A A♯ B♭ B B♯".split(" ");
+            const nineteen = { pitchNumber: 19, octaveRatio: 2 };
+            names.forEach((name, i) => {
+                nineteen["" + i] = [Math.pow(2, i / 19), name, 4];
+            });
+            delete nineteen["9"]; // no F♯ step: it must not borrow G♭'s
+            global.TEMPERAMENT.nineteen = nineteen;
+            try {
+                expect(getCustomFrequency("F♯4", "nineteen")).toBe("F♯");
+                expect(getCustomFrequency("G♭4", "nineteen")).toBeCloseTo(
+                    261.6255653005986 * Math.pow(2, 10 / 19),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT.nineteen;
+            }
         });
 
         it("plays a custom temperament at its own octave ratio", () => {

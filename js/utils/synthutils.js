@@ -18,7 +18,8 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
+   EQUIVALENTFLATS, EQUIVALENTSHARPS
 */
 
 /*
@@ -1196,24 +1197,37 @@ function Synth() {
             if (typeof oneNote !== "number") {
                 const thisTemperament = getTemperament(customID);
                 const target = _stripCents(oneNote);
-                for (const pitchNumber in thisTemperament) {
-                    if (pitchNumber !== "pitchNumber") {
-                        const n3 = thisTemperament[pitchNumber][3];
-                        const n1 = thisTemperament[pitchNumber][1];
-                        if (
-                            (isCustomTemperament(customID) && target === _stripCents(n3)) ||
-                            target === _stripCents(n1)
-                        ) {
-                            const octaveDiff = octave - thisTemperament[pitchNumber][2];
-                            const ratio =
-                                typeof getEffectiveOctaveRatio === "function"
-                                    ? getEffectiveOctaveRatio(thisTemperament || customID)
-                                    : getOctaveRatio();
-                            return Number(
-                                thisTemperament[pitchNumber][0] *
-                                    startPitchFrequency *
-                                    Math.pow(ratio, octaveDiff)
-                            );
+                // The Temperament widget names a 12-step temperament's black
+                // keys as flats, and in 12 steps a sharp is the same step as
+                // the flat above it, so F♯ from a Pitch block, a key or a
+                // transposition plays the G♭ step instead of no note at all.
+                const targets = [target];
+                if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
+                    const enharmonic = EQUIVALENTFLATS[target] || EQUIVALENTSHARPS[target];
+                    if (enharmonic) {
+                        targets.push(enharmonic);
+                    }
+                }
+                for (const name of targets) {
+                    for (const pitchNumber in thisTemperament) {
+                        if (pitchNumber !== "pitchNumber") {
+                            const n3 = thisTemperament[pitchNumber][3];
+                            const n1 = thisTemperament[pitchNumber][1];
+                            if (
+                                (isCustomTemperament(customID) && name === _stripCents(n3)) ||
+                                name === _stripCents(n1)
+                            ) {
+                                const octaveDiff = octave - thisTemperament[pitchNumber][2];
+                                const ratio =
+                                    typeof getEffectiveOctaveRatio === "function"
+                                        ? getEffectiveOctaveRatio(thisTemperament || customID)
+                                        : getOctaveRatio();
+                                return Number(
+                                    thisTemperament[pitchNumber][0] *
+                                        startPitchFrequency *
+                                        Math.pow(ratio, octaveDiff)
+                                );
+                            }
                         }
                     }
                 }
