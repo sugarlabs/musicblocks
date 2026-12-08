@@ -2182,4 +2182,18 @@ describe("processABCNotes - tuplets with chords and inline markers", () => {
         const notes = parseNotes(body).filter(e => e.el_type === "note");
         expect(notes[0].chord.map(c => c.name)).toEqual(["trail\nm0"]);
     });
+
+    it("handles nullish round-down durations and non-pitch entries inside tuplets without throwing", () => {
+        const missingDurationBody = exportBody([
+            tri(["C4"]),
+            makeNote(["D4"], 6, [3, 2], null),
+            tri(["E4"])
+        ]);
+        expect(missingDurationBody).toBe("(3:2C2DE2 ");
+        expect(parseNotes(missingDurationBody).filter(e => e.el_type === "note")).toHaveLength(3);
+
+        const nonPitchBody = exportBody([tri(["C4"]), makeNote(42, 6, [3, 2], 8), tri(["E4"])]);
+        expect(nonPitchBody).toBe("(3:2C2E2 ");
+        expect(parseNotes(nonPitchBody).filter(e => e.el_type === "note")).toHaveLength(2);
+    });
 });
