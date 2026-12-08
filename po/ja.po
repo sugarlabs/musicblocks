@@ -5926,7 +5926,7 @@ msgstr "ネズミを設定"
 # Translated by AI
 #: js/blocks/EnsembleBlocks.js:430
 msgid "The Set mouse block places the specified mouse at a specific x and y coordinate."
-msgstr "「マウスをせってい」ブロックは、指定したマウスを特定のxy座標に配置します。"
+msgstr "「ネズミを設定」ブロックは、指定したマウスを特定のxy座標に配置します。"
 
 #: js/blocks/EnsembleBlocks.js:445
 #: js/blocks/EnsembleBlocks.js:517
@@ -6460,7 +6460,7 @@ msgstr "音階のよって音程の違い"
 # Translated by AI
 #: js/blocks/PitchBlocks.js:261
 msgid "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
-msgstr "「音階上のピッチの変化」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。"
+msgstr "「音階のよって音程の違い」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。"
 
 #: js/blocks/PitchBlocks.js:274
 #: js/blocks/PitchBlocks.js:483
