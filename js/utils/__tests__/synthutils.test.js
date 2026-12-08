@@ -1814,6 +1814,49 @@ describe("Utility Functions (logic-only)", () => {
             expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
         });
 
+        it("plays every step of an equally tempered custom temperament by its EDO name", () => {
+            // What the Temperament widget stores: each step named after the
+            // nearest 12-EDO pitch (E♭ and B♭ in 7 steps; D♭, D, E, F, G♭, ...
+            // in 10). getNote spells these temperaments with generateNoteNames.
+            const define = (name, steps, startHz) => {
+                const entry = { pitchNumber: steps, octaveRatio: 2 };
+                for (let i = 0; i < steps; i++) {
+                    const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                    entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+                }
+                global.TEMPERAMENT[name] = entry;
+            };
+            const c4 = 261.6255653005986;
+            try {
+                for (const steps of [5, 7, 8, 10, 11]) {
+                    define("equal custom", steps, c4);
+                    const names = generateNoteNames(steps);
+                    names.forEach((name, i) => {
+                        expect(getCustomFrequency(name + "4", "equal custom")).toBeCloseTo(
+                            c4 * Math.pow(2, i / steps),
+                            6
+                        );
+                    });
+                    expect(getCustomFrequency(names[steps - 1] + "3", "equal custom")).toBeCloseTo(
+                        (c4 * Math.pow(2, (steps - 1) / steps)) / 2,
+                        6
+                    );
+                }
+
+                // Starting on D, the step count starts there too.
+                Synth.startingPitch = "D4";
+                const d4 = 293.6647679174076;
+                define("equal custom", 7, d4);
+                expect(getCustomFrequency("D4", "equal custom")).toBeCloseTo(d4, 6);
+                expect(getCustomFrequency("C5", "equal custom")).toBeCloseTo(
+                    d4 * Math.pow(2, 6 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["equal custom"];
+            }
+        });
+
         it("keeps just intonation at 2:1 when another temperament has a 3:1 octave", () => {
             setOctaveRatio(3);
             const inTemperament = Synth.inTemperament;
