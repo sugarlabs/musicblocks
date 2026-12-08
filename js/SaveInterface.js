@@ -382,16 +382,13 @@ class SaveInterface {
                 filename = prompt(_("Filename:"), defaultfilename);
             }
         } else {
-            const trimmedDefault =
-                typeof defaultfilename === "string" ? defaultfilename.trim() : "";
-            if (trimmedDefault === "" || /^\.+$/.test(trimmedDefault)) {
-                filename = trimmedDefault;
-            } else {
-                if (fileExt(defaultfilename) !== extension) {
-                    defaultfilename += "." + extension;
-                }
-                filename = defaultfilename;
-            }
+            const normalizedDefault =
+                typeof defaultfilename === "string"
+                    ? defaultfilename
+                    : typeof defaultfilename === "number" && Number.isFinite(defaultfilename)
+                      ? String(defaultfilename)
+                      : "";
+            filename = normalizedDefault.trim();
         }
 
         console.debug("saving to " + filename);
