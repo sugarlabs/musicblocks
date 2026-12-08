@@ -98,4 +98,20 @@ describe("JustLatticeSave", () => {
             .map(entry => entry[1][1].value);
         expect(baseNums).toEqual([261.6256, 391.9954]);
     });
+
+    test("skips empty steps in buildBlockStack and fails safely when blocks engine is missing", () => {
+        const stack = JustLatticeSave.buildBlockStack(
+            [
+                null,
+                { notes: [] },
+                { notes: [{ num: 3, den: 2, octaveShift: 0 }], durationDenominator: 4 }
+            ],
+            261.63
+        );
+        expect(stack.length).toBeGreaterThan(1);
+
+        const errorMsg = jest.fn();
+        expect(JustLatticeSave.exportToCanvas({ errorMsg }, [], 261.63)).toBe(false);
+        expect(errorMsg).toHaveBeenCalled();
+    });
 });

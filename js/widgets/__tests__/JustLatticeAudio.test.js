@@ -208,4 +208,64 @@ describe("JustLatticeAudio", () => {
         expect(synth.stopSound).toHaveBeenCalledTimes(1);
         expect(synth.stopSound).toHaveBeenCalledWith(0, "electronic synth", 327.03);
     });
+
+    test("handles suspended Tone.context, fallback trigger/no-loadSynth, and voice errors cleanly", async () => {
+        global.Tone = {
+            context: { state: "suspended" },
+            start: jest.fn().mockRejectedValue(new Error("autoplay blocked"))
+        };
+        try {
+            // Synth without loadSynth / startSound, falling back to trigger()
+            delete synth.loadSynth;
+            delete synth.startSound;
+            synth.trigger = jest.fn().mockResolvedValue(true);
+
+            const audio = new JustLatticeAudio(activity);
+            expect(await audio.startNote("0,0,0", 261.63)).toBe(true);
+            expect(global.Tone.start).toHaveBeenCalled();
+            expect(synth.trigger).toHaveBeenCalledWith(
+                0,
+                261.63,
+                0.8,
+                "electronic synth",
+                null,
+                null
+            );
+
+            // Error thrown inside trigger removes active voice entry cleanly
+            synth.trigger.mockRejectedValueOnce(new Error("trigger failed"));
+            expect(await audio.startNote("0,1,0", 327.03)).toBe(false);
+
+            // Synth with neither startSound nor trigger returns false safely
+            delete synth.trigger;
+            expect(await audio.startNote("1,0,0", 392.0)).toBe(false);
+
+            // Error thrown inside startSound removes active voice entry cleanly
+            synth.startSound = jest.fn(() => {
+                throw new Error("startSound failed");
+            });
+            expect(await audio.startNote("1,1,0", 490.0)).toBe(false);
+
+            // Empty/disposed playSequence calls onDone immediately and _clearTimers clears raw timeouts
+            const onDone = jest.fn();
+            audio.playSequence([], 120, null, onDone);
+            expect(onDone).toHaveBeenCalledTimes(1);
+
+            const rawId = setTimeout(() => {}, 100);
+            audio._activeTimeouts.add(rawId);
+            audio._clearTimers();
+            expect(audio._activeTimeouts.size).toBe(0);
+        } finally {
+            delete global.Tone;
+        }
+    });
+
+    test("stopNote marks pending cancelled entry deleted even if _ensureInstrument fails", async () => {
+        synth.loadSynth = jest.fn().mockResolvedValue(false);
+        const audio = new JustLatticeAudio(activity);
+        const pending = audio.startNote("0,0,0", 261.63);
+        audio.stopNote("0,0,0");
+        expect(await pending).toBe(false);
+        expect(audio._activeVoices.size).toBe(0);
+    });
 });
