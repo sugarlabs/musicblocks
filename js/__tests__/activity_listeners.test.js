@@ -402,7 +402,33 @@ describe("Activity Event Listener Management", () => {
         expect(countByType("touchstart")).toBe(1);
         expect(countByType("touchmove")).toBe(1);
         expect(countByType("touchend")).toBe(1);
+        expect(countByType("touchcancel")).toBe(1);
         expect(countByType("wheel")).toBe(1);
+    });
+
+    test("does not reuse pinch coordinates after a touch is cancelled", () => {
+        activity._setupBlocksContainerEvents();
+        const canvas = document.getElementById("myCanvas");
+        const dispatch = (type, ...xs) => {
+            const event = new Event(type, { cancelable: true });
+            Object.defineProperty(event, "touches", {
+                value: xs.map(clientX => ({ clientX, clientY: 0 }))
+            });
+            canvas.dispatchEvent(event);
+        };
+
+        dispatch("touchstart", 0, 50);
+        dispatch("touchstart", 0, 50, 75);
+        dispatch("touchcancel", 0, 50);
+        dispatch("touchmove", 0, 100);
+
+        expect(activity.doLargerBlocks).not.toHaveBeenCalled();
+
+        dispatch("touchend");
+        dispatch("touchstart", 0, 50);
+        dispatch("touchmove", 0, 100);
+
+        expect(activity.doLargerBlocks).toHaveBeenCalledTimes(1);
     });
 
     test("should remove previous touch listeners before adding new ones on rerun", () => {

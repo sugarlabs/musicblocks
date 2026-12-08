@@ -1432,12 +1432,14 @@ class Activity {
             // Remove previous touchend event listener if it exists
             if (this._touchEndHandler) {
                 this.removeEventListener(myCanvas, "touchend", this._touchEndHandler);
+                this.removeEventListener(myCanvas, "touchcancel", this._touchEndHandler);
             }
 
             // Store the handler reference for future cleanup
             this._touchEndHandler = __touchEndHandler;
 
             this.addEventListener(myCanvas, "touchend", __touchEndHandler);
+            this.addEventListener(myCanvas, "touchcancel", __touchEndHandler);
 
             /**
              * Handles wheel event on the canvas.
