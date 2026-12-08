@@ -4444,7 +4444,7 @@
     "kana": "ネズミを せってい"
   },
   "The Set mouse block places the specified mouse at a specific x and y coordinate.": {
-    "kanji": "「マウスをせってい」ブロックは、指定したマウスを特定のxy座標に配置します。",
+    "kanji": "「ネズミを設定」ブロックは、指定したマウスを特定のxy座標に配置します。",
     "kana": "The Set mouse block places the specified mouse at a specific x and y coordinate."
   },
   "set turtle": {
@@ -4932,7 +4932,7 @@
     "kana": "おんかいに よって おんていの ちがい"
   },
   "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played.": {
-    "kanji": "「音階上のピッチの変化」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。",
+    "kanji": "「音階のよって音程の違い」ブロックは、いま演奏している音と、直前に演奏した音との差（音階のステップ数）です。",
     "kana": "The Scalar change in pitch block is the difference (in scale steps) between the current pitch being played and the previous pitch played."
   },
   "pitch number": {
