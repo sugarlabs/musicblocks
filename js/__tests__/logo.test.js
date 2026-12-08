@@ -5615,6 +5615,30 @@ describe("Logo.processSpeak", () => {
             ];
 
             expect(logo._resolveTurtleForBlock(1)).toBe(1);
+
+            logo.blockList = [
+                { name: "start", value: 0 },
+                { name: "note", value: null }
+            ];
+            expect(logo._resolveTurtleForBlock(1)).toBe(1);
+        });
+
+        test("runLogoCommands(startHere) returns safely when no valid turtle is available", () => {
+            logo.turtles.turtleList = [];
+            logo.turtles.turtleCount = jest.fn(() => 1);
+            logo.turtles.getTurtleCount = jest.fn(() => 0);
+            logo.turtles.getTurtle = jest.fn(() => null);
+            logo.turtles.ithTurtle = jest.fn(() => null);
+            logo.blocks.findTopBlock = jest.fn(() => 0);
+            logo.blockList = [
+                { name: "note", value: null, trash: false, connections: [null, null] }
+            ];
+            logo.blocks.blockList = logo.blockList;
+            const runSpy = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+            expect(() => logo.runLogoCommands(0, null)).not.toThrow();
+            expect(runSpy).not.toHaveBeenCalled();
+            runSpy.mockRestore();
         });
 
         test("runLogoCommands(startHere) runs from mid-stack block on the resolved mouse", () => {

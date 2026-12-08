@@ -111,21 +111,20 @@ const piemenuBlockContext = block => {
     }
 
     const activeBlockEntry = block.blocks.blockList[blockBlock];
-    const blockStyle =
-        activeBlockEntry && activeBlockEntry.protoblock
-            ? activeBlockEntry.protoblock.style
-            : block.protoblock && block.protoblock.style;
-    const isValueOrArg =
+    const protoblock = (activeBlockEntry && activeBlockEntry.protoblock) || block.protoblock || {};
+    const blockStyle = protoblock.style;
+    const dockTypes = Array.isArray(protoblock.dockTypes) ? protoblock.dockTypes : [];
+    const isReporter =
         (typeof block.isArgBlock === "function" && block.isArgBlock()) ||
-        (typeof block.isTwoArgBlock === "function" && block.isTwoArgBlock()) ||
-        (typeof block.isArgClampBlock === "function" && block.isArgClampBlock()) ||
-        ["value", "arg", "twoarg", "argclamp", "argclamparg"].includes(blockStyle);
+        (typeof block.isArgumentLikeBlock === "function" && block.isArgumentLikeBlock()) ||
+        ["value", "arg", "argclamparg"].includes(blockStyle) ||
+        (dockTypes.length > 0 && dockTypes[0] !== "out");
     const isTrashed = !!(block.trash || (activeBlockEntry && activeBlockEntry.trash));
     const canPlayFromHere =
         topBlock !== null &&
         topBlock !== undefined &&
         blockBlock !== topBlock &&
-        !isValueOrArg &&
+        !isReporter &&
         !isTrashed &&
         !!(
             block.activity &&
@@ -207,11 +206,17 @@ const piemenuBlockContext = block => {
             };
             if (that.activity.turtles && that.activity.turtles.running()) {
                 that.activity.logo.doStopTurtles();
+                const runGeneration = that.activity.logo.runGeneration;
+                const guardedRunFromHere = () => {
+                    if (that.activity.logo.runGeneration === runGeneration) {
+                        runFromHere();
+                    }
+                };
                 const timerManager = that.activity.logo._timerManager;
                 if (timerManager && typeof timerManager.setTimeout === "function") {
-                    timerManager.setTimeout(runFromHere, 250);
+                    timerManager.setTimeout(guardedRunFromHere, 250);
                 } else {
-                    setTimeout(runFromHere, 250);
+                    setTimeout(guardedRunFromHere, 250);
                 }
             } else {
                 runFromHere();
