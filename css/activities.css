@@ -3794,136 +3794,187 @@ table {
 }
 
 
+
 /* =====================================================
-   MUSIC BLOCKS PALETTE - AUTOMATIC THEME SUPPORT
+   MUSIC BLOCKS PALETTE - THEME SUPPORT
    ===================================================== */
 
-/* Default palette: Light theme */
-#palette.flex-palette {
-    --palette-bg: #ffffff;
-    --palette-text: #1e293b;
-    --palette-toolbar: #e8f2ff;
-    --palette-toolbar-hover: #cfe5ff;
-    --palette-toolbar-selected: #bfdbfe;
-    --palette-category-hover: #e8f2ff;
-    --palette-search-bg: #f1f5f9;
-    --palette-search-border: #93c5fd;
-    --palette-border: #60a5fa;
-    --palette-focus: #2563eb;
-    --palette-toggle: #2563eb;
-    --palette-toggle-hover: #1d4ed8;
-}
-
-/* Dark theme */
-body.dark #palette.flex-palette {
-    --palette-bg: #172338;
-    --palette-text: #f1f5f9;
-    --palette-toolbar: #10284b;
-    --palette-toolbar-hover: #285687;
-    --palette-toolbar-selected: #1d4777;
-    --palette-category-hover: #293e59;
-    --palette-search-bg: #1e3049;
-    --palette-search-border: #347fc2;
-    --palette-border: #347fc2;
-    --palette-focus: #55bdff;
-    --palette-toggle: #1d4777;
-    --palette-toggle-hover: #28649c;
-}
-
-/* Apply theme colors to the sidebar */
+/* Light theme (default) */
 #palette.flex-palette,
 #palette.flex-palette > div {
-    background: var(--palette-bg) !important;
-    color: var(--palette-text) !important;
-    border-color: var(--palette-border) !important;
+    background: #ffffff !important;
+    color: #1e293b !important;
+    border-color: #60a5fa !important;
 }
 
-/* Tables */
 #palette.flex-palette table {
-    color: var(--palette-text) !important;
+    color: #1e293b !important;
 }
 
-/* Toolbar */
 #palette.flex-palette table:first-of-type {
-    background: var(--palette-toolbar) !important;
-    border-bottom-color: var(--palette-border) !important;
+    background: #e8f2ff !important;
+    border-bottom-color: #60a5fa !important;
 }
 
 #palette.flex-palette table:first-of-type td:hover {
-    background: var(--palette-toolbar-hover) !important;
+    background: #cfe5ff !important;
 }
 
 #palette.flex-palette table:first-of-type td[aria-selected="true"] {
-    background: var(--palette-toolbar-selected) !important;
+    background: #bfdbfe !important;
 }
 
-/* Category list */
 #palette.flex-palette table:nth-of-type(2) {
-    background: var(--palette-bg) !important;
+    background: #ffffff !important;
 }
 
-/* Category text */
-#palette.flex-palette table:nth-of-type(2)
-tbody tr td:last-child {
-    color: var(--palette-text) !important;
+#palette.flex-palette table:nth-of-type(2) tbody tr td:last-child {
+    color: #1e293b !important;
 }
 
-/* Category hover */
-#palette.flex-palette table:nth-of-type(2)
-tbody tr:hover,
-#palette.flex-palette table:nth-of-type(2)
-tbody tr:hover td {
-    background: var(--palette-category-hover) !important;
+#palette.flex-palette table:nth-of-type(2) tbody tr:hover,
+#palette.flex-palette table:nth-of-type(2) tbody tr:hover td {
+    background: #e8f2ff !important;
 }
 
-/* Search row */
 #palette.flex-palette table:nth-of-type(2) tr:first-child {
-    background: var(--palette-search-bg) !important;
-    border-bottom-color: var(--palette-search-border) !important;
+    background: #f1f5f9 !important;
+    border-bottom-color: #93c5fd !important;
 }
 
 #palette.flex-palette table:nth-of-type(2) tr:first-child:hover {
-    background: var(--palette-category-hover) !important;
+    background: #e8f2ff !important;
 }
 
-/* Keyboard focus */
 #palette.flex-palette [data-keyboard-focus="true"] {
-    background: var(--palette-category-hover) !important;
-    outline-color: var(--palette-focus) !important;
+    background: #e8f2ff !important;
+    outline-color: #2563eb !important;
 }
 
-/* Collapse button */
 #palette #paletteToggle {
-    background: var(--palette-toggle) !important;
-    border-color: var(--palette-border) !important;
+    background: #2563eb !important;
+    border-color: #60a5fa !important;
 }
 
 #palette #paletteToggle:hover {
-    background: var(--palette-toggle-hover) !important;
+    background: #1d4ed8 !important;
 }
 
-/* High contrast theme */
-body.highcontrast #palette.flex-palette {
-    --palette-bg: #000000;
-    --palette-text: #ffffff;
-    --palette-toolbar: #000000;
-    --palette-toolbar-hover: #333333;
-    --palette-toolbar-selected: #333333;
-    --palette-category-hover: #333333;
-    --palette-search-bg: #000000;
-    --palette-search-border: #ffffff;
-    --palette-border: #ffffff;
-    --palette-focus: #ffff00;
-    --palette-toggle: #000000;
-    --palette-toggle-hover: #333333;
+/* Dark theme */
+body.dark #palette.flex-palette,
+body.dark #palette.flex-palette > div {
+    background: #172338 !important;
+    color: #f1f5f9 !important;
+    border-color: #347fc2 !important;
 }
 
-body.highcontrast #palette.flex-palette {
-    border: 2px solid #ffffff !important;
-    box-shadow: none !important;
+body.dark #palette.flex-palette table {
+    color: #f1f5f9 !important;
 }
 
-body.highcontrast #palette.flex-palette
-[data-keyboard-focus="true"] {
+body.dark #palette.flex-palette table:first-of-type {
+    background: #10284b !important;
+    border-bottom-color: #347fc2 !important;
+}
+
+body.dark #palette.flex-palette table:first-of-type td:hover {
+    background: #285687 !important;
+}
+
+body.dark #palette.flex-palette table:first-of-type td[aria-selected="true"] {
+    background: #1d4777 !important;
+}
+
+body.dark #palette.flex-palette table:nth-of-type(2) {
+    background: #172338 !important;
+}
+
+body.dark #palette.flex-palette table:nth-of-type(2) tbody tr td:last-child {
+    color: #f1f5f9 !important;
+}
+
+body.dark #palette.flex-palette table:nth-of-type(2) tbody tr:hover,
+body.dark #palette.flex-palette table:nth-of-type(2) tbody tr:hover td {
+    background: #293e59 !important;
+}
+
+body.dark #palette.flex-palette table:nth-of-type(2) tr:first-child {
+    background: #1e3049 !important;
+    border-bottom-color: #347fc2 !important;
+}
+
+body.dark #palette.flex-palette table:nth-of-type(2) tr:first-child:hover {
+    background: #294361 !important;
+}
+
+body.dark #palette.flex-palette [data-keyboard-focus="true"] {
+    background: #294d76 !important;
+    outline-color: #55bdff !important;
+}
+
+body.dark #palette #paletteToggle {
+    background: #1d4777 !important;
+    border-color: #347fc2 !important;
+}
+
+body.dark #palette #paletteToggle:hover {
+    background: #28649c !important;
+}
+
+/* High-contrast theme */
+body.highcontrast #palette.flex-palette,
+body.highcontrast #palette.flex-palette > div {
+    background: #000000 !important;
+    color: #ffffff !important;
+    border-color: #ffffff !important;
+}
+
+body.highcontrast #palette.flex-palette table {
+    color: #ffffff !important;
+}
+
+body.highcontrast #palette.flex-palette table:first-of-type {
+    background: #000000 !important;
+    border-bottom-color: #ffffff !important;
+}
+
+body.highcontrast #palette.flex-palette table:first-of-type td:hover,
+body.highcontrast #palette.flex-palette table:first-of-type td[aria-selected="true"] {
+    background: #333333 !important;
+}
+
+body.highcontrast #palette.flex-palette table:nth-of-type(2) {
+    background: #000000 !important;
+}
+
+body.highcontrast #palette.flex-palette table:nth-of-type(2) tbody tr td:last-child {
+    color: #ffffff !important;
+}
+
+body.highcontrast #palette.flex-palette table:nth-of-type(2) tbody tr:hover,
+body.highcontrast #palette.flex-palette table:nth-of-type(2) tbody tr:hover td {
+    background: #333333 !important;
+}
+
+body.highcontrast #palette.flex-palette table:nth-of-type(2) tr:first-child {
+    background: #000000 !important;
+    border-bottom-color: #ffffff !important;
+}
+
+body.highcontrast #palette.flex-palette table:nth-of-type(2) tr:first-child:hover {
+    background: #333333 !important;
+}
+
+body.highcontrast #palette.flex-palette [data-keyboard-focus="true"] {
+    background: #333333 !important;
     outline: 3px solid #ffff00 !important;
+}
+
+body.highcontrast #palette #paletteToggle {
+    background: #000000 !important;
+    border-color: #ffffff !important;
+}
+
+body.highcontrast #palette #paletteToggle:hover {
+    background: #333333 !important;
 }
