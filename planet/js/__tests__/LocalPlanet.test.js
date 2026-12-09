@@ -433,4 +433,66 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1", true);
         });
     });
+
+    describe("sort order", () => {
+        beforeEach(() => {
+            localStorage.clear();
+            document.body.innerHTML += `
+                <select id="local-sort-select">
+                    <option value="RECENT">Most recent</option>
+                    <option value="OLDEST">Oldest</option>
+                    <option value="ALPHABETICAL">A-Z</option>
+                    <option value="ALPHABETICAL_DESC">Z-A</option>
+                </select>
+            `;
+            mockPlanet.ProjectStorage.data.Projects = {
+                p1: { ProjectName: "beta", DateLastModified: 200, ProjectData: "d1" },
+                p2: { ProjectName: "Alpha", DateLastModified: 100, ProjectData: "d2" },
+                p3: { ProjectName: "gamma", DateLastModified: 300, ProjectData: "d3" },
+                p4: { ProjectName: "alpha", DateLastModified: 250, ProjectData: "d4" }
+            };
+            localPlanet.ProjectTable = mockPlanet.ProjectStorage.data.Projects;
+        });
+
+        it("sorts RECENT, OLDEST, ALPHABETICAL (tie-broken by newest), and ALPHABETICAL_DESC", () => {
+            localPlanet.refreshProjectArray();
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p3", "p4", "p1", "p2"]);
+
+            localPlanet.setSortOrder("OLDEST");
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p2", "p1", "p4", "p3"]);
+
+            localPlanet.setSortOrder("ALPHABETICAL");
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p4", "p2", "p1", "p3"]);
+
+            localPlanet.setSortOrder("ALPHABETICAL_DESC");
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p3", "p1", "p4", "p2"]);
+        });
+
+        it("falls back to RECENT for invalid sort orders", () => {
+            localPlanet.setSortOrder("INVALID_ORDER");
+            expect(localPlanet.sortOrder).toBe("RECENT");
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p3", "p4", "p1", "p2"]);
+        });
+
+        it("persists sortOrder to localStorage and restores it on init()", () => {
+            localPlanet.setSortOrder("ALPHABETICAL");
+            expect(localStorage.getItem("musicblocks-local-sort")).toBe("ALPHABETICAL");
+
+            const restored = new LocalPlanet(mockPlanet);
+            restored.init();
+            expect(restored.sortOrder).toBe("ALPHABETICAL");
+            expect(document.getElementById("local-sort-select").value).toBe("ALPHABETICAL");
+            expect(restored.projects.map(p => p[0])).toEqual(["p4", "p2", "p1", "p3"]);
+        });
+
+        it("updates sort order when #local-sort-select changes", () => {
+            localPlanet.init();
+            const select = document.getElementById("local-sort-select");
+            select.value = "OLDEST";
+            select.dispatchEvent(new Event("change"));
+
+            expect(localPlanet.sortOrder).toBe("OLDEST");
+            expect(localPlanet.projects.map(p => p[0])).toEqual(["p2", "p1", "p4", "p3"]);
+        });
+    });
 });
