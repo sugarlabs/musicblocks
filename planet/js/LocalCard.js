@@ -244,8 +244,36 @@ class LocalCard {
 
         // set input modify listener
 
+        const cardEl = frag.querySelector(".card");
         const projectInput = frag.getElementById(`local-project-input-${this.id}`);
         let pendingReorder = false;
+        let pointerActive = false;
+        let reorderTimer = null;
+
+        const scheduleReorder = () => {
+            clearTimeout(reorderTimer);
+            reorderTimer = setTimeout(() => {
+                reorderTimer = null;
+                if (
+                    document.activeElement !== projectInput &&
+                    Planet.LocalPlanet &&
+                    typeof Planet.LocalPlanet.updateProjects === "function"
+                ) {
+                    Planet.LocalPlanet.updateProjects();
+                }
+            }, 0);
+        };
+
+        if (cardEl) {
+            cardEl.addEventListener("mousedown", () => {
+                pointerActive = true;
+            });
+        }
+
+        projectInput.addEventListener("focus", () => {
+            clearTimeout(reorderTimer);
+            reorderTimer = null;
+        });
 
         projectInput.addEventListener("input", evt => {
             const projectId = this.id;
@@ -260,6 +288,7 @@ class LocalCard {
 
         projectInput.addEventListener("blur", evt => {
             if (!pendingReorder && !this._renameTimers[this.id]) {
+                pointerActive = false;
                 return;
             }
             const projectId = this.id;
@@ -273,8 +302,17 @@ class LocalCard {
                 }
                 Planet.ProjectStorage.renameProject(projectId, newName);
             }
-            if (Planet.LocalPlanet && typeof Planet.LocalPlanet.updateProjects === "function") {
-                Planet.LocalPlanet.updateProjects();
+            if (pointerActive) {
+                window.addEventListener(
+                    "mouseup",
+                    () => {
+                        pointerActive = false;
+                        scheduleReorder();
+                    },
+                    { once: true }
+                );
+            } else {
+                scheduleReorder();
             }
         });
 

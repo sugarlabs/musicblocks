@@ -566,6 +566,76 @@ describe("LocalPlanet", () => {
 
                 // Leaving the input re-applies the active A-Z sort without changing the selector
                 alphaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+                expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
+            } finally {
+                global.LocalCard = PrevLocalCard;
+                jest.useRealTimers();
+            }
+        });
+
+        it("defers card reorder on blur until a pressed card button click completes", () => {
+            jest.useFakeTimers();
+            const PrevLocalCard = global.LocalCard;
+            const { LocalCard: RealLocalCard } = jest.requireActual("../LocalCard");
+            global.LocalCard = RealLocalCard;
+
+            try {
+                mockPlanet.LocalPlanet = localPlanet;
+                mockPlanet.ProjectStorage.ImageDataURL = "images/default.png";
+                mockPlanet.ProjectStorage.renameProject = jest.fn((id, name) => {
+                    mockPlanet.ProjectStorage.data.Projects[id].ProjectName = name;
+                });
+                mockPlanet.SaveInterface = { saveHTML: jest.fn(), showToast: jest.fn() };
+                mockPlanet.ProjectStorage.data.Projects = {
+                    alphaId: {
+                        ProjectName: "Alpha",
+                        DateLastModified: 100,
+                        ProjectData: "d1",
+                        PublishedData: null
+                    },
+                    betaId: {
+                        ProjectName: "Beta",
+                        DateLastModified: 200,
+                        ProjectData: "d2",
+                        PublishedData: null
+                    }
+                };
+
+                localPlanet.init();
+                localPlanet.setSortOrder("ALPHABETICAL");
+
+                const getRenderedNames = () =>
+                    Array.from(document.querySelectorAll("#local-projects .card-title")).map(
+                        el => el.value
+                    );
+
+                const alphaInput = document.getElementById("local-project-input-alphaId");
+                const downloadBtn = document.getElementById("local-project-download-alphaId");
+
+                alphaInput.value = "Zulu";
+                alphaInput.dispatchEvent(new Event("input"));
+
+                // Simulate clicking Download while the name input still has focus:
+                // mousedown -> blur -> mouseup -> click
+                downloadBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+                alphaInput.dispatchEvent(new Event("blur"));
+
+                // Card DOM must still be intact so the impending click hits the same element
+                expect(document.getElementById("local-project-download-alphaId")).toBe(downloadBtn);
+                expect(getRenderedNames()).toEqual(["Zulu", "Beta"]);
+
+                downloadBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+                downloadBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+                expect(mockPlanet.SaveInterface.saveHTML).toHaveBeenCalledWith(
+                    "Zulu",
+                    "d1",
+                    "images/default.png",
+                    null
+                );
+
+                // After the click completes, the deferred reorder runs
+                jest.runOnlyPendingTimers();
                 expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
             } finally {
                 global.LocalCard = PrevLocalCard;
