@@ -1411,6 +1411,49 @@ describe("ProgramBlocks", () => {
             expect(activity.blocks.blockList[3].connections[1]).toBeNull();
             expect(activity.blocks.blockList[0].connections[1]).toBe(2);
             expect(activity.blocks.blockList[2].connections[0]).toBe(0);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(3, true);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
+
+        test("rejects docking an ancestor block that would introduce a cycle", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [2, 1] },
+                { name: "number", connections: [0] },
+                { name: "forward", connections: [null, 0] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 5);
+            expect(activity.blocks.blockList[0].connections).toEqual([2, 1]);
+            expect(activity.blocks.blockList[1].connections).toEqual([0]);
+            expect(activity.blocks.blockList[2].connections).toEqual([null, 0]);
+            expect(activity.blocks.adjustDocks).not.toHaveBeenCalled();
+        });
+
+        test("resizes previous enclosing clamp and adjusts previous parent docks when detaching a block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "right", connections: [null, null] },
+                { name: "forward", connections: [2, null] },
+                { name: "repeat", connections: [null, 1, null] }
+            ];
+            activity.blocks.clampBlocksToCheck = [];
+            activity.blocks.adjustExpandableClampBlock = jest.fn();
+            activity.blocks.findTopBlock = jest.fn(blk => blk);
+            activity.blocks.insideExpandableBlock = jest.fn(blk =>
+                blk === 1 && activity.blocks.blockList[1].connections[0] === 2 ? 2 : null
+            );
+
+            block.flow([0, 1, 1], logo, 0, 5);
+
+            expect(activity.blocks.blockList[2].connections[1]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(1);
+            expect(activity.blocks.blockList[1].connections[0]).toBe(0);
+            expect(activity.blocks.clampBlocksToCheck).toEqual([[2, 0]]);
+            expect(activity.blocks.adjustExpandableClampBlock).toHaveBeenCalledTimes(1);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(2, true);
             expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
         });
     });
