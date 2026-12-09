@@ -4936,6 +4936,59 @@ describe("getScaleAndHalfSteps extended modes", () => {
     });
 });
 
+describe("getNote: a 12-step custom temperament is spelled as in 12 EDO", () => {
+    // What the Temperament widget stores for a custom just intonation: the
+    // black keys under flats (C D♭ D E♭ E F G♭ G A♭ A B♭ B).
+    const ratios = [
+        1,
+        16 / 15,
+        9 / 8,
+        6 / 5,
+        5 / 4,
+        4 / 3,
+        45 / 32,
+        3 / 2,
+        8 / 5,
+        5 / 3,
+        9 / 5,
+        15 / 8
+    ];
+
+    beforeAll(() => {
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            const pitch = frequencyToPitch(261.6255653005986 * ratio);
+            entry[i] = [ratio, pitch[0], pitch[1]];
+        });
+        addTemperamentToDictionary("custom just", entry);
+    });
+
+    afterAll(() => {
+        delete TEMPERAMENT["custom just"];
+    });
+
+    it("writes F♯ a step above E in G major, as 12 EDO does", () => {
+        expect(getNote("E", 4, 2, "G major", false, null, null, "custom just")).toEqual([
+            "F♯",
+            4,
+            0
+        ]);
+    });
+
+    it.each(["C major", "G major", "F major", "E♭ major"])(
+        "names every transposition in %s like 12 EDO",
+        key => {
+            for (const start of ["C", "E", "A"]) {
+                for (let t = -12; t <= 12; t++) {
+                    const custom = getNote(start, 4, t, key, false, null, null, "custom just");
+                    const equal = getNote(start, 4, t, key, false, null, null, "equal");
+                    expect(custom.slice(0, 2)).toEqual(equal.slice(0, 2));
+                }
+            }
+        }
+    );
+});
+
 describe("getNote: movable Do outside 12 EDO", () => {
     const movable = (syllable, key, temperament) =>
         getNote(syllable, 4, 0, key, true, null, () => {}, temperament)[0];
