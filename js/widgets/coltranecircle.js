@@ -378,7 +378,12 @@ class ColtraneCircle {
         // The app's style sheet makes every canvas fill its parent, so the size
         // is given to this holder.
         this._canvasHolder = document.createElement("div");
-        Object.assign(this._canvasHolder.style, { margin: "0 auto" });
+        Object.assign(this._canvasHolder.style, {
+            margin: "0 auto",
+            borderRadius: "10px",
+            overflow: "hidden",
+            border: "1px solid var(--color-border-primary, rgba(148, 163, 184, 0.35))"
+        });
         this._canvasHolder.appendChild(this._canvas);
         body.appendChild(this._canvasHolder);
 
@@ -417,7 +422,9 @@ class ColtraneCircle {
         this._infoLine.className = "coltrane-info";
         Object.assign(this._infoLine.style, {
             minHeight: "1.5em",
-            padding: "4px 8px",
+            padding: "5px 8px 3px",
+            fontSize: "12.5px",
+            lineHeight: "1.35",
             textAlign: "center",
             color: "var(--color-text-primary, #222)"
         });
