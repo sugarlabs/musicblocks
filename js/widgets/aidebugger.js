@@ -319,7 +319,7 @@ function AIDebuggerWidget() {
         const mainContainer = document.createElement("div");
         mainContainer.style.display = "flex";
         mainContainer.style.height = "100%";
-        mainContainer.style.width = "100%";
+        mainContainer.classList.add("mb-w-full");
 
         this._createChatArea(mainContainer);
         this.widgetWindow.getWidgetBody().appendChild(mainContainer);
@@ -333,7 +333,7 @@ function AIDebuggerWidget() {
      */
     this._createChatArea = function (container) {
         const chatContainer = document.createElement("div");
-        chatContainer.style.width = "100%";
+        chatContainer.classList.add("mb-w-full");
         chatContainer.style.display = "flex";
         chatContainer.style.flexDirection = "column";
         chatContainer.style.height = "100%";
@@ -346,7 +346,7 @@ function AIDebuggerWidget() {
         this.chatLog.style.minHeight = "0";
         this.chatLog.style.overflowY = "auto";
         this.chatLog.style.padding = "15px";
-        this.chatLog.style.backgroundColor = "var(--color-bg-primary)";
+        this.chatLog.classList.add("mb-bg-primary");
         this.chatLog.style.color = "var(--color-text-primary)";
         this.chatLog.style.display = "flex";
         this.chatLog.style.flexDirection = "column";
@@ -354,46 +354,14 @@ function AIDebuggerWidget() {
 
         chatContainer.appendChild(this.chatLog);
 
-        // One box for everything. Enter asks, and the buttons under it change
-        // the project or make a new one from the same words, so the child
-        // never has to pick a mode before typing.
-        const inputArea = document.createElement("div");
-        inputArea.className = "aidebugger-input-container";
-        inputArea.style.display = "flex";
-        inputArea.style.flexDirection = "column";
-        inputArea.style.padding = "15px";
-        inputArea.style.gap = "10px";
-        inputArea.style.backgroundColor = "var(--color-bg-primary)";
-        inputArea.style.borderTop = "1px solid var(--color-border-primary)";
-
-        // Another project of the child's to take something from, such as the
-        // drawing of an older one, added as the file Music Blocks saves. It is
-        // shown here while it waits, and only "Change my project" sends it.
-        this._borrowChip = document.createElement("div");
-        this._borrowChip.className = "aidebugger-borrow";
-        this._borrowChip.style.alignSelf = "flex-start";
-        this._borrowChip.style.padding = "4px 12px";
-        this._borrowChip.style.border = "1px solid #2196F3";
-        this._borrowChip.style.borderRadius = "16px";
-        this._borrowChip.style.fontSize = "13px";
-        this._borrowText = document.createElement("span");
-        this._borrowChip.appendChild(this._borrowText);
-        this._borrowRemove = document.createElement("button");
-        this._borrowRemove.type = "button";
-        this._borrowRemove.textContent = _("Remove");
-        this._borrowRemove.style.marginLeft = "8px";
-        this._borrowRemove.style.background = "none";
-        this._borrowRemove.style.border = "none";
-        this._borrowRemove.style.color = "#2196F3";
-        this._borrowRemove.style.textDecoration = "underline";
-        this._borrowRemove.style.cursor = "pointer";
-        this._borrowRemove.onclick = () => this._clearBorrowFile();
-        this._borrowChip.appendChild(this._borrowRemove);
-        this._showBorrowFile();
-
-        const askRow = document.createElement("div");
-        askRow.style.display = "flex";
-        askRow.style.gap = "10px";
+        // Input area
+        const inputContainer = document.createElement("div");
+        inputContainer.className = "aidebugger-input-container";
+        inputContainer.style.display = "flex";
+        inputContainer.style.padding = "15px";
+        inputContainer.classList.add("mb-bg-primary");
+        inputContainer.style.borderTop = "1px solid var(--color-border-primary)";
+        inputContainer.style.gap = "10px";
 
         // Message input
         this.messageInput = document.createElement("input");
@@ -406,7 +374,7 @@ function AIDebuggerWidget() {
         this.messageInput.style.flex = "1";
         this.messageInput.style.minWidth = "0";
         this.messageInput.style.padding = "12px";
-        this.messageInput.style.backgroundColor = "var(--color-bg-primary)";
+        this.messageInput.classList.add("mb-bg-primary");
         this.messageInput.style.color = "var(--color-text-primary)";
         this.messageInput.style.border = "1px solid #ddd";
         this.messageInput.style.borderRadius = "25px";
@@ -770,7 +738,7 @@ function AIDebuggerWidget() {
         } else if (message.type === "bot") {
             messageDiv.className = "aidebugger-message aidebugger-message-bot";
             messageDiv.style.alignSelf = "flex-start";
-            messageDiv.style.backgroundColor = "var(--color-bg-tertiary)";
+            messageDiv.classList.add("mb-bg-tertiary");
             messageDiv.style.color = "var(--color-text-primary)";
             messageDiv.style.border = "1px solid var(--color-border-primary)";
             const render =
@@ -790,7 +758,7 @@ function AIDebuggerWidget() {
         } else if (message.type === "system") {
             messageDiv.className = "aidebugger-message aidebugger-message-system";
             messageDiv.style.alignSelf = "center";
-            messageDiv.style.backgroundColor = "var(--color-warning-bg)";
+            messageDiv.classList.add("mb-bg-warning");
             messageDiv.style.color = "var(--color-text-primary)";
             messageDiv.style.border = "1px solid var(--color-border-primary)";
             messageDiv.style.fontStyle = "italic";
@@ -1010,7 +978,7 @@ function AIDebuggerWidget() {
         const typingDiv = document.createElement("div");
         typingDiv.className = "typing-indicator aidebugger-typing-indicator";
         typingDiv.style.alignSelf = "flex-start";
-        typingDiv.style.backgroundColor = "var(--color-bg-tertiary)";
+        typingDiv.classList.add("mb-bg-tertiary");
         typingDiv.style.color = "var(--color-text-secondary)";
         typingDiv.style.border = "1px solid var(--color-border-primary)";
         typingDiv.style.padding = "12px 16px";
@@ -1089,24 +1057,85 @@ function AIDebuggerWidget() {
      * @param {Function} [afterConsent] - The request to send once the user agrees.
      * @private
      */
-    this._showConsentBanner = function (afterConsent) {
-        this._lifecycle.showConsentBanner(this.chatLog, {
-            classPrefix: "aidebugger",
-            text: _(
-                "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
-            ),
-            url: BACKEND_CONFIG.BASE_URL,
-            onAgree: () => {
-                if (afterConsent) {
-                    afterConsent();
-                } else {
-                    this._loadProjectAndInitialize();
-                }
-            },
-            onDecline: () => {
-                this._notice(_("Nothing was sent. Your project stays here until you agree."));
-            }
-        });
+    this._showConsentBanner = function () {
+        const banner = document.createElement("div");
+        banner.className = "aidebugger-consent-banner";
+        banner.style.padding = "16px 20px";
+        banner.style.margin = "12px";
+        banner.style.borderRadius = "12px";
+        banner.classList.add("mb-bg-warning");
+        banner.style.border = "1px solid var(--color-border-primary)";
+        banner.style.color = "var(--color-text-primary)";
+        banner.style.fontSize = "13px";
+        banner.style.lineHeight = "1.5";
+
+        const title = document.createElement("div");
+        title.style.fontWeight = "bold";
+        title.style.marginBottom = "8px";
+        title.style.fontSize = "14px";
+        title.textContent = _("Before we start");
+
+        const body = document.createElement("div");
+        body.style.marginBottom = "12px";
+        body.textContent = _(
+            "The AI Debugger will send your current project data to an external server for analysis. Your project blocks and structure will be shared with: "
+        );
+
+        const urlSpan = document.createElement("strong");
+        urlSpan.textContent = BACKEND_CONFIG.BASE_URL;
+        body.appendChild(urlSpan);
+
+        const btnRow = document.createElement("div");
+        btnRow.style.display = "flex";
+        btnRow.style.gap = "8px";
+        btnRow.style.marginTop = "4px";
+
+        const acceptBtn = document.createElement("button");
+        acceptBtn.textContent = _("Analyze my project");
+        acceptBtn.style.padding = "8px 16px";
+        acceptBtn.style.border = "none";
+        acceptBtn.style.borderRadius = "6px";
+        acceptBtn.style.backgroundColor = "#198754";
+        acceptBtn.style.color = "white";
+        acceptBtn.style.cursor = "pointer";
+        acceptBtn.style.fontSize = "13px";
+        acceptBtn.style.fontWeight = "600";
+
+        const declineBtn = document.createElement("button");
+        declineBtn.className = "cancel-button aidebugger-cancel-btn";
+        declineBtn.textContent = _("Cancel");
+        declineBtn.style.padding = "8px 16px";
+        declineBtn.style.border = "1px solid var(--color-border-primary)";
+        declineBtn.style.borderRadius = "6px";
+        declineBtn.classList.add("mb-bg-primary");
+        declineBtn.style.color = "var(--color-text-primary)";
+        declineBtn.style.cursor = "pointer";
+        declineBtn.style.fontSize = "13px";
+
+        acceptBtn.onclick = () => {
+            this._consentGiven = true;
+            banner.remove();
+            this._loadProjectAndInitialize();
+        };
+
+        declineBtn.onclick = () => {
+            banner.remove();
+            const msg = {
+                type: "system",
+                content: _(
+                    "AI analysis was not started. You can type a question below, but project data will not be sent until you agree."
+                ),
+                timestamp: new Date().toISOString()
+            };
+            this._addMessageToUI(msg);
+        };
+
+        btnRow.appendChild(acceptBtn);
+        btnRow.appendChild(declineBtn);
+        banner.appendChild(title);
+        banner.appendChild(body);
+        banner.appendChild(btnRow);
+        this.chatLog.appendChild(banner);
     };
 
     /**
