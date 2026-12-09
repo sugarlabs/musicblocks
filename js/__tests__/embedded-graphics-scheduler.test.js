@@ -125,6 +125,33 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.embeddedGraphicsPending).toBe(0);
     });
 
+    test("a muted mouse does not speak inside a note", () => {
+        mockLogo.blockList = [null, { name: "speak", connections: [null, 7] }];
+
+        turtle0.muted = true;
+        scheduler._speak(false, 0, 1, 0);
+        expect(mockLogo.processSpeak).not.toHaveBeenCalled();
+
+        turtle0.muted = false;
+        scheduler._speak(false, 0, 1, 0);
+        expect(mockLogo.processSpeak).toHaveBeenCalledWith(9);
+    });
+
+    test("speech scheduled before the mouse is muted stays silent", () => {
+        mockLogo.blockList = [null, { name: "speak", connections: [null, 7] }];
+        let due;
+        mockLogo._timerManager.setGuardedTimeout = jest.fn(fn => {
+            due = fn;
+        });
+
+        turtle0.muted = false;
+        scheduler._speak(false, 0, 1, 250);
+        turtle0.muted = true;
+        due();
+
+        expect(mockLogo.processSpeak).not.toHaveBeenCalled();
+    });
+
     test("set translucency in a note passes the block value, not an alpha, to the painter", async () => {
         mockLogo.parseArg = jest.fn(() => 50);
         mockLogo.blockList = [null, { name: "settranslucency", connections: [null, 7] }];
@@ -134,6 +161,28 @@ describe("EmbeddedGraphicsScheduler", () => {
 
         expect(turtle0.painter.doSetTranslucency).toHaveBeenCalledWith(50);
         expect(turtle0.painter.doSetPenAlpha).not.toHaveBeenCalled();
+    });
+
+    test("a mouse stopped on its own draws none of its pending graphics", async () => {
+        const guards = [];
+        mockLogo._timerManager.setGuardedTimeout = jest.fn((fn, ms, aborted) => {
+            guards.push(aborted);
+            return guards.length;
+        });
+        turtle0.runGeneration = 0;
+        mockLogo.blockList = [
+            null,
+            { name: "forward", connections: [null, 7] },
+            { name: "setcolor", connections: [null, 7] },
+            { name: "print", connections: [null, 7] }
+        ];
+        turtle0.singer.embeddedGraphics = { 3: [1, 2, 3] };
+
+        await scheduler.schedule(0, 1, 3, 0);
+        expect(guards.some(aborted => aborted())).toBe(false);
+
+        turtle0.runGeneration += 1;
+        expect(guards.every(aborted => aborted())).toBe(true);
     });
 
     test("clear in a note is scheduled after the note's earlier graphics", async () => {
@@ -256,6 +305,21 @@ describe("EmbeddedGraphicsScheduler", () => {
         expect(turtle0.painter.doArc).toHaveBeenCalledWith(7, 7);
         expect(turtle0.painter.doStartFill).toHaveBeenCalled();
         expect(turtle0.painter.doStartHollowLine).toHaveBeenCalled();
+    });
+
+    test("animated forward passes the whole move to every part", async () => {
+        mockLogo.parseArg = jest.fn(() => 2000000);
+        mockLogo.blockList = [null, { name: "forward", connections: [null, 9] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+
+        const calls = turtle0.painter.doForward.mock.calls;
+        expect(calls.length).toBeGreaterThan(1);
+        for (const [steps, , totalSteps] of calls) {
+            expect(steps).toBeLessThan(2000000);
+            expect(totalSteps).toBe(2000000);
+        }
     });
 
     test("schedule adjusts dispatchFactor for large stepTime", async () => {

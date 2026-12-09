@@ -151,10 +151,14 @@ function setupPitchBlocks(activity) {
         }
 
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "transposition"]);
             } else {
@@ -233,10 +237,14 @@ function setupPitchBlocks(activity) {
         }
 
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "mypitch"]);
             }
@@ -294,13 +302,19 @@ function setupPitchBlocks(activity) {
                 activity
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
+            tur.singer.lastNoteTransposition = 0;
+            tur.singer.lastNoteScalarTransposition = 0;
         }
 
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "mypitch"]);
             } else {
@@ -316,7 +330,8 @@ function setupPitchBlocks(activity) {
                         obj = frequencyToPitch(tur.singer.lastNotePlayed[0]);
                     }
                 } else if (
-                    tur.singer.inNoteBlock in tur.singer.notePitches &&
+                    tur.singer.inNoteBlock.length > 0 &&
+                    last(tur.singer.inNoteBlock) in tur.singer.notePitches &&
                     tur.singer.notePitches[last(tur.singer.inNoteBlock)].length > 0
                 ) {
                     obj = getNote(
@@ -366,10 +381,14 @@ function setupPitchBlocks(activity) {
         }
 
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "pitchinhertz"]);
             } else {
@@ -408,10 +427,14 @@ function setupPitchBlocks(activity) {
 
         arg(logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 !logo.inStatusMatrix ||
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name !==
-                    "outputtools"
+                parentId === null ||
+                parentId === undefined ||
+                !(parentId in activity.blocks.blockList) ||
+                activity.blocks.blockList[parentId]?.name !== "outputtools"
             ) {
                 if (tur.singer.lastNotePlayed !== null) {
                     return tur.singer.lastNotePlayed[0];
@@ -486,10 +509,14 @@ function setupPitchBlocks(activity) {
         }
 
         arg(logo, turtle, blk, receivedArg) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "outputtools"]);
             } else {
@@ -544,13 +571,17 @@ function setupPitchBlocks(activity) {
                         notePlayed = arg1;
                     }
                 } else if (activity.blocks.blockList[cblk1].name === "scaledegree2") {
-                    notePlayed = scaleDegreeToPitchMapping(
+                    const mappedPitch = scaleDegreeToPitchMapping(
                         tur.singer.keySignature,
                         activity.blocks.blockList[cblk1].value,
                         tur.singer.movable,
                         null
                     );
-                    notePlayed += tur.singer.currentOctave ? tur.singer.currentOctave : 4;
+                    if (mappedPitch === null) {
+                        return INVALIDPITCH;
+                    }
+                    notePlayed =
+                        mappedPitch + (tur.singer.currentOctave ? tur.singer.currentOctave : 4);
                 } else {
                     if (typeof arg1 === "string") {
                         // Is it a number encoded as a string?
@@ -742,12 +773,21 @@ function setupPitchBlocks(activity) {
             const cblk = activity.blocks.blockList[blk].connections[1];
             const num = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
 
+            // eslint-disable-next-line eqeqeq
+            if (cblk == null && receivedArg === undefined) {
+                logo.stopTurtle = true;
+                return;
+            }
+
             try {
+                if (Number.isNaN(num)) {
+                    throw new Error("NoArgError");
+                }
                 const outType =
                     activity.blocks.blockList[blk].name === "number2pitch" ? "pitch" : "octave";
                 return Singer.PitchActions.numToPitch(num, outType, turtle);
             } catch (e) {
-                if (e === "NoArgError") {
+                if (e.message === "NoArgError" || e === "NoArgError") {
                     activity.errorMsg(NOINPUTERRORMSG, blk);
                     logo.stopTurtle = true;
                 } else {
@@ -793,7 +833,8 @@ function setupPitchBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
             const obj = keySignatureToMode(tur.singer.keySignature);
             const modeLength = MUSICALMODES[obj[1]].length;
-            const thisScale = buildScale(tur.singer.keySignature)[0];
+            const scaleObj = buildScale(tur.singer.keySignature);
+            const thisScale = scaleObj ? scaleObj[0] : null;
 
             let arg1 = 0;
             if (cblk1 !== null) {
@@ -828,17 +869,57 @@ function setupPitchBlocks(activity) {
                     lc += modeLength;
                 }
 
-                const thisNote = thisScale[lc];
-
-                // Now that we have the note, look for its pitch number.
-                lc = NOTESSHARP.indexOf(thisNote);
-                if (lc === -1) {
-                    lc = NOTESFLAT.indexOf(thisNote);
+                let thisNote = thisScale ? thisScale[lc] : null;
+                if (!thisNote) {
+                    while (noteIdx < 0) {
+                        noteIdx += NOTENAMES.length;
+                    }
+                    thisNote = NOTENAMES[noteIdx % NOTENAMES.length];
                 }
 
-                // Since we are using the staff, it is OK to assume 12
-                // half-steps per octave.
-                return lc + 12 * o;
+                // Now that we have the note, look for its pitch number.
+                const temperament = logo?.synth?.inTemperament || "equal";
+                const currentEDO = getCurrentEDO(temperament);
+                // Semitones above C, from the letter and its accidentals, for spellings
+                // the note lists leave out (E♯, B♯, F𝄪 in C♯ or E♯ major). B♯ comes out
+                // as 12 and C♭ as -1, so the octave is right across C.
+                const semitonesOf = name => {
+                    const match = /^([A-G])((?:♯|♭|𝄪|𝄫|#|b|x)*)$/u.exec(name);
+                    if (match === null) {
+                        return null;
+                    }
+                    const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
+                    return Array.from(match[2]).reduce(
+                        (sum, accidental) => sum + steps[accidental],
+                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                    );
+                };
+                if (currentEDO === 12) {
+                    lc = NOTESSHARP.indexOf(thisNote);
+                    if (lc === -1) {
+                        lc = NOTESFLAT.indexOf(thisNote);
+                    }
+                    if (lc === -1 && semitonesOf(thisNote) !== null) {
+                        lc = semitonesOf(thisNote);
+                    }
+                    return lc + 12 * o;
+                } else {
+                    const edoNames = generateNoteNames(currentEDO);
+                    lc = edoNames.indexOf(thisNote);
+                    if (lc === -1) {
+                        let semitones = NOTESSHARP.indexOf(thisNote);
+                        if (semitones === -1) {
+                            semitones = NOTESFLAT.indexOf(thisNote);
+                        }
+                        if (semitones === -1) {
+                            // null when the spelling can't be read. C♭ is -1 here, a
+                            // real position just below C, not "not found".
+                            semitones = semitonesOf(thisNote);
+                        }
+                        lc = semitones === null ? 0 : Math.round((semitones / 12) * currentEDO);
+                    }
+                    return lc + currentEDO * o;
+                }
             } else if (activity.blocks.blockList[cblk0].name === "nthmodalpitch") {
                 if (cblk1 === null) {
                     return 5;
@@ -867,12 +948,27 @@ function setupPitchBlocks(activity) {
                     return ["sol", 4];
                 }
 
+                if (!thisScale) {
+                    while (noteIdx < 0) {
+                        noteIdx += NOTENAMES.length;
+                    }
+                    const note = NOTENAMES[noteIdx % NOTENAMES.length];
+                    return [note, o2];
+                }
+
                 // Calculate the offset relative to the current key.
                 let lc = noteIdx - NOTENAMES.indexOf(obj[0][0]);
                 if (lc < 0) {
                     lc += modeLength;
                 }
-                return [thisScale[lc], o2];
+                const note = thisScale[lc];
+                if (!note) {
+                    while (noteIdx < 0) {
+                        noteIdx += NOTENAMES.length;
+                    }
+                    return [NOTENAMES[noteIdx % NOTENAMES.length], o2];
+                }
+                return [note, o2];
             } else {
                 if (cblk1 === null) {
                     return "G4";
@@ -1181,11 +1277,19 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[1] === undefined) return;
 
-            if (args[0] !== null && typeof args[0] === "number") {
-                Singer.PitchActions.setSemitoneTranspose(args[0], turtle, blk);
-
-                return [args[1], 1];
+            let transValue = args[0];
+            if (
+                transValue === null ||
+                typeof transValue !== "number" ||
+                !Number.isFinite(transValue)
+            ) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                transValue = 0;
             }
+
+            Singer.PitchActions.setSemitoneTranspose(transValue, turtle, blk);
+
+            return [args[1], 1];
         }
     }
 
@@ -1682,6 +1786,8 @@ function setupPitchBlocks(activity) {
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inPitchDrumMatrix) {
                 // The widget's rows are notes, so use the nearest note and octave. The pitch
                 // path would add the cents as semitones.
@@ -1699,6 +1805,8 @@ function setupPitchBlocks(activity) {
                     logo.pitchDrumMatrix.rowArgs.push(note[1]);
                     tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                     tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                    tur.singer.lastNoteTransposition = 0;
+                    tur.singer.lastNoteScalarTransposition = 0;
                 }
             } else if (logo.inLegoWidget) {
                 logo.legoWidget.addRowBlock(blk);
@@ -1711,14 +1819,19 @@ function setupPitchBlocks(activity) {
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inMusicKeyboard) {
-                logo.musicKeyboard.instruments.push(last(tur.singer.instrumentNames));
-                logo.musicKeyboard.noteNames.push("hertz");
-                logo.musicKeyboard.octaves.push(arg);
-                logo.musicKeyboard.addRowBlock(blk);
+                const musicKeyboard = logo.musicKeyboardByTurtle?.[turtle] || logo.musicKeyboard;
+                musicKeyboard.instruments.push(last(tur.singer.instrumentNames));
+                musicKeyboard.noteNames.push("hertz");
+                musicKeyboard.octaves.push(arg);
+                musicKeyboard.addRowBlock(blk);
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inPitchStaircase) {
                 const note = obj;
                 logo.pitchStaircase.addStair(note[0], note[1], parseFloat(arg), blk);
@@ -1805,7 +1918,7 @@ function setupPitchBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             }
 
-            if (typeof arg0 === "number") {
+            if (typeof arg0 === "number" && Number.isFinite(arg0)) {
                 return Singer.PitchActions.playNthModalPitch(arg0, arg1, turtle, blk);
             } else {
                 activity.errorMsg(INVALIDPITCH, blk);
@@ -1851,7 +1964,7 @@ function setupPitchBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             }
 
-            if (typeof arg0 === "number") {
+            if (typeof arg0 === "number" && Number.isFinite(arg0)) {
                 return Singer.PitchActions.playNthModalPitch(arg0, arg1, turtle, blk);
             } else {
                 activity.errorMsg(INVALIDPITCH, blk);
@@ -1982,16 +2095,27 @@ function setupPitchBlocks(activity) {
 
             let note, octave, cents;
 
-            // Is the arg a scaledegree block?
+            // Is the arg a scaledegree block, or a number with an accidental,
+            // typed or computed (e.g. a box plus a sharp)? Either is a scale degree.
             const c = activity.blocks.blockList[blk].connections[1];
             let cname = null;
             if (c !== null) {
                 cname = activity.blocks.blockList[c].name;
             }
+            const degreeArg = String(arg0).replace(/#$/, SHARP).replace(/b$/, FLAT);
+            const isScaleDegree =
+                cname === "scaledegree2" ||
+                (typeof arg0 === "string" &&
+                    [SHARP, FLAT, DOUBLESHARP, DOUBLEFLAT, NATURAL].some(
+                        attr =>
+                            degreeArg.endsWith(attr) &&
+                            /^-?\d+$/.test(degreeArg.slice(0, -attr.length))
+                    ));
 
             if (!isNaN(Number(arg0[0])) || !isNaN(Number(arg0[1]))) {
-                if (cname === "scaledegree2") {
-                    let scaledegree = activity.blocks.blockList[c].value;
+                if (isScaleDegree) {
+                    let scaledegree =
+                        cname === "scaledegree2" ? activity.blocks.blockList[c].value : degreeArg;
                     let attr;
 
                     if (scaledegree.includes(SHARP)) {
@@ -2033,8 +2157,23 @@ function setupPitchBlocks(activity) {
                         tur.singer.movable,
                         null
                     );
+                    if (note === null) {
+                        activity.errorMsg(INVALIDPITCH, blk);
+                        logo.stopTurtle = true;
+                        return;
+                    }
                     if (attr !== NATURAL) {
-                        note += attr;
+                        // A sharp on a flat note of the key, or a flat on a sharp
+                        // one, cancels it (7♭ in G major is F, not F♯♭).
+                        const keyAttr = note.slice(1);
+                        if (
+                            (keyAttr === FLAT && attr === SHARP) ||
+                            (keyAttr === SHARP && attr === FLAT)
+                        ) {
+                            note = note.slice(0, 1);
+                        } else {
+                            note += attr;
+                        }
                     }
 
                     let semitones = ref;
@@ -2083,7 +2222,19 @@ function setupPitchBlocks(activity) {
 
                 const currentEDO = getCurrentEDO(logo.synth.inTemperament);
 
-                if (arg0 <= currentEDO) {
+                if (!Number.isFinite(arg0)) {
+                    // Non-finite values fit neither interpretation below:
+                    // NaN fails every comparison (so frequencyToPitch(NaN)
+                    // returns [null, null, null] and the null note then
+                    // throws inside processPitch), and -Infinity satisfies
+                    // arg0 <= currentEDO, so it would be misread as a
+                    // movable solfege scale degree. Send all of them to
+                    // the 392 hertz (G4) fallback instead.
+                    activity.errorMsg(INVALIDPITCH, blk);
+                    arg0 = 392; // set default to 392 hertz (G4)
+
+                    [note, octave, cents] = frequencyToPitch(arg0);
+                } else if (arg0 <= currentEDO) {
                     // movable solfege
                     if (arg0 < 1) {
                         activity.errorMsg(INVALIDPITCH, blk);

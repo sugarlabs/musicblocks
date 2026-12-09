@@ -45,6 +45,8 @@ var SOLFEGECONVERSIONTABLE = {
     "D♯": "re" + SHARP,
     "E♭": "mi" + FLAT,
     "E": "mi",
+    "E♯": "mi" + SHARP,
+    "F♭": "fa" + FLAT,
     "F": "fa",
     "F♯": "fa" + SHARP,
     "G♭": "sol" + FLAT,
@@ -183,6 +185,10 @@ var SELECTORSTRINGS = [
     _("jazz minor"),
     //.TRANS: bebop scale for music
     _("bebop"),
+    //.TRANS: major bebop scale for music
+    _("major bebop"),
+    //.TRANS: minor bebop scale for music, also known as the bebop dorian scale
+    _("minor bebop"),
     _("arabic"),
     _("byzantine"),
     //.TRANS: musical scale for music by Verdi
@@ -202,6 +208,10 @@ var SELECTORSTRINGS = [
     //.TRANS: major blues scale for music
     _("major blues"),
     _("whole tone"),
+    //.TRANS: augmented (hexatonic) scale for music: alternating minor thirds and semitones
+    _("augmented"),
+    //.TRANS: Prometheus scale for music, named after a work by Scriabin
+    _("prometheus"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "minor pentatonic"
     _("minor pentatonic"),
     //.TRANS: pentatonic is a general term that means "five note scale". This scale is typically known as "major pentatonic"

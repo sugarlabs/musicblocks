@@ -15,7 +15,7 @@
 /*
    global
    _, getDrumSynthName, TempoWindow, TempoRows, TempoKeyboard, TempoTap, TempoControls,
-   TempoMetronome, TempoSave
+   TempoMetronome, TempoSave, announceToScreenReader
  */
 
 /*
@@ -136,6 +136,8 @@ class Tempo {
         this._tapTimes = [];
         this._lastTapIndex = null;
         this._lastCanvasIndex = null;
+        // This object is reused when the widget reopens, possibly with fewer rows.
+        this.activeBPMIndex = 0;
         if (this._tapTimeout) {
             if (this.widgetWindow && this.widgetWindow.timerManager) {
                 this.widgetWindow.timerManager.clearTimeout(this._tapTimeout);
@@ -169,6 +171,7 @@ class Tempo {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Tempo opened"));
         if (typeof widgetWindow.takeFocus === "function") {
             widgetWindow.takeFocus();
         }

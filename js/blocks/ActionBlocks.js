@@ -92,6 +92,7 @@ function setupActionBlocks(activity) {
             if (args.length === 1) {
                 logo.returns[turtle].push(args[0]);
             }
+            return [null, null, true];
         }
     }
     /**
@@ -260,16 +261,7 @@ function setupActionBlocks(activity) {
             } else {
                 const name = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
                 if (name in logo.actions) {
-                    activity.turtles.getTurtle(turtle).running = true;
-                    logo.runFromBlockNow(
-                        logo,
-                        turtle,
-                        logo.actions[name],
-                        true,
-                        [],
-                        activity.turtles.getTurtle(turtle).queue.length
-                    );
-                    return logo.returns[turtle].pop();
+                    return logo.runCalculation(turtle, logo.actions[name], []);
                 } else {
                     activity.errorMsg(NOACTIONERRORMSG, blk, name);
                     return 0;
@@ -342,21 +334,9 @@ function setupActionBlocks(activity) {
          */
         arg(logo, turtle, blk, receivedArg) {
             const name = activity.blocks.blockList[blk].privateData;
-            let actionArgs = [];
-
-            actionArgs = receivedArg;
 
             if (name in logo.actions) {
-                activity.turtles.getTurtle(turtle).running = true;
-                logo.runFromBlockNow(
-                    logo,
-                    turtle,
-                    logo.actions[name],
-                    true,
-                    actionArgs,
-                    activity.turtles.getTurtle(turtle).queue.length
-                );
-                return logo.returns[turtle].shift();
+                return logo.runCalculation(turtle, logo.actions[name], receivedArg);
             } else {
                 activity.errorMsg(NOACTIONERRORMSG, blk, name);
                 return 0;
@@ -572,16 +552,7 @@ function setupActionBlocks(activity) {
 
             if (name in logo.actions) {
                 // Just run the stack.
-                activity.turtles.getTurtle(turtle).running = true;
-                logo.runFromBlockNow(
-                    logo,
-                    turtle,
-                    logo.actions[name],
-                    true,
-                    actionArgs,
-                    activity.turtles.getTurtle(turtle).queue.length
-                );
-                return logo.returns[turtle].pop();
+                return logo.runCalculation(turtle, logo.actions[name], actionArgs);
             } else {
                 activity.errorMsg(NOACTIONERRORMSG, blk, name);
                 return 0;
@@ -771,16 +742,7 @@ function setupActionBlocks(activity) {
             } else {
                 const name = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
                 if (name in logo.actions) {
-                    activity.turtles.getTurtle(turtle).running = true;
-                    logo.runFromBlockNow(
-                        logo,
-                        turtle,
-                        logo.actions[name],
-                        true,
-                        actionArgs,
-                        activity.turtles.getTurtle(turtle).queue.length
-                    );
-                    return logo.returns[turtle].pop();
+                    return logo.runCalculation(turtle, logo.actions[name], actionArgs);
                 } else {
                     activity.errorMsg(NOACTIONERRORMSG, blk, name);
                     return 0;

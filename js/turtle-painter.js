@@ -59,6 +59,17 @@ const SCROLL_CANVAS_SCALE = 3;
 const MAX_ARC_ANGLE = 45000;
 
 /**
+ * Upper bound on the steps doForward() accepts in Wrap Mode. Wrapping draws the
+ * line in 5-step segments in a synchronous loop, and each segment adds to the SVG
+ * output, so very large values freeze the page and eventually overflow the SVG
+ * string. A million steps takes well under a second and crosses a typical canvas
+ * hundreds of times. The limit is fixed rather than derived from the canvas size so
+ * that a project behaves the same on every screen. Without wrapping, the line is
+ * drawn in one call and no limit is needed.
+ */
+const MAX_WRAP_STEPS = 1000000;
+
+/**
  * Class pertaining to visual actions for each turtle.
  *
  * @class
@@ -258,6 +269,8 @@ class Painter {
      * @private
      */
     _scheduleCanvasUpdate() {
+        this.activity.artworkRevision = (this.activity.artworkRevision || 0) + 1;
+
         if (this._pendingCanvasUpdate) {
             return; // Already scheduled
         }
@@ -839,8 +852,11 @@ class Painter {
      * Takes in turtle functions to reset the turtle position, pen, skin, media.
      *
      * @param steps - the number of steps the turtle goes forward by
+     * @param linePart - "first", "middle" or "last" when drawing part of a longer move
+     * @param totalSteps - the whole move that steps is part of, checked against
+     *     MAX_WRAP_STEPS (defaults to steps)
      */
-    doForward(steps, linePart) {
+    doForward(steps, linePart, totalSteps = steps) {
         steps = Number(steps);
         if (!Number.isFinite(steps)) {
             this.turtles.activity.errorMsg(NANERRORMSG);
@@ -890,6 +906,16 @@ class Painter {
             this._move(ox, oy, nx, ny, true, linePart);
             this._scheduleCanvasUpdate();
         } else {
+            if (Math.abs(totalSteps) > MAX_WRAP_STEPS) {
+                this.turtles.activity.errorMsg(
+                    _("Steps must be within -%s to %s when Wrap Mode is on.").replace(
+                        /%s/g,
+                        MAX_WRAP_STEPS
+                    )
+                );
+                return;
+            }
+
             const stepUnit = 5;
             let xIncrease, yIncrease;
             if (steps > 0) {
@@ -918,6 +944,11 @@ class Painter {
                     this.turtle.container.y = h;
                     this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
                 }
+
+                // Start a new path for each segment; otherwise every stroke() redraws
+                // all the earlier segments and the loop slows down quadratically.
+                this.turtle.ctx.beginPath();
+                this.turtle.ctx.moveTo(this.turtle.container.x, this.turtle.container.y);
 
                 // Get old turtle point
                 oy = turtles.screenY2turtleY(this.turtle.container.y);
@@ -1078,23 +1109,48 @@ class Painter {
     }
 
     /**
+     * Extracts and validates finite control-point coordinates.
+     *
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
+     * @returns {number[]|null} [x, y] pair or null if invalid
+     */
+    _parseControlPoint(vector, optY) {
+        const x = Array.isArray(vector) ? vector[0] : vector;
+        const y = Array.isArray(vector) ? vector[1] : optY;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return null;
+        }
+        return [x, y];
+    }
+
+    /**
      * Sets control point 1 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint1(vector) {
-        this.cp1x = vector[0];
-        this.cp1y = vector[1];
+    setControlPoint1(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp1x, this.cp1y] = point;
     }
 
     /**
      * Sets control point 2 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint2(vector) {
-        this.cp2x = vector[0];
-        this.cp2y = vector[1];
+    setControlPoint2(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp2x, this.cp2y] = point;
     }
 
     /**
@@ -1108,6 +1164,18 @@ class Painter {
         const cp1y = this.cp1y;
         const cp2x = this.cp2x;
         const cp2y = this.cp2y;
+
+        if (
+            !Number.isFinite(x2) ||
+            !Number.isFinite(y2) ||
+            !Number.isFinite(cp1x) ||
+            !Number.isFinite(cp1y) ||
+            !Number.isFinite(cp2x) ||
+            !Number.isFinite(cp2y)
+        ) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
 
         let fx, fy;
         let ax, ay, bx, by, cx, cy, dx, dy;
@@ -1298,6 +1366,13 @@ class Painter {
                     '<path d="M ' + ix * turtlesScale + "," + iy * turtlesScale + " ";
             }
 
+            // Start a new path like forward and arc do, or the stroke below
+            // also paints the previous block's line again in this colour.
+            if (!this._fillState) {
+                this.turtle.ctx.beginPath();
+                this.turtle.ctx.moveTo(ix, iy);
+            }
+
             const nstepsCurve = this._estimateBezierSteps(ix, iy, cx1, cy1, cx2, cy2, fx, fy);
 
             this._svgBezier(nstepsCurve, ix, iy, cx1, cy1, cx2, cy2, fx, fy, true);
@@ -1307,6 +1382,9 @@ class Painter {
 
             // draw it
             this.turtle.ctx.stroke();
+            if (!this._fillState) {
+                this.turtle.ctx.closePath();
+            }
         } else {
             this.turtle.x = x2;
             this.turtle.y = y2;
@@ -1367,8 +1445,7 @@ class Painter {
             this.turtle.x = 0;
             this.turtle.y = 0;
             this.turtle.orientation = 0.0;
-            turtles.gx = this.turtle.ctx.canvas.width;
-            turtles.gy = this.turtle.ctx.canvas.height;
+            this._centerScroll();
         }
 
         const i = turtles.getIndexOfTurtle(this.turtle) % 10;
@@ -1450,12 +1527,31 @@ class Painter {
     }
 
     /**
+     * Puts the visible area in the middle of the scroll buffer, so that it can
+     * scroll the same distance in every direction.
+     */
+    _centerScroll() {
+        const turtles = this.turtles;
+        if (!turtles.canvas1) {
+            // doScrollXY centers it when it creates the buffer
+            return;
+        }
+        turtles.gx = Math.floor((turtles.canvas1.width - this.turtle.ctx.canvas.width) / 2);
+        turtles.gy = Math.floor((turtles.canvas1.height - this.turtle.ctx.canvas.height) / 2);
+    }
+
+    /**
      * As the canvas scrolls the turtle is drawn under.
      *
      * @param dx - change in x coordinate
      * @param dy - change in y coordinate
      */
     doScrollXY(dx, dy) {
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
+
         // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
 
         const imgData = this.turtle.ctx.getImageData(
@@ -1467,14 +1563,13 @@ class Painter {
 
         const turtles = this.turtles;
         if (!turtles.canvas1) {
-            turtles.gx = this.turtle.ctx.canvas.width;
-            turtles.gy = this.turtle.ctx.canvas.height;
             turtles.canvas1 = document.createElement("canvas");
             // Use 2x viewport instead of 3x to save ~40 MB of memory.
             // At 1920x1080: 2x = 3840x2160x4 = 33 MB vs 3x = 5760x3240x4 = 75 MB.
             turtles.canvas1.width = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width;
             turtles.canvas1.height = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height;
-            turtles.c1ctx = turtles.canvas1.getContext("2d");
+            this._centerScroll();
+            turtles.c1ctx = turtles.canvas1.getContext("2d", { willReadFrequently: true });
             turtles.c1ctx.rect(
                 0,
                 0,
@@ -1489,9 +1584,9 @@ class Painter {
 
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // Clamp scroll position to stay within buffer canvas bounds
-        const maxScrollX = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.width;
-        const maxScrollY = (SCROLL_CANVAS_SCALE - 1) * this.turtle.ctx.canvas.height;
+        // Clamp scroll position so the visible area stays inside the buffer canvas
+        const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
+        const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
         turtles.gx = clampNumber(turtles.gx, 0, maxScrollX);
         turtles.gy = clampNumber(turtles.gy, 0, maxScrollY);
 
@@ -1606,7 +1701,14 @@ class Painter {
      * @param alpha - alpha value
      */
     doSetPenAlpha(alpha) {
-        this.canvasAlpha = alpha;
+        alpha = Number(alpha);
+        if (!Number.isFinite(alpha)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
+        this.closeSVG();
+        this.canvasAlpha = clampNumber(alpha, 0, 1);
+        this._processColor();
     }
 
     /**

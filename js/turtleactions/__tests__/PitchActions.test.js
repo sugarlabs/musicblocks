@@ -98,6 +98,8 @@ describe("Tests for Singer.PitchActions setup", () => {
             logo: {
                 inMatrix: false,
                 inMusicKeyboard: false,
+                inPitchDrumMatrix: false,
+                inArpeggio: false,
                 inLegoWidget: false,
                 inPitchSlider: false,
                 pitchBlocks: [],
@@ -129,6 +131,8 @@ describe("Tests for Singer.PitchActions setup", () => {
         };
         setupPitchActions(activity);
         Singer.processPitch.mockImplementation(() => {});
+        Singer.addScalarTransposition.mockReset();
+        Singer.addScalarTransposition.mockReturnValue(["C", 4]);
     });
 
     afterEach(() => {
@@ -146,6 +150,12 @@ describe("Tests for Singer.PitchActions setup", () => {
     });
 
     describe("Tests for stepPitch", () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+            activity.logo.inMusicKeyboard = false;
+            activity.logo.inArpeggio = false;
+        });
+
         test("non‑number value → error path", () => {
             Singer.PitchActions.stepPitch("foo", 0, blkId);
             expect(activity.logo.stopTurtle).toBe(true);
@@ -195,7 +205,6 @@ describe("Tests for Singer.PitchActions setup", () => {
             // getNote's 3rd argument is transposition_temp; only reached if the
             // inverted branch actually runs.
             expect(spy.mock.calls[0][2]).toBe(6);
-            spy.mockRestore();
         });
 
         // Regression coverage for #8189: closing a nested Invert block used to
@@ -282,7 +291,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(turtle.singer.previousNotePlayed).toEqual(["X9", 9]);
         });
 
-        test("non-numeric lastNotePlayed is sliced into pitch name and octave correctly", () => {
+        test("non-numeric lastNotePlayed is parsed into pitch name and octave correctly", () => {
             Singer.addScalarTransposition.mockClear();
             turtle.singer.lastNotePlayed = ["F#4", 4];
             activity.logo.inMatrix = true; // avoid the reset-to-G4 guard
@@ -292,6 +301,42 @@ describe("Tests for Singer.PitchActions setup", () => {
                 0,
                 "F#",
                 4,
+                1
+            );
+
+            // Multi-digit octave (e.g. 10)
+            Singer.addScalarTransposition.mockClear();
+            turtle.singer.lastNotePlayed = ["C10", 4];
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(
+                activity.logo,
+                0,
+                "C",
+                10,
+                1
+            );
+
+            // Multi-digit octave with accidental
+            Singer.addScalarTransposition.mockClear();
+            turtle.singer.lastNotePlayed = ["F#10", 4];
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(
+                activity.logo,
+                0,
+                "F#",
+                10,
+                1
+            );
+
+            // Negative octave
+            Singer.addScalarTransposition.mockClear();
+            turtle.singer.lastNotePlayed = ["D-1", 4];
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(
+                activity.logo,
+                0,
+                "D",
+                -1,
                 1
             );
         });
@@ -334,7 +379,394 @@ describe("Tests for Singer.PitchActions setup", () => {
             const spy = jest.spyOn(global, "frequencyToPitch");
             Singer.PitchActions.stepPitch(2, 0, blkId);
             expect(spy).toHaveBeenCalledWith(440);
-            spy.mockRestore();
+        });
+
+        test("in the Arpeggio widget, steps from the row before instead of G4", () => {
+            activity.logo.inArpeggio = true;
+            turtle.singer.inNoteBlock = [];
+            turtle.singer.lastNotePlayed = ["E4", 4];
+            Singer.addScalarTransposition.mockClear();
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "E", 4, 1);
+        });
+
+        test("un-transposes semitone transposition before applying scalar step", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = -2;
+            turtle.singer.lastNotePlayed = ["F4", 4]; // e.g. G4 transposed by -2
+            const spyGetNote = jest.spyOn(global, "getNote").mockReturnValue(["G", 4]);
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+
+            Singer.PitchActions.stepPitch(2, 0, blkId);
+
+            // getNote should be called with -transposition = +2 to recover base pitch
+            expect(spyGetNote).toHaveBeenCalledWith(
+                "F",
+                4,
+                2,
+                turtle.singer.keySignature,
+                turtle.singer.movable,
+                null,
+                activity.errorMsg,
+                activity.logo.synth.inTemperament
+            );
+            // Singer.addScalarTransposition should be called with un-transposed note "G4"
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "G", 4, 2);
+        });
+
+        test("un-transposes semitone transposition using real getNote and asserts resulting un-transposed pitch", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 2;
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.lastNotePlayed = ["F#4", 4];
+            turtle.singer.keySignature = "C";
+
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => [
+                pitch,
+                oct
+            ]);
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // Real getNote un-transposes F#4 by -2 semitones to E4 in C major
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "E", 4, 1);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+        });
+
+        test("does not un-transpose when previous note was played outside transpose block", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.lastNotePlayed = ["C4", 4];
+            turtle.singer.lastNoteTransposition = 0; // played outside clamp
+            turtle.singer.transposition = 2; // currently inside transpose +2
+            turtle.singer.keySignature = "C";
+
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => {
+                if (pitch === "C" && oct === 4 && val === 1) return ["D", 4];
+                return [pitch, oct];
+            });
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // Must step from C4, NOT un-transposed to Bb3
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "C", 4, 1);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "D", 4, 0, 0, blkId);
+        });
+
+        test("un-transposes when stepping outside transpose block after note was played inside", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.lastNotePlayed = ["E4", 4]; // D4 transposed by +2 inside clamp
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.transposition = 0; // exited clamp
+
+            const spyGetNote = jest.spyOn(global, "getNote").mockReturnValue(["D", 4]);
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockReturnValue(["E", 4]);
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // Should un-transpose by -lastNoteTransposition (-2)
+            expect(spyGetNote).toHaveBeenCalledWith(
+                "E",
+                4,
+                -2,
+                turtle.singer.keySignature,
+                turtle.singer.movable,
+                null,
+                activity.errorMsg,
+                activity.logo.synth.inTemperament
+            );
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "D", 4, 1);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+        });
+
+        test("un-transposes scalarTransposition before applying scalar step", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.scalarTransposition = 2;
+            turtle.singer.lastNotePlayed = ["E4", 4]; // e.g. C4 scalar stepped by 2
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition
+                .mockReturnValueOnce(["C", 4]) // un-step by -2
+                .mockReturnValueOnce(["D", 4]); // step by 1
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // First call un-steps scalar transposition (-2)
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                1,
+                activity.logo,
+                0,
+                "E",
+                4,
+                -2
+            );
+            // Second call steps by value (1) from un-stepped note "C4"
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                2,
+                activity.logo,
+                0,
+                "C",
+                4,
+                1
+            );
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "D", 4, 0, 0, blkId);
+        });
+
+        test("reverses both semitone and scalar transpositions when active together", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 2;
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.scalarTransposition = 1;
+            turtle.singer.lastNoteScalarTransposition = 1;
+            turtle.singer.lastNotePlayed = ["F#4", 4];
+
+            const spyGetNote = jest.spyOn(global, "getNote").mockReturnValue(["E", 4]);
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition
+                .mockReturnValueOnce(["D", 4]) // un-step scalar by -1 from E4
+                .mockReturnValueOnce(["E", 4]); // step by 1 from D4
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            expect(spyGetNote).toHaveBeenCalledWith(
+                "F#",
+                4,
+                -2,
+                turtle.singer.keySignature,
+                turtle.singer.movable,
+                null,
+                activity.errorMsg,
+                activity.logo.synth.inTemperament
+            );
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                1,
+                activity.logo,
+                0,
+                "E",
+                4,
+                -1
+            );
+            expect(Singer.addScalarTransposition).toHaveBeenNthCalledWith(
+                2,
+                activity.logo,
+                0,
+                "D",
+                4,
+                1
+            );
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "E", 4, 0, 0, blkId);
+        });
+
+        test("un-transposes semitone transposition before un-inverting invertList", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = -2;
+            turtle.singer.invertList = [["C", 4, "even"]];
+            turtle.singer.lastNotePlayed = ["F4", 4];
+
+            const callOrder = [];
+            const spyGetNote = jest
+                .spyOn(global, "getNote")
+                .mockImplementation((pitch, oct, trans) => {
+                    callOrder.push({ fn: "getNote", trans });
+                    return [pitch, oct];
+                });
+            Singer.calculateInvert.mockImplementation(() => {
+                callOrder.push({ fn: "calculateInvert" });
+                return 2;
+            });
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // First getNote un-transposes -(-2) = 2
+            expect(callOrder[0]).toEqual({ fn: "getNote", trans: 2 });
+            // Then calculateInvert runs
+            expect(callOrder[1]).toEqual({ fn: "calculateInvert" });
+            // Then getNote un-inverts with 2 * delta = 4
+            expect(callOrder[2]).toEqual({ fn: "getNote", trans: 4 });
+        });
+
+        test("scalar un-transposition combines with invertList in correct order", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 2;
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.invertList = [["C", 4, "even"]];
+            turtle.singer.scalarTransposition = 1;
+            turtle.singer.lastNoteScalarTransposition = 1;
+            turtle.singer.lastNotePlayed = ["F#4", 4];
+
+            const operations = [];
+            const spyGetNote = jest
+                .spyOn(global, "getNote")
+                .mockImplementation((pitch, oct, trans) => {
+                    operations.push({ op: "getNote", trans });
+                    return [pitch, oct];
+                });
+            Singer.calculateInvert.mockImplementation(() => {
+                operations.push({ op: "calculateInvert" });
+                return 1;
+            });
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => {
+                operations.push({ op: "addScalarTransposition", val });
+                return [pitch, oct];
+            });
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // Expected pipeline order:
+            // 1. getNote with -2 (un-transpose semitone)
+            // 2. calculateInvert & getNote with 2*delta = 2 (un-invert)
+            // 3. addScalarTransposition with -1 (un-step scalar)
+            // 4. addScalarTransposition with 1 (apply step value)
+            expect(operations).toEqual([
+                { op: "getNote", trans: -2 },
+                { op: "calculateInvert" },
+                { op: "getNote", trans: 2 },
+                { op: "addScalarTransposition", val: -1 },
+                { op: "addScalarTransposition", val: 1 }
+            ]);
+        });
+
+        test("un-transposes nonzero transposition when lastNotePlayed is a numeric frequency", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 2;
+            turtle.singer.lastNoteTransposition = 2;
+            turtle.singer.lastNotePlayed = [440]; // 440 Hz -> A4
+
+            const spyGetNote = jest.spyOn(global, "getNote").mockReturnValue(["G", 4]);
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockReturnValue(["C", 4]);
+            Singer.addScalarTransposition.mockReturnValue(["A", 4]);
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // frequencyToPitch(440) -> A4; un-transpose by -2
+            expect(spyGetNote).toHaveBeenCalledWith(
+                "A",
+                4,
+                -2,
+                turtle.singer.keySignature,
+                turtle.singer.movable,
+                null,
+                activity.errorMsg,
+                activity.logo.synth.inTemperament
+            );
+            expect(Singer.addScalarTransposition).toHaveBeenCalledWith(activity.logo, 0, "G", 4, 1);
+            expect(Singer.processPitch).toHaveBeenCalledWith(activity, "A", 4, 0, 0, blkId);
+        });
+
+        test("consecutive stepPitch calls under semitone transposition do not compound pitch drift", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 2;
+            turtle.singer.keySignature = "C";
+
+            // Step 1: from initial C4 (played outside clamp, lastNoteTransposition = 0)
+            turtle.singer.lastNotePlayed = ["C4", 4];
+            turtle.singer.lastNoteTransposition = 0;
+
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => {
+                const diatonicScale = ["C", "D", "E", "F", "G", "A", "B"];
+                const idx = diatonicScale.indexOf(pitch);
+                return [diatonicScale[(idx + val) % diatonicScale.length], oct];
+            });
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // Base note stepped from C4 -> D4 (not Bb3)
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "D", 4, 0, 0, blkId);
+
+            // Step 2: note was played inside transpose 2 (sounds as E4 = D4 + 2 semitones)
+            turtle.singer.lastNotePlayed = ["E4", 4];
+            turtle.singer.lastNoteTransposition = 2;
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // E4 un-transposes by -2 to D4, then steps up 1 to E4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "E", 4, 0, 0, blkId);
+
+            // Step 3: note was played inside transpose 2 (sounds as F#4 = E4 + 2 semitones)
+            turtle.singer.lastNotePlayed = ["F#4", 4];
+            turtle.singer.lastNoteTransposition = 2;
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // F#4 un-transposes by -2 to E4, then steps up 1 to F4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "F", 4, 0, 0, blkId);
+
+            // Each step advanced by exactly 1 diatonic degree without compounding (+2, +4, +6)
+            expect(Singer.processPitch).toHaveBeenCalledTimes(3);
+        });
+
+        test("consecutive stepPitch calls under scalar transposition do not compound scalar steps", () => {
+            turtle.singer.inNoteBlock = [1];
+            turtle.singer.transposition = 0;
+            turtle.singer.scalarTransposition = 1;
+            turtle.singer.keySignature = "C";
+
+            // Step 1: from initial C4 (played outside clamp, lastNoteScalarTransposition = 0)
+            turtle.singer.lastNotePlayed = ["C4", 4];
+            turtle.singer.lastNoteScalarTransposition = 0;
+
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => {
+                const diatonicScale = ["C", "D", "E", "F", "G", "A", "B"];
+                let idx = diatonicScale.indexOf(pitch);
+                let nextIdx = (idx + val) % diatonicScale.length;
+                if (nextIdx < 0) nextIdx += diatonicScale.length;
+                return [diatonicScale[nextIdx], oct];
+            });
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // Step 1 advances from C4 to D4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "D", 4, 0, 0, blkId);
+
+            // Step 2: note was played with scalarTransposition = 1 (sounds as E4 = D4 + 1 scalar step)
+            turtle.singer.lastNotePlayed = ["E4", 4];
+            turtle.singer.lastNoteScalarTransposition = 1;
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // E4 un-steps by -1 to D4, then steps by 1 to E4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "E", 4, 0, 0, blkId);
+
+            // Step 3: note was played with scalarTransposition = 1 (sounds as F4 = E4 + 1 scalar step)
+            turtle.singer.lastNotePlayed = ["F4", 4];
+            turtle.singer.lastNoteScalarTransposition = 1;
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+            // F4 un-steps by -1 to E4, then steps by 1 to F4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "F", 4, 0, 0, blkId);
+
+            expect(Singer.processPitch).toHaveBeenCalledTimes(3);
+        });
+
+        test("Music Keyboard with transposed lastNotePlayed steps from correct base pitch", () => {
+            activity.logo.inMusicKeyboard = true;
+            turtle.singer.transposition = 2;
+            turtle.singer.keySignature = "C";
+            // In C major: C4 transposed by +2 semitones was recorded as D4
+            turtle.singer.lastNotePlayed = ["D4", 4];
+            turtle.singer.lastNoteTransposition = 2;
+
+            Singer.addScalarTransposition.mockReset();
+            Singer.addScalarTransposition.mockImplementation((logo, tur, pitch, oct, val) => {
+                if (pitch === "C" && val === 1) return ["D", 4];
+                return [pitch, oct];
+            });
+
+            Singer.PitchActions.stepPitch(1, 0, blkId);
+
+            // D4 un-transposes by -2 back to C4, then steps by 1 to D4
+            expect(Singer.processPitch).toHaveBeenLastCalledWith(activity, "D", 4, 0, 0, blkId);
         });
     });
 
@@ -856,7 +1288,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setScalarTranspose(1, 0, 999); // 999 is not a key in blockList
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0_999", expect.any(Function));
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -868,7 +1300,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setScalarTranspose(1, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_scalar_transposition_0");
+            expect(fakeMouse.MB.listeners).not.toContain("_scalar_transposition_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -893,7 +1325,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setSemitoneTranspose(1, 0, 999);
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_999", expect.any(Function));
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -905,7 +1337,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setSemitoneTranspose(1, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_transposition_0");
+            expect(fakeMouse.MB.listeners).not.toContain("_transposition_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -932,7 +1364,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.setRatioTranspose(2, 0, 999);
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0_999", expect.any(Function));
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -944,7 +1376,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             MusicBlocks.isRun = false;
             Singer.PitchActions.setRatioTranspose(2, 0);
             expect(dsp).not.toHaveBeenCalled();
-            expect(fakeMouse.MB.listeners).not.toContain("_transposition_ratio_0");
+            expect(fakeMouse.MB.listeners).not.toContain("_transposition_ratio_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
         });
@@ -954,6 +1386,43 @@ describe("Tests for Singer.PitchActions setup", () => {
         test("floors the value", () => {
             Singer.PitchActions.setRegister(5.7, 0);
             expect(turtle.singer.register).toBe(5);
+        });
+        test("ignores Infinity, leaving the register unchanged", () => {
+            Singer.PitchActions.setRegister(2, 0);
+            Singer.PitchActions.setRegister(Infinity, 0);
+            expect(turtle.singer.register).toBe(2);
+        });
+        test("ignores NaN, leaving the register unchanged", () => {
+            Singer.PitchActions.setRegister(2, 0);
+            Singer.PitchActions.setRegister(NaN, 0);
+            expect(turtle.singer.register).toBe(2);
+        });
+        test("ignores -Infinity, leaving the register unchanged", () => {
+            Singer.PitchActions.setRegister(2, 0);
+            Singer.PitchActions.setRegister(-Infinity, 0);
+            expect(turtle.singer.register).toBe(2);
+        });
+        test("ignores 1e308, leaving the register unchanged", () => {
+            Singer.PitchActions.setRegister(2, 0);
+            Singer.PitchActions.setRegister(1e308, 0);
+            expect(turtle.singer.register).toBe(2);
+        });
+        test("ignores -1e308, leaving the register unchanged", () => {
+            Singer.PitchActions.setRegister(2, 0);
+            Singer.PitchActions.setRegister(-1e308, 0);
+            expect(turtle.singer.register).toBe(2);
+        });
+        test("accepts 1000 but ignores 1001", () => {
+            Singer.PitchActions.setRegister(1000, 0);
+            expect(turtle.singer.register).toBe(1000);
+            Singer.PitchActions.setRegister(1001, 0);
+            expect(turtle.singer.register).toBe(1000);
+        });
+        test("accepts -1000 but ignores -1001", () => {
+            Singer.PitchActions.setRegister(-1000, 0);
+            expect(turtle.singer.register).toBe(-1000);
+            Singer.PitchActions.setRegister(-1001, 0);
+            expect(turtle.singer.register).toBe(-1000);
         });
     });
 
@@ -979,7 +1448,7 @@ describe("Tests for Singer.PitchActions setup", () => {
             const tl = jest.spyOn(activity.logo, "setTurtleListener");
             Singer.PitchActions.invert("C", 4, "even", 0, 999);
             expect(dsp).not.toHaveBeenCalled();
-            expect(tl).toHaveBeenCalledWith(0, "_invert_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_invert_0_999", expect.any(Function));
             dsp.mockRestore();
             tl.mockRestore();
         });
@@ -1139,43 +1608,51 @@ describe("Tests for Singer.PitchActions setup", () => {
         test("setScalarTranspose: blockList path", () => {
             Singer.PitchActions.setScalarTranspose(5, 0, blkId);
             expect(turtle.singer.scalarTranspositionValues.pop()).toBe(5);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_scalar_transposition_0");
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_scalar_transposition_0_1");
+            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0_1", expect.any(Function));
         });
 
         test("setScalarTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setScalarTranspose(2, 0);
-            expect(fakeMouse.MB.listeners).toContain("_scalar_transposition_0");
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0", expect.any(Function));
+            expect(fakeMouse.MB.listeners).toContain("_scalar_transposition_0_undefined");
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                "_scalar_transposition_0_undefined",
+                expect.any(Function)
+            );
         });
 
         test("setSemitoneTranspose: blockList path", () => {
             Singer.PitchActions.setSemitoneTranspose(3, 0, blkId);
             expect(turtle.singer.transpositionValues.pop()).toBe(3);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_0");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_0_1");
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_1", expect.any(Function));
         });
 
         test("setSemitoneTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setSemitoneTranspose(4, 0);
-            expect(fakeMouse.MB.listeners).toContain("_transposition_0");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0", expect.any(Function));
+            expect(fakeMouse.MB.listeners).toContain("_transposition_0_undefined");
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_undefined", expect.any(Function));
         });
 
         test("setRatioTranspose: blockList path", () => {
             Singer.PitchActions.setRatioTranspose(7, 0, blkId);
             expect(turtle.singer.transpositionRatios.pop()).toBe(7);
-            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_ratio_0");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0", expect.any(Function));
+            expect(dsp).toHaveBeenCalledWith(blkId, 0, "_transposition_ratio_0_1");
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0_1", expect.any(Function));
         });
 
         test("setRatioTranspose: MusicBlocks.isRun path", () => {
             MusicBlocks.isRun = true;
             Singer.PitchActions.setRatioTranspose(9, 0);
-            expect(fakeMouse.MB.listeners).toContain("_transposition_ratio_0");
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0", expect.any(Function));
+            expect(fakeMouse.MB.listeners).toContain("_transposition_ratio_0_undefined");
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                "_transposition_ratio_0_undefined",
+                expect.any(Function)
+            );
         });
     });
 
@@ -1275,7 +1752,7 @@ describe("Tests for Singer.PitchActions setup", () => {
         });
         test("pushes listenerName into Mouse.MB.listeners", () => {
             Singer.PitchActions.invert("C", 4, "even", 0 /*turtle*/ /*blk*/);
-            expect(fakeMouse.MB.listeners).toContain("_invert_0");
+            expect(fakeMouse.MB.listeners).toContain("_invert_0_undefined");
         });
     });
 
@@ -1297,22 +1774,30 @@ describe("Tests for Singer.PitchActions setup", () => {
 
         test("setScalarTranspose registers listener only", () => {
             Singer.PitchActions.setScalarTranspose(3, 0);
-            expect(tl).toHaveBeenCalledWith(0, "_scalar_transposition_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                "_scalar_transposition_0_undefined",
+                expect.any(Function)
+            );
         });
 
         test("setSemitoneTranspose registers listener only", () => {
             Singer.PitchActions.setSemitoneTranspose(2, 0);
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_transposition_0_undefined", expect.any(Function));
         });
 
         test("setRatioTranspose registers listener only", () => {
             Singer.PitchActions.setRatioTranspose(5, 0);
-            expect(tl).toHaveBeenCalledWith(0, "_transposition_ratio_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(
+                0,
+                "_transposition_ratio_0_undefined",
+                expect.any(Function)
+            );
         });
 
         test("invert registers listener only", () => {
             Singer.PitchActions.invert("C", 4, "even", 0);
-            expect(tl).toHaveBeenCalledWith(0, "_invert_0", expect.any(Function));
+            expect(tl).toHaveBeenCalledWith(0, "_invert_0_undefined", expect.any(Function));
         });
     });
 
@@ -1361,6 +1846,298 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(hasTemperament).toBe(true);
             global.getStepSizeUp = originalUp;
             global.getStepSizeDown = originalDown;
+        });
+    });
+
+    describe("nested clamp isolation", () => {
+        let callbacks;
+
+        beforeEach(() => {
+            callbacks = {};
+            activity.logo.setTurtleListener = (_t, name, cb) => {
+                callbacks[name] = cb;
+            };
+        });
+
+        test("nested setScalarTranspose blocks have isolated listeners and pop in order", () => {
+            Singer.PitchActions.setScalarTranspose(2, 0, 1);
+            Singer.PitchActions.setScalarTranspose(3, 0, 2);
+            expect(turtle.singer.scalarTransposition).toBe(5);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([2, 3]);
+
+            callbacks["_scalar_transposition_0_2"]();
+            expect(turtle.singer.scalarTransposition).toBe(2);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([2]);
+
+            callbacks["_scalar_transposition_0_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+        });
+
+        test("nested setScalarTranspose blocks restore correct state when outer clamp finishes before inner clamp", () => {
+            Singer.PitchActions.setScalarTranspose(2, 0, 1);
+            Singer.PitchActions.setScalarTranspose(3, 0, 2);
+            expect(turtle.singer.scalarTransposition).toBe(5);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([2, 3]);
+
+            callbacks["_scalar_transposition_0_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(3);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([3]);
+
+            callbacks["_scalar_transposition_0_2"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+        });
+
+        test("nested setScalarTranspose blocks with identical values clean up correctly out of order", () => {
+            Singer.PitchActions.setScalarTranspose(2, 0, 1);
+            Singer.PitchActions.setScalarTranspose(2, 0, 2);
+            expect(turtle.singer.scalarTransposition).toBe(4);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([2, 2]);
+
+            callbacks["_scalar_transposition_0_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(2);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([2]);
+
+            callbacks["_scalar_transposition_0_2"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+        });
+
+        test("nested setSemitoneTranspose blocks have isolated listeners and pop in order", () => {
+            Singer.PitchActions.setSemitoneTranspose(4, 0, 1);
+            Singer.PitchActions.setSemitoneTranspose(7, 0, 2);
+            expect(turtle.singer.transposition).toBe(11);
+            expect(turtle.singer.transpositionValues).toEqual([4, 7]);
+
+            callbacks["_transposition_0_2"]();
+            expect(turtle.singer.transposition).toBe(4);
+            expect(turtle.singer.transpositionValues).toEqual([4]);
+
+            callbacks["_transposition_0_1"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+        });
+
+        test("nested setSemitoneTranspose blocks restore correct state when outer clamp finishes before inner clamp", () => {
+            Singer.PitchActions.setSemitoneTranspose(4, 0, 1);
+            Singer.PitchActions.setSemitoneTranspose(7, 0, 2);
+            expect(turtle.singer.transposition).toBe(11);
+            expect(turtle.singer.transpositionValues).toEqual([4, 7]);
+
+            callbacks["_transposition_0_1"]();
+            expect(turtle.singer.transposition).toBe(7);
+            expect(turtle.singer.transpositionValues).toEqual([7]);
+
+            callbacks["_transposition_0_2"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+        });
+
+        test("nested setRatioTranspose blocks have isolated listeners and pop in order", () => {
+            Singer.PitchActions.setRatioTranspose(1.5, 0, 1);
+            Singer.PitchActions.setRatioTranspose(2.0, 0, 2);
+            expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
+
+            callbacks["_transposition_ratio_0_2"]();
+            expect(turtle.singer.transpositionRatios).toEqual([1.5]);
+
+            callbacks["_transposition_ratio_0_1"]();
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+        });
+
+        test("nested setRatioTranspose blocks restore correct state when outer clamp finishes before inner clamp", () => {
+            Singer.PitchActions.setRatioTranspose(1.5, 0, 1);
+            Singer.PitchActions.setRatioTranspose(2.0, 0, 2);
+            expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
+
+            callbacks["_transposition_ratio_0_1"]();
+            expect(turtle.singer.transpositionRatios).toEqual([2.0]);
+
+            callbacks["_transposition_ratio_0_2"]();
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+        });
+
+        test("nested invert blocks have isolated listeners and pop in order", () => {
+            Singer.PitchActions.invert("C", 4, "even", 0, 1);
+            Singer.PitchActions.invert("G", 4, "odd", 0, 2);
+            expect(turtle.singer.invertList).toHaveLength(2);
+
+            callbacks["_invert_0_2"]();
+            expect(turtle.singer.invertList).toHaveLength(1);
+
+            callbacks["_invert_0_1"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+        });
+
+        test("nested invert blocks restore correct state when outer clamp finishes before inner clamp", () => {
+            Singer.PitchActions.invert("C", 4, "even", 0, 1);
+            Singer.PitchActions.invert("G", 4, "odd", 0, 2);
+            expect(turtle.singer.invertList).toHaveLength(2);
+
+            callbacks["_invert_0_1"]();
+            expect(turtle.singer.invertList).toHaveLength(1);
+            expect(turtle.singer.invertList[0]).toEqual(["G", 4, "odd"]);
+
+            callbacks["_invert_0_2"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+        });
+
+        test("listener callbacks are idempotent and ignore duplicate dispatches", () => {
+            Singer.PitchActions.setScalarTranspose(2, 0, 1);
+            callbacks["_scalar_transposition_0_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+
+            // Second dispatch should be a no-op
+            callbacks["_scalar_transposition_0_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect(turtle.singer.scalarTranspositionValues).toEqual([]);
+
+            Singer.PitchActions.setSemitoneTranspose(3, 0, 2);
+            callbacks["_transposition_0_2"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+
+            callbacks["_transposition_0_2"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+
+            Singer.PitchActions.setRatioTranspose(1.5, 0, 3);
+            callbacks["_transposition_ratio_0_3"]();
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+
+            callbacks["_transposition_ratio_0_3"]();
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+
+            Singer.PitchActions.invert("C", 4, "even", 0, 4);
+            callbacks["_invert_0_4"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+
+            callbacks["_invert_0_4"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+        });
+
+        test("setSemitoneTranspose preserves applied delta if invertList changes before clamp exit", () => {
+            turtle.singer.invertList = [["C", 4, "even"]];
+            Singer.PitchActions.setSemitoneTranspose(3, 0, 1);
+            expect(turtle.singer.transposition).toBe(-3);
+
+            // Invert clamp finishes while semitone transpose is still active
+            turtle.singer.invertList = [];
+
+            // Semitone clamp finishes: should undo -3 (restoring 0) rather than dynamically subtracting +3
+            callbacks["_transposition_0_1"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect(turtle.singer.transpositionValues).toEqual([]);
+        });
+
+        test("invert with invalid mode does not push to invertList or pop existing entries on cleanup", () => {
+            Singer.PitchActions.invert("C", 4, "even", 0, 1);
+            Singer.PitchActions.invert("D", 4, "invalid_mode", 0, 2);
+            expect(turtle.singer.invertList).toHaveLength(1);
+
+            callbacks["_invert_0_2"]();
+            expect(turtle.singer.invertList).toHaveLength(1);
+            expect(turtle.singer.invertList[0]).toEqual(["C", 4, "even"]);
+
+            callbacks["_invert_0_1"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+        });
+    });
+
+    describe("concurrent re-entry listener disambiguation (real setTurtleListener)", () => {
+        beforeEach(() => {
+            turtle.listeners = {};
+            activity.stage = {
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn()
+            };
+            activity.logo.stage = activity.stage;
+            activity.logo.turtles = activity.turtles;
+            activity.logo.setTurtleListener = (t, name, cb) => {
+                const tur = activity.turtles.ithTurtle(t);
+                if (name in tur.listeners) {
+                    activity.stage.removeEventListener(name, tur.listeners[name], false);
+                }
+                tur.listeners[name] = cb;
+                activity.stage.addEventListener(name, cb, false);
+            };
+        });
+
+        test("concurrent setScalarTranspose with undefined blk allocates suffixed listener names and cleans up independently", () => {
+            Singer.PitchActions.setScalarTranspose(2, 0, undefined);
+            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(true);
+
+            Singer.PitchActions.setScalarTranspose(3, 0, undefined);
+            expect("_scalar_transposition_0_undefined_1" in turtle.listeners).toBe(true);
+            expect(turtle.singer.scalarTransposition).toBe(5);
+
+            // Fire inner callback
+            turtle.listeners["_scalar_transposition_0_undefined_1"]();
+            expect(turtle.singer.scalarTransposition).toBe(2);
+            expect("_scalar_transposition_0_undefined_1" in turtle.listeners).toBe(false);
+            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(true);
+
+            // Fire outer callback
+            turtle.listeners["_scalar_transposition_0_undefined"]();
+            expect(turtle.singer.scalarTransposition).toBe(0);
+            expect("_scalar_transposition_0_undefined" in turtle.listeners).toBe(false);
+        });
+
+        test("concurrent setSemitoneTranspose with identical blk allocates suffixed listener names and cleans up independently", () => {
+            Singer.PitchActions.setSemitoneTranspose(4, 0, 1);
+            expect("_transposition_0_1" in turtle.listeners).toBe(true);
+
+            Singer.PitchActions.setSemitoneTranspose(7, 0, 1);
+            expect("_transposition_0_1_1" in turtle.listeners).toBe(true);
+            expect(turtle.singer.transposition).toBe(11);
+
+            // Fire outer callback first (out of order)
+            turtle.listeners["_transposition_0_1"]();
+            expect(turtle.singer.transposition).toBe(7);
+            expect("_transposition_0_1" in turtle.listeners).toBe(false);
+            expect("_transposition_0_1_1" in turtle.listeners).toBe(true);
+
+            // Fire inner callback second
+            turtle.listeners["_transposition_0_1_1"]();
+            expect(turtle.singer.transposition).toBe(0);
+            expect("_transposition_0_1_1" in turtle.listeners).toBe(false);
+        });
+
+        test("concurrent setRatioTranspose with undefined blk allocates suffixed listener names and cleans up independently", () => {
+            Singer.PitchActions.setRatioTranspose(1.5, 0, undefined);
+            expect("_transposition_ratio_0_undefined" in turtle.listeners).toBe(true);
+
+            Singer.PitchActions.setRatioTranspose(2.0, 0, undefined);
+            expect("_transposition_ratio_0_undefined_1" in turtle.listeners).toBe(true);
+            expect(turtle.singer.transpositionRatios).toEqual([1.5, 2.0]);
+
+            turtle.listeners["_transposition_ratio_0_undefined"]();
+            expect(turtle.singer.transpositionRatios).toEqual([2.0]);
+            expect("_transposition_ratio_0_undefined" in turtle.listeners).toBe(false);
+
+            turtle.listeners["_transposition_ratio_0_undefined_1"]();
+            expect(turtle.singer.transpositionRatios).toEqual([]);
+            expect("_transposition_ratio_0_undefined_1" in turtle.listeners).toBe(false);
+        });
+
+        test("concurrent invert with identical blk allocates suffixed listener names and cleans up independently", () => {
+            Singer.PitchActions.invert("C", 4, "even", 0, 1);
+            expect("_invert_0_1" in turtle.listeners).toBe(true);
+
+            Singer.PitchActions.invert("G", 4, "odd", 0, 1);
+            expect("_invert_0_1_1" in turtle.listeners).toBe(true);
+            expect(turtle.singer.invertList).toHaveLength(2);
+
+            turtle.listeners["_invert_0_1"]();
+            expect(turtle.singer.invertList).toHaveLength(1);
+            expect(turtle.singer.invertList[0]).toEqual(["G", 4, "odd"]);
+            expect("_invert_0_1" in turtle.listeners).toBe(false);
+
+            turtle.listeners["_invert_0_1_1"]();
+            expect(turtle.singer.invertList).toHaveLength(0);
+            expect("_invert_0_1_1" in turtle.listeners).toBe(false);
         });
     });
 });

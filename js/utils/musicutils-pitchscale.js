@@ -66,6 +66,7 @@ if (typeof module !== "undefined" && module.exports) {
     var {
         generateNoteNames,
         getCurrentEDO,
+        normalizeEDO,
         getEdoNoteNamePosition,
         isTrueEDO,
         isCustomTemperament,
@@ -117,9 +118,27 @@ var NOTESYMBOLS = {
  * @param {string} keySignature - The key signature string.
  * @returns {Array} An array containing the key and mode.
  */
+/**
+ * The tonic a Set Key block plays for a letter with a double accidental, which no key
+ * signature uses: the same pitch named as a key in NOTESSHARP (for 𝄪) or NOTESFLAT (for 𝄫),
+ * e.g. C𝄪 is D and F𝄫 is E♭. Null for anything else.
+ * @param {string} name - A tonic such as "C𝄪", "Fbb" or "Gx".
+ * @returns {string|null}
+ */
+var _enharmonicKeyForDoubleAccidental = name => {
+    const match = /^([A-G])(𝄪|x|##|♯♯|𝄫|bb|♭♭)$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const sharp = ["𝄪", "x", "##", "♯♯"].includes(match[2]);
+    const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]];
+    const pitchClass = (natural + (sharp ? 2 : -2) + 12) % 12;
+    return (sharp ? NOTESSHARP : NOTESFLAT)[pitchClass];
+};
+
 var keySignatureToMode = keySignature => {
     // Convert from "A Minor" to "A" and "MINOR"
-    if (keySignature === "" || keySignature === null) {
+    if (typeof keySignature !== "string" || keySignature.trim() === "") {
         return ["C", "major"];
     }
 
@@ -155,6 +174,14 @@ var keySignatureToMode = keySignature => {
     } else if (key === "F" + FLAT) {
         parts = keySignature.split(" ");
         key = "F" + FLAT;
+    } else if (key === "E" + SHARP) {
+        // Like B♯, C♭ and F♭: not in NOTESSHARP or NOTESFLAT, so it fell through to the
+        // "invalid key" branch below and E♯ major played C major.
+        parts = keySignature.split(" ");
+        key = "E" + SHARP;
+    } else if (_enharmonicKeyForDoubleAccidental(key) !== null) {
+        // C𝄪 major used to play C major too.
+        key = _enharmonicKeyForDoubleAccidental(key);
     } else if (SOLFEGENAMES1.includes(key)) {
         // This conversion will be a bit iffy depending upon the current mode.
 
@@ -216,6 +243,12 @@ var keySignatureToMode = keySignature => {
  * @returns {Array} An array containing the scale notes, solfege with half-steps, key signature, and mode.
  */
 var getScaleAndHalfSteps = (keySignature, edo = 12) => {
+    // Normalise before branching: getModePattern already falls back to
+    // the 12-EDO pattern for a bad EDO, but the branch below keys off
+    // the raw value, so Infinity or NaN returned the EDO name table
+    // where the 12-EDO path returns solfege slots. After normalising,
+    // a bad EDO takes exactly the 12-EDO path.
+    edo = normalizeEDO(edo);
     // Determine scale and half-step pattern from key signature
     const obj = keySignatureToMode(keySignature);
     let myKeySignature = obj[0];
@@ -306,6 +339,43 @@ var getSharpFlatPreference = keySignature => {
 };
 
 /**
+ * Where a letter with one sharp or flat sits in an EDO name table that leaves it out, for a
+ * table that spaces sharps and flats as meantone does (X♯ one chromatic step above X, the
+ * step being C→D minus E→F). 19 EDO writes E♯ and B♯ but not F♭ and C♭, which are the
+ * same pitches there; the 12-EDO fallback played F♭ as E and C♭ as B instead.
+ * @param {Array<string>} edoNames - generateNoteNames(edo).
+ * @param {string} name - A letter with one ♯ or ♭, e.g. "F♭".
+ * @returns {Array|null} [the table's name for that pitch, octave shift], or null.
+ */
+var _edoEnharmonicSlot = (edoNames, name) => {
+    const match = /^([A-G])([♯♭])$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const n = edoNames.length;
+    const at = letter => edoNames.indexOf(letter);
+    const chromatic = at("D") - at("C") - (at("F") - at("E"));
+    if (["C", "D", "E", "F"].some(letter => at(letter) === -1) || chromatic < 1) {
+        return null;
+    }
+    const meantone = ["C", "D", "E", "F", "G", "A", "B"].every(letter => {
+        const sharp = at(letter + SHARP);
+        const flat = at(letter + FLAT);
+        return (
+            at(letter) !== -1 &&
+            (sharp === -1 || sharp === (at(letter) + chromatic) % n) &&
+            (flat === -1 || flat === (at(letter) - chromatic + n) % n)
+        );
+    });
+    if (!meantone) {
+        return null;
+    }
+    const position = at(match[1]) + (match[2] === SHARP ? chromatic : -chromatic);
+    const octaveShift = Math.floor(position / n);
+    return [edoNames[position - octaveShift * n], octaveShift];
+};
+
+/**
  * Convert a pitch, octave, and key signature to a numeric representation.
  * @function
  * @param {string} pitch - The pitch name (e.g., C, D, E).
@@ -315,6 +385,9 @@ var getSharpFlatPreference = keySignature => {
  * @returns {number} The numeric representation of the pitch.
  */
 var pitchToNumber = (pitch, octave, keySignature, temperament) => {
+    if (typeof pitch !== "string") {
+        return 0;
+    }
     const currentEDO = getCurrentEDO(temperament);
     // Calculate the pitch index based on pitch and octave.
     if (pitch.toUpperCase() === "R") {
@@ -323,43 +396,53 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
     const originalPitch = pitch;
     // Check for flat, sharp, double flat, or double sharp.
     let transposition = 0;
-    const len = pitch.length;
-    let lastOne, lastTwo;
-    if (len > 1) {
-        if (len > 2) {
-            lastTwo = pitch.slice(len - 2);
-            //Unsure why slice is not working for double flats and double sharps.
-            lastOne = pitch.substring(1, len);
-            if (lastTwo === "bb") {
-                pitch = pitch.substring(0, 1);
-                transposition -= 2;
-            } else if (lastOne === DOUBLEFLAT) {
-                pitch = pitch.substring(0, 1);
-                transposition -= 2;
-            } else if (lastTwo === "##" || lastTwo === "*" || lastTwo === DOUBLESHARP) {
-                pitch = pitch.substring(0, 1);
-                transposition += 2;
-            } else if (
-                lastTwo === "#b" ||
-                lastTwo === SHARP + FLAT ||
-                lastTwo === "b#" ||
-                lastTwo === FLAT + SHARP
-            ) {
-                // Not sure this could occur... but just in case.
-                pitch = pitch.slice(0, len - 2);
-            }
-        }
+    if (pitch.length > 1) {
+        const doubleFlat = pitch.endsWith("bb")
+            ? "bb"
+            : pitch.endsWith(FLAT + FLAT)
+              ? FLAT + FLAT
+              : pitch.endsWith(DOUBLEFLAT)
+                ? DOUBLEFLAT
+                : null;
+        const doubleSharp = pitch.endsWith("##")
+            ? "##"
+            : pitch.endsWith(SHARP + SHARP)
+              ? SHARP + SHARP
+              : pitch.endsWith(DOUBLESHARP)
+                ? DOUBLESHARP
+                : null;
 
-        if (pitch.length > 1) {
-            lastOne = pitch.slice(len - 1);
+        if (doubleFlat) {
+            pitch = pitch.slice(0, -doubleFlat.length);
+            transposition -= 2;
+        } else if (doubleSharp) {
+            pitch = pitch.slice(0, -doubleSharp.length);
+            transposition += 2;
+        } else if (
+            pitch.endsWith("#b") ||
+            pitch.endsWith(SHARP + FLAT) ||
+            pitch.endsWith("#" + FLAT) ||
+            pitch.endsWith(SHARP + "b") ||
+            pitch.endsWith("b#") ||
+            pitch.endsWith(FLAT + SHARP) ||
+            pitch.endsWith("b" + SHARP) ||
+            pitch.endsWith(FLAT + "#")
+        ) {
+            // Mixed sharp+flat cancels out to a natural; this must be checked
+            // before the single-accidental checks below, since a mixed suffix
+            // also ends in "b" or "#" and would otherwise be caught by those
+            // first, stripping only one character instead of both.
+            pitch = pitch.slice(0, -2);
+        } else {
+            const lastOne = pitch.slice(-1);
             if (lastOne === "b" || lastOne === FLAT) {
-                pitch = pitch.slice(0, len - 1);
+                pitch = pitch.slice(0, -1);
                 transposition -= 1;
             } else if (lastOne === "#" || lastOne === SHARP) {
-                pitch = pitch.slice(0, len - 1);
+                pitch = pitch.slice(0, -1);
                 transposition += 1;
             } else if (lastOne === "x" || lastOne === "*") {
-                pitch = pitch.slice(0, len - 1);
+                pitch = pitch.slice(0, -1);
                 transposition += 2;
             }
         }
@@ -417,7 +500,7 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
     } else {
         // obj[1] is the solfege mapping for the current key/mode
         const obj = getScaleAndHalfSteps(keySignature);
-        if (obj[1].includes(pitch.toLowerCase())) {
+        if (pitch.length > 0 && obj[1].includes(pitch.toLowerCase())) {
             pitchNumber = obj[1].indexOf(pitch.toLowerCase());
         } else {
             console.debug("pitch " + pitch + " not found in mode.");
@@ -571,16 +654,31 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
             }
         }
 
-        // Special case: diminished 2nd (from unison)
+        // A diminished 2nd sounds the same as the unison but is a second, so it
+        // takes the next letter name spelled at the root's pitch: C to D𝄫, E to F♭,
+        // E𝄪 to F♯. Work this out from pitch numbers in a fixed reference octave
+        // (since getNumber clamps octaves outside 0..10) rather than from the major
+        // 2nd, which can need more accidentals than priorAttrs holds (F𝄪♯ from E𝄪).
         else if (interval === "diminished 2") {
-            majorNote = findMajorInterval("perfect 1");
-            accidental = majorNote[0].substring(1, majorNote[0].length);
-            index1 = priorAttrs.indexOf(accidental);
-            if (index1 === 0) {
-                accidental = priorAttrs[index1] + FLAT;
+            const letter = pitches[(pitches.indexOf(pitch1.toUpperCase()) + 1) % 7];
+            const octave = letter === "C" ? octave1 + 1 : octave1;
+            const normalizedRoot = note1
+                .replaceAll(SHARP + SHARP, DOUBLESHARP)
+                .replaceAll(FLAT + FLAT, DOUBLEFLAT);
+            const refOctave = 4;
+            const nextRefOctave = letter === "C" ? refOctave + 1 : refOctave;
+            const offset =
+                getNumber(normalizedRoot, refOctave, "equal") -
+                getNumber(letter, nextRefOctave, "equal");
+            const naturalIndex = priorAttrs.indexOf("");
+            if (offset < -2) {
+                accidental = DOUBLEFLAT + FLAT.repeat(-offset - 2);
+            } else if (offset > 2) {
+                accidental = DOUBLESHARP + SHARP.repeat(offset - 2);
             } else {
-                accidental = priorAttrs[index1 - 1];
+                accidental = priorAttrs[naturalIndex + offset];
             }
+            majorNote = [letter, octave];
         }
 
         // Handle standard diminished intervals not covered by microtonal cases
@@ -747,6 +845,13 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
 var numberToPitch = (i, temperament, startPitch, offset, activity) => {
     // Calculate the pitch and octave based on index.
     // We start at A0.
+    // A non-finite pitch number has no pitch: return the A0 default (the
+    // fallback #9126 specified for this hang class) instead of letting
+    // -Infinity spin the normalisation below forever or NaN/Infinity
+    // fall through to an undefined note name.
+    if (!Number.isFinite(i)) {
+        return ["A", 0];
+    }
     if (temperament === undefined) {
         temperament = "equal";
     }
@@ -755,9 +860,26 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
     let n = 0;
     let pitchNumber;
     if (i < 0) {
-        while (i < 0) {
+        // Bump up by whole octaves in one step, the way numberToPitchSharp
+        // converts with modulo arithmetic: adding one octave per loop
+        // iteration needs ~10^306 iterations for a finite input like
+        // -1e308, which freezes the main thread just the same.
+        // A negative input always needs at least one octave bump: for a
+        // subnormal like -Number.MIN_VALUE, -i / currentEDO underflows to
+        // 0, so Math.ceil alone gives n = 0 and the rounded-up remainder
+        // then lands one octave too high (["A", 1] instead of ["A", 0]).
+        n = Math.max(1, Math.ceil(-i / currentEDO)); // Count octave bump ups.
+        // Normalise with remainder arithmetic instead of i += n * currentEDO:
+        // the remainder is exact, while the addition rounds the adjusted
+        // value at that magnitude (returning the wrong note for -1e308) and
+        // overflows to Infinity for -Number.MAX_VALUE (returning an
+        // undefined note). The octave count n is applied separately below.
+        // Keep the sub-octave remainder as-is: a second modulo would turn a
+        // remainder that rounds up to exactly currentEDO (e.g. for
+        // -Number.EPSILON) into 0 and shift the octave by one.
+        i %= currentEDO;
+        if (i < 0) {
             i += currentEDO;
-            n += 1; // Count octave bump ups.
         }
 
         if (isTrueEDO(temperament)) {
@@ -900,10 +1022,18 @@ var getNoteFromSolfege = (
     octave,
     transpositionFloor
 ) => {
-    let sharpFlat = false;
-    if (["#", SHARP, FLAT, "b"].includes(noteArg.slice(-1))) {
-        sharpFlat = true;
+    if (typeof noteArg !== "string" || noteArg.length === 0) {
+        return null;
     }
+    const normalizedNoteArg = noteArg.replace(/##$/g, DOUBLESHARP).replace(/bb$/g, DOUBLEFLAT);
+    const doubleSharp = normalizedNoteArg.endsWith(DOUBLESHARP);
+    const doubleFlat = normalizedNoteArg.endsWith(DOUBLEFLAT);
+    const accidentalLength = doubleSharp || doubleFlat ? DOUBLESHARP.length : 0;
+    const solfegeRoot = accidentalLength
+        ? normalizedNoteArg.slice(0, -accidentalLength)
+        : normalizedNoteArg;
+    const sharpFlat =
+        doubleSharp || doubleFlat || ["#", SHARP, FLAT, "b"].includes(normalizedNoteArg.slice(-1));
 
     if (!keySignature) {
         keySignature = "C major";
@@ -949,25 +1079,31 @@ var getNoteFromSolfege = (
         offset = 0;
     }
 
+    // The key's offset, before the syllable's own accidental is added to it.
+    const keyOffset = offset;
     if (sharpFlat) {
-        if (noteArg.slice(-1) === "#") {
+        if (doubleSharp) {
+            offset += 2;
+        } else if (doubleFlat) {
+            offset -= 2;
+        } else if (normalizedNoteArg.slice(-1) === "#") {
             offset += 1;
-        } else if (noteArg.slice(-1) === SHARP) {
+        } else if (normalizedNoteArg.slice(-1) === SHARP) {
             offset += 1;
-        } else if (noteArg.slice(-1) === FLAT) {
+        } else if (normalizedNoteArg.slice(-1) === FLAT) {
             offset -= 1;
-        } else if (noteArg.slice(-1) === "b") {
+        } else if (normalizedNoteArg.slice(-1) === "b") {
             offset -= 1;
         }
     }
 
     let solfegePart;
-    if (halfSteps.includes(noteArg.slice(0, 1).toLowerCase())) {
-        solfegePart = noteArg.slice(0, 1).toLowerCase();
-    } else if (halfSteps.includes(noteArg.slice(0, 2).toLowerCase())) {
-        solfegePart = noteArg.slice(0, 2).toLowerCase();
-    } else if (halfSteps.includes(noteArg.slice(0, 3).toLowerCase())) {
-        solfegePart = noteArg.slice(0, 3).toLowerCase();
+    if (halfSteps.includes(solfegeRoot.slice(0, 1).toLowerCase())) {
+        solfegePart = solfegeRoot.slice(0, 1).toLowerCase();
+    } else if (halfSteps.includes(solfegeRoot.slice(0, 2).toLowerCase())) {
+        solfegePart = solfegeRoot.slice(0, 2).toLowerCase();
+    } else if (halfSteps.includes(solfegeRoot.slice(0, 3).toLowerCase())) {
+        solfegePart = solfegeRoot.slice(0, 3).toLowerCase();
     } else {
         // The note should already be translated, but just in case...
         // Reverse any i18n
@@ -1007,10 +1143,33 @@ var getNoteFromSolfege = (
         }
 
         let note = thisScale[index];
-        // In non-12 EDO temperaments, enharmonic spellings are distinct
-        // pitches, so the resolved note must honor the input's accidental.
-        if (octaveLength !== 12 && sharpFlat) {
-            if (noteArg.slice(-1) === "#" || noteArg.slice(-1) === SHARP) {
+        const degreeName =
+            octaveLength !== 12 && movable
+                ? _movableDegreeName(keySignature, octaveLength, solfegePart, offset - keyOffset)
+                : null;
+        if (degreeName !== null) {
+            // getScaleAndHalfSteps() hands every natural tonic the flat list, so ti in
+            // G major came out G♭. 12 EDO respells it by the key later; outside 12 EDO
+            // G♭ and F♯ are different pitches, so take the degree from the scale this EDO
+            // builds for the key, the one Scalar Step walks. Its octave is the one that
+            // puts its letter nearest the 12-EDO note: C♭ for a B goes up one, B♯ for a
+            // C down one, and a 5-EDO scale that runs out of letters carries on above.
+            const letterPosition = (name, oct) => 7 * oct + "CDEFGAB".indexOf(name[0]);
+            octave += Math.round(
+                (letterPosition(note, octave) - letterPosition(degreeName, octave)) / 7
+            );
+            note = degreeName;
+        } else if (octaveLength !== 12 && sharpFlat) {
+            // In non-12 EDO temperaments, enharmonic spellings are distinct
+            // pitches, so the resolved note must honor the input's accidental.
+            // Use the already-parsed doubleSharp/normalizedNoteArg values rather
+            // than re-checking the raw noteArg, so ASCII ("##") and Unicode
+            // (DOUBLESHARP) double-sharp spellings resolve the same way.
+            if (
+                doubleSharp ||
+                normalizedNoteArg.slice(-1) === "#" ||
+                normalizedNoteArg.slice(-1) === SHARP
+            ) {
                 note = NOTESSHARP[index];
             } else {
                 note = NOTESFLAT[index];
@@ -1023,6 +1182,72 @@ var getNoteFromSolfege = (
         }
 
         return [note, octave, transpositionFloor];
+    }
+
+    return null;
+};
+
+/**
+ * The name movable Do gives a syllable outside 12 EDO: the degree of the scale the
+ * temperament builds for the key, moved by the syllable's own accidental. ti♯ in G
+ * major is F𝄪, which 19 EDO plays as G♭, not the G the 12-EDO lists give.
+ * @param {string} keySignature - The key, e.g. "G major".
+ * @param {number} edo - Pitches per octave.
+ * @param {string} syllable - The natural syllable, do to ti.
+ * @param {number} accidental - Chromatic steps the syllable adds (♯ +1, 𝄫 -2, …).
+ * @returns {string|null} The note name, or null when the scale isn't seven notes
+ *     or the temperament has no name for the altered degree.
+ */
+const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
+    const buildScaleFn =
+        typeof buildScale === "function"
+            ? buildScale
+            : typeof require !== "undefined"
+              ? require("./musicutils-buildscale").buildScale
+              : null;
+    const scale = buildScaleFn ? buildScaleFn(keySignature, edo)[0] : [];
+    const degree = SOLFEGENAMES.indexOf(syllable);
+    // Any seven-note scale names its degrees, even when an EDO without double
+    // sharps spells one with a letter twice: E♯ major in 19 EDO is E♯ G♭ A♭ A♯ B♯
+    // D♭ E♭ (F𝄪 is G♭ there), and the 12-EDO fallback, F G A A♯ C D E, is
+    // another set of pitches.
+    if (scale.length !== 8 || degree === -1) {
+        return null;
+    }
+
+    const name = scale[degree];
+    let alteration = accidental;
+    for (const sign of name.slice(1)) {
+        alteration += { [SHARP]: 1, [FLAT]: -1, [DOUBLESHARP]: 2, [DOUBLEFLAT]: -2 }[sign] || 0;
+    }
+
+    if (Math.abs(alteration) > 2) {
+        return null;
+    }
+
+    // The name as the temperament's own table spells it: 31 EDO writes a double
+    // sharp as ♯♯. 19 EDO has no double sharps, so F𝄪 is the step a sharp is
+    // above F♯ again: G♭ there.
+    const names = generateNoteNames(edo);
+    const letter = name[0];
+    const sign = alteration > 0 ? SHARP : FLAT;
+    const spellings =
+        alteration === 0
+            ? [""]
+            : Math.abs(alteration) === 1
+              ? [sign]
+              : [alteration > 0 ? DOUBLESHARP : DOUBLEFLAT, sign + sign];
+    for (const accidentals of spellings) {
+        if (names.includes(letter + accidentals)) {
+            return letter + accidentals;
+        }
+    }
+
+    const natural = names.indexOf(letter);
+    const single = names.indexOf(letter + sign);
+    if (Math.abs(alteration) === 2 && natural !== -1 && single !== -1) {
+        const n = names.length;
+        return names[(((2 * single - natural) % n) + n) % n];
     }
 
     return null;
@@ -1172,7 +1397,7 @@ function getNote(
     let articulation;
 
     if (
-        temperament in PreDefinedTemperaments ||
+        Object.prototype.hasOwnProperty.call(PreDefinedTemperaments, temperament) ||
         (isCustomTemperament(temperament) && isEquallyTempered(temperament))
     ) {
         // Check for double flat or double sharp. Since bb and x behave
@@ -1234,10 +1459,38 @@ function getNote(
             // would prematurely convert them to enharmonic equivalents and corrupt
             // the octave calculation.
             const edoNames = generateNoteNames(octaveLength);
-            const normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            let normalizedName = noteArg.replaceAll("#", SHARP).replaceAll("b", FLAT);
+            // Fixed Do with an accidental names a letter: mi♯ is E♯. Resolving it in
+            // 12-EDO semitones instead gave F, a different pitch in 19 and 31 EDO.
+            const solfegeLetter = /^(do|re|mi|fa|sol|la|ti|si)([♯♭])$/u.exec(normalizedName);
+            if (!movable && solfegeLetter !== null) {
+                normalizedName =
+                    { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B", si: "B" }[
+                        solfegeLetter[1]
+                    ] + solfegeLetter[2];
+            }
             const edoIdx = edoNames.indexOf(normalizedName);
+            const keyTonic = keySignature ? keySignatureToMode(keySignature)[0] : null;
+            const enharmonicSlot =
+                edoIdx === -1 ? _edoEnharmonicSlot(edoNames, normalizedName) : null;
             if (edoIdx !== -1) {
                 note = edoNames[edoIdx];
+            } else if (enharmonicSlot !== null) {
+                note = enharmonicSlot[0];
+                octave += enharmonicSlot[1];
+            } else if (
+                normalizedName === "C" + FLAT &&
+                keyTonic === "C" + FLAT &&
+                edoNames.includes("B" + SHARP)
+            ) {
+                note = "B" + SHARP;
+                octave -= 1;
+            } else if (
+                normalizedName === "F" + FLAT &&
+                keyTonic === "F" + FLAT &&
+                edoNames.includes("E" + SHARP)
+            ) {
+                note = "E" + SHARP;
             } else if (noteArg in EXTRATRANSPOSITIONS) {
                 octave += EXTRATRANSPOSITIONS[noteArg][1];
                 note = EXTRATRANSPOSITIONS[noteArg][0];
@@ -1580,6 +1833,7 @@ function getNote(
 }
 
 var MusicUtilsPitchScale = {
+    _enharmonicKeyForDoubleAccidental,
     NOTESYMBOLS,
     keySignatureToMode,
     getScaleAndHalfSteps,
@@ -1588,7 +1842,8 @@ var MusicUtilsPitchScale = {
     getNoteFromInterval,
     numberToPitch,
     getNoteFromSolfege,
-    getNote
+    getNote,
+    _edoEnharmonicSlot
 };
 
 if (typeof module !== "undefined" && module.exports) {

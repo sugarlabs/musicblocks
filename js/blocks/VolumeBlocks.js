@@ -20,6 +20,53 @@
 /* exported setupVolumeBlocks */
 
 function setupVolumeBlocks(activity) {
+    const normalizeDrumName = name =>
+        name
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, " ")
+            .trim();
+
+    const resolveSynthFromTables = rawName => {
+        const trimmed = typeof rawName === "string" ? rawName.trim() : "";
+        if (!trimmed) return null;
+
+        const normalizedVoice = trimmed.toLowerCase();
+        for (const voice in VOICENAMES) {
+            const entry = VOICENAMES[voice];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0].trim().toLowerCase() : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1].trim().toLowerCase() : "";
+            if (
+                (displayName && displayName === normalizedVoice) ||
+                (technicalName && technicalName === normalizedVoice)
+            ) {
+                return entry[1];
+            }
+        }
+
+        const normalizedDrum = normalizeDrumName(trimmed);
+        if (!normalizedDrum) return null;
+
+        for (const drum in DRUMNAMES) {
+            const entry = DRUMNAMES[drum];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0] : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1] : "";
+            const normDisplay = displayName ? normalizeDrumName(displayName) : "";
+            const normTech = technicalName ? normalizeDrumName(technicalName) : "";
+
+            if (
+                (normDisplay && normDisplay === normalizedDrum) ||
+                (normTech && normTech === normalizedDrum)
+            ) {
+                return technicalName;
+            }
+        }
+
+        return null;
+    };
+
     /**
      * Represents a SynthVolumeBlock.
      * Extends LeftBlock.
@@ -73,10 +120,14 @@ function setupVolumeBlocks(activity) {
          * @returns {number} The synth volume.
          */
         arg(logo, turtle, blk, receivedArg) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "synth volume"]);
             } else {
@@ -146,10 +197,14 @@ function setupVolumeBlocks(activity) {
          * @returns {number} The master volume.
          */
         arg(logo, turtle, blk) {
+            const connections = activity.blocks.blockList[blk]?.connections;
+            const parentId = connections?.[0];
             if (
                 logo.inStatusMatrix &&
-                activity.blocks.blockList[activity.blocks.blockList[blk].connections[0]].name ===
-                    "print"
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in activity.blocks.blockList &&
+                activity.blocks.blockList[parentId]?.name === "print"
             ) {
                 logo.statusFields.push([blk, "volume"]);
             } else {
@@ -388,7 +443,7 @@ function setupVolumeBlocks(activity) {
                 arg0 = args[0];
             }
 
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || Number.isNaN(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 50;
             } else {
@@ -414,27 +469,7 @@ function setupVolumeBlocks(activity) {
             }
 
             if (synth === null) {
-                for (const voice in VOICENAMES) {
-                    if (VOICENAMES[voice][0] === arg0) {
-                        synth = VOICENAMES[voice][1];
-                        break;
-                    } else if (VOICENAMES[voice][1] === arg0) {
-                        synth = arg0;
-                        break;
-                    }
-                }
-            }
-
-            if (synth === null) {
-                for (const drum in DRUMNAMES) {
-                    if (DRUMNAMES[drum][0].replace("-", " ") === arg0) {
-                        synth = DRUMNAMES[drum][1];
-                        break;
-                    } else if (DRUMNAMES[drum][1].replace("-", " ") === arg0) {
-                        synth = arg0;
-                        break;
-                    }
-                }
+                synth = resolveSynthFromTables(arg0);
             }
 
             if (synth === null) {
@@ -462,7 +497,7 @@ function setupVolumeBlocks(activity) {
                 Singer.setSynthVolume(logo, turtle, synth, arg1);
             }
 
-            const listenerName = "_synthvolume_" + turtle;
+            const listenerName = "_synthvolume_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -570,7 +605,7 @@ function setupVolumeBlocks(activity) {
             }
 
             let arg1;
-            if (args[1] === null || typeof args[1] !== "number") {
+            if (args[1] === null || typeof args[1] !== "number" || Number.isNaN(args[1])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg1 = 50;
             } else {
@@ -620,7 +655,7 @@ function setupVolumeBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             if (args.length === 1) {
-                if (typeof args[0] !== "number") {
+                if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else {
                     if (args[0] === 100 || args[0] === -100) {
@@ -670,7 +705,7 @@ function setupVolumeBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             if (args.length === 1) {
-                if (typeof args[0] !== "number") {
+                if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else {
                     Singer.VolumeActions.setMasterVolume(args[0], turtle, blk);
@@ -727,7 +762,7 @@ function setupVolumeBlocks(activity) {
             }
 
             let arg;
-            if (args[0] === null || typeof args[0] !== "number") {
+            if (args[0] === null || typeof args[0] !== "number" || Number.isNaN(args[0])) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 50;
             } else {
@@ -751,7 +786,7 @@ function setupVolumeBlocks(activity) {
                 Singer.setMasterVolume(logo, arg);
             }
 
-            const listenerName = "_volume_" + turtle;
+            const listenerName = "_volume_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -813,7 +848,7 @@ function setupVolumeBlocks(activity) {
             if (args[1] === undefined) return;
 
             let arg = args[0];
-            if (arg === null || typeof arg !== "number") {
+            if (arg === null || typeof arg !== "number" || Number.isNaN(arg)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 0;
             }
@@ -876,13 +911,16 @@ function setupVolumeBlocks(activity) {
          * @returns {Array} - The result of the flow.
          */
         flow(args, logo, turtle, blk) {
-            if (args.length > 1 && args[0] !== 0) {
-                Singer.VolumeActions.doCrescendo(
-                    activity.blocks.blockList[blk].name,
-                    args[0],
-                    turtle,
-                    blk
-                );
+            if (args.length > 1) {
+                // 0 changes nothing, but the clamp body must still run.
+                if (args[0] !== 0) {
+                    Singer.VolumeActions.doCrescendo(
+                        activity.blocks.blockList[blk].name,
+                        args[0],
+                        turtle,
+                        blk
+                    );
+                }
 
                 return [args[1], 1];
             }

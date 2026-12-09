@@ -101,6 +101,10 @@ function makeBitmap() {
     return { y: 0 };
 }
 
+function makeAccidentals() {
+    return Array.from({ length: 7 }, makeBitmap);
+}
+
 function makeActivity() {
     return {
         addEventListener: jest.fn(),
@@ -119,7 +123,7 @@ function makeActivity() {
         cellSize: 40,
         findBlocks: jest.fn(),
         boundary: { hide: jest.fn() },
-        toolbar: { changeWrap: jest.fn() },
+        toolbar: { changeWrap: jest.fn(), syncToolbarHeight: jest.fn() },
         _changeBlockVisibility: jest.fn(),
         _toggleCollapsibleStacks: jest.fn(),
         _restoreTrashById: jest.fn(),
@@ -142,6 +146,7 @@ function makeActivity() {
         turtles: {
             collapse: jest.fn(),
             expand: jest.fn(),
+            isShrunk: jest.fn(() => false),
             running: jest.fn(() => false),
             deltaY: jest.fn()
         },
@@ -161,6 +166,18 @@ function makeActivity() {
         altoBitmap: makeBitmap(),
         tenorBitmap: makeBitmap(),
         bassBitmap: makeBitmap(),
+        grandSharpBitmap: makeAccidentals(),
+        grandFlatBitmap: makeAccidentals(),
+        trebleSharpBitmap: makeAccidentals(),
+        trebleFlatBitmap: makeAccidentals(),
+        sopranoSharpBitmap: makeAccidentals(),
+        sopranoFlatBitmap: makeAccidentals(),
+        altoSharpBitmap: makeAccidentals(),
+        altoFlatBitmap: makeAccidentals(),
+        tenorSharpBitmap: makeAccidentals(),
+        tenorFlatBitmap: makeAccidentals(),
+        bassSharpBitmap: makeAccidentals(),
+        bassFlatBitmap: makeAccidentals(),
         refreshCanvas: jest.fn(),
         menuButtonsVisible: false,
         onscreenButtons: [],
@@ -509,6 +526,75 @@ describe("ContextMenuController", () => {
             expect(enableScrolling.display).toBe(false);
         });
 
+        const displayOf = label =>
+            activity.helpfulWheelItems.find(ele => ele.label === label).display;
+
+        test("offers Expand, not Collapse or Grid, after rebuilding on a collapsed canvas", () => {
+            controller.setupPaletteMenu();
+            activity.turtles.isShrunk = jest.fn(() => true);
+
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Expand")).toBe(true);
+            expect(displayOf("Collapse")).toBe(false);
+            expect(displayOf("Grid")).toBe(false);
+        });
+
+        test("offers Turtle Wrap On when rebuilt while wrap is off", () => {
+            global.WRAP = false;
+            try {
+                controller.setupPaletteMenu();
+
+                expect(displayOf("Turtle Wrap On")).toBe(true);
+                expect(displayOf("Turtle Wrap Off")).toBe(false);
+            } finally {
+                delete global.WRAP;
+            }
+        });
+
+        test("offers Disable horizontal scrolling when rebuilt while it is enabled", () => {
+            activity.scrollBlockContainer = true;
+
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Disable horizontal scrolling")).toBe(true);
+            expect(displayOf("Enable horizontal scrolling")).toBe(false);
+        });
+
+        test("in beginner mode offers only Disable horizontal scrolling, and only while enabled", () => {
+            activity.beginnerMode = true;
+            activity.scrollBlockContainer = true;
+
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Disable horizontal scrolling")).toBe(true);
+            expect(displayOf("Enable horizontal scrolling")).toBe(false);
+
+            activity.scrollBlockContainer = false;
+            controller.setupPaletteMenu();
+
+            expect(displayOf("Disable horizontal scrolling")).toBe(false);
+            expect(displayOf("Enable horizontal scrolling")).toBe(false);
+        });
+
+        test("keeps the default pairs on an expanded canvas with wrap on and no scrolling", () => {
+            activity.turtles.isShrunk = jest.fn(() => false);
+            global.WRAP = true;
+            try {
+                controller.setupPaletteMenu();
+
+                expect(displayOf("Collapse")).toBe(true);
+                expect(displayOf("Grid")).toBe(true);
+                expect(displayOf("Expand")).toBe(false);
+                expect(displayOf("Turtle Wrap Off")).toBe(true);
+                expect(displayOf("Turtle Wrap On")).toBe(false);
+                expect(displayOf("Enable horizontal scrolling")).toBe(true);
+                expect(displayOf("Disable horizontal scrolling")).toBe(false);
+            } finally {
+                delete global.WRAP;
+            }
+        });
+
         test("keeps Select available in the background wheel", () => {
             controller.setupPaletteMenu();
 
@@ -725,6 +811,7 @@ describe("ContextMenuController", () => {
             expect(activity.turtles.deltaY).toHaveBeenCalledWith(128);
             expect(canvasButton.style.top).toBe("204px");
             expect(activity.refreshCanvas).toHaveBeenCalled();
+            expect(activity.toolbar.syncToolbarHeight).toHaveBeenCalled();
 
             controller._showHideAuxMenu(true);
             expect(canvasButton.style.top).toBe("76px");
@@ -735,6 +822,39 @@ describe("ContextMenuController", () => {
             activity.palettes.deltaY.mockClear();
             controller._showHideAuxMenu(true);
             expect(activity.toolbarHeight).toBe(0);
+        });
+
+        test("keeps key signature accidentals aligned with staff grids", () => {
+            const staffs = ["grand", "treble", "soprano", "alto", "tenor", "bass"];
+            for (const staff of staffs) {
+                activity[`${staff}Bitmap`].y = 100;
+                for (const kind of ["Sharp", "Flat"]) {
+                    activity[`${staff}${kind}Bitmap`].forEach((bitmap, i) => {
+                        bitmap.y = 10 + i;
+                    });
+                }
+            }
+
+            mockElement.offsetHeight = 60;
+            controller._showHideAuxMenu(false);
+            for (const staff of staffs) {
+                expect(activity[`${staff}Bitmap`].y).toBe(160);
+                for (const kind of ["Sharp", "Flat"]) {
+                    activity[`${staff}${kind}Bitmap`].forEach((bitmap, i) => {
+                        expect(bitmap.y).toBe(70 + i);
+                    });
+                }
+            }
+
+            controller._showHideAuxMenu(true);
+            for (const staff of staffs) {
+                expect(activity[`${staff}Bitmap`].y).toBe(100);
+                for (const kind of ["Sharp", "Flat"]) {
+                    activity[`${staff}${kind}Bitmap`].forEach((bitmap, i) => {
+                        expect(bitmap.y).toBe(10 + i);
+                    });
+                }
+            }
         });
 
         test("hideAuxMenu hides the menu only when it is open", () => {

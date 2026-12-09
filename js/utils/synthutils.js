@@ -18,7 +18,7 @@
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
 */
 
 /*
@@ -541,6 +541,11 @@ const _effectsInFlight = new WeakMap();
 // The output each synth should play into, as last set by routeInstrument().
 const _routedOutput = new WeakMap();
 
+// Resolves true once a URL sample's own buffer has loaded, false if it failed.
+// Waiting on this instead of Tone's global download queue means an unrelated
+// failing or stalled download cannot drop or delay this sample.
+const _sampleReady = new WeakMap();
+
 /**
  * Object containing effects associated with instruments in the timbre widget.
  * @type {Object.<number, Object>}
@@ -774,6 +779,92 @@ class SampleLoader {
 }
 
 /**
+ * Encodes decoded audio as a 16-bit PCM WAV file. Browsers can't record WAV
+ * directly (MediaRecorder gives WebM or Ogg), so "Save as WAV" records in the
+ * browser's own format, decodes it, and writes the samples out with this.
+ * @param {AudioBuffer} audioBuffer - Decoded audio (numberOfChannels, length,
+ *     sampleRate, getChannelData).
+ * @returns {ArrayBuffer} The bytes of the WAV file.
+ */
+function audioBufferToWav(audioBuffer) {
+    const channels = audioBuffer.numberOfChannels;
+    const frames = audioBuffer.length;
+    const sampleRate = audioBuffer.sampleRate;
+    const dataSize = frames * channels * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+    const writeString = (offset, text) => {
+        for (let i = 0; i < text.length; i++) {
+            view.setUint8(offset + i, text.charCodeAt(i));
+        }
+    };
+
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + dataSize, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true); // fmt chunk size
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, channels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * channels * 2, true); // byte rate
+    view.setUint16(32, channels * 2, true); // block align
+    view.setUint16(34, 16, true); // bits per sample
+    writeString(36, "data");
+    view.setUint32(40, dataSize, true);
+
+    const channelData = [];
+    for (let c = 0; c < channels; c++) {
+        channelData.push(audioBuffer.getChannelData(c));
+    }
+    let offset = 44;
+    for (let i = 0; i < frames; i++) {
+        for (let c = 0; c < channels; c++) {
+            const sample = Math.max(-1, Math.min(1, channelData[c][i]));
+            view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+            offset += 2;
+        }
+    }
+    return buffer;
+}
+
+/**
+ * Calculates the calibrated volume in decibels for a given instrument and volume level.
+ * As per #1697, adjusts the volume for instruments defined in DEFAULTSYNTHVOLUME.
+ * @param {string} instrumentName - The name of the instrument.
+ * @param {number} volume - The volume level (0 to 100).
+ * @param {Function} [resolveFn] - Optional resolver function for instrument names.
+ * @returns {number} The volume level in decibels.
+ */
+function calculateInstrumentVolumeDb(instrumentName, volume, resolveFn) {
+    if (typeof resolveFn === "function") {
+        instrumentName = resolveFn(instrumentName);
+    }
+    // guard invalid UI/programmatic input (audio boundary safety)
+    volume = clampNumber(volume, 0, 100);
+
+    let nv;
+    if (Object.hasOwn(DEFAULTSYNTHVOLUME, instrumentName)) {
+        const sv = DEFAULTSYNTHVOLUME[instrumentName];
+        if (volume > 50) {
+            const d = 100 - sv;
+            nv = ((volume - 50) / 50) * d + sv;
+        } else {
+            nv = (volume / 50) * sv;
+        }
+    } else {
+        nv = volume;
+    }
+
+    const gain = Math.max(0.0001, nv / 100);
+    return Tone.gainToDb(gain);
+}
+
+function logRecordingDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
+}
+
+/**
  * Synth constructor function.
  * @constructor
  */
@@ -813,6 +904,15 @@ function Synth() {
     // this.tone = new Tone();
     this.tone = null;
     this.transport = transport;
+
+    // Expose the audio-context unlock so the play button can call it while
+    // the browser still considers the click a user gesture.
+    this.startAudio = () => {
+        if (Tone.context.state !== "running") {
+            return Tone.start();
+        }
+        return Promise.resolve();
+    };
 
     Tone.Buffer.onload = () => {
         console.debug("sample loaded");
@@ -986,7 +1086,9 @@ function Synth() {
                 note = key.substring(0, 1) + "" + "b";
                 this.noteFrequencies[note] = this.noteFrequencies[key];
 
-                delete this.noteFrequencies[key];
+                if (note !== key) {
+                    delete this.noteFrequencies[key];
+                }
             } else if (
                 key.substring(1, key.length) === SHARP ||
                 key.substring(1, key.length) === "#"
@@ -994,7 +1096,9 @@ function Synth() {
                 note = key.substring(0, 1) + "" + "#";
                 this.noteFrequencies[note] = this.noteFrequencies[key];
 
-                delete this.noteFrequencies[key];
+                if (note !== key) {
+                    delete this.noteFrequencies[key];
+                }
             }
         }
 
@@ -1256,20 +1360,19 @@ function Synth() {
      * @memberof Synth
      */
     this.setupRecorder = () => {
+        if (this.recorderDest && this.recorder && this.recorder.state === "recording") {
+            this.abortRecorder();
+        }
         const cont = Tone.getContext();
         const dest = cont.createMediaStreamDestination();
+        this.recorderDest = dest;
         let chunks = [];
         const stream = dest.stream;
-        if (platform.FF) {
-            this.recorder = new MediaRecorder(stream, { type: "audio/wav" });
-        } else {
-            this.recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-        }
-        for (const tur in instruments) {
-            for (const synth in instruments[tur]) {
-                instruments[tur][synth].connect(dest);
-            }
-        }
+        // Browsers can't record WAV, so record in their own format (WebM in
+        // Chrome, Ogg in Firefox) and convert to WAV when recording stops.
+        const recorder = new MediaRecorder(stream);
+        this.recorder = recorder;
+        Tone.Destination.connect(dest);
         this.recorder.ondataavailable = evt => {
             // console.debug(evt.data);
             if (typeof evt.data === "undefined" || evt.data.size === 0) return;
@@ -1283,18 +1386,40 @@ function Synth() {
             link.click();
             document.body.removeChild(link);
         };
-        this.recorder.onstop = () => {
-            if (!chunks.length) return;
-            let blob;
-            if (platform.FF) {
-                blob = new Blob(chunks, { type: "audio/wav" });
-            } else {
-                blob = new Blob(chunks, { type: "audio/ogg" });
+        this.recorder.onstop = async () => {
+            document.body.style.cursor = "default";
+            try {
+                Tone.Destination.disconnect(dest);
+            } catch (e) {
+                logRecordingDebug("Could not disconnect recorder destination:", e);
             }
+            if (!chunks.length) return;
+            // Firefox clears recorder.mimeType on stop, so take the type from the data.
+            const type = chunks[0].type || recorder.mimeType || "";
+            const recorded = new Blob(chunks, { type });
             chunks = [];
+            let blob;
+            let ext;
+            try {
+                const audioBuffer = await cont.decodeAudioData(await recorded.arrayBuffer());
+                blob = new Blob([audioBufferToWav(audioBuffer)], { type: "audio/wav" });
+                ext = ".wav";
+            } catch (e) {
+                // Couldn't convert, so save what was recorded, named by its real format.
+                console.debug("Could not convert the recording to WAV:", e);
+                blob = recorded;
+                const mime = type.toLowerCase();
+                if (mime.includes("ogg")) {
+                    ext = ".ogg";
+                } else if (mime.includes("mp4")) {
+                    // Safari records mp4 (aac).
+                    ext = ".m4a";
+                } else {
+                    ext = ".webm";
+                }
+            }
             const url = URL.createObjectURL(blob);
             const t = text => (typeof window._ === "function" ? window._(text) : text);
-            const ext = platform.FF ? ".wav" : ".ogg";
             const showCancelMessage = () => {
                 if (window.MBDialog && typeof window.MBDialog.alert === "function") {
                     window.MBDialog.alert(t("Download cancelled."), t("Save recording"));
@@ -1304,11 +1429,13 @@ function Synth() {
             };
             const finishDownload = name => {
                 if (name === null || name.trim() === "") {
+                    URL.revokeObjectURL(url);
                     showCancelMessage();
                     return;
                 }
 
                 download(url, name + ext);
+                URL.revokeObjectURL(url);
             };
 
             if (window.MBDialog && typeof window.MBDialog.prompt === "function") {
@@ -1327,6 +1454,29 @@ function Synth() {
         };
         // this.recorder.start();
         // setTimeout(()=>{this.recorder.stop();},5000);
+    };
+
+    /**
+     * Aborts an active recording without triggering the save prompt,
+     * resets the cursor, and disconnects Tone.Destination.
+     * @function
+     * @memberof Synth
+     */
+    this.abortRecorder = () => {
+        const rec = this.recorder;
+        if (rec) {
+            rec.onstop = null;
+            if (rec.state === "recording") rec.stop();
+        }
+        if (this.recorderDest) {
+            try {
+                Tone.Destination.disconnect(this.recorderDest);
+            } catch (e) {
+                logRecordingDebug("Could not disconnect recorder destination:", e);
+            }
+            this.recorderDest = null;
+        }
+        document.body.style.cursor = "default";
     };
 
     /**
@@ -1837,11 +1987,20 @@ function Synth() {
             }
         } else {
             if (sourceName.length >= 4) {
-                if (sourceName.slice(0, 4) === "http") {
-                    instruments[turtle][sourceName] = new Tone.Sampler(sourceName).toDestination();
-                    instrumentsSource[instrumentName] = [1, "drum"];
-                } else if (sourceName.slice(0, 4) === "file") {
-                    instruments[turtle][sourceName] = new Tone.Sampler(sourceName).toDestination();
+                // A sample given as a URL is played as a drum, i.e. by calling
+                // start(). Tone.Player takes the URL directly, while Tone.Sampler
+                // expects a note-to-URL map and has no start(). Keep the player's
+                // own load promise so playback waits for this sample only.
+                if (sourceName.slice(0, 4) === "http" || sourceName.slice(0, 4) === "file") {
+                    let markReady;
+                    const ready = new Promise(resolve => (markReady = resolve));
+                    const player = new Tone.Player({
+                        url: sourceName,
+                        onload: () => markReady(true),
+                        onerror: () => markReady(false)
+                    }).toDestination();
+                    _sampleReady.set(player, ready);
+                    instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
                 } else if (sourceName === "drum") {
                     instruments[turtle][sourceName] = this._createSampleSynth(
@@ -1986,13 +2145,9 @@ function Synth() {
                 const notes1 = notes;
                 notes = this._getFrequency(notes, this.changeInTemperament);
                 if (notes === undefined) {
-                    if (notes1.substring(1, notes1.length - 1) === DOUBLEFLAT) {
-                        notes = notes1.substring(0, 1) + "bb" + notes1.substring(notes1.length - 1);
-                    } else if (notes1.substring(1, notes1.length - 1) === DOUBLESHARP) {
-                        notes = notes1.substring(0, 1) + "x" + notes1.substring(notes1.length - 1);
-                    } else {
-                        notes = notes1;
-                    }
+                    notes = notes1;
+                } else if (Array.isArray(notes)) {
+                    notes = notes.map((f, i) => (f !== undefined && !isNaN(f) ? f : notes1[i]));
                 }
             }
         }
@@ -2005,10 +2160,21 @@ function Synth() {
             }
         }
 
+        // Unresolved entries (non-numeric or NaN) keep their original value without cents applied.
         const detune = value => {
             const ratio = Math.pow(2, cents / 1200);
             const hertz = this._getFrequency(value, false);
-            return Array.isArray(hertz) ? hertz.map(f => f * ratio) : hertz * ratio;
+            return Array.isArray(hertz)
+                ? hertz.map((f, i) =>
+                      typeof f === "number" && !isNaN(f)
+                          ? f * ratio
+                          : Array.isArray(value)
+                            ? value[i]
+                            : value
+                  )
+                : typeof hertz === "number" && !isNaN(hertz)
+                  ? hertz * ratio
+                  : value;
         };
 
         if (cents) {
@@ -2019,6 +2185,22 @@ function Synth() {
         const temp_filters = [];
         const effectsToDispose = [];
         const epoch = this._instrumentEpoch;
+        const registerTransientNode = (list, node) => {
+            list.push(node);
+            if (this._pendingEffectNodes) {
+                this._pendingEffectNodes.add(node);
+            }
+            return node;
+        };
+        const disposeTransientNode = node => {
+            if (this._pendingEffectNodes) {
+                if (!this._pendingEffectNodes.has(node)) return;
+                this._pendingEffectNodes.delete(node);
+            }
+            if (node && typeof node.dispose === "function") {
+                node.dispose();
+            }
+        };
 
         try {
             if (paramsEffects === null && paramsFilters === null) {
@@ -2104,7 +2286,7 @@ function Synth() {
                             paramsFilters[k].filterType,
                             paramsFilters[k].filterRolloff
                         );
-                        temp_filters.push(filterVal);
+                        registerTransientNode(temp_filters, filterVal);
                         chainNodes.push(filterVal);
                     }
                 }
@@ -2117,18 +2299,28 @@ function Synth() {
                 let neighbor = null;
                 if (paramsEffects !== null && paramsEffects !== undefined) {
                     if (paramsEffects.doVibrato) {
-                        vibrato = new Tone.Vibrato(
-                            1 / paramsEffects.vibratoFrequency,
-                            paramsEffects.vibratoIntensity
-                        );
+                        const vibFreq =
+                            paramsEffects.vibratoFrequency &&
+                            isFinite(paramsEffects.vibratoFrequency) &&
+                            paramsEffects.vibratoFrequency > 0
+                                ? 1 / paramsEffects.vibratoFrequency
+                                : 16;
+                        const vibIntensity =
+                            paramsEffects.vibratoIntensity !== undefined &&
+                            isFinite(paramsEffects.vibratoIntensity) &&
+                            paramsEffects.vibratoIntensity >= 0
+                                ? paramsEffects.vibratoIntensity
+                                : 0.05;
+
+                        vibrato = new Tone.Vibrato(vibFreq, vibIntensity);
                         chainNodes.push(vibrato);
-                        effectsToDispose.push(vibrato);
+                        registerTransientNode(effectsToDispose, vibrato);
                     }
 
                     if (paramsEffects.doDistortion) {
                         distortion = new Tone.Distortion(paramsEffects.distortionAmount);
                         chainNodes.push(distortion);
-                        effectsToDispose.push(distortion);
+                        registerTransientNode(effectsToDispose, distortion);
                     }
 
                     if (paramsEffects.doTremolo) {
@@ -2138,7 +2330,7 @@ function Synth() {
                         }).start();
 
                         chainNodes.push(tremolo);
-                        effectsToDispose.push(tremolo);
+                        registerTransientNode(effectsToDispose, tremolo);
                     }
 
                     if (paramsEffects.doPhaser) {
@@ -2149,7 +2341,7 @@ function Synth() {
                         });
 
                         chainNodes.push(phaser);
-                        effectsToDispose.push(phaser);
+                        registerTransientNode(effectsToDispose, phaser);
                     }
 
                     if (paramsEffects.doChorus) {
@@ -2160,7 +2352,7 @@ function Synth() {
                         });
 
                         chainNodes.push(chorus);
-                        effectsToDispose.push(chorus);
+                        registerTransientNode(effectsToDispose, chorus);
                     }
 
                     if (paramsEffects.doPartials) {
@@ -2215,15 +2407,54 @@ function Synth() {
                         neighbor = new Tone.Part((time, value) => {
                             synth.triggerAttackRelease(value.note, value.duration, time);
                         }, obj).start();
-                        effectsToDispose.push(neighbor);
+                        registerTransientNode(effectsToDispose, neighbor);
                     }
                 }
+
+                const timerManager =
+                    this._timerManager ||
+                    (this.activity && this.activity.logo && this.activity.logo._timerManager);
+                const cleanupFn = () => {
+                    try {
+                        // Dispose of effects
+                        effectsToDispose.forEach(disposeTransientNode);
+
+                        // Dispose of filters
+                        if (temp_filters.length > 0) {
+                            temp_filters.forEach(disposeTransientNode);
+                        }
+
+                        // Re-establish the dry path only when no other effects chain
+                        // is still active on this synth; otherwise the direct
+                        // connection would bypass the in-flight chain.
+                        const remaining = (_effectsInFlight.get(synth) || 1) - 1;
+                        _effectsInFlight.set(synth, remaining);
+                        if (
+                            this._instrumentEpoch === epoch &&
+                            remaining === 0 &&
+                            synth &&
+                            typeof synth.toDestination === "function"
+                        ) {
+                            try {
+                                synth.disconnect();
+                            } catch (_) {
+                                // Already disconnected — safe to ignore.
+                            }
+                            synth.connect(_routedOutput.get(synth) || output);
+                        }
+                    } catch (e) {
+                        console.debug("Error disposing effects:", e);
+                    }
+                };
 
                 synth.chain(...chainNodes, output);
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
                     if (setNote !== undefined && setNote) {
-                        if (this._instrumentEpoch !== epoch) return;
+                        if (this._instrumentEpoch !== epoch) {
+                            cleanupFn();
+                            return;
+                        }
                         if (synth.oscillator !== undefined) {
                             synth.setNote(notes);
                         } else if (synth.voices !== undefined) {
@@ -2243,45 +2474,6 @@ function Synth() {
                     }
                 }
 
-                const timerManager =
-                    this._timerManager ||
-                    (this.activity && this.activity.logo && this.activity.logo._timerManager);
-                const cleanupFn = () => {
-                    try {
-                        // Dispose of effects
-                        effectsToDispose.forEach(effect => {
-                            if (effect && typeof effect.dispose === "function") {
-                                effect.dispose();
-                            }
-                        });
-
-                        // Dispose of filters
-                        if (temp_filters.length > 0) {
-                            temp_filters.forEach(filter => {
-                                if (filter && typeof filter.dispose === "function") {
-                                    filter.dispose();
-                                }
-                            });
-                        }
-
-                        // Re-establish the dry path only when no other effects chain
-                        // is still active on this synth; otherwise the direct
-                        // connection would bypass the in-flight chain.
-                        const remaining = (_effectsInFlight.get(synth) || 1) - 1;
-                        _effectsInFlight.set(synth, remaining);
-                        if (remaining === 0 && synth && typeof synth.toDestination === "function") {
-                            try {
-                                synth.disconnect();
-                            } catch (_) {
-                                // Already disconnected — safe to ignore.
-                            }
-                            synth.connect(_routedOutput.get(synth) || output);
-                        }
-                    } catch (e) {
-                        console.debug("Error disposing effects:", e);
-                    }
-                };
-
                 // Schedule cleanup after the note duration.
                 // A 500 ms safety buffer is added beyond the note duration to prevent
                 // premature disposal caused by audio-clock drift or scheduler jitter,
@@ -2299,20 +2491,17 @@ function Synth() {
         } catch (e) {
             console.error("Error in _performNotes:", e);
             // Clean up any created effects/filters on error
-            effectsToDispose.forEach(effect => {
-                if (effect && typeof effect.dispose === "function") {
-                    effect.dispose();
-                }
-            });
-            temp_filters.forEach(filter => {
-                if (filter && typeof filter.dispose === "function") {
-                    filter.dispose();
-                }
-            });
+            effectsToDispose.forEach(disposeTransientNode);
+            temp_filters.forEach(disposeTransientNode);
 
             const remaining = (_effectsInFlight.get(synth) || 1) - 1;
             _effectsInFlight.set(synth, remaining);
-            if (remaining === 0 && synth && typeof synth.toDestination === "function") {
+            if (
+                this._instrumentEpoch === epoch &&
+                remaining === 0 &&
+                synth &&
+                typeof synth.toDestination === "function"
+            ) {
                 synth.connect(_routedOutput.get(synth) || output);
             }
         }
@@ -2500,18 +2689,57 @@ function Synth() {
 
                 tempSynth = instruments[turtle][instrumentName];
                 flag = instrumentsSource[instrumentName] ? instrumentsSource[instrumentName][0] : 0;
+            }
 
-                // Wait for the sample buffer to finish decoding so the reloaded
-                // instrument is audible on the first trigger after a Stop.
-                // Tone.js exposes buffer readiness as a boolean `loaded` flag (it
-                // is not a promise), so wait on the global download queue, like
-                // _performNotes() does, when the sample is not ready yet.
-                if (tempSynth && typeof tempSynth.loaded === "boolean" && !tempSynth.loaded) {
+            // Wait for the sample buffer to finish decoding so the sample is
+            // audible on the first trigger. This also covers a URL player that
+            // was registered before its download finished: start() throws while
+            // the buffer is not loaded. A URL sample waits on its own load
+            // promise, so an unrelated failing or stalled download cannot break
+            // it; other samples fall back to Tone's download queue. Re-check
+            // after waiting, because a second loadSynth() for the same URL can
+            // replace the player in the meantime.
+            while (tempSynth && typeof tempSynth.loaded === "boolean" && !tempSynth.loaded) {
+                const waitingFor = tempSynth;
+                let ready = true;
+                const ownReady = _sampleReady.get(waitingFor);
+                if (ownReady) {
+                    ready = await ownReady;
+                } else {
                     try {
                         await Tone.ToneAudioBuffer.loaded();
                     } catch (e) {
                         console.debug("Error waiting for sample to load:", e);
                     }
+                }
+
+                if (!ready) {
+                    // This sample's own download failed; do not start an empty buffer.
+                    return;
+                }
+
+                if (this._instrumentEpoch !== epoch) {
+                    return; // Exit gracefully - instruments were disposed
+                }
+
+                const current = instruments[turtle][instrumentName];
+                if (!current) {
+                    return; // Exit gracefully - the instrument is gone
+                }
+
+                if (current !== waitingFor) {
+                    // Wait for the player that replaced it as well.
+                    tempSynth = current;
+                    flag = instrumentsSource[instrumentName]
+                        ? instrumentsSource[instrumentName][0]
+                        : 0;
+                } else if (!current.loaded) {
+                    // This one will not load any further. A URL sample is
+                    // dropped; other samples are still tried, as before.
+                    if (ownReady) {
+                        return;
+                    }
+                    break;
                 }
             }
 
@@ -2655,6 +2883,23 @@ function Synth() {
         this.transport.stop();
     };
 
+    /**
+     * Calculates the calibrated volume in decibels for a given instrument and volume level.
+     * As per #1697, adjusts the volume for instruments defined in DEFAULTSYNTHVOLUME.
+     * @function
+     * @memberof Synth
+     * @param {string} instrumentName - The name of the instrument.
+     * @param {number} volume - The volume level (0 to 100).
+     * @returns {number} The volume level in decibels.
+     */
+    this.calculateInstrumentVolumeDb = (
+        instrumentName,
+        volume,
+        resolveFn = this.resolveInstrumentName
+    ) => calculateInstrumentVolumeDb(instrumentName, volume, resolveFn);
+
+    this.getCalibratedVolumeDb = this.calculateInstrumentVolumeDb;
+
     this.rampTo = (turtle, instrumentName, oldVol, volume, rampTime) => {
         // guard invalid UI/programmatic input (audio boundary safety)
         volume = clampNumber(volume, 0, 100);
@@ -2664,21 +2909,7 @@ function Synth() {
         )
             return;
 
-        let nv;
-        if (instrumentName in DEFAULTSYNTHVOLUME) {
-            const sv = DEFAULTSYNTHVOLUME[instrumentName];
-            if (volume > 50) {
-                const d = 100 - sv;
-                nv = ((volume - 50) / 50) * d + sv;
-            } else {
-                nv = (volume / 50) * sv;
-            }
-        } else {
-            nv = volume;
-        }
-
-        const gain = Math.max(0.0001, nv / 100);
-        const db = Tone.gainToDb(gain);
+        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
 
         let synth = instruments[turtle]["electronic synth"];
         if (instrumentName in instruments[turtle]) {
@@ -2727,25 +2958,7 @@ function Synth() {
     this.setVolume = (turtle, instrumentName, volume) => {
         // Resolve instrumentName to internal key
         instrumentName = this.resolveInstrumentName(instrumentName);
-        // guard invalid UI/programmatic input (audio boundary safety)
-        volume = clampNumber(volume, 0, 100);
-        // We pass in volume as a number from 0 to 100.
-        // As per #1697, we adjust the volume of some instruments.
-        let nv;
-        if (instrumentName in DEFAULTSYNTHVOLUME) {
-            const sv = DEFAULTSYNTHVOLUME[instrumentName];
-            if (volume > 50) {
-                const d = 100 - sv;
-                nv = ((volume - 50) / 50) * d + sv;
-            } else {
-                nv = (volume / 50) * sv;
-            }
-        } else {
-            nv = volume;
-        }
-
-        const gain = Math.max(0.0001, nv / 100);
-        const db = Tone.gainToDb(gain);
+        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
             // Do not schedule a ramp if volume didn't actually change to avoid "flutter" buzz
@@ -2802,33 +3015,177 @@ function Synth() {
         Tone.Destination.volume.rampTo(0, 0.01);
     };
 
+    this._recordingSessionId = 0;
+    this._recordingStartPromise = null;
+    this._stopPromiseBySession = new Map();
+    this._cancelledSessions = new Set();
+
     /**
-     * Starts Recording
+     * Checks if a recording startup is currently in progress
+     * @function
+     * @memberof Synth
+     * @returns {boolean}
+     */
+    this.isRecordingStarting = () => {
+        return Boolean(this._recordingStartPromise);
+    };
+
+    const _disposeRecordingAnalyser = () => {
+        if (this.analyser) {
+            try {
+                if (this.mic && typeof this.mic.disconnect === "function") {
+                    this.mic.disconnect(this.analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof this.analyser.dispose === "function") {
+                    this.analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+            this.analyser = null;
+        }
+    };
+
+    const _disposeSessionResources = (analyser, mic, recorder, sessionToken) => {
+        if (analyser) {
+            try {
+                if (mic && typeof mic.disconnect === "function") {
+                    mic.disconnect(analyser);
+                }
+            } catch (e) {
+                logRecordingDebug("Error disconnecting analyser:", e);
+            }
+            try {
+                if (typeof analyser.dispose === "function") {
+                    analyser.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing analyser:", e);
+            }
+        }
+        if (mic) {
+            try {
+                if (typeof mic.close === "function") {
+                    mic.close();
+                }
+            } catch (e) {
+                logRecordingDebug("Error closing mic:", e);
+            }
+            try {
+                if (typeof mic.dispose === "function") {
+                    mic.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing mic:", e);
+            }
+        }
+        if (recorder) {
+            try {
+                if (typeof recorder.stop === "function" && recorder.state === "started") {
+                    recorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping recorder in cleanup:", e);
+            }
+            try {
+                if (typeof recorder.dispose === "function") {
+                    recorder.dispose();
+                }
+            } catch (e) {
+                logRecordingDebug("Error disposing sampler recorder:", e);
+            }
+        }
+        if (this._recordingSessionId === sessionToken) {
+            this.micRecorder = null;
+            this.mic = null;
+            this.analyser = null;
+        }
+    };
+
+    /**
+     * Starts Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.startRecording = async () => {
-        await Tone.start();
-
-        if (this.mic) {
-            this.mic.close();
-            if (typeof this.mic.dispose === "function") {
-                this.mic.dispose();
-            }
-            this.mic = null;
+        if (this.micRecorder && this.micRecorder.state === "started") {
+            return;
         }
-        if (this.recorder) {
-            if (typeof this.recorder.dispose === "function") {
-                this.recorder.dispose();
-            }
-            this.recorder = null;
+        if (this._recordingStartPromise) {
+            return await this._recordingStartPromise;
         }
 
-        this.mic = new Tone.UserMedia();
-        this.recorder = new Tone.Recorder();
-        await this.mic.open();
-        this.mic.connect(this.recorder);
-        this.recorder.start();
+        const startTask = (async () => {
+            const currentSession = ++this._recordingSessionId;
+            _disposeSessionResources(this.analyser, this.mic, this.micRecorder, currentSession);
+
+            let mic = null;
+            let recorder = null;
+
+            const abortIfCancelled = () => {
+                if (
+                    this._recordingSessionId !== currentSession ||
+                    this._cancelledSessions.has(currentSession)
+                ) {
+                    const err = new Error("Recording start cancelled");
+                    err.name = "AbortError";
+                    throw err;
+                }
+            };
+
+            try {
+                mic = new Tone.UserMedia();
+                // Separate from this.recorder, which "save as wav" uses.
+                recorder = new Tone.Recorder();
+
+                await Tone.start();
+                abortIfCancelled();
+
+                await mic.open();
+                abortIfCancelled();
+
+                if (typeof mic.connect === "function") {
+                    mic.connect(recorder);
+                }
+                abortIfCancelled();
+
+                if (typeof recorder.start === "function") {
+                    recorder.start();
+                }
+                abortIfCancelled();
+
+                this.mic = mic;
+                this.micRecorder = recorder;
+            } catch (err) {
+                _disposeSessionResources(null, mic, recorder, currentSession);
+                if (this._recordingSessionId === currentSession) {
+                    this.mic = null;
+                    this.micRecorder = null;
+                    this.analyser = null;
+                }
+                if (err && err.name === "AbortError") {
+                    logRecordingDebug("Recording startup cancelled");
+                } else {
+                    logRecordingDebug("Failed to start recording:", err);
+                }
+                throw err;
+            } finally {
+                this._cancelledSessions.delete(currentSession);
+            }
+        })();
+
+        this._recordingStartPromise = startTask;
+        try {
+            await startTask;
+        } finally {
+            if (this._recordingStartPromise === startTask) {
+                this._recordingStartPromise = null;
+            }
+        }
     };
 
     const _disposeRecordingPlayer = () => {
@@ -2870,28 +3227,85 @@ function Synth() {
     };
 
     /**
-     * Stops Recording
+     * Stops Recording (Sampler microphone capture)
      * @function
      * @memberof Synth
      */
     this.stopRecording = async () => {
-        if (!this.recorder || !this.mic) {
+        if (this._recordingStartPromise) {
+            this._cancelledSessions.add(this._recordingSessionId);
+            this._recordingSessionId++;
+            this._recordingStartPromise = null;
+        }
+        const currentSession = this._recordingSessionId;
+        if (this._stopPromiseBySession.has(currentSession)) {
+            try {
+                return await this._stopPromiseBySession.get(currentSession);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        if (!this.micRecorder && !this.mic) {
             return null;
         }
+
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-        this.recording = await this.recorder.stop();
-        this.mic.close();
-        if (typeof this.mic.dispose === "function") {
-            this.mic.dispose();
-        }
+
+        const currentRecorder = this.micRecorder;
+        const currentMic = this.mic;
+        const currentAnalyser = this.analyser;
+
+        this.micRecorder = null;
         this.mic = null;
-        if (typeof this.recorder.dispose === "function") {
-            this.recorder.dispose();
+        this.analyser = null;
+
+        const stopTask = (async () => {
+            let blob = null;
+            try {
+                if (currentRecorder && typeof currentRecorder.stop === "function") {
+                    blob = await currentRecorder.stop();
+                }
+            } catch (e) {
+                logRecordingDebug("Error stopping sampler recorder:", e);
+            } finally {
+                _disposeSessionResources(
+                    currentAnalyser,
+                    currentMic,
+                    currentRecorder,
+                    currentSession
+                );
+            }
+
+            if (blob) {
+                let sessionAudioURL = null;
+                if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+                    try {
+                        sessionAudioURL = URL.createObjectURL(blob);
+                    } catch (e) {
+                        logRecordingDebug("Error creating recording URL:", e);
+                    }
+                }
+                if (currentSession === this._recordingSessionId) {
+                    this.recording = blob;
+                    this.audioURL = sessionAudioURL;
+                    return this.audioURL;
+                }
+                if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
+                    URL.revokeObjectURL(sessionAudioURL);
+                }
+                return null;
+            }
+            return null;
+        })();
+
+        this._stopPromiseBySession.set(currentSession, stopTask);
+        try {
+            return await stopTask;
+        } finally {
+            this._stopPromiseBySession.delete(currentSession);
         }
-        this.recorder = null;
-        this.audioURL = URL.createObjectURL(this.recording);
-        return this.audioURL;
     };
 
     /**
@@ -2955,12 +3369,11 @@ function Synth() {
      * @memberof Synth
      */
     this.LiveWaveForm = () => {
-        if (this.analyser) {
-            this.mic.disconnect(this.analyser);
-            this.analyser.dispose();
-        }
+        _disposeRecordingAnalyser();
         this.analyser = new Tone.Analyser("waveform", 8192);
-        this.mic.connect(this.analyser);
+        if (this.mic && typeof this.mic.connect === "function") {
+            this.mic.connect(this.analyser);
+        }
     };
 
     /**
@@ -2969,6 +3382,13 @@ function Synth() {
      * @memberof Synth
      */
     this.getWaveFormValues = () => {
+        if (
+            !this.analyser ||
+            this.analyser.disposed ||
+            typeof this.analyser.getValue !== "function"
+        ) {
+            return null;
+        }
         const values = this.analyser.getValue();
         return values;
     };
@@ -2983,17 +3403,22 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
+            for (const node of Array.from(this._pendingEffectNodes)) {
+                this._pendingEffectNodes.delete(node);
+                if (node && typeof node.dispose === "function") {
+                    try {
+                        node.dispose();
+                    } catch (e) {
+                        console.debug("Error disposing pending effect node:", e);
+                    }
+                }
+            }
+        }
         _disposeRecordingPlayer();
         _revokeRecordingURL();
-
-        if (this.analyser) {
-            try {
-                this.mic.disconnect(this.analyser);
-                this.analyser.dispose();
-            } catch (e) {
-                console.debug("Error disposing analyser:", e);
-            }
-            this.analyser = null;
+        if (!this.micRecorder || this.micRecorder.state !== "started") {
+            _disposeRecordingAnalyser();
         }
 
         for (const turtle in instruments) {
@@ -3050,6 +3475,7 @@ function Synth() {
     };
 
     this._instrumentEpoch = 0;
+    this._pendingEffectNodes = new Set();
     this.tone = null;
     this.noteFrequencies = {};
     this.startingPitch = "C4";
@@ -3065,6 +3491,9 @@ function Synth() {
     this.playbackRate = 1;
     this.defaultBPMFactor = 1;
     this.recorder = null;
+    this.micRecorder = null;
+    this.analyser = null;
+    this._recordingStartPromise = null;
     this.samples = null;
     this.samplesManifest = null;
     this.sampleCentAdjustments = {}; // Initialize the sampleCentAdjustments object
@@ -3072,6 +3501,9 @@ function Synth() {
 
     return this;
 }
+
+Synth.calculateInstrumentVolumeDb = calculateInstrumentVolumeDb;
+Synth.getCalibratedVolumeDb = calculateInstrumentVolumeDb;
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
@@ -3086,6 +3518,8 @@ if (typeof module !== "undefined" && module.exports) {
         instruments,
         instrumentsSource,
         DEFAULTSYNTHVOLUME,
-        SAMPLE_INFO
+        SAMPLE_INFO,
+        calculateInstrumentVolumeDb,
+        audioBufferToWav
     };
 }

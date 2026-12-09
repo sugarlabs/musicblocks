@@ -42,6 +42,7 @@ class TimbrePanels {
      * @returns {HTMLElement} the fresh #timbreTable element.
      */
     _resetTimbreTable() {
+        this._cleanupEventListeners?.();
         this.timbreTableDiv.style.display = "inline";
         this.timbreTableDiv.style.visibility = "visible";
         this.timbreTableDiv.style.border = "0px";
@@ -873,6 +874,16 @@ class TimbrePanels {
         this._eventHandler = event => {
             const target = event.target;
             const targetId = target.id || "";
+            if (
+                targetId.startsWith("sel") ||
+                targetId.startsWith("radio") ||
+                targetId.startsWith("myRangeF") ||
+                target.closest?.(
+                    "[id^='sel'], [id^='radio'], [id^='myRangeF'], [id^='myspanF'], [id^='wrapper'], .sel, .filterselector, .insideDivFilter, .rectangle"
+                )
+            ) {
+                event.stopPropagation?.();
+            }
 
             if (targetId.startsWith("sel") && event.type === "change") {
                 filterButtonCell.style.backgroundColor = "#C8C8C0";
@@ -941,10 +952,23 @@ class TimbrePanels {
      */
     _cleanupEventListeners() {
         if (this._eventListeners && this._eventListeners.element) {
-            this._eventListeners.listeners.forEach(listener => {
-                this._eventListeners.element.removeEventListener(listener.type, listener.handler);
-            });
+            const element = this._eventListeners.element;
+            if (this._eventListeners.listeners) {
+                this._eventListeners.listeners.forEach(listener => {
+                    element.removeEventListener(listener.type, listener.handler);
+                });
+            }
             this._eventListeners = {};
+        }
+
+        if (this._eventHandler) {
+            const table =
+                this.timbreTableDiv?.querySelector?.("#timbreTable") || docById("timbreTable");
+            if (table) {
+                table.removeEventListener("change", this._eventHandler);
+                table.removeEventListener("click", this._eventHandler);
+                table.removeEventListener("input", this._eventHandler);
+            }
         }
     }
 
@@ -970,6 +994,10 @@ class TimbrePanels {
 
             const rolloff = instrumentsFilters[0][this.instrumentName][f]["filterRolloff"];
             this._setRolloffRadioChecked(radioIDs, rolloff);
+
+            const frequency = instrumentsFilters[0][this.instrumentName][f]["filterFrequency"];
+            docById("myRangeF" + f).value = frequency;
+            docById("myspanF" + f).textContent = frequency;
         }
     }
 
@@ -1267,6 +1295,22 @@ class TimbrePanels {
                         myRangeFxs[1].value = 100 / parseFloat(this.vibratoParams[1]);
                         const obj = rationalToFraction(1 / parseFloat(this.vibratoParams[1]));
                         myspanFxs[1].textContent = obj[0] + "/" + obj[1]; // this.vibratoParams[1];
+
+                        if (!instrumentsEffects[0][this.instrumentName]) {
+                            instrumentsEffects[0][this.instrumentName] = {};
+                        }
+                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
+                        const initialIntensity = parseFloat(this.vibratoParams[0]);
+                        instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] =
+                            !isNaN(initialIntensity) && initialIntensity >= 0
+                                ? initialIntensity / 100
+                                : 0.05;
+                        const initialRate = parseFloat(this.vibratoParams[1]);
+                        const freq =
+                            isNaN(initialRate) || initialRate === 0 ? 1 / 16 : 1 / initialRate;
+                        instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = freq;
+                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] =
+                            initialRate || 16;
                     } else {
                         // If necessary, add a vibrato block.
                         const topOfTimbreClamp =
@@ -1297,11 +1341,13 @@ class TimbrePanels {
 
                         myRangeFxs[0].value = 5;
                         myspanFxs[0].textContent = "5";
+                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                         instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = 0.05;
 
                         myRangeFxs[1].value = 100 / 16;
                         myspanFxs[1].textContent = "1/16";
                         instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = 1 / 16;
+                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] = 16;
                     }
 
                     // Add the listeners for the sliders.
@@ -1319,6 +1365,7 @@ class TimbrePanels {
                         );
                         myRangeFxs[0].value = val;
                         myspanFxs[0].textContent = val;
+                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                         instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = val / 100;
                         this.vibratoParams[0] = elem.value;
                         this._update(this.vibratoEffect.length - 1, val, 0);
@@ -1342,8 +1389,17 @@ class TimbrePanels {
                         myspanFxs[1].textContent = obj[0] + "/" + obj[1];
                         const temp = parseFloat(obj[0]) / parseFloat(obj[1]);
 
+                        const rate = temp > 0 ? 1 / temp : 16;
+                        instrumentsEffects[0][this.instrumentName]["vibratoActive"] = true;
                         instrumentsEffects[0][this.instrumentName]["vibratoFrequency"] = temp;
-                        this.vibratoParams[1] = elem.value;
+                        instrumentsEffects[0][this.instrumentName]["vibratoRate"] = rate;
+                        if (
+                            instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] ===
+                            undefined
+                        ) {
+                            instrumentsEffects[0][this.instrumentName]["vibratoIntensity"] = 0.05;
+                        }
+                        this.vibratoParams[1] = rate;
                         this._update(this.vibratoEffect.length - 1, obj[1], 1);
                         this._update(this.vibratoEffect.length - 1, obj[0], 2);
                         this._playNote("G4", 1 / 8);

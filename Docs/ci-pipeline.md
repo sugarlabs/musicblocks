@@ -34,19 +34,43 @@ There are currently 11 workflow files.
 
 ## Workflows
 
-| Workflow                                                                      | Main triggers                                                                    | Purpose                                                                                                                                                                                                                         |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](../.github/workflows/ci.yml)                                       | Push or pull request targeting `master`                                          | Main CI: commit-message linting, changed-JavaScript lint and format checks, Node 20/22 dependency/build jobs, Jest with coverage, Cypress E2E tests, and a production-dependency security audit.                                |
-| [`auto-rebase.yml`](../.github/workflows/auto-rebase.yml)                     | Push to `master`; manual dispatch                                                | Attempts to rebase eligible open internal branch pull requests onto the latest `master` (fork PRs are skipped as `GITHUB_TOKEN` cannot push to forks). Pull requests marked `no-rebase`, `wip`, or `do-not-merge` are excluded. |
-| [`conflict-check.yml`](../.github/workflows/conflict-check.yml)               | Completion of the auto-rebase workflow; pull-request synchronization             | Applies the `needs-rebase` label and reports when a pull request still has merge conflicts after auto-rebase.                                                                                                                   |
-| [`dco-check.yml`](../.github/workflows/dco-check.yml)                         | Pull request opened, reopened, or synchronized against `master`                  | Verifies that every non-merge commit contains a `Signed-off-by:` trailer.                                                                                                                                                       |
-| [`label-sync.yml`](../.github/workflows/label-sync.yml)                       | Push to `master` when label definitions or this workflow change; manual dispatch | Synchronizes repository labels from [`.github/labels.yml`](../.github/labels.yml).                                                                                                                                              |
-| [`lighthouse-ci.yml`](../.github/workflows/lighthouse-ci.yml)                 | Pull request opened, reopened, or synchronized; push to `master`                 | Runs Lighthouse audits for desktop and mobile profiles, comments results on pull requests, and uploads reports.                                                                                                                 |
-| [`po-to-json-validation.yml`](../.github/workflows/po-to-json-validation.yml) | Push or pull request changing `po/**/*.po`                                       | Converts changed translation files and fails if the generated files in `locales/` are not committed.                                                                                                                            |
-| [`pr-category-check.yml`](../.github/workflows/pr-category-check.yml)         | Pull request opened, edited, reopened, or synchronized                           | Requires a pull-request category checkbox and applies category, size, and area labels.                                                                                                                                          |
-| [`pr-title-check.yml`](../.github/workflows/pr-title-check.yml)               | Pull request opened, edited, reopened, or synchronized against `master`          | Checks the pull-request title against the repository’s Conventional Commit rules.                                                                                                                                               |
-| [`release-please.yml`](../.github/workflows/release-please.yml)               | Push to `master`; manual dispatch                                                | Maintains the release pull request and changelog with Release Please. When a release is created, it reports the released version; production deployment remains manual.                                                         |
-| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks pull requests stale after 60 days without activity and closes them three days later. Issues are not managed by this workflow.                                                                                             |
+| Workflow                                                                      | Main triggers                                                                    | Purpose                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](../.github/workflows/ci.yml)                                       | Push or pull request targeting `master`                                          | Main CI: commit-message linting, changed-JavaScript lint and format checks, Node 20/22 dependency/build jobs, Jest with coverage, Cypress E2E tests, and a production-dependency security audit.                                              |
+| [`coverage-delta.yml`](../.github/workflows/coverage-delta.yml)               | Pull request targeting `master`, except Renovate's                               | Compares coverage on the base commit and on the pull request merged with the base, and fails on a drop of more than 0.1 percentage points.                                                                                                    |
+| [`auto-rebase.yml`](../.github/workflows/auto-rebase.yml)                     | Push to `master`; manual dispatch                                                | Attempts to rebase eligible open internal branch pull requests onto the latest `master` (fork PRs are skipped as `GITHUB_TOKEN` cannot push to forks). Pull requests marked `no-rebase`, `wip`, or `do-not-merge` are excluded.               |
+| [`conflict-check.yml`](../.github/workflows/conflict-check.yml)               | Completion of the auto-rebase workflow; pull-request synchronization             | Applies the `needs-rebase` label and reports when a pull request still has merge conflicts after auto-rebase.                                                                                                                                 |
+| [`dco-check.yml`](../.github/workflows/dco-check.yml)                         | Pull request opened, reopened, or synchronized against `master`                  | Verifies that every non-merge commit contains a `Signed-off-by:` trailer.                                                                                                                                                                     |
+| [`label-sync.yml`](../.github/workflows/label-sync.yml)                       | Push to `master` when label definitions or this workflow change; manual dispatch | Synchronizes repository labels from [`.github/labels.yml`](../.github/labels.yml).                                                                                                                                                            |
+| [`lighthouse-ci.yml`](../.github/workflows/lighthouse-ci.yml)                 | Pull request opened, reopened, or synchronized; push to `master`                 | Runs Lighthouse audits for desktop and mobile profiles, comments results on pull requests, and uploads reports.                                                                                                                               |
+| [`po-to-json-validation.yml`](../.github/workflows/po-to-json-validation.yml) | Push or pull request changing `po/**/*.po`                                       | Converts changed translation files and fails if the generated files in `locales/` are not committed.                                                                                                                                          |
+| [`pr-category-check.yml`](../.github/workflows/pr-category-check.yml)         | Pull request opened, edited, reopened, or synchronized                           | Requires a pull-request category checkbox and applies category, size, and area labels.                                                                                                                                                        |
+| [`pr-title-check.yml`](../.github/workflows/pr-title-check.yml)               | Pull request opened, edited, reopened, or synchronized against `master`          | Checks the pull-request title against the repository’s Conventional Commit rules.                                                                                                                                                             |
+| [`release-please.yml`](../.github/workflows/release-please.yml)               | Push to `master`; manual dispatch                                                | Maintains the release pull request and changelog with Release Please. When a release is created, it reports the released version; production deployment remains manual.                                                                       |
+| [`stale.yml`](../.github/workflows/stale.yml)                                 | Daily schedule; manual dispatch                                                  | Marks eligible pull requests stale after 60 days without qualifying human activity, including a human code push or Draft-to-Ready transition, and closes them three days after a successful warning. Issues are not managed by this workflow. |
+
+## Stale pull-request policy
+
+The stale workflow runs daily and supports manual dispatch. It measures
+inactivity by qualifying human activity. After 60 days without a human code
+push or a Draft-to-Ready transition, it adds the `stale` label and posts a
+warning. A successful warning
+starts a full three-day grace period; the pull request is closed afterward if
+no new human activity occurs. A human push resets the inactivity clock and
+starts a new stale cycle. Moving a pull request from Draft to Ready for Review
+also records fresh human activity and starts a new inactivity period.
+
+Draft pull requests and bot-authored pull requests are excluded from stale
+processing. Contributors who are no longer actively working on a pull request
+should convert it to Draft. Approval and review-waiting status do not exempt a
+non-draft pull request from this inactivity policy.
+
+Warning delivery is retried on later workflow runs when necessary, and
+workflow-authored warnings are matched only within the current stale-label
+cycle to prevent duplicate notifications and reuse of older warnings. Legacy
+pull requests without reliable push-state history are not automatically
+closed until that history is available; commit author and committer dates are
+not treated as push timestamps.
 
 ## Pull-request checks
 
@@ -62,6 +86,8 @@ For a normal pull request targeting `master`, the main checks are:
    make the branch mergeable.
 7. `po-to-json-validation.yml` runs only when a pull request changes a PO
    translation file.
+8. `coverage-delta.yml` fails if coverage drops by more than 0.1 percentage
+   points or a measurement job fails.
 
 The workflows that execute pull-request code use the `pull_request` event
 rather than `pull_request_target`. For pull requests from forks, GitHub does
@@ -94,18 +120,14 @@ The test job runs:
 npm test -- --coverage --ci
 ```
 
-Jest enforces the global minimums in [`jest.config.js`](../jest.config.js):
+`jest.config.js` has no fixed coverage minimum. Coverage is uploaded to
+Codecov when a token is available, and upload failures do not fail the job.
 
-| Metric     | Minimum |
-| ---------- | ------: |
-| Statements |     34% |
-| Branches   |     29% |
-| Functions  |     41% |
-| Lines      |     34% |
-
-Coverage is uploaded to Codecov when a token is available. Codecov upload
-failures do not fail the job, while the Jest thresholds still apply to every
-pull request.
+Coverage is gated by the separate
+[`coverage-delta.yml`](../.github/workflows/coverage-delta.yml) workflow. It
+measures coverage on the base commit and on the pull request merged with the
+base, and its **Coverage delta vs base** check fails when statements,
+branches, functions or lines drop by more than 0.1 percentage points.
 
 ### Cypress
 
@@ -151,7 +173,7 @@ items rather than claims that the workflows are currently failing.
 | Medium        | The build job runs `npm run build --if-present`, but `package.json` does not define a `build` script.       | The job installs dependencies but currently performs no real build or application smoke test.      | Add a supported build command, or rename/rework the job so its checks match its purpose.                                            |
 | Medium        | Lighthouse assertions are warning-only.                                                                     | Performance, accessibility, best-practice, and SEO regressions do not block CI.                    | Agree on stable thresholds and convert selected assertions to errors.                                                               |
 | Low           | Cypress currently runs in Chrome only.                                                                      | Firefox, Edge, and other browser-specific regressions are not covered.                             | Add another browser to the matrix if the additional CI time is acceptable.                                                          |
-| Low           | Codecov upload is optional for fork pull requests because repository secrets are unavailable there.         | Fork PRs still receive Jest threshold enforcement but may not receive a PR-vs-base Codecov report. | Keep the current behavior documented, or evaluate a tokenless/report-only upload strategy.                                          |
+| Low           | Codecov upload is optional for fork pull requests because repository secrets are unavailable there.         | Fork PRs are still gated by the coverage-delta check, but may not get a PR-vs-base Codecov report. | Keep the current behavior documented, or evaluate a tokenless/report-only upload strategy.                                          |
 | Informational | Release deployment is intentionally manual.                                                                 | Releases are tagged and reported, but deployment is not automated.                                 | If deployment policy changes, add build, publish, or deployment steps to the release workflow with explicit permissions and review. |
 
 ## Keeping this page current
