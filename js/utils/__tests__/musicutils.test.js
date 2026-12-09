@@ -1706,7 +1706,11 @@ describe("modeMapper", () => {
     it.each([
         ["D", "major pentatonic", ["d", "major"]],
         ["B", "minor pentatonic", ["b", "minor"]],
-        ["B", "minyo", ["b", "minor"]]
+        ["B", "minyo", ["b", "minor"]],
+        ["E", "harmonic minor", ["e", "minor"]],
+        ["D", "harmonic minor", ["d", "minor"]],
+        ["B", "melodic minor", ["b", "minor"]],
+        ["A♭", "melodic minor", ["a♭", "minor"]]
     ])("should map %s %s to its parent key %j", (key, mode, expected) => {
         expect(modeMapper(key, mode)).toEqual(expected);
     });
@@ -1746,6 +1750,29 @@ describe("getSharpFlatPreference", () => {
     it("should accept # and b in place of ♯ and ♭", () => {
         expect(getSharpFlatPreference("F# major")).toBe("sharp");
         expect(getSharpFlatPreference("Bb major")).toBe("flat");
+    });
+
+    it.each(["harmonic minor", "melodic minor"])(
+        "should give %s the preference of the natural minor on the same tonic",
+        mode => {
+            for (const tonic of ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe(
+                    getSharpFlatPreference(`${tonic} minor`)
+                );
+            }
+            for (const tonic of ["E♭", "A♭", "B♭"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe("flat");
+            }
+        }
+    );
+
+    it.each([
+        ["B♭ melodic minor", "C", -2, "B♭"],
+        ["G melodic minor", "D", 1, "E♭"],
+        ["A♭ harmonic minor", "D", 1, "E♭"],
+        ["A♭ melodic minor", "C", 1, "D♭"]
+    ])("should spell a transposed note in %s with flats, as in its minor", (ks, note, t, out) => {
+        expect(getNote(note, 4, t, ks, false, null, null, "equal")[0]).toBe(out);
     });
 });
 

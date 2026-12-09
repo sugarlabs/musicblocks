@@ -701,13 +701,7 @@ var FLATPREFERENCE = [
     "f minor",
     "b" + FLAT + " minor",
     "e" + FLAT + " minor",
-    "a" + FLAT + " minor",
-    "d harmonic minor",
-    "g harmonic minor",
-    "c harmonic minor",
-    "f harmonic minor",
-    "b" + FLAT + " harmonic minor",
-    "e" + FLAT + " harmonic minor"
+    "a" + FLAT + " minor"
 ];
 
 /**
