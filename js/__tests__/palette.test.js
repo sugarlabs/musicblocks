@@ -3179,7 +3179,10 @@ describe("Palettes edge cases", () => {
             const fresh = blocks.blockList[2];
             expect(fresh.connections[0]).toBeNull();
             expect(fresh.container.x).toBeGreaterThanOrEqual(100);
-            expect(fresh.container.y).toBeGreaterThan(20 + 40);
+            const corner = blocks.blockList[1].container;
+            const clearOfCorner =
+                fresh.container.x >= corner.x + 100 + 20 || fresh.container.y >= corner.y + 40 + 20;
+            expect(clearOfCorner).toBe(true);
             expect(fresh.container.y + 40).toBeLessThanOrEqual(600);
             expect(announced).toEqual(["Added fresh block on its own"]);
         });
@@ -3417,6 +3420,31 @@ describe("Palettes edge cases", () => {
                 await jest.advanceTimersByTimeAsync(500);
                 expect(el.focus).not.toHaveBeenCalled();
             });
+        });
+
+        test("when no visible spot is free the block never lands on another block's docks", async () => {
+            // Blocks fill the whole visible area, with a connected Number in the first spot.
+            blocks.blockList = [
+                makeBlock("number", 120, 20, { docks: [[0, 0, "numberout"]], connections: [5] }),
+                makeBlock("wall", 100, 0, { connections: [null, null] }),
+                makeBlock("fresh", 10, 10, { docks: [[0, 0, "numberout"]], connections: [null] })
+            ];
+            blocks.blockList[1].width = 700;
+            blocks.blockList[1].height = 100;
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
+
+            await palettes._placeBlockForKeyboard(2);
+
+            const fresh = blocks.blockList[2].container;
+            for (const other of [blocks.blockList[0], blocks.blockList[1]]) {
+                const o = other.container;
+                const overlaps =
+                    fresh.x < o.x + other.width + 20 &&
+                    fresh.x + 100 > o.x - 20 &&
+                    fresh.y < o.y + other.height + 20 &&
+                    fresh.y + 40 > o.y - 20;
+                expect(overlaps).toBe(false);
+            }
         });
 
         test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {

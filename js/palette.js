@@ -743,23 +743,36 @@ class Palettes {
         const left = (view ? view.left : 0) + this.activity.palettes.paletteWidth * 2 + margin;
         const top = (view ? view.top : 0) + margin;
         const step = Math.max(height, 40) + margin;
-        let top0 = top;
-        for (let row = 0; row < 40; row++) {
-            const y = top + row * step;
-            if (view && y + height > view.bottom) break;
-            const clear = !others.some(
+        const isClear = (x, y) =>
+            !others.some(
                 o =>
-                    left < o.right + margin &&
-                    left + width > o.left - margin &&
+                    x < o.right + margin &&
+                    x + width > o.left - margin &&
                     y < o.bottom + margin &&
                     y + height > o.top - margin
             );
-            if (clear) {
-                top0 = y;
-                break;
+        // The spot must be clear of every block, or moving the block there could dock it onto
+        // an occupied input and replace the argument that is in it.
+        let x0 = null;
+        let top0 = top;
+        for (let row = 0; row < 40 && x0 === null; row++) {
+            const y = top + row * step;
+            if (view && y + height > view.bottom) break;
+            for (let col = 0; col < 40; col++) {
+                const x = left + col * (width + margin);
+                if (view && x + width > view.right) break;
+                if (isClear(x, y)) {
+                    x0 = x;
+                    top0 = y;
+                    break;
+                }
             }
         }
-        return { dx: left - mineBox.left, dy: top0 - mineBox.top };
+        if (x0 === null) {
+            // Nothing visible is free: go just to the right of everything instead.
+            x0 = Math.max(left, ...others.map(o => o.right + 2 * margin));
+        }
+        return { dx: x0 - mineBox.left, dy: top0 - mineBox.top };
     }
 
     /**
