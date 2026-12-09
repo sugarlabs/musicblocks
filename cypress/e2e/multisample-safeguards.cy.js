@@ -265,9 +265,9 @@ describe("Multisample unsupported destinations", { testIsolation: true, retries:
                                                 )
                                             ).to.equal(false);
                                         } else if (outcome === "commit") {
-                                            activity.turtles
-                                                .ithTurtle(turtle)
-                                                .listeners["_timbre_" + turtle]();
+                                            activity.logo.stage.dispatchEvent(
+                                                "_timbre_" + turtle + "_" + timbre.blockIndex
+                                            );
                                         } else {
                                             activity.logo.clearTurtleListeners();
                                         }
