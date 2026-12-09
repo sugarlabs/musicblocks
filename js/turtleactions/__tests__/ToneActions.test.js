@@ -703,6 +703,19 @@ describe("setupToneActions", () => {
             Singer.ToneActions.doTremolo(0, 50, 0);
             expect(mouse.MB.listeners.pop()).toBeNull();
             expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Non-finite (NaN) rejections also push null placeholders
+            Singer.ToneActions.doChorus(NaN, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(NaN, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(NaN, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
         });
     });
 
