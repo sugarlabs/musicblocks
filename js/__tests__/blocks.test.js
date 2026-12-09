@@ -3810,6 +3810,81 @@ describe("Blocks Foundation", () => {
 
                 expect(setCustomChord).not.toHaveBeenCalled();
             });
+
+            it("ignores steps too big to play safely", () => {
+                for (const bad of [[[1e308, 0]], [[0, 101]], [[-101, 0]], [[2 ** 40, 0]]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("accepts the largest allowed steps", () => {
+                const edges = [
+                    [100, 0],
+                    [-100, 100]
+                ];
+                open(arpeggio("custom", edges));
+
+                expect(setCustomChord).toHaveBeenCalledWith(edges);
+            });
+
+            describe("when the load fails", () => {
+                const before = [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ];
+
+                beforeEach(() => {
+                    global.CHORDVALUES = [[[0, 0]], before];
+                    global.setCustomChord = jest.fn(chord => {
+                        CHORDVALUES[CHORDVALUES.length - 1] = chord;
+                    });
+                });
+
+                afterEach(() => {
+                    delete global.CHORDVALUES;
+                });
+
+                const openBroken = project => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    blocks.protoBlockDict = {};
+                    for (const name of ["start", "arpeggio", "chordname"]) {
+                        blocks.protoBlockDict[name] = {
+                            hasCapability: () => false,
+                            dockTypes: []
+                        };
+                    }
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn(() => {
+                        throw new Error("broken block");
+                    });
+                    mockActivity._suppressRefresh = true;
+                    expect(() => blocks.loadNewBlocks(project)).toThrow("broken block");
+                    return blocks;
+                };
+
+                it("puts back the chord that was in use before", () => {
+                    openBroken(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(before);
+                });
+
+                it("keeps the loaded chord when the load succeeds", () => {
+                    open(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+
+                it("does not carry the old chord over to a later failed load", () => {
+                    open(arpeggio("custom", minor7));
+                    openBroken(arpeggio("seventh"));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+            });
         });
 
         it("accepts valid parent-child stacks without false cycle detection", () => {
