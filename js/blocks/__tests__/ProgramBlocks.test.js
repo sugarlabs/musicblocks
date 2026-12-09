@@ -1379,6 +1379,22 @@ describe("ProgramBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 5);
             expect(activity.blocks.adjustDocks).not.toHaveBeenCalled();
         });
+
+        test("disconnects existing non-hidden block and docks the new block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [null, 1, null] },
+                { name: "number", connections: [0] },
+                { name: "number", connections: [null] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.blocks.blockList[1].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(0);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
     });
 
     describe("MakeBlock", () => {

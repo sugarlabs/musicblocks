@@ -1264,7 +1264,7 @@ function setupProgramBlocks(activity) {
                     for (let i = 0; i < activity.blocks.blockList[c].connections.length; i++) {
                         if (activity.blocks.blockList[c].connections[i] === args[0]) {
                             activity.blocks.blockList[c].connections[i] = null;
-                            return;
+                            break;
                         }
                     }
 
