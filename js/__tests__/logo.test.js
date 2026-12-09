@@ -2704,6 +2704,17 @@ describe("Logo runLogoCommands", () => {
             expect(turtle0.running).toBe(false);
             expect(logo.runningLilypond).toBe(false);
             expect(mockActivity.save.afterSaveLilypond).toHaveBeenCalledTimes(1);
+
+            // Defensive branches: null stepQueue and non-array turtle queue entries
+            const malformed = { stepQueue: { 0: null }, _unhighlightStepQueue: { 0: 3 } };
+            Logo._clearStepQueue(malformed);
+            expect(malformed.stepQueue).toEqual({});
+            expect(malformed._unhighlightStepQueue).toEqual({});
+
+            const nullQueueLogo = { stepQueue: null, _unhighlightStepQueue: { 0: 4 } };
+            Logo._clearStepQueue(nullQueueLogo);
+            expect(nullQueueLogo.stepQueue).toEqual({});
+            expect(nullQueueLogo._unhighlightStepQueue).toEqual({});
         } finally {
             Logo._stepItemPool = savedPool;
             jest.useRealTimers();
@@ -4045,6 +4056,70 @@ describe("Logo clearTurtleRun", () => {
         logo.clearTurtleRun(0);
 
         expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
+
+    test("forwards delayParameters.clampSignals through timeout and Transport clearTurtleRun", () => {
+        jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);
+        turtle0.delayTimeout = 456;
+        turtle0.delayParameters = {
+            blk: 8,
+            flow: 1,
+            arg: ["x"],
+            clampSignals: ["_wrap_0_10"]
+        };
+
+        logo.clearTurtleRun(0);
+        expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 8, 1, ["x"], undefined, [
+            "_wrap_0_10"
+        ]);
+
+        const savedTone = global.Tone;
+        try {
+            global.Tone = {
+                ...savedTone,
+                Transport: {
+                    start: jest.fn(),
+                    stop: jest.fn(),
+                    cancel: jest.fn(),
+                    clear: jest.fn(),
+                    getSecondsAtTime: jest.fn(() => 10),
+                    get seconds() {
+                        return 10;
+                    }
+                }
+            };
+            logo.runFromBlockNow.mockClear();
+            turtle0._transportEventId = "evt-clamp";
+            turtle0.delayParameters = {
+                blk: 9,
+                flow: 0,
+                arg: null,
+                clampSignals: ["_wrap_0_20"]
+            };
+
+            logo.clearTurtleRun(0);
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 9, 0, null, undefined, [
+                "_wrap_0_20"
+            ]);
+        } finally {
+            global.Tone = savedTone;
+        }
+    });
+
+    test("runFromBlock delayed timeout preserves expectedClampSignals", () => {
+        jest.useFakeTimers();
+        try {
+            logo.turtleDelay = 25;
+            logo.runFromBlock(logo, 0, 15, 1, null, ["_wrap_0_10"]);
+            expect(turtle0.delayParameters.clampSignals).toEqual(["_wrap_0_10"]);
+
+            jest.advanceTimersByTime(25);
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 15, 1, null, undefined, [
+                "_wrap_0_10"
+            ]);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
 

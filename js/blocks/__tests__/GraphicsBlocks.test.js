@@ -1385,6 +1385,8 @@ describe("GraphicsBlocks", () => {
                 wrapBlock.flow(["on", 20], realLogo, 0, 10);
                 expect(tur0.painter.wrap).toBe(true);
                 realLogo.doStopTurtles();
+                // Repeated Stop stays idempotent and keeps baseline & persistent listener intact
+                realLogo.doStopTurtles();
 
                 expect(tur0.painter.wrap).toBeNull();
                 expect(unrelatedClampListener).not.toHaveBeenCalled();
@@ -1414,7 +1416,7 @@ describe("GraphicsBlocks", () => {
             });
         });
 
-        test("step mode carries clamp signal count per scheduled continuation across interleaved events", () => {
+        test("step mode carries owned clamp signals per scheduled continuation across interleaved events", () => {
             withRealLogo(RealLogo => {
                 const tur0 = {
                     ...createTurtleState(null),
@@ -1496,13 +1498,13 @@ describe("GraphicsBlocks", () => {
                 expect(tur0.painter.wrap).toBe(true);
                 expect(realLogo.stepQueue[0]).toHaveLength(1);
 
-                // Step child (12): finishes child and schedules Wrap's hidden continuation (15) with count 1
+                // Step child (12): finishes child and schedules Wrap's hidden continuation (15) with ["_wrap_0_10"]
                 realLogo.step();
                 expect(realLogo.stepQueue[0]).toHaveLength(1);
                 expect(realLogo.stepQueue[0][0].blk).toBe(15);
 
                 // Interleaved persistent Listen event runs directly on the same turtle before next step
-                // and schedules its own non-clamp continuation (21) with count 0
+                // and schedules its own non-clamp continuation (21) with empty owned signals []
                 realLogo.runFromBlockNow(realLogo, 0, 20, 0, null, 0);
                 expect(realLogo.stepQueue[0]).toHaveLength(2);
 
