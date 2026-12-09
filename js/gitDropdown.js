@@ -1448,33 +1448,36 @@ class GitDropdownUI {
         // Left-side  stop (node on far left  ~8%): path aims at x ≈ 28% → text area
         // This keeps the node circles as edge decorations the path passes *near*,
         // while the dashed line flows smoothly through the content region.
+        // Each curve runs in the gap between two stops, from the bottom of one
+        // stop to the top of the next, so it never crosses a title or button.
         const pts = nodes.map(n => {
             const r = n.getBoundingClientRect();
             const cx = r.left - wrapRect.left + r.width / 2;
-            const cy = r.top - wrapRect.top + r.height / 2;
+            const stop = n.closest(".git-tt-stop") || n;
+            const s = stop.getBoundingClientRect();
             const tx =
                 cx > halfW
                     ? wrapWidth * 0.72 // right-side stop → aim into left-of-node text area
                     : wrapWidth * 0.28; // left-side  stop → aim into right-of-node text area
-            return { x: tx, y: cy };
+            return { x: tx, top: s.top - wrapRect.top, bottom: s.bottom - wrapRect.top };
         });
 
-        const svgH = pts[pts.length - 1].y + 56;
+        const svgH = pts[pts.length - 1].bottom + 56;
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.style.cssText =
             `position:absolute;top:0;left:0;width:100%;height:${svgH}px;` +
             "pointer-events:none;z-index:0;overflow:visible;";
 
-        // Smooth S-curve with vertical tangents at every node:
-        //   cp1 = (src.x,  midY)  → path leaves the node heading straight DOWN
-        //   cp2 = (dst.x,  midY)  → path arrives  at next node heading straight DOWN
+        // Smooth S-curve with vertical tangents at both ends:
+        //   cp1 = (src.x,  midY)  → path leaves the stop heading straight DOWN
+        //   cp2 = (dst.x,  midY)  → path arrives at the next stop heading straight DOWN
         // The cross-over happens at midY — no U-turns, no tight turns, perfectly fluid.
-        let d = `M ${pts[0].x} ${pts[0].y}`;
+        let d = "";
         for (let i = 1; i < pts.length; i++) {
             const p = pts[i - 1];
             const c = pts[i];
-            const midY = (p.y + c.y) / 2;
-            d += ` C ${p.x} ${midY}  ${c.x} ${midY}  ${c.x} ${c.y}`;
+            const midY = (p.bottom + c.top) / 2;
+            d += `M ${p.x} ${p.bottom} C ${p.x} ${midY}  ${c.x} ${midY}  ${c.x} ${c.top} `;
         }
 
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
