@@ -83,6 +83,14 @@ describe("Keyboard palette placement", () => {
             })
         );
 
+        // The user is told where the block went and focus moves to it.
+        cy.get("#mbA11yLiveRegion", { timeout: 10000 }).should($region => {
+            expect($region.text()).to.match(/^Added .+, after .+/);
+        });
+        cy.focused({ timeout: 10000 }).should($el => {
+            expect($el.attr("id")).to.match(/^accessible-block-[0-9]+$/);
+        });
+
         cy.get("@ctx").then(({ before }) => {
             cy.get("body").type("{ctrl}z", { delay: 30 });
             cy.window().should(win => {

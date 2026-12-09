@@ -3311,6 +3311,154 @@ describe("Palettes edge cases", () => {
             }
         });
 
+        test("after the workspace is panned right the free spot is inside the visible area", async () => {
+            blocks.blockList = [
+                makeBlock("fresh", 1300, 20, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                })
+            ];
+            // The view spans x from 1200 to 2000 once the container is moved by -1200.
+            blocks._getWorkspaceViewport = () => ({ left: 1200, top: 0, right: 2000, bottom: 600 });
+
+            await palettes._placeBlockForKeyboard(0);
+
+            const fresh = blocks.blockList[0];
+            expect(fresh.container.x).toBeGreaterThanOrEqual(1200 + 100);
+            expect(fresh.container.x + 100).toBeLessThanOrEqual(2000);
+        });
+
+        test("a stack undone while placement waited is left alone", async () => {
+            jest.useFakeTimers();
+            try {
+                blocks.blockList = [makeBlock("fresh", 10, 20), makeBlock("anchor", 300, 200)];
+                blocks._loadCounter = 1;
+                palettes._lastWorkspaceBlock = 1;
+                const placing = palettes._placeBlockForKeyboard(0);
+
+                await jest.advanceTimersByTimeAsync(60);
+                blocks.blockList[0].trash = true;
+                blocks._loadCounter = 0;
+                await jest.advanceTimersByTimeAsync(60);
+                await placing;
+
+                expect(blocks.blockMoved).not.toHaveBeenCalled();
+                expect(blocks.moveBlockRelative).not.toHaveBeenCalled();
+                expect(announced).toEqual([]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        describe("moving focus to the new block", () => {
+            let el;
+            let exists;
+            let origGet;
+            beforeEach(() => {
+                jest.useFakeTimers();
+                el = { focus: jest.fn() };
+                exists = false;
+                origGet = document.getElementById;
+                document.getElementById = id => (exists && id === "accessible-block-0" ? el : null);
+                blocks.blockList = [makeBlock("fresh", 10, 20)];
+            });
+            afterEach(() => {
+                document.getElementById = origGet;
+                jest.useRealTimers();
+            });
+
+            test("waits for the accessible element to be made", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                await jest.advanceTimersByTimeAsync(120);
+                expect(el.focus).not.toHaveBeenCalled();
+
+                exists = true;
+                await jest.advanceTimersByTimeAsync(60);
+                expect(el.focus).toHaveBeenCalledTimes(1);
+            });
+
+            test("is not pulled back once the user has moved on to another block", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                palettes._lastWorkspaceBlock = 5;
+                exists = true;
+                await jest.advanceTimersByTimeAsync(200);
+                expect(el.focus).not.toHaveBeenCalled();
+            });
+
+            test("gives up after a bounded wait", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                await jest.advanceTimersByTimeAsync(3000);
+                exists = true;
+                await jest.advanceTimersByTimeAsync(500);
+                expect(el.focus).not.toHaveBeenCalled();
+            });
+        });
+
+        describe("a macro asked for while another load is running", () => {
+            let handlers;
+            beforeEach(() => {
+                handlers = {};
+                global.pubsub = {
+                    on: jest.fn((name, fn) => {
+                        handlers[name] = fn;
+                    }),
+                    off: jest.fn()
+                };
+            });
+            afterEach(() => {
+                delete global.pubsub;
+            });
+
+            function setup(loadInProgress) {
+                palettes.add("test");
+                const palette = palettes.dict.test;
+                blocks.blockList = [makeBlock("old", 10, 20)];
+                blocks._loadInProgress = loadInProgress;
+                blocks.loadNewBlocks = jest.fn(() => 7);
+                blocks.findTopBlock = jest.fn(i => i);
+                blocks.moveBlock = jest.fn();
+                blocks.checkBounds = jest.fn();
+                global.blockIsMacro = jest.fn(() => true);
+                global.getMacroExpansion = jest.fn(() => [["note", 0, 10, 20, [null]]]);
+                palettes.pluginMacros = {};
+                palettes._placeBlockForKeyboard = jest.fn().mockResolvedValue(undefined);
+                palettes._keyboardPlaceRequested = true;
+                palette._makeBlockFromProtoblock(
+                    { name: "note", defaults: [] },
+                    true,
+                    "note",
+                    null,
+                    10,
+                    20
+                );
+            }
+
+            test("is placed from its own root once its load finishes, not the stack found at once", () => {
+                setup(true);
+                // Nothing is placed yet: the stack that exists now belongs to something else.
+                expect(palettes._placeBlockForKeyboard).not.toHaveBeenCalled();
+
+                // Another load finishing does not trigger it.
+                handlers.finishedLoading({ token: 3 });
+                expect(palettes._placeBlockForKeyboard).not.toHaveBeenCalled();
+
+                // Its own load finishes and its blocks are the last ones in the list.
+                blocks.blockList.push(makeBlock("macro-root", 10, 20));
+                handlers.finishedLoading({ token: 7 });
+                expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(1);
+                expect(global.pubsub.off).toHaveBeenCalledWith(
+                    "finishedLoading",
+                    handlers.finishedLoading
+                );
+            });
+
+            test("is placed at once when nothing else is loading", () => {
+                setup(false);
+                expect(global.pubsub.on).not.toHaveBeenCalled();
+                expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(0);
+            });
+        });
+
         test("focusing a workspace block is remembered as the place to add the next one", () => {
             const origDocById = global.docById;
             global.docById = () => ({ setAttribute: jest.fn(), addEventListener: jest.fn() });

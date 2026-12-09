@@ -20,7 +20,7 @@ const _paletteIconCache = new Map();
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix,
    activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
-   announceToScreenReader, ErrorHandler
+   announceToScreenReader, ErrorHandler, pubsub
 */
 
 /* exported Palettes, initPalettes */
@@ -713,8 +713,9 @@ class Palettes {
                 ? blocks._getWorkspaceViewport()
                 : null;
         const margin = 20;
-        const left =
-            Math.max(this.activity.palettes.paletteWidth * 2, view ? view.left : 0) + margin;
+        // The palette covers the left of the screen, so measure from the visible left edge, which
+        // moves when the workspace has been panned.
+        const left = (view ? view.left : 0) + this.activity.palettes.paletteWidth * 2 + margin;
         const top = (view ? view.top : 0) + margin;
         const step = Math.max(height, 40) + margin;
         let top0 = top;
@@ -753,6 +754,8 @@ class Palettes {
         for (let tries = 0; blocks._loadCounter > 0 && tries < 100; tries++) {
             await new Promise(resolve => setTimeout(resolve, 50));
         }
+        // Undo may have trashed this stack while the wait ran.
+        if (block.trash) return;
 
         const moveGroup = (dx, dy) => {
             blocks.findDragGroup(blk);
@@ -809,13 +812,18 @@ class Palettes {
                     : _("Added %s on its own").replace("%s", label)
             );
         }
-        // The accessible element may not exist yet; focus it when it does.
-        setTimeout(() => {
+        // The accessible element is made after the artwork loads, so wait a little for it. Stop if
+        // the block is gone or the user has already moved on to another block.
+        const focusWhenReady = tries => {
+            if (block.trash || this._lastWorkspaceBlock !== blk) return;
             const el = document.getElementById("accessible-block-" + blk);
             if (el && typeof el.focus === "function") {
                 el.focus();
+            } else if (tries < 40) {
+                setTimeout(() => focusWhenReady(tries + 1), 50);
             }
-        }, 0);
+        };
+        setTimeout(() => focusWhenReady(0), 0);
     }
 
     deltaY(dy) {
@@ -2325,6 +2333,21 @@ class Palette {
                 }
             });
         };
+        // A macro asked for while another load is running is only queued, so the stack found right
+        // after the call is some other one. Wait for this load to finish, then find its own root.
+        const placeMacroForKeyboard = (queued, loadToken, topBlk) => {
+            if (!queued) {
+                placeForKeyboard(topBlk);
+                return;
+            }
+            const onFinished = data => {
+                if (!data || data.token !== loadToken) return;
+                pubsub.off("finishedLoading", onFinished);
+                const blocks = this.activity.blocks;
+                placeForKeyboard(blocks.findTopBlock(blocks.blockList.length - 1));
+            };
+            pubsub.on("finishedLoading", onFinished);
+        };
         const initializeStatusMatrix = topBlk => {
             if (blkname !== "status") {
                 return;
@@ -2438,7 +2461,8 @@ class Palette {
             }
 
             if (macroExpansion !== null) {
-                this.activity.blocks.loadNewBlocks(macroExpansion);
+                const queued = Boolean(this.activity.blocks._loadInProgress);
+                const loadToken = this.activity.blocks.loadNewBlocks(macroExpansion);
                 const thisBlock = this.activity.blocks.blockList.length - 1;
                 const topBlk = this.activity.blocks.findTopBlock(thisBlock);
                 // Ensure that the newly created block is not under
@@ -2455,7 +2479,7 @@ class Palette {
                     );
                 }
                 if (placeByKeyboard) {
-                    placeForKeyboard(topBlk);
+                    placeMacroForKeyboard(queued, loadToken, topBlk);
                 }
 
                 initializeStatusMatrix(topBlk);
@@ -2516,7 +2540,8 @@ class Palette {
                 // before loading.
                 obj[0][2] = saveX;
                 obj[0][3] = saveY;
-                this.activity.blocks.loadNewBlocks(obj);
+                const queued = Boolean(this.activity.blocks._loadInProgress);
+                const loadToken = this.activity.blocks.loadNewBlocks(obj);
 
                 const thisBlock = this.activity.blocks.blockList.length - 1;
                 const topBlk = this.activity.blocks.findTopBlock(thisBlock);
@@ -2534,7 +2559,7 @@ class Palette {
                     );
                 }
                 if (placeByKeyboard) {
-                    placeForKeyboard(topBlk);
+                    placeMacroForKeyboard(queued, loadToken, topBlk);
                 }
                 // Ensure collapse state of new stack is set properly.
                 setTimeout(() => {
