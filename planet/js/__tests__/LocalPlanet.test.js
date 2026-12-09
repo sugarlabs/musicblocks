@@ -494,5 +494,25 @@ describe("LocalPlanet", () => {
             expect(localPlanet.sortOrder).toBe("OLDEST");
             expect(localPlanet.projects.map(p => p[0])).toEqual(["p2", "p1", "p4", "p3"]);
         });
+
+        it("flushes pending card renames before rebuilding cards on sort change", () => {
+            mockPlanet.ProjectStorage.renameProject = jest.fn();
+            const pendingInput = document.createElement("input");
+            pendingInput.id = "local-project-input-p1";
+            pendingInput.value = "aaa-renamed";
+            document.body.appendChild(pendingInput);
+
+            const timerId = setTimeout(() => {}, 400);
+            localPlanet.projects = [["p1", { _renameTimers: { p1: timerId } }]];
+
+            localPlanet.setSortOrder("ALPHABETICAL");
+
+            expect(mockPlanet.ProjectStorage.renameProject).toHaveBeenCalledWith(
+                "p1",
+                "aaa-renamed"
+            );
+            expect(mockPlanet.ProjectStorage.data.Projects.p1.ProjectName).toBe("aaa-renamed");
+            expect(localPlanet.projects[0][0]).toBe("p1");
+        });
     });
 });

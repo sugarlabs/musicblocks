@@ -41,6 +41,31 @@ class LocalPlanet {
         return LOCAL_SORT_ORDERS.includes(order) ? order : "RECENT";
     }
 
+    _flushPendingRenames() {
+        if (!Array.isArray(this.projects)) return;
+        for (let i = 0; i < this.projects.length; i++) {
+            const [projectId, card] = this.projects[i];
+            if (!card || !card._renameTimers || !card._renameTimers[projectId]) {
+                continue;
+            }
+            clearTimeout(card._renameTimers[projectId]);
+            delete card._renameTimers[projectId];
+
+            const input = document.getElementById(`local-project-input-${projectId}`);
+            if (!input) continue;
+
+            if (this.ProjectTable && this.ProjectTable[projectId]) {
+                this.ProjectTable[projectId].ProjectName = input.value;
+            }
+            if (
+                this.Planet.ProjectStorage &&
+                typeof this.Planet.ProjectStorage.renameProject === "function"
+            ) {
+                this.Planet.ProjectStorage.renameProject(projectId, input.value);
+            }
+        }
+    }
+
     setSortOrder(order) {
         this.sortOrder = this._normalizeSortOrder(order);
         try {
@@ -54,6 +79,7 @@ class LocalPlanet {
         if (sortSelect && sortSelect.value !== this.sortOrder) {
             sortSelect.value = this.sortOrder;
         }
+        this._flushPendingRenames();
         this.updateProjects();
     }
 
