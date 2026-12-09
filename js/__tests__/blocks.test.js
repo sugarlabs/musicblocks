@@ -2438,13 +2438,44 @@ describe("Blocks Foundation", () => {
 
                 blocks.saveStack();
 
-                const macro = JSON.parse(blocks.storage.macros)["customsample-7"];
+                const macro = JSON.parse(blocks.storage.macros)["sample-7"];
                 expect(macro[1][1]).toEqual([
                     "customsample",
                     { value: ["mysound", "", "do", 4, 25] }
                 ]);
                 expect(macro[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
-                expect(blocks.addToMyPalette).toHaveBeenCalledWith("customsample-7");
+                expect(blocks.addToMyPalette).toHaveBeenCalledWith("sample-7");
+            });
+
+            it("localizes the saved macro name for customsample, show, and turtleshell stacks", () => {
+                const origTranslate = global._;
+                global._ = jest.fn(str => `i18n:${str}`);
+                global.MathUtility = { doRandom: jest.fn(() => 7) };
+                global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.addToMyPalette = jest.fn();
+
+                try {
+                    blocks.storage = {};
+                    blocks.blockList = sampleStack();
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:sample-7");
+
+                    blocks.storage = {};
+                    blocks.blockList = [makeBlock("show", null, [null, null], false)];
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:show-7");
+
+                    blocks.storage = {};
+                    blocks.blockList = [makeBlock("turtleshell", null, [null, null], false)];
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:avatar-7");
+                } finally {
+                    global._ = origTranslate;
+                }
             });
         });
     });

@@ -5435,7 +5435,7 @@ class Blocks {
                             case "turtleshell":
                                 name = `${_("avatar")}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
-                            case "sample":
+                            case "customsample":
                                 name = `${_("sample")}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
                             default:

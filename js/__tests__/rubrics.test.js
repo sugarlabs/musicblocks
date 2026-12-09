@@ -272,7 +272,7 @@ describe("rubrics.js test suite", () => {
                         {
                             name: "rest2",
                             trash: false,
-                            protoblock: { palette: { name: "ornaments" } }
+                            protoblock: { palette: { name: "ornament" } }
                         }
                     ]
                 }
@@ -319,7 +319,7 @@ describe("rubrics.js test suite", () => {
                         {
                             name: "flat",
                             trash: false,
-                            protoblock: { palette: { name: "ornaments" } }
+                            protoblock: { palette: { name: "ornament" } }
                         }
                     ]
                 }
@@ -542,6 +542,43 @@ describe("rubrics.js test suite", () => {
                 isCustomTemperament.mockReturnValue(false);
                 getTemperament.mockReturnValue([]);
             }
+        });
+
+        it("counts non-trashed blocks from the ornament palette and ignores trashed or other palettes", () => {
+            const stats = getStatsFromNotation({
+                logo: {
+                    notation: { notationStaging: {} },
+                    synth: { inTemperament: "equal", _getFrequency: jest.fn() }
+                },
+                blocks: {
+                    blockList: [
+                        null,
+                        {
+                            name: "newslur",
+                            trash: false,
+                            protoblock: { palette: { name: "ornament" } }
+                        },
+                        {
+                            name: "newstaccato",
+                            trash: false,
+                            protoblock: { palette: { name: "ornament" } }
+                        },
+                        {
+                            name: "glide",
+                            trash: true,
+                            protoblock: { palette: { name: "ornament" } }
+                        },
+                        {
+                            name: "newnote",
+                            trash: false,
+                            protoblock: { palette: { name: "rhythm" } }
+                        }
+                    ]
+                }
+            });
+
+            expect(stats.ornaments).toBe(2);
+            expect(stats.rests).toBe(0);
         });
     });
 });
