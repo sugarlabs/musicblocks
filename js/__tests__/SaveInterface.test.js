@@ -76,6 +76,12 @@ global.docById = jest.fn(id => document.getElementById(id));
 global.docByClass = jest.fn(classname => document.getElementsByClassName(classname));
 global.mockRunLogoCommands = jest.fn();
 global.mockDownload = jest.fn();
+const {
+    MIDI_MAJOR_KEY_SHARPS,
+    MIDI_MODE_SHARPS,
+    MIDI_MINOR_MODES
+} = require("../utils/musicutils-constants");
+Object.assign(global, { MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS, MIDI_MINOR_MODES });
 // Load SaveInterface using CommonJS export (added for Jest compatibility)
 // Jest's CommonJS require does not support the RequireJS pattern:
 //     require(["module"], callback)
