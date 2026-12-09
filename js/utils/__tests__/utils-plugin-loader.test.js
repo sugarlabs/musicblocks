@@ -1110,6 +1110,27 @@ describe("processPluginData - malformed non-object inputs and source escaping", 
         expect(res).toEqual(JSON.parse(data));
     });
 
+    it("falls back to default palette colors when color sections are non-objects", async () => {
+        const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        const activity = createActivity();
+        const data = JSON.stringify({
+            PALETTEPLUGINS: { customPal: "icon.svg" },
+            PALETTEFILLCOLORS: null,
+            PALETTESTROKECOLORS: "bad",
+            PALETTEHIGHLIGHTCOLORS: 123,
+            HIGHLIGHTSTROKECOLORS: []
+        });
+
+        await processPluginData(activity, data, "plugins/test.json");
+
+        expect(global.PALETTEICONS.customPal).toBe("icon.svg");
+        expect(global.PALETTEFILLCOLORS.customPal).toBe("#ff0066");
+        expect(global.PALETTESTROKECOLORS.customPal).toBe("#ef003e");
+        expect(global.PALETTEHIGHLIGHTCOLORS.customPal).toBe("#ffb1b3");
+        expect(global.HIGHLIGHTSTROKECOLORS.customPal).toBe("#404040");
+        debugSpy.mockRestore();
+    });
+
     it("preserves $ replacement tokens literally in unvetted source warning", async () => {
         const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
         const source = "https://example.com/$&$1/$$/plugin.json";
