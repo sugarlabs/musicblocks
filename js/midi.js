@@ -211,8 +211,15 @@ class MidiTranscriber {
             : [note.time, note.time + note.duration];
     }
 
+    pedalEventsFor(track) {
+        if (track.instrument.percussion) return [];
+        return this.midi.tracks
+            .filter(part => part.channel === track.channel && !part.instrument.percussion)
+            .flatMap(part => part.controlChanges?.[64] ?? []);
+    }
+
     buildSchedules(track) {
-        const pedal = track.instrument.percussion ? [] : (track.controlChanges?.[64] ?? []);
+        const pedal = this.pedalEventsFor(track);
         const pedalEvents = pedal
             .map(event => ({
                 time: Number.isFinite(event.ticks)
@@ -230,6 +237,12 @@ class MidiTranscriber {
                     const end = this.noteSeconds(note)[1];
                     if (Number.isFinite(end)) fileEnd = Math.max(fileEnd, end);
                 }
+                for (const event of part.controlChanges?.[64] ?? []) {
+                    const time = Number.isFinite(event.ticks)
+                        ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
+                        : event.time;
+                    if (Number.isFinite(time)) fileEnd = Math.max(fileEnd, time);
+                }
             }
             fileEnd = Math.max(fileEnd, pedalEvents[pedalEvents.length - 1].time);
         }
@@ -246,6 +259,8 @@ class MidiTranscriber {
             : [];
         for (const note of orderedNotes) {
             const [start, end] = this.noteSeconds(note);
+            const previous = nextAttack.get(note.midi);
+            const next = previous?.start === start ? previous.next : previous?.start;
             let low = 0;
             let high = pedalEvents.length;
             while (low < high) {
@@ -254,12 +269,9 @@ class MidiTranscriber {
                 else high = middle;
             }
             if (low > 0 && pedalEvents[low - 1].down) {
-                ends.set(
-                    note,
-                    Math.max(end, Math.min(releases[low - 1], nextAttack.get(note.midi) ?? fileEnd))
-                );
+                ends.set(note, Math.max(end, Math.min(releases[low - 1], next ?? fileEnd)));
             }
-            nextAttack.set(note.midi, start);
+            nextAttack.set(note.midi, { start, next });
         }
         // Only notes with the same onset AND release form a chord. Slicing at every
         // other note's boundary would turn a held pitch into several new attacks.
@@ -886,9 +898,7 @@ class MidiTranscriber {
                     track,
                     schedule,
                     name,
-                    schedules.length > 1 ||
-                        (!track.instrument.percussion &&
-                            (track.controlChanges?.[64]?.length ?? 0) > 0)
+                    schedules.length > 1 || this.pedalEventsFor(track).length > 0
                 );
             });
         });

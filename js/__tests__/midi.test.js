@@ -1190,6 +1190,47 @@ describe("transcribeMidi", () => {
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
 
+        it("applies pedal events to another track on the same channel only", async () => {
+            const midi = new Midi();
+            const controller = midi.addTrack();
+            controller.channel = 0;
+            controller.addCC({ number: 64, ticks: 0, value: 1 });
+            controller.addCC({ number: 64, ticks: 1920, value: 0 });
+            const notes = midi.addTrack();
+            notes.channel = 0;
+            notes.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            const other = midi.addTrack();
+            other.channel = 1;
+            other.addNote({ midi: 64, ticks: 0, durationTicks: 480 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1", "1/4"]);
+        });
+
+        it("keeps equal-onset notes until the next later attack", async () => {
+            const midi = new Midi();
+            const track = midi.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 60, ticks: 1920, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            track.addCC({ number: 64, ticks: 2880, value: 0 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1", "1/2"]);
+        });
+
+        it("uses another track's final pedal event for an unreleased pedal", async () => {
+            const midi = new Midi();
+            const track = midi.addTrack();
+            track.channel = 0;
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            const other = midi.addTrack();
+            other.channel = 1;
+            other.addCC({ number: 64, ticks: 1920, value: 0 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1"]);
+        });
+
         it.each([
             [
                 [
