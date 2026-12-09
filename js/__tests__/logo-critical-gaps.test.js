@@ -820,6 +820,13 @@ describe("doStopTurtles", () => {
         expect(logo.deps.utils.doStopVideoCam).toHaveBeenCalledTimes(1);
     });
 
+    test("explicit Stop does not throw when deps.utils is not provided", () => {
+        // Some callers (and tests) construct Logo without a utils dependency.
+        logo.deps.utils = undefined;
+
+        expect(() => logo.doStopTurtles()).not.toThrow();
+    });
+
     test("clears _alreadyRunning so the next Run can start", () => {
         logo._alreadyRunning = true;
         logo.doStopTurtles();

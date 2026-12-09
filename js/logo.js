@@ -1796,7 +1796,7 @@ class Logo {
         // Explicit Stop always releases the webcam, even for a still-photo
         // Camera block (which never sets cameraID) and even if the cleanup
         // above returned early because it had already run.
-        if (this.deps.utils.doStopVideoCam) {
+        if (this.deps.utils && this.deps.utils.doStopVideoCam) {
             this.deps.utils.doStopVideoCam(this.cameraID, this.setCameraID);
         }
 
