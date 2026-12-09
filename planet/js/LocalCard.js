@@ -298,11 +298,6 @@ class LocalCard {
             });
         }
 
-        projectInput.addEventListener("focus", () => {
-            clearTimeout(reorderTimer);
-            reorderTimer = null;
-        });
-
         projectInput.addEventListener("input", evt => {
             const projectId = this.id;
             const newName = evt.target.value;

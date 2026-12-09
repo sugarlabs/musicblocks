@@ -755,5 +755,69 @@ describe("LocalPlanet", () => {
                 jest.useRealTimers();
             }
         });
+
+        it("preserves deferred reorder across Tab -> Shift+Tab -> Tab back to the edited input", () => {
+            jest.useFakeTimers();
+            const PrevLocalCard = global.LocalCard;
+            const { LocalCard: RealLocalCard } = jest.requireActual("../LocalCard");
+            global.LocalCard = RealLocalCard;
+
+            try {
+                mockPlanet.LocalPlanet = localPlanet;
+                mockPlanet.ProjectStorage.ImageDataURL = "images/default.png";
+                mockPlanet.ProjectStorage.renameProject = jest.fn((id, name) => {
+                    mockPlanet.ProjectStorage.data.Projects[id].ProjectName = name;
+                });
+                mockPlanet.ProjectStorage.data.Projects = {
+                    alphaId: {
+                        ProjectName: "Alpha",
+                        DateLastModified: 100,
+                        ProjectData: "d1",
+                        PublishedData: null
+                    },
+                    betaId: {
+                        ProjectName: "Beta",
+                        DateLastModified: 200,
+                        ProjectData: "d2",
+                        PublishedData: null
+                    }
+                };
+
+                localPlanet.init();
+                localPlanet.setSortOrder("ALPHABETICAL");
+
+                const getRenderedNames = () =>
+                    Array.from(document.querySelectorAll("#local-projects .card-title")).map(
+                        el => el.value
+                    );
+
+                const alphaInput = document.getElementById("local-project-input-alphaId");
+                const betaInput = document.getElementById("local-project-input-betaId");
+
+                // 1. Rename Alpha -> Zulu and Tab to Beta
+                alphaInput.value = "Zulu";
+                alphaInput.dispatchEvent(new Event("input"));
+                betaInput.focus();
+                alphaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+                expect(getRenderedNames()).toEqual(["Zulu", "Beta"]);
+
+                // 2. Shift+Tab back to Alpha without editing again
+                alphaInput.focus();
+                betaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+                expect(document.activeElement).toBe(alphaInput);
+                expect(getRenderedNames()).toEqual(["Zulu", "Beta"]);
+
+                // 3. Tab away from Alpha; the preserved reorder must now run
+                alphaInput.blur();
+                alphaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+                expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
+            } finally {
+                global.LocalCard = PrevLocalCard;
+                jest.useRealTimers();
+            }
+        });
     });
 });
