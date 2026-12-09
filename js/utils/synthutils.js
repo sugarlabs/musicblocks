@@ -1108,6 +1108,26 @@ function Synth() {
         }
 
         const t = getTemperament(this.inTemperament);
+        // An equally tempered custom temperament is tuned up from its starting
+        // pitch, not from A4 = 440 Hz like the built-in EDOs: the naturals play
+        // from its own steps, so its sharps and flats (and Pitch in Hertz) must
+        // too, or in 19 steps from C4 each one came out 15.8 cents sharp.
+        if (
+            t &&
+            !t.isEDO &&
+            isCustomTemperament(this.inTemperament) &&
+            isEquallyTempered(this.inTemperament)
+        ) {
+            const customID = this.inTemperament;
+            const toHertz = note => {
+                if (typeof note !== "string") {
+                    return note;
+                }
+                const hertz = this.getCustomFrequency(note, customID);
+                return typeof hertz === "number" ? hertz : undefined;
+            };
+            return Array.isArray(notes) ? notes.map(toHertz) : toHertz(notes);
+        }
         if (t && (t.isEDO || isEquallyTempered(this.inTemperament))) {
             if (typeof notes === "string") {
                 const parsed = parseNoteString(notes);
