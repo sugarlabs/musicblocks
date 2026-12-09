@@ -739,7 +739,6 @@ const TemperamentUI = {
 
         let pitchNumber = tw.pitchNumber;
         const ratio = [];
-        const compareRatios = [];
         tw.tempRatios = [];
 
         divAppend.addEventListener("click", function (event) {
@@ -752,6 +751,8 @@ const TemperamentUI = {
          * @returns {void}
          */
         tw.performEqualEdit = function (event) {
+            let compareRatios = [];
+
             if (!docById("octaveIn")) return;
             // Number("") is 0, so a blank field must not pass as pitch 0.
             const toPitch = value => (String(value).trim() === "" ? NaN : Number(value));
@@ -791,6 +792,7 @@ const TemperamentUI = {
                 pitchNumber = tw.tempRatios.length;
                 tw.typeOfEdit = "equal";
                 tw.divisions = numDivs;
+                compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
                 pitchNumber = numDivs + Number(pitchNumber) - Math.abs(pitchNumber1 - pitchNumber2);
                 const angle1 =

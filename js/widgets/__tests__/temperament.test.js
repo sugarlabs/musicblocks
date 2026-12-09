@@ -1,5 +1,6 @@
 const ManagedTimer = require("../../utils/ManagedTimer");
 global.ManagedTimer = ManagedTimer;
+const MusicUtilsTemperament = require("../../utils/musicutils-temperament");
 const TemperamentUI = require("../TemperamentUI");
 global.TemperamentUI = TemperamentUI;
 const TemperamentWidget = require("../temperament");
@@ -1087,6 +1088,43 @@ describe("TemperamentWidget basic tests", () => {
             ];
 
             expect(() => widget._visualizerView()).not.toThrow();
+        });
+
+        test("12-EDO full-octave edit is recognized as equal temperament", () => {
+            const realCheckTemperament = widget.checkTemperament;
+
+            const originalGlobals = {
+                getTemperamentKeys: global.getTemperamentKeys,
+                getTemperament: global.getTemperament,
+                getTemperamentRatio: global.getTemperamentRatio,
+                isCustomTemperament: global.isCustomTemperament
+            };
+
+            try {
+                seedEqualEdit(12);
+
+                // Restore the real classification method after seeding.
+                widget.checkTemperament = realCheckTemperament;
+
+                // Use actual predefined temperament data.
+                global.getTemperamentKeys = MusicUtilsTemperament.getTemperamentKeys;
+                global.getTemperament = MusicUtilsTemperament.getTemperament;
+                global.getTemperamentRatio = MusicUtilsTemperament.getTemperamentRatio;
+                global.isCustomTemperament = MusicUtilsTemperament.isCustomTemperament;
+
+                // Start from the state that exposed the bug.
+                widget.inTemperament = "custom";
+                widget.typeOfEdit = "nonequal";
+
+                TemperamentUI.equalEdit(widget);
+                widget.performEqualEdit({ target: { textContent: "done" } });
+
+                expect(widget.inTemperament).toBe("equal");
+                expect(widget.typeOfEdit).toBe("equal");
+            } finally {
+                widget.checkTemperament = realCheckTemperament;
+                Object.assign(global, originalGlobals);
+            }
         });
 
         test("15 divisions produce 15 pitches end to end (off-by-one regression)", () => {
