@@ -1243,6 +1243,13 @@ const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
         }
     }
 
+    // 19 EDO writes E♯ and B♯ but not F♭ and C♭, the same pitches there: do♭ in C
+    // major is B♯, as the note C♭ is, not the 12-EDO B a step below it.
+    if (Math.abs(alteration) === 1) {
+        const slot = _edoEnharmonicSlot(names, letter + sign);
+        return slot === null ? null : slot[0];
+    }
+
     const natural = names.indexOf(letter);
     const single = names.indexOf(letter + sign);
     if (Math.abs(alteration) === 2 && natural !== -1 && single !== -1) {
