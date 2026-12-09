@@ -248,6 +248,7 @@ class ColtraneCircle {
     constructor(activity, early) {
         this.activity = activity;
         this.layout = "coltrane";
+        this.showAxes = true;
         this._trails = new Map();
         this._seen = new Map();
         this._held = new Map();
@@ -283,6 +284,7 @@ class ColtraneCircle {
             ColtraneCircle.ICONSIZE,
             _("Change the layout")
         );
+        this._layoutButton.title = _("Change the layout");
         this._layoutButton.onclick = () => this.setLayout(ColtraneMath.nextLayout(this.layout));
 
         const clearButton = widgetWindow.addButton(
@@ -309,11 +311,61 @@ class ColtraneCircle {
         this._title.className = "coltrane-title";
         Object.assign(this._title.style, {
             fontWeight: "bold",
-            padding: "6px 8px",
+            padding: "4px 8px 2px",
             textAlign: "center",
+            fontSize: "0.95em",
             color: "var(--color-text-primary, #222)"
         });
         body.appendChild(this._title);
+
+        this._toolbar = document.createElement("div");
+        this._toolbar.className = "coltrane-toolbar";
+        Object.assign(this._toolbar.style, {
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: "6px",
+            padding: "2px 8px 6px"
+        });
+        this._layoutButtons = new Map();
+        const layoutLabels = [
+            ["coltrane", _("Tone Circle")],
+            ["fifths", _("Fifths")],
+            ["chromatic", _("Chromatic")]
+        ];
+        for (const [key, text] of layoutLabels) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "coltrane-layout-btn";
+            btn.dataset.layout = key;
+            btn.textContent = text;
+            Object.assign(btn.style, {
+                fontSize: "11px",
+                padding: "2px 8px",
+                borderRadius: "999px",
+                border: "1px solid var(--color-border-primary, #999)",
+                cursor: "pointer"
+            });
+            btn.addEventListener("click", () => this.setLayout(key));
+            this._layoutButtons.set(key, btn);
+            this._toolbar.appendChild(btn);
+        }
+        this._axesToggle = document.createElement("button");
+        this._axesToggle.type = "button";
+        this._axesToggle.id = "coltraneAxesToggle";
+        this._axesToggle.className = "coltrane-axes-btn";
+        this._axesToggle.textContent = _("Axes & Web");
+        this._axesToggle.setAttribute("aria-pressed", "true");
+        Object.assign(this._axesToggle.style, {
+            fontSize: "11px",
+            padding: "2px 8px",
+            borderRadius: "999px",
+            border: "1px solid var(--color-border-primary, #999)",
+            cursor: "pointer"
+        });
+        this._axesToggle.addEventListener("click", () => this.toggleAxes());
+        this._toolbar.appendChild(this._axesToggle);
+        body.appendChild(this._toolbar);
 
         this._canvas = document.createElement("canvas");
         this._canvas.className = "coltrane-canvas";
@@ -403,7 +455,40 @@ class ColtraneCircle {
         for (const pc of order) {
             this._noteButtons.appendChild(buttons.find(b => b.dataset.pc === String(pc)));
         }
+        this._syncToolbarState();
         this._render();
+    }
+
+    /**
+     * Toggles the geometric harmonic lattice / Coltrane axis overlays.
+     * @param {boolean} [force]
+     * @returns {boolean}
+     */
+    toggleAxes(force) {
+        this.showAxes = typeof force === "boolean" ? force : !this.showAxes;
+        this._syncToolbarState();
+        this._render();
+        return this.showAxes;
+    }
+
+    /** @private Syncs segmented layout pills and geometry toggle appearance. */
+    _syncToolbarState() {
+        const pal = this._buildPalette();
+        if (this._layoutButtons) {
+            for (const [key, btn] of this._layoutButtons) {
+                const active = key === this.layout;
+                btn.setAttribute("aria-pressed", active ? "true" : "false");
+                btn.style.backgroundColor = active ? pal.accentCool : pal.chipBg;
+                btn.style.color = active ? "#fff" : pal.text;
+                btn.style.borderColor = active ? pal.accentCool : pal.border;
+            }
+        }
+        if (this._axesToggle) {
+            this._axesToggle.setAttribute("aria-pressed", this.showAxes ? "true" : "false");
+            this._axesToggle.style.backgroundColor = this.showAxes ? pal.accentWarm : pal.chipBg;
+            this._axesToggle.style.color = this.showAxes ? "#111" : pal.text;
+            this._axesToggle.style.borderColor = this.showAxes ? pal.accentWarm : pal.border;
+        }
     }
 
     /** Forgets the trails, for a new run or the Clear button. */
@@ -712,24 +797,116 @@ class ColtraneCircle {
         }
     }
 
-    /** @private */
-    _render() {
-        const ctx = this._canvas?.getContext && this._canvas.getContext("2d");
-        if (!ctx) return;
-        const ratio = this._canvas.width / this._size || 1;
+    /** @private Checks whether a CSS color string represents a dark background. */
+    _isDarkColor(color) {
+        if (typeof color !== "string") return false;
+        const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+        let r, g, b;
+        if (hex) {
+            const digits = hex[1];
+            const full =
+                digits.length === 3
+                    ? digits[0] + digits[0] + digits[1] + digits[1] + digits[2] + digits[2]
+                    : digits;
+            r = parseInt(full.slice(0, 2), 16);
+            g = parseInt(full.slice(2, 4), 16);
+            b = parseInt(full.slice(4, 6), 16);
+        } else {
+            const rgb = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(color);
+            if (!rgb) return false;
+            r = Number(rgb[1]);
+            g = Number(rgb[2]);
+            b = Number(rgb[3]);
+        }
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+    }
+
+    /** @private Builds theme-aware colors for the circular dial and overlays. */
+    _buildPalette() {
         const text = this._themeColor("--color-text-primary", "#222");
         const background = this._themeColor("--color-bg-primary", "#fff");
+        const chipBg = this._themeColor("--color-bg-secondary", "transparent");
         const border = this._themeColor("--color-border-primary", "#999");
-        const half = this._size / 2;
+        const isDark = this._isDarkColor(background);
+        return {
+            text,
+            background,
+            chipBg,
+            border,
+            isDark,
+            accentWarm: isDark ? "#fbbf24" : "#d97706",
+            accentCool: isDark ? "#38bdf8" : "#0284c7",
+            webTeal: isDark ? "#2dd4bf" : "#0d9488",
+            dialTintInner: isDark ? "rgba(56, 189, 248, 0.09)" : "rgba(2, 132, 199, 0.055)",
+            dialTintOuter: isDark ? "rgba(15, 23, 42, 0.0)" : "rgba(255, 255, 255, 0.0)"
+        };
+    }
 
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        ctx.clearRect(0, 0, this._size, this._size);
-        ctx.fillStyle = background;
-        ctx.fillRect(0, 0, this._size, this._size);
+    /** @private Connects an array of pitch classes into a polygonal path. */
+    _strokePitchSequence(ctx, pcs, close = true) {
+        if (!pcs || pcs.length === 0) return;
+        ctx.beginPath();
+        pcs.forEach((pc, idx) => {
+            const pt = this._point(pc);
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+        });
+        if (close) ctx.closePath();
+        ctx.stroke();
+    }
 
-        // Guide rings.
-        ctx.strokeStyle = border;
+    /** @private Draws the radial compass bezel, fine degree ticks, and center rosette. */
+    _drawDialBackdrop(ctx, half, pal) {
+        const bezelR = this._size * 0.455;
+        if (typeof ctx.createRadialGradient === "function") {
+            const grad = ctx.createRadialGradient(
+                half,
+                half,
+                this._size * 0.04,
+                half,
+                half,
+                bezelR
+            );
+            grad.addColorStop(0, pal.dialTintInner);
+            grad.addColorStop(1, pal.dialTintOuter);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(half, half, bezelR, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+
+        // Calibrated 60-division compass rim + inner hub rosette.
+        ctx.strokeStyle = pal.border;
+        ctx.globalAlpha = pal.isDark ? 0.42 : 0.35;
         ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(half, half, bezelR, 0, 2 * Math.PI);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(half, half, this._size * 0.115, 0, 2 * Math.PI);
+        ctx.stroke();
+
+        for (let tick = 0; tick < 60; tick++) {
+            const ang = (tick * 2 * Math.PI) / 60;
+            const isMajor = tick % 5 === 0;
+            const innerTick = bezelR - (isMajor ? this._size * 0.022 : this._size * 0.011);
+            ctx.globalAlpha = isMajor ? 0.52 : 0.24;
+            ctx.lineWidth = isMajor ? 1.25 : 0.8;
+            ctx.beginPath();
+            ctx.moveTo(half + innerTick * Math.sin(ang), half - innerTick * Math.cos(ang));
+            ctx.lineTo(half + bezelR * Math.sin(ang), half - bezelR * Math.cos(ang));
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    /** @private Draws the Coltrane radial spokes, fifths web, and symmetric axis guides. */
+    _drawGeometryWeb(ctx, half, pal) {
+        // Guide tracks.
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = pal.isDark ? 0.45 : 0.4;
         const rings = this.layout === "coltrane" ? [0.4, 0.26] : [0.4];
         for (const r of rings) {
             ctx.beginPath();
@@ -737,24 +914,153 @@ class ColtraneCircle {
             ctx.stroke();
         }
 
-        // Trails: older lines fade out.
+        if (!this.showAxes) {
+            ctx.globalAlpha = 1;
+            return;
+        }
+
+        // Six tritone diameters radiating through the hub like a harmonic compass.
+        const order = ColtraneMath.ORDERS[this.layout] || ColtraneMath.ORDERS.coltrane;
+        const outerR = this._size * 0.435;
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = 0.9;
+        ctx.globalAlpha = pal.isDark ? 0.22 : 0.18;
+        for (let i = 0; i < 6; i++) {
+            const ang = (i * 2 * Math.PI) / ColtraneMath.PITCH_CLASSES;
+            ctx.beginPath();
+            ctx.moveTo(half - outerR * Math.sin(ang), half + outerR * Math.cos(ang));
+            ctx.lineTo(half + outerR * Math.sin(ang), half - outerR * Math.cos(ang));
+            ctx.stroke();
+        }
+
+        if (this.layout === "coltrane") {
+            // Dashed whole-tone hexagon rings connecting inner and outer whole-tone scales.
+            if (typeof ctx.setLineDash === "function") ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = pal.border;
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = pal.isDark ? 0.28 : 0.22;
+            this._strokePitchSequence(ctx, [0, 2, 4, 6, 8, 10], true);
+            this._strokePitchSequence(ctx, [1, 3, 5, 7, 9, 11], true);
+            if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+
+            // Interlocking helical fifths/fourths zig-zag linking the two whole-tone rings.
+            ctx.strokeStyle = pal.webTeal;
+            ctx.lineWidth = 1.1;
+            ctx.globalAlpha = pal.isDark ? 0.34 : 0.26;
+            this._strokePitchSequence(ctx, order, true);
+
+            // Coltrane Changes / Major-Thirds tonic axis triangles (C-E-Ab and B-G-Eb).
+            ctx.strokeStyle = pal.accentWarm;
+            ctx.lineWidth = 1.3;
+            ctx.globalAlpha = pal.isDark ? 0.4 : 0.32;
+            this._strokePitchSequence(ctx, [0, 4, 8], true);
+
+            ctx.strokeStyle = pal.accentCool;
+            ctx.lineWidth = 1.15;
+            ctx.globalAlpha = pal.isDark ? 0.3 : 0.24;
+            this._strokePitchSequence(ctx, [11, 7, 3], true);
+
+            // Outer Giant Steps axis numerals echoing Coltrane's boxed [1], [2], [5] anchors.
+            const axisMarkers = [
+                [0, "1"],
+                [4, "2"],
+                [8, "5"]
+            ];
+            const numeralR = this._size * 0.478;
+            const microFont = Math.max(8, Math.round(this._size * 0.024));
+            ctx.font = "bold " + microFont + "px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = pal.accentWarm;
+            ctx.globalAlpha = pal.isDark ? 0.72 : 0.75;
+            for (const [pc, marker] of axisMarkers) {
+                const { angle } = ColtraneMath.position(pc, this.layout);
+                ctx.fillText(
+                    marker,
+                    half + numeralR * Math.sin(angle),
+                    half - numeralR * Math.cos(angle)
+                );
+            }
+        } else if (this.layout === "fifths") {
+            if (typeof ctx.setLineDash === "function") ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = pal.webTeal;
+            ctx.lineWidth = 1;
+            ctx.globalAlpha = pal.isDark ? 0.28 : 0.22;
+            this._strokePitchSequence(ctx, [0, 2, 4, 6, 8, 10], true);
+            this._strokePitchSequence(ctx, [1, 3, 5, 7, 9, 11], true);
+            if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
+            ctx.strokeStyle = pal.accentWarm;
+            ctx.globalAlpha = pal.isDark ? 0.32 : 0.25;
+            this._strokePitchSequence(ctx, [0, 4, 8], true);
+        } else {
+            // Chromatic 12-star fifths constellation + diminished axis guide.
+            ctx.strokeStyle = pal.webTeal;
+            ctx.lineWidth = 0.9;
+            ctx.globalAlpha = pal.isDark ? 0.25 : 0.2;
+            const fifthsStar = Array.from({ length: 12 }, (_, k) => ColtraneMath.mod12(k * 7));
+            this._strokePitchSequence(ctx, fifthsStar, true);
+            ctx.strokeStyle = pal.accentCool;
+            ctx.globalAlpha = pal.isDark ? 0.25 : 0.2;
+            this._strokePitchSequence(ctx, [0, 3, 6, 9], true);
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    /** @private Draws smooth curved Bézier melodic trails for each mouse. */
+    _drawTrails(ctx, half) {
+        const useCurves = typeof ctx.quadraticCurveTo === "function";
         for (const [mouse, trail] of this._trails) {
             const color = this._mouseColor(mouse);
             for (let i = 1; i < trail.length; i++) {
                 const a = this._point(trail[i - 1]);
                 const b = this._point(trail[i]);
-                ctx.globalAlpha = 0.15 + (0.75 * i) / (trail.length - 1);
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.moveTo(a.x, a.y);
-                ctx.lineTo(b.x, b.y);
-                ctx.stroke();
+                const alpha = 0.18 + (0.76 * i) / (trail.length - 1);
+                const mx = (a.x + b.x) / 2;
+                const my = (a.y + b.y) / 2;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const dist = Math.hypot(dx, dy) || 1;
+                // Pull control point slightly toward hub with a subtle tangential bow for diameters.
+                const cx = mx * 0.7 + half * 0.3 - (dy / dist) * (this._size * 0.035);
+                const cy = my * 0.7 + half * 0.3 + (dx / dist) * (this._size * 0.035);
+
+                for (const [width, weight] of [
+                    [6, 0.16],
+                    [2.6, 1]
+                ]) {
+                    ctx.globalAlpha = alpha * weight;
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = width;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    if (useCurves) ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+                    else ctx.lineTo(b.x, b.y);
+                    ctx.stroke();
+                }
             }
         }
         ctx.globalAlpha = 1;
+    }
 
-        // Notes sounding together form a polygon, in the order they are drawn.
+    /** @private */
+    _render() {
+        const ctx = this._canvas?.getContext && this._canvas.getContext("2d");
+        if (!ctx) return;
+        const ratio = this._canvas.width / this._size || 1;
+        const pal = this._buildPalette();
+        const { text, background, border } = pal;
+        const half = this._size / 2;
+
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, this._size, this._size);
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, this._size, this._size);
+
+        this._drawDialBackdrop(ctx, half, pal);
+        this._drawGeometryWeb(ctx, half, pal);
+        this._drawTrails(ctx, half);
+
+        // Notes sounding together form a luminous harmonic polygon, in drawing order.
         const lit = new Map();
         for (const sound of this._sounding) {
             const color = this._mouseColor(sound.mouse);
@@ -764,7 +1070,7 @@ class ColtraneCircle {
                     ColtraneMath.position(q, this.layout).index
             );
             if (pcs.length >= 2) {
-                ctx.globalAlpha = sound.muted ? 0.12 : 0.25;
+                ctx.globalAlpha = sound.muted ? 0.12 : 0.24;
                 ctx.fillStyle = color;
                 ctx.beginPath();
                 pcs.forEach((pc, i) => {
@@ -774,6 +1080,11 @@ class ColtraneCircle {
                 });
                 ctx.closePath();
                 ctx.fill();
+
+                ctx.globalAlpha = sound.muted ? 0.32 : 0.85;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.stroke();
                 ctx.globalAlpha = 1;
             }
             sound.pitchClasses.forEach((pc, i) => {
@@ -787,7 +1098,7 @@ class ColtraneCircle {
             });
         }
 
-        // The notes.
+        // The 12 pitch-class nodes with double bezel and sounding outer halo.
         const fontSize = Math.max(11, Math.round(this._size * 0.035));
         ctx.font = "bold " + fontSize + "px sans-serif";
         ctx.textAlign = "center";
@@ -795,13 +1106,27 @@ class ColtraneCircle {
         for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
             const p = this._point(pc);
             const on = lit.get(pc);
+            if (on) {
+                ctx.globalAlpha = on.muted ? 0.14 : 0.26;
+                ctx.fillStyle = on.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * 1.48, 0, 2 * Math.PI);
+                ctx.fill();
+            }
             ctx.globalAlpha = on?.muted ? 0.5 : 1;
             ctx.beginPath();
             ctx.arc(p.x, p.y, on ? p.r * 1.15 : p.r, 0, 2 * Math.PI);
             ctx.fillStyle = on ? on.color : background;
             ctx.fill();
             ctx.lineWidth = this._focusPc === pc ? 3 : 1.5;
-            ctx.strokeStyle = this._focusPc === pc ? text : border;
+            ctx.strokeStyle =
+                this._focusPc === pc
+                    ? text
+                    : on
+                      ? on.color
+                      : this.showAxes && this.layout === "coltrane" && pc % 4 === 0
+                        ? pal.accentWarm
+                        : border;
             ctx.stroke();
             ctx.globalAlpha = 1;
             ctx.fillStyle = on ? "#fff" : text;
@@ -811,8 +1136,14 @@ class ColtraneCircle {
         // The equal division of the octave the sounding notes make, if any.
         const shape = ColtraneMath.symmetricSet(this._sounding.flatMap(s => s.pitchClasses));
         if (shape) {
+            ctx.globalAlpha = pal.isDark ? 0.85 : 0.9;
+            ctx.fillStyle = background;
+            ctx.beginPath();
+            ctx.arc(half, half, this._size * 0.11, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.globalAlpha = 1;
             ctx.fillStyle = text;
-            ctx.font = fontSize + "px sans-serif";
+            ctx.font = "bold " + fontSize + "px sans-serif";
             ctx.fillText(ColtraneCircle.label(shape.name), half, half);
         }
     }
