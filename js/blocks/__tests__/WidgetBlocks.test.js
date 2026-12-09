@@ -794,25 +794,25 @@ describe("setupWidgetBlocks", () => {
     });
 
     describe("ColtraneCircleBlock", () => {
-        beforeEach(() => global.ColtraneCircle.mockClear());
+        beforeEach(() => {
+            jest.useFakeTimers();
+            global.ColtraneCircle.mockClear();
+            logo.coltraneCircle = null;
+            logo.stopTurtle = false;
+        });
+        afterEach(() => jest.useRealTimers());
 
-        it("opens the widget once its clamp has run and returns the child block", () => {
+        it("opens the widget at once and runs what is in the clamp", () => {
             const result = getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
             expect(result).toEqual(["childBlk", 1]);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
-                "ctBlk",
-                0,
-                "_coltranecircle_0_ctBlk"
-            );
-            logo.setTurtleListener.mock.calls[0][2]();
-            expect(global.ColtraneCircle).toHaveBeenCalledWith(activity);
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            expect(global.ColtraneCircle).toHaveBeenCalledWith(activity, expect.any(Map));
         });
 
         it("clears the open widget for a new run instead of opening another", () => {
             const open = { closed: false, reset: jest.fn() };
             logo.coltraneCircle = open;
             getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
-            logo.setTurtleListener.mock.calls[0][2]();
             expect(open.reset).toHaveBeenCalledTimes(1);
             expect(global.ColtraneCircle).not.toHaveBeenCalled();
         });
@@ -820,8 +820,58 @@ describe("setupWidgetBlocks", () => {
         it("opens a new widget after the old one was closed", () => {
             logo.coltraneCircle = { closed: true, reset: jest.fn() };
             getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
-            logo.setTurtleListener.mock.calls[0][2]();
             expect(global.ColtraneCircle).toHaveBeenCalledTimes(1);
+        });
+
+        it("opens one widget for two blocks", () => {
+            logo.coltraneCircle = "loading";
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            expect(global.ColtraneCircle).not.toHaveBeenCalled();
+            expect(logo.coltraneCircle).toBe("loading");
+        });
+
+        describe("while the widget loads", () => {
+            let finish;
+            beforeEach(() => {
+                global.define = Object.assign(jest.fn(), { amd: {} });
+                global.requirejs = Object.assign(
+                    jest.fn((ids, done) => (finish = done)),
+                    { undef: jest.fn() }
+                );
+                logo.runGeneration = 0;
+            });
+            afterEach(() => {
+                delete global.define;
+                delete global.requirejs;
+                delete activity.turtles.turtleList;
+            });
+
+            it("hands the widget the notes the mice played meanwhile", () => {
+                const first = { notes: ["C4"], start: 1, startsAt: 0, endsAt: 100 };
+                const second = { notes: ["E4"], start: 2, startsAt: 100, endsAt: 200 };
+                const singer = { pitchStatus: [first] };
+                activity.turtles.turtleList = [{ singer }];
+
+                getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+                expect(logo.coltraneCircle).toBe("loading");
+                jest.advanceTimersByTime(40);
+                singer.pitchStatus = [second];
+                jest.advanceTimersByTime(40);
+                finish();
+
+                expect([...global.ColtraneCircle.mock.calls[0][1]]).toEqual([
+                    [first, 0],
+                    [second, 0]
+                ]);
+                expect(jest.getTimerCount()).toBe(0);
+            });
+
+            it("stops keeping notes when the run is stopped", () => {
+                getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+                logo.stopTurtle = true;
+                jest.advanceTimersByTime(40);
+                expect(jest.getTimerCount()).toBe(0);
+            });
         });
 
         it("loads the example the help offers from its own macro", () => {
@@ -1638,7 +1688,6 @@ describe("setupWidgetBlocks", () => {
         it.each([
             ["meterwidget", "meterBlk", "meterWidget", global.MeterWidget],
             ["oscilloscope", "oscBlk", "Oscilloscope", global.Oscilloscope],
-            ["coltranecircle", "ctBlk", "coltraneCircle", global.ColtraneCircle],
             ["modewidget", "modeBlk", "modeWidget", global.ModeWidget],
             ["chordbuilder", "chordBlk", "chordBuilderWidget", global.ChordBuilderWidget]
         ])("%s lazy-loads its widget once its listener fires", (type, blk, logoKey, Widget) => {

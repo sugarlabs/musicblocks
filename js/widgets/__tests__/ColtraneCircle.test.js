@@ -96,7 +96,7 @@ describe("ColtraneCircle.readSounds", () => {
     });
 
     it("reports what is sounding, by pitch class and cents", () => {
-        const seen = new Set();
+        const seen = new Map();
         const { sounding, scheduled } = ColtraneCircle.readSounds(
             [mouse([sound(["C4", "E4", "G4"], 2)])],
             now,
@@ -109,15 +109,16 @@ describe("ColtraneCircle.readSounds", () => {
                 pitchClasses: [0, 4, 7],
                 cents: [0, 0, 0],
                 names: ["C", "E", "G"],
-                muted: false
+                muted: false,
+                endsAt: now + 100
             }
         ]);
         expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [0, 4, 7], startsAt: now - 100 }]);
-        expect(seen.has("0:2")).toBe(true);
+        expect(seen.get(0)).toBe(2);
     });
 
     it("reports a note once, however many frames see it", () => {
-        const seen = new Set();
+        const seen = new Map();
         const mice = [mouse([sound(["C4"], 1)])];
         expect(ColtraneCircle.readSounds(mice, now, toFrequency, seen).scheduled).toHaveLength(1);
         expect(ColtraneCircle.readSounds(mice, now, toFrequency, seen).scheduled).toHaveLength(0);
@@ -128,28 +129,57 @@ describe("ColtraneCircle.readSounds", () => {
             [mouse([sound(["E4"], 3, now + 300, now + 600)])],
             now,
             toFrequency,
-            new Set()
+            new Map()
         );
         expect(sounding).toEqual([]);
         expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [4], startsAt: now + 300 }]);
     });
 
     it("drops notes that ended, rests, drums, trashed and silent mice", () => {
-        const ended = mouse([sound(["C4"], 1, now - 500, now - 1)]);
+        const ended = mouse([sound(["C4"], 1, now - 500, now - ColtraneCircle.GRACE - 1)]);
         const rest = mouse([sound(["C4"], 1)]);
         rest.singer.previousTurtleTime = 2; // a rest moved the turtle time on
         const drum = mouse([sound(["snare drum"], 1)]);
-        const trashed = mouse([sound(["C4"], 1)], { inTrash: true });
+        const trashed = mouse([sound(["C4"], 1)], { inTrash: true, running: false });
         const silent = { singer: { pitchStatus: null } };
         const { sounding, scheduled } = ColtraneCircle.readSounds(
             [ended, rest, drum, trashed, silent, undefined],
             now,
             toFrequency,
-            new Set()
+            new Map()
         );
         expect(sounding).toEqual([]);
         // The note that ended still belongs in the trail.
         expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [0], startsAt: now - 500 }]);
+    });
+
+    it("bridges the gap the scheduler leaves between two notes", () => {
+        const next = sound(["E4"], 2, now + ColtraneCircle.GRACE - 10, now + 500);
+        const { sounding } = ColtraneCircle.readSounds(
+            [mouse([next])],
+            now,
+            toFrequency,
+            new Map()
+        );
+        expect(sounding.map(s => s.pitchClasses)).toEqual([[4]]);
+    });
+
+    it("hears the notes in the clamp, played by a mouse in the trash", () => {
+        const { sounding } = ColtraneCircle.readSounds(
+            [mouse([sound(["G4"], 1)], { inTrash: true, running: true })],
+            now,
+            toFrequency,
+            new Map()
+        );
+        expect(sounding.map(s => s.pitchClasses)).toEqual([[7]]);
+    });
+
+    it("forgets nothing but the last start of each mouse", () => {
+        const seen = new Map();
+        for (let start = 1; start <= 500; start++) {
+            ColtraneCircle.readSounds([mouse([sound(["C4"], start)])], now, toFrequency, seen);
+        }
+        expect(seen.size).toBe(1);
     });
 
     it("uses frequencies as they are and keeps microtonal offsets", () => {
@@ -157,10 +187,17 @@ describe("ColtraneCircle.readSounds", () => {
             [mouse([sound([hz(7) * Math.pow(2, 20 / 1200)], 1)], { muted: true })],
             now,
             toFrequency,
-            new Set()
+            new Map()
         );
         expect(sounding).toEqual([
-            { mouse: 0, pitchClasses: [7], cents: [20], names: ["G"], muted: true }
+            {
+                mouse: 0,
+                pitchClasses: [7],
+                cents: [20],
+                names: ["G"],
+                muted: true,
+                endsAt: now + 100
+            }
         ]);
     });
 
@@ -169,7 +206,7 @@ describe("ColtraneCircle.readSounds", () => {
             [mouse([sound(["C4"], 1)]), mouse([sound(["G4"], 1)])],
             now,
             toFrequency,
-            new Set()
+            new Map()
         );
         expect(scheduled.map(s => s.mouse)).toEqual([0, 1]);
     });
@@ -197,10 +234,26 @@ describe("ColtraneCircle.spelling", () => {
                 [mouse([{ notes, start: 1, startsAt: 0, endsAt: 10 }])],
                 5,
                 toFrequency,
-                new Set()
+                new Map()
             ).sounding[0];
         expect(read(["G#4"])).toMatchObject({ pitchClasses: [8], names: ["G♯"] });
         expect(read(["Ab4"])).toMatchObject({ pitchClasses: [8], names: ["A♭"] });
+    });
+});
+
+describe("ColtraneCircle.mouseLabel", () => {
+    it("numbers the mice as the Status widget does, with any name they were given", () => {
+        const mice = [
+            { name: "start", inTrash: true },
+            { name: "start" },
+            { name: "Bass" },
+            undefined,
+            { name: "" }
+        ];
+        expect(ColtraneCircle.mouseLabel(mice, 1)).toBe("mouse 1");
+        expect(ColtraneCircle.mouseLabel(mice, 2)).toBe("mouse 2 (Bass)");
+        expect(ColtraneCircle.mouseLabel(mice, 4)).toBe("mouse 3");
+        expect(ColtraneCircle.mouseLabel(mice, 0)).toBe("coltrane circle");
     });
 });
 
@@ -389,6 +442,30 @@ describe("ColtraneCircle widget", () => {
         );
     });
 
+    it("keeps showing a note the scheduler dropped until it ends", () => {
+        play(0, "C4", 1);
+        frame();
+        // The next note is scheduled well ahead: C leaves pitchStatus at once.
+        play(0, "E4", 2, 400);
+        now += 200;
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toBe("Now playing: C");
+        now += 250;
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toBe(
+            "Now playing: E — major third up"
+        );
+    });
+
+    it("does not show a dropped note past its end", () => {
+        play(0, "C4", 1);
+        frame();
+        play(0, "E4", 2, 2000);
+        now += 400 + ColtraneCircle.GRACE + 1;
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toBe("");
+    });
+
     it("adds a note scheduled ahead only when it starts", () => {
         play(0, "G4", 1, 200);
         frame();
@@ -426,7 +503,24 @@ describe("ColtraneCircle widget", () => {
         turtleList[0].muted = true;
         turtleList[0].name = "Bass";
         frame();
-        expect(body().querySelector(".coltrane-legend").textContent).toBe("Bass (muted)");
+        expect(body().querySelector(".coltrane-legend").textContent).toBe("mouse 1 (Bass) (muted)");
+    });
+
+    it("takes the notes played while it was loading first, each once", () => {
+        widget.close();
+        const early = new Map([
+            [{ notes: ["C4"], start: 1, startsAt: now - 900, endsAt: now - 600 }, 1],
+            [{ notes: ["E4"], start: 2, startsAt: now - 600, endsAt: now - 300 }, 1],
+            [{ notes: ["G4"], start: 2, startsAt: now - 600, endsAt: now - 300 }, 1],
+            [{ notes: ["G4"], start: 3, startsAt: now - 300, endsAt: now + 100 }, 1]
+        ]);
+        // The last of them is still sounding when the widget opens.
+        turtleList[1] = mouse([...early.keys()].slice(3));
+        widget = new ColtraneCircle(activity, early);
+        frame();
+        frame();
+        // A note nested in another (the second G) shares its start: one step.
+        expect(widget._trails.get(1)).toEqual([0, 4, 7]);
     });
 
     it("shows nothing as sounding once the project is stopped", () => {
@@ -438,9 +532,15 @@ describe("ColtraneCircle widget", () => {
         expect(widget._trails.get(0)).toEqual([0]);
     });
 
-    it("clears the trails with the clear button and on reset", () => {
+    it("clears the trails with the clear button, keeping only the note sounding now", () => {
         play(0, "C4", 1);
         frame();
+        now += 500;
+        play(0, "E4", 2);
+        frame();
+        win.buttons[1].onclick();
+        expect(widget._trails.get(0)).toEqual([4]);
+        turtleList[0].singer.pitchStatus = [];
         win.buttons[1].onclick();
         expect(widget._trails.size).toBe(0);
         expect(body().querySelector(".coltrane-info").textContent).toBe("");
@@ -457,6 +557,59 @@ describe("ColtraneCircle widget", () => {
         frame();
         expect(global.requestAnimationFrame).not.toHaveBeenCalled();
         expect(jest.getTimerCount()).toBeGreaterThan(0);
+    });
+
+    it("reads every note even when the browser draws few frames", () => {
+        play(0, "C4", 1);
+        frame(); // the last frame for a while: the sampler takes over
+        const notes = ["E4", "G4", "C4", "E4", "G4"];
+        notes.forEach((note, i) => {
+            now += 150;
+            play(0, note, i + 2);
+            jest.advanceTimersByTime(ColtraneCircle.SAMPLE_MS);
+        });
+        expect(widget._trails.get(0)).toEqual([0, 4, 7, 0, 4, 7]);
+    });
+
+    it("stops reading the notes once the music has stopped", () => {
+        play(0, "C4", 1);
+        frame();
+        expect(widget._sampleId).not.toBeNull();
+        turtleList[0].running = false;
+        now += 1000;
+        jest.advanceTimersByTime(ColtraneCircle.SAMPLE_MS);
+        expect(widget._sampleId).toBeNull();
+    });
+
+    it("watches for the first notes of a new run before any mouse is running", () => {
+        now += 5000;
+        jest.advanceTimersByTime(5000); // idle
+        widget.reset(); // the block runs; the mice start a little later
+        expect(widget._sampleId).not.toBeNull();
+        now += 250;
+        jest.advanceTimersByTime(240);
+        play(0, "C4", 1);
+        now += 20;
+        jest.advanceTimersByTime(ColtraneCircle.SAMPLE_MS);
+        expect(widget._trails.get(0)).toEqual([0]);
+    });
+
+    it("fits the circle on a small screen", () => {
+        const { innerWidth, innerHeight } = window;
+        try {
+            window.innerWidth = 360;
+            window.innerHeight = 640;
+            widget._resize();
+            expect(widget._size).toBe(260);
+            expect(widget._canvasHolder.style.width).toBe("260px");
+            window.innerWidth = 1400;
+            window.innerHeight = 1000;
+            widget._resize();
+            expect(widget._size).toBe(ColtraneCircle.SIZE);
+        } finally {
+            window.innerWidth = innerWidth;
+            window.innerHeight = innerHeight;
+        }
     });
 
     it("plays a note from its button, with ASCII accidentals", () => {

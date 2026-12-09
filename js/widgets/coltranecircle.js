@@ -53,6 +53,20 @@ class ColtraneCircle {
     /** Lines kept in a mouse's trail. */
     static TRAIL = 12;
 
+    /**
+     * Milliseconds a note counts as sounding before it starts and after it
+     * ends, as in the Status widget, so the gap the scheduler leaves between
+     * two notes does not make the display (and screen readers) flicker.
+     */
+    static GRACE = 100;
+
+    /**
+     * How often the notes are read while music plays. Reading them only when a
+     * frame is drawn would miss notes whenever the browser draws fewer frames
+     * (a hidden or covered page, power saving).
+     */
+    static SAMPLE_MS = 20;
+
     /** Redraw interval when nothing is playing or the page is hidden. */
     static IDLE_MS = 1000;
 
@@ -81,10 +95,10 @@ class ColtraneCircle {
      * @param {Array} turtleList - The mice (activity.turtles.turtleList).
      * @param {number} now - The time, in ms (Date.now()).
      * @param {Function} toFrequency - Note name → frequency in hertz.
-     * @param {Set<string>} seen - Keys of the notes already reported; the new
-     *     ones are added to it.
+     * @param {Map<number, number>} seen - The start, in turtle time, of the last
+     *     note reported for each mouse; updated with the new ones.
      * @returns {{sounding: Array, scheduled: Array}} The sounds playing now
-     *     ({mouse, pitchClasses, cents, names, muted}) and the new notes
+     *     ({mouse, pitchClasses, cents, names, muted, endsAt}) and the new notes
      *     ({mouse, pitchClasses, startsAt}).
      */
     static readSounds(turtleList, now, toFrequency, seen) {
@@ -92,7 +106,8 @@ class ColtraneCircle {
         const scheduled = [];
         (turtleList || []).forEach((tur, mouse) => {
             const singer = tur?.singer;
-            if (!singer?.pitchStatus || tur.inTrash) {
+            // A mouse in the trash only plays notes put in the clamp of this block.
+            if (!singer?.pitchStatus || (tur.inTrash && !tur.running)) {
                 return;
             }
             for (const sound of singer.pitchStatus) {
@@ -124,13 +139,20 @@ class ColtraneCircle {
                     continue;
                 }
                 // Notes nested in a note share its start; the first one moves the trail.
-                const key = mouse + ":" + sound.start;
-                if (!seen.has(key)) {
-                    seen.add(key);
+                if (seen.get(mouse) !== sound.start) {
+                    seen.set(mouse, sound.start);
                     scheduled.push({ mouse, pitchClasses, startsAt: sound.startsAt });
                 }
-                if (now >= sound.startsAt && now <= sound.endsAt) {
-                    sounding.push({ mouse, pitchClasses, cents, names, muted: !!tur.muted });
+                const grace = ColtraneCircle.GRACE;
+                if (now >= sound.startsAt - grace && now <= sound.endsAt + grace) {
+                    sounding.push({
+                        mouse,
+                        pitchClasses,
+                        cents,
+                        names,
+                        muted: !!tur.muted,
+                        endsAt: sound.endsAt
+                    });
                 }
             }
         });
@@ -160,6 +182,25 @@ class ColtraneCircle {
             "down": _("down")
         };
         return labels[name] || name;
+    }
+
+    /**
+     * How the legend names a mouse: numbered as in the Status widget, with its
+     * name if it was given one (every mouse is called "start" until then).
+     * @param {Array} turtleList
+     * @param {number} mouse - Index in turtleList.
+     * @returns {string}
+     */
+    static mouseLabel(turtleList, mouse) {
+        const tur = turtleList[mouse];
+        if (tur?.inTrash) {
+            // Only notes in the clamp of the Coltrane circle block are played so.
+            return _("coltrane circle");
+        }
+        const number = turtleList.slice(0, mouse + 1).filter(t => t && !t.inTrash).length;
+        const label = _("mouse") + " " + number;
+        const name = tur?.name;
+        return name && name !== _("start") && name !== "start" ? label + " (" + name + ")" : label;
     }
 
     /**
@@ -201,12 +242,15 @@ class ColtraneCircle {
 
     /**
      * @param {object} activity
+     * @param {Map<object, number>} [early] - The pitchStatus entries the mice
+     *     played while the widget was loading, each with its mouse, in order.
      */
-    constructor(activity) {
+    constructor(activity, early) {
         this.activity = activity;
         this.layout = "coltrane";
         this._trails = new Map();
-        this._seen = new Set();
+        this._seen = new Map();
+        this._held = new Map();
         this._pending = [];
         this._sounding = [];
         this._lastStep = null;
@@ -215,6 +259,10 @@ class ColtraneCircle {
         this._legendKey = "";
         this._rafId = null;
         this._timeoutId = null;
+        this._sampleId = null;
+        // The block runs (and opens or clears this) a moment before the mice
+        // start, so keep reading the notes for a while even if none is running yet.
+        this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
         this.closed = false;
         this._size = ColtraneCircle.SIZE;
 
@@ -228,6 +276,7 @@ class ColtraneCircle {
         widgetWindow.show();
         widgetWindow.onclose = () => this.close();
         widgetWindow.onmaximize = () => this._resize();
+        widgetWindow.onresize = () => this._resize();
 
         this._layoutButton = widgetWindow.addButton(
             "circle.svg",
@@ -246,6 +295,8 @@ class ColtraneCircle {
         this._buildBody(widgetWindow.getWidgetBody());
         this.setLayout(this.layout);
         announceToScreenReader(_("Coltrane circle opened"));
+        // Before the notes sounding now, so that each note is taken once, in order.
+        this._catchUp(early);
         this._draw();
     }
 
@@ -357,13 +408,40 @@ class ColtraneCircle {
 
     /** Forgets the trails, for a new run or the Clear button. */
     reset() {
+        this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
         this._trails.clear();
         this._seen.clear();
+        this._held.clear();
         this._pending = [];
         this._sounding = [];
         this._lastStep = null;
         this._setInfo("");
-        this._render();
+        if (!this.closed) {
+            this._cancelFrame();
+            this._draw();
+        }
+    }
+
+    /**
+     * @private Adds the notes the mice played while the widget was loading.
+     * @param {Map<object, number>} [sounds] - Each pitchStatus entry seen, with its mouse.
+     */
+    _catchUp(sounds) {
+        const synth = this.activity?.logo?.synth;
+        for (const [sound, mouse] of sounds || []) {
+            const turtleList = [];
+            turtleList[mouse] = {
+                running: true,
+                singer: { pitchStatus: [sound], previousTurtleTime: sound.start }
+            };
+            const { scheduled } = ColtraneCircle.readSounds(
+                turtleList,
+                0,
+                note => synth.getFrequency(note, synth.changeInTemperament),
+                this._seen
+            );
+            this._pending.push(...scheduled);
+        }
     }
 
     /**
@@ -409,6 +487,34 @@ class ColtraneCircle {
             clearTimeout(this._timeoutId);
             this._timeoutId = null;
         }
+        this._stopSampling();
+    }
+
+    /** @private Whether music is playing or a note is still to be shown. */
+    _isBusy() {
+        return (
+            this._isRunning() ||
+            this._sounding.length > 0 ||
+            this._pending.length > 0 ||
+            Date.now() < this._watchUntil
+        );
+    }
+
+    /** @private Reads the notes every SAMPLE_MS until the music stops. */
+    _startSampling() {
+        if (this._sampleId !== null) return;
+        this._sampleId = setInterval(() => {
+            this._update();
+            if (!this._isBusy()) this._stopSampling();
+        }, ColtraneCircle.SAMPLE_MS);
+    }
+
+    /** @private */
+    _stopSampling() {
+        if (this._sampleId !== null) {
+            clearInterval(this._sampleId);
+            this._sampleId = null;
+        }
     }
 
     /** @private */
@@ -425,17 +531,16 @@ class ColtraneCircle {
         return (this.activity.turtles?.turtleList || []).some(tur => tur?.running);
     }
 
-    /** @private One frame: read the mice, then draw; fast while music plays. */
+    /** @private One frame: read the mice, then draw; every frame while music plays. */
     _draw() {
         this._rafId = null;
         this._timeoutId = null;
         if (this.closed) return;
         this._update();
         this._render();
-        const busy =
-            document.visibilityState !== "hidden" &&
-            (this._isRunning() || this._sounding.length > 0 || this._pending.length > 0);
-        if (busy) {
+        const busy = this._isBusy();
+        if (busy) this._startSampling();
+        if (busy && document.visibilityState !== "hidden") {
             this._rafId = requestAnimationFrame(this._draw);
         } else {
             this._timeoutId = setTimeout(this._draw, ColtraneCircle.IDLE_MS);
@@ -450,6 +555,7 @@ class ColtraneCircle {
         let sounding = [];
         if (logo?.stopTurtle) {
             this._pending = [];
+            this._held.clear();
         } else {
             const read = ColtraneCircle.readSounds(
                 this.activity?.turtles?.turtleList,
@@ -458,6 +564,23 @@ class ColtraneCircle {
                 this._seen
             );
             sounding = read.sounding;
+            // The scheduler drops a note from pitchStatus as soon as it schedules
+            // the next one, which may be a while before that one starts; until
+            // then the mouse is still playing the note it dropped.
+            const live = new Set(sounding.map(sound => sound.mouse));
+            for (const [mouse, sounds] of this._held) {
+                if (live.has(mouse)) continue;
+                const still = sounds.filter(sound => now <= sound.endsAt + ColtraneCircle.GRACE);
+                if (still.length > 0) sounding.push(...still);
+                else this._held.delete(mouse);
+            }
+            for (const mouse of live) {
+                this._held.set(
+                    mouse,
+                    sounding.filter(sound => sound.mouse === mouse)
+                );
+            }
+            sounding.sort((p, q) => p.mouse - q.mouse);
             this._pending.push(...read.scheduled);
             this._pending.sort((p, q) => p.startsAt - q.startsAt);
         }
@@ -490,11 +613,16 @@ class ColtraneCircle {
     _updateLegend() {
         const turtles = this.activity?.turtles?.turtleList || [];
         const mice = [...this._trails.keys()].sort((a, b) => a - b);
-        const key = mice.map(m => m + (turtles[m]?.muted ? "m" : "")).join(",");
+        const labels = mice.map(
+            m =>
+                ColtraneCircle.mouseLabel(turtles, m) +
+                (turtles[m]?.muted ? " (" + _("muted") + ")" : "")
+        );
+        const key = mice.join(",") + "|" + labels.join("|");
         if (key === this._legendKey) return;
         this._legendKey = key;
         this._legend.replaceChildren();
-        for (const mouse of mice) {
+        mice.forEach((mouse, i) => {
             const item = document.createElement("span");
             item.className = "coltrane-legend-item";
             const swatch = document.createElement("span");
@@ -509,14 +637,9 @@ class ColtraneCircle {
             });
             swatch.style.backgroundColor = this._mouseColor(mouse);
             item.appendChild(swatch);
-            const name = turtles[mouse]?.name || String(mouse + 1);
-            item.appendChild(
-                document.createTextNode(
-                    name + (turtles[mouse]?.muted ? " (" + _("muted") + ")" : "")
-                )
-            );
+            item.appendChild(document.createTextNode(labels[i]));
             this._legend.appendChild(item);
-        }
+        });
     }
 
     /** @private */
@@ -538,9 +661,19 @@ class ColtraneCircle {
     _resize() {
         const body = this.widgetWindow.getWidgetBody();
         const maximized = this.widgetWindow.isMaximized && this.widgetWindow.isMaximized();
-        const available = maximized
-            ? Math.min(body.clientWidth || ColtraneCircle.SIZE, (body.clientHeight || 0) - 120)
-            : ColtraneCircle.SIZE;
+        // On a small screen, leave room for the window's buttons and its text.
+        let available = Math.min(
+            ColtraneCircle.SIZE,
+            window.innerWidth - 100,
+            window.innerHeight - 220
+        );
+        if (maximized) {
+            // The body is only as tall as what it holds, so measure the room left
+            // in the viewport below the window's top, less the title, info and legend.
+            const others = body.scrollHeight - this._canvasHolder.offsetHeight;
+            const height = window.innerHeight - body.getBoundingClientRect().top - others - 16;
+            available = Math.min(body.clientWidth - 16, height);
+        }
         this._size = Math.max(240, Math.floor(available || ColtraneCircle.SIZE));
         const ratio = window.devicePixelRatio || 1;
         this._canvasHolder.style.width = this._size + "px";

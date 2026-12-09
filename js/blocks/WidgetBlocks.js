@@ -950,23 +950,35 @@ function setupWidgetBlocks(activity) {
         }
 
         /**
-         * Opens the widget, or clears it for the new run if it is already open.
+         * Opens the widget when the project starts, or clears it for the new run
+         * if it is already open. Nothing in the clamp is needed first, so unlike
+         * the oscilloscope it does not wait for the clamp to finish.
          * @param {any[]} args - The arguments passed to the block.
          * @param {object} logo - The logo object.
-         * @param {object} turtle - The turtle object.
-         * @param {object} blk - The block object.
          * @returns {number[]} - The processed arguments.
          */
-        flow(args, logo, turtle, blk) {
-            const listenerName = "_coltranecircle_" + turtle + "_" + blk;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = () => {
-                const open = logo.coltraneCircle;
-                if (open instanceof Object && !open.closed) {
-                    open.reset();
-                    return;
-                }
+        flow(args, logo) {
+            const open = logo.coltraneCircle;
+            if (open === "loading") {
+                // Another Coltrane circle block is already opening the widget.
+            } else if (open instanceof Object && !open.closed) {
+                open.reset();
+            } else {
+                // The first time, the widget takes a moment to load while the mice
+                // start to play, so keep the notes they play meanwhile for it.
+                const early = new Map();
+                const record = setInterval(() => {
+                    if (logo.stopTurtle || logo.coltraneCircle !== "loading") {
+                        clearInterval(record);
+                        return;
+                    }
+                    (activity.turtles.turtleList || []).forEach((tur, mouse) => {
+                        for (const sound of tur?.singer?.pitchStatus || []) {
+                            if (!early.has(sound)) early.set(sound, mouse);
+                        }
+                    });
+                }, 20);
+                logo.coltraneCircle = "loading";
                 _lazyLoadWidget(
                     logo,
                     "coltraneCircle",
@@ -974,11 +986,14 @@ function setupWidgetBlocks(activity) {
                         typeof ColtraneCircle !== "undefined" ? ColtraneCircle : null,
                         ["widgets/ColtraneMath", "widgets/coltranecircle"]
                     ),
-                    () => new ColtraneCircle(activity)
+                    () => {
+                        clearInterval(record);
+                        return new ColtraneCircle(activity, early);
+                    },
+                    null,
+                    () => clearInterval(record)
                 );
-            };
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            }
 
             if (args.length === 1) return [args[0], 1];
         }
