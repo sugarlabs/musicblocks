@@ -32,6 +32,7 @@ const LegoWidget = require("../legobricks");
 global.LegoWidget = LegoWidget;
 const ManagedTimer = require("../../utils/ManagedTimer.js");
 global.ManagedTimer = ManagedTimer;
+global.announceToScreenReader = jest.fn();
 
 describe("LegoWidget Core Logic", () => {
     let legoWidget;
@@ -481,7 +482,8 @@ describe("LegoWidget Core Logic", () => {
                 hideMsgs: jest.fn()
             };
             legoWidget.playButton = {
-                querySelector: jest.fn(() => ({ src: "" }))
+                querySelector: jest.fn(() => ({ src: "" })),
+                setAttribute: jest.fn()
             };
             legoWidget.gridOverlay = {
                 querySelectorAll: jest.fn(() => []),
@@ -524,7 +526,8 @@ describe("LegoWidget Core Logic", () => {
                 hideMsgs: jest.fn()
             };
             legoWidget.playButton = {
-                querySelector: jest.fn(() => ({ src: "" }))
+                querySelector: jest.fn(() => ({ src: "" })),
+                setAttribute: jest.fn()
             };
 
             legoWidget.colorData = [];
@@ -1467,6 +1470,7 @@ describe("LegoWidget — _createWidgetWindow", () => {
     let originalWidgetWindows;
 
     beforeEach(() => {
+        global._ = val => val;
         legoWidget = new LegoWidget();
         mockWindow = {
             clear: jest.fn(),
@@ -1487,6 +1491,7 @@ describe("LegoWidget — _createWidgetWindow", () => {
 
     afterEach(() => {
         window.widgetWindows = originalWidgetWindows;
+        delete global._;
     });
 
     it("should look up, clear, and show the widget window", () => {
@@ -1536,11 +1541,13 @@ describe("LegoWidget — _createToolbarButtons", () => {
         mockWidgetWindow = {
             addButton: jest.fn(() => {
                 const imgEl = { src: "" };
-                return { querySelector: jest.fn(() => imgEl) };
+                return { querySelector: jest.fn(() => imgEl), setAttribute: jest.fn() };
             })
         };
 
-        legoWidget._playPhrase = jest.fn();
+        legoWidget._playPhrase = jest.fn(() => {
+            legoWidget.isPlaying = true;
+        });
         legoWidget._stopPlayback = jest.fn();
         legoWidget._savePhrase = jest.fn();
         legoWidget._exportPhrase = jest.fn();
@@ -1586,6 +1593,23 @@ describe("LegoWidget — _createToolbarButtons", () => {
 
         expect(legoWidget._stopPlayback).toHaveBeenCalled();
         expect(legoWidget._playPhrase).not.toHaveBeenCalled();
+    });
+
+    it("should not leave the button labeled Stop when playback ends before _playPhrase returns", () => {
+        // Simulates a matrix with no note rows: _playPhrase starts, then synchronously
+        // finishes and calls the real _stopPlayback before the onclick handler continues.
+        const realStopPlayback = new LegoWidget()._stopPlayback;
+        legoWidget.activity = { hideMsgs: jest.fn() };
+        legoWidget.isPlaying = false;
+        legoWidget._playPhrase = jest.fn(() => {
+            realStopPlayback.call(legoWidget);
+        });
+
+        legoWidget.playButton.onclick();
+
+        expect(legoWidget.isPlaying).toBe(false);
+        expect(legoWidget.playButton.querySelector("img").src).toBe("header-icons/play-button.svg");
+        expect(legoWidget.playButton.setAttribute).toHaveBeenLastCalledWith("aria-label", "Play");
     });
 
     it("should delegate save, export, upload, webcam, and clear buttons to their handlers", () => {

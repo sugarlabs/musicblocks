@@ -19,7 +19,7 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
  */
 
 /*
@@ -76,13 +76,79 @@ function setupWidgetBlocks(activity) {
     /**
      * Environment-aware lazy module loader.
      * Uses AMD require() in the browser; calls callback synchronously in Node/Jest.
+     * RequireJS reports every module that failed, so onError runs once, and the
+     * failed modules are undefined so that the next request fetches them again.
+     * A failed request still gets its callback once a retry loads the modules,
+     * so that callback is ignored.
+     *
+     * @param {string|string[]} modules - The AMD module ids to load.
+     * @param {Function} callback - Run once all the modules are loaded.
+     * @param {Function} onError - Run with the RequireJS error if a module fails to load.
+     * @returns {void}
      */
-    function _lazyRequire(modules, callback, errback) {
+    function _lazyRequire(modules, callback, onError) {
         if (typeof define === "function" && define.amd) {
-            require(Array.isArray(modules) ? modules : [modules], callback, errback);
+            let failed = false;
+            requirejs(
+                Array.isArray(modules) ? modules : [modules],
+                () => {
+                    if (!failed) callback();
+                },
+                err => {
+                    err.requireModules?.forEach(id => requirejs.undef(id));
+                    if (!failed) {
+                        failed = true;
+                        onError(err);
+                    }
+                }
+            );
         } else {
             callback();
         }
+    }
+
+    /**
+     * Tells the user that a widget could not be loaded, so they can retry once
+     * their connection is back.
+     *
+     * @returns {void}
+     */
+    function _widgetLoadFailed() {
+        activity.errorMsg(
+            _("The widget could not be loaded. Check your connection and try again.")
+        );
+    }
+
+    /**
+     * Blocks waiting for each widget to load, by widget key. Each entry holds the
+     * run that asked for the widget and a function that resumes its block.
+     *
+     * @type {Object.<string, Array<{run: number, resume: Function}>>}
+     */
+    const _widgetRequests = {};
+
+    /**
+     * Removes and returns the blocks waiting for a widget.
+     *
+     * @param {string} widgetKey - The key for the widget in the logo object.
+     * @returns {Array<{run: number, resume: Function}>} The waiting blocks.
+     */
+    function _takeWidgetRequests(widgetKey) {
+        const requests = _widgetRequests[widgetKey];
+        delete _widgetRequests[widgetKey];
+        return requests;
+    }
+
+    /**
+     * Checks whether a run is still playing, so a widget that finishes loading
+     * late does not resume a block from a run that was stopped or replaced.
+     *
+     * @param {object} logo - The logo object.
+     * @param {number} run - The run generation recorded when the load started.
+     * @returns {boolean} True if that run is still playing.
+     */
+    function _isCurrentRun(logo, run) {
+        return run === logo.runGeneration && !logo.stopTurtle;
     }
 
     /**
@@ -111,19 +177,38 @@ function setupWidgetBlocks(activity) {
      * @returns {[null, number, boolean]|null} - Interruption signal or null if already loaded.
      */
     function _ensureWidget(logo, widgetKey, modules, initFn, turtle, blk, receivedArg) {
-        if (logo[widgetKey] === null || logo[widgetKey] === undefined) {
-            logo[widgetKey] = "loading"; // Guard against multiple simultaneous loads
-            _lazyRequire(modules, () => {
-                logo[widgetKey] = initFn();
-                if (typeof logo.runFromBlockNow === "function") {
-                    logo.runFromBlockNow(logo, turtle, blk, true, receivedArg);
-                }
-            });
-            return [null, 0, true];
-        } else if (logo[widgetKey] === "loading") {
-            return [null, 0, true]; // Still loading, continue to interrupt
+        if ((logo[widgetKey] ?? "loading") !== "loading") {
+            return null;
         }
-        return null;
+
+        (_widgetRequests[widgetKey] ??= []).push({
+            run: logo.runGeneration,
+            resume: () => logo.runFromBlockNow(logo, turtle, blk, true, receivedArg)
+        });
+        if (logo[widgetKey] !== "loading") {
+            logo[widgetKey] = "loading";
+            _lazyRequire(
+                modules,
+                () => {
+                    logo[widgetKey] = initFn();
+                    for (const request of _takeWidgetRequests(widgetKey)) {
+                        if (_isCurrentRun(logo, request.run)) request.resume();
+                    }
+                },
+                () => {
+                    logo[widgetKey] = null;
+                    if (
+                        _takeWidgetRequests(widgetKey).some(request =>
+                            _isCurrentRun(logo, request.run)
+                        )
+                    ) {
+                        logo.doStopTurtles();
+                        _widgetLoadFailed();
+                    }
+                }
+            );
+        }
+        return [null, 0, true];
     }
 
     /**
@@ -140,22 +225,28 @@ function setupWidgetBlocks(activity) {
      * @param {string[]} modules - The modules to require.
      * @param {Function} factory - Builds the widget instance.
      * @param {Function} [onReady] - Optional callback run after assignment.
+     * @param {Function} [onError] - Optional callback run when the widget could not be built.
      */
     function _lazyLoadWidget(logo, widgetKey, modules, factory, onReady, onError) {
+        const run = logo.runGeneration;
         _lazyRequire(
             modules,
             () => {
+                if (logo[widgetKey] === "loading") logo[widgetKey] = null;
+                if (!_isCurrentRun(logo, run)) return;
                 try {
                     logo[widgetKey] = factory();
                     onReady?.();
                 } catch (e) {
-                    logo[widgetKey] = null;
                     onError?.(e);
                 }
             },
             err => {
-                logo[widgetKey] = null;
-                onError?.(err);
+                if (logo[widgetKey] === "loading") logo[widgetKey] = null;
+                if (_isCurrentRun(logo, run)) {
+                    onError?.(err);
+                    _widgetLoadFailed();
+                }
             }
         );
     }
@@ -170,12 +261,18 @@ function setupWidgetBlocks(activity) {
         const numeratorBlock = blockList[beatValueConnections?.[1]];
         const denominatorBlock = blockList[beatValueConnections?.[2]];
 
-        return (
-            meterBlock &&
-            typeof beatCountBlock?.value === "number" &&
-            typeof numeratorBlock?.value === "number" &&
-            typeof denominatorBlock?.value === "number"
-        );
+        // A divide needs both operands. Any other beat value, such as 0.25 or 0 + 0.25, is
+        // checked by the value it evaluated to. A beat value of 0 or less would schedule the
+        // beats 0 ms apart.
+        const hasBeatValue =
+            beatValueBlock?.name === "divide"
+                ? typeof numeratorBlock?.value === "number" &&
+                  numeratorBlock.value > 0 &&
+                  typeof denominatorBlock?.value === "number" &&
+                  denominatorBlock.value > 0
+                : typeof beatValueBlock?.value === "number" && beatValueBlock.value > 0;
+
+        return meterBlock && typeof beatCountBlock?.value === "number" && hasBeatValue;
     }
 
     /**
@@ -428,7 +525,7 @@ function setupWidgetBlocks(activity) {
                 }
             }
 
-            const listenerName = "_temperament_" + turtle;
+            const listenerName = "_temperament_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -508,7 +605,7 @@ function setupWidgetBlocks(activity) {
 
             logo.inSample = true;
 
-            const listenerName = "_sampler_" + turtle;
+            const listenerName = "_sampler_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -647,7 +744,7 @@ function setupWidgetBlocks(activity) {
             logo.timbre.duoSynthParams = [];
             logo.timbre.notesToPlay = [];
 
-            const listenerName = "_timbre_" + turtle;
+            const listenerName = "_timbre_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -702,8 +799,12 @@ function setupWidgetBlocks(activity) {
             logo.insideMeterWidget = true;
             logo._meterBlock = null;
 
-            const listenerName = "_meterwidget_" + turtle;
+            const listenerName = "_meterwidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
+
+            const resetFlag = () => {
+                logo.insideMeterWidget = false;
+            };
 
             const __listener = () => {
                 if (!_hasValidMeterWidgetInput(logo)) {
@@ -716,12 +817,18 @@ function setupWidgetBlocks(activity) {
                     "meterWidget",
                     _getWidgetDependencies(
                         typeof MeterWidget !== "undefined" ? MeterWidget : null,
-                        ["widgets/meterwidget"]
+                        [
+                            "widgets/MeterWidgetWindow",
+                            "widgets/MeterWidgetMeter",
+                            "widgets/MeterWidgetPlayback",
+                            "widgets/MeterWidgetWheel",
+                            "widgets/MeterWidgetSave",
+                            "widgets/meterwidget"
+                        ]
                     ),
                     () => new MeterWidget(activity, blk, turtle),
-                    () => {
-                        logo.insideMeterWidget = false;
-                    }
+                    resetFlag,
+                    resetFlag
                 );
             };
 
@@ -787,8 +894,12 @@ function setupWidgetBlocks(activity) {
             logo.oscilloscopeTurtles = [];
             logo.inOscilloscope = true;
 
-            const listenerName = "_oscilloscope_" + turtle;
+            const listenerName = "_oscilloscope_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
+
+            const resetFlag = () => {
+                logo.inOscilloscope = false;
+            };
 
             const __listener = () => {
                 _lazyLoadWidget(
@@ -799,9 +910,8 @@ function setupWidgetBlocks(activity) {
                         ["widgets/oscilloscope"]
                     ),
                     () => new Oscilloscope(activity),
-                    () => {
-                        logo.inOscilloscope = false;
-                    }
+                    resetFlag,
+                    resetFlag
                 );
             };
 
@@ -855,7 +965,7 @@ function setupWidgetBlocks(activity) {
         flow(args, logo, turtle, blk) {
             logo.insideModeWidget = true;
 
-            const listenerName = "_modewidget_" + turtle;
+            const listenerName = "_modewidget_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const resetFlag = () => {
@@ -930,7 +1040,7 @@ function setupWidgetBlocks(activity) {
         flow(args, logo, turtle, blk) {
             logo.insideChordBuilder = true;
 
-            const listenerName = "_chordbuilder_" + turtle;
+            const listenerName = "_chordbuilder_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const resetFlag = () => {
@@ -1046,7 +1156,7 @@ function setupWidgetBlocks(activity) {
             logo.tempo.BPMTurtles = [];
             logo.tempo.beatValues = [];
 
-            const listenerName = "_tempo_" + turtle;
+            const listenerName = "_tempo_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1123,7 +1233,13 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
+            if (logo.inArpeggio) {
+                // Reject overlapping Arpeggio clamps to protect shared collection state
+                return [null, 0];
+            }
+
             logo.inArpeggio = true;
+            logo.arpeggioTurtle = turtle;
 
             if (args.length > 0) {
                 if (args[0] > 1 && args[0] < 21) {
@@ -1133,11 +1249,15 @@ function setupWidgetBlocks(activity) {
 
             logo.arpeggio.notesToPlay = [];
 
-            const listenerName = "_arpeggio_" + turtle;
+            const listenerName = "_arpeggio_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
-                logo.arpeggio.init(activity);
+                if (logo.inArpeggio && logo.arpeggioTurtle === turtle) {
+                    logo.arpeggio.init(activity);
+                    logo.inArpeggio = false;
+                    logo.arpeggioTurtle = null;
+                }
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
@@ -1218,12 +1338,13 @@ function setupWidgetBlocks(activity) {
             if (interruption) return interruption;
 
             logo.inPitchDrumMatrix = true;
+            logo.pitchDrumMatrix.blockNo = blk;
             logo.pitchDrumMatrix.rowLabels = [];
             logo.pitchDrumMatrix.rowArgs = [];
             logo.pitchDrumMatrix.drums = [];
             logo.pitchDrumMatrix.clearBlocks();
 
-            const listenerName = "_pitchdrummatrix_" + turtle;
+            const listenerName = "_pitchdrummatrix_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1305,7 +1426,7 @@ function setupWidgetBlocks(activity) {
             logo.inPitchSlider = true;
             logo.pitchSlider.frequencies = [];
 
-            const listenerName = "_pitchslider_" + turtle;
+            const listenerName = "_pitchslider_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1451,6 +1572,8 @@ function setupWidgetBlocks(activity) {
                         [
                             "widgets/MusicKeyboardEditing",
                             "widgets/MusicKeyboardRendering",
+                            "widgets/MusicKeyboardPlayback",
+                            "widgets/MusicKeyboardInput",
                             "widgets/musickeyboard"
                         ]
                     ),
@@ -1567,7 +1690,7 @@ function setupWidgetBlocks(activity) {
 
             logo.inPitchStaircase = true;
 
-            const listenerName = "_pitchstaircase_" + turtle;
+            const listenerName = "_pitchstaircase_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1691,7 +1814,7 @@ function setupWidgetBlocks(activity) {
             logo.rhythmRuler.rulerBlock = blk;
             logo.inRhythmRuler = true;
 
-            const listenerName = "_rhythmruler_" + turtle;
+            const listenerName = "_rhythmruler_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -1958,7 +2081,7 @@ function setupWidgetBlocks(activity) {
             logo.tupletParams = [];
             logo.addingNotesToTuplet = false;
 
-            const listenerName = "_matrix_" + turtle;
+            const listenerName = "_matrix_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -2151,7 +2274,7 @@ function setupWidgetBlocks(activity) {
 
             logo.inStatusMatrix = true;
 
-            const listenerName = "_status_" + turtle;
+            const listenerName = "_status_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -2208,7 +2331,7 @@ function setupWidgetBlocks(activity) {
          * @returns {number[]} - The output values.
          */
         flow(args, logo, turtle, blk) {
-            const listenerName = "_aimusic_" + turtle;
+            const listenerName = "_aimusic_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -2258,7 +2381,7 @@ function setupWidgetBlocks(activity) {
         }
 
         /**
-         * Handles the flow of data for the status block.
+         * Handles the flow of data for the reflection block.
          * @param {any[]} args - The arguments passed to the block.
          * @param {object} logo - The logo object.
          * @param {object} turtle - The turtle object.
@@ -2271,7 +2394,18 @@ function setupWidgetBlocks(activity) {
                 "reflection",
                 _getWidgetDependencies(
                     typeof ReflectionMatrix !== "undefined" ? ReflectionMatrix : null,
-                    ["utils/ai-widget-lifecycle", "utils/ai-markdown", "widgets/reflection"]
+                    [
+                        "utils/ai-widget-lifecycle",
+                        "utils/ai-markdown",
+                        "widgets/ReflectionLifecycle",
+                        "widgets/ReflectionWindow",
+                        "widgets/ReflectionChatLog",
+                        "widgets/ReflectionSession",
+                        "widgets/ReflectionBackend",
+                        "widgets/ReflectionReport",
+                        "widgets/ReflectionMarkdown",
+                        "widgets/reflection"
+                    ]
                 ),
                 () => new ReflectionMatrix(),
                 turtle,
@@ -2280,11 +2414,9 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            logo.statusFields = [];
-
             logo.inReflectionMatrix = true;
 
-            const listenerName = "_reflection_" + turtle;
+            const listenerName = "_reflection_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -2382,7 +2514,7 @@ function setupWidgetBlocks(activity) {
             logo.legoWidget.rowArgs = [];
             logo.legoWidget.clearBlocks();
 
-            const listenerName = "_legobricks_" + turtle;
+            const listenerName = "_legobricks_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = () => {
@@ -2450,7 +2582,7 @@ function setupWidgetBlocks(activity) {
             );
             if (interruption) return interruption;
 
-            const listenerName = "_aidebugger_" + turtle;
+            const listenerName = "_aidebugger_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {

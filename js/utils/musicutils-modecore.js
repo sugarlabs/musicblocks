@@ -38,13 +38,14 @@ if (typeof module !== "undefined" && module.exports) {
         FLAT,
         DOUBLEFLAT,
         DOUBLESHARP,
+        NOTENAMES,
         PITCH_COLLECTIONS,
         PITCH_COLLECTION_ALIASES
     } = MusicUtilsConstants;
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getTemperament } = MusicUtilsTemperament;
+    var { getTemperament, normalizeEDO } = MusicUtilsTemperament;
     var MusicUtilsPitch =
         (typeof window !== "undefined" && window.MusicUtilsPitch) ||
         (typeof require !== "undefined" ? require("./musicutils-pitch") : {});
@@ -237,6 +238,9 @@ MUSICALMODES["custom"] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
  * @returns {string} The mode numbers.
  */
 var getModeNumbers = name => {
+    if (typeof name !== "string") {
+        return "";
+    }
     const __convert = obj => {
         let n = 0;
         let m = "";
@@ -258,7 +262,11 @@ var getModeNumbers = name => {
 
     const lowercaseName = name.toLowerCase();
     for (const mode in MUSICALMODES) {
-        if (mode.toLowerCase() === lowercaseName) {
+        if (
+            Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+            Array.isArray(MUSICALMODES[mode]) &&
+            mode.toLowerCase() === lowercaseName
+        ) {
             return __convert(MUSICALMODES[mode]);
         }
     }
@@ -279,7 +287,12 @@ var getModeNumbers = name => {
  * @returns {Array|null} step counts, or null when impossible
  */
 var getNonEDOModeSteps = (mode, temperament) => {
-    const pattern = MUSICALMODES[mode];
+    const pattern =
+        typeof mode === "string" &&
+        Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+        Array.isArray(MUSICALMODES[mode])
+            ? MUSICALMODES[mode]
+            : null;
     const t = getTemperament(temperament);
     if (!pattern || !t || !Array.isArray(t.ratios) || t.ratios.length === 0) {
         return null;
@@ -346,6 +359,9 @@ var getNonEDOModeSteps = (mode, temperament) => {
  *     or the full string unchanged if no recognised prefix is found.
  */
 var getArticulation = note => {
+    if (typeof note !== "string") {
+        return "";
+    }
     const stripped = stripMicrotonalPrefix(note);
     const match = stripped.match(/^(?:sol|do|re|mi|fa|la|ti|[A-Ga-g])(.*)/);
     return match ? match[1] : stripped;
@@ -749,6 +765,31 @@ var getCustomNote = note => {
 };
 
 var GetNotesForInterval = (tur, temperament) => {
+    /**
+     * Counts whole octaves between two notes the same way a scalar interval does
+     * (Math.floor(steps / 7)), so 0 means up by less than an octave and -1 means
+     * down by up to an octave. Octave numbers change at C, so their plain
+     * difference is wrong for intervals that cross a C (A4 to C5 is a third, not
+     * an octave and a third).
+     * @param {string} firstNote - Note name, e.g. "A" or "C#".
+     * @param {number} firstOctave
+     * @param {string} secondNote
+     * @param {number} secondOctave
+     * @returns {number}
+     */
+    const octavesBetween = (firstNote, firstOctave, secondNote, secondOctave) => {
+        // Drop microtonal prefixes such as "^" and "v" so "^C" counts as C.
+        const letterIndex = note =>
+            NOTENAMES.indexOf(normalizeNoteAccidentals(String(note)).charAt(0).toUpperCase());
+        const index1 = letterIndex(firstNote);
+        const index2 = letterIndex(secondNote);
+        if (index1 === -1 || index2 === -1) {
+            return secondOctave - firstOctave;
+        }
+        const letterSteps = index2 + 7 * secondOctave - (index1 + 7 * firstOctave);
+        return Math.floor(letterSteps / 7);
+    };
+
     const parseFn =
         typeof parseNoteString !== "undefined"
             ? parseNoteString
@@ -792,7 +833,7 @@ var GetNotesForInterval = (tur, temperament) => {
             : ["C", NaN];
         secondNote = parsedSecondNote || "C";
         if (!Number.isNaN(parsedOctaveA) && !Number.isNaN(parsedOctaveB)) {
-            octave = parsedOctaveB - parsedOctaveA;
+            octave = octavesBetween(firstNote, parsedOctaveA, secondNote, parsedOctaveB);
         }
     } else if (notePitches && notePitches[last(tur?.singer?.inNoteBlock)]?.length) {
         // Outside a note block there is no pitch list to read from, so keep
@@ -806,7 +847,12 @@ var GetNotesForInterval = (tur, temperament) => {
         octave = Math.floor(intervals[0] / 7);
     } else if (noteOctave && noteOctave[last(tur?.singer?.inNoteBlock)]) {
         const octaveblk = noteOctave[last(tur.singer.inNoteBlock)];
-        octave = octaveblk[octaveblk.length - 1] - octaveblk[0];
+        octave = octavesBetween(
+            firstNote,
+            octaveblk[0],
+            secondNote,
+            octaveblk[octaveblk.length - 1]
+        );
     }
 
     firstNote = normalizeNoteAccidentals(firstNote);
@@ -919,6 +965,11 @@ var PITCH_COLLECTIONS_EDO_OVERRIDES = {};
  * @returns {Array} Integer step pattern.
  */
 var getModePattern = (mode, edo = 12) => {
+    // Normalise first: scalePatternToEDO turns a bad EDO into NaN
+    // steps, and the custom branch below sizes an array with it, so
+    // an invalid EDO passed straight here (bypassing generateNoteNames)
+    // would still break or throw. A bad value means the 12-EDO pattern.
+    edo = normalizeEDO(edo);
     if (typeof mode !== "string") {
         return scalePatternToEDO(MUSICALMODES.major, edo);
     }
@@ -940,7 +991,10 @@ var getModePattern = (mode, edo = 12) => {
         }
         return new Array(edo).fill(1);
     }
-    if (mode in MUSICALMODES) {
+    if (
+        Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
+        Array.isArray(MUSICALMODES[mode])
+    ) {
         return scalePatternToEDO(MUSICALMODES[mode], edo);
     }
     return scalePatternToEDO(MUSICALMODES.major, edo);

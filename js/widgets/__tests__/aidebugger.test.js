@@ -25,6 +25,7 @@ const { aiWidgetConsent } = require("../../utils/ai-widget-lifecycle");
 
 // Mock globals
 global._ = str => str;
+global.announceToScreenReader = jest.fn();
 global._THIS_IS_MUSIC_BLOCKS_ = true;
 
 // Polyfill Blob.prototype.text for jsdom if absent
@@ -999,6 +1000,25 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget = new AIDebuggerWidget();
         });
 
+        test("announces Debugger opened on init", () => {
+            jest.spyOn(debuggerWidget, "_showConsentBanner").mockImplementation(() => {});
+
+            debuggerWidget.init(mockActivity);
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Debugger opened");
+        });
+
+        test("announces Debugger closed on onclose", () => {
+            jest.spyOn(debuggerWidget, "_showConsentBanner").mockImplementation(() => {});
+
+            debuggerWidget.init(mockActivity);
+            announceToScreenReader.mockClear();
+
+            mockWidgetWindow.onclose();
+
+            expect(announceToScreenReader).toHaveBeenCalledWith("Debugger closed");
+        });
+
         test("init aborts pending requests on close", () => {
             jest.spyOn(debuggerWidget, "_showConsentBanner").mockImplementation(() => {});
 
@@ -1485,7 +1505,8 @@ describe("AIDebuggerWidget", () => {
 
             originalWidgetWindows = window.widgetWindows;
             window.widgetWindows = {
-                windowFor: jest.fn(() => mockWidgetWindow)
+                windowFor: jest.fn(() => mockWidgetWindow),
+                _handleWindowResize: jest.fn()
             };
 
             debuggerWidget = new AIDebuggerWidget();
@@ -1504,10 +1525,15 @@ describe("AIDebuggerWidget", () => {
             expect(mockWidgetWindow.clear).toHaveBeenCalled();
             expect(mockWidgetWindow.show).toHaveBeenCalled();
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
+            expect(window.widgetWindows._handleWindowResize).toHaveBeenCalledWith(mockWidgetWindow);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("Debugger initialized");
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(
+                debuggerWidget.messageInput.parentElement.nextElementSibling.style.flexWrap
+            ).toBe("wrap");
 
             expect(mockWidgetWindow.addButton).toHaveBeenCalledWith(
                 "reload.svg",
@@ -1586,6 +1612,73 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.conversationId).not.toBeNull();
             expect(debuggerWidget.conversationId.startsWith("conv_")).toBe(true);
         });
+
+        test("marks _ownsInputLock on init, clears it on onclose, and preserves isInputON if another lock remains", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => true);
+            debuggerWidget.init(mockActivity);
+            expect(mockWidgetWindow._ownsInputLock).toBe(true);
+            expect(mockActivity.isInputON).toBe(true);
+
+            mockWidgetWindow.onclose();
+            expect(mockWidgetWindow._ownsInputLock).toBe(false);
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(true);
+        });
+
+        test("clears isInputON on onclose when hasActiveInputLock is false and focus is non-editable", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => false);
+            window.widgetWindows.isEditableElement = jest.fn(() => false);
+            debuggerWidget.init(mockActivity);
+
+            mockWidgetWindow.onclose();
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(false);
+        });
+
+        test("preserves isInputON on real destroy when focus returns to an external text input", () => {
+            const prevDocById = global.docById;
+            const prevMakeAccessible = global.makeKeyboardAccessible;
+            global.docById = id => document.getElementById(id);
+            global.makeKeyboardAccessible =
+                require("../../utils/dom-helpers").makeKeyboardAccessible;
+
+            const floatingWindows = document.createElement("div");
+            floatingWindows.id = "floatingWindows";
+            const canvas = document.createElement("canvas");
+            canvas.id = "myCanvas";
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.append(floatingWindows, canvas, externalInput);
+
+            require("../widgetWindows.js");
+            window.widgetWindows.openWindows = {};
+            externalInput.focus();
+
+            const realWin = window.widgetWindows.windowFor(debuggerWidget, "Debugger");
+            const originalWindowFor = window.widgetWindows.windowFor;
+            window.widgetWindows.windowFor = jest.fn(() => realWin);
+
+            window.ActivityContext = { getActivity: () => mockActivity };
+            try {
+                debuggerWidget.init(mockActivity);
+                const innerBtn = document.createElement("button");
+                realWin._frame.appendChild(innerBtn);
+                innerBtn.focus();
+                expect(mockActivity.isInputON).toBe(true);
+
+                realWin.onclose();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                window.widgetWindows.windowFor = originalWindowFor;
+                delete window.ActivityContext;
+                global.docById = prevDocById;
+                global.makeKeyboardAccessible = prevMakeAccessible;
+                floatingWindows.remove();
+                canvas.remove();
+                externalInput.remove();
+            }
+        });
     });
 
     describe("Layout & Chat UI Elements", () => {
@@ -1617,6 +1710,12 @@ describe("AIDebuggerWidget", () => {
                 debuggerWidget.messageInput.style.borderColor
             );
             expect(debuggerWidget.messageInput.style.boxShadow).toBe("none");
+        });
+
+        test("messageInput.onfocus restores activity.isInputON (#10570)", () => {
+            debuggerWidget.activity = { isInputON: false };
+            debuggerWidget.messageInput.onfocus();
+            expect(debuggerWidget.activity.isInputON).toBe(true);
         });
 
         test("sets up sendButton mouseover and mouseout styling", () => {
@@ -1698,7 +1797,9 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._showStart();
 
             expect(debuggerWidget.chatLog.querySelector(".aidebugger-consent-banner")).toBeNull();
-            expect(debuggerWidget.chatLog.querySelector("button")).toBeNull();
+            expect(
+                debuggerWidget.chatLog.querySelector("button:not(.aidebugger-starter)")
+            ).toBeNull();
             expect(debuggerWidget.chatLog.textContent).toContain("Welcome to");
             expect(loadProjectSpy).not.toHaveBeenCalled();
             loadProjectSpy.mockRestore();
@@ -2052,9 +2153,22 @@ describe("AIDebuggerWidget", () => {
         beforeEach(() => {
             isMax = false;
             const body = document.createElement("div");
+            const frame = {
+                style: {},
+                offsetHeight: 0,
+                clientHeight: 0,
+                getBoundingClientRect: jest.fn(() => ({ top: 64 }))
+            };
+            const titleBar = {
+                offsetHeight: 29,
+                getBoundingClientRect: jest.fn(() => ({ height: 29 }))
+            };
             mockWidgetWindow = {
+                _rolled: false,
                 isMaximized: () => isMax,
-                getWidgetBody: () => body
+                getWidgetBody: () => body,
+                getWidgetFrame: () => frame,
+                getDragElement: () => titleBar
             };
             debuggerWidget = new AIDebuggerWidget();
             debuggerWidget.widgetWindow = mockWidgetWindow;
@@ -2072,6 +2186,47 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 80px)");
+        });
+
+        test("bounds the fixed width on narrow viewports", () => {
+            const originalWidth = window.innerWidth;
+            window.innerWidth = 375;
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.width).toBe("343px");
+                expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+                expect(mockWidgetWindow.getWidgetBody().style.boxSizing).toBe("border-box");
+            } finally {
+                window.innerWidth = originalWidth;
+            }
+        });
+
+        test("limits the body height to the viewport space below the window title bar", () => {
+            const originalHeight = window.innerHeight;
+            window.innerHeight = 500;
+            mockWidgetWindow.getWidgetFrame().getBoundingClientRect.mockReturnValue({ top: 128 });
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.height).toBe("339px");
+                expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("372px");
+            } finally {
+                window.innerHeight = originalHeight;
+            }
+        });
+
+        test("keeps the minimum frame height at zero when rolled up", () => {
+            mockWidgetWindow._rolled = true;
+            mockWidgetWindow.getWidgetFrame().style.minHeight = "0px";
+
+            debuggerWidget._scale();
+
+            expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("0px");
         });
     });
 
@@ -2784,7 +2939,11 @@ describe("AIDebuggerWidget", () => {
                 textMsg: jest.fn(),
                 prepareExport: jest.fn(() => before),
                 sendAllToTrash: jest.fn(),
-                blocks: { loadNewBlocks: jest.fn() }
+                blocks: {
+                    loadNewBlocks: jest.fn(),
+                    blockList: [],
+                    runAfterLoad: jest.fn(callback => callback())
+                }
             };
             widget = new AIDebuggerWidget();
             widget.activity = activity;
@@ -2827,6 +2986,118 @@ describe("AIDebuggerWidget", () => {
                 expect.objectContaining({ type: "user", content: "make it play three times" })
             );
             expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(fixed);
+        });
+
+        describe("borrowing from another project", () => {
+            const drums = '[[0,"start",0,0,[null,null,null]]]';
+
+            beforeEach(() => {
+                global.extractProjectDataFromHTML = html => {
+                    const match = html.match('<div class="code" id="codeBlock">([\\s\\S]*?)</div>');
+                    return match ? match[1] : null;
+                };
+                global.unescapeHTML = text => text.replace(/&quot;/g, '"');
+                widget._borrowChip = document.createElement("div");
+                widget._borrowText = document.createElement("span");
+                widget._borrowRemove = document.createElement("button");
+                widget._borrowFile = null;
+            });
+
+            test("reads a project saved as an .html file", () => {
+                const html =
+                    '<html><body><div class="code" id="codeBlock">' +
+                    "[[0,&quot;start&quot;,0,0,[null,null,null]]]</div></body></html>";
+                widget._addBorrowFile("drums.html", html);
+                expect(widget._borrowedProject()).toEqual({ name: "drums.html", data: drums });
+                expect(widget._borrowText.textContent).toContain("Borrowing from drums.html");
+                expect(widget._borrowRemove.style.display).toBe("");
+            });
+
+            test("reads a project saved as a .tb file", () => {
+                widget._addBorrowFile("drums.tb", drums);
+                expect(widget._borrowedProject()).toEqual({ name: "drums.tb", data: drums });
+            });
+
+            test("reads a project containing the word 'html' in block data", () => {
+                const projectWithHtml = JSON.stringify([
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, ["text", { value: "learning html" }], 0, 0, [0]]
+                ]);
+                widget._addBorrowFile("lesson.json", projectWithHtml);
+                expect(widget._borrowedProject()).toEqual({
+                    name: "lesson.json",
+                    data: projectWithHtml
+                });
+            });
+
+            test("says so when a file holds no project", () => {
+                widget._addBorrowFile("notes.txt", "my shopping list");
+                expect(widget._borrowedProject()).toBeNull();
+                expect(widget.chatLog.textContent).toContain("Cannot load project from the file");
+            });
+
+            test("shows the file only while there is one, and Remove forgets it", () => {
+                widget._showBorrowFile();
+                expect(widget._borrowChip.style.display).toBe("none");
+                widget._addBorrowFile("drums.tb", drums);
+                expect(widget._borrowChip.style.display).toBe("");
+                widget._borrowRemove.onclick = () => widget._clearBorrowFile();
+                widget._borrowRemove.onclick();
+                expect(widget._borrowedProject()).toBeNull();
+                expect(widget._borrowChip.style.display).toBe("none");
+            });
+
+            test("sends the dropped project with a change, once", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+                widget._addBorrowFile("drums.tb", drums);
+
+                widget._fixProject(
+                    "make the drums play along",
+                    undefined,
+                    widget._borrowedProject()
+                );
+                await flushPromises();
+
+                const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+                expect(body.source_code).toBe(drums);
+                expect(widget.chatHistory.at(-2).content).toBe(
+                    "make the drums play along\n(Borrowing from: drums.tb)"
+                );
+                expect(widget._borrowedProject()).toBeNull();
+            });
+
+            test("a change without a dropped project sends none", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+
+                widget._fixProject("make it louder", undefined, widget._borrowedProject());
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
+                    "source_code"
+                );
+            });
+
+            test("a new project never sends it and keeps it", async () => {
+                global.fetch.mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "I made **Drums**.", project: fixed })
+                });
+                widget._addBorrowFile("drums.tb", drums);
+
+                widget._makeProject("a rock drum beat");
+                await flushPromises();
+
+                expect(JSON.parse(global.fetch.mock.calls[0][1].body)).not.toHaveProperty(
+                    "source_code"
+                );
+                expect(widget._borrowedProject().name).toBe("drums.tb");
+            });
         });
 
         test("makes a new project and keeps the old one for Undo", async () => {
@@ -2877,12 +3148,12 @@ describe("AIDebuggerWidget", () => {
 
         test("a second Make press while the first is running says it is still working", () => {
             global.fetch.mockImplementation(() => new Promise(() => {}));
-            widget.editInput = document.createElement("textarea");
-            widget.editInput.value = "a rock drum beat";
+            widget.messageInput = document.createElement("input");
+            widget.messageInput.value = "a rock drum beat";
 
-            widget._makeProject(widget.editInput.value);
+            widget._makeProject(widget.messageInput.value);
             // The first press emptied the box, so the second one reads "".
-            widget._makeProject(widget.editInput.value);
+            widget._makeProject(widget.messageInput.value);
 
             expect(global.fetch).toHaveBeenCalledTimes(1);
             expect(widget.chatLog.textContent).not.toContain("Tell me what project to make");
@@ -2934,6 +3205,44 @@ describe("AIDebuggerWidget", () => {
             expect(activity.blocks.loadNewBlocks).toHaveBeenLastCalledWith(JSON.parse(before));
             expect(widget._projectBeforeFix).toBeNull();
             expect(widget._undoButton.style.display).toBe("none");
+        });
+
+        test("Undo sits under the reply to a change, and goes once used", async () => {
+            global.fetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({ response: "I changed repeat to 3.", project: fixed })
+            });
+
+            widget._fixProject("make it play three times");
+            await flushPromises();
+            widget._fixProject("make it louder");
+            await flushPromises();
+
+            const offers = widget.chatLog.querySelectorAll(".aidebugger-undo");
+            // Only the last change can be undone.
+            expect(offers.length).toBe(1);
+            expect(widget.chatLog.lastChild.contains(offers[0])).toBe(true);
+            offers[0].onclick();
+            expect(widget._projectBeforeFix).toBeNull();
+            expect(widget.chatLog.querySelector(".aidebugger-undo")).toBeNull();
+        });
+
+        test("a typed change empties the box, and Do it for me leaves it", async () => {
+            global.fetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({ response: "Done.", project: fixed })
+            });
+            widget.messageInput = document.createElement("input");
+
+            widget.messageInput.value = "make it louder";
+            widget._fixProject(widget.messageInput.value);
+            await flushPromises();
+            expect(widget.messageInput.value).toBe("");
+
+            widget.messageInput.value = "and then";
+            widget._fixProject("", "Do it for me");
+            await flushPromises();
+            expect(widget.messageInput.value).toBe("and then");
         });
 
         test("block names in a reply light up the matching blocks on hover", () => {
@@ -3002,6 +3311,130 @@ describe("AIDebuggerWidget", () => {
             expect(global.fetch).not.toHaveBeenCalled();
             expect(widget._projectBeforeFix).toBe(before);
             expect(widget.chatLog.textContent).toContain("still loading");
+        });
+
+        test("offers to make the change a chat reply suggests", async () => {
+            widget.messageInput = document.createElement("input");
+            global.fetch
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Set `repeat 2` to 3.", can_change: true })
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Done.", project: fixed })
+                });
+
+            widget.messageInput.value = "Can it play three times?";
+            widget._sendMessage();
+            await flushPromises();
+
+            const offers = widget.chatLog.querySelectorAll(".aidebugger-do-it");
+            expect(offers).toHaveLength(1);
+            offers[0].onclick();
+            await flushPromises();
+
+            expect(global.fetch.mock.calls[1][0]).toBe("http://localhost:8000/fix");
+            const body = JSON.parse(global.fetch.mock.calls[1][1].body);
+            // No new request: the backend makes the change the chat talked about.
+            expect(body.prompt).toBe("");
+            expect(body.history.map(message => message.content)).toContain("Set `repeat 2` to 3.");
+            expect(widget.chatHistory.map(message => message.content)).toContain("Do it for me");
+            expect(widget.chatLog.querySelectorAll(".aidebugger-do-it")).toHaveLength(0);
+            expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith(fixed);
+        });
+
+        test("offers a change only under the latest reply that suggests one", async () => {
+            widget.messageInput = document.createElement("input");
+            global.fetch
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "Set `repeat 2` to 3.", can_change: true })
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ response: "A repeat plays its blocks again." })
+                });
+
+            widget.messageInput.value = "Can it play three times?";
+            widget._sendMessage();
+            await flushPromises();
+            widget.messageInput.value = "What does repeat do?";
+            widget._sendMessage();
+            await flushPromises();
+
+            expect(widget.chatLog.querySelectorAll(".aidebugger-do-it")).toHaveLength(0);
+        });
+
+        test("finds the blocks a change added or edited, not the ones it kept", () => {
+            const old = [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, "repeat", 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 2 }], 0, 0, [1]],
+                [3, "hidden", 0, 0, [1, null]]
+            ];
+            const changed = [
+                [0, "start", 300, 100, [null, 1, null]],
+                [1, "settimbre", 0, 0, [0, 2, 3, null]],
+                [2, ["voicename", { value: "guitar" }], 0, 0, [1]],
+                [3, "repeat", 0, 0, [1, 4, null, null]],
+                [4, ["number", { value: 3 }], 0, 0, [3]],
+                [5, "hidden", 0, 0, [3, null]]
+            ];
+
+            // The start block moved and the repeat moved inside the new
+            // instrument block, so neither counts. The 2 became a 3.
+            expect(widget._changedBlocks(old, changed)).toEqual([1, 2, 4]);
+        });
+
+        test("lights the blocks a change added once they are loaded", async () => {
+            const canvasBlock = () => ({ highlight: jest.fn(), unhighlight: jest.fn() });
+            // Two blocks are already in the list, so the loaded ones start at id 2.
+            activity.blocks.blockList = [canvasBlock(), canvasBlock()];
+            activity.blocks.loadNewBlocks.mockImplementation(project =>
+                project.forEach(() => activity.blocks.blockList.push(canvasBlock()))
+            );
+            const withInstrument = [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, "settimbre", 0, 0, [0, 2, null, null]],
+                [2, ["voicename", { value: "guitar" }], 0, 0, [1]]
+            ];
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ response: "Added a guitar.", project: withInstrument })
+            });
+
+            widget._fixProject("play it on a guitar");
+            await flushPromises();
+
+            const lit = activity.blocks.blockList.map(block => block.highlight.mock.calls.length);
+            expect(lit).toEqual([0, 0, 0, 1, 1]);
+            widget._clearBlockHighlights();
+            expect(activity.blocks.blockList[3].unhighlight).toHaveBeenCalled();
+        });
+
+        test("a new project lights nothing, since all of it is new", async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ response: "I made **Drums**.", project: fixed })
+            });
+
+            widget._makeProject("a rock drum beat");
+            await flushPromises();
+
+            expect(activity.blocks.runAfterLoad).not.toHaveBeenCalled();
+        });
+
+        test("the light on changed blocks goes off after a few seconds", () => {
+            jest.useFakeTimers();
+            const lit = { highlight: jest.fn(), unhighlight: jest.fn() };
+            activity.blocks.blockList = [lit];
+
+            widget._showChangedBlocks([0]);
+            expect(lit.highlight).toHaveBeenCalled();
+            jest.advanceTimersByTime(5000);
+            expect(lit.unhighlight).toHaveBeenCalled();
+            jest.useRealTimers();
         });
 
         test("shows a message when a change comes back without one", async () => {
@@ -3076,10 +3509,9 @@ describe("AIDebuggerWidget", () => {
             expect(global.fetch).toHaveBeenCalledTimes(2);
         });
 
-        test("caps the chat and edit inputs at the server's 2000 characters", () => {
+        test("caps the input at the server's 2000 characters", () => {
             widget.init(activity);
             expect(widget.messageInput.maxLength).toBe(2000);
-            expect(widget.editInput.maxLength).toBe(2000);
         });
 
         test("shows the server's reason when it refuses a question", async () => {
@@ -3103,6 +3535,58 @@ describe("AIDebuggerWidget", () => {
             expect(widget.chatLog.textContent).not.toContain("check your connection");
             expect(widget._isProcessing).toBe(false);
             errorSpy.mockRestore();
+        });
+
+        test("Change my project and Make a new project use the words in the box", () => {
+            const fix = jest.spyOn(widget, "_fixProject").mockImplementation(() => {});
+            const make = jest.spyOn(widget, "_makeProject").mockImplementation(() => {});
+            widget.init(activity);
+            const button = label =>
+                [...widgetWindow.getWidgetBody().querySelectorAll("button")].find(
+                    b => b.textContent === label
+                );
+
+            widget.messageInput.value = "add drums";
+            button("Change my project").onclick();
+            expect(fix).toHaveBeenCalledWith("add drums", undefined, null);
+            button("Make a new project").onclick();
+            expect(make).toHaveBeenCalledWith("add drums");
+        });
+
+        test("the starters ask, change and make what they say", () => {
+            const send = jest.spyOn(widget, "_sendMessage").mockImplementation(() => {});
+            const fix = jest.spyOn(widget, "_fixProject").mockImplementation(() => {});
+            const make = jest.spyOn(widget, "_makeProject").mockImplementation(() => {});
+            widget.init(activity);
+
+            const starters = widget.chatLog.querySelectorAll(".aidebugger-starter");
+            expect(starters.length).toBe(3);
+            starters[0].onclick();
+            expect(widget.messageInput.value).toBe("Why won't my project play?");
+            expect(send).toHaveBeenCalled();
+            starters[1].onclick();
+            expect(fix).toHaveBeenCalledWith("Add drums to my song");
+            starters[2].onclick();
+            expect(make).toHaveBeenCalledWith("a song about rain");
+        });
+
+        test("a project file dropped anywhere on the debugger is borrowed from", () => {
+            const read = jest.spyOn(widget, "_readBorrowFile").mockImplementation(() => {});
+            widget.init(activity);
+            const area = widget.chatLog.parentElement;
+            const file = { name: "drums.html" };
+            const event = {
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn(),
+                dataTransfer: { files: [file] }
+            };
+
+            area.ondrop(event);
+
+            expect(read).toHaveBeenCalledWith(file);
+            // Or the canvas would open it in place of the project.
+            expect(event.stopPropagation).toHaveBeenCalled();
+            expect(widget._borrowChip.style.display).toBe("none");
         });
     });
 });

@@ -177,6 +177,20 @@ describe("musicutils-pitch", () => {
             expect(pitch.normalizeNoteAccidentals("C♭ D♯ E𝄫 F𝄪")).toBe("Cb D# Ebb Fx");
             expect(pitch.normalizeNoteAccidentals("Sol♭")).toBe("Solb");
         });
+
+        it("handles nullish, empty, and non-string inputs safely", () => {
+            expect(pitch.stripMicrotonalPrefix(null)).toBe("");
+            expect(pitch.stripMicrotonalPrefix(undefined)).toBe("");
+            expect(pitch.stripMicrotonalPrefix(123)).toBe("");
+            expect(pitch.stripMicrotonalPrefix({})).toBe("");
+            expect(pitch.stripMicrotonalPrefix([])).toBe("");
+
+            expect(pitch.normalizeNoteAccidentals(null)).toBe("");
+            expect(pitch.normalizeNoteAccidentals(undefined)).toBe("");
+            expect(pitch.normalizeNoteAccidentals(123)).toBe("");
+            expect(pitch.normalizeNoteAccidentals({})).toBe("");
+            expect(pitch.normalizeNoteAccidentals([])).toBe("");
+        });
     });
 
     it("is still reachable through musicutils.js for callers that require it", () => {
@@ -305,6 +319,17 @@ describe("musicutils-pitch", () => {
             expect(pitch.getNumber("C##", 4, "equal")).toBe(39);
             expect(pitch.getNumber("C*", 4, "equal")).toBe(39);
             expect(pitch.getNumber("C𝄪", 4, "equal")).toBe(39);
+            expect(pitch.getNumber("C♯♯", 4, "equal")).toBe(39);
+        });
+
+        it("handles repeated and combined Unicode/ASCII accidentals consistently", () => {
+            expect(pitch.getNumber("E♯♯", 4, "equal")).toBe(pitch.getNumber("E𝄪", 4, "equal"));
+            expect(pitch.getNumber("E♭♭", 4, "equal")).toBe(pitch.getNumber("E𝄫", 4, "equal"));
+            expect(pitch.getNumber("E♭♭", 4, "equal")).toBe(pitch.getNumber("Ebb", 4, "equal"));
+            expect(pitch.getNumber("C𝄫♭", 4, "equal")).toBe(34);
+            expect(pitch.getNumber("E𝄪♯", 4, "equal")).toBe(44);
+            expect(pitch.getNumber("C#♯", 4, "equal")).toBe(39);
+            expect(pitch.getNumber("C♮", 4, "equal")).toBe(37);
         });
 
         it("handles lowercase note names and microtonal prefixes", () => {
@@ -314,6 +339,14 @@ describe("musicutils-pitch", () => {
             expect(pitch.getNumber("c#", 4, "equal")).toBe(38);
             expect(pitch.getNumber("^C", 4, "equal")).toBe(37);
             expect(pitch.getNumber("vD", 4, "equal")).toBe(39);
+        });
+
+        it("clamps negative octaves to bottom bound (octave 0) instead of jumping to octave 1", () => {
+            const octave0 = pitch.getNumber("C", 0, "equal");
+            expect(octave0).toBe(-11);
+            expect(pitch.getNumber("C", -1, "equal")).toBe(octave0);
+            expect(pitch.getNumber("C", -2, "equal")).toBe(octave0);
+            expect(pitch.getNumber("C", 11, "equal")).toBe(pitch.getNumber("C", 10, "equal"));
         });
     });
 

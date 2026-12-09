@@ -131,6 +131,7 @@ const {
     PITCH_COLLECTIONS_EDO_OVERRIDES,
     getModePattern,
     generateNoteNames,
+    getEdoNoteNamePosition,
     isNonEDO,
     getNonEDOModeSteps,
     getSavedCustomModes,
@@ -671,6 +672,7 @@ describe("getInvertMode", () => {
         expect(getInvertMode(123)).toBe(123);
         expect(getInvertMode({})).toEqual({});
         expect(getInvertMode("")).toBe("");
+        expect(getInvertMode("  EVEN  ")).toBe("even");
     });
 });
 
@@ -979,8 +981,11 @@ describe("getDrumIcon", () => {
         expect(getDrumIcon("HI HAT")).toBe("images/hihat.svg");
     });
     it("should return default drum icon for invalid drum names", () => {
-        expect(getDrumIcon("invalid drum")).toBe("images/drum.svg");
-        expect(getDrumIcon("123")).toBe("images/drum.svg");
+        expect(getDrumIcon("invalid drum")).toBe("images/snaredrum.svg");
+        expect(getDrumIcon("123")).toBe("images/snaredrum.svg");
+    });
+    it("should return default drum icon for a drum loaded from a URL", () => {
+        expect(getDrumIcon("https://example.com/custom-drum.wav")).toBe("images/snaredrum.svg");
     });
 });
 
@@ -1072,6 +1077,9 @@ describe("getNoiseIcon", () => {
     });
     it("should return default synth.svg for non-existent noise names", () => {
         expect(getNoiseIcon("nonexistent")).toBe("images/synth.svg");
+    });
+    it("should return synth.svg for a noise loaded from a URL", () => {
+        expect(getNoiseIcon("https://example.com/custom-noise.wav")).toBe("images/synth.svg");
     });
     it("should be case sensitive for noise names", () => {
         expect(getNoiseIcon("WHITE NOISE")).toBe("images/synth.svg");
@@ -1334,6 +1342,17 @@ describe("frequencyToPitch", () => {
         expect(result[0]).toBe("A");
         expect(result[1]).toBe(4);
     });
+
+    it.each(["just intonation", "Pythagorean"])(
+        "should spell sharps with ♯ in %s, like equal temperament",
+        temperament => {
+            expect(frequencyToPitch(277.18, "equal")[0]).toBe("D♭");
+            const [name, octave] = frequencyToPitch(277.18, temperament);
+            expect(name).toBe("C♯");
+            expect(octave).toBe(4);
+            expect(frequencyToPitch(466.16, temperament)[0]).toBe("A♯");
+        }
+    );
 });
 
 describe("cents calculations", () => {
@@ -1480,6 +1499,64 @@ describe("getArticulation", () => {
 });
 
 describe("keySignatureToMode", () => {
+    it("keeps E♯ as the tonic, as it does B♯, C♭ and F♭", () => {
+        // E♯ was in neither NOTESSHARP nor NOTESFLAT, so E♯ major played C major.
+        expect(keySignatureToMode("E♯ major")).toEqual(["E♯", "major"]);
+        expect(keySignatureToMode("E# minor")).toEqual(["E♯", "minor"]);
+        expect(keySignatureToMode("E♯m")).toEqual(["E♯", "natural minor"]);
+        expect(buildScale("E♯ major", 12)[0]).toEqual([
+            "E♯",
+            "F𝄪",
+            "G𝄪",
+            "A♯",
+            "B♯",
+            "C𝄪",
+            "D𝄪",
+            "E♯"
+        ]);
+    });
+
+    it("starts the steps of a non-seven-note E♯ scale from F", () => {
+        // E♯ is in neither note list, so the steps started from C (E♯ D E G A).
+        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "F"]);
+    });
+
+    it("plays a tonic with a double accidental as the key it sounds as", () => {
+        // The Set Key wheel offers 𝄪 and 𝄫; every such key used to play C major.
+        expect(keySignatureToMode("C𝄪 major")).toEqual(["D", "major"]);
+        expect(keySignatureToMode("B𝄪 major")).toEqual(["C♯", "major"]);
+        expect(keySignatureToMode("Gx dorian")).toEqual(["A", "dorian"]);
+        expect(keySignatureToMode("F𝄫 minor")).toEqual(["E♭", "minor"]);
+        expect(keySignatureToMode("Cbb lydian")).toEqual(["B♭", "lydian"]);
+        expect(keySignatureToMode("C𝄪")).toEqual(["D", "major"]);
+        // Stacked signs, as the 31-EDO name table writes them, keep their mode too.
+        expect(keySignatureToMode("C♯♯ minor")).toEqual(["D", "minor"]);
+        expect(keySignatureToMode("E♭♭ dorian")).toEqual(["D", "dorian"]);
+    });
+
+    it("starts a double-accidental key on the tuning's own step when it has one", () => {
+        // 31 EDO names C♯♯ as a step of its own, below D; 12 and 19 EDO have none.
+        const edo31 = buildScale("C𝄪 major", 31)[0];
+        expect(edo31[0]).toBe("C♯♯");
+        expect(buildScale("Cx major", 31)[0]).toEqual(edo31);
+        expect(buildScale("C♯♯ major", 31)[0]).toEqual(edo31);
+        expect(buildScale("C𝄪 major", 12)[0][0]).toBe("D");
+        expect(buildScale("C𝄪 major", 19)[0][0]).toBe("D");
+    });
+
+    it("keeps a double-accidental key's minor mode however it is written", () => {
+        const minor31 = buildScale("C𝄪 minor", 31);
+        expect(minor31[0][0]).toBe("C♯♯");
+        expect(buildScale("C𝄪m", 31)).toEqual(minor31);
+        expect(buildScale("C♯♯ minor", 31)).toEqual(minor31);
+        expect(minor31[1]).toEqual(buildScale("C minor", 31)[1]);
+    });
+
+    it("still falls back to C major outside 12 EDO when there is no key", () => {
+        expect(buildScale(null, 19)).toEqual(buildScale("C major", 19));
+        expect(buildScale(undefined, 31)).toEqual(buildScale("C major", 31));
+    });
+
     beforeEach(() => {
         global.MAQAMTABLE = {};
         global.BTOFLAT = {};
@@ -1636,6 +1713,7 @@ describe("getSharpFlatPreference", () => {
         ["C♯ minor", "sharp"],
         ["G♯ minor", "sharp"],
         ["D♯ minor", "sharp"],
+        ["A♯ minor", "sharp"],
         ["B♭ major", "flat"],
         ["E♭ major", "flat"],
         ["A♭ major", "flat"],
@@ -1643,7 +1721,8 @@ describe("getSharpFlatPreference", () => {
         ["G♭ major", "flat"],
         ["C♭ major", "flat"],
         ["B♭ minor", "flat"],
-        ["E♭ minor", "flat"]
+        ["E♭ minor", "flat"],
+        ["A♭ minor", "flat"]
     ])("should treat %s as a %s key", (keySignature, expected) => {
         expect(getSharpFlatPreference(keySignature)).toBe(expected);
     });
@@ -1833,7 +1912,7 @@ describe("getNumber", () => {
         expect(getNumber("D", 4)).toBe(39);
     });
     it("should handle negative octaves", () => {
-        expect(getNumber("C", -1)).toBe(1);
+        expect(getNumber("C", -1)).toBe(-11);
     });
     it("should handle flat notes", () => {
         expect(getNumber("Bb", 4)).toBe(47);
@@ -2132,6 +2211,71 @@ describe("GetNotesForInterval", () => {
             octave: 11
         });
     });
+
+    // Octave numbers change at C, so the octave count follows letter steps
+    // (like a scalar interval) instead of the difference of octave numbers.
+    it.each([
+        ["A4", "C5", "A", "C", 0],
+        ["A4", "E5", "A", "E", 0],
+        ["B3", "F4", "B", "F", 0],
+        ["A4", "C6", "A", "C", 1],
+        ["C4", "C5", "C", "C", 1],
+        ["B4", "C♭5", "B", "Cb", 0],
+        ["G4", "E4", "G", "E", -1],
+        ["E5", "A4", "E", "A", -1],
+        ["C5", "C4", "C", "C", -1],
+        ["C5", "A3", "C", "A", -2]
+    ])("counts %s to %s by letter steps", (from, to, firstNote, secondNote, octave) => {
+        expect(GetNotesForInterval({ singer: { noteStatus: [[from, to]] } })).toEqual({
+            firstNote,
+            secondNote,
+            octave
+        });
+    });
+
+    it("counts octaves by letter steps for the pitches of the current note", () => {
+        const tur = {
+            singer: {
+                noteStatus: null,
+                notePitches: { 1: ["A", "C"] },
+                noteOctaves: { 1: [4, 5] },
+                inNoteBlock: [1]
+            }
+        };
+        expect(GetNotesForInterval(tur)).toEqual({
+            firstNote: "A",
+            secondNote: "C",
+            octave: 0
+        });
+    });
+
+    it("ignores microtonal prefixes when counting letter steps", () => {
+        const tur = {
+            singer: {
+                noteStatus: null,
+                notePitches: { 1: ["^A", "vC"] },
+                noteOctaves: { 1: [4, 5] },
+                inNoteBlock: [1]
+            }
+        };
+        expect(GetNotesForInterval(tur)).toEqual({
+            firstNote: "A",
+            secondNote: "C",
+            octave: 0
+        });
+    });
+
+    it("falls back to the octave number difference for names that are not letters", () => {
+        const tur = {
+            singer: {
+                noteStatus: null,
+                notePitches: { 1: ["sol", "do"] },
+                noteOctaves: { 1: [4, 5] },
+                inNoteBlock: [1]
+            }
+        };
+        expect(GetNotesForInterval(tur).octave).toBe(1);
+    });
 });
 
 describe("base64Encode", () => {
@@ -2246,12 +2390,14 @@ describe("getNote", () => {
         expect(getNote("D", 4, 1, "E♭ major")).toEqual(["E♭", 4, 0]);
         expect(getNote("G", 4, 1, "A♭ major")).toEqual(["A♭", 4, 0]);
         expect(getNote("C", 4, 1, "B♭ minor")).toEqual(["D♭", 4, 0]);
+        expect(getNote("A♭", 4, 2, "A♭ minor")).toEqual(["B♭", 4, 0]);
     });
 
     it("should spell pitch numbers with sharps in sharp keys", () => {
         expect(getNote(6, 4, 0, "F♯ major")).toEqual(["F♯", 4, 0]);
         expect(getNote(1, 4, 0, "C♯ major")).toEqual(["C♯", 4, 0]);
         expect(getNote(8, 4, 0, "C♯ minor")).toEqual(["G♯", 4, 0]);
+        expect(getNote(1, 4, 0, "A♯ minor")).toEqual(["C♯", 4, 0]);
     });
 
     it("should not change spellings in keys without a sharp or flat preference", () => {
@@ -2485,6 +2631,26 @@ describe("buildScale", () => {
         expect(buildScale("F bebop")[0].join(" ")).toBe("F G A B♭ C D E♭ E F");
     });
 
+    it("should build the major bebop scale as major with a passing note after the fifth", () => {
+        expect(buildScale("C major bebop")[0].join(" ")).toBe("C D E F G A♭ A B C");
+        expect(buildScale("F major bebop")[0].join(" ")).toBe("F G A B♭ C D♭ D E F");
+    });
+
+    it("should build the minor bebop scale as dorian with a passing major third", () => {
+        expect(buildScale("C minor bebop")[0].join(" ")).toBe("C D E♭ E F G A B♭ C");
+        expect(buildScale("F minor bebop")[0].join(" ")).toBe("F G A♭ A B♭ C D E♭ F");
+    });
+
+    it("should build the augmented scale from alternating minor thirds and semitones", () => {
+        expect(buildScale("C augmented")[0].join(" ")).toBe("C E♭ E G A♭ B C");
+        expect(buildScale("F augmented")[0].join(" ")).toBe("F A♭ A C D♭ E F");
+    });
+
+    it("should build the Prometheus scale as C D E F♯ A B♭", () => {
+        expect(buildScale("C prometheus")[0].join(" ")).toBe("C D E F♯ A B♭ C");
+        expect(buildScale("F prometheus")[0].join(" ")).toBe("F G A B D E♭ F");
+    });
+
     it("should keep the old spelling when a degree needs more than a double accidental", () => {
         // Its sixth note, G♯, would need a triple sharp to be spelled as an F, so the scale is
         // left as it was.
@@ -2611,6 +2777,45 @@ describe("getModePattern", () => {
     });
 });
 
+describe("buildScale keeps the tonic named as the key", () => {
+    // The final double-accidental pass of buildScale used to respell the tonic itself when
+    // the next degree landed on the same letter, so C♯ fibonacci began on B𝄪.
+    test.each([
+        ["C♯ fibonacci", ["C♯", "C𝄪", "D♯", "F", "G♯", "C♯"]],
+        ["F♯ fibonacci", ["F♯", "F𝄪", "G♯", "A♯", "C♯", "F♯"]]
+    ])("%s starts and ends on the key's own name", (keySignature, expected) => {
+        const [scale, halfSteps] = buildScale(keySignature);
+        expect(scale).toEqual(expected);
+        expect(halfSteps).toEqual([1, 1, 2, 3, 5]);
+
+        // The user-facing lookup must also report the key note, in octaves 0 and 1.
+        expect(nthDegreeToPitch(keySignature, 1)).toEqual([expected[0], 0]);
+        expect(nthDegreeToPitch(keySignature, 6)).toEqual([expected[0], 1]);
+    });
+
+    test("every sharp key starts every mode on its own tonic", () => {
+        for (const key of ["C♯", "D♯", "F♯", "G♯", "A♯"]) {
+            for (const mode of Object.keys(MUSICALMODES)) {
+                expect(buildScale(`${key} ${mode}`)[0][0]).toBe(key);
+            }
+        }
+    });
+});
+
+describe("getSolfege for notes spelled with double accidentals", () => {
+    it("gives the movable syllable, not the note name", () => {
+        // B𝄫 is the second degree of A♭ phrygian (fa in movable Do); E♭♭ the third of C minor in
+        // 31 EDO and D♯♯ a degree of B♭ phrygian in 21 EDO. All came back as their own names.
+        expect(getSolfege("B𝄫", "A♭ phrygian", true, "equal", 12)).toBe("fa");
+        // Fixed Do has no syllable for B𝄫 in its table: the name comes back, not undefined.
+        expect(getSolfege("B𝄫", "C major", false, "equal", 12)).toBe("B𝄫");
+        expect(getSolfege("E♭♭", "C minor", true, "equal31")).toBe("do");
+        expect(getSolfege("E♭", "C minor", true, "equal31")).toBe(
+            getSolfege("E♭", "C minor", true, "equal", 12)
+        );
+    });
+});
+
 describe("buildScale with explicit EDO", () => {
     it.each([
         [19, [3, 3, 2, 3, 3, 3, 2]],
@@ -2626,6 +2831,102 @@ describe("buildScale with explicit EDO", () => {
         expect(scale.length).toBe(steps.length + 1);
     });
 
+    it("spells seven-note modes by letter in 21-EDO (1/4-comma meantone)", () => {
+        // Stretching the 12-EDO step pattern over the 21-name table gave C major as
+        // C D E♭ E♯ G♭ A B, and meantone plays whatever names come back.
+        expect(buildScale("C major", 21)).toEqual([
+            ["C", "D", "E", "F", "G", "A", "B", "C"],
+            [4, 4, 2, 3, 3, 3, 2]
+        ]);
+        for (const key of ["G major", "A dorian", "D minor", "F♯ major", "B♭ major", "E lydian"]) {
+            const [scale, steps] = buildScale(key, 21);
+            expect(scale).toEqual(buildScale(key, 12)[0]);
+            expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+        }
+    });
+
+    it("spells pentatonic, whole-tone and chromatic modes by letter in 21-EDO", () => {
+        // C major pentatonic played C D E♭ G♭ A under 1/4-comma meantone.
+        expect(buildScale("C major pentatonic", 21)).toEqual([
+            ["C", "D", "E", "G", "A", "C"],
+            [4, 4, 5, 3, 5]
+        ]);
+        for (const key of ["G minor pentatonic", "C whole tone", "D chromatic", "A bebop"]) {
+            const [scale, steps] = buildScale(key, 21);
+            expect(scale).toEqual(buildScale(key, 12)[0]);
+            expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+            expect(steps.every(step => step > 0)).toBe(true);
+        }
+    });
+
+    it("never respells a custom mode, which is written in the EDO's own steps", () => {
+        const saved = MUSICALMODES.custom;
+        try {
+            for (const [edo, pattern] of [
+                [19, [3, 3, 2, 3, 3, 3, 2]],
+                [21, [3, 3, 3, 3, 3, 3, 3]],
+                [21, [4, 4, 2, 3, 3, 3, 2]]
+            ]) {
+                MUSICALMODES.custom = pattern;
+                expect(buildScale("C custom", edo)[1]).toEqual(pattern);
+            }
+        } finally {
+            MUSICALMODES.custom = saved;
+        }
+    });
+
+    it("finds a double sharp under its stacked spelling in the 21-EDO table", () => {
+        // F♯ enigmatic needs C𝄪 and D𝄪, which the table writes C♯♯ and D♯♯.
+        const [scale, steps] = buildScale("F♯ enigmatic", 21);
+        expect(scale).toEqual(["F♯", "G", "A♯", "B♯", "C♯♯", "D♯♯", "E♯", "F♯"]);
+        expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+    });
+
+    it("reads stacked and double accidentals alike in 21-EDO degree lookups", () => {
+        // F♯ enigmatic in 21 EDO has C♯♯ as a degree: C𝄪 must find it, and C♯ sits a
+        // sharp below it, not level with it.
+        expect(getInterval(1, "F♯ enigmatic", "C𝄪", 21)).toBe(
+            getInterval(1, "F♯ enigmatic", "C♯♯", 21)
+        );
+        // The fifth degree is C♯♯: C♯ is a flattened fifth and C𝄪 the same note.
+        expect(scaleDegreeToPitchMapping("F♯ enigmatic", null, false, "C♯", 21)).toEqual([
+            "5",
+            FLAT
+        ]);
+        expect(scaleDegreeToPitchMapping("F♯ enigmatic", null, false, "C♯♯", 21)).toEqual([
+            "5",
+            NATURAL
+        ]);
+        expect(scaleDegreeToPitchMapping("F♯ enigmatic", null, false, "C𝄪", 21)).toEqual([
+            "5",
+            NATURAL
+        ]);
+    });
+
+    it("keeps the stretched 21-EDO scale when a name is missing from the table", () => {
+        // The 21-name table has no C♭, so E♭ minor stays as it was.
+        const [scale, steps] = buildScale("E♭ minor", 21);
+        expect(scale[0]).toBe("E♭");
+        expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+    });
+
+    it("plays the augmented fourth, not the diminished fifth, in 19-EDO lydian", () => {
+        // 6 semitones is 9.5 steps of 19 and rounded up to G♭, 63 cents above F♯.
+        expect(buildScale("C lydian", 19)).toEqual([
+            ["C", "D", "E", "F♯", "G", "A", "B", "C"],
+            [3, 3, 3, 2, 3, 3, 2]
+        ]);
+        for (const key of ["E♭ lydian", "G lydian", "C hungarian", "D romanian minor"]) {
+            const [scale, steps] = buildScale(key, 19);
+            expect(scale).toEqual(buildScale(key, 12)[0]);
+            expect(steps.reduce((a, b) => a + b, 0)).toBe(19);
+        }
+        expect(buildScale("A dorian", 19)).toEqual([
+            ["A", "B", "C", "D", "E", "F♯", "G", "A"],
+            [3, 2, 3, 3, 3, 2, 3]
+        ]);
+    });
+
     it("clamps steps for 5-EDO so the scale never gets stuck", () => {
         const [scale, steps] = buildScale("C major", 5);
         expect(steps).toEqual([1, 1, 1, 1, 1, 1, 1]);
@@ -2639,10 +2940,225 @@ describe("buildScale with explicit EDO", () => {
             [2, 2, 1, 2, 2, 2, 1]
         ]);
     });
+
+    describe("C♭ and F♭ major across 12, 19, and 31 EDO", () => {
+        it("preserves exact byte-for-byte 12-EDO output for C♭ major and F♭ major", () => {
+            expect(buildScale("C♭ major", 12)).toEqual([
+                ["C♭", "D♭", "E♭", "F♭", "G♭", "A♭", "B♭", "C♭"],
+                [2, 2, 1, 2, 2, 2, 1]
+            ]);
+            expect(buildScale("F♭ major", 12)).toEqual([
+                ["F♭", "G♭", "A♭", "B𝄫", "C♭", "D♭", "E♭", "F♭"],
+                [2, 2, 1, 2, 2, 2, 1]
+            ]);
+        });
+
+        it.each([
+            [
+                "C♭ major",
+                19,
+                "B♯",
+                [3, 3, 2, 3, 3, 3, 2],
+                ["B♯", "D♭", "E♭", "E♯", "G♭", "A♭", "B♭", "B♯"]
+            ],
+            [
+                "F♭ major",
+                19,
+                "E♯",
+                [3, 3, 2, 3, 3, 3, 2],
+                ["E♯", "G♭", "A♭", "A♯", "B♯", "D♭", "E♭", "E♯"]
+            ],
+            [
+                "C♭ major",
+                31,
+                "C♭",
+                [5, 5, 3, 5, 5, 5, 3],
+                ["C♭", "D♭", "E♭", "F♭", "G♭", "A♭", "B♭", "C♭"]
+            ],
+            [
+                "F♭ major",
+                31,
+                "F♭",
+                [5, 5, 3, 5, 5, 5, 3],
+                ["F♭", "G♭", "A♭", "A♯♯", "C♭", "D♭", "E♭", "F♭"]
+            ],
+            ["C♭ major", 7, "B", [1, 1, 1, 1, 1, 1, 1], ["B", "C", "D", "E", "F", "G", "A", "B"]],
+            ["F♭ major", 7, "E", [1, 1, 1, 1, 1, 1, 1], ["E", "F", "G", "A", "B", "C", "D", "E"]]
+        ])(
+            "builds %s in %i-EDO with native intervals and resolved tonic %s",
+            (key, edo, expectedTonic, expectedSteps, expectedScale) => {
+                const [scale, steps] = buildScale(key, edo);
+                const edoNames = generateNoteNames(edo);
+                const expectedPattern = getModePattern("major", edo);
+
+                // 1. Interval pattern equals active getModePattern("major", edo)
+                expect(steps).toEqual(expectedPattern);
+                expect(steps).toEqual(expectedSteps);
+
+                // 2. Interval sum equals requested EDO
+                expect(steps.reduce((a, b) => a + b, 0)).toBe(edo);
+
+                // 3. Scale length is interval pattern length + 1
+                expect(scale.length).toBe(steps.length + 1);
+
+                // 4. First note corresponds to expected tonic position returned by getEdoNoteNamePosition
+                const tonicPos = getEdoNoteNamePosition(expectedTonic, edo);
+                expect(tonicPos).toBeGreaterThanOrEqual(0);
+                expect(scale[0]).toBe(edoNames[tonicPos]);
+                expect(scale[0]).toBe(expectedTonic);
+
+                // 5. Scale is generated using valid names from generateNoteNames(edo)
+                expect(scale.every(name => edoNames.includes(name))).toBe(true);
+
+                // 6. Final note returns to starting pitch position
+                expect(scale[scale.length - 1]).toBe(scale[0]);
+
+                // 7. No invalid idx = 0 fallback silently changes requested tonic (C is index 0)
+                expect(scale[0]).not.toBe("C");
+
+                // Exact scale match
+                expect(scale).toEqual(expectedScale);
+            }
+        );
+
+        it("uses active temperament fallback when edo argument is omitted", () => {
+            try {
+                global.globalActivity = {
+                    logo: {
+                        synth: {
+                            inTemperament: "equal19"
+                        }
+                    }
+                };
+                const [scale19, steps19] = buildScale("C♭ major");
+                expect(steps19).toEqual(getModePattern("major", 19));
+                expect(steps19.reduce((a, b) => a + b, 0)).toBe(19);
+                expect(scale19[0]).toBe("B♯");
+                expect(scale19[scale19.length - 1]).toBe("B♯");
+
+                const [fScale19, fSteps19] = buildScale("F♭ major");
+                expect(fSteps19).toEqual(getModePattern("major", 19));
+                expect(fSteps19.reduce((a, b) => a + b, 0)).toBe(19);
+                expect(fScale19[0]).toBe("E♯");
+                expect(fScale19[fScale19.length - 1]).toBe("E♯");
+
+                global.globalActivity.logo.synth.inTemperament = "equal31";
+                const [scale31, steps31] = buildScale("C♭ major");
+                expect(steps31).toEqual(getModePattern("major", 31));
+                expect(steps31.reduce((a, b) => a + b, 0)).toBe(31);
+                expect(scale31[0]).toBe("C♭");
+                expect(scale31[scale31.length - 1]).toBe("C♭");
+
+                const [fScale31, fSteps31] = buildScale("F♭ major");
+                expect(fSteps31).toEqual(getModePattern("major", 31));
+                expect(fSteps31.reduce((a, b) => a + b, 0)).toBe(31);
+                expect(fScale31[0]).toBe("F♭");
+                expect(fScale31[fScale31.length - 1]).toBe("F♭");
+            } finally {
+                delete global.globalActivity;
+            }
+        });
+
+        it("preserves standard scale generation for C, D, G major and A minor in 12, 19, and 31 EDO", () => {
+            [12, 19, 31].forEach(edo => {
+                const majorPattern = getModePattern("major", edo);
+                const minorPattern = getModePattern("minor", edo);
+
+                const [cScale, cSteps] = buildScale("C major", edo);
+                expect(cSteps).toEqual(majorPattern);
+                expect(cScale[0]).toBe("C");
+                expect(cScale[cScale.length - 1]).toBe("C");
+
+                const [dScale, dSteps] = buildScale("D major", edo);
+                expect(dSteps).toEqual(majorPattern);
+                expect(dScale[0]).toBe("D");
+                expect(dScale[dScale.length - 1]).toBe("D");
+
+                const [gScale, gSteps] = buildScale("G major", edo);
+                expect(gSteps).toEqual(majorPattern);
+                expect(gScale[0]).toBe("G");
+                expect(gScale[gScale.length - 1]).toBe("G");
+
+                const [aScale, aSteps] = buildScale("A minor", edo);
+                expect(aSteps).toEqual(minorPattern);
+                expect(aScale[0]).toBe("A");
+                expect(aScale[aScale.length - 1]).toBe("A");
+            });
+        });
+
+        it("falls back to default root when tonic cannot be represented in non-12 EDO", () => {
+            // In 5-EDO note names are [C, D, E, G, A].
+            // Neither C♭ nor normalized B exists in 5-EDO.
+            // Falls back to the default root (index 0, "C") to preserve the return contract
+            // and prevent runtime TypeErrors in direct-indexing callers.
+            const [cScale5, cSteps5] = buildScale("C major", 5);
+
+            for (const key of ["C♭ major", "B major", "F♯ major"]) {
+                const result = buildScale(key, 5);
+                expect(Array.isArray(result)).toBe(true);
+                const [scale, steps] = result;
+                expect(scale[0]).toBe("C");
+                expect(steps).toEqual(cSteps5);
+                expect(scale).toEqual(cScale5);
+            }
+        });
+
+        it("safely handles unsupported tonics in 5-EDO across scale utility callers", () => {
+            // Verifies that callers indexing buildScale(...)[0] or [1] do not throw TypeError
+            expect(() => _getStepSize("C♭ major", "C", "up", 0, "equal", 5)).not.toThrow();
+            expect(_getStepSize("C♭ major", "C", "up", 0, "equal", 5)).toBe(1);
+            expect(getInterval(2, "C♭ major", "C", 5)).toBe(2);
+            expect(getModeLength("C♭ major", 5)).toBe(getModePattern("major", 5).length);
+            expect(getModeLength("C♭ major", 5)).toBe(7);
+            expect(nthDegreeToPitch("C♭ major", 1, 5)).toEqual(["C", 0]);
+            expect(scaleDegreeToPitchMapping("C♭ major", 1, false, null, 5)).toBe("C");
+        });
+
+        it("does not crash temperament widget scale initialization pattern with unsupported 5-EDO tonics", () => {
+            // Temperament widget evaluates that.scaleNotes = buildScale(that.scale)[0]
+            const widgetPatternEval = key => {
+                const scaleNotes = buildScale(key, 5)[0];
+                return scaleNotes[0];
+            };
+            expect(() => widgetPatternEval("C♭ major")).not.toThrow();
+            expect(widgetPatternEval("C♭ major")).toBe("C");
+            expect(() => widgetPatternEval("B major")).not.toThrow();
+            expect(widgetPatternEval("B major")).toBe("C");
+            expect(() => widgetPatternEval("F♯ major")).not.toThrow();
+            expect(widgetPatternEval("F♯ major")).toBe("C");
+        });
+    });
 });
 
 //Both getStepSizeUp and getStepSizeDown function uses _getStepSize
 describe("getStepSize", () => {
+    it("respects microtonal B and C♭ distinction in 31-EDO and enharmonics in 12-EDO", () => {
+        // In 31-EDO B (pos 28) and C♭ (pos 30) are distinct pitch classes separated by 2 steps.
+        // Walking up from B to C♭ major's tonic (C♭) requires 2 steps.
+        expect(_getStepSize("C♭ major", "B", "up", 0, "equal", 31)).toBe(2);
+        expect(_getStepSize("C♭ major", "B", "down", 0, "equal", 31)).toBe(-1);
+        expect(_getStepSize("B major", "C♭", "up", 0, "equal", 31)).toBe(3);
+        expect(_getStepSize("B major", "C♭", "down", 0, "equal", 31)).toBe(-2);
+
+        // In 12-EDO B and C♭ are enharmonically equivalent.
+        expect(_getStepSize("C♭ major", "B", "up", 0, "equal", 12)).toBe(2);
+
+        // In 19-EDO C♭ maps to B♯, which is 1 step above B (index 17 -> 18).
+        expect(_getStepSize("C♭ major", "B", "up", 0, "equal", 19)).toBe(1);
+        // From B♯ (the tonic) to next scale degree (D♭) is 3 steps.
+        expect(_getStepSize("C♭ major", "B♯", "up", 0, "equal", 19)).toBe(3);
+        expect(_getStepSize("C♭ major", "C♭", "up", 0, "equal", 19)).toBe(3);
+        // From C (pos 0) in C♭ major (tonic B♯ at pos 18), next note is D♭ (pos 2), which is 2 steps up.
+        expect(_getStepSize("C♭ major", "C", "up", 0, "equal", 19)).toBe(2);
+        expect(_getStepSize("C♭ major", "C", "down", 0, "equal", 19)).toBe(-1);
+        // In 19-EDO F♭ maps to E♯, which is 1 step above E (index 6 -> 7).
+        expect(_getStepSize("F♭ major", "E", "up", 0, "equal", 19)).toBe(1);
+        expect(_getStepSize("F♭ major", "E♯", "up", 0, "equal", 19)).toBe(3);
+        expect(_getStepSize("F♭ major", "F♭", "up", 0, "equal", 19)).toBe(3);
+        // From F (pos 8) in F♭ major (tonic E♯ at pos 7), next note is G♭ (pos 10), which is 2 steps up.
+        expect(_getStepSize("F♭ major", "F", "up", 0, "equal", 19)).toBe(2);
+        expect(_getStepSize("F♭ major", "F", "down", 0, "equal", 19)).toBe(-1);
+    });
     it('should return the correct step size for "C" in "C major" going up', () => {
         const result = _getStepSize("C major", "C", "up", 0, "equal");
         expect(result).toBe(2);
@@ -2707,12 +3223,18 @@ describe("getStepSize", () => {
         }
     });
 
-    it("should keep the named enharmonic rules in other temperaments", () => {
-        // In 19-EDO E♯ is still matched to the scale's F by name.
-        expect(_getStepSize("C major", "E♯", "up", 0, "equal", 19)).toBe(3);
-        expect(_getStepSize("C major", "E♯", "down", 0, "equal", 19)).toBe(-2);
-        // ...and an F is matched to F♯ major's E♯.
-        expect(_getStepSize("F♯ major", "F", "up", 0, "equal", 19)).toBe(2);
+    it("respects microtonal enharmonics distinction in non-12 EDO and maintains 12-EDO equivalence", () => {
+        // In 19-EDO E♯ (pos 7) and F (pos 8) are distinct:
+        // Stepping up from E♯ to the next note in C major (F) is 1 step.
+        expect(_getStepSize("C major", "E♯", "up", 0, "equal", 19)).toBe(1);
+        // Stepping down from E♯ to the previous note in C major (E, pos 6) is -1 step.
+        expect(_getStepSize("C major", "E♯", "down", 0, "equal", 19)).toBe(-1);
+        // Stepping up from F (pos 8) to the next note in F♯ major (F♯, pos 9) is 1 step.
+        expect(_getStepSize("F♯ major", "F", "up", 0, "equal", 19)).toBe(1);
+
+        // In 12-EDO E♯ and F are enharmonically equivalent.
+        expect(_getStepSize("C major", "E♯", "up", 0, "equal", 12)).toBe(2);
+        expect(_getStepSize("C major", "E♯", "down", 0, "equal", 12)).toBe(-1);
     });
 
     it('should return 0 for "C" going down in a key without a lower note', () => {
@@ -2815,15 +3337,17 @@ describe("getInterval", () => {
         expect(getInterval(1, "C major", "D♭", 19)).toBe(3);
         expect(getInterval(1, "C major", "E♯", 19)).toBe(3);
         expect(getInterval(1, "C major", "C♭", 19)).toBe(2);
-        // C♭ major's scale has 12-EDO steps even in 19-EDO, but B is still matched by name.
-        expect(getInterval(2, "C♭ major", "B", 19)).toBe(3);
+        // In 19-EDO C♭ major generates 19-EDO steps [3, 3, 2, 3, 3, 3, 2] with tonic B♯.
+        expect(getInterval(2, "C♭ major", "B♯", 19)).toBe(6);
+        expect(getInterval(2, "C♭ major", "C♭", 19)).toBe(6);
+        expect(getInterval(2, "F♭ major", "F♭", 19)).toBe(6);
     });
 
     it("should use the current temperament's EDO when none is given", () => {
         const savedActivity = global.globalActivity;
         global.globalActivity = { logo: { synth: { inTemperament: "equal19" } } };
         try {
-            expect(getInterval(2, "C♭ major", "B")).toBe(3);
+            expect(getInterval(2, "C♭ major", "B♯")).toBe(6);
         } finally {
             global.globalActivity = savedActivity;
         }
@@ -3278,6 +3802,8 @@ describe("noteIsSolfege", () => {
         "D♯": "re" + SHARP,
         "E♭": "mi" + FLAT,
         "E": "mi",
+        "E♯": "mi" + SHARP,
+        "F♭": "fa" + FLAT,
         "F": "fa",
         "F♯": "fa" + SHARP,
         "G♭": "sol" + FLAT,
@@ -3300,8 +3826,13 @@ describe("noteIsSolfege", () => {
         expect(noteIsSolfege("R")).toBe(false);
     });
 
-    it("should return true for a note with an unrecognized sharp (e.g., E♯)", () => {
-        expect(noteIsSolfege("E♯")).toBe(true);
+    it("should return false for E♯ and F♭, which are letter names too", () => {
+        expect(noteIsSolfege("E♯")).toBe(false);
+        expect(noteIsSolfege("F♭")).toBe(false);
+    });
+
+    it("should return true for a solfege name", () => {
+        expect(noteIsSolfege("mi")).toBe(true);
     });
 });
 
@@ -3320,6 +3851,8 @@ describe("getSolfege", () => {
         "D♯": "re" + SHARP,
         "E♭": "mi" + FLAT,
         "E": "mi",
+        "E♯": "mi" + SHARP,
+        "F♭": "fa" + FLAT,
         "F": "fa",
         "F♯": "fa" + SHARP,
         "G♭": "sol" + FLAT,
@@ -3349,8 +3882,23 @@ describe("getSolfege", () => {
         expect(getSolfege("A♯")).toBe("la" + SHARP);
     });
 
-    it("should return undefined for invalid notes not present in the conversion table", () => {
+    it("should return the correct solfege for ASCII sharp and flat notes", () => {
+        expect(getSolfege("C#")).toBe("do" + SHARP);
+        expect(getSolfege("Db")).toBe("re" + FLAT);
+        expect(getSolfege("F#")).toBe("fa" + SHARP);
+        expect(getSolfege("Bb")).toBe("ti" + FLAT);
+        expect(getSolfege("c#")).toBe("do" + SHARP);
+        expect(getSolfege("db")).toBe("re" + FLAT);
+        expect(getSolfege("c")).toBe("do");
+        expect(getSolfege("bb")).toBe("ti" + FLAT);
+        expect(getSolfege("b#")).toBe("ti" + SHARP);
+        expect(getSolfege("bbb")).toBe("bbb");
+        expect(getSolfege("b##")).toBe("b##");
+    });
+
+    it("should return the note itself for invalid notes not present in the conversion table", () => {
         expect(getSolfege("X")).toBe("X");
+        expect(getSolfege("Hb")).toBe("Hb");
     });
 
     it("should return correct movable solfege", () => {
@@ -4302,6 +4850,8 @@ describe("MUSICALMODES", () => {
         expect(sum(MUSICALMODES["minor"])).toBe(12);
         expect(sum(MUSICALMODES["dorian"])).toBe(12);
         expect(sum(MUSICALMODES["whole tone"])).toBe(12);
+        expect(sum(MUSICALMODES["augmented"])).toBe(12);
+        expect(sum(MUSICALMODES["prometheus"])).toBe(12);
     });
 
     it("should contain custom mode for user definitions", () => {
@@ -4459,6 +5009,95 @@ describe("getScaleAndHalfSteps extended modes", () => {
     });
 });
 
+describe("getNote: movable Do outside 12 EDO", () => {
+    const movable = (syllable, key, temperament) =>
+        getNote(syllable, 4, 0, key, true, null, () => {}, temperament)[0];
+
+    it("plays the degree of the key's own scale, not its flat enharmonic", () => {
+        // ti in G major came out G♭, a different pitch from F♯ in 19 EDO.
+        expect(movable("ti", "G major", "equal19")).toBe("F♯");
+        expect(movable("mi", "D major", "equal19")).toBe("F♯");
+        expect(movable("ti", "D major", "equal19")).toBe("C♯");
+        expect(movable("ti", "G major", "1/3 comma meantone")).toBe("F♯");
+    });
+
+    it("agrees with the scale Scalar Step walks in every EDO", () => {
+        const syllables = ["do", "re", "mi", "fa", "sol", "la", "ti"];
+        for (const [temperament, edo] of [
+            ["equal19", 19],
+            ["equal31", 31],
+            ["1/4 comma meantone", 21]
+        ]) {
+            for (const key of [
+                "G major",
+                "D major",
+                "E♭ major",
+                "A major",
+                "B♯ major",
+                "F♭ major"
+            ]) {
+                expect(syllables.map(s => movable(s, key, temperament))).toEqual(
+                    buildScale(key, edo)[0].slice(0, 7)
+                );
+            }
+        }
+    });
+
+    it("plays F♭ major's degrees in 19 EDO, where F♭ is E♯ and not E", () => {
+        // 19 EDO has no double flats, so F♭ major is spelled E♯ G♭ A♭ A♯ B♯ D♭ E♭.
+        expect(movable("do", "F♭ major", "equal19")).toBe("E♯");
+        expect(movable("mi", "F♭ major", "equal19")).toBe("A♭");
+        expect(movable("ti", "F♭ major", "equal19")).toBe("E♭");
+    });
+
+    const movableNote = (syllable, key, temperament) =>
+        getNote(syllable, 4, 0, key, true, null, () => {}, temperament).slice(0, 2);
+
+    it("puts each degree in the octave its letter is in", () => {
+        // A 5-EDO major scale runs out of letters and carries on into the next
+        // octave, as Scalar Step does: la and ti are C5 and D5, above sol.
+        expect(movableNote("sol", "C major", "equal5")).toEqual(["A", 4]);
+        expect(movableNote("la", "C major", "equal5")).toEqual(["C", 5]);
+        expect(movableNote("ti", "C major", "equal5")).toEqual(["D", 5]);
+        // C♭ and B♯ are written in the octave of their letter, across the C.
+        expect(movableNote("do", "C♭ major", "equal31")).toEqual(["C♭", 4]);
+        expect(movableNote("re", "C♭ major", "equal31")).toEqual(["D♭", 4]);
+        expect(movableNote("do", "B♯ major", "equal19")).toEqual(["B♯", 3]);
+        expect(movableNote("re", "B♯ major", "equal19")).toEqual(["D♭", 4]);
+        expect(movableNote("ti", "G major", "equal19")).toEqual(["F♯", 4]);
+    });
+
+    it("moves the key's own degree by the syllable's accidental", () => {
+        // ti in G major is F♯, so ti♯ is F𝄪, which 19 EDO plays as G♭: one step
+        // above ti, as in 12 EDO, not the G two steps above it.
+        expect(movableNote("ti♯", "G major", "equal19")).toEqual(["G♭", 4]);
+        expect(movableNote("ti♯", "D major", "equal19")).toEqual(["D♭", 5]);
+        expect(movableNote("la♭", "B major", "equal19")).toEqual(["G", 4]);
+        expect(movableNote("do♯", "B major", "equal19")).toEqual(["B♯", 3]);
+        // 31 EDO has double flats, spelled ♭♭.
+        expect(movableNote("la♭", "C♭ major", "equal31")).toEqual(["A♭♭", 4]);
+        expect(movableNote("mi♯", "A minor", "equal31")).toEqual(["E♯", 4]);
+    });
+
+    it("keeps the old lookup where the scale isn't seven notes, and rests on a bad syllable", () => {
+        // A pentatonic scale has no degree for every syllable, so the 12-EDO list is used.
+        expect(movableNote("mi", "C major pentatonic", "equal19")).toEqual(["E", 4]);
+        expect(movableNote("sol", "C major pentatonic", "equal19")).toEqual(["G", 4]);
+        const errorMsg = jest.fn();
+        expect(getNote("zz", 4, 0, "G major", true, null, errorMsg, "equal19")).toEqual([
+            "R",
+            "",
+            0
+        ]);
+        expect(errorMsg).toHaveBeenCalled();
+    });
+
+    it("leaves 12 EDO alone", () => {
+        expect(movable("ti", "G major", "equal")).toBe("F♯");
+        expect(movable("mi", "E♭ major", "equal")).toBe("G");
+    });
+});
+
 describe("getNote additional paths", () => {
     it("parses matrix-style note labels with embedded octave markup", () => {
         expect(getNote("mi<sub>5</sub>", 4, 0, "C major", false)).toEqual(["E", 5, 0]);
@@ -4595,6 +5234,45 @@ describe("getNote additional paths", () => {
             0
         ]);
         expect(errorMsg).toHaveBeenCalledWith(global.INVALIDPITCH, null);
+    });
+
+    it("resolves C♭ and F♭ in non-12 EDO to the pitch the EDO gives them", () => {
+        // In 19-EDO, C♭ tonic maps to B♯ (with octave - 1) and F♭ tonic maps to E♯
+        expect(getNote("C♭", 4, 0, "C♭ major", false, undefined, undefined, "equal19")).toEqual([
+            "B♯",
+            3,
+            0
+        ]);
+        expect(getNote("F♭", 4, 0, "F♭ major", false, undefined, undefined, "equal19")).toEqual([
+            "E♯",
+            4,
+            0
+        ]);
+
+        // In any other key they are the same pitches too: 19-EDO F♭ is E♯ and C♭ is B♯,
+        // a step from E and B (they used to fall back to 12-EDO B and E).
+        expect(getNote("C♭", 4, 0, "G major", false, undefined, undefined, "equal19")).toEqual([
+            "B♯",
+            3,
+            0
+        ]);
+        expect(getNote("F♭", 4, 0, "G major", false, undefined, undefined, "equal19")).toEqual([
+            "E♯",
+            4,
+            0
+        ]);
+
+        // In 31-EDO, C♭ and F♭ are native EDO note names and resolve directly
+        expect(getNote("C♭", 4, 0, "C♭ major", false, undefined, undefined, "equal31")).toEqual([
+            "C♭",
+            4,
+            0
+        ]);
+        expect(getNote("F♭", 4, 0, "F♭ major", false, undefined, undefined, "equal31")).toEqual([
+            "F♭",
+            4,
+            0
+        ]);
     });
 
     it("uses key preference and direction to choose enharmonic spelling", () => {
@@ -4757,7 +5435,7 @@ describe("getSolfege movable do matches getNote", () => {
 
 describe("getNoteFromInterval edge intervals", () => {
     const cases = [
-        ["C4", "diminished 2", ["C" + FLAT, 4]],
+        ["C4", "diminished 2", ["D" + DOUBLEFLAT, 4]],
         ["C4", "down 4", ["F" + FLAT, 4]],
         ["C4", "down-diminished 5", ["G" + DOUBLEFLAT, 4]],
         ["C4", "up 4", ["F" + SHARP, 4]],
@@ -4777,6 +5455,76 @@ describe("getNoteFromInterval edge intervals", () => {
         it(`finds ${interval} from ${pitch}`, () => {
             expect(getNoteFromInterval(pitch, interval)).toEqual(expected);
         });
+    });
+
+    it("spells a diminished 2nd on the next letter at the same pitch", () => {
+        const cases = [
+            ["C4", ["D" + DOUBLEFLAT, 4]],
+            ["E4", ["F" + FLAT, 4]],
+            ["B4", ["C" + FLAT, 5]],
+            ["F" + SHARP + "4", ["G" + FLAT, 4]],
+            ["E" + FLAT + "4", ["F" + DOUBLEFLAT, 4]],
+            ["E" + DOUBLESHARP + "4", ["F" + SHARP, 4]],
+            ["B" + SHARP + "4", ["C", 5]],
+            ["A" + DOUBLESHARP + "4", ["B", 4]]
+        ];
+        for (const [root, expected] of cases) {
+            const result = getNoteFromInterval(root, "diminished 2");
+            expect(result).toEqual(expected);
+            const [rootNote, rootOctave] = [root.slice(0, -1), Number(root.slice(-1))];
+            expect(pitchToNumber(result[0], result[1], "C major")).toBe(
+                pitchToNumber(rootNote, rootOctave, "C major")
+            );
+        }
+    });
+
+    it("spells a diminished 2nd the same way in 19 and 31 EDO", () => {
+        for (const temperament of ["equal19", "equal31"]) {
+            expect(getNoteFromInterval("C4", "diminished 2", temperament)).toEqual([
+                "D" + DOUBLEFLAT,
+                4
+            ]);
+        }
+    });
+
+    it("spells a diminished 2nd from a flatted root with a triple flat", () => {
+        expect(getNoteFromInterval("C" + FLAT + "4", "diminished 2")).toEqual([
+            "D" + DOUBLEFLAT + FLAT,
+            4
+        ]);
+    });
+
+    it("normalizes repeated and equivalent accidentals for diminished 2nds", () => {
+        expect(getNoteFromInterval("E" + SHARP + SHARP + "4", "diminished 2")).toEqual([
+            "F" + SHARP,
+            4
+        ]);
+        expect(getNoteFromInterval("E##4", "diminished 2")).toEqual(["F" + SHARP, 4]);
+        expect(getNoteFromInterval("Ex4", "diminished 2")).toEqual(["F" + SHARP, 4]);
+        expect(getNoteFromInterval("E" + FLAT + FLAT + "4", "diminished 2")).toEqual([
+            "F" + DOUBLEFLAT + FLAT,
+            4
+        ]);
+        expect(getNoteFromInterval("C" + DOUBLEFLAT + FLAT + "4", "diminished 2")).toEqual([
+            "D" + DOUBLEFLAT + FLAT + FLAT + FLAT,
+            4
+        ]);
+    });
+
+    it("handles B-to-C octave transitions at high and negative octave boundaries", () => {
+        const highResult = getNoteFromInterval("B10", "diminished 2");
+        expect(highResult).toEqual(["C" + FLAT, 11]);
+        expect(pitchToNumber(highResult[0], highResult[1], "C major")).toBe(
+            pitchToNumber("B", 10, "C major")
+        );
+
+        const lowResult = getNoteFromInterval("B-1", "diminished 2");
+        expect(lowResult).toEqual(["C" + FLAT, 0]);
+        expect(pitchToNumber(lowResult[0], lowResult[1], "C major")).toBe(
+            pitchToNumber("B", -1, "C major")
+        );
+
+        expect(getNoteFromInterval("C10", "diminished 2")).toEqual(["D" + DOUBLEFLAT, 10]);
     });
 
     it.each(Object.keys(INTERVALVALUES))("spells %s from any root", interval => {
@@ -5566,7 +6314,7 @@ describe("generateNoteNames EDO length contract", () => {
     // arithmetic from the EDO but wraps note names on the table length, so a
     // table longer than the EDO desynchronises the two and yields note names
     // outside the temperament.
-    it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 19, 22, 24, 31, 41, 53])(
+    it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 19, 22, 24, 31, 41, 53, 256])(
         "returns exactly %i names for %i-EDO",
         edo => {
             expect(generateNoteNames(edo)).toHaveLength(edo);
@@ -5606,6 +6354,24 @@ describe("generateNoteNames EDO length contract", () => {
     it("keeps the small special-cased tables unchanged", () => {
         expect(generateNoteNames(5)).toEqual(["C", "D", "E", "G", "A"]);
         expect(generateNoteNames(7)).toEqual(["C", "D", "E", "F", "G", "A", "B"]);
+    });
+
+    it.each([Infinity, NaN, 0, -1, 1.5, 257])(
+        "falls back to the 12-EDO table for invalid EDO %p",
+        edo => {
+            expect(generateNoteNames(edo)).toEqual(generateNoteNames(12));
+        }
+    );
+
+    it.each([0, -5, NaN, 1.5, Infinity])(
+        "uses 12-EDO for invalid EDO %p when resolving fallback note positions",
+        edo => {
+            expect(getEdoNoteNamePosition("D♭", edo)).toBe(1);
+        }
+    );
+
+    it("preserves valid 19-EDO lookup positions", () => {
+        expect(getEdoNoteNamePosition("D♭", 19)).toBe(2);
     });
 
     it.each([3, 6, 12, 19, 31])("produces no duplicate names for %i-EDO", edo => {

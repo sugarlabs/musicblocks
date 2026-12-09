@@ -16,7 +16,8 @@
    global
 
    _, docById, MATRIXSOLFEWIDTH, PitchDrumMatrixWindow, PitchDrumMatrixGrid,
-   PitchDrumMatrixBlocks, PitchDrumMatrixCells, PitchDrumMatrixPlayback, PitchDrumMatrixSave
+   PitchDrumMatrixBlocks, PitchDrumMatrixCells, PitchDrumMatrixPlayback, PitchDrumMatrixSave,
+   announceToScreenReader
 */
 /*
    Global locations
@@ -177,6 +178,7 @@ class PitchDrumMatrix {
         // We populate the blockMap whenever a node is selected and
         // restore any nodes that might be present.
         this._blockMap = [];
+        this._blockMaps = {};
     }
 
     /**
@@ -209,6 +211,7 @@ class PitchDrumMatrix {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Pitch Drum Matrix opened"));
 
         this._addToolbar(widgetWindow);
 

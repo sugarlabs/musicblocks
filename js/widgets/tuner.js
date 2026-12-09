@@ -1,4 +1,4 @@
-/* global generateNoteNames */
+/* global generateNoteNames, clampNumber */
 
 /**
  * Copyright (c) 2025 Anvita Prasad DMP'25
@@ -146,7 +146,12 @@ const TunerUtils = {
     frequencyToPitch: function (frequency, edo) {
         const A4 = 440;
         const C0 = A4 * Math.pow(2, -4.75);
-        const currentEDO = edo || 12;
+        const numericEDO = Number(edo);
+        const clampedEDO = clampNumber(numericEDO, 1, 256, 12);
+        const currentEDO =
+            Number.isFinite(numericEDO) && Number.isInteger(numericEDO) && numericEDO === clampedEDO
+                ? clampedEDO
+                : 12;
         const noteNames = generateNoteNames(currentEDO);
 
         if (frequency < C0) {

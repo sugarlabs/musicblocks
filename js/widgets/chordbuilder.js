@@ -32,6 +32,8 @@
 class ChordBuilderWidget {
     static dependencies = ["widgets/ChordBuilderAudio", "widgets/chordbuilder"];
 
+    static MAX_BARS = 16;
+
     static ROOT_KEYS = [
         "C",
         "C#",
@@ -392,6 +394,7 @@ class ChordBuilderWidget {
         }
         this.diatonicChords = this._buildDiatonicChords(this.rootKey, this.mode);
         // Clear progression when key changes — chords from old key are no longer valid
+        this._stopPlayback();
         this.progression = [];
         this._updateKeyModeDisplay();
         this._renderDiatonicChords();
@@ -429,6 +432,10 @@ class ChordBuilderWidget {
      */
     addChord(chord) {
         if (!chord) return;
+        if (this.progression.length >= ChordBuilderWidget.MAX_BARS * this.beatsPerBar) {
+            this.errorMsg(_("The progression is full. Remove a chord before adding another."));
+            return;
+        }
         const chordClone = { ...chord };
         this.progression.push(chordClone);
         if (this.audio) {
@@ -439,11 +446,22 @@ class ChordBuilderWidget {
 
     /**
      * Removes a chord at a specific index from the progression sequence.
+     * Preserves metric grid alignment by clearing the slot to null rather than
+     * shifting subsequent chords across beats and bars, and trims trailing nulls.
      * @param {number} index
      */
     removeChord(index) {
         if (index >= 0 && index < this.progression.length) {
-            this.progression.splice(index, 1);
+            this.progression[index] = null;
+            while (
+                this.progression.length > 0 &&
+                this.progression[this.progression.length - 1] === null
+            ) {
+                this.progression.pop();
+            }
+            if (this.progression.length === 0) {
+                this._stopPlayback();
+            }
             this._renderBarGrid();
         }
     }
@@ -494,7 +512,7 @@ class ChordBuilderWidget {
                 this._highlightActiveStep(-1);
                 this._updatePlayButtonState(false);
             },
-            { octave: this.octave }
+            { octave: this.octave, beatsPerChord: 1 }
         );
     }
 
@@ -590,6 +608,7 @@ class ChordBuilderWidget {
             const rootId = idCounter++;
             const octaveId = idCounter++;
             const noteEndId = idCounter++;
+            const chordEndId = idCounter++;
 
             // Map chord quality to MusicBlocks chord type
             let chordType = "major";
@@ -602,7 +621,7 @@ class ChordBuilderWidget {
                 ["chordinterval", {}],
                 0,
                 0,
-                [lastFlowId, chordNameId, noteBlockId, null]
+                [lastFlowId, chordNameId, noteBlockId, chordEndId]
             ]);
             newStack.push([chordNameId, ["chordname", { value: chordType }], 0, 0, [chordBlockId]]);
             // Connect newnote body slot directly to pitch — no vspace needed
@@ -632,11 +651,12 @@ class ChordBuilderWidget {
             newStack.push([rootId, ["notename", { value: chord.root }], 0, 0, [pitchBlockId]]);
             newStack.push([octaveId, ["number", { value: this.octave }], 0, 0, [pitchBlockId]]);
             newStack.push([noteEndId, ["hidden", {}], 0, 0, [noteBlockId, null]]);
+            newStack.push([chordEndId, ["hidden", {}], 0, 0, [chordBlockId, null]]);
 
             // Link previous block's flow slot to this chord block
             newStack[lastFlowId][4][lastFlowConnIndex] = chordBlockId;
-            lastFlowId = chordBlockId;
-            lastFlowConnIndex = 3;
+            lastFlowId = chordEndId;
+            lastFlowConnIndex = 1;
         });
 
         this.blocks.loadNewBlocks(newStack);
@@ -800,8 +820,9 @@ class ChordBuilderWidget {
         barsInput.id = "chordNumBarsInput";
         barsInput.type = "number";
         barsInput.min = "1";
-        barsInput.max = "16";
+        barsInput.max = String(ChordBuilderWidget.MAX_BARS);
         barsInput.value = String(this.numBars);
+        this.barsInput = barsInput;
         barsInput.style.width = "48px";
         barsInput.style.padding = "2px 4px";
         barsInput.style.borderRadius = "4px";
@@ -809,10 +830,12 @@ class ChordBuilderWidget {
         barsInput.style.fontSize = "12px";
         barsInput.onchange = e => {
             const n = parseInt(e.target.value, 10);
-            if (n >= 1 && n <= 16) {
+            if (n >= 1 && n <= ChordBuilderWidget.MAX_BARS) {
                 this.numBars = n;
                 this._renderBarGrid();
             }
+            // Show the bar count in use, so a rejected or decimal entry doesn't stay in the box.
+            e.target.value = String(this.numBars);
         };
 
         const beatsLabel = document.createElement("span");
@@ -830,7 +853,13 @@ class ChordBuilderWidget {
             beatsSelect.appendChild(opt);
         });
         beatsSelect.onchange = e => {
-            this.beatsPerBar = parseInt(e.target.value, 10);
+            const beats = parseInt(e.target.value, 10);
+            if (this.progression.length > ChordBuilderWidget.MAX_BARS * beats) {
+                this.errorMsg(_("Remove chords before reducing the number of beats."));
+                e.target.value = String(this.beatsPerBar);
+                return;
+            }
+            this.beatsPerBar = beats;
             this._renderBarGrid();
         };
 
@@ -988,6 +1017,12 @@ class ChordBuilderWidget {
      * @private
      */
     _renderBarGrid() {
+        // All stored beats must remain visible, including rests between chords.
+        this.numBars = Math.max(
+            this.numBars,
+            Math.ceil(this.progression.length / this.beatsPerBar)
+        );
+        if (this.barsInput) this.barsInput.value = String(this.numBars);
         if (!this.barGridContainer) return;
         this.barGridContainer.innerHTML = "";
 
@@ -1162,6 +1197,10 @@ class ChordBuilderWidget {
 
         table.appendChild(tbody);
         this.barGridContainer.appendChild(table);
+
+        if (this.activeStep >= 0) {
+            this._highlightActiveStep(this.activeStep);
+        }
     }
 
     /**
@@ -1176,13 +1215,17 @@ class ChordBuilderWidget {
             cells.forEach(cell => {
                 const idx = parseInt(cell.dataset.cellIndex, 10);
                 const chord = this.progression[idx] || null;
-                if (!chord) return;
-                if (idx === activeIndex) {
-                    cell.style.background = "#ffd700";
-                    cell.style.border = "2px solid #f0a500";
+                const isActive = idx === activeIndex;
+                if (chord) {
+                    cell.style.background = isActive ? "#ffd700" : "#eef4fd";
+                    cell.style.border = isActive
+                        ? "2px solid #f0a500"
+                        : "1px solid rgba(74,144,226,0.4)";
                 } else {
-                    cell.style.background = "#eef4fd";
-                    cell.style.border = "1px solid rgba(74,144,226,0.4)";
+                    cell.style.background = isActive ? "rgba(255, 215, 0, 0.35)" : "transparent";
+                    cell.style.border = isActive
+                        ? "2px solid #f0a500"
+                        : "1px solid rgba(0,0,0,0.08)";
                 }
             });
         }

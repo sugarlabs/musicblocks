@@ -53,7 +53,7 @@ const MusicKeyboardEditing = {
      *
      * @param {Object} deps - Values from the MusicKeyboard constructor's scope.
      * @param {number} deps.FAKEBLOCKNUMBER - Block numbers at or above this are padding keys.
-     * @param {string} deps.beginnerMode - localStorage.beginnerMode when the widget was made.
+     * @param {boolean} deps.beginnerMode - Whether the keyboard was in beginner mode when it was made.
      * @param {Function} deps.resolveSynthNoteName - Maps a note name and octave to a synth note.
      * @param {Function} deps.fillChromaticGaps - Pads a note list out to a chromatic layout.
      * @returns {void}
@@ -96,6 +96,13 @@ const MusicKeyboardEditing = {
             for (const wheel of wheels) {
                 if (wheel && typeof wheel.removeWheel === "function") wheel.removeWheel();
             }
+            this._menuWheel = null;
+            this._pitchWheel = null;
+            this._tabsWheel = null;
+            this._exitWheel = null;
+            this._durationWheel = null;
+            this._accidentalsWheel = null;
+            this._octavesWheel = null;
             MusicKeyboardEditing._wheelMenuOwner = null;
         };
 
@@ -177,6 +184,9 @@ const MusicKeyboardEditing = {
          * @param {string} start - The start attribute of the cell.
          */
         this._createpiesubmenu = function (cellId, start) {
+            // Rebuilding the menu for the same owner must remove the old wheels
+            // first: wheelnav's keydown listener lives on the wheel instance.
+            this._closeWheelMenu();
             this._claimWheelMenu();
             docById("wheelDivptm").style.display = "";
             docById("wheelDivptm").style.zIndex = "10001";
@@ -238,7 +248,8 @@ const MusicKeyboardEditing = {
             this._tabsWheel.createWheel(tabsLabels);
 
             this._durationWheel.colors = platformColor.pitchWheelcolors;
-            this._durationWheel.keynavigateEnabled = false;
+            // Arrow keys must select a duration after Enter opens this submenu.
+            this._durationWheel.keynavigateEnabled = true;
             this._durationWheel.slicePathFunction = slicePath().DonutSlice;
             this._durationWheel.slicePathCustom = slicePath().DonutSliceCustomization();
             this._durationWheel.slicePathCustom.minRadiusPercent = 0.7;
@@ -354,6 +365,9 @@ const MusicKeyboardEditing = {
 
                 return item;
             });
+            // Rebuilding replaces the duration row; close the wheel so focus is
+            // not left on a removed cell and stale listeners are cleaned up.
+            this._closeWheelMenu();
             this._createTable();
         };
 
@@ -413,18 +427,27 @@ const MusicKeyboardEditing = {
          */
         this._divideNotes = function (start, divideNoteBy) {
             start = parseInt(start, 10);
+            const minimumDuration = beginnerMode ? 0.125 : 0.0625;
+            let end = start;
+            let nextStart = Infinity;
+            for (const note of this._notesPlayed) {
+                if (parseInt(note.startTime, 10) === start) {
+                    if (note.duration / divideNoteBy >= minimumDuration) {
+                        end = Math.max(end, start + note.duration * 1000);
+                    }
+                } else if (note.startTime > start) {
+                    nextStart = Math.min(nextStart, note.startTime);
+                }
+            }
+
+            // A duration edit can make the subdivisions outgrow the recorded gap.
+            const shift = divideNoteBy > 1 ? Math.ceil(Math.max(0, end - nextStart)) : 0;
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
                 let newcurValue, newcurValue2, oldcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
-                    if (beginnerMode === "true") {
-                        if (curValue.duration / divideNoteBy < 0.125) {
-                            return prevValue.concat([curValue]);
-                        }
-                    } else {
-                        if (curValue.duration / divideNoteBy < 0.0625) {
-                            return prevValue.concat([curValue]);
-                        }
+                    if (curValue.duration / divideNoteBy < minimumDuration) {
+                        return prevValue.concat([curValue]);
                     }
 
                     newcurValue = Object.assign({}, curValue);
@@ -444,6 +467,9 @@ const MusicKeyboardEditing = {
                     return prevValue;
                 }
 
+                if (curValue.startTime > start) {
+                    curValue.startTime += shift;
+                }
                 return prevValue.concat([curValue]);
             }, []);
 
@@ -777,6 +803,14 @@ const MusicKeyboardEditing = {
             }
         };
 
+        const syncRowSources = () => {
+            const rows = this.layout.filter(item => item.blockNumber < FAKEBLOCKNUMBER);
+            this.noteNames = rows.map(item => item.noteName);
+            this.octaves = rows.map(item => item.noteOctave);
+            this.instruments = rows.map(item => item.voice);
+            this._rowBlocks = rows.map(item => item.blockNumber);
+        };
+
         /**
          * Synchronizes this.layout and this.displayLayout, ensuring all notes
          * are aligned, gap-filled, and that real note blocks preserve their
@@ -820,6 +854,7 @@ const MusicKeyboardEditing = {
                 }
                 return { ...note };
             });
+            syncRowSources();
         };
 
         /**
@@ -1064,6 +1099,27 @@ const MusicKeyboardEditing = {
 
             index = displayLayout.length - index - 1;
             const block = displayLayout[index].blockNumber;
+            let changed = false;
+
+            const updateRow = (noteName, noteOctave) => {
+                const sourceIndex = this._rowBlocks.indexOf(block);
+                if (sourceIndex !== -1) {
+                    this.noteNames[sourceIndex] = noteName;
+                    this.octaves[sourceIndex] = noteOctave;
+                }
+                this._mkbEl("labelcol" + (displayLayout.length - index - 1)).textContent =
+                    i18nSolfege(noteName) + noteOctave;
+                const synthNote =
+                    noteName === "hertz"
+                        ? noteOctave
+                        : resolveSynthNoteName(convertFromSolfege(noteName), noteOctave);
+                for (const note of this._notesPlayed) {
+                    if (note.blockNumber === block) {
+                        note.noteOctave = synthNote;
+                    }
+                }
+                changed = true;
+            };
 
             let noteValue =
                 this.activity.blocks.blockList[this.activity.blocks.blockList[block].connections[1]]
@@ -1104,6 +1160,32 @@ const MusicKeyboardEditing = {
 
             this._exitWheel.navItems[0].navigateFunction = () => {
                 this._closeWheelMenu();
+                if (changed) {
+                    this.displayLayout = this._keysLayout();
+                    syncRowSources();
+                    this._createKeyboard();
+                    this._refreshNoteToKeyMap();
+                    for (const note of this._notesPlayed) {
+                        const row =
+                            this.displayLayout.find(
+                                item =>
+                                    note.blockNumber < FAKEBLOCKNUMBER &&
+                                    item.blockNumber === note.blockNumber
+                            ) ||
+                            this.displayLayout.find(
+                                item =>
+                                    (item.noteName === "hertz"
+                                        ? item.noteOctave
+                                        : resolveSynthNoteName(item.noteName, item.noteOctave)) ===
+                                    note.noteOctave
+                            );
+                        note.objId = row ? row.objId : null;
+                        if (row) {
+                            note.blockNumber = row.blockNumber;
+                        }
+                    }
+                    this._createTable();
+                }
             };
 
             /**
@@ -1123,19 +1205,7 @@ const MusicKeyboardEditing = {
                 );
                 this.activity.blocks.blockList[argBlock].updateCache();
 
-                const cell = this._mkbEl("labelcol" + (displayLayout.length - index - 1));
-                displayLayout[index].noteOctave = parseInt(blockValue, 10);
-                if (this.layout[index]) {
-                    this.layout[index].noteOctave = parseInt(blockValue, 10);
-                }
-                cell.textContent =
-                    displayLayout[index].noteName + displayLayout[index].noteOctave.toString();
-                this._notesPlayed.map(item => {
-                    if (item.objId === displayLayout[index].blockNumber) {
-                        item.noteOctave = parseInt(blockValue, 10);
-                    }
-                    return item;
-                });
+                updateRow("hertz", parseInt(blockValue, 10));
             };
 
             if (condition === "synthsblocks") {
@@ -1159,6 +1229,7 @@ const MusicKeyboardEditing = {
                             .title;
                     if (attr !== "♮") {
                         label += attr;
+                        labelValue += attr;
                     }
                 } else {
                     i = noteLabels.indexOf(label);
@@ -1188,24 +1259,7 @@ const MusicKeyboardEditing = {
                     );
                 }
 
-                const cell = this._mkbEl("labelcol" + (displayLayout.length - index - 1));
-                displayLayout[index].noteName = label;
-                displayLayout[index].noteOctave = octave;
-                if (this.layout[index]) {
-                    this.layout[index].noteName = label;
-                    this.layout[index].noteOctave = octave;
-                }
-                cell.textContent =
-                    displayLayout[index].noteName + displayLayout[index].noteOctave.toString();
-                const temp1 = label;
-                const temp2 = resolveSynthNoteName(temp1, octave);
-
-                this._notesPlayed.map(item => {
-                    if (item.objId === displayLayout[index].blockNumber) {
-                        item.noteOctave = temp2;
-                    }
-                    return item;
-                });
+                updateRow(labelValue, octave);
             };
 
             /**
