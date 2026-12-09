@@ -20,7 +20,7 @@
  */
 
 /*
-   global _, NOINPUTERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
+   global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
    getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
    pitchToNumber
 */
@@ -512,6 +512,15 @@ function setupIntervalsActions(activity) {
             if (arg === null || typeof arg !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 arg = 1;
+            } else if (!Number.isFinite(arg)) {
+                // A non-finite interval is stored as-is and poisons the
+                // next note: getNote() returns an undefined note for an
+                // infinite transposition, and addPitch() then throws an
+                // uncaught TypeError on it, killing the run. Reject it
+                // here instead, reusing the existing not-a-number error
+                // so no new translatable string is introduced.
+                activity.errorMsg(NANERRORMSG, blk);
+                return;
             }
 
             const tur = activity.turtles.ithTurtle(turtle);

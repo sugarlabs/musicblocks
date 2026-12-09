@@ -2592,16 +2592,19 @@ class Singer {
                             // Apply harmonic here instead of in synth.
                             const p = partials.indexOf(1);
                             if (p > 0) {
-                                const parsed = parseNoteString(note);
-                                note =
-                                    pitchToFrequency(
+                                // A note with cents, or a Hertz pitch, is already a frequency.
+                                let frequency = note;
+                                if (typeof note !== "number") {
+                                    const parsed = parseNoteString(note);
+                                    frequency = pitchToFrequency(
                                         parsed[0],
                                         parsed[1],
                                         0,
                                         tur.singer.keySignature,
                                         activity.logo.synth.inTemperament
-                                    ) *
-                                    (p + 1);
+                                    );
+                                }
+                                note = frequency * (p + 1);
                             }
 
                             notes.push(note);

@@ -29,10 +29,14 @@ const LANGUAGE_CODE_TO_LOCALE = {
     "ja-kanji": "ja"
 };
 
+// Browser tags that mean Traditional Chinese: the script, or a region that uses it.
+const TRADITIONAL_CHINESE_SUBTAGS = new Set(["hant", "tw", "hk", "mo"]);
+
 /**
- * Maps a stored language preference onto the locale file that backs it.
+ * Maps a stored language preference, or the browser's language tag, onto the
+ * locale file that backs it.
  *
- * @param {string} language - a language menu code or a translation code.
+ * @param {string} language - a language menu code, a translation code, or a browser tag (pt-BR).
  * @returns {string} the code matching a file in locales/.
  */
 function normalizeLanguageCode(language) {
@@ -45,7 +49,20 @@ function normalizeLanguageCode(language) {
     }
 
     // Any other Japanese variant also resolves to the ja translations.
-    return language.startsWith("ja") ? "ja" : language;
+    if (language.startsWith("ja")) {
+        return "ja";
+    }
+
+    // A browser tag also names a region (pt-BR). The locale files are named after
+    // the language alone, except Chinese: zh_CN is Simplified and zh_TW Traditional.
+    // A one-character subtag starts an extension or private use (-u-, -x-), so
+    // nothing from there on names a script or region.
+    const [base, ...subtags] = language.replace(/-[a-z0-9](-.*)?$/i, "").split("-");
+    if (base.toLowerCase() === "zh") {
+        const traditional = subtags.some(tag => TRADITIONAL_CHINESE_SUBTAGS.has(tag.toLowerCase()));
+        return traditional ? "zh_TW" : "zh_CN";
+    }
+    return base;
 }
 
 const LanguageUtils = {

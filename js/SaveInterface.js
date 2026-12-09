@@ -15,8 +15,8 @@
    TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
-   Midi, activity, normalizeNoteAccidentals, MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS,
-   MIDI_MINOR_MODES
+   Midi, activity, normalizeNoteAccidentals, debugLog, MIDI_MAJOR_KEY_SHARPS,
+   MIDI_MODE_SHARPS, MIDI_MINOR_MODES
  */
 
 /**
@@ -1030,10 +1030,25 @@ class SaveInterface {
     saveWAV(activity) {
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
-        activity.logo.synth.setupRecorder();
-        activity.logo.synth.recorder.start();
-        activity.logo.runLogoCommands();
-        activity.textMsg(_("Your recording is in progress."));
+        try {
+            activity.logo.synth.setupRecorder();
+            activity.logo.synth.recorder.start();
+            activity.logo.runLogoCommands();
+            if (activity.logo.recording) {
+                activity.textMsg(_("Your recording is in progress."));
+            }
+        } catch (e) {
+            document.body.style.cursor = "default";
+            activity.logo.recording = false;
+            try {
+                activity.logo.synth.abortRecorder();
+            } catch (abortErr) {
+                if (typeof debugLog === "function") {
+                    debugLog("Could not abort recorder after start failure:", abortErr);
+                }
+            }
+            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
+        }
     }
 
     /**

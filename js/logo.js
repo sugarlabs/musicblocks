@@ -136,6 +136,10 @@ class Queue {
 
 Queue._pool = [];
 
+// Single authoritative monotonic counter for internal stage listener names.
+// Shared across all Logo instances and never reset across stop/restart/cleanup.
+let _nextListenerId = 0;
+
 /**
  * @classdesc Logo owns global execution, scheduling, widget and session context, notation and
  * export, synth and transport, camera and shared resources, and orchestration state.
@@ -340,6 +344,8 @@ class Logo {
         this.runningMIDI = false;
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        // Set while status or oscilloscope blocks run ahead of the start blocks.
+        this._startBlocksPending = false;
         this.recording = false;
 
         // Buffer for recording musical output (Issue #2330)
@@ -1010,18 +1016,24 @@ class Logo {
             } else {
                 requiredTurtle.doShowText(arg0, arg1);
             }
-        } else if (
-            typeof arg1 === "object" &&
-            blk !== null &&
-            this.blockList[this.blockList[blk].connections[2]].name === "loadFile"
-        ) {
-            if (arg1) {
-                requiredTurtle.doShowText(arg0, arg1[1]);
-            } else {
-                this.deps.errorHandler(_("You must select a file."));
-            }
         } else {
-            requiredTurtle.doShowText(arg0, arg1);
+            const dock2 =
+                typeof arg1 === "object" && blk !== null && blk !== undefined
+                    ? this.blockList?.[blk]?.connections?.[2]
+                    : undefined;
+            if (
+                dock2 !== null &&
+                dock2 !== undefined &&
+                this.blockList?.[dock2]?.name === "loadFile"
+            ) {
+                if (arg1) {
+                    requiredTurtle.doShowText(arg0, arg1[1]);
+                } else {
+                    this.deps.errorHandler(_("You must select a file."));
+                }
+            } else {
+                requiredTurtle.doShowText(arg0, arg1);
+            }
         }
     }
 
@@ -1038,6 +1050,49 @@ class Logo {
     }
 
     // ========= Action ===========================================================================
+
+    /**
+     * Constructs a globally unique stage listener name for a block or action activation.
+     *
+     * Uses a single module-scoped monotonically increasing counter (`_nextListenerId`)
+     * shared across all `Logo` instances so repeated, nested, or cross-turtle activations
+     * cannot overwrite each other on the shared stage. The counter is never reset on stop,
+     * restart, or listener cleanup.
+     *
+     * Note: User-defined `ListenBlock` / `DispatchBlock` events accept arbitrary strings
+     * without a reserved prefix, so uniqueness is guaranteed across all callers of this
+     * constructor (and does not collide with `__...__` beat pub-sub channels), though a
+     * user could theoretically type a matching string.
+     *
+     * @param {string} prefix - Action or block identifier (e.g. `"crescendo"`, `"playnote"`).
+     *   Leading/trailing underscores are stripped so `_playnote_` prefix invariants are
+     *   preserved (`signal.startsWith("_playnote_")`).
+     * @param {number|string|null|undefined} blk - Block index in `blockList` (including `0`),
+     *   or `null`/`undefined` (e.g. in exported JS execution, normalized to `"none"`).
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index (including `0`).
+     * @returns {string} Globally unique listener name, e.g. `"_crescendo_0_5_1"`.
+     */
+    static constructListenerName(prefix, blk, turtle) {
+        const cleanPrefix = String(prefix || "listener").replace(/^_+|_+$/g, "") || "listener";
+        const blkPart = blk !== undefined && blk !== null ? blk : "none";
+        _nextListenerId += 1;
+        if (turtle !== undefined && turtle !== null) {
+            return `_${cleanPrefix}_${turtle}_${blkPart}_${_nextListenerId}`;
+        }
+        return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
+    }
+
+    /**
+     * Instance wrapper for {@link Logo.constructListenerName}.
+     *
+     * @param {string} prefix - Action or block identifier.
+     * @param {number|string|null|undefined} blk - Block index, or `null`/`undefined`.
+     * @param {number|string|null|undefined} [turtle] - Optional turtle index.
+     * @returns {string} Globally unique listener name.
+     */
+    constructListenerName(prefix, blk, turtle) {
+        return Logo.constructListenerName(prefix, blk, turtle);
+    }
 
     /**
      * Sets a named listener after removing any existing listener in the same place.
@@ -1121,6 +1176,37 @@ class Logo {
                 tur.endOfClampSignals[nextBlock] = [listenerName];
             }
         }
+    }
+
+    /**
+     * Runs the action of a Calculate block inside the caller's flow, leaving
+     * the caller's clamps and action boundaries alone.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - First block of the action.
+     * @param {Array} actionArgs - Arguments passed to the action.
+     * @returns {*} The value given by the action's Return block.
+     */
+    runCalculation(turtle, blk, actionArgs) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const { actionBoundaries, butNotThese } = tur;
+
+        tur.actionBoundaries = [];
+        tur.butNotThese = {};
+        for (const b in tur.endOfClampSignals) {
+            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
+        }
+
+        tur.calculating++;
+        try {
+            this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
+        } finally {
+            tur.calculating--;
+            tur.actionBoundaries = actionBoundaries;
+            tur.butNotThese = butNotThese;
+        }
+
+        return this.returns[turtle].pop();
     }
 
     /**
@@ -1691,6 +1777,9 @@ class Logo {
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
 
+        // clearAll() above also cancels the delayed launch of the start blocks.
+        this._startBlocksPending = false;
+
         // clearAll() above cancels the value-bar timeout without running its
         // callback, so reset both directly to avoid valueBarVisible getting
         // stuck true (and hotkeys stuck blocked) if a stop happens mid-window.
@@ -1706,10 +1795,11 @@ class Logo {
             this.safePluginExecute(this.evalOnStopList[arg], this);
         }
 
-        // Recorder stop is Stop-only — natural completion must not
-        // interrupt an in-progress WAV recording.
-        if (this.synth.recorder && this.synth.recorder.state === "recording")
+        if (this.synth.recorder && this.synth.recorder.state === "recording") {
             this.synth.recorder.stop();
+        }
+        this.recording = false;
+        document.body.style.cursor = "default";
 
         // Stop Sampler microphone recording if active or starting on explicit stop
         if (
@@ -1946,6 +2036,7 @@ class Logo {
 
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
+        this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.embeddedGraphicsPending = 0;
@@ -2133,10 +2224,18 @@ class Logo {
         (2) Execute the stack. (A bit complicated due to lots of corner cases.)
         ===========================================================================
         */
-        if (this.turtles.turtleCount() === 0) {
-            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            Logo._resetNotationExportFlags(this);
+        const cleanupRecording = () => {
             document.body.style.cursor = "default";
+            if (this.synth.recorder && this.synth.recorder.state === "recording") {
+                this.synth.abortRecorder();
+            }
+            this.recording = false;
+        };
+
+        if (this.turtles.turtleCount() === 0) {
+            Logo._resetNotationExportFlags(this);
+            cleanupRecording();
+            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
             // If a block to start from was passed, find its associated
@@ -2166,6 +2265,12 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            // Whether a start or drum stack will be launched after the delay.
+            const hasMainStack = startBlocks.some(
+                blk =>
+                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
+            );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
@@ -2183,12 +2288,16 @@ class Logo {
 
                     tur.running = true;
                     delayStart = 250;
+                    // A short status stack can finish before the start blocks
+                    // below begin; the run is not over until they have.
+                    this._startBlocksPending = hasMainStack;
                     this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                 }
             }
 
             this._timerManager.setGuardedTimeout(
                 () => {
+                    this._startBlocksPending = false;
                     if (delayStart !== 0) {
                         // Launching status/oscilloscope block would have hidden the
                         // Stop Button so show it again.
@@ -2223,7 +2332,11 @@ class Logo {
             );
         } else {
             Logo._resetNotationExportFlags(this);
-            document.body.style.cursor = "default";
+            const wasRecording = this.recording;
+            cleanupRecording();
+            if (wasRecording) {
+                this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            }
         }
 
         this.deps.refreshCanvas();
@@ -2827,8 +2940,9 @@ class Logo {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
+                    // A calculated action must finish before its Calculate returns.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS) {
+                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(
@@ -2866,9 +2980,10 @@ class Logo {
                     }
                     return;
                 }
-            } else if (tur.singer.justCounting.length > 0) {
-                // A note counter's silent run ends here, but the turtle is still
-                // running its program, so only flush the counted flow's signals.
+            } else if (tur.singer.justCounting.length > 0 || tur.calculating > 0) {
+                // A note counter's silent run or a calculated action ends here,
+                // but the turtle is still running its program, so only flush
+                // the nested flow's signals.
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }
@@ -2932,6 +3047,18 @@ class Logo {
         const __checkCompletionState = () => {
             if (logo._exportNotationFinished) {
                 return;
+            }
+
+            // Start blocks waiting behind a status block have not run yet. Check
+            // again after they launch, or after none does (e.g. a start block
+            // deleted during the delay), so the run can still finish. A run
+            // stopped by an error never launches them, so it finishes now.
+            if (logo._startBlocksPending) {
+                if (!logo.stopTurtle) {
+                    logo._timerManager.setTimeout(__checkCompletionState, 100);
+                    return;
+                }
+                logo._startBlocksPending = false;
             }
 
             if (
@@ -3064,6 +3191,15 @@ class Logo {
                     }
                     if (tur && tur.singer && tur.singer.suppressOutput && logo.recording) {
                         tur.singer.suppressOutput = false;
+                    }
+                    if (
+                        logo.recording &&
+                        logo.synth.recorder &&
+                        logo.synth.recorder.state === "recording"
+                    ) {
+                        logo.synth.recorder.stop();
+                        logo.recording = false;
+                        document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
                 }, 1000);

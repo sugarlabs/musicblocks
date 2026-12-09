@@ -610,6 +610,8 @@ const SamplerUI = {
                 } else if (this.is_recording) {
                     const selectionRevision = this._sampleSelectionRevision || 0;
                     const stopToken = this._recordingStartToken || 0;
+                    // A pending file read must not overwrite the recording being selected.
+                    this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
                     this.is_recording = false;
                     if (this._recordBtn) {
                         const img = this._recordBtn.getElementsByTagName("img")[0];
@@ -673,6 +675,8 @@ const SamplerUI = {
                         this.sampleData = this.recordingURL;
                         this.sampleName = `Recorded Audio ${this.recordingURL}`;
                         this._isRecordedSample = true;
+                        // Selecting a recording invalidates any file read still in flight.
+                        this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
                         this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
                         this._addSample();
                     }

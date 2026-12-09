@@ -341,6 +341,11 @@ describe("Block positions for loadNewBlocks", () => {
         });
     };
 
+    test("quarter-tone pitches retain valid connections", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n[^/C E _/G] ^/D D | D|")[0];
+        expectLoadable(await parseAndCapture(tune));
+    });
+
     test("a repeat in a voice before the last one", async () => {
         const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\nV:1\n|:CDEF:|\nV:2\n|:C,D,E,F,:|\n")[0];
         expectLoadable(await parseAndCapture(tune));
@@ -661,6 +666,61 @@ describe("Test 4: Triplets", () => {
 // Test 5 — Inline accidentals on individual notes
 // ---------------------------------------------------------------------------
 describe("Test 5: Inline accidentals", () => {
+    test.each([
+        ["^/C,", "C(+50¢)", 3],
+        ["^/c", "C(+50¢)", 5],
+        ["_/d'", "D(-50¢)", 6]
+    ])("preserves the octave of %s", async (note, expected, octave) => {
+        const tune = ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${note}|`)[0];
+        const blocks = await parseAndCapture(tune);
+        const pitch = blocks.find(block => block[1] === "custompitch");
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        expect(byId.get(pitch[4][1])[1][1].value).toBe(expected);
+        expect(byId.get(pitch[4][2])[1][1].value).toBe(octave);
+    });
+
+    test.each([
+        ["^/C", "C(+50¢)"],
+        ["_/D", "D(-50¢)"]
+    ])(
+        "imports %s as a custom pitch and carries it only through the bar",
+        async (note, expected) => {
+            const letter = note.slice(-1);
+            const tune = ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${note} ${letter} | ${letter}|`)[0];
+            const blocks = await parseAndCapture(tune);
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            const notes = blocksOfType(blocks, "newnote");
+            expect(notes.map(block => block[1][1].collapsed)).toEqual([false, false, true]);
+            const pitches = blocks.filter(block => ["pitch", "custompitch"].includes(block[1]));
+            expect(pitches.map(block => block[1])).toEqual(["custompitch", "custompitch", "pitch"]);
+            expect(pitches.map(block => byId.get(block[4][1])[1][1].value)).toEqual([
+                expected,
+                expected,
+                letter
+            ]);
+        }
+    );
+
+    test("keeps quarter-tone and ordinary pitches together in a chord", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n[^/C E _/G]|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const pitches = blocks.filter(block => ["pitch", "custompitch"].includes(block[1]));
+        expect(pitches.map(block => byId.get(block[4][1])[1][1].value)).toEqual([
+            "C(+50¢)",
+            "E",
+            "G(-50¢)"
+        ]);
+        expect(pitches[0][4][3]).toBe(pitches[1][0]);
+        expect(pitches[1][4][3]).toBe(pitches[2][0]);
+    });
+
+    test("a quarter-tone accidental overrides a key-signature accidental", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:G\n_/F|")[0];
+        const blocks = await parseAndCapture(tune);
+        const pitch = blocks.find(block => block[1] === "custompitch");
+        expect(blocks.find(block => block[0] === pitch[4][1])[1][1].value).toBe("F(-50¢)");
+    });
     test("sharp accidental (^C) produces C♯ notename", async () => {
         const tune = makeTune({
             staves: [

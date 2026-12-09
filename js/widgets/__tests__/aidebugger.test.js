@@ -1505,7 +1505,8 @@ describe("AIDebuggerWidget", () => {
 
             originalWidgetWindows = window.widgetWindows;
             window.widgetWindows = {
-                windowFor: jest.fn(() => mockWidgetWindow)
+                windowFor: jest.fn(() => mockWidgetWindow),
+                _handleWindowResize: jest.fn()
             };
 
             debuggerWidget = new AIDebuggerWidget();
@@ -1524,10 +1525,15 @@ describe("AIDebuggerWidget", () => {
             expect(mockWidgetWindow.clear).toHaveBeenCalled();
             expect(mockWidgetWindow.show).toHaveBeenCalled();
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
+            expect(window.widgetWindows._handleWindowResize).toHaveBeenCalledWith(mockWidgetWindow);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("Debugger initialized");
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(
+                debuggerWidget.messageInput.parentElement.nextElementSibling.style.flexWrap
+            ).toBe("wrap");
 
             expect(mockWidgetWindow.addButton).toHaveBeenCalledWith(
                 "reload.svg",
@@ -1606,6 +1612,73 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.conversationId).not.toBeNull();
             expect(debuggerWidget.conversationId.startsWith("conv_")).toBe(true);
         });
+
+        test("marks _ownsInputLock on init, clears it on onclose, and preserves isInputON if another lock remains", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => true);
+            debuggerWidget.init(mockActivity);
+            expect(mockWidgetWindow._ownsInputLock).toBe(true);
+            expect(mockActivity.isInputON).toBe(true);
+
+            mockWidgetWindow.onclose();
+            expect(mockWidgetWindow._ownsInputLock).toBe(false);
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(true);
+        });
+
+        test("clears isInputON on onclose when hasActiveInputLock is false and focus is non-editable", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => false);
+            window.widgetWindows.isEditableElement = jest.fn(() => false);
+            debuggerWidget.init(mockActivity);
+
+            mockWidgetWindow.onclose();
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(false);
+        });
+
+        test("preserves isInputON on real destroy when focus returns to an external text input", () => {
+            const prevDocById = global.docById;
+            const prevMakeAccessible = global.makeKeyboardAccessible;
+            global.docById = id => document.getElementById(id);
+            global.makeKeyboardAccessible =
+                require("../../utils/dom-helpers").makeKeyboardAccessible;
+
+            const floatingWindows = document.createElement("div");
+            floatingWindows.id = "floatingWindows";
+            const canvas = document.createElement("canvas");
+            canvas.id = "myCanvas";
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.append(floatingWindows, canvas, externalInput);
+
+            require("../widgetWindows.js");
+            window.widgetWindows.openWindows = {};
+            externalInput.focus();
+
+            const realWin = window.widgetWindows.windowFor(debuggerWidget, "Debugger");
+            const originalWindowFor = window.widgetWindows.windowFor;
+            window.widgetWindows.windowFor = jest.fn(() => realWin);
+
+            window.ActivityContext = { getActivity: () => mockActivity };
+            try {
+                debuggerWidget.init(mockActivity);
+                const innerBtn = document.createElement("button");
+                realWin._frame.appendChild(innerBtn);
+                innerBtn.focus();
+                expect(mockActivity.isInputON).toBe(true);
+
+                realWin.onclose();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                window.widgetWindows.windowFor = originalWindowFor;
+                delete window.ActivityContext;
+                global.docById = prevDocById;
+                global.makeKeyboardAccessible = prevMakeAccessible;
+                floatingWindows.remove();
+                canvas.remove();
+                externalInput.remove();
+            }
+        });
     });
 
     describe("Layout & Chat UI Elements", () => {
@@ -1637,6 +1710,12 @@ describe("AIDebuggerWidget", () => {
                 debuggerWidget.messageInput.style.borderColor
             );
             expect(debuggerWidget.messageInput.style.boxShadow).toBe("none");
+        });
+
+        test("messageInput.onfocus restores activity.isInputON (#10570)", () => {
+            debuggerWidget.activity = { isInputON: false };
+            debuggerWidget.messageInput.onfocus();
+            expect(debuggerWidget.activity.isInputON).toBe(true);
         });
 
         test("sets up sendButton mouseover and mouseout styling", () => {
@@ -2074,9 +2153,22 @@ describe("AIDebuggerWidget", () => {
         beforeEach(() => {
             isMax = false;
             const body = document.createElement("div");
+            const frame = {
+                style: {},
+                offsetHeight: 0,
+                clientHeight: 0,
+                getBoundingClientRect: jest.fn(() => ({ top: 64 }))
+            };
+            const titleBar = {
+                offsetHeight: 29,
+                getBoundingClientRect: jest.fn(() => ({ height: 29 }))
+            };
             mockWidgetWindow = {
+                _rolled: false,
                 isMaximized: () => isMax,
-                getWidgetBody: () => body
+                getWidgetBody: () => body,
+                getWidgetFrame: () => frame,
+                getDragElement: () => titleBar
             };
             debuggerWidget = new AIDebuggerWidget();
             debuggerWidget.widgetWindow = mockWidgetWindow;
@@ -2094,6 +2186,47 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 80px)");
+        });
+
+        test("bounds the fixed width on narrow viewports", () => {
+            const originalWidth = window.innerWidth;
+            window.innerWidth = 375;
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.width).toBe("343px");
+                expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+                expect(mockWidgetWindow.getWidgetBody().style.boxSizing).toBe("border-box");
+            } finally {
+                window.innerWidth = originalWidth;
+            }
+        });
+
+        test("limits the body height to the viewport space below the window title bar", () => {
+            const originalHeight = window.innerHeight;
+            window.innerHeight = 500;
+            mockWidgetWindow.getWidgetFrame().getBoundingClientRect.mockReturnValue({ top: 128 });
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.height).toBe("339px");
+                expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("372px");
+            } finally {
+                window.innerHeight = originalHeight;
+            }
+        });
+
+        test("keeps the minimum frame height at zero when rolled up", () => {
+            mockWidgetWindow._rolled = true;
+            mockWidgetWindow.getWidgetFrame().style.minHeight = "0px";
+
+            debuggerWidget._scale();
+
+            expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("0px");
         });
     });
 
@@ -2883,6 +3016,18 @@ describe("AIDebuggerWidget", () => {
             test("reads a project saved as a .tb file", () => {
                 widget._addBorrowFile("drums.tb", drums);
                 expect(widget._borrowedProject()).toEqual({ name: "drums.tb", data: drums });
+            });
+
+            test("reads a project containing the word 'html' in block data", () => {
+                const projectWithHtml = JSON.stringify([
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, ["text", { value: "learning html" }], 0, 0, [0]]
+                ]);
+                widget._addBorrowFile("lesson.json", projectWithHtml);
+                expect(widget._borrowedProject()).toEqual({
+                    name: "lesson.json",
+                    data: projectWithHtml
+                });
             });
 
             test("says so when a file holds no project", () => {

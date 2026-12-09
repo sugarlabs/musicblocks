@@ -786,6 +786,14 @@ describe("RhythmBlocks", () => {
                 5
             );
         });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("osctime");
+            const result = block.flow([0.25, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
     });
 
     describe("NewSwingBlock", () => {
@@ -861,6 +869,14 @@ describe("RhythmBlocks", () => {
             block.flow([0.5, 1], logo, 0, 5, null);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "note", 0, 5);
         });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("note");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
     });
 
     describe("NewNoteBlock", () => {
@@ -896,6 +912,22 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newnote");
             block.flow([0.5, 1], logo, 0, 5, null);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "newnote", 0, 5);
+        });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("newnote");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
+
+        test("flow queues the child flow when playNote accepts the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(true);
+            const block = getBlock("newnote");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([1, 1]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
         });
     });
 
