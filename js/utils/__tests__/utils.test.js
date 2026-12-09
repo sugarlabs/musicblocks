@@ -1654,9 +1654,8 @@ describe("Plugin and Macro Utilities", () => {
 
         it("handles unexpected errors gracefully", async () => {
             const spy = jest.spyOn(console, "debug").mockImplementation(() => {});
-            // Passing "true" makes JSON.parse succeed (returns boolean true), but triggers a
-            // TypeError in processPluginData ("PALETTEPLUGINS" in obj) which then hits the catch block.
-            const rawData = "true";
+            mockActivity.palettes = null;
+            const rawData = JSON.stringify({ PALETTEPLUGINS: { test: "icon" } });
             const res = await processRawPluginData(mockActivity, rawData, "localStorage:plugins");
             expect(res).toBeNull();
             expect(spy).toHaveBeenCalledWith(rawData);
