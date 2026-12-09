@@ -642,5 +642,118 @@ describe("LocalPlanet", () => {
                 jest.useRealTimers();
             }
         });
+
+        it("reorders on Tab after clicking and editing a name input", () => {
+            jest.useFakeTimers();
+            const PrevLocalCard = global.LocalCard;
+            const { LocalCard: RealLocalCard } = jest.requireActual("../LocalCard");
+            global.LocalCard = RealLocalCard;
+
+            try {
+                mockPlanet.LocalPlanet = localPlanet;
+                mockPlanet.ProjectStorage.ImageDataURL = "images/default.png";
+                mockPlanet.ProjectStorage.renameProject = jest.fn((id, name) => {
+                    mockPlanet.ProjectStorage.data.Projects[id].ProjectName = name;
+                });
+                mockPlanet.ProjectStorage.data.Projects = {
+                    alphaId: {
+                        ProjectName: "Alpha",
+                        DateLastModified: 100,
+                        ProjectData: "d1",
+                        PublishedData: null
+                    },
+                    betaId: {
+                        ProjectName: "Beta",
+                        DateLastModified: 200,
+                        ProjectData: "d2",
+                        PublishedData: null
+                    }
+                };
+
+                localPlanet.init();
+                localPlanet.setSortOrder("ALPHABETICAL");
+
+                const getRenderedNames = () =>
+                    Array.from(document.querySelectorAll("#local-projects .card-title")).map(
+                        el => el.value
+                    );
+
+                const alphaInput = document.getElementById("local-project-input-alphaId");
+
+                // Click & release the name input, edit, then Tab out (blur without a new mouseup)
+                alphaInput.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+                alphaInput.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+                alphaInput.value = "Zulu";
+                alphaInput.dispatchEvent(new Event("input"));
+                alphaInput.dispatchEvent(new Event("blur"));
+
+                jest.runOnlyPendingTimers();
+                expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
+            } finally {
+                global.LocalCard = PrevLocalCard;
+                jest.useRealTimers();
+            }
+        });
+
+        it("defers reorder while another project-name input has focus", () => {
+            jest.useFakeTimers();
+            const PrevLocalCard = global.LocalCard;
+            const { LocalCard: RealLocalCard } = jest.requireActual("../LocalCard");
+            global.LocalCard = RealLocalCard;
+
+            try {
+                mockPlanet.LocalPlanet = localPlanet;
+                mockPlanet.ProjectStorage.ImageDataURL = "images/default.png";
+                mockPlanet.ProjectStorage.renameProject = jest.fn((id, name) => {
+                    mockPlanet.ProjectStorage.data.Projects[id].ProjectName = name;
+                });
+                mockPlanet.ProjectStorage.data.Projects = {
+                    alphaId: {
+                        ProjectName: "Alpha",
+                        DateLastModified: 100,
+                        ProjectData: "d1",
+                        PublishedData: null
+                    },
+                    betaId: {
+                        ProjectName: "Beta",
+                        DateLastModified: 200,
+                        ProjectData: "d2",
+                        PublishedData: null
+                    }
+                };
+
+                localPlanet.init();
+                localPlanet.setSortOrder("ALPHABETICAL");
+
+                const getRenderedNames = () =>
+                    Array.from(document.querySelectorAll("#local-projects .card-title")).map(
+                        el => el.value
+                    );
+
+                const alphaInput = document.getElementById("local-project-input-alphaId");
+                const betaInput = document.getElementById("local-project-input-betaId");
+
+                alphaInput.value = "Zulu";
+                alphaInput.dispatchEvent(new Event("input"));
+
+                // Focus moves directly to Beta's name input before Alpha's deferred reorder runs
+                betaInput.focus();
+                alphaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+
+                // Beta's input must remain intact and focused
+                expect(document.activeElement).toBe(betaInput);
+                expect(getRenderedNames()).toEqual(["Zulu", "Beta"]);
+
+                // Once Beta's input blurs, the deferred reorder completes
+                betaInput.blur();
+                betaInput.dispatchEvent(new Event("blur"));
+                jest.runOnlyPendingTimers();
+                expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
+            } finally {
+                global.LocalCard = PrevLocalCard;
+                jest.useRealTimers();
+            }
+        });
     });
 });

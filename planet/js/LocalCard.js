@@ -247,18 +247,35 @@ class LocalCard {
         const cardEl = frag.querySelector(".card");
         const projectInput = frag.getElementById(`local-project-input-${this.id}`);
         let pendingReorder = false;
-        let pointerActive = false;
         let reorderTimer = null;
+
+        const isProjectNameInputFocused = () => {
+            const active = document.activeElement;
+            return Boolean(
+                active &&
+                typeof active.id === "string" &&
+                active.id.startsWith("local-project-input-")
+            );
+        };
 
         const scheduleReorder = () => {
             clearTimeout(reorderTimer);
             reorderTimer = setTimeout(() => {
                 reorderTimer = null;
-                if (
-                    document.activeElement !== projectInput &&
-                    Planet.LocalPlanet &&
-                    typeof Planet.LocalPlanet.updateProjects === "function"
-                ) {
+                if (isProjectNameInputFocused()) {
+                    const activeInput = document.activeElement;
+                    if (activeInput && typeof activeInput.addEventListener === "function") {
+                        activeInput.addEventListener("blur", () => scheduleReorder(), {
+                            once: true
+                        });
+                    }
+                    return;
+                }
+                if (Planet.LocalPlanet && Planet.LocalPlanet._pointerDown) {
+                    window.addEventListener("mouseup", () => scheduleReorder(), { once: true });
+                    return;
+                }
+                if (Planet.LocalPlanet && typeof Planet.LocalPlanet.updateProjects === "function") {
                     Planet.LocalPlanet.updateProjects();
                 }
             }, 0);
@@ -266,7 +283,18 @@ class LocalCard {
 
         if (cardEl) {
             cardEl.addEventListener("mousedown", () => {
-                pointerActive = true;
+                if (Planet.LocalPlanet) {
+                    Planet.LocalPlanet._pointerDown = true;
+                }
+                window.addEventListener(
+                    "mouseup",
+                    () => {
+                        if (Planet.LocalPlanet) {
+                            Planet.LocalPlanet._pointerDown = false;
+                        }
+                    },
+                    { once: true }
+                );
             });
         }
 
@@ -288,7 +316,6 @@ class LocalCard {
 
         projectInput.addEventListener("blur", evt => {
             if (!pendingReorder && !this._renameTimers[this.id]) {
-                pointerActive = false;
                 return;
             }
             const projectId = this.id;
@@ -302,15 +329,8 @@ class LocalCard {
                 }
                 Planet.ProjectStorage.renameProject(projectId, newName);
             }
-            if (pointerActive) {
-                window.addEventListener(
-                    "mouseup",
-                    () => {
-                        pointerActive = false;
-                        scheduleReorder();
-                    },
-                    { once: true }
-                );
+            if (Planet.LocalPlanet && Planet.LocalPlanet._pointerDown) {
+                window.addEventListener("mouseup", () => scheduleReorder(), { once: true });
             } else {
                 scheduleReorder();
             }
