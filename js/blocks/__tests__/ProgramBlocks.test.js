@@ -1395,6 +1395,24 @@ describe("ProgramBlocks", () => {
             expect(activity.blocks.blockList[2].connections[0]).toBe(0);
             expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
         });
+
+        test("detaches an already-connected replacement block from its previous parent", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "forward", connections: [null, 1, null] },
+                { name: "number", connections: [0] },
+                { name: "number", connections: [3] },
+                { name: "backward", connections: [null, 2, null] }
+            ];
+
+            block.flow([0, 1, 2], logo, 0, 5);
+
+            expect(activity.blocks.blockList[1].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[3].connections[1]).toBeNull();
+            expect(activity.blocks.blockList[0].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(0);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(0, true);
+        });
     });
 
     describe("MakeBlock", () => {

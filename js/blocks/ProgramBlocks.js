@@ -1252,6 +1252,19 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
+            const clearConnection = (ownerIdx, targetIdx) => {
+                const owner = activity.blocks.blockList[ownerIdx];
+                if (!owner || !Array.isArray(owner.connections)) {
+                    return;
+                }
+                for (let i = 0; i < owner.connections.length; i++) {
+                    if (owner.connections[i] === targetIdx) {
+                        owner.connections[i] = null;
+                        break;
+                    }
+                }
+            };
+
             // Make sure there is not another block already connected.
             const c = activity.blocks.blockList[args[0]].connections[args[1]];
             if (c !== null) {
@@ -1261,15 +1274,15 @@ function setupProgramBlocks(activity) {
                     args[1] = 1;
                 } else {
                     // Or disconnect the old connection.
-                    for (let i = 0; i < activity.blocks.blockList[c].connections.length; i++) {
-                        if (activity.blocks.blockList[c].connections[i] === args[0]) {
-                            activity.blocks.blockList[c].connections[i] = null;
-                            break;
-                        }
-                    }
-
+                    clearConnection(c, args[0]);
                     activity.blocks.blockList[args[0]].connections[args[1]] = null;
                 }
+            }
+
+            // Disconnect the incoming block from its previous parent, if any.
+            const prevParent = activity.blocks.blockList[args[2]].connections[0];
+            if (Number.isInteger(prevParent)) {
+                clearConnection(prevParent, args[2]);
             }
 
             activity.blocks.blockList[args[0]].connections[args[1]] = args[2];
