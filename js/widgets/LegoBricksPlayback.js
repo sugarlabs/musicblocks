@@ -583,7 +583,9 @@ function LegoBricksPlayback() {
         this.isPlaying = false;
         this._stopPolyphonicPlayback();
 
-        this.activity.hideMsgs();
+        if (this.activity && typeof this.activity.hideMsgs === "function") {
+            this.activity.hideMsgs();
+        }
 
         if (this.playButton) {
             const img = this.playButton.querySelector("img");

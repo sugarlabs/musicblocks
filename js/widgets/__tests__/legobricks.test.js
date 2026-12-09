@@ -3214,3 +3214,54 @@ describe("LegoWidget — a module that fails to load", () => {
         expect(typeof widget._startWebcam).toBe("function");
     });
 });
+
+describe("LegoWidget — _stopPlayback activity guard", () => {
+    let legoWidget;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn()
+        }));
+        legoWidget = new LegoWidget();
+    });
+
+    afterEach(() => {
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+    });
+
+    it("does not throw in _stopPlayback when activity is null or lacks hideMsgs", () => {
+        legoWidget.isPlaying = true;
+        legoWidget.activity = null;
+        expect(() => legoWidget._stopPlayback()).not.toThrow();
+        expect(legoWidget.isPlaying).toBe(false);
+
+        legoWidget.isPlaying = true;
+        legoWidget.activity = {};
+        expect(() => legoWidget._stopPlayback()).not.toThrow();
+        expect(legoWidget.isPlaying).toBe(false);
+    });
+
+    it("calls activity.hideMsgs in _stopPlayback when available", () => {
+        const hideMsgs = jest.fn();
+        legoWidget.isPlaying = true;
+        legoWidget.activity = { hideMsgs };
+
+        legoWidget._stopPlayback();
+
+        expect(legoWidget.isPlaying).toBe(false);
+        expect(hideMsgs).toHaveBeenCalledTimes(1);
+    });
+});
