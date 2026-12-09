@@ -155,6 +155,24 @@ function AIDebuggerWidget() {
     this._projectBeforeFixId = undefined;
 
     /**
+     * Currently hovered block reference link, if any.
+     * @type {HTMLElement|null}
+     */
+    this._hoveredBlockLink = null;
+
+    /**
+     * Currently focused block reference link, if any.
+     * @type {HTMLElement|null}
+     */
+    this._focusedBlockLink = null;
+
+    /**
+     * The block reference link whose highlight is currently shown on the canvas.
+     * @type {HTMLElement|null}
+     */
+    this._activeBlockLink = null;
+
+    /**
      * Shared mount tracking, request cancellation and consent for chat
      * widgets. No project data leaves the browser until the child agrees.
      * @type {object}
@@ -213,18 +231,16 @@ function AIDebuggerWidget() {
         widgetWindow.show();
         announceToScreenReader(_("Debugger opened"));
 
-        widgetWindow.getWidgetBody().style.width = CHATWIDTH + "px";
-        widgetWindow.getWidgetBody().style.height = CHATHEIGHT + "px";
-
         widgetWindow.onresize = this._scale.bind(this);
 
         widgetWindow.onclose = () => {
-            this._clearBlockHighlights();
+            this._resetBlockLinkHighlights();
             this._lifecycle.unmount();
             this._lifecycle.abortPendingRequests();
             this._isProcessing = false;
             this._hideTypingIndicator();
             announceToScreenReader(_("Debugger closed"));
+            widgetWindow.onresize = null;
             widgetWindow._ownsInputLock = false;
             widgetWindow.destroy();
             const activeEditable =
@@ -266,6 +282,7 @@ function AIDebuggerWidget() {
 
         this._createLayout();
         this._showStart();
+        this._applyWindowBounds(widgetWindow.getWidgetBody(), false);
         widgetWindow.sendToCenter();
         if (typeof window.widgetWindows._handleWindowResize === "function") {
             window.widgetWindows._handleWindowResize(widgetWindow);
@@ -341,6 +358,9 @@ function AIDebuggerWidget() {
         // Chat log area
         this.chatLog = document.createElement("div");
         this.chatLog.className = "chatLog aidebugger-chat-log";
+        this.chatLog.setAttribute("role", "log");
+        this.chatLog.setAttribute("aria-live", "polite");
+        this.chatLog.setAttribute("aria-label", _("AI Debugger conversation"));
         this.chatLog.style.flex = "1";
         // Without this a flex child grows with its messages instead of scrolling.
         this.chatLog.style.minHeight = "0";
@@ -400,6 +420,10 @@ function AIDebuggerWidget() {
         this.messageInput.type = "text";
         this.messageInput.className = "aidebugger-input";
         this.messageInput.placeholder = _("Ask a question, or say what to change or make");
+        this.messageInput.setAttribute(
+            "aria-label",
+            _("Ask a question, or say what to change or make")
+        );
         // The server refuses longer messages. A refused message stays in the
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
@@ -411,7 +435,7 @@ function AIDebuggerWidget() {
         this.messageInput.style.border = "1px solid #ddd";
         this.messageInput.style.borderRadius = "25px";
         this.messageInput.style.fontSize = "14px";
-        this.messageInput.style.outline = "none";
+        this.messageInput.style.outline = "2px solid transparent";
 
         // Focus styling & restore input shortcut lock
         const self = this;
@@ -429,6 +453,7 @@ function AIDebuggerWidget() {
 
         // Send button
         this.sendButton = document.createElement("button");
+        this.sendButton.type = "button";
         this.sendButton.textContent = _("Ask");
         this.sendButton.style.padding = "12px 20px";
         this.sendButton.style.backgroundColor = "#2196F3";
@@ -453,7 +478,7 @@ function AIDebuggerWidget() {
         };
 
         this.messageInput.onkeypress = e => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
                 this._sendMessage();
             }
         };
@@ -471,6 +496,7 @@ function AIDebuggerWidget() {
         this._borrowButton.className = "aidebugger-borrow-button";
         this._borrowButton.textContent = "+";
         this._borrowButton.title = _("Borrow from another project");
+        this._borrowButton.setAttribute("aria-label", _("Borrow from another project"));
         this._borrowButton.style.padding = "0 14px";
         this._borrowButton.style.background = "none";
         this._borrowButton.style.color = "#2196F3";
@@ -523,6 +549,7 @@ function AIDebuggerWidget() {
      */
     this._createActionButton = function (label, onClick) {
         const button = document.createElement("button");
+        button.type = "button";
         button.textContent = label;
         button.style.flex = "1";
         button.style.padding = "10px 16px";
@@ -643,8 +670,12 @@ function AIDebuggerWidget() {
         const welcomeMessage = {
             type: "system",
             content: _THIS_IS_MUSIC_BLOCKS_
-                ? "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
-                : "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project.",
+                ? _(
+                      "Welcome to Music Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+                  )
+                : _(
+                      "Welcome to Turtle Blocks Debugger! Ask me anything about your project, or type what you want and press Change my project or Make a new project."
+                  ),
             timestamp: new Date().toISOString()
         };
         this._addMessageToUI(welcomeMessage);
@@ -680,6 +711,7 @@ function AIDebuggerWidget() {
         row.style.justifyContent = "center";
         for (const [label, run] of starters) {
             const chip = document.createElement("button");
+            chip.type = "button";
             chip.className = "aidebugger-starter";
             chip.textContent = label;
             chip.style.padding = "6px 14px";
@@ -816,6 +848,7 @@ function AIDebuggerWidget() {
         this._removeChangeOffers();
 
         const button = document.createElement("button");
+        button.type = "button";
         button.className = "aidebugger-do-it";
         button.textContent = _("Do it for me");
         button.title = _("Change my project the way this reply says");
@@ -847,6 +880,7 @@ function AIDebuggerWidget() {
         if (!bubble) return;
 
         const button = document.createElement("button");
+        button.type = "button";
         button.className = "aidebugger-undo";
         button.textContent = _("Undo");
         button.title = _("Undo the change");
@@ -1297,10 +1331,52 @@ function AIDebuggerWidget() {
         body.querySelectorAll("code").forEach(code => {
             if (this._blocksNamedBy(code.textContent).length === 0) return;
             code.classList.add("ai-block-link");
-            code.title = _("Hover to see this block in your project");
-            code.addEventListener("mouseenter", () => this._highlightBlocks(code.textContent));
-            code.addEventListener("mouseleave", () => this._clearBlockHighlights());
+            code.tabIndex = 0;
+            const blockHint = _("Hover to see this block in your project");
+            code.title = blockHint;
+            code.setAttribute("aria-label", `${code.textContent}: ${blockHint}`);
+            code.addEventListener("mouseenter", () => {
+                this._hoveredBlockLink = code;
+                this._syncBlockLinkHighlights(code);
+            });
+            code.addEventListener("mouseleave", () => {
+                if (this._hoveredBlockLink === code) this._hoveredBlockLink = null;
+                this._syncBlockLinkHighlights(this._focusedBlockLink);
+            });
+            code.addEventListener("focus", () => {
+                this._focusedBlockLink = code;
+                this._syncBlockLinkHighlights(code);
+            });
+            code.addEventListener("blur", () => {
+                if (this._focusedBlockLink === code) this._focusedBlockLink = null;
+                this._syncBlockLinkHighlights(this._hoveredBlockLink);
+            });
         });
+    };
+
+    /**
+     * Keeps the active block-link highlight synchronized across focus and hover transitions.
+     * @param {HTMLElement|null} target
+     * @private
+     */
+    this._syncBlockLinkHighlights = function (target) {
+        if (!target) {
+            this._clearBlockHighlights();
+            return;
+        }
+        if (target === this._activeBlockLink) return;
+        this._highlightBlocks(target.textContent);
+        this._activeBlockLink = target;
+    };
+
+    /**
+     * Clears tracked link interaction state along with canvas highlights.
+     * @private
+     */
+    this._resetBlockLinkHighlights = function () {
+        this._hoveredBlockLink = null;
+        this._focusedBlockLink = null;
+        this._clearBlockHighlights();
     };
 
     /**
@@ -1322,6 +1398,7 @@ function AIDebuggerWidget() {
      */
     this._clearBlockHighlights = function () {
         clearTimeout(this._changeGlowTimer);
+        this._activeBlockLink = null;
         const ids = this._highlightedBlocks || [];
         this._highlightedBlocks = [];
         if (ids.length === 0 || !this.activity || !this.activity.blocks) return;
@@ -1400,7 +1477,10 @@ function AIDebuggerWidget() {
             this._highlightedBlocks = ids.filter(id => blocks.blockList[id]);
             this._highlightedBlocks.forEach(id => blocks.blockList[id].highlight());
             if (typeof this.activity.refreshCanvas === "function") this.activity.refreshCanvas();
-            this._changeGlowTimer = setTimeout(() => this._clearBlockHighlights(), CHANGE_GLOW_MS);
+            this._changeGlowTimer = setTimeout(() => {
+                this._clearBlockHighlights();
+                this._syncBlockLinkHighlights(this._hoveredBlockLink || this._focusedBlockLink);
+            }, CHANGE_GLOW_MS);
         });
     };
 
@@ -1658,6 +1738,7 @@ function AIDebuggerWidget() {
         this.promptCount = 0; // Reset prompt count
         this.conversationId = this._generateConversationId();
         this._removeTypingIndicator(null);
+        this._resetBlockLinkHighlights();
         this.chatLog.replaceChildren();
 
         if (this._lifecycle.hasConsent()) {
@@ -1770,6 +1851,7 @@ function AIDebuggerWidget() {
      * @private
      */
     this._clearChat = function () {
+        this._resetBlockLinkHighlights();
         this.chatLog.replaceChildren();
         this.activity.textMsg(_("Chat cleared."));
     };
@@ -2254,41 +2336,177 @@ function AIDebuggerWidget() {
     };
 
     /**
-     * Scales the widget window
+     * Safely returns computed style for real DOM elements, or null for mock objects.
+     * @param {Element|null} el
+     * @returns {CSSStyleDeclaration|null}
      * @private
      */
-    this._scale = function () {
-        const frame = this.widgetWindow.getWidgetFrame();
-        if (this.widgetWindow.isMaximized()) {
-            const body = this.widgetWindow.getWidgetBody();
+    this._getElementStyle = function (el) {
+        if (
+            !el ||
+            typeof window === "undefined" ||
+            typeof window.getComputedStyle !== "function" ||
+            (typeof Element !== "undefined" && !(el instanceof Element))
+        ) {
+            return null;
+        }
+        return window.getComputedStyle(el);
+    };
+
+    /**
+     * Measures an element's rendered height or falls back when unavailable.
+     * @param {HTMLElement|null} el
+     * @param {number} [fallback=0]
+     * @returns {number}
+     * @private
+     */
+    this._measureElementHeight = function (el, fallback = 0) {
+        if (!el) return fallback;
+        const rectHeight =
+            typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect().height : 0;
+        if (rectHeight > 0) return rectHeight;
+        const computedHeight = parseFloat(this._getElementStyle(el)?.height) || 0;
+        if (computedHeight > 0) return computedHeight;
+        return el.offsetHeight > 0 ? el.offsetHeight : fallback;
+    };
+
+    /**
+     * Resolves the window frame, titlebar, and border height for the debugger body.
+     * @param {HTMLElement} body
+     * @returns {{frame: HTMLElement|null, topBarHeight: number, widgetToolbarHeight: number, borderY: number}}
+     * @private
+     */
+    this._getChromeMetrics = function (body) {
+        const FALLBACK_TOPBAR_HEIGHT = 29;
+        const FALLBACK_FRAME_BORDER = 4;
+
+        const frame =
+            body?.closest?.(".windowFrame") ??
+            body?.parentElement ??
+            this.widgetWindow?.getWidgetFrame?.() ??
+            null;
+        const topBar =
+            frame?.querySelector?.(".wfTopBar") ?? this.widgetWindow?.getDragElement?.() ?? null;
+        const topBarHeight = this._measureElementHeight(topBar, FALLBACK_TOPBAR_HEIGHT);
+
+        const winBody = body?.closest?.(".wfWinBody") ?? body?.parentElement ?? null;
+        const winBodyStyle = this._getElementStyle(winBody);
+        const isColumnToolbar =
+            (winBody?.style?.flexDirection === "column" ||
+                winBodyStyle?.flexDirection === "column") &&
+            winBodyStyle?.display !== "none";
+        const widgetToolbar = isColumnToolbar
+            ? (winBody?.querySelector?.(".wfbToolbar") ?? null)
+            : null;
+        const widgetToolbarHeight = this._measureElementHeight(widgetToolbar, 0);
+
+        let borderY = FALLBACK_FRAME_BORDER;
+        const offsetDelta = frame ? frame.offsetHeight - frame.clientHeight : 0;
+        const frameStyle = offsetDelta > 0 ? null : this._getElementStyle(frame);
+        if (offsetDelta > 0) {
+            borderY = offsetDelta;
+        } else if (frameStyle) {
+            const parsedBorders =
+                (parseFloat(frameStyle.borderTopWidth) || 0) +
+                (parseFloat(frameStyle.borderBottomWidth) || 0);
+            if (parsedBorders > 0) {
+                borderY = parsedBorders;
+            }
+        }
+
+        return { frame, topBarHeight, widgetToolbarHeight, borderY };
+    };
+
+    /**
+     * Computes vertical viewport pixels reserved for application toolbars,
+     * widget window chrome, column-mode widget toolbar, and outer viewport margin.
+     * @param {HTMLElement} body
+     * @returns {number}
+     * @private
+     */
+    this._getMaxHeightOffset = function (body) {
+        const FALLBACK_TOOLBAR_BOTTOM = 64;
+        const VIEWPORT_BOTTOM_MARGIN = 16;
+
+        let toolbarBottom = FALLBACK_TOOLBAR_BOTTOM;
+        if (
+            typeof window !== "undefined" &&
+            typeof window.widgetWindows?._getToolbarBottom === "function"
+        ) {
+            toolbarBottom = window.widgetWindows._getToolbarBottom();
+        } else if (typeof document !== "undefined") {
+            const mainToolbar = document.querySelector("#toolbars .main-nav-container");
+            const auxToolbar = document.getElementById("aux-toolbar");
+            if (mainToolbar && typeof mainToolbar.getBoundingClientRect === "function") {
+                const mainRect = mainToolbar.getBoundingClientRect();
+                if (mainRect.bottom > 0) {
+                    toolbarBottom = mainRect.bottom;
+                }
+            }
+            if (
+                auxToolbar &&
+                this._getElementStyle(auxToolbar)?.display !== "none" &&
+                typeof auxToolbar.getBoundingClientRect === "function"
+            ) {
+                const auxRect = auxToolbar.getBoundingClientRect();
+                if (auxRect.bottom > toolbarBottom) {
+                    toolbarBottom = auxRect.bottom;
+                }
+            }
+        }
+
+        const { topBarHeight, widgetToolbarHeight, borderY } = this._getChromeMetrics(body);
+
+        return Math.ceil(
+            toolbarBottom + topBarHeight + widgetToolbarHeight + borderY + VIEWPORT_BOTTOM_MARGIN
+        );
+    };
+
+    /**
+     * Applies responsive widget body sizing while preserving exact maximize/restore dimensions.
+     * @param {HTMLElement} body
+     * @param {boolean} maximized
+     * @private
+     */
+    this._applyWindowBounds = function (body, maximized) {
+        if (maximized) {
             body.style.width = "100%";
             body.style.height = "100%";
             body.style.maxWidth = "";
             body.style.maxHeight = "";
-        } else {
-            const body = this.widgetWindow.getWidgetBody();
-            const toolbar = body.parentElement?.querySelector(".wfbToolbar");
-            const toolbarWidth =
-                window.innerWidth > 600 ? toolbar?.getBoundingClientRect().width || 0 : 0;
-            const availableWidth = Math.max(0, window.innerWidth - toolbarWidth - 32);
-            body.style.width = `${Math.min(CHATWIDTH, availableWidth)}px`;
-            body.style.maxWidth = "calc(100vw - 32px)";
-            body.style.maxHeight = "calc(100vh - 80px)";
-            body.style.boxSizing = "border-box";
-            const frameTop = frame.getBoundingClientRect().top;
-            const titleBar = this.widgetWindow.getDragElement();
-            const titleBarHeight =
-                titleBar.getBoundingClientRect().height || titleBar.offsetHeight || 29;
-            const frameBorderHeight = frame.offsetHeight - frame.clientHeight || 4;
-            const availableHeight =
-                window.innerHeight - frameTop - titleBarHeight - frameBorderHeight;
-            const bodyHeight = Math.max(0, Math.min(CHATHEIGHT, availableHeight));
-
-            body.style.height = `${bodyHeight}px`;
-            frame.style.minHeight = this.widgetWindow._rolled
-                ? "0px"
-                : `${Math.min(420, bodyHeight + titleBarHeight + frameBorderHeight)}px`;
+            return;
         }
+
+        const toolbar = body.parentElement?.querySelector?.(".wfbToolbar");
+        const toolbarWidth =
+            window.innerWidth > 600 ? toolbar?.getBoundingClientRect?.().width || 0 : 0;
+        const availableWidth = Math.max(0, window.innerWidth - toolbarWidth - 32);
+        body.style.width = `${Math.min(CHATWIDTH, availableWidth)}px`;
+        body.style.maxWidth = "calc(100vw - 32px)";
+        body.style.maxHeight = `calc(100vh - ${this._getMaxHeightOffset(body)}px)`;
+        body.style.boxSizing = "border-box";
+
+        const { frame, topBarHeight, widgetToolbarHeight, borderY } = this._getChromeMetrics(body);
+        if (frame && typeof frame.getBoundingClientRect === "function") {
+            const frameTop = frame.getBoundingClientRect().top;
+            const availableHeight =
+                window.innerHeight - frameTop - topBarHeight - widgetToolbarHeight - borderY;
+            const bodyHeight = Math.max(0, Math.min(CHATHEIGHT, availableHeight));
+            body.style.height = `${bodyHeight}px`;
+            frame.style.minHeight = this.widgetWindow?._rolled
+                ? "0px"
+                : `${Math.min(420, bodyHeight + topBarHeight + borderY)}px`;
+        } else {
+            body.style.height = `${CHATHEIGHT}px`;
+        }
+    };
+
+    /**
+     * Scales the widget window
+     * @private
+     */
+    this._scale = function () {
+        this._applyWindowBounds(this.widgetWindow.getWidgetBody(), this.widgetWindow.isMaximized());
     };
 }
 
