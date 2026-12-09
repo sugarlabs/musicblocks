@@ -19,6 +19,7 @@ global._ = jest.fn(str => str);
 global.window = { btoa: str => Buffer.from(str, "binary").toString("base64") };
 
 const rhythm = require("../musicutils-rhythm");
+const constants = require("../musicutils-constants");
 const musicutils = require("../musicutils");
 
 const readSource = name => fs.readFileSync(path.join(__dirname, "..", name), "utf8");
@@ -30,6 +31,18 @@ describe("musicutils-rhythm", () => {
         // MusicBlocks-specific meaning, unlike reducedFraction's HTML/NSYMBOLS display.
         expect(rhythm.reducedFraction(4, 8)).toContain("2");
         expect(rhythm.reducedFraction(3, 9)).toContain("3");
+    });
+
+    it("handles decimal inputs without floating-point modulo drift", () => {
+        expect(rhythm.reducedFraction(0.1, 0.3)).toBe("1<br>&mdash;<br>3<br><br>");
+        expect(rhythm.reducedFraction(0.5, 1)).toBe(
+            "1<br>&mdash;<br>2<br>" + constants.NSYMBOLS[2]
+        );
+        expect(rhythm.reducedFraction(1.5, 2.5)).toBe("3<br>&mdash;<br>5<br><br>");
+        expect(rhythm.reducedFraction(0.3, 1)).toBe("3<br>&mdash;<br>10<br><br>");
+        expect(rhythm.reducedFraction(0, 0.5)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.reducedFraction(0.5, 0)).toBe("1<br>&mdash;<br>0<br><br>");
+        expect(rhythm.reducedFraction(-0.5, 1)).toBe("1<br>&mdash;<br>-2<br><br>");
     });
 
     it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
