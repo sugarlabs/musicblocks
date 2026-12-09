@@ -500,6 +500,14 @@ describe("Utility Logic Functions", () => {
             expect(rgbToHex(0, 0, 0)).toBe("#000000");
             expect(rgbToHex(255, 255, 255)).toBe("#ffffff");
         });
+
+        it("clamps out-of-range, negative, floating-point, and NaN channel values", () => {
+            expect(rgbToHex(-1, 0, 0)).toBe("#000000");
+            expect(rgbToHex(300, 0, 0)).toBe("#ff0000");
+            expect(rgbToHex(255, 128, 12.7)).toBe("#ff800d");
+            expect(rgbToHex(255, 0, NaN)).toBe("#ff0000");
+            expect(rgbToHex(null, undefined, "invalid")).toBe("#000000");
+        });
     });
 
     describe("hexToRGB()", () => {
@@ -697,6 +705,23 @@ describe("Utility Logic Functions", () => {
             expect(isUnsafeObjectKey("myPlugin")).toBe(false);
             expect(isUnsafeObjectKey("FLOWPLUGINS")).toBe(false);
             expect(isUnsafeObjectKey("")).toBe(false);
+        });
+
+        it("flags non-string representations of reserved keys", () => {
+            expect(isUnsafeObjectKey(["__proto__"])).toBe(true);
+            expect(isUnsafeObjectKey(["constructor"])).toBe(true);
+            expect(isUnsafeObjectKey(["prototype"])).toBe(true);
+            expect(isUnsafeObjectKey(new String("__proto__"))).toBe(true);
+            expect(isUnsafeObjectKey({ toString: () => "__proto__" })).toBe(true);
+        });
+
+        it("allows null, undefined, numbers, and ordinary objects", () => {
+            expect(isUnsafeObjectKey(null)).toBe(false);
+            expect(isUnsafeObjectKey(undefined)).toBe(false);
+            expect(isUnsafeObjectKey(0)).toBe(false);
+            expect(isUnsafeObjectKey(42)).toBe(false);
+            expect(isUnsafeObjectKey({})).toBe(false);
+            expect(isUnsafeObjectKey(["safeKey"])).toBe(false);
         });
     });
 

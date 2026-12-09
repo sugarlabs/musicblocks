@@ -2,6 +2,7 @@ require("../turtle");
 const Turtle = global.Turtle;
 // Mock all external dependencies
 global.importMembers = jest.fn();
+global.escapeHTML = require("../utils/utils-logic").escapeHTML;
 const defaultSingerState = () => ({
     attack: [],
     decay: [],
@@ -800,6 +801,37 @@ describe("Turtle.TurtleModel", () => {
             expect(startBlock.overrideName).toBe("");
             expect(startBlock.collapseText.text).toBe("");
         });
+
+        it("renames without throwing when start block has not been collapsed (collapseText is null)", () => {
+            const startBlock = {
+                overrideName: "",
+                collapseText: null,
+                value: null,
+                regenerateArtwork: jest.fn()
+            };
+            const model = new Turtle.TurtleModel(activity, 0, "old", turtles, startBlock);
+
+            expect(() => model.rename("Mr. Mouse")).not.toThrow();
+            expect(model._name).toBe("Mr. Mouse");
+            expect(startBlock.overrideName).toBe("Mr. Mouse");
+            expect(startBlock.collapseText).toBeNull();
+            expect(startBlock.regenerateArtwork).toHaveBeenCalledWith(false);
+            expect(startBlock.value).toBe(4);
+        });
+
+        it("renames without throwing when start block collapseText is undefined", () => {
+            const startBlock = {
+                overrideName: "",
+                value: null,
+                regenerateArtwork: jest.fn()
+            };
+            const model = new Turtle.TurtleModel(activity, 0, "old", turtles, startBlock);
+
+            expect(() => model.rename("Mr. Mouse")).not.toThrow();
+            expect(model._name).toBe("Mr. Mouse");
+            expect(startBlock.overrideName).toBe("Mr. Mouse");
+            expect(startBlock.collapseText).toBeUndefined();
+        });
     });
 });
 
@@ -1320,6 +1352,23 @@ describe("Turtle.TurtleView", () => {
             expect(view.painter.svgOutput).toContain(">hi</text>");
         });
 
+        it("escapes the text and font so the svg stays well formed", () => {
+            const view = makeView();
+            view.painter.font = 'Tom "&" Jerry';
+
+            view.doShowText(20, "Tom & Jerry <3");
+
+            expect(view._media[0].text).toBe("Tom & Jerry <3");
+            const doc = new DOMParser().parseFromString(
+                '<svg xmlns="http://www.w3.org/2000/svg">' + view.painter.svgOutput + "</svg>",
+                "image/svg+xml"
+            );
+            expect(doc.querySelector("parsererror")).toBeNull();
+            const text = doc.querySelector("text");
+            expect(text.textContent).toBe("Tom & Jerry <3");
+            expect(text.getAttribute("font-family")).toBe('Tom "&" Jerry');
+        });
+
         it("draws an empty string as a single empty line", () => {
             const view = makeView();
 
@@ -1327,6 +1376,62 @@ describe("Turtle.TurtleView", () => {
 
             expect(view._media).toHaveLength(1);
             expect(view._media[0].text).toBe("");
+        });
+
+        it("advances the artwork revision so a cached thumbnail is invalidated", () => {
+            const view = makeView();
+            view.activity.artworkRevision = 0;
+
+            view.doShowText(20, "hi");
+
+            expect(view.activity.artworkRevision).toBe(1);
+        });
+
+        it("does not advance the artwork revision when there is no text to draw", () => {
+            const view = makeView();
+            view.activity.artworkRevision = 0;
+
+            view.doShowText(20, null);
+
+            expect(view.activity.artworkRevision).toBe(0);
+        });
+
+        it("safely converts a dictionary defining a toString key and allows execution to continue", () => {
+            const view = makeView();
+            const dictWithToString = { toString: "not-a-function", key: "value" };
+
+            expect(() => view.doShowText(20, dictWithToString)).not.toThrow();
+            expect(() => view.doShowText(20, "after")).not.toThrow();
+
+            expect(view._media).toHaveLength(2);
+            expect(view._media[0].text).toBe("[object Object]");
+            expect(view._media[1].text).toBe("after");
+        });
+
+        it("safely handles null-prototype dictionaries and arrays whose elements override toString", () => {
+            const view = makeView();
+            const nullProto = Object.create(null);
+            nullProto.toString = null;
+
+            expect(() => view.doShowText(20, nullProto)).not.toThrow();
+            expect(() => view.doShowText(20, [1, { toString: "bad" }])).not.toThrow();
+
+            expect(view._media).toHaveLength(2);
+            expect(view._media[0].text).toBe("[object Object]");
+            expect(view._media[1].text).toBe("[object Array]");
+        });
+
+        it("ignores undefined text and null/object size without throwing", () => {
+            const view = makeView();
+            view.activity.artworkRevision = 0;
+
+            expect(() => view.doShowText(20, undefined)).not.toThrow();
+            expect(() => view.doShowText(null, "hi")).not.toThrow();
+            expect(() => view.doShowText({ toString: "bad" }, "hi")).not.toThrow();
+
+            expect(view.turtles.stage.addChild).not.toHaveBeenCalled();
+            expect(view._media).toEqual([]);
+            expect(view.activity.artworkRevision).toBe(0);
         });
     });
 

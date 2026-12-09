@@ -53,7 +53,7 @@ const MusicKeyboardEditing = {
      *
      * @param {Object} deps - Values from the MusicKeyboard constructor's scope.
      * @param {number} deps.FAKEBLOCKNUMBER - Block numbers at or above this are padding keys.
-     * @param {string} deps.beginnerMode - localStorage.beginnerMode when the widget was made.
+     * @param {boolean} deps.beginnerMode - Whether the keyboard was in beginner mode when it was made.
      * @param {Function} deps.resolveSynthNoteName - Maps a note name and octave to a synth note.
      * @param {Function} deps.fillChromaticGaps - Pads a note list out to a chromatic layout.
      * @returns {void}
@@ -96,6 +96,13 @@ const MusicKeyboardEditing = {
             for (const wheel of wheels) {
                 if (wheel && typeof wheel.removeWheel === "function") wheel.removeWheel();
             }
+            this._menuWheel = null;
+            this._pitchWheel = null;
+            this._tabsWheel = null;
+            this._exitWheel = null;
+            this._durationWheel = null;
+            this._accidentalsWheel = null;
+            this._octavesWheel = null;
             MusicKeyboardEditing._wheelMenuOwner = null;
         };
 
@@ -177,6 +184,9 @@ const MusicKeyboardEditing = {
          * @param {string} start - The start attribute of the cell.
          */
         this._createpiesubmenu = function (cellId, start) {
+            // Rebuilding the menu for the same owner must remove the old wheels
+            // first: wheelnav's keydown listener lives on the wheel instance.
+            this._closeWheelMenu();
             this._claimWheelMenu();
             docById("wheelDivptm").style.display = "";
             docById("wheelDivptm").style.zIndex = "10001";
@@ -238,7 +248,8 @@ const MusicKeyboardEditing = {
             this._tabsWheel.createWheel(tabsLabels);
 
             this._durationWheel.colors = platformColor.pitchWheelcolors;
-            this._durationWheel.keynavigateEnabled = false;
+            // Arrow keys must select a duration after Enter opens this submenu.
+            this._durationWheel.keynavigateEnabled = true;
             this._durationWheel.slicePathFunction = slicePath().DonutSlice;
             this._durationWheel.slicePathCustom = slicePath().DonutSliceCustomization();
             this._durationWheel.slicePathCustom.minRadiusPercent = 0.7;
@@ -354,6 +365,9 @@ const MusicKeyboardEditing = {
 
                 return item;
             });
+            // Rebuilding replaces the duration row; close the wheel so focus is
+            // not left on a removed cell and stale listeners are cleaned up.
+            this._closeWheelMenu();
             this._createTable();
         };
 
@@ -413,18 +427,27 @@ const MusicKeyboardEditing = {
          */
         this._divideNotes = function (start, divideNoteBy) {
             start = parseInt(start, 10);
+            const minimumDuration = beginnerMode ? 0.125 : 0.0625;
+            let end = start;
+            let nextStart = Infinity;
+            for (const note of this._notesPlayed) {
+                if (parseInt(note.startTime, 10) === start) {
+                    if (note.duration / divideNoteBy >= minimumDuration) {
+                        end = Math.max(end, start + note.duration * 1000);
+                    }
+                } else if (note.startTime > start) {
+                    nextStart = Math.min(nextStart, note.startTime);
+                }
+            }
+
+            // A duration edit can make the subdivisions outgrow the recorded gap.
+            const shift = divideNoteBy > 1 ? Math.ceil(Math.max(0, end - nextStart)) : 0;
 
             this._notesPlayed = this._notesPlayed.reduce(function (prevValue, curValue) {
                 let newcurValue, newcurValue2, oldcurValue;
                 if (parseInt(curValue.startTime, 10) === start) {
-                    if (beginnerMode === "true") {
-                        if (curValue.duration / divideNoteBy < 0.125) {
-                            return prevValue.concat([curValue]);
-                        }
-                    } else {
-                        if (curValue.duration / divideNoteBy < 0.0625) {
-                            return prevValue.concat([curValue]);
-                        }
+                    if (curValue.duration / divideNoteBy < minimumDuration) {
+                        return prevValue.concat([curValue]);
                     }
 
                     newcurValue = Object.assign({}, curValue);
@@ -444,6 +467,9 @@ const MusicKeyboardEditing = {
                     return prevValue;
                 }
 
+                if (curValue.startTime > start) {
+                    curValue.startTime += shift;
+                }
                 return prevValue.concat([curValue]);
             }, []);
 

@@ -1811,6 +1811,13 @@ class Block {
                             platformColor.blockText
                         );
                         break;
+                    case "chordbuilder":
+                        that.collapseText = new createjs.Text(
+                            _("chords"),
+                            fontSize + "px Sans",
+                            platformColor.blockText
+                        );
+                        break;
                     case "status":
                         that.collapseText = new createjs.Text(
                             _("status"),
@@ -2834,6 +2841,10 @@ class Block {
 
         this.updateCache();
         this.unhighlight();
+        if (typeof this.blocks._updateViewportGrid === "function") {
+            this.blocks._updateViewportGrid(thisBlock);
+        }
+        this._updateAccessibleElement();
         this.activity.refreshCanvas();
     }
 
@@ -3588,6 +3599,8 @@ class Block {
             const onLongPress = () => {
                 that.blocks.activeBlock = that.blockIndex;
                 that._triggerLongPress = true;
+                that.blocks.dragStartX = undefined;
+                that.blocks.dragStartY = undefined;
                 window._contextWheelIgnoreNextClick = that._longPressButton === 0;
                 window._contextWheelIgnoreNextMouseUp = true;
                 that.blocks.triggerLongPress();
@@ -3608,6 +3621,8 @@ class Block {
                     this.expandButtonBitmap.getBounds().contains(localPoint.x, localPoint.y);
 
                 if (isColExpClick) {
+                    that.blocks.dragStartX = undefined;
+                    that.blocks.dragStartY = undefined;
                     that.activity.trashcan.hide();
                     return;
                 }
@@ -4059,6 +4074,11 @@ class Block {
             }
         }
 
+        if (dragEnded) {
+            this.blocks.dragStartX = undefined;
+            this.blocks.dragStartY = undefined;
+        }
+
         if (hideDOM) {
             // Did the mouse move out off the block? If so, hide the
             // label DOM element.
@@ -4296,23 +4316,6 @@ class Block {
 
         const labelElem = _getStatic("labelDiv");
 
-        const safetext = text => {
-            // Best to avoid using these special characters in text strings
-            // without first converting them to their "safe" form.
-            const table = {
-                "<": "lt",
-                ">": "gt",
-                '"': "quot",
-                "'": "apos",
-                "&": "amp",
-                "\r": "#10",
-                "\n": "#13"
-            };
-            return text.toString().replace(/[<>"'\r\n&]/g, chr => {
-                return "&" + table[chr] + ";";
-            });
-        };
-
         if (this.name === "text") {
             // Create a new input element for this block
             const el = document.createElement("input");
@@ -4329,7 +4332,7 @@ class Block {
             labelElem.appendChild(el);
 
             this.label = el;
-            this.label.value = safetext(labelValue);
+            this.label.value = labelValue;
             this.label.style.display = "";
             labelElem.classList.add("hasKeyboard");
 
@@ -4922,7 +4925,7 @@ class Block {
                 labelElem.appendChild(el);
 
                 this.label = el;
-                this.label.value = safetext(labelValue);
+                this.label.value = labelValue;
                 labelElem.classList.add("hasKeyboard");
 
                 // set the position of cursor to the end (for number value)
@@ -5516,13 +5519,28 @@ class Block {
             (this.protoblock && this.protoblock.staticLabels && this.protoblock.staticLabels[0]) ||
             this.name ||
             "block";
-        if (
-            this.value !== null &&
-            this.value !== undefined &&
-            this.value !== "" &&
-            !(typeof this.value === "string" && this.value.startsWith("data:"))
-        ) {
-            return `${name}, value: ${this.value}`;
+        // A start block carries its turtle number, which means nothing to a listener.
+        if (this.name === "start") {
+            return `${name} block`;
+        }
+        // A file block holds [filename, contents], and the contents can be a data URL or the
+        // whole text of the file, so announce only the filename.
+        let value = this.value;
+        if (["audiofile", "loadFile"].includes(this.name) && Array.isArray(value)) {
+            value = value.slice(0, 1);
+        }
+        // Other blocks can hold a list of values, such as a sample's [name, dataURL, pitch,
+        // octave]. Announce every part except empty ones and data: or blob: URLs (a recorded
+        // sample keeps its blob: URL as both name and data).
+        const parts = (Array.isArray(value) ? value : [value]).filter(
+            part =>
+                part !== null &&
+                part !== undefined &&
+                part !== "" &&
+                !(typeof part === "string" && /^(data|blob):/.test(part))
+        );
+        if (parts.length > 0) {
+            return `${name}, value: ${parts.join(", ")}`;
         }
         return `${name} block`;
     }
@@ -5561,6 +5579,12 @@ class Block {
         }
         this._removeAccessibleElement();
 
+        // Hidden connector blocks have no size and no artwork (see ignore()), so
+        // they must not become empty keyboard and screen-reader stops.
+        if (this.name === "hidden" || this.name === "hiddennoflow") {
+            return null;
+        }
+
         const container = Block.getAccessibleContainer();
         if (!container || typeof container.appendChild !== "function") {
             return null;
@@ -5575,9 +5599,22 @@ class Block {
         }
 
         el.setAttribute("aria-label", this.getAccessibleLabel());
+        this._syncAccessibleExpanded(el);
+
+        // The value is often set after this element is created (project load, undo,
+        // programmatic changes), so refresh the label when the block gains focus.
+        el.addEventListener("focus", () => this._updateAccessibleElement());
 
         el.addEventListener("keydown", event => {
-            if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+            const isActivateKey =
+                event.key === "Enter" || event.key === " " || event.key === "Spacebar";
+            if (isActivateKey && event.shiftKey && this.isCollapsible()) {
+                // Shift+Enter / Shift+Space collapses or expands the block, the way the
+                // collapse button does for a pointer. Plain Enter / Space still activates it.
+                event.preventDefault();
+                event.stopPropagation();
+                this.collapseToggle();
+            } else if (isActivateKey) {
                 event.preventDefault();
                 event.stopPropagation();
                 this.activate();
@@ -5628,6 +5665,22 @@ class Block {
             this.accessibleElement.id = "accessible-block-" + this.blockIndex;
         }
         this.accessibleElement.setAttribute("aria-label", this.getAccessibleLabel());
+        this._syncAccessibleExpanded(this.accessibleElement);
+    }
+
+    /**
+     * Tell assistive technology whether a collapsible block is expanded.
+     * Blocks that cannot collapse carry no aria-expanded attribute.
+     * @private
+     * @param {HTMLElement} el - The accessible mirror element.
+     * @returns {void}
+     */
+    _syncAccessibleExpanded(el) {
+        if (this.isCollapsible()) {
+            el.setAttribute("aria-expanded", String(!this.collapsed));
+        } else {
+            el.removeAttribute("aria-expanded");
+        }
     }
 }
 

@@ -269,6 +269,8 @@ class Painter {
      * @private
      */
     _scheduleCanvasUpdate() {
+        this.activity.artworkRevision = (this.activity.artworkRevision || 0) + 1;
+
         if (this._pendingCanvasUpdate) {
             return; // Already scheduled
         }
@@ -1107,23 +1109,48 @@ class Painter {
     }
 
     /**
+     * Extracts and validates finite control-point coordinates.
+     *
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
+     * @returns {number[]|null} [x, y] pair or null if invalid
+     */
+    _parseControlPoint(vector, optY) {
+        const x = Array.isArray(vector) ? vector[0] : vector;
+        const y = Array.isArray(vector) ? vector[1] : optY;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return null;
+        }
+        return [x, y];
+    }
+
+    /**
      * Sets control point 1 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint1(vector) {
-        this.cp1x = vector[0];
-        this.cp1y = vector[1];
+    setControlPoint1(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp1x, this.cp1y] = point;
     }
 
     /**
      * Sets control point 2 for bezier curve.
      *
-     * @param {List} [x coordinate, y coordinate]
+     * @param {Array|number} vector - [x coordinate, y coordinate] or x coordinate
+     * @param {number} [optY] - y coordinate if vector is a number
      */
-    setControlPoint2(vector) {
-        this.cp2x = vector[0];
-        this.cp2y = vector[1];
+    setControlPoint2(vector, optY) {
+        const point = this._parseControlPoint(vector, optY);
+        if (!point) {
+            return;
+        }
+        [this.cp2x, this.cp2y] = point;
     }
 
     /**
@@ -1137,6 +1164,18 @@ class Painter {
         const cp1y = this.cp1y;
         const cp2x = this.cp2x;
         const cp2y = this.cp2y;
+
+        if (
+            !Number.isFinite(x2) ||
+            !Number.isFinite(y2) ||
+            !Number.isFinite(cp1x) ||
+            !Number.isFinite(cp1y) ||
+            !Number.isFinite(cp2x) ||
+            !Number.isFinite(cp2y)
+        ) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
 
         let fx, fy;
         let ax, ay, bx, by, cx, cy, dx, dy;
@@ -1508,6 +1547,11 @@ class Painter {
      * @param dy - change in y coordinate
      */
     doScrollXY(dx, dy) {
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+            this.turtles.activity.errorMsg(NANERRORMSG);
+            return;
+        }
+
         // Scroll canvas uses SCROLL_CANVAS_SCALE multiplier for buffer sizing
 
         const imgData = this.turtle.ctx.getImageData(

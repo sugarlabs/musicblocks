@@ -58,13 +58,28 @@ function setupDrumActions(activity) {
          * @returns {String}
          */
         static GetDrumname(drum) {
-            if (typeof drum === "string" && drum.slice(0, 4) === "http") return drum;
+            if (typeof drum !== "string") return DEFAULTDRUM;
+            const trimmed = drum.trim();
+            if (trimmed.slice(0, 4) === "http") return trimmed;
 
-            for (const [, value] of Object.entries(DRUMNAMES)) {
-                if (value[0] === drum) {
-                    return value[1];
-                } else if (value[1] === drum) {
-                    return drum;
+            const target = trimmed.toLowerCase();
+            if (!target) return DEFAULTDRUM;
+            const targetNoSpaces = target.replace(/\s+/g, "");
+
+            if (typeof DRUMNAMES === "object" && DRUMNAMES !== null) {
+                for (const [, value] of Object.entries(DRUMNAMES)) {
+                    if (!value) continue;
+                    const localized = typeof value[0] === "string" ? value[0].toLowerCase() : "";
+                    const english = typeof value[1] === "string" ? value[1].toLowerCase() : "";
+                    if (
+                        localized === target ||
+                        english === target ||
+                        (targetNoSpaces &&
+                            (localized.replace(/\s+/g, "") === targetNoSpaces ||
+                                english.replace(/\s+/g, "") === targetNoSpaces))
+                    ) {
+                        return value[1];
+                    }
                 }
             }
 
@@ -198,16 +213,71 @@ function setupDrumActions(activity) {
          * @param {Number} blk - corresponding Block index in blocks.blockList
          */
         static playNoise(noise, turtle, blk) {
-            let noisename = noise;
-            for (const n in NOISENAMES) {
-                if (NOISENAMES[n][0] === noise) {
-                    noisename = NOISENAMES[n][1];
-                    break;
-                } else if (NOISENAMES[n][1] === noise) {
-                    noisename = noise;
-                    break;
+            if (typeof noise !== "string") return;
+            const trimmed = noise.trim();
+            if (!trimmed) return;
+            const target = trimmed.toLowerCase();
+            const targetNoSpaces = target.replace(/\s+/g, "");
+
+            // A noise sample can be loaded from a URL, just as a drum can. Only the
+            // scheme is lower-cased; the rest of the URL is case-sensitive.
+            let noisename = null;
+            const schemeMatch = /^(https?):\/\//i.exec(trimmed);
+            if (schemeMatch) {
+                // Validate the whole value, so a malformed URL such as "http://?"
+                // is ignored instead of stored as a broken sample.
+                try {
+                    if (new URL(trimmed).hostname) {
+                        noisename =
+                            schemeMatch[1].toLowerCase() + trimmed.slice(schemeMatch[1].length);
+                    }
+                } catch {
+                    // Not a valid URL; ignore the value.
                 }
             }
+
+            if (!noisename && typeof NOISENAMES === "object" && NOISENAMES !== null) {
+                for (const [, value] of Object.entries(NOISENAMES)) {
+                    if (!value) continue;
+                    const localized =
+                        typeof value[0] === "string" ? value[0].trim().toLowerCase() : "";
+                    const english =
+                        typeof value[1] === "string" ? value[1].trim().toLowerCase() : "";
+                    const localizedNoSpaces = localized.replace(/\s+/g, "");
+                    const englishNoSpaces = english.replace(/\s+/g, "");
+                    if (
+                        localized === target ||
+                        english === target ||
+                        (targetNoSpaces &&
+                            (localizedNoSpaces === targetNoSpaces ||
+                                englishNoSpaces === targetNoSpaces)) ||
+                        (localized &&
+                            (localized.startsWith(target + " ") ||
+                                localized.endsWith(" " + target))) ||
+                        (english &&
+                            (english.startsWith(target + " ") || english.endsWith(" " + target)))
+                    ) {
+                        noisename = value[1];
+                        break;
+                    }
+                }
+            }
+
+            if (!noisename) {
+                const colorMap = {
+                    white: "noise1",
+                    whitenoise: "noise1",
+                    brown: "noise2",
+                    brownnoise: "noise2",
+                    pink: "noise3",
+                    pinknoise: "noise3"
+                };
+                if (colorMap[target] || colorMap[targetNoSpaces]) {
+                    noisename = colorMap[target] || colorMap[targetNoSpaces];
+                }
+            }
+
+            if (!noisename) return;
 
             const tur = activity.turtles.ithTurtle(turtle);
 

@@ -800,6 +800,17 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain("sn4 r4 sn4 sn4");
     });
 
+    test("should write the drums of one note as a chord in drummode", () => {
+        activity.logo.notation.notationDrumStaging = {
+            0: [
+                [["bd", "sn"], 4, 0, null, 0, -1, false],
+                [["bd"], 4, 0, null, 0, -1, false]
+            ]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain("<bd sn>4 bd4");
+    });
+
     test("should keep drum voices out of the guitar tablature", () => {
         activity.logo.notation.notationDrumStaging = {
             0: [[["sn"], 4, 0, null, 0, -1, false]]
@@ -1286,5 +1297,75 @@ describe("processLilypondNotes - fractional tuplets", () => {
     it("leaves a whole tuplet alone", () => {
         const triplet = [["G4"], 1, 0, [3, 1], 2, -1, false, null];
         expect(exportNotes([triplet, triplet, triplet])).toContain("\\tuplet");
+    });
+});
+
+describe("saveLilypondOutput - strict mode and staging preservation", () => {
+    it("works when called as a bare function in strict mode", () => {
+        "use strict";
+        getScaleAndHalfSteps.mockReturnValueOnce([
+            ["C", "D♭", "E", "F", "G", "A♭", "B"],
+            [1, 3, 1, 2, 1, 3, 1]
+        ]);
+        const turtleList = [{ name: "start" }];
+        const activity = {
+            logo: {
+                notationNotes: {},
+                notation: {
+                    notationStaging: {
+                        0: ["key", "C", "freygish", [["C4"], 4, 0, null, 0, -1, false]]
+                    },
+                    notationDrumStaging: {}
+                },
+                notationOutput: "",
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+
+        const bareSave = saveLilypondOutput;
+        const result = bareSave(activity);
+
+        expect(result).toContain("freygish =");
+        expect(global.freygish).toBeUndefined();
+    });
+
+    it("does not mutate notationStaging when drum staging is present", () => {
+        const turtleList = [{ name: "start" }];
+        const originalMelodic = [[["G4"], 4, 0, null, 0, -1, false]];
+        const originalDrum = [[["snare drum"], 4, 0, null, 0, -1, false]];
+        const activity = {
+            logo: {
+                notationNotes: {},
+                notation: {
+                    notationStaging: { 0: originalMelodic },
+                    notationDrumStaging: { 0: originalDrum }
+                },
+                notationOutput: "",
+                guitarOutputHead: "",
+                guitarOutputEnd: "",
+                MIDIOutput: "",
+                synth: { inTemperament: "equal" }
+            },
+            turtles: { turtleList, getTurtle: t => turtleList[t] },
+            prepareExport: jest.fn(() => "{}")
+        };
+
+        const first = saveLilypondOutput(activity);
+        expect(Object.keys(activity.logo.notation.notationStaging)).toEqual(["0"]);
+        expect(activity.logo.notation.notationStaging[0]).toEqual(originalMelodic);
+
+        activity.logo.notationOutput = "";
+        activity.logo.notationNotes = {};
+        activity.logo.guitarOutputHead = "";
+        activity.logo.guitarOutputEnd = "";
+        activity.logo.MIDIOutput = "";
+
+        const second = saveLilypondOutput(activity);
+        expect(second).toBe(first);
     });
 });

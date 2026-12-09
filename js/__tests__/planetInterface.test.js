@@ -48,7 +48,8 @@ const mockActivity = {
     turtles: {},
     loading: false,
     prepareExport: jest.fn(),
-    _allClear: jest.fn()
+    _allClear: jest.fn(),
+    artworkRevision: 0
 };
 
 document.body.innerHTML = `
@@ -85,6 +86,11 @@ describe("PlanetInterface", () => {
     beforeEach(() => {
         planetInterface = new PlanetInterface(mockActivity);
         mockActivity.errorMsg.mockClear();
+        mockActivity.artworkRevision = 0;
+    });
+
+    afterEach(() => {
+        global.docById = docById;
     });
 
     test("hideMusicBlocks hides relevant elements and disables DOM events", () => {
@@ -133,7 +139,7 @@ describe("PlanetInterface", () => {
         jest.spyOn(planetInterface, "hideMusicBlocks").mockImplementation(() => {});
         jest.spyOn(planetInterface, "showPlanet").mockImplementation(() => {});
         planetInterface.openPlanet();
-        expect(planetInterface.saveLocally).toHaveBeenCalled();
+        expect(planetInterface.saveLocally).toHaveBeenCalledWith({ forceThumbnail: true });
         expect(planetInterface.hideMusicBlocks).toHaveBeenCalled();
         expect(planetInterface.showPlanet).toHaveBeenCalled();
     });
@@ -223,7 +229,8 @@ describe("PlanetInterface", () => {
                 projectId: "guitar",
                 repoName: "guitar-song",
                 hashedKey: "guitar-key",
-                displayName: "Guitar Song"
+                displayName: "Guitar Song",
+                remixedFrom: null
             });
         });
 
@@ -250,7 +257,23 @@ describe("PlanetInterface", () => {
                 projectId: "copy",
                 repoName: "",
                 hashedKey: "",
-                displayName: "Guitar Song (Copy)"
+                displayName: "Guitar Song (Copy)",
+                remixedFrom: null
+            });
+        });
+
+        test("returns the project a remix was made from", () => {
+            useProjects("remix", {
+                remix: {
+                    ProjectName: "Remix of Guitar Song",
+                    GitRepoData: { repoName: "remix-of-guitar-song", hashedKey: "remix-key" },
+                    RemixedFrom: { repoName: "guitar-song", projectName: "Guitar Song" }
+                }
+            });
+
+            expect(planetInterface.getCurrentGitRepoData().remixedFrom).toEqual({
+                repoName: "guitar-song",
+                projectName: "Guitar Song"
             });
         });
 
@@ -401,7 +424,7 @@ describe("PlanetInterface", () => {
         expect(window.scroll).toHaveBeenCalledWith(0, 0);
     });
 
-    test("saveLocally: svgData empty → saveLocally(data, null)", () => {
+    test("saveLocally: svgData empty → saveLocally(data, undefined)", () => {
         doSVG.mockReturnValue("");
         const D = { x: 1 };
         mockActivity.prepareExport.mockReturnValue(D);
@@ -411,7 +434,10 @@ describe("PlanetInterface", () => {
 
         return planetInterface.saveLocally().then(() => {
             expect(mockActivity.stage.update).toHaveBeenCalled();
-            expect(planetInterface.planet.ProjectStorage.saveLocally).toHaveBeenCalledWith(D, null);
+            expect(planetInterface.planet.ProjectStorage.saveLocally).toHaveBeenCalledWith(
+                D,
+                undefined
+            );
         });
     });
 
@@ -435,7 +461,7 @@ describe("PlanetInterface", () => {
         mockActivity.prepareExport.mockReturnValue("[full project]");
         await saveAfterLoad();
 
-        expect(saveLocally).toHaveBeenCalledWith("[full project]", null, "B");
+        expect(saveLocally).toHaveBeenCalledWith("[full project]", undefined, "B");
     });
 
     test("saveLocally handles unavailable Planet storage according to its failure option", async () => {
@@ -475,7 +501,119 @@ describe("PlanetInterface", () => {
         planetInterface.iframe = { style: { display: "none" } };
 
         await planetInterface.saveLocally();
-        expect(saveLocally).toHaveBeenCalledWith(D, null, "proj1");
+        expect(saveLocally).toHaveBeenCalledWith(D, undefined, "proj1");
+    });
+
+    test("Test 2 — Missing SVG: saveLocally with svgData='' preserves existing thumbnail in projectStorage", async () => {
+        doSVG.mockReturnValue("");
+        const D = { blocks: ["edited-notes"] };
+        mockActivity.prepareExport.mockReturnValue(D);
+        const saveLocally = jest.fn().mockResolvedValue();
+        planetInterface.planet = {
+            ProjectStorage: {
+                saveLocally,
+                getCurrentProjectID: () => "projB",
+                data: {
+                    Projects: {
+                        projB: {
+                            ProjectName: "heylooo",
+                            ProjectData: { blocks: ["old-notes"] },
+                            ProjectImage: "existing-turtle-thumbnail"
+                        }
+                    }
+                }
+            }
+        };
+        planetInterface.iframe = { style: { display: "none" } };
+
+        await planetInterface.saveLocally();
+        expect(saveLocally).toHaveBeenCalledWith(D, undefined, "projB");
+    });
+
+    test("Test 12 — Pencil/edit UI regression: editing project B without turtle graphics preserves both thumbnails on return to Planet", async () => {
+        const storageData = {
+            CurrentProject: "projA",
+            Projects: {
+                projA: {
+                    ProjectName: "My Project",
+                    ProjectData: { blocks: ["project-A-blocks"] },
+                    ProjectImage: "thumbnail-A"
+                },
+                projB: {
+                    ProjectName: "heylooo",
+                    ProjectData: { blocks: ["project-B-blocks"] },
+                    ProjectImage: "thumbnail-B"
+                }
+            }
+        };
+
+        const mockPlanet = {
+            ProjectStorage: {
+                data: storageData,
+                getCurrentProjectID: () => storageData.CurrentProject,
+                getCurrentProjectImage: () =>
+                    storageData.Projects[storageData.CurrentProject]?.ProjectImage || null,
+                saveLocally: jest.fn(async (data, image, id) => {
+                    const target = id ?? storageData.CurrentProject;
+                    if (!storageData.Projects[target]) return;
+                    if (data !== undefined) storageData.Projects[target].ProjectData = data;
+                    if (image !== undefined) storageData.Projects[target].ProjectImage = image;
+                })
+            },
+            open: jest.fn()
+        };
+
+        const localTabClickSpy = jest.fn();
+        planetInterface.planet = mockPlanet;
+        planetInterface.iframe = {
+            style: { display: "none", zIndex: "0" },
+            contentWindow: {
+                document: {
+                    getElementById: jest.fn(id =>
+                        id === "local-tab" ? { click: localTabClickSpy } : null
+                    )
+                }
+            }
+        };
+
+        // 1. User opens Project B (heylooo) through edit/pencil action
+        storageData.CurrentProject = "projB";
+
+        // 2. User rearranges blocks (no turtle graphics, svgData is empty)
+        doSVG.mockReturnValue("");
+        const updatedBlocksB = { blocks: ["project-B-modified-blocks"] };
+        mockActivity.prepareExport.mockReturnValue(updatedBlocksB);
+
+        const buffer = new ArrayBuffer(4 * 4 * 4); // all 0 (transparent)
+        const transparentCanvas = {
+            width: 4,
+            height: 4,
+            getContext: () => ({
+                getImageData: () => ({ data: new Uint8ClampedArray(buffer) })
+            }),
+            toDataURL: () => "data:image/png;base64,transparentStub"
+        };
+        const origDocById = global.docById;
+        global.docById = jest.fn(id => (id === "overlayCanvas" ? transparentCanvas : null));
+
+        try {
+            // 3. User saves and re-opens Planet (showPlanet)
+            await planetInterface.saveLocally();
+            planetInterface.showPlanet();
+
+            // 4. Invariant: planet.open must be called with null, NEVER a transparent overlay
+            expect(mockPlanet.open).toHaveBeenCalledWith(null);
+            expect(localTabClickSpy).toHaveBeenCalled();
+
+            // 5. Invariant: Project B's thumbnail remains thumbnail-B and data is updated
+            expect(storageData.Projects["projB"].ProjectData).toEqual(updatedBlocksB);
+            expect(storageData.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+
+            // 6. Invariant: Project A's thumbnail remains thumbnail-A and is not swapped
+            expect(storageData.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+        } finally {
+            global.docById = origDocById;
+        }
     });
 
     test("saveLocally: pending thumbnail callback executing after Planet opens, active project is deleted, and Planet closes does not overwrite replacement project or recreate deleted project", async () => {
@@ -1278,7 +1416,7 @@ describe("PlanetInterface", () => {
 
         expect(console.error).toHaveBeenCalled();
     });
-    test("saveLocally: non-empty SVG triggers image‑onload path", done => {
+    test("saveLocally: non-empty SVG triggers image‑onload path", () => {
         doSVG.mockReturnValue("<svg/>");
         mockActivity.prepareExport.mockReturnValue("EXPORT");
         global.base64Encode = jest.fn(s => s);
@@ -1307,18 +1445,17 @@ describe("PlanetInterface", () => {
             }
         };
 
-        planetInterface.saveLocally().then(() => {
+        return planetInterface.saveLocally().then(() => {
             expect(planetInterface.planet.ProjectStorage.saveLocally).toHaveBeenNthCalledWith(
                 1,
                 "EXPORT",
-                "OLD_IMAGE"
+                undefined
             );
             expect(planetInterface.planet.ProjectStorage.saveLocally).toHaveBeenNthCalledWith(
                 2,
                 "EXPORT",
                 "DATAURL"
             );
-            done();
         });
     });
     test("saveLocally keeps delayed thumbnail writes on the project being saved", async () => {
@@ -1361,7 +1498,7 @@ describe("PlanetInterface", () => {
         expect(saveLocally).toHaveBeenNthCalledWith(
             1,
             "OLD_PROJECT_DATA",
-            "OLD_IMAGE",
+            undefined,
             "old-project"
         );
         expect(saveLocally).toHaveBeenNthCalledWith(
@@ -1398,7 +1535,7 @@ describe("PlanetInterface", () => {
 
         expect(planetInterface.planet.ProjectStorage.saveLocally).toHaveBeenCalledWith(
             "EXPORT",
-            "OLD_IMAGE"
+            undefined
         );
 
         let resolved = false;
@@ -1731,5 +1868,447 @@ describe("PlanetInterface", () => {
 
         expect(consoleErrorSpy).toHaveBeenCalledWith(expect.any(Error));
         consoleErrorSpy.mockRestore();
+    });
+
+    /**
+     * Wires up a ProjectStorage mock plus the Image/createjs stubs needed for
+     * saveLocally to complete its thumbnail path synchronously.
+     */
+    const setupThumbnailHarness = projectIdGetter => {
+        doSVG.mockReturnValue("<svg/>");
+        mockActivity.prepareExport.mockReturnValue("EXPORT");
+        global.base64Encode = jest.fn(s => s);
+
+        const saveLocally = jest.fn(async () => {});
+        planetInterface.planet = {
+            ProjectStorage: {
+                getCurrentProjectID: jest.fn(projectIdGetter),
+                getCurrentProjectImage: jest.fn(() => "OLD_IMAGE"),
+                saveLocally
+            }
+        };
+
+        global.Image = class {
+            set src(_value) {
+                this.onload();
+            }
+        };
+        global.createjs = {
+            Bitmap: class {
+                getBounds() {
+                    return { x: 0, y: 0, width: 1, height: 1 };
+                }
+                cache() {
+                    this.bitmapCache = { getCacheDataURL: () => "DATAURL" };
+                }
+            }
+        };
+
+        return saveLocally;
+    };
+
+    test("saveLocally: reuses a fresh thumbnail for the same project", async () => {
+        const saveLocally = setupThumbnailHarness(() => "proj-1");
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+        expect(saveLocally).toHaveBeenNthCalledWith(1, "EXPORT", undefined, "proj-1");
+        expect(saveLocally).toHaveBeenNthCalledWith(2, "EXPORT", "DATAURL", "proj-1");
+        expect(saveLocally).toHaveBeenNthCalledWith(3, "EXPORT", "DATAURL", "proj-1");
+    });
+
+    test("saveLocally: rebuilds the thumbnail once the artwork revision changes", async () => {
+        setupThumbnailHarness(() => "proj-1");
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+
+        mockActivity.artworkRevision += 1;
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(2);
+    });
+
+    test("saveLocally: a text-only edit after a save does not reuse the old thumbnail", async () => {
+        require("../turtle");
+        const Turtle = global.Turtle;
+        const saveLocally = setupThumbnailHarness(() => "proj-1");
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+        expect(saveLocally).toHaveBeenNthCalledWith(2, "EXPORT", "DATAURL", "proj-1");
+
+        // Render text through the real doShowText so the artwork revision is
+        // advanced by the production code rather than by the test.
+        global.createjs.Text = class {
+            constructor(text, font, color) {
+                this.text = text;
+                this.font = font;
+                this.color = color;
+            }
+            getMeasuredWidth() {
+                return 10;
+            }
+            getMeasuredHeight() {
+                return 10;
+            }
+        };
+        const view = new Turtle.TurtleView();
+        view.activity = mockActivity;
+        view.container = { x: 0, y: 0 };
+        view.orientation = 0;
+        view._media = [];
+        view.painter = { font: "sans-serif", canvasColor: "#00f", svgOutput: "" };
+        view.turtles = { scale: 1, stage: { addChild: jest.fn() } };
+
+        view.doShowText(20, "hi");
+        expect(mockActivity.artworkRevision).toBe(1);
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(2);
+        expect(saveLocally).toHaveBeenLastCalledWith("EXPORT", "DATAURL", "proj-1");
+    });
+
+    test("saveLocally: invalidates a thumbnail whose artwork changed while it was rendering", async () => {
+        doSVG.mockReturnValue("<svg/>");
+        mockActivity.prepareExport.mockReturnValue("EXPORT");
+        global.base64Encode = jest.fn(s => s);
+
+        let pendingImage;
+        global.Image = class {
+            constructor() {
+                pendingImage = this;
+            }
+            set src(_value) {}
+        };
+        global.createjs = {
+            Bitmap: class {
+                getBounds() {
+                    return { x: 0, y: 0, width: 1, height: 1 };
+                }
+                cache() {
+                    this.bitmapCache = { getCacheDataURL: () => "DATAURL" };
+                }
+            }
+        };
+        const saveLocally = jest.fn(async () => {});
+        planetInterface.planet = {
+            ProjectStorage: {
+                getCurrentProjectID: jest.fn(() => "proj-1"),
+                getCurrentProjectImage: jest.fn(() => "OLD_IMAGE"),
+                saveLocally
+            }
+        };
+
+        // The thumbnail renders against the artwork revision at this moment.
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+
+        // Drawing continues before the deferred onload commits the thumbnail,
+        // which records the revision captured at render time.
+        mockActivity.artworkRevision += 1;
+        pendingImage.onload();
+        await Promise.resolve();
+
+        // The recorded revision no longer matches, so the next save rebuilds.
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(2);
+    });
+
+    test("saveLocally: rebuilds the thumbnail when a different project becomes current", async () => {
+        let currentProject = "proj-1";
+        const saveLocally = setupThumbnailHarness(() => currentProject);
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+
+        currentProject = "proj-2";
+        await planetInterface.saveLocally();
+
+        expect(doSVG).toHaveBeenCalledTimes(2);
+        expect(saveLocally).toHaveBeenLastCalledWith("EXPORT", "DATAURL", "proj-2");
+    });
+
+    test("saveLocally: forceThumbnail rebuilds the thumbnail even when the cache is fresh", async () => {
+        setupThumbnailHarness(() => "proj-1");
+
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(1);
+
+        await planetInterface.saveLocally({ forceThumbnail: true });
+        expect(doSVG).toHaveBeenCalledTimes(2);
+    });
+
+    test("saveLocally: never reuses a thumbnail when the storage cannot report a project id", async () => {
+        doSVG.mockReturnValue("<svg/>");
+        mockActivity.prepareExport.mockReturnValue("EXPORT");
+        global.base64Encode = jest.fn(s => s);
+
+        const saveLocally = jest.fn(async () => {});
+        planetInterface.planet = { ProjectStorage: { saveLocally } };
+
+        global.Image = class {
+            set src(_value) {
+                this.onload();
+            }
+        };
+        global.createjs = {
+            Bitmap: class {
+                getBounds() {
+                    return { x: 0, y: 0, width: 1, height: 1 };
+                }
+                cache() {
+                    this.bitmapCache = { getCacheDataURL: () => "DATAURL" };
+                }
+            }
+        };
+
+        await planetInterface.saveLocally();
+        await planetInterface.saveLocally();
+
+        expect(doSVG).toHaveBeenCalledTimes(2);
+        expect(saveLocally).toHaveBeenNthCalledWith(1, "EXPORT", undefined);
+        expect(planetInterface._thumbnailCache.projectId).toBeUndefined();
+        expect(planetInterface._thumbnailCache.url).toBeNull();
+    });
+
+    test("saveLocally: clears the thumbnail cache when no image is produced", async () => {
+        const saveLocally = setupThumbnailHarness(() => "proj-1");
+
+        // First save generates and caches a thumbnail.
+        await planetInterface.saveLocally();
+        expect(planetInterface._thumbnailCache.url).toBe("DATAURL");
+
+        // A forced save with no artwork must drop the cached URL...
+        doSVG.mockReturnValue("");
+        await planetInterface.saveLocally({ forceThumbnail: true });
+        expect(saveLocally).toHaveBeenLastCalledWith("EXPORT", undefined, "proj-1");
+        expect(planetInterface._thumbnailCache.projectId).toBeUndefined();
+        expect(planetInterface._thumbnailCache.url).toBeNull();
+
+        // ...so the next save rebuilds instead of restoring the stale URL.
+        doSVG.mockReturnValue("<svg/>");
+        await planetInterface.saveLocally();
+        expect(doSVG).toHaveBeenCalledTimes(3);
+    });
+
+    test("saveLocally: delegates thumbnail save to planet.saveThumbnail when available to refresh card", async () => {
+        doSVG.mockReturnValue("<svg/>");
+        mockActivity.prepareExport.mockReturnValue({ blocks: [] });
+        global.base64Encode = jest.fn(s => s);
+
+        let pendingImage;
+        global.Image = class {
+            constructor() {
+                pendingImage = this;
+            }
+            set src(_value) {}
+        };
+        global.createjs = {
+            Bitmap: class {
+                getBounds() {
+                    return { x: 0, y: 0, width: 10, height: 10 };
+                }
+                cache() {
+                    this.bitmapCache = {
+                        getCacheDataURL: () => "data:image/png;base64,renderedThumb"
+                    };
+                }
+            }
+        };
+
+        const storageData = { CurrentProject: "proj-card", Projects: { "proj-card": {} } };
+        const planetSaveThumbSpy = jest.fn(async () => {});
+        planetInterface.planet = {
+            saveThumbnail: planetSaveThumbSpy,
+            ProjectStorage: {
+                data: storageData,
+                getCurrentProjectID: () => "proj-card",
+                saveLocally: jest.fn(async () => {})
+            }
+        };
+        planetInterface.iframe = { style: { display: "none" } };
+
+        await planetInterface.saveLocally();
+        expect(pendingImage).toBeDefined();
+        await pendingImage.onload();
+
+        expect(planetSaveThumbSpy).toHaveBeenCalledWith(
+            "data:image/png;base64,renderedThumb",
+            "proj-card"
+        );
+    });
+
+    describe("_isCanvasBlank", () => {
+        test("returns true for null, undefined, or 0-dimension canvas", () => {
+            expect(planetInterface._isCanvasBlank(null)).toBe(true);
+            expect(planetInterface._isCanvasBlank(undefined)).toBe(true);
+            const getContext = () => ({
+                getImageData: () => ({ data: new Uint8ClampedArray([255, 0, 0, 255]) })
+            });
+            expect(planetInterface._isCanvasBlank({ width: 0, height: 0, getContext })).toBe(true);
+            expect(planetInterface._isCanvasBlank({ width: 10, height: 0, getContext })).toBe(true);
+            expect(planetInterface._isCanvasBlank({ width: 0, height: 10, getContext })).toBe(true);
+        });
+
+        test("returns true for completely transparent canvas buffer", () => {
+            const buffer = new ArrayBuffer(4 * 4 * 4); // 4x4 RGBA
+            const mockCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => ({
+                    getImageData: () => ({
+                        data: new Uint8ClampedArray(buffer)
+                    })
+                })
+            };
+            expect(planetInterface._isCanvasBlank(mockCanvas)).toBe(true);
+        });
+
+        test("returns false when canvas buffer contains drawn pixels", () => {
+            const buffer = new ArrayBuffer(4 * 4 * 4); // 4x4 RGBA
+            const u8 = new Uint8ClampedArray(buffer);
+            u8[0] = 255; // Red pixel
+            const mockCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => ({
+                    getImageData: () => ({
+                        data: u8
+                    })
+                })
+            };
+            expect(planetInterface._isCanvasBlank(mockCanvas)).toBe(false);
+        });
+
+        test("returns true if getContext throws or returns null", () => {
+            const throwingCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => {
+                    throw new Error("Context error");
+                }
+            };
+            expect(planetInterface._isCanvasBlank(throwingCanvas)).toBe(true);
+            const nullCtxCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => null
+            };
+            expect(planetInterface._isCanvasBlank(nullCtxCanvas)).toBe(true);
+        });
+    });
+
+    describe("showPlanet preview integration", () => {
+        let origDocById;
+
+        beforeEach(() => {
+            origDocById = global.docById;
+        });
+
+        afterEach(() => {
+            global.docById = origDocById;
+        });
+
+        test("passes preview image to planet.open if overlayCanvas has artwork", () => {
+            const mockPlanet = { open: jest.fn() };
+            planetInterface.planet = mockPlanet;
+            planetInterface.iframe = {
+                style: { display: "none", zIndex: "0" },
+                contentWindow: {
+                    document: {
+                        getElementById: () => ({ click: jest.fn() })
+                    }
+                }
+            };
+
+            const buffer = new ArrayBuffer(4 * 4 * 4);
+            const u8 = new Uint8ClampedArray(buffer);
+            u8[3] = 255; // Alpha > 0
+            const canvasWithArt = {
+                width: 4,
+                height: 4,
+                getContext: () => ({
+                    getImageData: () => ({ data: u8 })
+                }),
+                toDataURL: () => "data:image/png;base64,artworkPreview"
+            };
+
+            global.docById = jest.fn(id => (id === "overlayCanvas" ? canvasWithArt : null));
+
+            planetInterface.showPlanet();
+
+            expect(mockPlanet.open).toHaveBeenCalledWith("data:image/png;base64,artworkPreview");
+        });
+
+        test("passes null to planet.open if overlayCanvas is blank or transparent", () => {
+            const mockPlanet = { open: jest.fn() };
+            planetInterface.planet = mockPlanet;
+            planetInterface.iframe = {
+                style: { display: "none", zIndex: "0" },
+                contentWindow: {
+                    document: {
+                        getElementById: () => ({ click: jest.fn() })
+                    }
+                }
+            };
+
+            const buffer = new ArrayBuffer(4 * 4 * 4); // all 0
+            const blankCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => ({
+                    getImageData: () => ({ data: new Uint8ClampedArray(buffer) })
+                }),
+                toDataURL: () => "data:image/png;base64,transparent"
+            };
+
+            global.docById = jest.fn(id => (id === "overlayCanvas" ? blankCanvas : null));
+
+            planetInterface.showPlanet();
+
+            expect(mockPlanet.open).toHaveBeenCalledWith(null);
+        });
+
+        test("showPlanet logs error and returns early if planet or planet.open is unavailable", () => {
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            planetInterface.planet = null;
+            planetInterface.showPlanet();
+            expect(consoleSpy).toHaveBeenCalledWith(
+                "[PlanetInterface] showPlanet called before Planet is ready."
+            );
+            planetInterface.planet = { open: "not-a-function" };
+            planetInterface.showPlanet();
+            expect(consoleSpy).toHaveBeenCalledTimes(2);
+            consoleSpy.mockRestore();
+        });
+
+        test("passes null to planet.open if overlayCanvas.toDataURL throws", () => {
+            const mockPlanet = { open: jest.fn() };
+            planetInterface.planet = mockPlanet;
+            planetInterface.iframe = {
+                style: { display: "none", zIndex: "0" },
+                contentWindow: {
+                    document: {
+                        getElementById: () => ({ click: jest.fn() })
+                    }
+                }
+            };
+            const throwingCanvas = {
+                width: 4,
+                height: 4,
+                getContext: () => ({
+                    getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255]) })
+                }),
+                toDataURL: () => {
+                    throw new Error("SecurityError: tainted canvas");
+                }
+            };
+            global.docById = jest.fn(id => (id === "overlayCanvas" ? throwingCanvas : null));
+            planetInterface.showPlanet();
+            expect(mockPlanet.open).toHaveBeenCalledWith(null);
+        });
     });
 });

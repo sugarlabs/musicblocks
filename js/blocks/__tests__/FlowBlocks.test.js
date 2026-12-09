@@ -321,6 +321,38 @@ describe("FlowBlocks integration", () => {
         }
     });
 
+    test("DuplicateBlock shows a clear message for values below 1", () => {
+        const block = getBlock("duplicatenotes");
+        const blk = 0;
+        activity.blocks.blockList = {
+            0: { name: "duplicatenotes", connections: [null, 1, null, 2] },
+            1: { name: "visibleA", connections: [0, 2] },
+            2: { name: "hidden", connections: [1, null] }
+        };
+        activity.blocks.findBottomBlock = jest.fn(() => 1);
+
+        for (const tooSmall of [0, -1, 0.5]) {
+            activity.errorMsg.mockClear();
+            logo.connectionStore = { 0: { [blk]: [] } };
+            logo.connectionStoreLock = false;
+            const turtle = activity.turtles.ithTurtle(0);
+            turtle.singer.duplicateFactor = 1;
+            turtle.queue = [];
+
+            block.flow([tooSmall, 1], logo, 0, blk, ["arg"]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Duplicate value must be at least 1.",
+                blk
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(NOINPUTERRORMSG, blk);
+            expect(turtle.singer.duplicateFactor).toBe(2);
+
+            const listener = logo.setTurtleListener.mock.calls.pop()[2];
+            listener();
+            expect(turtle.singer.duplicateFactor).toBe(1);
+        }
+    });
+
     test("DuplicateBlock releases lock even when critical section throws", () => {
         const block = getBlock("duplicatenotes");
         const blk = 0;
@@ -501,6 +533,51 @@ describe("FlowBlocks integration", () => {
         // One requeued entry should remain for this block
         const remaining = turtle.queue.filter(q => q.parentBlk === blk);
         expect(remaining).toHaveLength(1);
+    });
+
+    test("WaitForBlock flushes older duplicate requeues while preserving unrelated trailing queue items", () => {
+        const block = getBlock("waitFor");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [60] };
+        const turtle = activity.turtles.ithTurtle(0);
+        turtle.queue = [];
+
+        turtle.queue.push(new Queue(blk, 1, blk));
+        turtle.queue.push(new Queue(blk, 1, blk));
+        turtle.queue.push(new Queue(blk, 1, blk));
+        turtle.queue.push(new Queue(99, 1, 999));
+
+        block.flow([true], logo, 0, blk);
+
+        expect(turtle.queue).toHaveLength(2);
+        expect(turtle.queue[0].blk).toBe(blk);
+        expect(turtle.queue[0].parentBlk).toBe(blk);
+        expect(turtle.queue[1].blk).toBe(99);
+        expect(turtle.queue[1].parentBlk).toBe(999);
+    });
+
+    test("WaitForBlock cleanup respects actionBoundaries and does not remove entries below nested action boundary", () => {
+        const block = getBlock("waitFor");
+        const blk = 6;
+        activity.blocks.blockList[blk] = { connections: [60] };
+        const turtle = activity.turtles.ithTurtle(0);
+
+        turtle.queue = [];
+        turtle.queue.push(new Queue(50, 1, 500));
+        turtle.queue.push(new Queue(51, 1, 501));
+        turtle.queue.push(new Queue(blk, 1, blk));
+        turtle.queue.push(new Queue(blk, 1, blk));
+        turtle.queue.push(new Queue(99, 1, 999));
+
+        turtle.actionBoundaries = [2];
+
+        block.flow([true], logo, 0, blk);
+
+        expect(turtle.queue).toHaveLength(4);
+        expect(turtle.queue[0].blk).toBe(50);
+        expect(turtle.queue[1].blk).toBe(51);
+        expect(turtle.queue[2].parentBlk).toBe(blk);
+        expect(turtle.queue[3].blk).toBe(99);
     });
 
     test("UntilBlock requeues when false and cleans when true", () => {
@@ -1013,6 +1090,28 @@ describe("FlowBlocks integration", () => {
             logo.inStatusMatrix = true;
             logo.statusFields = [];
             const res = block.arg(logo, 0, blk);
+
+            expect(logo.statusFields).toHaveLength(0);
+            expect(res).toBe(7);
+            expect(activity.blocks.blockList[blk].value).toBe(7);
+        });
+
+        test("status-matrix with detached block does not throw TypeError", () => {
+            const block = getBlock("duplicatefactor");
+            const blk = 11;
+            activity.blocks.blockList[blk] = {
+                protoblock: block,
+                connections: [null],
+                value: undefined
+            };
+            activity.turtles.ithTurtle(0).singer.duplicateFactor = 7;
+
+            logo.inStatusMatrix = true;
+            logo.statusFields = [];
+            let res;
+            expect(() => {
+                res = block.arg(logo, 0, blk);
+            }).not.toThrow();
 
             expect(logo.statusFields).toHaveLength(0);
             expect(res).toBe(7);

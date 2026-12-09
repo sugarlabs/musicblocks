@@ -68,7 +68,11 @@ class ProjectStorage {
                 this.data.Projects[projectId].ProjectData = data;
                 this.data.Projects[projectId].DateLastModified = Date.now();
             }
-            this.data.Projects[projectId].ProjectImage = image;
+            if (image === null) {
+                this.data.Projects[projectId].ProjectImage = null;
+            } else if (typeof image === "string" && image.trim().length > 0) {
+                this.data.Projects[projectId].ProjectImage = image;
+            }
             await this.save();
             return;
         }
@@ -94,7 +98,11 @@ class ProjectStorage {
             this.data.Projects[c].ProjectData = data;
             this.data.Projects[c].DateLastModified = Date.now();
         }
-        this.data.Projects[c].ProjectImage = image;
+        if (image === null) {
+            this.data.Projects[c].ProjectImage = null;
+        } else if (typeof image === "string" && image.trim().length > 0) {
+            this.data.Projects[c].ProjectImage = image;
+        }
         await this.save();
     }
 
@@ -105,8 +113,13 @@ class ProjectStorage {
             return;
         }
 
-        this.data.Projects[projectId].ProjectImage = image;
-        await this.save();
+        if (image === null) {
+            this.data.Projects[projectId].ProjectImage = null;
+            await this.save();
+        } else if (typeof image === "string" && image.trim().length > 0) {
+            this.data.Projects[projectId].ProjectImage = image;
+            await this.save();
+        }
     }
 
     async getCurrentProjectData() {
@@ -172,6 +185,21 @@ class ProjectStorage {
 
     async addPublishedData(id, data) {
         this.data.Projects[id].PublishedData = data;
+        await this.save();
+    }
+
+    /**
+     * Remembers which Planet project a remix was made from, so the remix
+     * can credit it. Kept outside GitRepoData because addGitRepoData()
+     * replaces that object whenever the repo link is updated.
+     * @param {string} id           project ID of the remix
+     * @param {string} repoName     repo slug of the original project
+     * @param {string} projectName  name of the original project
+     */
+    async setRemixedFrom(id, repoName, projectName) {
+        const project = this.data.Projects[id];
+        if (!project || !repoName) return;
+        project.RemixedFrom = { repoName, projectName: projectName || "" };
         await this.save();
     }
 
@@ -408,8 +436,9 @@ class ProjectStorage {
         return this.data.CurrentProject;
     }
 
-    setCurrentProjectID(id) {
+    async setCurrentProjectID(id) {
         this.data.CurrentProject = id;
+        await this.save();
     }
 
     encodeTB(tb) {
