@@ -201,6 +201,8 @@ describe("Activity Toolbar Integration", () => {
     });
 
     describe("_doFastButton", () => {
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
         test.each(["new Play", "new execution", "new project"])(
             "ignores a late audio unlock after %s supersedes it",
             async replacement => {
@@ -217,7 +219,7 @@ describe("Activity Toolbar Integration", () => {
                 if (replacement === "new execution") activity.logo._executionRequest = {};
                 if (replacement === "new project") activity.multisampleProjectGeneration = 1;
                 unlock();
-                await Promise.resolve();
+                await flush();
                 if (replacement === "new Play") {
                     expect(activity.toolbarController.runFast).toHaveBeenCalledTimes(1);
                     expect(activity.toolbarController.runFast).toHaveBeenCalledWith("new-env", 0);
@@ -232,7 +234,7 @@ describe("Activity Toolbar Integration", () => {
                 startAudio: jest.fn().mockRejectedValue(new Error("unlock failed"))
             };
             activity._doFastButton("normal-env");
-            await Promise.resolve();
+            await flush();
             expect(activity.toolbarController.runFast).toHaveBeenCalledWith("normal-env", 0);
         });
 
