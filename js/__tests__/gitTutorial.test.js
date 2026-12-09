@@ -258,4 +258,26 @@ describe("GitTutorial translations", () => {
             "¡Guarda tu proyecto!"
         );
     });
+
+    test("renders DOM safely without invoking innerHTML setter and treats markup in translations as text", () => {
+        const xssPayload = '<img src=x onerror="alert(1)"><script>evil()</script>';
+        global._ = text => (text === "Save your project!" ? xssPayload : text);
+
+        const innerHTMLSpy = jest.spyOn(Element.prototype, "innerHTML", "set");
+        try {
+            GitTutorial.open({});
+
+            expect(innerHTMLSpy).not.toHaveBeenCalled();
+
+            const heading = document.querySelector("#gt-step-0 .gt-heading");
+            expect(heading.textContent).toBe(xssPayload);
+            expect(heading.querySelector("img, script")).toBeNull();
+
+            const bulbIcon = document.querySelector("#gt-bulb svg");
+            expect(bulbIcon).not.toBeNull();
+            expect(bulbIcon.getAttribute("viewBox")).toBe("0 0 256 256");
+        } finally {
+            innerHTMLSpy.mockRestore();
+        }
+    });
 });
