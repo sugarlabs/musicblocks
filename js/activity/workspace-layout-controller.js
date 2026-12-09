@@ -470,6 +470,88 @@ class WorkspaceLayoutController {
     }
 
     /**
+     * Computes the bounding extent of a root block and its connected drag group.
+     * @param {number|string} rootBlockId - Index of the root block.
+     * @returns {{ groupIds: Array<number|string>, leftOffset: number, rightExtent: number, height: number }}
+     */
+    _getGroupMetrics(rootBlockId) {
+        const blocks = this.activity.blocks;
+        const rootBlock = blocks.blockList[rootBlockId];
+        blocks.findDragGroup(rootBlockId);
+        const groupIds =
+            Array.isArray(blocks.dragGroup) && blocks.dragGroup.length > 0
+                ? [...blocks.dragGroup]
+                : [rootBlockId];
+
+        let minLeft = rootBlock.container.x;
+        let maxRight = rootBlock.container.x + (rootBlock.width || 0);
+        let minTop = rootBlock.container.y;
+        let maxBottom = rootBlock.container.y + (rootBlock.height || 0);
+
+        for (let i = 0; i < groupIds.length; i++) {
+            const member = blocks.blockList[groupIds[i]];
+            if (!member || !member.container) {
+                continue;
+            }
+            const left = member.container.x;
+            const top = member.container.y;
+            minLeft = Math.min(minLeft, left);
+            maxRight = Math.max(maxRight, left + (member.width || 0));
+            minTop = Math.min(minTop, top);
+            maxBottom = Math.max(maxBottom, top + (member.height || 0));
+        }
+
+        return {
+            groupIds,
+            leftOffset: Math.max(0, rootBlock.container.x - minLeft),
+            rightExtent: Math.max(rootBlock.width || 0, maxRight - rootBlock.container.x),
+            height: Math.max(rootBlock.height || 0, maxBottom - minTop)
+        };
+    }
+
+    /**
+     * Moves a root block and its drag group to target coordinates and clears stale resize state.
+     * @param {number|string} rootBlockId - Index of the root block.
+     * @param {Array<number|string>} groupIds - Block indices in the drag group.
+     * @param {number} targetX - Destination X coordinate for the root block.
+     * @param {number} targetY - Destination Y coordinate for the root block.
+     * @returns {void}
+     */
+    _moveGroupTo(rootBlockId, groupIds, targetX, targetY) {
+        const blocks = this.activity.blocks;
+        const rootBlock = blocks.blockList[rootBlockId];
+        const dx = targetX - rootBlock.container.x;
+        const dy = targetY - rootBlock.container.y;
+
+        blocks.moveBlockRelative(rootBlockId, dx, dy);
+        for (let i = 0; i < groupIds.length; i++) {
+            const memberId = groupIds[i];
+            if (String(memberId) !== String(rootBlockId)) {
+                blocks.moveBlockRelative(memberId, dx, dy);
+            }
+        }
+
+        // Home establishes a fresh baseline so subsequent resizes do not restore pre-Home X.
+        rootBlock.beforeMobilePosition = null;
+        rootBlock.before600pxPosition = null;
+        rootBlock.initialPosition = { x: targetX, y: targetY };
+    }
+
+    /**
+     * Clamps a desired root X coordinate so the entire drag group fits within horizontal bounds.
+     * @param {number} desiredX - Preferred root X coordinate.
+     * @param {{ leftOffset: number, rightExtent: number }} metrics - Group extent relative to root.
+     * @param {number} minLeft - Minimum allowed left edge for the group.
+     * @param {number} maxRight - Maximum allowed right edge for the group.
+     * @returns {number}
+     */
+    _clampGroupX(desiredX, metrics, minLeft, maxRight) {
+        const lowerBound = minLeft + metrics.leftOffset;
+        const upperBound = Math.max(lowerBound, maxRight - metrics.rightExtent);
+        return Math.max(lowerBound, Math.min(desiredX, upperBound));
+    }
+
+    /**
      * Finds and organizes blocks within the workspace.
      * Blocks are positioned based on their connections and availability within the canvas area.
      * This method is part of the internal mechanism to ensure that blocks are displayed correctly and efficiently.
@@ -491,162 +573,108 @@ class WorkspaceLayoutController {
         activity.blocksContainer.x = 0;
         activity.blocksContainer.y = 0;
 
-        if (this._isFirstHomeClick) {
-            // First clicked logic (arrange blocks in rows may have overlapping of blocks)
-            let toppos;
-            if (activity.auxToolbar.style.display === "block") {
-                toppos = 90 + activity.toolbarHeight;
-            } else {
-                toppos = 90;
+        // Clear any active narrowing session so future resizes use this Home layout.
+        this._resizeSession = null;
+        this._previousCanvasWidth = window.innerWidth;
+
+        const scale = activity.turtleBlocksScale || 1;
+        const viewportWidth = (activity.canvas?.width || window.innerWidth) / scale;
+        const RIGHT_PADDING = 10;
+        const LEFT_BOUNDARY = 100;
+        const toppos =
+            activity.auxToolbar.style.display === "block" ? 90 + activity.toolbarHeight : 90;
+
+        const rootEntries = [];
+        for (const blk of Object.keys(activity.blocks.blockList)) {
+            const myBlock = activity.blocks.blockList[blk];
+            if (myBlock && !myBlock.trash && myBlock.connections[0] === null) {
+                rootEntries.push([blk, myBlock]);
             }
-            const leftpos = Math.floor(activity.canvas.width / 4);
+        }
+
+        if (this._isFirstHomeClick) {
+            // First clicked logic: arrange blocks in wrapped rows inside the visible viewport.
+            const rowStartX = Math.floor(viewportWidth / 4);
+            const minLeft = Math.min(LEFT_BOUNDARY, rowStartX);
+            const rightLimit = Math.max(minLeft + 1, viewportWidth - RIGHT_PADDING);
+            const stepX = Math.floor(150 * scale);
 
             activity.palettes.updatePalettes();
-            let x = Math.floor(leftpos * activity.turtleBlocksScale);
-            let y = Math.floor(toppos * activity.turtleBlocksScale);
+            let x = rowStartX;
+            let y = Math.floor(toppos * scale);
             let even = true;
+            let placedInRow = false;
+            let rowMaxHeight = 0;
+
+            const orderedRoots = [
+                ...rootEntries.filter(([, block]) => block.name === "start"),
+                ...rootEntries.filter(([, block]) => block.name !== "start")
+            ];
 
             // Defer checkBounds during bulk block moves to avoid O(N²)
             // overhead: each moveBlockRelative call triggers checkBounds()
             // which scans all blocks, so N moves × N blocks = O(N²).
             activity.blocks._beginDeferCheckBounds();
 
-            // Position "start" blocks first
-            for (const blk of Object.keys(activity.blocks.blockList)) {
-                if (activity.blocks.blockList[blk] && !activity.blocks.blockList[blk].trash) {
-                    const myBlock = activity.blocks.blockList[blk];
-                    if (myBlock.name !== "start") {
-                        continue;
-                    }
-                    if (myBlock.connections[0] === null) {
-                        const dx = x - myBlock.container.x;
-                        const dy = y - myBlock.container.y;
-                        activity.blocks.moveBlockRelative(blk, dx, dy);
-                        activity.blocks.findDragGroup(blk);
-
-                        if (activity.blocks.dragGroup.length > 0) {
-                            for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
-                                const bblk = activity.blocks.dragGroup[b];
-                                if (b !== 0) {
-                                    activity.blocks.moveBlockRelative(bblk, dx, dy);
-                                }
-                            }
-                        }
-
-                        x += Math.floor(150 * activity.turtleBlocksScale);
-                        if (x > (activity.canvas.width * 7) / 8 / activity.turtleBlocksScale) {
-                            even = !even;
-                            if (even) {
-                                x = Math.floor(leftpos);
-                            } else {
-                                x = Math.floor(leftpos + STANDARDBLOCKHEIGHT);
-                            }
-                            y += STANDARDBLOCKHEIGHT;
-                        }
-                    }
+            for (const [blk] of orderedRoots) {
+                const metrics = this._getGroupMetrics(blk);
+                if (placedInRow && x + metrics.rightExtent > rightLimit) {
+                    even = !even;
+                    x = even ? rowStartX : Math.floor(rowStartX + STANDARDBLOCKHEIGHT);
+                    y += Math.max(STANDARDBLOCKHEIGHT, rowMaxHeight);
+                    rowMaxHeight = 0;
+                    placedInRow = false;
                 }
-            }
 
-            // Position other blocks
-            for (const blk of Object.keys(activity.blocks.blockList)) {
-                if (activity.blocks.blockList[blk] && !activity.blocks.blockList[blk].trash) {
-                    const myBlock = activity.blocks.blockList[blk];
-                    if (myBlock.name === "start") {
-                        continue;
-                    }
-                    if (myBlock.connections[0] === null) {
-                        const dx = x - myBlock.container.x;
-                        const dy = y - myBlock.container.y;
-                        activity.blocks.moveBlockRelative(blk, dx, dy);
-                        activity.blocks.findDragGroup(blk);
+                const targetX = this._clampGroupX(x, metrics, minLeft, rightLimit);
+                this._moveGroupTo(blk, metrics.groupIds, targetX, y);
 
-                        if (activity.blocks.dragGroup.length > 0) {
-                            for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
-                                const bblk = activity.blocks.dragGroup[b];
-                                if (b !== 0) {
-                                    activity.blocks.moveBlockRelative(bblk, dx, dy);
-                                }
-                            }
-                        }
-
-                        x += Math.floor(150 * activity.turtleBlocksScale);
-                        if (x > (activity.canvas.width * 7) / 8 / activity.turtleBlocksScale) {
-                            even = !even;
-                            if (even) {
-                                x = Math.floor(leftpos);
-                            } else {
-                                x = Math.floor(leftpos + STANDARDBLOCKHEIGHT);
-                            }
-                            y += STANDARDBLOCKHEIGHT;
-                        }
-                    }
-                }
+                rowMaxHeight = Math.max(rowMaxHeight, metrics.height);
+                placedInRow = true;
+                x = targetX + stepX;
             }
 
             activity.blocks._endDeferCheckBounds();
         } else {
-            // Second click logic (arrange blocks in columns this avoid overlapping of blocks)
-            let toppos;
-            if (activity.auxToolbar.style.display === "block") {
-                toppos = 90 + activity.toolbarHeight;
-            } else {
-                toppos = 90;
-            }
-
-            /**
-             * Device type resolution ranges and typical orientation:
-             * Desktop: 1024x768 to 5120x2880 (Landscape primary, Portrait supported)
-             * Tablet: 768x1024 to 2560x1600 (Portrait common, Landscape supported)
-             * Mobile: 320x480 to 1440x3200 (Portrait primary, Landscape supported)
-             * Minimum column width is set to 400px to ensure readability and usability.
-             */
-
-            const screenWidth = window.innerWidth;
+            // Second click logic: arrange blocks in columns within the visible viewport.
+            const minLeft = Math.min(LEFT_BOUNDARY, Math.floor(viewportWidth / 4));
+            const rightLimit = Math.max(minLeft + 1, viewportWidth - RIGHT_PADDING);
+            const usableWidth = Math.max(1, rightLimit - minLeft);
             const minColumnWidth = 320;
-            const numColumns = screenWidth <= 320 ? 1 : Math.floor(screenWidth / minColumnWidth);
+            const numColumns =
+                viewportWidth <= minColumnWidth
+                    ? 1
+                    : Math.max(1, Math.floor(usableWidth / minColumnWidth));
+            const columnWidth = usableWidth / numColumns;
 
-            const baseColumnSpacing = screenWidth / numColumns;
-            const columnSpacing = baseColumnSpacing * 1.2;
-
-            const initialY = Math.floor(toppos * activity.turtleBlocksScale);
-            const baseVerticalSpacing = Math.floor(20 * activity.turtleBlocksScale);
-            const verticalSpacing = baseVerticalSpacing * 1.2;
+            const initialY = Math.floor(toppos * scale);
+            const verticalSpacing = Math.floor(20 * scale * 1.2);
 
             const columnXPositions = Array.from({ length: numColumns }, (_, i) =>
-                Math.floor(i * columnSpacing + columnSpacing / 2)
+                Math.floor(minLeft + i * columnWidth)
             );
             const columnYPositions = Array(numColumns).fill(initialY);
 
             // Defer checkBounds during bulk block moves (see first-click path).
             activity.blocks._beginDeferCheckBounds();
 
-            for (const blk of Object.keys(activity.blocks.blockList)) {
-                if (activity.blocks.blockList[blk] && !activity.blocks.blockList[blk].trash) {
-                    const myBlock = activity.blocks.blockList[blk];
-                    if (myBlock.connections[0] === null) {
-                        let minYIndex = 0;
-                        for (let i = 1; i < numColumns; i++) {
-                            if (columnYPositions[i] < columnYPositions[minYIndex]) {
-                                minYIndex = i;
-                            }
-                        }
-
-                        const dx = columnXPositions[minYIndex] - myBlock.container.x;
-                        const dy = columnYPositions[minYIndex] - myBlock.container.y;
-                        activity.blocks.moveBlockRelative(blk, dx, dy);
-                        activity.blocks.findDragGroup(blk);
-
-                        if (activity.blocks.dragGroup.length > 0) {
-                            for (let b = 0; b < activity.blocks.dragGroup.length; b++) {
-                                const bblk = activity.blocks.dragGroup[b];
-                                if (b !== 0) {
-                                    activity.blocks.moveBlockRelative(bblk, dx, dy);
-                                }
-                            }
-                        }
-                        columnYPositions[minYIndex] += myBlock.height + verticalSpacing;
+            for (const [blk] of rootEntries) {
+                let minYIndex = 0;
+                for (let i = 1; i < numColumns; i++) {
+                    if (columnYPositions[i] < columnYPositions[minYIndex]) {
+                        minYIndex = i;
                     }
                 }
+
+                const metrics = this._getGroupMetrics(blk);
+                const targetX = this._clampGroupX(
+                    columnXPositions[minYIndex],
+                    metrics,
+                    minLeft,
+                    rightLimit
+                );
+                this._moveGroupTo(blk, metrics.groupIds, targetX, columnYPositions[minYIndex]);
+                columnYPositions[minYIndex] += metrics.height + verticalSpacing;
             }
 
             activity.blocks._endDeferCheckBounds();
