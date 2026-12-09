@@ -1,0 +1,510 @@
+/**
+ * MusicBlocks
+ *
+ * @license
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+global._ = str => str;
+global.announceToScreenReader = jest.fn();
+global.DEFAULTVOICE = "electronic synth";
+global.PREVIEWVOLUME = 80;
+global.ColtraneMath = require("../ColtraneMath");
+
+const ColtraneCircle = require("../coltranecircle");
+
+const A4 = 440;
+const hz = pc => A4 * Math.pow(2, (pc - 9) / 12);
+
+function mockContext() {
+    const ctx = { calls: [] };
+    for (const name of [
+        "setTransform",
+        "clearRect",
+        "fillRect",
+        "beginPath",
+        "arc",
+        "stroke",
+        "fill",
+        "moveTo",
+        "lineTo",
+        "closePath"
+    ]) {
+        ctx[name] = jest.fn();
+    }
+    ctx.fillText = jest.fn((text, x, y) => ctx.calls.push({ text, x, y, fill: ctx.fillStyle }));
+    return ctx;
+}
+
+function mockWindow() {
+    const body = document.createElement("div");
+    const buttons = [];
+    return {
+        buttons,
+        clear: jest.fn(),
+        show: jest.fn(),
+        addButton: jest.fn((icon, size, label) => {
+            const button = document.createElement("div");
+            button.dataset.icon = icon;
+            button.title = label;
+            buttons.push(button);
+            return button;
+        }),
+        getWidgetBody: () => body,
+        isMaximized: () => false,
+        destroy: jest.fn()
+    };
+}
+
+/** A mouse whose singer reports the given sounds, as turtle-singer records them. */
+function mouse(sounds, extra = {}) {
+    return {
+        running: true,
+        singer: {
+            previousTurtleTime: sounds.length ? sounds[sounds.length - 1].start : 0,
+            pitchStatus: sounds,
+            instrumentNames: []
+        },
+        ...extra
+    };
+}
+
+const toFrequency = note => {
+    const names = { "C4": hz(0), "E4": hz(4), "G4": hz(7), "G#4": hz(8), "Ab4": hz(8) };
+    if (!(note in names)) throw new Error("not a pitch");
+    return names[note];
+};
+
+describe("ColtraneCircle.readSounds", () => {
+    const now = 10000;
+    const sound = (notes, start, startsAt = now - 100, endsAt = now + 100) => ({
+        notes,
+        start,
+        startsAt,
+        endsAt
+    });
+
+    it("reports what is sounding, by pitch class and cents", () => {
+        const seen = new Set();
+        const { sounding, scheduled } = ColtraneCircle.readSounds(
+            [mouse([sound(["C4", "E4", "G4"], 2)])],
+            now,
+            toFrequency,
+            seen
+        );
+        expect(sounding).toEqual([
+            {
+                mouse: 0,
+                pitchClasses: [0, 4, 7],
+                cents: [0, 0, 0],
+                names: ["C", "E", "G"],
+                muted: false
+            }
+        ]);
+        expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [0, 4, 7], startsAt: now - 100 }]);
+        expect(seen.has("0:2")).toBe(true);
+    });
+
+    it("reports a note once, however many frames see it", () => {
+        const seen = new Set();
+        const mice = [mouse([sound(["C4"], 1)])];
+        expect(ColtraneCircle.readSounds(mice, now, toFrequency, seen).scheduled).toHaveLength(1);
+        expect(ColtraneCircle.readSounds(mice, now, toFrequency, seen).scheduled).toHaveLength(0);
+    });
+
+    it("reports a scheduled note before it starts, without lighting it", () => {
+        const { sounding, scheduled } = ColtraneCircle.readSounds(
+            [mouse([sound(["E4"], 3, now + 300, now + 600)])],
+            now,
+            toFrequency,
+            new Set()
+        );
+        expect(sounding).toEqual([]);
+        expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [4], startsAt: now + 300 }]);
+    });
+
+    it("drops notes that ended, rests, drums, trashed and silent mice", () => {
+        const ended = mouse([sound(["C4"], 1, now - 500, now - 1)]);
+        const rest = mouse([sound(["C4"], 1)]);
+        rest.singer.previousTurtleTime = 2; // a rest moved the turtle time on
+        const drum = mouse([sound(["snare drum"], 1)]);
+        const trashed = mouse([sound(["C4"], 1)], { inTrash: true });
+        const silent = { singer: { pitchStatus: null } };
+        const { sounding, scheduled } = ColtraneCircle.readSounds(
+            [ended, rest, drum, trashed, silent, undefined],
+            now,
+            toFrequency,
+            new Set()
+        );
+        expect(sounding).toEqual([]);
+        // The note that ended still belongs in the trail.
+        expect(scheduled).toEqual([{ mouse: 0, pitchClasses: [0], startsAt: now - 500 }]);
+    });
+
+    it("uses frequencies as they are and keeps microtonal offsets", () => {
+        const { sounding } = ColtraneCircle.readSounds(
+            [mouse([sound([hz(7) * Math.pow(2, 20 / 1200)], 1)], { muted: true })],
+            now,
+            toFrequency,
+            new Set()
+        );
+        expect(sounding).toEqual([
+            { mouse: 0, pitchClasses: [7], cents: [20], names: ["G"], muted: true }
+        ]);
+    });
+
+    it("keys notes by mouse, so two mice at the same time are both kept", () => {
+        const { scheduled } = ColtraneCircle.readSounds(
+            [mouse([sound(["C4"], 1)]), mouse([sound(["G4"], 1)])],
+            now,
+            toFrequency,
+            new Set()
+        );
+        expect(scheduled.map(s => s.mouse)).toEqual([0, 1]);
+    });
+});
+
+describe("ColtraneCircle.spelling", () => {
+    it("keeps the spelling the project uses", () => {
+        expect(ColtraneCircle.spelling("G#4")).toBe("G♯");
+        expect(ColtraneCircle.spelling("Ab4")).toBe("A♭");
+        expect(ColtraneCircle.spelling("Bbb3")).toBe("B♭♭");
+        expect(ColtraneCircle.spelling("Fx5")).toBe("F𝄪");
+        expect(ColtraneCircle.spelling("E♯4")).toBe("E♯");
+        expect(ColtraneCircle.spelling("C-1")).toBe("C");
+    });
+
+    it("has no spelling for frequencies and other values", () => {
+        expect(ColtraneCircle.spelling(440)).toBeNull();
+        expect(ColtraneCircle.spelling("snare drum")).toBeNull();
+        expect(ColtraneCircle.spelling("H4")).toBeNull();
+    });
+
+    it("names G♯ and A♭ as written, on the same node", () => {
+        const read = notes =>
+            ColtraneCircle.readSounds(
+                [mouse([{ notes, start: 1, startsAt: 0, endsAt: 10 }])],
+                5,
+                toFrequency,
+                new Set()
+            ).sounding[0];
+        expect(read(["G#4"])).toMatchObject({ pitchClasses: [8], names: ["G♯"] });
+        expect(read(["Ab4"])).toMatchObject({ pitchClasses: [8], names: ["A♭"] });
+    });
+});
+
+describe("ColtraneCircle.describe", () => {
+    it("is empty when nothing sounds", () => {
+        expect(ColtraneCircle.describe([], null)).toBe("");
+    });
+
+    it("names the notes, an equal division and the last step", () => {
+        const text = ColtraneCircle.describe([{ pitchClasses: [0, 4, 8], cents: [0, 0, 0] }], {
+            semitones: 4,
+            name: "major third",
+            direction: "up"
+        });
+        expect(text).toBe("Now playing: C, E, A♭ — augmented triad — major third up");
+    });
+
+    it("shows cents for microtonal notes and lists a shared note once", () => {
+        const text = ColtraneCircle.describe(
+            [
+                { pitchClasses: [6], cents: [-14] },
+                { pitchClasses: [0, 6], cents: [0, -14] }
+            ],
+            null
+        );
+        expect(text).toBe("Now playing: F♯ (-14¢), C — tritone");
+    });
+
+    it("leaves out a unison step", () => {
+        const text = ColtraneCircle.describe([{ pitchClasses: [2], cents: [0] }], {
+            semitones: 0,
+            name: "unison",
+            direction: ""
+        });
+        expect(text).toBe("Now playing: D");
+    });
+});
+
+describe("ColtraneCircle widget", () => {
+    let ctx;
+    let win;
+    let activity;
+    let turtleList;
+    let widget;
+    let now;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        now = 50000;
+        jest.spyOn(Date, "now").mockImplementation(() => now);
+        global.requestAnimationFrame = jest.fn(() => 7);
+        global.cancelAnimationFrame = jest.fn();
+        ctx = mockContext();
+        HTMLCanvasElement.prototype.getContext = jest.fn(() => ctx);
+        win = mockWindow();
+        window.widgetWindows = { windowFor: jest.fn(() => win) };
+        turtleList = [];
+        activity = {
+            logo: {
+                stopTurtle: false,
+                synth: {
+                    tone: {},
+                    getFrequency: jest.fn(note => toFrequency(note)),
+                    changeInTemperament: false,
+                    createDefaultSynth: jest.fn(),
+                    loadSynth: jest.fn(),
+                    setMasterVolume: jest.fn(),
+                    setVolume: jest.fn(),
+                    trigger: jest.fn()
+                }
+            },
+            turtles: {
+                turtleList,
+                ithTurtle: i => turtleList[i]
+            }
+        };
+        widget = new ColtraneCircle(activity);
+    });
+
+    afterEach(() => {
+        widget.close();
+        jest.useRealTimers();
+        jest.restoreAllMocks();
+    });
+
+    const body = () => win.getWidgetBody();
+    const noteButtons = () => [...body().querySelectorAll("button[data-pc]")];
+    const labels = () => ctx.calls.map(c => c.text);
+
+    /** Plays a note on a mouse: schedules it, then lets time reach its start. */
+    const play = (m, note, start, offset = 0) => {
+        turtleList[m] = turtleList[m] || mouse([]);
+        const singer = turtleList[m].singer;
+        singer.previousTurtleTime = start;
+        singer.pitchStatus = [
+            { notes: [note], start, startsAt: now + offset, endsAt: now + offset + 400 }
+        ];
+    };
+    const frame = () => {
+        ctx.calls = [];
+        widget._draw();
+    };
+
+    it("opens a titled window with the layout and clear buttons", () => {
+        expect(window.widgetWindows.windowFor).toHaveBeenCalledWith(widget, "coltrane circle");
+        expect(win.buttons.map(b => b.dataset.icon)).toEqual(["circle.svg", "erase-button.svg"]);
+        expect(body().querySelector(".coltrane-title").textContent).toBe(
+            "Coltrane tone circle (two whole-tone rings)"
+        );
+        expect(body().querySelector(".coltrane-info").getAttribute("aria-live")).toBe("polite");
+        expect(global.announceToScreenReader).toHaveBeenCalledWith("Coltrane circle opened");
+    });
+
+    it("keeps the note buttons out of sight but in the page", () => {
+        expect(noteButtons()).toHaveLength(12);
+        const holder = noteButtons()[0].parentElement;
+        expect(holder.style.position).toBe("absolute");
+        expect(holder.style.width).toBe("1px");
+        expect(holder.style.overflow).toBe("hidden");
+    });
+
+    it("draws all twelve notes", () => {
+        frame();
+        expect(labels()).toEqual(expect.arrayContaining(ColtraneMath.NAMES));
+    });
+
+    it("cycles the layouts and keeps the note buttons in drawing order", () => {
+        const order = () => noteButtons().map(b => Number(b.dataset.pc));
+        expect(order()).toEqual(ColtraneMath.ORDERS.coltrane);
+        win.buttons[0].onclick();
+        expect(widget.layout).toBe("fifths");
+        expect(body().querySelector(".coltrane-title").textContent).toBe("Circle of fifths");
+        win.buttons[0].onclick();
+        expect(widget.layout).toBe("chromatic");
+        expect(order()).toEqual(ColtraneMath.ORDERS.chromatic);
+        win.buttons[0].onclick();
+        expect(widget.layout).toBe("coltrane");
+        expect(noteButtons()).toHaveLength(12);
+    });
+
+    it("puts the inner ring inside the outer one in the Coltrane layout only", () => {
+        const radius = pc => {
+            const p = widget._point(pc);
+            return Math.hypot(p.x - widget._size / 2, p.y - widget._size / 2);
+        };
+        expect(radius(0)).toBeLessThan(radius(7));
+        widget.setLayout("fifths");
+        expect(radius(0)).toBeCloseTo(radius(7));
+    });
+
+    it("labels a lit node with the spelling being played", () => {
+        turtleList[0] = mouse([{ notes: ["G#4"], start: 1, startsAt: now, endsAt: now + 500 }]);
+        frame();
+        expect(labels()).toContain("G♯");
+        expect(labels()).not.toContain("A♭");
+        expect(body().querySelector(".coltrane-info").textContent).toBe("Now playing: G♯");
+    });
+
+    it("lights the sounding chord and names it", () => {
+        turtleList[0] = mouse([
+            { notes: ["C4", "E4", "G4"], start: 1, startsAt: now, endsAt: now + 500 }
+        ]);
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toBe("Now playing: C, E, G");
+        expect(ctx.closePath).toHaveBeenCalled(); // the chord polygon
+    });
+
+    it("names an equal division of the octave in the centre", () => {
+        turtleList[0] = mouse([
+            { notes: [hz(0), hz(6)], start: 1, startsAt: now, endsAt: now + 9 }
+        ]);
+        frame();
+        const centre = ctx.calls.find(c => c.text === "tritone");
+        expect(centre).toMatchObject({ x: widget._size / 2, y: widget._size / 2 });
+    });
+
+    it("follows a melody, step by step, and gives the last interval", () => {
+        play(0, "C4", 1);
+        frame();
+        now += 500;
+        play(0, "E4", 2);
+        frame();
+        expect(widget._trails.get(0)).toEqual([0, 4]);
+        expect(body().querySelector(".coltrane-info").textContent).toBe(
+            "Now playing: E — major third up"
+        );
+    });
+
+    it("adds a note scheduled ahead only when it starts", () => {
+        play(0, "G4", 1, 200);
+        frame();
+        expect(widget._trails.size).toBe(0);
+        // The next note replaces it in pitchStatus before it starts...
+        play(0, "C4", 2, 600);
+        frame();
+        now += 200;
+        frame();
+        // ...but it is not lost.
+        expect(widget._trails.get(0)).toEqual([7]);
+        now += 400;
+        frame();
+        expect(widget._trails.get(0)).toEqual([7, 0]);
+    });
+
+    it("keeps the last notes of each mouse, in its own colour", () => {
+        for (let i = 0; i < ColtraneCircle.TRAIL + 5; i++) {
+            play(0, i % 2 ? "C4" : "G4", i + 1);
+            play(1, "E4", i + 1);
+            frame();
+            now += 500;
+        }
+        expect(widget._trails.get(0)).toHaveLength(ColtraneCircle.TRAIL + 1);
+        expect(widget._trails.get(1)).toHaveLength(ColtraneCircle.TRAIL + 1);
+        const legend = body().querySelectorAll(".coltrane-legend-item");
+        expect(legend).toHaveLength(2);
+        expect(legend[0].firstChild.style.backgroundColor).not.toBe(
+            legend[1].firstChild.style.backgroundColor
+        );
+    });
+
+    it("marks a muted mouse in the legend", () => {
+        play(0, "C4", 1);
+        turtleList[0].muted = true;
+        turtleList[0].name = "Bass";
+        frame();
+        expect(body().querySelector(".coltrane-legend").textContent).toBe("Bass (muted)");
+    });
+
+    it("shows nothing as sounding once the project is stopped", () => {
+        play(0, "C4", 1);
+        frame();
+        activity.logo.stopTurtle = true;
+        frame();
+        expect(body().querySelector(".coltrane-info").textContent).toBe("");
+        expect(widget._trails.get(0)).toEqual([0]);
+    });
+
+    it("clears the trails with the clear button and on reset", () => {
+        play(0, "C4", 1);
+        frame();
+        win.buttons[1].onclick();
+        expect(widget._trails.size).toBe(0);
+        expect(body().querySelector(".coltrane-info").textContent).toBe("");
+    });
+
+    it("draws fast while music plays and slowly when idle", () => {
+        play(0, "C4", 1);
+        global.requestAnimationFrame.mockClear();
+        frame();
+        expect(global.requestAnimationFrame).toHaveBeenCalledTimes(1);
+        turtleList[0].running = false;
+        now += 1000;
+        global.requestAnimationFrame.mockClear();
+        frame();
+        expect(global.requestAnimationFrame).not.toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBeGreaterThan(0);
+    });
+
+    it("plays a note from its button, with ASCII accidentals", () => {
+        turtleList[0] = mouse([]);
+        noteButtons()
+            .find(b => b.dataset.pc === "1")
+            .click();
+        const synth = activity.logo.synth;
+        expect(synth.loadSynth).toHaveBeenCalledWith(0, DEFAULTVOICE);
+        expect(synth.trigger).toHaveBeenCalledWith(0, "C#4", 1 / 8, DEFAULTVOICE, null, null);
+    });
+
+    it("plays the note clicked on the canvas", () => {
+        turtleList[0] = mouse([]);
+        widget._canvas.getBoundingClientRect = () => ({
+            left: 0,
+            top: 0,
+            width: widget._size,
+            height: widget._size
+        });
+        const p = widget._point(10);
+        widget._canvas.dispatchEvent(new MouseEvent("click", { clientX: p.x, clientY: p.y }));
+        expect(activity.logo.synth.trigger).toHaveBeenCalledWith(
+            0,
+            "Bb4",
+            1 / 8,
+            DEFAULTVOICE,
+            null,
+            null
+        );
+    });
+
+    it("shows the focused note button on the canvas", () => {
+        const button = noteButtons()[0];
+        button.dispatchEvent(new Event("focus"));
+        expect(widget._focusPc).toBe(Number(button.dataset.pc));
+        button.dispatchEvent(new Event("blur"));
+        expect(widget._focusPc).toBeNull();
+    });
+
+    it("stops drawing and releases the window when closed", () => {
+        widget.close();
+        expect(win.destroy).toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBe(0);
+        global.requestAnimationFrame.mockClear();
+        widget._draw();
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(global.requestAnimationFrame).not.toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+});
