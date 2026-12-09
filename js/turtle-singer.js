@@ -1909,12 +1909,12 @@ class Singer {
      * @param {Object} turtle - Turtle object
      * @param {Function} callback
      */
-    static processNote(activity, noteValue, isOsc, blk, turtle, callback) {
+    static processNote(activity, noteValue, isOsc, blk, turtle, callback, savedBpmFactor) {
         const tur = activity.turtles.ithTurtle(turtle);
         const bpmValue = Number(
             tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM
         );
-        const bpmFactor = TONEBPM / bpmValue;
+        let bpmFactor = savedBpmFactor ?? TONEBPM / bpmValue;
 
         let noteBeatValue = isOsc
             ? noteValue === 0
@@ -2202,6 +2202,11 @@ class Singer {
 
             // Delay running graphics from second note in tie.
             let tieDelay = tur.singer.tie ? tur.singer.tieCarryOver : 0;
+            const segmentSeconds = bpmFactor / noteBeatValue;
+            let articulationBpmFactor = bpmFactor;
+            let tieOffset =
+                tieDelay > 0 ? (tur.singer.tieNoteExtras[8] ?? bpmFactor) / tieDelay : 0;
+            let continuedTieDuration = 0;
 
             // If we are in a tie, depending upon parity, we either
             // add the duration from the previous note to the current
@@ -2308,13 +2313,15 @@ class Singer {
                         tur.singer.tie = false;
                         tieDelay = 0;
 
-                        // tieNoteExtras: [blk, oscList, noteBeat, noteBeatValues, noteDrums, graphics, isOsc, rawDurationValue]
+                        const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
                         Singer.processNote(
                             activity,
                             tur.singer.tieNoteExtras[7], // rawDurationValue
                             tur.singer.tieNoteExtras[6], // isOsc
                             saveBlk,
-                            turtle
+                            turtle,
+                            undefined,
+                            pendingBpmFactor
                         );
 
                         tur.singer.inNoteBlock.pop();
@@ -2325,13 +2332,16 @@ class Singer {
 
                             const waitSeconds = wasOsc
                                 ? rawDuration / 1000
-                                : bpmFactor / rawDuration;
+                                : pendingBpmFactor / rawDuration;
 
                             tur.singer.turtleTime += waitSeconds;
                             tur.doWait(Math.max(waitSeconds - turtleLag, 0));
                         }
 
                         tieDelay = tur.singer.tieCarryOver;
+                        tieOffset = tur.singer.tieNoteExtras[6]
+                            ? tur.singer.tieNoteExtras[7] / 1000
+                            : pendingBpmFactor / tur.singer.tieNoteExtras[7];
                         tur.singer.tieCarryOver = 0;
                         tur.singer.tie = true;
 
@@ -2378,7 +2388,8 @@ class Singer {
                         tur.singer.noteDrums[saveBlk],
                         [],
                         isOsc,
-                        noteValue // rawDurationValue
+                        noteValue, // rawDurationValue
+                        bpmFactor
                     ];
 
                     // We play any drums in the first tied note along with the drums in the second tied note
@@ -2386,8 +2397,39 @@ class Singer {
                     noteBeatValue = 0;
                 } else {
                     carry = tur.singer.tieCarryOver;
+                    const firstDuration = 1 / carry;
+                    const secondDuration = 1 / noteBeatValue;
+                    const firstBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                    articulationBpmFactor = tur.singer.tieNoteExtras[9] ?? firstBpmFactor;
+                    bpmFactor =
+                        (firstBpmFactor * firstDuration + bpmFactor * secondDuration) /
+                        (firstDuration + secondDuration);
                     noteBeatValue = 1 / (1 / noteBeatValue + 1 / tur.singer.tieCarryOver);
-                    tur.singer.tieCarryOver = 0;
+
+                    // The ABC importer splits a sustained note at tempo changes.
+                    // A note between two tempo blocks inside the tie is a middle segment.
+                    const blocks = activity.blocks.blockList;
+                    const [previous, , , next] = blocks[blk]?.connections ?? [];
+                    const previousTempo = blocks[blocks[previous]?.connections?.[0]];
+                    const nextTempo = blocks[blocks[next]?.connections?.[1]];
+                    const nextNote = blocks[blocks[nextTempo?.connections?.[3]]?.connections?.[1]];
+                    if (
+                        !isOsc &&
+                        blocks[blk]?.abcTempoContinuation === true &&
+                        previousTempo?.name === "setbpm3" &&
+                        nextTempo?.name === "setbpm3" &&
+                        nextNote?.name === "newnote"
+                    ) {
+                        continuedTieDuration = 1 / secondDuration;
+                        tur.singer.tieCarryOver = noteBeatValue;
+                        tur.singer.tieNoteExtras[6] = false;
+                        tur.singer.tieNoteExtras[7] = noteBeatValue;
+                        tur.singer.tieNoteExtras[8] = bpmFactor;
+                        tur.singer.tieNoteExtras[9] = articulationBpmFactor;
+                        noteBeatValue = 0;
+                    } else {
+                        tur.singer.tieCarryOver = 0;
+                    }
                 }
             }
 
@@ -2574,7 +2616,7 @@ class Singer {
                         beatValue = bpmFactor * (1 / noteBeatValue - 1 / staccatoBeatValue);
                     } else if (staccatoBeatValue > noteBeatValue) {
                         // staccato
-                        beatValue = bpmFactor / staccatoBeatValue;
+                        beatValue = articulationBpmFactor / staccatoBeatValue;
                     } else {
                         beatValue = bpmFactor / noteBeatValue;
                     }
@@ -2742,7 +2784,10 @@ class Singer {
                                     d = duration;
                                 }
                             } else if (tur.singer.tieCarryOver > 0) {
-                                d = tur.singer.tieCarryOver;
+                                d = continuedTieDuration || tur.singer.tieCarryOver;
+                                if (continuedTieDuration && tur.singer.justCounting.length === 0) {
+                                    activity.logo.notation.notationInsertTie(turtle);
+                                }
                             }
 
                             const exporting =
@@ -3224,33 +3269,15 @@ class Singer {
 
                 // While we tie notes together, we don't want to tie
                 // the corresponding graphics.
-                if (tur.singer.tie && noteBeatValue === 0) {
-                    if (tieDelay > 0) {
-                        activity.logo.dispatchTurtleSignals(
-                            turtle,
-                            bpmFactor / tur.singer.tieCarryOver,
-                            blk,
-                            bpmFactor / tieDelay
-                        );
-                    } else {
-                        activity.logo.dispatchTurtleSignals(
-                            turtle,
-                            bpmFactor / tur.singer.tieCarryOver,
-                            blk,
-                            0
-                        );
-                    }
+                if (tur.singer.tie && (tieDelay > 0 || noteBeatValue === 0)) {
+                    activity.logo.dispatchTurtleSignals(
+                        turtle,
+                        tieOffset + segmentSeconds,
+                        blk,
+                        tieOffset
+                    );
                 } else {
-                    if (tieDelay > 0) {
-                        activity.logo.dispatchTurtleSignals(
-                            turtle,
-                            beatValue - bpmFactor / tieDelay,
-                            blk,
-                            bpmFactor / tieDelay
-                        );
-                    } else {
-                        activity.logo.dispatchTurtleSignals(turtle, beatValue, blk, 0);
-                    }
+                    activity.logo.dispatchTurtleSignals(turtle, beatValue, blk, 0);
                 }
 
                 // After the note plays, clear the embedded graphics and notes queue.

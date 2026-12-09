@@ -3108,6 +3108,27 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
+        it("restores imported sustained-note continuation", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn(
+                (name, offset, conns, postProcess, args) => {
+                    blocks.blockList[args[0]] = {
+                        name,
+                        connections: conns,
+                        container: { x: 0, y: 0 }
+                    };
+                    postProcess(args);
+                }
+            );
+            blocks.loadNewBlocks([
+                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
+            ]);
+            expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
+        });
+
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
             const blocks = new Blocks(mockActivity);
             // Two blocks already in the workspace, so the loaded blocks start at 2.
