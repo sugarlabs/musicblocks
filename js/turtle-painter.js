@@ -1584,11 +1584,28 @@ class Painter {
 
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // Clamp scroll position so the visible area stays inside the buffer canvas
+        // When the visible area would leave the buffer canvas, move the buffer's
+        // contents so the visible area is back in the middle, and keep scrolling
         const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
         const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
-        turtles.gx = clampNumber(turtles.gx, 0, maxScrollX);
-        turtles.gy = clampNumber(turtles.gy, 0, maxScrollY);
+        if (
+            turtles.gx < 0 ||
+            turtles.gx > maxScrollX ||
+            turtles.gy < 0 ||
+            turtles.gy > maxScrollY
+        ) {
+            const bufferData = turtles.c1ctx.getImageData(
+                0,
+                0,
+                turtles.canvas1.width,
+                turtles.canvas1.height
+            );
+            const shiftX = Math.floor(maxScrollX / 2) - turtles.gx;
+            const shiftY = Math.floor(maxScrollY / 2) - turtles.gy;
+            turtles.c1ctx.clearRect(0, 0, turtles.canvas1.width, turtles.canvas1.height);
+            turtles.c1ctx.putImageData(bufferData, shiftX, shiftY);
+            this._centerScroll();
+        }
 
         const newImgData = turtles.c1ctx.getImageData(
             turtles.gx,
