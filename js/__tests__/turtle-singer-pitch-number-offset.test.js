@@ -117,3 +117,72 @@ describe("the offset follows the temperament", () => {
         expect(pitchNumberToPitch(singer, 0)).toEqual(["C", 4]);
     });
 });
+
+describe("through the Pitch blocks' actions", () => {
+    // The real Set pitch number offset and Pitch Number actions, with the
+    // pitch they hand to processPitch recorded instead of played.
+    const actionsIn = temperament => {
+        const singer = singerIn(temperament);
+        const activity = singer.turtle.activity;
+        activity.turtles = { ithTurtle: () => singer.turtle };
+        activity.errorMsg = jest.fn();
+        global.Singer = Singer;
+        require("../turtleactions/PitchActions")(activity);
+        const played = [];
+        jest.spyOn(Singer, "processPitch").mockImplementation((_activity, note, octave) =>
+            played.push([note, octave])
+        );
+        return { singer, synth: activity.logo.synth, played };
+    };
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    test("an offset set to G3 in 19 EDO is still G3 after switching to 31 EDO", () => {
+        const { synth, played } = actionsIn("equal19");
+        Singer.PitchActions.setPitchNumberOffset("G", 3, 0);
+        Singer.PitchActions.playPitchNumber(0, 0, null);
+
+        synth.inTemperament = "equal31";
+        Singer.PitchActions.playPitchNumber(0, 0, null);
+        Singer.PitchActions.playPitchNumber(-1, 0, null);
+
+        expect(played[0]).toEqual(["G", 3]);
+        expect(played[1]).toEqual(["G", 3]);
+        expect(pitchToFrequency(...played[2], 0, "C major", "equal31")).toBeLessThan(
+            pitchToFrequency("G", 3, 0, "C major", "equal31")
+        );
+    });
+
+    test("a number assigned directly stays that number when the temperament changes", () => {
+        const { singer, synth } = actionsIn("equal19");
+        singer.pitchNumberOffset = 40;
+        synth.inTemperament = "equal31";
+        expect(singer.pitchNumberOffset).toBe(40);
+        synth.inTemperament = "equal";
+        expect(singer.pitchNumberOffset).toBe(40);
+    });
+
+    test("a custom temperament saved again with another step count moves the offset", () => {
+        const define = steps => {
+            const entry = { pitchNumber: steps, octaveRatio: 2 };
+            for (let i = 0; i < steps; i++) {
+                entry[i] = [Math.pow(2, i / steps), "C", 4];
+            }
+            TEMPERAMENT["my tuning"] = entry;
+        };
+        try {
+            define(19);
+            const singer = singerIn("my tuning");
+            expect(singer.pitchNumberOffset).toBe(pitchToNumber("C", 4, "C major", "my tuning"));
+
+            // The Temperament widget saves an edit under the same name.
+            define(31);
+            expect(singer.pitchNumberOffset).toBe(pitchToNumber("C", 4, "C major", "my tuning"));
+            expect(singer.pitchNumberOffset).toBe(pitchToNumber("C", 4, "C major", "equal31"));
+        } finally {
+            delete TEMPERAMENT["my tuning"];
+        }
+    });
+});
