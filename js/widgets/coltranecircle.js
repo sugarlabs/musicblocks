@@ -296,6 +296,9 @@ class ColtraneCircle {
 
         this._buildBody(widgetWindow.getWidgetBody());
         this.setLayout(this.layout);
+        if (typeof widgetWindow.sendToCenter === "function") {
+            widgetWindow.sendToCenter();
+        }
         announceToScreenReader(_("Coltrane circle opened"));
         // Before the notes sounding now, so that each note is taken once, in order.
         this._catchUp(early);
@@ -966,20 +969,28 @@ class ColtraneCircle {
                 [4, "2"],
                 [8, "5"]
             ];
-            const numeralR = this._size * 0.478;
+            const numeralR = this._size * 0.474;
             const microFont = Math.max(8, Math.round(this._size * 0.024));
+            const badgeR = microFont * 0.78;
             ctx.font = "bold " + microFont + "px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillStyle = pal.accentWarm;
-            ctx.globalAlpha = pal.isDark ? 0.72 : 0.75;
             for (const [pc, marker] of axisMarkers) {
                 const { angle } = ColtraneMath.position(pc, this.layout);
-                ctx.fillText(
-                    marker,
-                    half + numeralR * Math.sin(angle),
-                    half - numeralR * Math.cos(angle)
-                );
+                const mx = half + numeralR * Math.sin(angle);
+                const my = half - numeralR * Math.cos(angle);
+                ctx.globalAlpha = pal.isDark ? 0.9 : 0.95;
+                ctx.fillStyle = pal.background;
+                ctx.beginPath();
+                ctx.arc(mx, my, badgeR, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.globalAlpha = pal.isDark ? 0.65 : 0.7;
+                ctx.strokeStyle = pal.accentWarm;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.globalAlpha = pal.isDark ? 0.88 : 0.9;
+                ctx.fillStyle = pal.accentWarm;
+                ctx.fillText(marker, mx, my);
             }
         } else if (this.layout === "fifths") {
             if (typeof ctx.setLineDash === "function") ctx.setLineDash([4, 4]);
