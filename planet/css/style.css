@@ -723,9 +723,22 @@ a {
     text-align: center;
 }
 
-.local-backup-actions {
+.local-header-actions {
     grid-column: 1;
     justify-self: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.local-backup-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.local-sort-field {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -752,6 +765,24 @@ a {
     font-size: 18px;
     line-height: 32px;
     width: auto;
+}
+
+.local-sort-field label {
+    font-size: 0.9rem;
+    color: #5f6368;
+    white-space: nowrap;
+}
+
+.local-sort-select {
+    width: auto;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #d0d7de;
+    border-radius: 18px;
+    background-color: #fff;
+    color: #202124;
+    font-size: 0.9rem;
+    cursor: pointer;
 }
 
 .project-search-preview {
@@ -916,7 +947,7 @@ a {
         grid-column: 2;
     }
 
-    .projects-title-row .local-backup-actions {
+    .projects-title-row .local-header-actions {
         grid-column: 1 / -1;
         grid-row: 2;
         justify-self: start;
