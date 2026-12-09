@@ -272,7 +272,10 @@ class ServerInterface {
                 try {
                     response = JSON.parse(text);
                 } catch (_) {
-                    return null;
+                    return {
+                        error: `HTTP_${res.status}`,
+                        status: res.status
+                    };
                 }
 
                 if (!response || typeof response !== "object" || Array.isArray(response)) {

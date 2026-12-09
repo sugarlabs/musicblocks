@@ -204,6 +204,68 @@ describe("ServerInterface", () => {
             }
         });
 
+        it("should preserve HTTP status when the error response body is plain text", async () => {
+            const originalFetch = global.fetch;
+
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false,
+                status: 502,
+                text: jest.fn().mockResolvedValue("Bad Gateway")
+            });
+
+            const callback = jest.fn();
+
+            try {
+                await server.editProject(
+                    "test-project",
+                    "owner-key",
+                    { ProjectName: "Test" },
+                    "Test commit",
+                    callback
+                );
+
+                expect(callback).toHaveBeenCalledWith({
+                    success: false,
+                    error: "HTTP_502"
+                });
+
+                expect(mockCacheManager.cacheProject).not.toHaveBeenCalled();
+            } finally {
+                global.fetch = originalFetch;
+            }
+        });
+
+        it("should preserve HTTP status when the error response body is empty", async () => {
+            const originalFetch = global.fetch;
+
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false,
+                status: 504,
+                text: jest.fn().mockResolvedValue("")
+            });
+
+            const callback = jest.fn();
+
+            try {
+                await server.editProject(
+                    "test-project",
+                    "owner-key",
+                    { ProjectName: "Test" },
+                    "Test commit",
+                    callback
+                );
+
+                expect(callback).toHaveBeenCalledWith({
+                    success: false,
+                    error: "HTTP_504"
+                });
+
+                expect(mockCacheManager.cacheProject).not.toHaveBeenCalled();
+            } finally {
+                global.fetch = originalFetch;
+            }
+        });
+
         it("should fetch and cache when metadata is missing", async () => {
             mockCacheManager.getMetadata.mockResolvedValue(null);
             const serverResponse = {
