@@ -1237,3 +1237,90 @@ describe("PitchStaircase modules", () => {
         }
     });
 });
+
+describe("PitchStaircase interval comparison", () => {
+    test("compareIntervals computes syntonic comma (81/80, 21.51 cents) for 81/64 vs 5/4", () => {
+        const justThird = ["C#", 4, 220 * (5 / 4), 4, 5, 220, 220];
+        const pythThird = ["C#", 4, 220 * (81 / 64), 64, 81, 220, 220];
+
+        const result = PitchStaircase.compareIntervals(justThird, pythThird);
+        expect(result.valid).toBe(true);
+        expect(result.ratioNum).toBe(81);
+        expect(result.ratioDen).toBe(80);
+        expect(result.centsFormatted).toBe(21.51);
+        expect(result.cents).toBeCloseTo(1200 * Math.log2(81 / 80), 6);
+    });
+
+    test("compareIntervals rejects stairs with different starting pitches", () => {
+        const from220 = ["E", 4, 330, 2, 3, 220, 220];
+        const from440 = ["A", 4, 440, 1, 1, 440, 440];
+
+        const result = PitchStaircase.compareIntervals(from220, from440);
+        expect(result.valid).toBe(false);
+        expect(result.error).toContain("same starting pitch");
+    });
+
+    test("compareIntervals rejects invalid or non-positive stair data", () => {
+        expect(PitchStaircase.compareIntervals(null, []).valid).toBe(false);
+        expect(
+            PitchStaircase.compareIntervals(
+                ["A", 3, -220, 1, 1, 220, 220],
+                ["E", 4, 330, 2, 3, 220, 220]
+            ).valid
+        ).toBe(false);
+    });
+
+    test("selecting two rows updates comparison panel and auditions both pitches", () => {
+        const psc = new PitchStaircase();
+        const synthTrigger = jest.fn();
+        const mockActivity = {
+            textMsg: jest.fn(),
+            logo: {
+                synth: {
+                    setMasterVolume: jest.fn(),
+                    trigger: synthTrigger,
+                    stop: jest.fn(),
+                    stopSound: jest.fn()
+                }
+            }
+        };
+        psc.Stairs = [
+            ["C#", 4, 220 * (5 / 4), 4, 5, 220, 220],
+            ["C#", 4, 220 * (81 / 64), 64, 81, 220, 220],
+            ["A", 3, 220, 1, 1, 220, 220]
+        ];
+        psc.init(mockActivity);
+
+        const btn0 = psc._pscTable.rows[0].querySelector(".pitch-staircase-compare-btn");
+        const btn1 = psc._pscTable.rows[1].querySelector(".pitch-staircase-compare-btn");
+        const btn2 = psc._pscTable.rows[2].querySelector(".pitch-staircase-compare-btn");
+
+        btn0.click();
+        expect(psc._comparePanel.textContent).toContain(
+            "Select 2 stairs to compare intervals (1/2)"
+        );
+
+        btn1.click();
+        expect(psc._comparePanel.textContent).toContain("Interval difference: 81/80 (21.51 cents)");
+
+        const auditionBtn = psc._comparePanel.querySelector(".pitch-staircase-audition-btn");
+        expect(auditionBtn).not.toBeNull();
+        auditionBtn.click();
+        expect(synthTrigger).toHaveBeenCalledWith(
+            0,
+            [275, 278.4375],
+            1,
+            "electronic synth",
+            null,
+            null
+        );
+
+        // Selecting a 3rd row slides the window to [1, 2]
+        btn2.click();
+        expect(psc._compareSelection).toEqual([1, 2]);
+
+        // Deselecting removes row 2
+        btn2.click();
+        expect(psc._compareSelection).toEqual([1]);
+    });
+});

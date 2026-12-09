@@ -422,6 +422,23 @@ class PitchStaircaseLayout {
                     this._playOne(stepCell, playCell);
                 }
             };
+
+            const compareCell = pscTableRow.insertCell();
+            const compareBtn = document.createElement("button");
+            compareBtn.type = "button";
+            compareBtn.className = "pitch-staircase-compare-btn";
+            compareBtn.textContent = _("Compare");
+            compareBtn.title = _("Select stair for interval comparison");
+            compareBtn.onclick = () => {
+                if (typeof this._toggleCompareStair === "function") {
+                    this._toggleCompareStair(i);
+                }
+            };
+            compareCell.append(compareBtn);
+        }
+
+        if (typeof this._renderComparisonPanel === "function") {
+            this._renderComparisonPanel();
         }
     }
 
