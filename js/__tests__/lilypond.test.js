@@ -1369,3 +1369,62 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
         expect(second).toBe(first);
     });
 });
+
+describe("processLilypondNotes - custom modes in any key", () => {
+    const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
+        "../utils/musicutils-pitchscale"
+    );
+    const { NOTESSHARP } = jest.requireActual("../utils/musicutils-constants");
+
+    beforeEach(() => {
+        getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
+        global.NOTESSHARP = NOTESSHARP;
+    });
+
+    afterEach(() => {
+        getScaleAndHalfSteps.mockReset();
+        delete global.NOTESSHARP;
+    });
+
+    const exportKey = (key, mode) => {
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", key, mode] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, "0");
+        return { notes: logo.notationNotes["0"], modes: lilypond.freygish };
+    };
+
+    it("writes a harmonic minor key in a sharp key", () => {
+        const { notes, modes } = exportKey("F♯", "harmonic minor");
+        expect(notes).toContain("\\key fis \\harmonic_minor");
+        expect(modes).toContain(
+            "harmonic_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        );
+    });
+
+    it("spells a custom mode with sharps where flats repeat a letter", () => {
+        const { notes, modes } = exportKey("G", "chinese");
+        expect(notes).toContain("\\key g \\chinese");
+        expect(modes).toContain(
+            "chinese = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,NATURAL) )"
+        );
+    });
+
+    it("defines a custom mode the same way whatever the key", () => {
+        for (const mode of [
+            "harmonic minor",
+            "natural minor",
+            "minor pentatonic",
+            "whole tone",
+            "chinese"
+        ]) {
+            const onC = exportKey("C", mode).modes;
+            for (const key of ["F♯", "C♯", "G♯", "D♯", "A♯", "B♭", "G"]) {
+                expect(exportKey(key, mode).modes).toBe(onC);
+            }
+        }
+    });
+});
