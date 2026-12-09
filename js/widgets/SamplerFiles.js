@@ -25,6 +25,34 @@
 
 /* exported SamplerFiles */
 
+function hasWaveContents(dataURL) {
+    try {
+        const bytes = atob(dataURL.slice(dataURL.indexOf(",") + 1));
+        const uint32 = offset =>
+            (bytes.charCodeAt(offset) |
+                (bytes.charCodeAt(offset + 1) << 8) |
+                (bytes.charCodeAt(offset + 2) << 16) |
+                (bytes.charCodeAt(offset + 3) << 24)) >>>
+            0;
+        if (bytes.slice(0, 4) !== "RIFF" || bytes.slice(8, 12) !== "WAVE") return false;
+        const end = uint32(4) + 8;
+        if (end > bytes.length || end < 12) return false;
+        let format = false;
+        let data = false;
+        for (let offset = 12; offset + 8 <= end;) {
+            const size = uint32(offset + 4);
+            if (offset + 8 + size > end) return false;
+            const type = bytes.slice(offset, offset + 4);
+            if (type === "fmt " && size >= 16) format = true;
+            if (type === "data" && size > 0) data = true;
+            offset += 8 + size + (size % 2);
+        }
+        return format && data;
+    } catch (_) {
+        return false;
+    }
+}
+
 /**
  * @file SamplerFiles.js
  * @description Sampler widget loading samples: file input, drag and drop, adding a sample, and the recording and file type messages.
@@ -96,11 +124,19 @@ const SamplerFiles = {
                     reader.result.indexOf(":") + 1,
                     reader.result.indexOf(";")
                 );
+                const genericType = ["", "application/octet-stream"].includes(mimeType);
                 if (
-                    ["audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav"].includes(mimeType)
+                    ["audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav"].includes(
+                        mimeType
+                    ) ||
+                    (genericType &&
+                        reader.result.length <= 1333333 &&
+                        hasWaveContents(reader.result))
                 ) {
                     if (reader.result.length <= 1333333) {
-                        this.sampleData = reader.result;
+                        this.sampleData = genericType
+                            ? "data:audio/wav" + reader.result.slice(reader.result.indexOf(";"))
+                            : reader.result;
                         this.sampleName = sampleFile.name;
                         this._isRecordedSample = false;
                         this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;

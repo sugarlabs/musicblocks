@@ -152,6 +152,38 @@ describe("SamplerFiles", () => {
             return widget;
         };
 
+        test.each(["", "application/octet-stream"])("validates WAV bytes for type %s", type => {
+            const bytes = Buffer.alloc(46);
+            bytes.write("RIFF");
+            bytes.writeUInt32LE(38, 4);
+            bytes.write("WAVEfmt ", 8);
+            bytes.writeUInt32LE(16, 16);
+            bytes.writeUInt16LE(1, 20);
+            bytes.writeUInt16LE(1, 22);
+            bytes.writeUInt32LE(8000, 24);
+            bytes.writeUInt32LE(16000, 28);
+            bytes.writeUInt16LE(2, 32);
+            bytes.writeUInt16LE(16, 34);
+            bytes.write("data", 36);
+            bytes.writeUInt32LE(2, 40);
+            const widget = makeUploadWidget();
+            widget.handleFiles({ name: "sample.wav", type });
+            readers[0].result = `data:${type};base64,${bytes.toString("base64")}`;
+            readers[0].onload();
+            expect(widget.sampleData).toBe(`data:audio/wav;base64,${bytes.toString("base64")}`);
+            expect(widget._addSample).toHaveBeenCalledTimes(1);
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test.each(["not a wave", "RIFFxxxxWAVE", ""])("rejects generic non-WAV data %s", bytes => {
+            const widget = makeUploadWidget();
+            widget.handleFiles({ name: "renamed.wav", type: "" });
+            readers[0].result = `data:application/octet-stream;base64,${Buffer.from(bytes).toString("base64")}`;
+            readers[0].onload();
+            expect(widget._addSample).not.toHaveBeenCalled();
+            expect(widget.activity.errorMsg).toHaveBeenCalled();
+        });
+
         test("ignores a slower earlier upload that finishes after a newer one", () => {
             const widget = makeUploadWidget();
 
