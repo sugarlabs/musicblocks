@@ -3757,6 +3757,157 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // The Arpeggio widget keeps its custom chord in memory, so a project
+        // carries it on the "custom" chord name block. Opening the project
+        // must bring the chord back, or the arpeggio plays a major triad.
+        describe("custom chord carried by a project", () => {
+            const minor7 = [
+                [0, 0],
+                [1, 1],
+                [4, 0],
+                [5, 1]
+            ];
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "arpeggio", "chordname"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const arpeggio = (value, customChord) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "arpeggio", 0, 0, [0, 2, null, null]],
+                [2, ["chordname", { value, customChord }], 0, 0, [1]]
+            ];
+
+            beforeEach(() => {
+                global.setCustomChord = jest.fn();
+            });
+
+            afterEach(() => {
+                delete global.setCustomChord;
+            });
+
+            it("restores the custom chord before the project runs", () => {
+                open(arpeggio("custom", minor7));
+
+                expect(setCustomChord).toHaveBeenCalledWith(minor7);
+            });
+
+            it("restores a chord with rests", () => {
+                const withRest = [
+                    [0, 0],
+                    ["-", "-"],
+                    [2, 0]
+                ];
+                open(arpeggio("custom", withRest));
+
+                expect(setCustomChord).toHaveBeenCalledWith(withRest);
+            });
+
+            it("leaves a built-in chord alone", () => {
+                open(arpeggio("seventh", minor7));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("leaves a custom chord block without a definition alone", () => {
+                open(arpeggio("custom"));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores a definition that is not a list of steps", () => {
+                for (const bad of [[], "0,0", [[0]], [[0, "x"]], [[0.5, 0]], [null]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores steps too big to play safely", () => {
+                for (const bad of [[[1e308, 0]], [[0, 101]], [[-101, 0]], [[2 ** 40, 0]]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("accepts the largest allowed steps", () => {
+                const edges = [
+                    [100, 0],
+                    [-100, 100]
+                ];
+                open(arpeggio("custom", edges));
+
+                expect(setCustomChord).toHaveBeenCalledWith(edges);
+            });
+
+            describe("when the load fails", () => {
+                const before = [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ];
+
+                beforeEach(() => {
+                    global.CHORDVALUES = [[[0, 0]], before];
+                    global.setCustomChord = jest.fn(chord => {
+                        CHORDVALUES[CHORDVALUES.length - 1] = chord;
+                    });
+                });
+
+                afterEach(() => {
+                    delete global.CHORDVALUES;
+                });
+
+                const openBroken = project => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    blocks.protoBlockDict = {};
+                    for (const name of ["start", "arpeggio", "chordname"]) {
+                        blocks.protoBlockDict[name] = {
+                            hasCapability: () => false,
+                            dockTypes: []
+                        };
+                    }
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn(() => {
+                        throw new Error("broken block");
+                    });
+                    mockActivity._suppressRefresh = true;
+                    expect(() => blocks.loadNewBlocks(project)).toThrow("broken block");
+                    return blocks;
+                };
+
+                it("puts back the chord that was in use before", () => {
+                    openBroken(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(before);
+                });
+
+                it("keeps the loaded chord when the load succeeds", () => {
+                    open(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+
+                it("does not carry the old chord over to a later failed load", () => {
+                    open(arpeggio("custom", minor7));
+                    openBroken(arpeggio("seventh"));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+            });
+        });
+
         it("accepts valid parent-child stacks without false cycle detection", () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];

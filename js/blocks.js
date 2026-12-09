@@ -29,7 +29,8 @@
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
     announceToScreenReader, MUSICALMODES, getSavedCustomModes,
-    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
+    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES,
+    setCustomChord, CHORDVALUES
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -61,7 +62,7 @@
         getDrumSynthName, getNoiseName, getNoiseSynthName,
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
         splitScaleDegree, splitSolfege, updateTemperaments,
-        MUSICALMODES, getSavedCustomModes
+        MUSICALMODES, getSavedCustomModes, setCustomChord
    - js/utils/musicutils-constants.js
         PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
    - js/utils/utils-logic.js
@@ -369,6 +370,9 @@ class Blocks {
          * Used to notify the user upon load completion.
          */
         this._unsupportedBlocksInCurrentLoad = new Set();
+        // The custom chord from before the current load, kept so a failed
+        // load can put it back. See _restoreCustomChord().
+        this._chordBeforeLoad = null;
         /**
          * Stacks of blocks that need adjusting as blocks are repositioned
          * due to expanding and contracting or insertion into the flow.
@@ -5675,6 +5679,72 @@ class Blocks {
         };
 
         /**
+         * Restores the custom chord saved with a project's chord name blocks.
+         * The Arpeggio widget keeps the custom chord in memory only, so a
+         * project carries it on its "custom" chord name block.
+         *
+         * There is only one custom chord slot (the last entry of
+         * CHORDVALUES), so every "custom" chord name block in a project
+         * plays the same chord. prepareExport() writes that one chord on
+         * each of them, so they all carry the same steps; if a hand-edited
+         * project gives them different steps, the last block wins.
+         * @param - blockObjs - Block Objects
+         * @private
+         * @returns {void}
+         */
+        this._restoreCustomChord = blockObjs => {
+            if (typeof setCustomChord !== "function") return;
+
+            // The Arpeggio widget only makes small steps (a scale degree and
+            // a few semitones). Playback walks the scale one step at a time,
+            // so a huge number from a damaged or crafted project would hang
+            // the page. The built-in chords use -3 to 12.
+            const MAX_STEP = 100;
+            const isNumber = n => Number.isInteger(n) && Math.abs(n) <= MAX_STEP;
+            const isStep = step =>
+                Array.isArray(step) &&
+                step.length === 2 &&
+                ((step[0] === "-" && step[1] === "-") || (isNumber(step[0]) && isNumber(step[1])));
+
+            for (const blkData of blockObjs) {
+                if (!Array.isArray(blkData[1]) || blkData[1][0] !== "chordname") continue;
+
+                const { value, customChord } = blkData[1][1] ?? {};
+                if (
+                    value !== "custom" ||
+                    !Array.isArray(customChord) ||
+                    customChord.length === 0 ||
+                    !customChord.every(isStep)
+                ) {
+                    continue;
+                }
+
+                // Remember the chord in use before this load, so a load that
+                // fails part way can put it back (_undoCustomChordRestore).
+                if (this._chordBeforeLoad === null && typeof CHORDVALUES !== "undefined") {
+                    this._chordBeforeLoad = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                        ...step
+                    ]);
+                }
+
+                setCustomChord(customChord.map(step => [...step]));
+            }
+        };
+
+        /**
+         * Puts back the custom chord that was in use before a load that
+         * failed, so the blocks already in the workspace keep playing it.
+         * @private
+         * @returns {void}
+         */
+        this._undoCustomChordRestore = () => {
+            if (this._chordBeforeLoad !== null && typeof setCustomChord === "function") {
+                setCustomChord(this._chordBeforeLoad);
+            }
+            this._chordBeforeLoad = null;
+        };
+
+        /**
          * Load new blocks. Queues the call instead of running it immediately
          * if another load is still in progress, so the two loads' bookkeeping
          * never overlaps (issue #8392).
@@ -5803,6 +5873,8 @@ class Blocks {
             // current when it fires.
             this._activeLoadToken = loadToken;
             this._unsupportedBlocksInCurrentLoad = new Set();
+            // Set by _restoreCustomChord() when this load changes the chord.
+            this._chordBeforeLoad = null;
 
             try {
                 /**
@@ -6615,6 +6687,7 @@ class Blocks {
                 }
 
                 this._restoreCustomModes(blockObjs);
+                this._restoreCustomChord(blockObjs);
 
                 /** We add new blocks to the end of the block list. */
                 const blockOffset = this.blockList.length;
@@ -6682,6 +6755,7 @@ class Blocks {
                             } catch (e) {
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
+                                this._undoCustomChordRestore();
                                 this._advanceLoadQueue();
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
@@ -6706,6 +6780,7 @@ class Blocks {
             } catch (e) {
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
+                this._undoCustomChordRestore();
                 this._advanceLoadQueue();
                 // Not emitting "loadFailed" here: this catch only ever runs
                 // for the first, synchronous chunk, so the throw below
