@@ -731,7 +731,22 @@ class AST2BlockList {
                 // Set children
                 if (pair.ast.children_properties !== undefined) {
                     const addChildren = propPath => {
-                        for (const child of _getPropertyValue(bodyAST, propPath)) {
+                        const children = _getPropertyValue(bodyAST, propPath);
+                        if (!Array.isArray(children)) {
+                            const branchPath = propPath.replace(/\.body$/, "");
+                            const branch =
+                                branchPath !== propPath
+                                    ? _getPropertyValue(bodyAST, branchPath)
+                                    : null;
+                            const target =
+                                branch && typeof branch.start === "number" ? branch : bodyAST;
+                            throw {
+                                prefix: "Unsupported statement: ",
+                                start: target.start,
+                                end: target.end
+                            };
+                        }
+                        for (const child of children) {
                             if (child.type !== "ReturnStatement") {
                                 _createNodeAndAddToTree(child, node);
                             }

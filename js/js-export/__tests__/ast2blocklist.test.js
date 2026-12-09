@@ -2767,4 +2767,32 @@ describe("AST2BlockList Class", () => {
         const AST = acorn.parse(code, { ecmaVersion: 2020 });
         expect(AST2BlockList.toBlockList(AST, config)).toEqual(expectedBlockList);
     });
+
+    test.each([
+        [
+            "if (true) { await mouse.goForward(100); } else if (false) { await mouse.goForward(50); }",
+            "if (false) { await mouse.goForward(50); }"
+        ],
+        ["if (true) await mouse.goForward(100);", "await mouse.goForward(100);"],
+        ["if (true) {} else await mouse.goForward(100);", "await mouse.goForward(100);"]
+    ])("should reject non-block branch %s with Unsupported statement", (stmt, expectedBranch) => {
+        const code = `
+        new Mouse(async mouse => {
+            ${stmt}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        let error;
+        try {
+            AST2BlockList.toBlockList(AST, config);
+        } catch (e) {
+            error = e;
+        }
+        expect(error).toBeDefined();
+        expect(error.prefix + code.substring(error.start, error.end)).toBe(
+            "Unsupported statement: " + expectedBranch
+        );
+    });
 });
