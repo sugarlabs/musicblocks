@@ -3184,6 +3184,30 @@ describe("Palettes edge cases", () => {
             expect(announced).toEqual(["Added fresh block on its own"]);
         });
 
+        test("a value block is not moved onto the anchor's bottom dock", async () => {
+            blocks.blockList = [
+                makeBlock("anchor", 300, 200),
+                // Another block's argument sits exactly where the anchor's bottom dock is.
+                makeBlock("number", 300, 240, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                }),
+                makeBlock("fresh", 10, 10, { docks: [[0, 0, "numberout"]], connections: [null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(2);
+
+            // It never visits the anchor's dock at (300, 240), so blockMoved cannot pick up
+            // the argument there.
+            const moves = blocks.moveBlockRelative.mock.calls.map(([, dx, dy]) => [dx, dy]);
+            expect(moves).toHaveLength(1);
+            expect(10 + moves[0][0]).not.toBe(300);
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+            expect(announced).toEqual(["Added fresh block on its own"]);
+        });
+
         test("when the visible area is full the block stays on screen instead of going below it", async () => {
             blocks.blockList = [
                 makeBlock("corner", 120, 20),

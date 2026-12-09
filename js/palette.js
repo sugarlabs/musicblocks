@@ -795,7 +795,15 @@ class Palettes {
 
         const anchor = this._findKeyboardAnchor();
         let attachedTo = null;
-        if (anchor !== null && block.docks && block.docks[0]) {
+        // Only a block that joins a stack from above fits the anchor's bottom dock. A value block
+        // moved there could land on, and replace, an argument of some other block.
+        const flowTop = ["out", "vspaceout", "caseout"];
+        if (
+            anchor !== null &&
+            block.docks &&
+            block.docks[0] &&
+            flowTop.includes(block.docks[0][2])
+        ) {
             const anchorBlock = blocks.blockList[anchor];
             const dock = anchorBlock.docks[anchorBlock.docks.length - 1];
             moveGroup(
