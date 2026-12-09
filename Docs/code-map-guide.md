@@ -8,8 +8,8 @@ Code Map is an interactive call-graph visualizer built into Music Blocks that in
 
 The **Code Map** button lives in the **Inspection group** of the Auxiliary Toolbar alongside **Display Statistics** (`📊`) and **JavaScript Editor** (`<>`). Because the Inspection group is an **Advanced Mode** feature, the button is hidden in Beginner Mode until you switch to Advanced Mode:
 
-1. Click the **Auxiliary Menu** toggle (`⋮`) at the far right of the top main toolbar to open the secondary toolbar row.
-2. Click the **Switch to Advanced Mode** star button (`☆` → `★`) near the right end of the Auxiliary Toolbar (if Music Blocks is currently in Beginner Mode). The Inspection group appears on the Auxiliary Toolbar.
+1. Click the **Auxiliary Menu** hamburger button (`≡`) at the far right of the top main toolbar to open the secondary toolbar row.
+2. Click the **Switch to Advanced Mode** outline-star button (`☆`) near the right end of the Auxiliary Toolbar (if Music Blocks is currently in Beginner Mode). The Inspection group appears on the Auxiliary Toolbar.
 3. Click the **Code Map** branching-tree icon (`#codeMapIcon`) at the right end of the **Inspection group** (immediately to the right of **JavaScript Editor** `<>`).
 
 ![Code Map button highlighted in the Auxiliary Toolbar Inspection group](./documentation/codemap-toolbar.png "Code Map button in Auxiliary Toolbar (Advanced Mode)")

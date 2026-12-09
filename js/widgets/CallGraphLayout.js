@@ -206,16 +206,24 @@ class CallGraphLayout {
         const centerX = padding + maxRankWidth / 2;
 
         // Position nodes
+        const rankMinX = new Map();
+        const rankMaxX = new Map();
         for (const r of sortedRanks) {
             const group = rankGroups.get(r);
             const rankY = padding + r * (nodeHeight + rankGap);
 
             let startX = centerX - rankWidths.get(r) / 2;
+            let minLeft = Infinity;
+            let maxRight = -Infinity;
             for (const n of group) {
                 n.x = Math.round(startX + n.width / 2);
                 n.y = Math.round(rankY + n.height / 2);
+                minLeft = Math.min(minLeft, n.x - n.width / 2);
+                maxRight = Math.max(maxRight, n.x + n.width / 2);
                 startX += n.width + colGap;
             }
+            rankMinX.set(r, minLeft);
+            rankMaxX.set(r, maxRight);
         }
 
         // 3. Route Edges
@@ -261,75 +269,7 @@ class CallGraphLayout {
                 // Back-edge / upward cycle call: keep simple side cubic when clear across all ranks
                 // in [tgt.rank .. src.rank] (including endpoint-rank neighbors), otherwise use an
                 // outside lane stepping through rank gaps if endpoint neighbors block the side.
-                const rangeCards = [];
-                for (let r = tgt.rank; r <= src.rank; r++) {
-                    const group = rankGroups.get(r);
-                    if (group) {
-                        for (const n of group) {
-                            if (n !== src && n !== tgt) {
-                                rangeCards.push(n);
-                            }
-                        }
-                    }
-                }
-
                 const clearancePad = 6;
-                const endpointCards = [src, tgt];
-                const evalCubic = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, t) => {
-                    const u = 1 - t;
-                    return {
-                        x:
-                            u * u * u * sx +
-                            3 * u * u * t * c1x +
-                            3 * u * t * t * c2x +
-                            t * t * t * tx,
-                        y:
-                            u * u * u * sy +
-                            3 * u * u * t * c1y +
-                            3 * u * t * t * c2y +
-                            t * t * t * ty
-                    };
-                };
-
-                const cubicHitsCard = (sx, sy, c1x, c1y, c2x, c2y, tx, ty, card, isEndpoint) => {
-                    const left = isEndpoint
-                        ? card.x - card.width / 2 + 1
-                        : card.x - card.width / 2 - clearancePad;
-                    const right = isEndpoint
-                        ? card.x + card.width / 2 - 1
-                        : card.x + card.width / 2 + clearancePad;
-                    const top = card.y - card.height / 2 - clearancePad;
-                    const bottom = card.y + card.height / 2 + clearancePad;
-                    const pointHits = (t, pt) =>
-                        t > 0 &&
-                        t < 1 &&
-                        pt.y >= top &&
-                        pt.y <= bottom &&
-                        pt.x >= left &&
-                        pt.x <= right;
-                    const stack = [[0, 1, 0]];
-                    while (stack.length > 0) {
-                        const [t0, t1, depth] = stack.pop();
-                        const p0 = evalCubic(sx, sy, c1x, c1y, c2x, c2y, tx, ty, t0);
-                        const p1 = evalCubic(sx, sy, c1x, c1y, c2x, c2y, tx, ty, t1);
-                        if (pointHits(t0, p0) || pointHits(t1, p1)) {
-                            return true;
-                        }
-                        const minLocalY = Math.min(p0.y, p1.y);
-                        const maxLocalY = Math.max(p0.y, p1.y);
-                        if (
-                            depth < 4 ||
-                            (maxLocalY >= top && minLocalY <= bottom && Math.abs(p1.y - p0.y) > 4)
-                        ) {
-                            if (depth < 12) {
-                                const mid = (t0 + t1) / 2;
-                                stack.push([mid, t1, depth + 1], [t0, mid, depth + 1]);
-                            }
-                        }
-                    }
-                    return false;
-                };
-
                 const defaultPad = 54;
                 const buildSimpleCandidate = isRight => {
                     const sx = src.x + (isRight ? src.width / 2 : -src.width / 2);
@@ -337,37 +277,77 @@ class CallGraphLayout {
                     const offset = isRight ? defaultPad : -defaultPad;
                     const c1x = sx + offset;
                     const c2x = tx + offset;
-                    const clear =
-                        rangeCards.every(
-                            card =>
-                                !cubicHitsCard(
-                                    sx,
-                                    src.y,
-                                    c1x,
-                                    src.y,
-                                    c2x,
-                                    tgt.y,
-                                    tx,
-                                    tgt.y,
-                                    card,
-                                    false
-                                )
+                    const curveMinX = Math.min(sx, c1x, c2x, tx) - clearancePad;
+                    const curveMaxX = Math.max(sx, c1x, c2x, tx) + clearancePad;
+
+                    let clear =
+                        !CallGraphLayout._cubicHitsCard(
+                            sx,
+                            src.y,
+                            c1x,
+                            src.y,
+                            c2x,
+                            tgt.y,
+                            tx,
+                            tgt.y,
+                            src,
+                            true,
+                            clearancePad
                         ) &&
-                        endpointCards.every(
-                            card =>
-                                !cubicHitsCard(
-                                    sx,
-                                    src.y,
-                                    c1x,
-                                    src.y,
-                                    c2x,
-                                    tgt.y,
-                                    tx,
-                                    tgt.y,
-                                    card,
-                                    true
-                                )
+                        !CallGraphLayout._cubicHitsCard(
+                            sx,
+                            src.y,
+                            c1x,
+                            src.y,
+                            c2x,
+                            tgt.y,
+                            tx,
+                            tgt.y,
+                            tgt,
+                            true,
+                            clearancePad
                         );
+
+                    if (clear) {
+                        for (let r = tgt.rank; r <= src.rank && clear; r++) {
+                            const rMin = rankMinX.get(r);
+                            const rMax = rankMaxX.get(r);
+                            if (rMin === undefined || rMax < curveMinX || rMin > curveMaxX) {
+                                continue;
+                            }
+                            const group = rankGroups.get(r);
+                            for (let i = 0; i < group.length; i++) {
+                                const card = group[i];
+                                if (
+                                    card === src ||
+                                    card === tgt ||
+                                    card.x + card.width / 2 < curveMinX ||
+                                    card.x - card.width / 2 > curveMaxX
+                                ) {
+                                    continue;
+                                }
+                                if (
+                                    CallGraphLayout._cubicHitsCard(
+                                        sx,
+                                        src.y,
+                                        c1x,
+                                        src.y,
+                                        c2x,
+                                        tgt.y,
+                                        tx,
+                                        tgt.y,
+                                        card,
+                                        false,
+                                        clearancePad
+                                    )
+                                ) {
+                                    clear = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
                     return {
                         clear,
                         minX: Math.min(c1x, c2x),
@@ -390,23 +370,30 @@ class CallGraphLayout {
                 } else {
                     const gutter = Math.min(18, Math.max(8, Math.floor(colGap * 0.4)));
                     const gapOffset = Math.min(16, Math.max(8, Math.floor(rankGap * 0.3)));
-                    const cornerR = Math.min(12, Math.floor(gapOffset * 0.75));
+                    const maxCornerFromGap = Math.floor(
+                        Math.max(0, src.y - tgt.y - nodeHeight - 2 * gapOffset) / 2
+                    );
+                    const cornerR = Math.min(12, Math.floor(gapOffset * 0.75), maxCornerFromGap);
                     const lanePad = 28;
                     const srcNeighbors = (rankGroups.get(src.rank) || []).filter(n => n !== src);
                     const tgtNeighbors = (rankGroups.get(tgt.rank) || []).filter(n => n !== tgt);
+
+                    let spanMinX = Infinity;
+                    let spanMaxX = -Infinity;
+                    for (let r = tgt.rank; r <= src.rank; r++) {
+                        const rMin = rankMinX.get(r);
+                        const rMax = rankMaxX.get(r);
+                        if (rMin !== undefined && rMin < spanMinX) spanMinX = rMin;
+                        if (rMax !== undefined && rMax > spanMaxX) spanMaxX = rMax;
+                    }
 
                     const buildOutsideLane = isRight => {
                         const dir = isRight ? 1 : -1;
                         const sx = src.x + dir * (src.width / 2);
                         const tx = tgt.x + dir * (tgt.width / 2);
-                        const allCards = [src, tgt, ...rangeCards];
                         const laneX = isRight
-                            ? Math.round(
-                                  Math.max(...allCards.map(n => n.x + n.width / 2)) + lanePad
-                              )
-                            : Math.round(
-                                  Math.min(...allCards.map(n => n.x - n.width / 2)) - lanePad
-                              );
+                            ? Math.round(spanMaxX + lanePad)
+                            : Math.round(spanMinX - lanePad);
 
                         const spansTowardLane = (n, edgeX) =>
                             isRight
@@ -513,6 +500,128 @@ class CallGraphLayout {
                 height
             }
         };
+    }
+
+    /**
+     * Tests whether a line segment intersects an axis-aligned rectangle via Liang-Barsky clipping.
+     *
+     * @private
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @param {number} left
+     * @param {number} right
+     * @param {number} top
+     * @param {number} bottom
+     * @returns {boolean}
+     */
+    static _lineIntersectsRect(x0, y0, x1, y1, left, right, top, bottom) {
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        let tMin = 0;
+        let tMax = 1;
+        const clip = (p, q) => {
+            if (p === 0) {
+                return q >= 0;
+            }
+            const r = q / p;
+            if (p < 0) {
+                if (r > tMax) {
+                    return false;
+                }
+                if (r > tMin) {
+                    tMin = r;
+                }
+            } else {
+                if (r < tMin) {
+                    return false;
+                }
+                if (r < tMax) {
+                    tMax = r;
+                }
+            }
+            return true;
+        };
+        return (
+            clip(-dx, x0 - left) &&
+            clip(dx, right - x0) &&
+            clip(-dy, y0 - top) &&
+            clip(dy, bottom - y0) &&
+            tMin <= tMax
+        );
+    }
+
+    /**
+     * Tests whether a cubic Bezier curve intersects a card bounding box using
+     * recursive de Casteljau subdivision and convex-hull AABB pruning.
+     *
+     * @private
+     * @param {number} sx
+     * @param {number} sy
+     * @param {number} c1x
+     * @param {number} c1y
+     * @param {number} c2x
+     * @param {number} c2y
+     * @param {number} tx
+     * @param {number} ty
+     * @param {Object} card
+     * @param {boolean} isEndpoint
+     * @param {number} clearancePad
+     * @returns {boolean}
+     */
+    static _cubicHitsCard(sx, sy, c1x, c1y, c2x, c2y, tx, ty, card, isEndpoint, clearancePad) {
+        const left = isEndpoint
+            ? card.x - card.width / 2 + 1
+            : card.x - card.width / 2 - clearancePad;
+        const right = isEndpoint
+            ? card.x + card.width / 2 - 1
+            : card.x + card.width / 2 + clearancePad;
+        const top = card.y - card.height / 2 - clearancePad;
+        const bottom = card.y + card.height / 2 + clearancePad;
+
+        const stack = [[sx, sy, c1x, c1y, c2x, c2y, tx, ty, 0]];
+        while (stack.length > 0) {
+            const [x0, y0, x1, y1, x2, y2, x3, y3, depth] = stack.pop();
+            const minX = Math.min(x0, x1, x2, x3);
+            const maxX = Math.max(x0, x1, x2, x3);
+            const minY = Math.min(y0, y1, y2, y3);
+            const maxY = Math.max(y0, y1, y2, y3);
+
+            if (maxX < left || minX > right || maxY < top || minY > bottom) {
+                continue;
+            }
+
+            if (minX >= left && maxX <= right && minY >= top && maxY <= bottom) {
+                return true;
+            }
+
+            if ((maxX - minX <= 1 && maxY - minY <= 1) || depth >= 16) {
+                if (CallGraphLayout._lineIntersectsRect(x0, y0, x3, y3, left, right, top, bottom)) {
+                    return true;
+                }
+                continue;
+            }
+
+            const mx01 = (x0 + x1) * 0.5;
+            const my01 = (y0 + y1) * 0.5;
+            const mx12 = (x1 + x2) * 0.5;
+            const my12 = (y1 + y2) * 0.5;
+            const mx23 = (x2 + x3) * 0.5;
+            const my23 = (y2 + y3) * 0.5;
+            const mx012 = (mx01 + mx12) * 0.5;
+            const my012 = (my01 + my12) * 0.5;
+            const mx123 = (mx12 + mx23) * 0.5;
+            const my123 = (my12 + my23) * 0.5;
+            const mx = (mx012 + mx123) * 0.5;
+            const my = (my012 + my123) * 0.5;
+
+            stack.push(
+                [mx, my, mx123, my123, mx23, my23, x3, y3, depth + 1],
+                [x0, y0, mx01, my01, mx012, my012, mx, my, depth + 1]
+            );
+        }
+        return false;
     }
 }
 

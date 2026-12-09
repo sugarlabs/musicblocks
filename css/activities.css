@@ -3547,7 +3547,7 @@ table {
 .codemap-widget-body {
     display: flex;
     flex-direction: column;
-    width: min(680px, calc(100vw - 24px));
+    width: min(680px, calc(100vw - 78px));
     min-width: 0;
     min-height: min(391px, calc(100vh - 110px));
     height: min(440px, calc(100vh - 110px));
@@ -3567,6 +3567,36 @@ table {
     height: 100%;
     max-width: none;
     max-height: none;
+}
+
+@media (max-width: 600px) {
+    #floatingWindows > .windowFrame.codemap-widget-frame:not([style*="display: none"]) {
+        position: fixed !important;
+        top: var(--toolbar-total-height, 64px) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100vw !important;
+        max-width: 100vw !important;
+        min-width: 0 !important;
+        height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+        max-height: calc(100vh - var(--toolbar-total-height, 64px)) !important;
+        min-height: 0 !important;
+    }
+
+    #floatingWindows > .windowFrame.codemap-widget-frame > .wfWinBody {
+        min-height: 0 !important;
+        height: auto !important;
+        flex: 1 1 auto !important;
+        overflow: hidden !important;
+    }
+
+    #floatingWindows > .windowFrame.codemap-widget-frame .codemap-widget-body {
+        width: 100% !important;
+        min-height: 0 !important;
+        height: auto !important;
+        flex: 1 1 auto;
+        padding: 0 !important;
+    }
 }
 
 .codemap-header-bar {

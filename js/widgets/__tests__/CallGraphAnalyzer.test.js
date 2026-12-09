@@ -1127,4 +1127,29 @@ describe("CallGraphAnalyzer", () => {
             new CallGraphAnalyzer()._extractRepresentativeCycle("a", new Set(["a"]), emptyAdj)
         ).toBeNull();
     });
+
+    test("classifies empty-string nameddo and literal empty-text do targets as distinct unnamed missing nodes", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1, 2], trash: false },
+            { id: 1, name: "nameddo", privateData: "", connections: [0], trash: false },
+            { id: 2, name: "do", connections: [0, 3], trash: false },
+            { id: 3, name: "text", value: "", connections: [2], trash: false }
+        ];
+        const res = CallGraphAnalyzer.analyze(blocks);
+        expect(res.summary.missingTargetsCount).toBe(2);
+        expect(res.edges).toEqual([
+            expect.objectContaining({
+                source: "start:0",
+                target: "unnamed-missing:1",
+                isMissing: true,
+                isDynamic: false
+            }),
+            expect.objectContaining({
+                source: "start:0",
+                target: "unnamed-missing:2",
+                isMissing: true,
+                isDynamic: false
+            })
+        ]);
+    });
 });

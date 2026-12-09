@@ -48,6 +48,7 @@ class CallGraphWidget {
         this._searchFocused = false;
         this._pendingLoadRefresh = false;
         this._lastLoadFailed = false;
+        this._latestLoadToken = -Infinity;
 
         this._flushDeferredRefresh = () => {
             if (!this.isOpen) {
@@ -67,13 +68,25 @@ class CallGraphWidget {
             }
         };
 
-        this._onProjectLoadFinished = () => {
+        this._onProjectLoadFinished = data => {
+            if (typeof data?.token === "number") {
+                if (data.token < this._latestLoadToken) {
+                    return;
+                }
+                this._latestLoadToken = data.token;
+            }
             this._lastLoadFailed = false;
             this._pendingLoadRefresh = true;
             Promise.resolve().then(this._flushDeferredRefresh);
         };
 
-        this._onProjectLoadFailed = () => {
+        this._onProjectLoadFailed = data => {
+            if (typeof data?.token === "number") {
+                if (data.token < this._latestLoadToken) {
+                    return;
+                }
+                this._latestLoadToken = data.token;
+            }
             this._lastLoadFailed = true;
             this._pendingLoadRefresh = true;
             Promise.resolve().then(this._flushDeferredRefresh);
@@ -90,6 +103,7 @@ class CallGraphWidget {
             if (typeof this.widgetWindow?.sendToCenter === "function") {
                 this.widgetWindow.sendToCenter();
             }
+            this._syncResponsiveLayout();
             this.fitToView();
         } catch (err) {
             this.destroy();
@@ -169,6 +183,76 @@ class CallGraphWidget {
                 }
             }, 100);
         };
+
+        this.widgetWindow.onresize = () => {
+            if (!this.isOpen) {
+                return;
+            }
+            this._syncResponsiveLayout();
+            this.fitToView();
+        };
+    }
+
+    /**
+     * Adjusts floating window geometry on narrow mobile viewports so the frame
+     * sits cleanly below the (possibly wrapped) toolbar without horizontal or
+     * vertical overflow.
+     *
+     * @private
+     */
+    _syncResponsiveLayout() {
+        const frame =
+            typeof this.widgetWindow?.getWidgetFrame === "function"
+                ? this.widgetWindow.getWidgetFrame()
+                : null;
+        if (!frame || !frame.style || typeof window === "undefined") {
+            return;
+        }
+        if (this.widgetWindow._rolled) {
+            return;
+        }
+        const vw = window.innerWidth || 0;
+        const vh = window.innerHeight || 0;
+        if (vw > 0 && vw <= 600) {
+            const winBottom =
+                typeof window.widgetWindows?._getToolbarBottom === "function"
+                    ? window.widgetWindows._getToolbarBottom()
+                    : 0;
+            const toolbarEl =
+                typeof document !== "undefined" ? document.getElementById("toolbars") : null;
+            const elBottom =
+                toolbarEl && typeof toolbarEl.getBoundingClientRect === "function"
+                    ? toolbarEl.getBoundingClientRect().bottom || 0
+                    : 0;
+            const toolbarBottom = Math.max(winBottom, elBottom, 64);
+            const availH = Math.max(180, vh - toolbarBottom);
+            this._wasNarrowViewport = true;
+            frame.style.left = "0px";
+            frame.style.setProperty("top", `${toolbarBottom}px`, "important");
+            frame.style.setProperty("height", `${availH}px`, "important");
+            frame.style.setProperty("max-height", `${availH}px`, "important");
+            frame.style.width = "100vw";
+            frame.style.minWidth = "0px";
+            frame.style.maxWidth = "100vw";
+            frame.style.minHeight = "0px";
+        } else if (!this.widgetWindow._maximized) {
+            const wasNarrow = Boolean(this._wasNarrowViewport);
+            this._wasNarrowViewport = false;
+            if (wasNarrow) {
+                frame.style.removeProperty("top");
+                frame.style.removeProperty("height");
+                frame.style.removeProperty("max-height");
+            }
+            frame.style.width = "auto";
+            frame.style.height = "auto";
+            frame.style.minWidth = "470px";
+            frame.style.maxWidth = "";
+            frame.style.minHeight = "420px";
+            frame.style.maxHeight = "";
+            if (wasNarrow && typeof this.widgetWindow?.sendToCenter === "function") {
+                this.widgetWindow.sendToCenter();
+            }
+        }
     }
 
     /**

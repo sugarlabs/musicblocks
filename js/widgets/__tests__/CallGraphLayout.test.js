@@ -600,5 +600,58 @@ describe("CallGraphLayout", () => {
         const asymEdge = asymLayout.routedEdges[0];
         const cardAAsym = asymLayout.positionedNodes.find(n => n.id === "action:A");
         expect(asymEdge.pathD).toContain(` ${cardAAsym.x - cardAAsym.width / 2} ${cardAAsym.y}`);
+
+        // 5. Compact rankGap clamps outside-lane cornerR so vertical lane segments never invert
+        const compactGridLayout = CallGraphLayout.compute(gridGraph, {
+            assignRanks: false,
+            rankGap: 20
+        });
+        const compactBack = compactGridLayout.routedEdges.find(
+            e => e.source === "action:F" && e.target === "action:D"
+        );
+        const compactNonEndpoint = compactGridLayout.positionedNodes.filter(
+            n => n.id !== "action:F" && n.id !== "action:D"
+        );
+        assertAvoidsCards(compactBack.pathD, compactNonEndpoint);
+        const compactVerticals = parseSegments(compactBack.pathD).filter(
+            seg => seg.type === "L" && seg.x0 === seg.x1
+        );
+        expect(compactVerticals.length).toBeGreaterThan(0);
+        compactVerticals.forEach(seg => expect(seg.y1).toBeLessThanOrEqual(seg.y0));
+
+        // 6. Direct _cubicHitsCard and _lineIntersectsRect checks (interior, corner miss, all clip directions)
+        const wideCard = { x: 200, y: 100, width: 160, height: 44 };
+        // Control points entirely inside expanded card rect -> immediate interior hit
+        expect(
+            CallGraphLayout._cubicHitsCard(180, 90, 190, 95, 210, 105, 220, 110, wideCard, false, 6)
+        ).toBe(true);
+        // Curve whose control-point bbox overlaps card corner without curve entering card -> leaf miss
+        expect(
+            CallGraphLayout._cubicHitsCard(
+                113.5,
+                128.5,
+                113.5,
+                128,
+                114.2,
+                128,
+                114.2,
+                128.5,
+                wideCard,
+                false,
+                6
+            )
+        ).toBe(false);
+        expect(CallGraphLayout._lineIntersectsRect(150, 100, 350, 100, 120, 280, 78, 122)).toBe(
+            true
+        );
+        expect(CallGraphLayout._lineIntersectsRect(100, 50, 200, 150, 180, 280, 78, 122)).toBe(
+            false
+        );
+        expect(CallGraphLayout._lineIntersectsRect(200, 150, 200, 130, 120, 280, 78, 122)).toBe(
+            false
+        );
+        expect(CallGraphLayout._lineIntersectsRect(50, 100, 100, 100, 120, 280, 78, 122)).toBe(
+            false
+        );
     });
 });

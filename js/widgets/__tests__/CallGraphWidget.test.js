@@ -1170,6 +1170,130 @@ describe("CallGraphWidget", () => {
         await Promise.resolve();
         expect(analyzeSpy).not.toHaveBeenCalled();
 
+        // 5. Stale loadFailed token from earlier chunked load does not overwrite newer finishedLoading token
+        analyzeSpy.mockClear();
+        loaderBlocks.setLoading(false);
+        loaderBlocks.blockList = [
+            { id: 80, name: "action", connections: [null, 81, null], trash: false },
+            { id: 81, name: "text", value: "tokenTwoSuccess", connections: [80], trash: false }
+        ];
+        const tokenWidget = new CallGraphWidget(activity);
+        analyzeSpy.mockClear();
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        global.pubsub.emit("loadFailed", { token: 1 });
+        await Promise.resolve();
+        expect(analyzeSpy).toHaveBeenCalledTimes(1);
+        expect(tokenWidget.summaryBadge.textContent).not.toBe("Project load failed.");
+        expect(
+            tokenWidget.graphRoot.querySelector('[data-node-id="action:tokenTwoSuccess"]')
+        ).not.toBeNull();
+
+        // Stale finishedLoading token does not overwrite newer loadFailed token
+        global.pubsub.emit("loadFailed", { token: 3 });
+        global.pubsub.emit("finishedLoading", { token: 2 });
+        await Promise.resolve();
+        expect(tokenWidget.summaryBadge.textContent).toBe("Project load failed.");
+        tokenWidget.destroy();
+
         analyzeSpy.mockRestore();
+    });
+
+    test("ignores non-finite pointer coordinates and resolves playback highlight by block ID", () => {
+        jest.useFakeTimers();
+        const blockObj = {
+            id: 42,
+            name: "action",
+            connections: [null, 43, null],
+            trash: false,
+            container: { x: 100, y: 120 },
+            highlight: jest.fn(),
+            unhighlight: jest.fn()
+        };
+        const nameObj = {
+            id: 43,
+            name: "text",
+            value: "reordered",
+            connections: [42],
+            trash: false
+        };
+        // Place blockObj at index 0 while its id is 42 so blockList[42] !== blockObj
+        activity.blocks.blockList = [blockObj, nameObj];
+        const widget = new CallGraphWidget(activity);
+        const beforeTransform = { ...widget.transform };
+
+        // Non-finite pointer coords on touchstart (empty touches -> clientX undefined) are ignored
+        const badTouchStart = new Event("touchstart", { bubbles: true });
+        badTouchStart.touches = [];
+        widget.svg.dispatchEvent(badTouchStart);
+        expect(widget.isPanning).toBe(false);
+
+        // Non-finite pointer coords during active panning leave transform untouched
+        widget.svg.dispatchEvent(
+            new MouseEvent("mousedown", { clientX: 10, clientY: 20, bubbles: true })
+        );
+        expect(widget.isPanning).toBe(true);
+        const badTouchMove = new Event("touchmove");
+        badTouchMove.touches = [];
+        window.dispatchEvent(badTouchMove);
+        expect(widget.transform).toEqual(beforeTransform);
+        window.dispatchEvent(new MouseEvent("mouseup"));
+
+        // Playback highlight stored by block ID (resolved via _resolveBlockById) is preserved
+        const node = widget.currentLayout.positionedNodes.find(n => n.id === "action:reordered");
+        expect(widget.focusNode(node)).toBe(true);
+        activity.logo = { _currentlyHighlightedBlock: 42 };
+        jest.advanceTimersByTime(1600);
+        expect(blockObj.unhighlight).not.toHaveBeenCalled();
+
+        widget.destroy();
+        expect(blockObj.unhighlight).not.toHaveBeenCalled();
+    });
+
+    test("adjusts frame geometry for narrow viewports and restores desktop sizing on resize", () => {
+        const origW = window.innerWidth;
+        const origH = window.innerHeight;
+        window.widgetWindows._getToolbarBottom = jest.fn(() => 140);
+
+        Object.defineProperty(window, "innerWidth", { value: 375, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 667, configurable: true });
+
+        const widget = new CallGraphWidget(activity);
+        expect(frame.style.left).toBe("0px");
+        expect(frame.style.top).toBe("140px");
+        expect(frame.style.width).toBe("100vw");
+        expect(frame.style.minWidth).toBe("0px");
+        expect(frame.style.height).toBe("527px");
+
+        // Rolled state skips resize reflow
+        widgetWin._rolled = true;
+        frame.style.height = "29px";
+        widgetWin.onresize();
+        expect(frame.style.height).toBe("29px");
+        widgetWin._rolled = false;
+
+        // Desktop restore resets mobile dimensions when not maximized
+        Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+        widgetWin.onresize();
+        expect(frame.style.width).toBe("auto");
+        expect(frame.style.minWidth).toBe("470px");
+
+        // Maximized desktop window is left alone
+        widgetWin._maximized = true;
+        frame.style.width = "100vw";
+        widgetWin.onresize();
+        expect(frame.style.width).toBe("100vw");
+        widgetWin._maximized = false;
+
+        // Destroyed widget ignores late onresize callbacks
+        widget.destroy();
+        widgetWin.onresize();
+
+        // Missing frame or closed widget is a safe no-op
+        widgetWin.getWidgetFrame = () => null;
+        widget._syncResponsiveLayout();
+
+        Object.defineProperty(window, "innerWidth", { value: origW, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: origH, configurable: true });
     });
 });
