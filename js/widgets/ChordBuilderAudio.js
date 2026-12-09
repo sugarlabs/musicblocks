@@ -79,8 +79,8 @@ class ChordBuilderAudio {
      * @private
      */
     _clearTimers() {
-        if (this._timerManager && typeof this._timerManager.clearAllTimeouts === "function") {
-            this._timerManager.clearAllTimeouts();
+        if (this._timerManager && typeof this._timerManager.clearAll === "function") {
+            this._timerManager.clearAll();
         }
         for (const id of this._activeTimeouts) {
             clearTimeout(id);

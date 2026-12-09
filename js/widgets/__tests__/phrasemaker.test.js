@@ -1107,6 +1107,177 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker._readjustNotesBlocks).toHaveBeenCalled();
     });
+    test("_tieNotes parses string DOM IDs numerically across single and multi-digit columns", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+
+        phraseMaker._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+        phraseMaker.activity = {
+            logo: {
+                tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+            }
+        };
+
+        await phraseMaker._tieNotes({ id: "2" }, { id: "10" });
+
+        expect(phraseMaker.activity.logo.tupletRhythms).toHaveLength(3);
+        expect(phraseMaker.activity.logo.tupletRhythms[0]).toEqual(["notes", 0, 4]);
+        expect(phraseMaker.activity.logo.tupletRhythms[1]).toEqual(["notes", 1, 4]);
+        expect(phraseMaker.activity.logo.tupletRhythms[2][0]).toBe("notes");
+        expect(phraseMaker.activity.logo.tupletRhythms[2][1]).toBe(2);
+        expect(phraseMaker.activity.logo.tupletRhythms[2][2]).toBeCloseTo(4 / 9);
+        expect(phraseMaker._blockMapHelper).toEqual([
+            [[0, 0], [0]],
+            [[0, 1], [1]],
+            [[0, 2], [2]],
+            [[0, 3], [2]],
+            [[0, 4], [2]],
+            [[0, 5], [2]],
+            [[0, 6], [2]],
+            [[0, 7], [2]],
+            [[0, 8], [2]],
+            [[0, 9], [2]],
+            [[0, 10], [2]]
+        ]);
+        expect(phraseMaker._readjustNotesBlocks).toHaveBeenCalledTimes(1);
+    });
+    test("_tieNotes merges adjacent 9 and 10 string IDs without duplicating columns", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+
+        phraseMaker._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+        phraseMaker.activity = {
+            logo: {
+                tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+            }
+        };
+
+        await phraseMaker._tieNotes({ id: "9" }, { id: "10" });
+
+        expect(phraseMaker.activity.logo.tupletRhythms).toHaveLength(10);
+        expect(phraseMaker.activity.logo.tupletRhythms[9]).toEqual(["notes", 9, 2]);
+    });
+    test("_tieNotes treats reverse and forward string ID selection identically", async () => {
+        const makeFixture = () => {
+            const pm = phraseMaker;
+            pm._readjustNotesBlocks = jest.fn();
+            pm._syncMarkedBlocks = jest.fn();
+            pm._restartGrid = jest.fn();
+            pm._colBlocks = Array.from({ length: 11 }, (_, idx) => [0, idx]);
+            pm.activity = {
+                logo: {
+                    tupletRhythms: Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4])
+                }
+            };
+        };
+
+        makeFixture();
+        await phraseMaker._tieNotes({ id: "10" }, { id: "2" });
+        const reverseRhythms = phraseMaker.activity.logo.tupletRhythms;
+
+        makeFixture();
+        await phraseMaker._tieNotes({ id: "2" }, { id: "10" });
+        expect(reverseRhythms).toEqual(phraseMaker.activity.logo.tupletRhythms);
+    });
+    test("_tieNotes remaps surviving columns after a mid-phrase selection (12 cols)", async () => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+
+        phraseMaker._colBlocks = Array.from({ length: 12 }, (_, idx) => [0, idx]);
+        phraseMaker.activity = {
+            logo: {
+                tupletRhythms: [
+                    ...Array.from({ length: 11 }, (_, idx) => ["notes", idx, 4]),
+                    ["notes", 11, 8]
+                ]
+            }
+        };
+
+        await phraseMaker._tieNotes({ id: "2" }, { id: "10" });
+
+        expect(phraseMaker.activity.logo.tupletRhythms).toHaveLength(4);
+        expect(phraseMaker.activity.logo.tupletRhythms[3]).toEqual(["notes", 11, 8]);
+        expect(phraseMaker._blockMapHelper[11]).toEqual([[0, 11], [3]]);
+        expect(phraseMaker._readjustNotesBlocks).toHaveBeenCalledTimes(1);
+    });
+    test.each([
+        [
+            "non-numeric ID",
+            {
+                activity: {
+                    logo: {
+                        tupletRhythms: [
+                            ["notes", 0, 4],
+                            ["notes", 1, 4]
+                        ]
+                    }
+                },
+                down: { id: "" },
+                up: { id: "1" }
+            }
+        ],
+        [
+            "out-of-range upper ID",
+            {
+                activity: {
+                    logo: {
+                        tupletRhythms: [
+                            ["notes", 0, 4],
+                            ["notes", 1, 4]
+                        ]
+                    }
+                },
+                down: { id: "0" },
+                up: { id: "5" }
+            }
+        ],
+        [
+            "negative lower ID",
+            {
+                activity: {
+                    logo: {
+                        tupletRhythms: [
+                            ["notes", 0, 4],
+                            ["notes", 1, 4]
+                        ]
+                    }
+                },
+                down: { id: "-1" },
+                up: { id: "1" }
+            }
+        ],
+        [
+            "empty tupletRhythms",
+            { activity: { logo: { tupletRhythms: [] } }, down: { id: "0" }, up: { id: "0" } }
+        ],
+        [
+            "non-array tupletRhythms",
+            { activity: { logo: { tupletRhythms: null } }, down: { id: "0" }, up: { id: "1" } }
+        ],
+        ["missing activity", { activity: null, down: { id: "0" }, up: { id: "1" } }]
+    ])("_tieNotes returns early without side effects for %s", async (_label, spec) => {
+        phraseMaker._readjustNotesBlocks = jest.fn();
+        phraseMaker._syncMarkedBlocks = jest.fn();
+        phraseMaker._restartGrid = jest.fn();
+        phraseMaker._blockMapHelper = ["sentinel"];
+        const initialSnapshot = Array.isArray(spec.activity?.logo?.tupletRhythms)
+            ? spec.activity.logo.tupletRhythms.map(entry => [...entry])
+            : spec.activity?.logo?.tupletRhythms;
+        phraseMaker.activity = spec.activity;
+
+        await phraseMaker._tieNotes(spec.down, spec.up);
+
+        expect(phraseMaker._readjustNotesBlocks).not.toHaveBeenCalled();
+        expect(phraseMaker._syncMarkedBlocks).not.toHaveBeenCalled();
+        expect(phraseMaker._restartGrid).not.toHaveBeenCalled();
+        expect(phraseMaker._blockMapHelper).toEqual(["sentinel"]);
+        if (spec.activity?.logo) {
+            expect(spec.activity.logo.tupletRhythms).toEqual(initialSnapshot);
+        }
+    });
     test("_setNoteCell handles pitch and hertz", () => {
         phraseMaker._noteStored = ["C4", "440"];
         phraseMaker.rowLabels = ["C", "hertz"];
@@ -1365,6 +1536,69 @@ describe("PhraseMaker Widget", () => {
         phraseMaker.blockNo = 0;
 
         phraseMaker.makeClickable();
+    });
+    test("makeClickable uses currentTarget cell when mousedown/mouseup fires on nested anchor", () => {
+        const anchorDown = { id: "" };
+        const anchorUp = { id: "" };
+        const listeners0 = {};
+        const listeners10 = {};
+        const cell0 = {
+            id: "2",
+            style: {},
+            setAttribute: jest.fn(),
+            addEventListener: jest.fn((evt, cb) => {
+                listeners0[evt] = cb;
+            }),
+            removeEventListener: jest.fn(),
+            getAttribute: jest.fn()
+        };
+        const cell10 = {
+            id: "10",
+            style: {},
+            setAttribute: jest.fn(),
+            addEventListener: jest.fn((evt, cb) => {
+                listeners10[evt] = cb;
+            }),
+            removeEventListener: jest.fn(),
+            getAttribute: jest.fn()
+        };
+        phraseMaker.rowLabels = ["C"];
+        phraseMaker._rows = [{ cells: [cell0, cell10] }];
+        phraseMaker._noteValueRow = { cells: [cell0, cell10] };
+        phraseMaker._tupletValueRow = { cells: [] };
+        phraseMaker._notesToPlay = [
+            [["C"], 4],
+            [["C"], 4]
+        ];
+        phraseMaker._colBlocks = [
+            [0, 0],
+            [0, 1]
+        ];
+        phraseMaker._rowBlocks = [0];
+        phraseMaker._rowMap = [0];
+        phraseMaker._rowOffset = [0];
+        phraseMaker._blockMap = { 0: [] };
+        phraseMaker.blockNo = 0;
+        phraseMaker._tieNotes = jest.fn();
+
+        phraseMaker.makeClickable();
+
+        listeners0.mousedown({ target: anchorDown, currentTarget: cell0 });
+        listeners10.mouseup({ target: anchorUp, currentTarget: cell10 });
+
+        expect(phraseMaker._tieNotes).toHaveBeenCalledWith(cell0, cell10);
+
+        // Same-cell click on nested anchor must open submenu with the td index and alt, not tie
+        cell0.parentElement = { children: [cell0, cell10] };
+        cell0.getAttribute = jest.fn(attr => (attr === "alt" ? "16" : null));
+        phraseMaker._tieNotes.mockClear();
+        phraseMaker._createpiesubmenu = jest.fn();
+
+        listeners0.mousedown({ target: anchorDown, currentTarget: cell0 });
+        listeners0.mouseup({ target: anchorDown, currentTarget: cell0 });
+
+        expect(phraseMaker._tieNotes).not.toHaveBeenCalled();
+        expect(phraseMaker._createpiesubmenu).toHaveBeenCalledWith(0, "16", "rhythmnote");
     });
     test("audio proxy methods execute", () => {
         global.PhraseMakerAudio = {
