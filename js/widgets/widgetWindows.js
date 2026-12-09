@@ -122,6 +122,7 @@ window.widgetWindows = {
         "sampler": "sampler",
         "rhythm maker": "rhythm maker",
         "oscilloscope": "oscilloscope",
+        "coltrane circle": "coltrane circle",
         "temperament": "temperament",
         "meter": "meter",
         "LEGO Bricks": "LEGO Bricks",
