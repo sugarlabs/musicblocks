@@ -1663,6 +1663,36 @@ describe("piemenuVoices teardown on close", () => {
         }
     });
 
+    test("switching drums replaces the pending preview and closing cancels it", () => {
+        jest.useFakeTimers();
+
+        try {
+            const { piemenuVoices } = require("../piemenus");
+            const drums = ["electronic soft kick", "electronic hollow kick"];
+            getDrumName.mockImplementation(name => (drums.includes(name) ? name : null));
+            piemenuVoices(mockBlock, drums, drums, [0, 0], drums[0], undefined);
+
+            const wheel = mockBlock._voiceWheel;
+            wheel.selectedNavItemIndex = 0;
+            wheel.navItems[0].navigateFunction();
+            wheel.selectedNavItemIndex = 1;
+            wheel.navItems[1].navigateFunction();
+            jest.advanceTimersByTime(500);
+
+            expect(mockBlock.value).toBe(drums[1]);
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
+            expect(synth.trigger.mock.calls[0][3]).toBe(drums[1]);
+
+            wheel.navItems[1].navigateFunction();
+            mockBlock._exitWheel.navItems[0].navigateFunction();
+            jest.runOnlyPendingTimers();
+
+            expect(synth.trigger).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test("hiding the wheel div detaches the scroll-to-rotate listener", () => {
         const { hideWheelDiv } = require("../piemenus");
 
