@@ -10,7 +10,7 @@
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
 /* global _THIS_IS_MUSIC_BLOCKS_, renderChatMarkdown, extractProjectDataFromHTML,
-   unescapeHTML */
+   unescapeHTML, _, announceToScreenReader */
 
 if (typeof module !== "undefined" && module.exports) {
     // Under Jest the shared helper resolves through CommonJS. In the browser it
@@ -208,11 +208,15 @@ function AIDebuggerWidget() {
 
         const widgetWindow = window.widgetWindows.windowFor(this, "Debugger");
         this.widgetWindow = widgetWindow;
+        widgetWindow._ownsInputLock = true;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Debugger opened"));
 
         widgetWindow.getWidgetBody().style.width = CHATWIDTH + "px";
         widgetWindow.getWidgetBody().style.height = CHATHEIGHT + "px";
+
+        widgetWindow.onresize = this._scale.bind(this);
 
         widgetWindow.onclose = () => {
             this._clearBlockHighlights();
@@ -220,8 +224,22 @@ function AIDebuggerWidget() {
             this._lifecycle.abortPendingRequests();
             this._isProcessing = false;
             this._hideTypingIndicator();
+            announceToScreenReader(_("Debugger closed"));
+            widgetWindow._ownsInputLock = false;
             widgetWindow.destroy();
-            this.activity.isInputON = false;
+            const activeEditable =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.isEditableElement === "function" &&
+                window.widgetWindows.isEditableElement(document.activeElement);
+            const otherLockActive =
+                typeof window !== "undefined" &&
+                window.widgetWindows &&
+                typeof window.widgetWindows.hasActiveInputLock === "function" &&
+                window.widgetWindows.hasActiveInputLock(widgetWindow);
+            if (this.activity && !activeEditable && !otherLockActive) {
+                this.activity.isInputON = false;
+            }
         };
 
         widgetWindow.onmaximize = this._scale.bind(this);
@@ -249,6 +267,9 @@ function AIDebuggerWidget() {
         this._createLayout();
         this._showStart();
         widgetWindow.sendToCenter();
+        if (typeof window.widgetWindows._handleWindowResize === "function") {
+            window.widgetWindows._handleWindowResize(widgetWindow);
+        }
         this.activity.textMsg(_("Debugger initialized"));
     };
 
@@ -383,6 +404,7 @@ function AIDebuggerWidget() {
         // history, and one over 4000 characters made every later request fail.
         this.messageInput.maxLength = 2000;
         this.messageInput.style.flex = "1";
+        this.messageInput.style.minWidth = "0";
         this.messageInput.style.padding = "12px";
         this.messageInput.style.backgroundColor = "var(--color-bg-primary)";
         this.messageInput.style.color = "var(--color-text-primary)";
@@ -391,10 +413,14 @@ function AIDebuggerWidget() {
         this.messageInput.style.fontSize = "14px";
         this.messageInput.style.outline = "none";
 
-        // Focus styling
+        // Focus styling & restore input shortcut lock
+        const self = this;
         this.messageInput.onfocus = function () {
             this.style.borderColor = "#2196F3";
             this.style.boxShadow = "0 0 5px rgba(33, 150, 243, 0.3)";
+            if (self.activity) {
+                self.activity.isInputON = true;
+            }
         };
         this.messageInput.onblur = function () {
             this.style.borderColor = "#ddd";
@@ -437,6 +463,7 @@ function AIDebuggerWidget() {
 
         const actionRow = document.createElement("div");
         actionRow.style.display = "flex";
+        actionRow.style.flexWrap = "wrap";
         actionRow.style.gap = "10px";
 
         this._borrowButton = document.createElement("button");
@@ -552,12 +579,20 @@ function AIDebuggerWidget() {
         const cleanData = String(text || "").replace(/\n/g, " ");
         let project;
         try {
-            if (cleanData.includes("html")) {
-                const extracted = extractProjectDataFromHTML(cleanData);
-                if (!extracted) throw new Error("no project data in the HTML");
-                project = JSON.parse(unescapeHTML(extracted));
-            } else {
+            try {
                 project = JSON.parse(cleanData);
+            } catch (jsonErr) {
+                const isHtmlFile =
+                    (name && /\.html?$/i.test(name)) ||
+                    cleanData.includes('class="code"') ||
+                    /^\s*<(!DOCTYPE|html)/i.test(cleanData);
+                if (isHtmlFile) {
+                    const extracted = extractProjectDataFromHTML(cleanData);
+                    if (!extracted) throw new Error("no project data in the HTML");
+                    project = JSON.parse(unescapeHTML(extracted));
+                } else {
+                    throw jsonErr;
+                }
             }
             if (!Array.isArray(project)) throw new Error("not a list of blocks");
         } catch (error) {
@@ -2223,14 +2258,36 @@ function AIDebuggerWidget() {
      * @private
      */
     this._scale = function () {
+        const frame = this.widgetWindow.getWidgetFrame();
         if (this.widgetWindow.isMaximized()) {
             const body = this.widgetWindow.getWidgetBody();
             body.style.width = "100%";
             body.style.height = "100%";
+            body.style.maxWidth = "";
+            body.style.maxHeight = "";
         } else {
             const body = this.widgetWindow.getWidgetBody();
-            body.style.width = CHATWIDTH + "px";
-            body.style.height = CHATHEIGHT + "px";
+            const toolbar = body.parentElement?.querySelector(".wfbToolbar");
+            const toolbarWidth =
+                window.innerWidth > 600 ? toolbar?.getBoundingClientRect().width || 0 : 0;
+            const availableWidth = Math.max(0, window.innerWidth - toolbarWidth - 32);
+            body.style.width = `${Math.min(CHATWIDTH, availableWidth)}px`;
+            body.style.maxWidth = "calc(100vw - 32px)";
+            body.style.maxHeight = "calc(100vh - 80px)";
+            body.style.boxSizing = "border-box";
+            const frameTop = frame.getBoundingClientRect().top;
+            const titleBar = this.widgetWindow.getDragElement();
+            const titleBarHeight =
+                titleBar.getBoundingClientRect().height || titleBar.offsetHeight || 29;
+            const frameBorderHeight = frame.offsetHeight - frame.clientHeight || 4;
+            const availableHeight =
+                window.innerHeight - frameTop - titleBarHeight - frameBorderHeight;
+            const bodyHeight = Math.max(0, Math.min(CHATHEIGHT, availableHeight));
+
+            body.style.height = `${bodyHeight}px`;
+            frame.style.minHeight = this.widgetWindow._rolled
+                ? "0px"
+                : `${Math.min(420, bodyHeight + titleBarHeight + frameBorderHeight)}px`;
         }
     };
 }

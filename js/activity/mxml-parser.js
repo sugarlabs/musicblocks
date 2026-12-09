@@ -258,11 +258,67 @@ const _addFractions = ([n1, d1], [n2, d2]) => {
 // _processPart) are the same. A real tie is always same-pitch; used to
 // decide whether a <tie type="stop"/> note genuinely continues the open
 // chain, or just happens to carry a tie tag that doesn't actually apply to it.
+// A chord is compared as a set: MusicXML doesn't fix the order its <chord/>
+// notes are written in, so C-E tied to E-C is still the same chord.
 const _contentsEqual = (a, b) => {
     if (a === null || b === null) return a === b;
     if (a.type !== b.type) return false;
-    return a.type === "pitch" ? a.name === b.name && a.octave === b.octave : a.name === b.name;
+    const membersOf = c => [c, ...(c.chord ?? [])].map(m => `${m.name}/${m.octave ?? ""}`).sort();
+    return membersOf(a).join(" ") === membersOf(b).join(" ");
 };
+
+const _noteContent = (noteEl, instrumentMap) => {
+    const unpitchedEl = noteEl.querySelector(":scope > unpitched");
+    const pitchEl = noteEl.querySelector(":scope > pitch");
+    const isRest =
+        noteEl.querySelector(":scope > rest") !== null ||
+        noteEl.querySelector(":scope > cue") !== null ||
+        (pitchEl === null && unpitchedEl === null);
+
+    if (isRest) return null;
+    if (unpitchedEl !== null) return { type: "drum", name: _drumName(noteEl, instrumentMap) };
+    return { type: "pitch", ..._pitchToNoteName(pitchEl) };
+};
+
+function _firstEndingTieStopHasStaccato(partEl, measureEl, barlineEl, content, instrumentMap) {
+    const measures = Array.from(partEl.querySelectorAll(":scope > measure"));
+    const measureIndex = measures.indexOf(measureEl);
+    for (let index = measureIndex; index < measures.length; index++) {
+        const children = measures[index].children;
+        const start = index === measureIndex ? Array.from(children).indexOf(barlineEl) + 1 : 0;
+        for (let childIndex = start; childIndex < children.length; childIndex++) {
+            const child = children[childIndex];
+            if (child.tagName === "barline") {
+                const endingType = child.querySelector(":scope > ending")?.getAttribute("type");
+                const repeatDirection = child
+                    .querySelector(":scope > repeat")
+                    ?.getAttribute("direction");
+                if (
+                    endingType === "stop" ||
+                    endingType === "discontinue" ||
+                    repeatDirection === "backward"
+                ) {
+                    return false;
+                }
+                continue;
+            }
+            if (
+                child.tagName !== "note" ||
+                child.querySelector(":scope > chord, :scope > grace") !== null
+            ) {
+                continue;
+            }
+
+            const hasTieStop = child.querySelector(':scope > tie[type="stop"]') !== null;
+            return (
+                hasTieStop &&
+                _contentsEqual(_noteContent(child, instrumentMap), content) &&
+                child.querySelector(":scope > notations > articulations > staccato") !== null
+            );
+        }
+    }
+    return false;
+}
 
 // A note's <time-modification> as [actual-notes, normal-notes], the ratio a
 // tuplet is played at, or 1:1 for a note that is not in one. Anything missing or
@@ -545,18 +601,61 @@ const _MXML_MODE_NAME = {
 
 const _MXML_ASCII_ACCIDENTAL_SUFFIX = { "#": "♯", "b": "♭", "": "" };
 
+const _MXML_BEAT_UNIT_QUARTERS = {
+    "maxima": 32,
+    "long": 16,
+    "breve": 8,
+    "whole": 4,
+    "half": 2,
+    "quarter": 1,
+    "eighth": 1 / 2,
+    "16th": 1 / 4,
+    "32nd": 1 / 8,
+    "64th": 1 / 16,
+    "128th": 1 / 32,
+    "256th": 1 / 64,
+    "512th": 1 / 128,
+    "1024th": 1 / 256
+};
+
 /**
- * Returns the Music Blocks volume for a supported dynamic marking in a
- * MusicXML <direction>, or null when there is no supported marking.
- * @param {Element} directionEl - a MusicXML <direction> element
+ * Converts a regular MusicXML <metronome> mark to quarter notes per minute.
+ * @param {Element|null} metronomeEl - a MusicXML <metronome> element
  * @returns {number|null}
  */
-function _dynamicVolume(directionEl) {
-    // Positioning an offset direction requires timeline-aware placement. Until
-    // that is supported, skip it rather than attaching it to the next note.
-    if (directionEl.querySelector(":scope > offset") !== null) return null;
+function _metronomeTempo(metronomeEl) {
+    if (metronomeEl === null) return null;
 
-    const dynamicsEl = directionEl.querySelector(":scope > direction-type > dynamics");
+    const beatUnitDuration = beatUnitEl => {
+        const quarters = _MXML_BEAT_UNIT_QUARTERS[_text(beatUnitEl, "beat-unit")?.trim()];
+        if (quarters === undefined) return null;
+
+        const dots = beatUnitEl.querySelectorAll(":scope > beat-unit-dot").length;
+        return quarters * (2 - 1 / 2 ** dots);
+    };
+
+    let quarters = beatUnitDuration(metronomeEl);
+    if (quarters === null) return null;
+    for (const tiedBeatUnit of metronomeEl.querySelectorAll(":scope > beat-unit-tied")) {
+        const tiedDuration = beatUnitDuration(tiedBeatUnit);
+        if (tiedDuration === null) return null;
+        quarters += tiedDuration;
+    }
+
+    const perMinute = Number(_text(metronomeEl, "per-minute"));
+    if (!Number.isFinite(perMinute) || perMinute <= 0) return null;
+
+    const tempo = perMinute * quarters;
+    return Number.isFinite(tempo) && tempo > 0 ? tempo : null;
+}
+
+/**
+ * Returns the Music Blocks volume for a supported MusicXML <dynamics>
+ * element, or null when there is no supported marking.
+ * @param {Element|null} dynamicsEl - a MusicXML <dynamics> element
+ * @returns {number|null}
+ */
+function _dynamicVolume(dynamicsEl) {
     if (dynamicsEl === null) return null;
 
     for (const marking of dynamicsEl.children) {
@@ -565,6 +664,20 @@ function _dynamicVolume(directionEl) {
     }
 
     return null;
+}
+
+/**
+ * Returns the volume for a supported dynamic marking in a MusicXML
+ * <direction>, or null when there is no supported marking.
+ * @param {Element} directionEl - a MusicXML <direction> element
+ * @returns {number|null}
+ */
+function _directionDynamicVolume(directionEl) {
+    // Positioning an offset direction requires timeline-aware placement. Until
+    // that is supported, skip it rather than attaching it to the next note.
+    if (directionEl.querySelector(":scope > offset") !== null) return null;
+
+    return _dynamicVolume(directionEl.querySelector(":scope > direction-type > dynamics"));
 }
 
 /**
@@ -581,9 +694,13 @@ function _dynamicVolume(directionEl) {
  * @returns {{root: string, mode: string}}
  */
 function _keySignature(partEl) {
-    const keyEl = partEl.querySelector("measure attributes key");
+    const keyEl = partEl.querySelector(":scope > measure:first-child > attributes > key");
+    return _readKeySignature(keyEl) ?? { root: "C", mode: "major" };
+}
+
+function _readKeySignature(keyEl) {
     const fifthsText = keyEl && _text(keyEl, "fifths");
-    if (fifthsText === null || fifthsText === undefined) return { root: "C", mode: "major" };
+    if (fifthsText === null || fifthsText === undefined || fifthsText.trim() === "") return null;
 
     const fifths = Number(fifthsText);
     const modeText = (_text(keyEl, "mode") ?? "major").toLowerCase();
@@ -591,11 +708,19 @@ function _keySignature(partEl) {
     const majorTonicFifths = fifths - offset;
 
     const tonicAscii = _MXML_FIFTHS_TO_MAJOR_TONIC[String(majorTonicFifths)];
-    if (tonicAscii === undefined) return { root: "C", mode: "major" };
+    if (tonicAscii === undefined) return null;
 
     const root = tonicAscii[0] + (_MXML_ASCII_ACCIDENTAL_SUFFIX[tonicAscii[1] ?? ""] ?? "");
     const mode = _MXML_MODE_NAME[modeText] ?? "major";
     return { root, mode };
+}
+
+function _createMxmlKeyBlocks(id, key, prevId, nextId = id + 3) {
+    return [
+        [id, "setkey2", 0, 0, [prevId, id + 1, id + 2, nextId]],
+        [id + 1, ["notename", { value: key.root }], 0, 0, [id]],
+        [id + 2, ["modename", { value: key.mode }], 0, 0, [id]]
+    ];
 }
 
 /**
@@ -637,8 +762,22 @@ function _tempoChanges(partEls) {
                         child.tagName === "sound"
                             ? child
                             : child.querySelector(":scope > sound[tempo]");
-                    const tempoBpm = Number(soundEl?.getAttribute("tempo"));
-                    const soundOffset = Number(soundEl ? _text(soundEl, "offset") : 0);
+                    const soundTempo = Number(soundEl?.getAttribute("tempo"));
+                    const hasSoundTempo = Number.isFinite(soundTempo) && soundTempo > 0;
+                    const metronomeTempo =
+                        child.tagName === "direction"
+                            ? _metronomeTempo(
+                                  child.querySelector(":scope > direction-type > metronome")
+                              )
+                            : null;
+                    const tempoBpm = hasSoundTempo ? soundTempo : metronomeTempo;
+                    const directionOffset =
+                        child.tagName === "direction"
+                            ? child.querySelector(':scope > offset[sound="yes"]')
+                            : null;
+                    const soundOffset = Number(
+                        (soundEl ? _text(soundEl, "offset") : null) ?? directionOffset?.textContent
+                    );
                     if (Number.isFinite(tempoBpm) && tempoBpm > 0) {
                         changes.push({
                             measureIndex,
@@ -687,6 +826,16 @@ function _tempoChanges(partEls) {
 // a singer reads -- so begin/middle syllables get one and end/single don't.
 const _MXML_SYLLABIC_HYPHEN = new Set(["begin", "middle"]);
 
+// An empty <elision/> leaves the symbol to the application (MusicXML 4.0).
+// The undertie is the usual one, and it keeps the two syllables apart instead
+// of joining them into what reads as a single word.
+const _MXML_DEFAULT_ELISION = "‿";
+
+// An <elision> counts as empty when it has no text, or only the indentation a
+// pretty-printed file puts between its tags (spaces around a line break). A
+// space on its own is a symbol the score chose, so it stays.
+const _MXML_EMPTY_ELISION = /^([\t ]*[\n\r][\t\n\r ]*)?$/;
+
 // Verse numbers are strings in MusicXML ("1", "2", ...), so order them
 // numerically: a score with ten verses reads 1, 2, 10, not 1, 10, 2.
 const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { numeric: true });
@@ -695,10 +844,12 @@ const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { n
  * A note's <lyric> lines, one per verse, in verse-number order.
  *
  * A <lyric> carries one syllable; <syllabic> says whether that syllable
- * begins, continues, or ends a word (or stands alone). An empty <text> is a
- * melisma continuation (<extend/>) or an empty verse slot, so it adds no line
- * rather than a blank print. A <lyric> with no number is verse 1, MusicXML's
- * own default.
+ * begins, continues, or ends a word (or stands alone). An <elision> joins
+ * another syllable onto the same note, and each elided syllable may carry its
+ * own <syllabic>, so the last one decides whether the word goes on to the next
+ * note. An empty <text> is a melisma continuation (<extend/>) or an empty
+ * verse slot, so it adds no line rather than a blank print. A <lyric> with no
+ * number is verse 1, MusicXML's own default.
  *
  * @param {Element} noteEl - a MusicXML <note> element
  * @returns {Array<{number: string, text: string}>}
@@ -706,14 +857,18 @@ const _byVerseNumber = (a, b) => a.number.localeCompare(b.number, undefined, { n
 function _lyricTexts(noteEl) {
     const lines = [];
     for (const lyricEl of noteEl.querySelectorAll(":scope > lyric")) {
-        const raw = Array.from(
-            lyricEl.querySelectorAll(":scope > text, :scope > elision"),
-            textEl => textEl.textContent
-        )
+        const parts = Array.from(lyricEl.querySelectorAll(":scope > text, :scope > elision"));
+        if (!parts.some(el => el.localName === "text" && el.textContent.trim() !== "")) continue;
+        const raw = parts
+            .map(el =>
+                el.localName === "elision" && _MXML_EMPTY_ELISION.test(el.textContent)
+                    ? _MXML_DEFAULT_ELISION
+                    : el.textContent
+            )
             .join("")
             .trim();
-        if (raw === "") continue;
-        const syllabic = (_text(lyricEl, "syllabic") ?? "").trim();
+        const syllabics = lyricEl.querySelectorAll(":scope > syllabic");
+        const syllabic = (syllabics[syllabics.length - 1]?.textContent ?? "").trim();
         const text = _MXML_SYLLABIC_HYPHEN.has(syllabic) && !raw.endsWith("-") ? `${raw}-` : raw;
         lines.push({ number: lyricEl.getAttribute("number") ?? "1", text });
     }
@@ -762,10 +917,31 @@ function _mergeLyrics(existing, incoming) {
  *     | {type: "drum", name: string} | null} content - null for a rest
  * @param {number} prevId - the previous block's id, for this note's top connection
  * @param {Array<{number: string, text: string}>} lyrics - this note's verses
+ * @param {boolean} staccato - whether to wrap the note in newstaccato
  * @returns {Array} the pushed block literals
  */
-function _createNoteBlocks(blockId, duration, content, prevId, lyrics = []) {
-    const contentBlockCount = content === null ? 1 : content.type === "pitch" ? 3 : 2;
+function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], staccato = false) {
+    if (staccato) {
+        const noteBlockId = blockId + 5;
+        const noteBlocks = _createNoteBlocks(noteBlockId, duration, content, blockId + 4, lyrics);
+        const hiddenId = noteBlockId + noteBlocks.length;
+        noteBlocks[noteBlocks.length - 1][4][1] = null;
+        return [
+            [blockId, "newstaccato", 0, 0, [prevId, blockId + 1, blockId + 4, hiddenId]],
+            [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+            [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+            [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
+            [blockId + 4, "vspace", 0, 0, [blockId, noteBlockId]],
+            ...noteBlocks,
+            [hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]
+        ];
+    }
+
+    // A chord is the note itself plus content.chord, each its own pitch (or
+    // playdrum) block chained inside the newnote's clamp, after any lyrics.
+    const members = content === null ? [] : [content, ...(content.chord ?? [])];
+    const perMember = content !== null && content.type === "pitch" ? 3 : 2;
+    const contentBlockCount = content === null ? 1 : perMember * members.length;
     const contentStartId = blockId + 5 + lyrics.length * 2;
     const contentPrevId = lyrics.length === 0 ? blockId + 4 : contentStartId - 2;
     const hiddenId = contentStartId + contentBlockCount;
@@ -795,23 +971,24 @@ function _createNoteBlocks(blockId, duration, content, prevId, lyrics = []) {
 
     if (content === null) {
         blocks.push([contentStartId, "rest2", 0, 0, [contentPrevId, null]]);
-    } else if (content.type === "pitch") {
-        blocks.push(
-            [
-                contentStartId,
-                "pitch",
-                0,
-                0,
-                [contentPrevId, contentStartId + 1, contentStartId + 2, null]
-            ],
-            [contentStartId + 1, ["notename", { value: content.name }], 0, 0, [contentStartId]],
-            [contentStartId + 2, ["number", { value: content.octave }], 0, 0, [contentStartId]]
-        );
     } else {
-        blocks.push(
-            [contentStartId, "playdrum", 0, 0, [contentPrevId, contentStartId + 1, null]],
-            [contentStartId + 1, ["drumname", { value: content.name }], 0, 0, [contentStartId]]
-        );
+        members.forEach((member, i) => {
+            const id = contentStartId + perMember * i;
+            const prev = i === 0 ? contentPrevId : id - perMember;
+            const next = i === members.length - 1 ? null : id + perMember;
+            if (content.type === "pitch") {
+                blocks.push(
+                    [id, "pitch", 0, 0, [prev, id + 1, id + 2, next]],
+                    [id + 1, ["notename", { value: member.name }], 0, 0, [id]],
+                    [id + 2, ["number", { value: member.octave }], 0, 0, [id]]
+                );
+            } else {
+                blocks.push(
+                    [id, "playdrum", 0, 0, [prev, id + 1, next]],
+                    [id + 1, ["drumname", { value: member.name }], 0, 0, [id]]
+                );
+            }
+        });
     }
 
     blocks.push([hiddenId, "hidden", 0, 0, [blockId, hiddenId + 1]]);
@@ -856,7 +1033,10 @@ function _createVolumeBlocks(blockId, volume, prevId) {
  */
 function _setNoteDuration(blocks, noteId, duration) {
     const byId = new Map(blocks.map(block => [block[0], block]));
-    const note = byId.get(noteId);
+    let note = byId.get(noteId);
+    if (note[1] === "newstaccato") {
+        note = byId.get(byId.get(note[4][2])[4][1]);
+    }
     const divide = byId.get(note[4][1]);
     byId.get(divide[4][1])[1][1].value = duration[0];
     byId.get(divide[4][2])[1][1].value = duration[1];
@@ -972,7 +1152,7 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  *
  * @param {Array<{startIndex: number, endIndex: number, times: number,
  *     firstEndingStartIndex: number|null,
- *     bodyTieDurations: Array<{index: number, duration: [number, number]}>}>} repeats
+ *     bodyTieDurations: Array<{index: number, duration: [number, number], bodyStaccato: boolean}>}>} repeats
  * @param {Array} noteBlocks - every note/rest/drum block literal for this
  *     part, already with the final note's trailing connection nulled
  *     (mutated in place: connections are redirected around each range)
@@ -992,8 +1172,10 @@ function _applyRepeats(
     repeats,
     noteBlocks,
     noteStartIds,
+    noteIds,
     noteEndIds,
     noteTempoBpms,
+    noteKeys,
     timeSignature,
     blockId
 ) {
@@ -1007,25 +1189,100 @@ function _applyRepeats(
     const byId = new Map(noteBlocks.map(block => [block[0], block]));
     const repeatBlocks = [];
 
-    const cloneNotes = (startIndex, endIndex, prevId, durationOverrides = []) => {
+    const cloneNotes = (
+        startIndex,
+        endIndex,
+        prevId,
+        durationOverrides = [],
+        unwrappedNoteIndices = []
+    ) => {
         const firstId = noteStartIds[startIndex];
         const lastId = noteEndIds[endIndex];
-        const sourceBlocks = noteBlocks.filter(block => block[0] >= firstId && block[0] <= lastId);
+        let sourceBlocks = noteBlocks
+            .filter(block => block[0] >= firstId && block[0] <= lastId)
+            .map(block => [
+                block[0],
+                Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
+                block[2],
+                block[3],
+                block[4].slice()
+            ]);
+        const cloneNoteStartIds = new Map(
+            Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
+                startIndex + index,
+                noteStartIds[startIndex + index]
+            ])
+        );
+        const cloneNoteIds = new Map(
+            Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
+                startIndex + index,
+                noteIds[startIndex + index]
+            ])
+        );
+        const cloneNoteEndIds = new Map(
+            Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
+                startIndex + index,
+                noteEndIds[startIndex + index]
+            ])
+        );
+
+        for (const index of unwrappedNoteIndices) {
+            const sourceById = new Map(sourceBlocks.map(block => [block[0], block]));
+            const wrapper = sourceById.get(noteIds[index]);
+            if (!wrapper || wrapper[1] !== "newstaccato") continue;
+
+            const divide = sourceById.get(wrapper[4][1]);
+            const vspace = sourceById.get(wrapper[4][2]);
+            const outerHidden = sourceById.get(wrapper[4][3]);
+            const note = sourceById.get(vspace[4][1]);
+            const innerHidden = sourceById.get(note[4][3]);
+            const previous = sourceById.get(wrapper[4][0]);
+            const next = sourceById.get(outerHidden[4][1]);
+
+            if (previous) {
+                previous[4] = previous[4].map(id => (id === wrapper[0] ? note[0] : id));
+            }
+            if (next) {
+                next[4] = next[4].map(id => (id === outerHidden[0] ? innerHidden[0] : id));
+            }
+            note[4][0] = wrapper[4][0];
+            innerHidden[4][1] = outerHidden[4][1];
+
+            const removedIds = new Set([
+                wrapper[0],
+                divide[0],
+                divide[4][1],
+                divide[4][2],
+                vspace[0],
+                outerHidden[0]
+            ]);
+            sourceBlocks = sourceBlocks.filter(block => !removedIds.has(block[0]));
+            cloneNoteIds.set(index, note[0]);
+            if (cloneNoteStartIds.get(index) === wrapper[0]) {
+                cloneNoteStartIds.set(index, note[0]);
+            }
+            cloneNoteEndIds.set(index, innerHidden[0]);
+        }
+
         const idMap = new Map(sourceBlocks.map((block, index) => [block[0], blockId + index]));
         const blocks = sourceBlocks.map(block => [
             idMap.get(block[0]),
-            Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
+            block[1],
             block[2],
             block[3],
             block[4].map(connection => idMap.get(connection) ?? connection)
         ]);
-        const firstBlock = blocks.find(block => block[0] === idMap.get(firstId));
-        const lastBlock = blocks.find(block => block[0] === idMap.get(lastId));
+        const firstBlock = blocks.find(
+            block => block[0] === idMap.get(cloneNoteStartIds.get(startIndex))
+        );
+        const lastBlock = blocks.find(
+            block => block[0] === idMap.get(cloneNoteEndIds.get(endIndex))
+        );
         firstBlock[4][0] = prevId;
         lastBlock[4][1] = null;
         durationOverrides.forEach(({ index, duration }) => {
             if (index >= startIndex && index <= endIndex) {
-                _setNoteDuration(blocks, idMap.get(noteStartIds[index]), duration);
+                _setNoteDuration(blocks, idMap.get(cloneNoteIds.get(index)), duration);
             }
         });
         blockId += blocks.length;
@@ -1045,6 +1302,10 @@ function _applyRepeats(
         const prevBlock = byId.get(prevId);
         const nextFlowId = endHidden[4][1];
         const startTempoBpm = noteTempoBpms[startIndex];
+        const startKey = noteKeys[startIndex];
+        const needsKeyReset = noteKeys
+            .slice(startIndex, endIndex + 1)
+            .some(key => key.root !== startKey.root || key.mode !== startKey.mode);
 
         if (
             firstEndingStartIndex !== null &&
@@ -1059,9 +1320,22 @@ function _applyRepeats(
             // replay only the body before falling through to the second ending.
             let previousEnd = endHidden;
             const copies = [];
-            const clonePass = (cloneStartIndex, cloneEndIndex, durationOverrides = []) => {
+            const clonePass = (
+                cloneStartIndex,
+                cloneEndIndex,
+                durationOverrides = [],
+                unwrappedNoteIndices = []
+            ) => {
                 let clonePrevId = previousEnd[0];
                 let resetTempoBlocks = [];
+                const resetKeyBlocks = needsKeyReset
+                    ? _createMxmlKeyBlocks(blockId, startKey, clonePrevId)
+                    : [];
+                blockId += resetKeyBlocks.length;
+                if (needsKeyReset) {
+                    previousEnd[4][1] = resetKeyBlocks[0][0];
+                    clonePrevId = resetKeyBlocks[0][0];
+                }
                 if (Number.isFinite(startTempoBpm)) {
                     resetTempoBlocks = _createTempoBlocks(
                         blockId,
@@ -1070,31 +1344,51 @@ function _applyRepeats(
                         clonePrevId
                     );
                     blockId += resetTempoBlocks.length;
-                    previousEnd[4][1] = resetTempoBlocks[0][0];
+                    if (needsKeyReset) resetKeyBlocks[0][4][3] = resetTempoBlocks[0][0];
+                    else previousEnd[4][1] = resetTempoBlocks[0][0];
                     clonePrevId = resetTempoBlocks[5][0];
                 }
                 const copy = cloneNotes(
                     cloneStartIndex,
                     cloneEndIndex,
                     clonePrevId,
-                    durationOverrides
+                    durationOverrides,
+                    unwrappedNoteIndices
                 );
                 if (resetTempoBlocks.length === 0) {
-                    previousEnd[4][1] = copy.firstId;
+                    if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
+                    else previousEnd[4][1] = copy.firstId;
                 } else {
                     resetTempoBlocks[5][4][1] = copy.firstId;
                 }
-                copies.push(...resetTempoBlocks, ...copy.blocks);
+                copies.push(...resetKeyBlocks, ...resetTempoBlocks, ...copy.blocks);
                 previousEnd = copy.blocks.find(block => block[0] === copy.lastId);
             };
             for (let pass = 2; pass < times; pass++) {
                 clonePass(startIndex, endIndex);
             }
             if (firstEndingStartIndex > startIndex) {
-                clonePass(startIndex, firstEndingStartIndex - 1, bodyTieDurations);
+                const unwrappedNoteIndices = bodyTieDurations
+                    .filter(tie => !tie.bodyStaccato)
+                    .map(tie => tie.index);
+                clonePass(
+                    startIndex,
+                    firstEndingStartIndex - 1,
+                    bodyTieDurations,
+                    unwrappedNoteIndices
+                );
             }
-            previousEnd[4][1] = nextFlowId;
-            byId.get(nextFlowId)[4][0] = previousEnd[0];
+            const nextKey = noteKeys[endIndex + 1];
+            if (nextKey && needsKeyReset) {
+                const restore = _createMxmlKeyBlocks(blockId, nextKey, previousEnd[0], nextFlowId);
+                blockId += restore.length;
+                previousEnd[4][1] = restore[0][0];
+                byId.get(nextFlowId)[4][0] = restore[0][0];
+                copies.push(...restore);
+            } else {
+                previousEnd[4][1] = nextFlowId;
+                byId.get(nextFlowId)[4][0] = previousEnd[0];
+            }
             copies.forEach(block => byId.set(block[0], block));
             noteBlocks.push(...copies);
             continue;
@@ -1102,18 +1396,31 @@ function _applyRepeats(
 
         const repeatId = blockId;
         const countId = blockId + 1;
-        const resetTempoId = Number.isFinite(startTempoBpm) ? blockId + 2 : null;
-        blockId += resetTempoId === null ? 2 : 8;
+        const resetKeyId = needsKeyReset ? blockId + 2 : null;
+        const resetTempoId = Number.isFinite(startTempoBpm)
+            ? blockId + 2 + (needsKeyReset ? 3 : 0)
+            : null;
+        blockId += 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6);
 
         const repeatBlock = [
             repeatId,
             "repeat",
             0,
             0,
-            [prevId, countId, resetTempoId ?? startNote[0], nextFlowId]
+            [prevId, countId, resetKeyId ?? resetTempoId ?? startNote[0], nextFlowId]
         ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
+
+        if (needsKeyReset)
+            repeatBlocks.push(
+                ..._createMxmlKeyBlocks(
+                    resetKeyId,
+                    startKey,
+                    repeatId,
+                    resetTempoId ?? startNote[0]
+                )
+            );
 
         if (resetTempoId !== null) {
             repeatBlocks.push(
@@ -1121,7 +1428,7 @@ function _applyRepeats(
                     resetTempoId,
                     startTempoBpm,
                     timeSignature,
-                    repeatId,
+                    resetKeyId ?? repeatId,
                     startNote[0]
                 )
             );
@@ -1141,7 +1448,7 @@ function _applyRepeats(
             const prevSlot = prevBlock[4].indexOf(startNote[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startNote[4][0] = resetTempoId === null ? repeatId : resetTempoId + 5;
+        startNote[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
         endHidden[4][1] = null;
         if (nextFlowId !== null) {
             byId.get(nextFlowId)[4][0] = repeatId;
@@ -1290,10 +1597,10 @@ function _splitPartVoices(partEl) {
 
 /**
  * Walks one voice's <measure> elements in document order, building a
- * note/rest/drum block chain. <chord/>-marked
- * notes (chord members after the first) are skipped for the same reason --
- * melody-only is correct-but-incomplete, where including them without chord
- * support would just be wrong. A grace note (<grace/>, a <type> but no
+ * note/rest/drum block chain. <chord/>-marked notes join the note they sound
+ * with, one
+ * pitch or playdrum block each inside its clamp, the same shape js/midi.js and
+ * the ABC importer give a chord. A grace note (<grace/>, a <type> but no
  * <duration>) is skipped outright: it doesn't take up measure time, and
  * importing it as a full-length note would make every later note start late.
  *
@@ -1330,8 +1637,10 @@ function _processPart(
     const startingBlockId = blockId;
     const noteBlocks = [];
     const noteStartIds = [];
+    const noteIds = [];
     const noteEndIds = [];
     const noteTempoBpms = [];
+    const noteKeys = [];
     const repeats = [];
     let repeatPendingStart = null;
     let firstEndingStartIndex = null;
@@ -1349,9 +1658,13 @@ function _processPart(
     let tieDuration = null;
     let tieContent = null;
     let tieLyrics = [];
+    let tieStaccato = false;
     let currentTempoBpm = initialTempoBpm;
     let nextTempoIndex = 0;
     let pendingVolumes = [];
+    let currentKey = _keySignature(partEl);
+    let pendingKey = null;
+    let deferredKey = null;
     let importedVoice = "1";
 
     outer: for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
@@ -1365,9 +1678,18 @@ function _processPart(
         }
     }
 
-    const emitNote = (duration, content, lyrics = []) => {
+    const emitNote = (duration, content, lyrics = [], staccato = false) => {
         let startId = blockId;
         let previousVolumeBlock = null;
+        let keyBlock = null;
+        if (pendingKey !== null) {
+            const keyBlocks = _createMxmlKeyBlocks(blockId, pendingKey, prevId);
+            keyBlock = keyBlocks[0];
+            noteBlocks.push(...keyBlocks);
+            prevId = blockId;
+            blockId += keyBlocks.length;
+            pendingKey = null;
+        }
         pendingVolumes.forEach(volume => {
             const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
             noteBlocks.push(...volumeBlocks);
@@ -1378,24 +1700,38 @@ function _processPart(
         });
         pendingVolumes = [];
 
-        const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics);
+        const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics, staccato);
+        if (keyBlock !== null)
+            keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
         if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
         noteBlocks.push(...blocks);
         noteStartIds.push(startId);
+        noteIds.push(blockId);
         noteEndIds.push(blocks[blocks.length - 1][0]);
         noteTempoBpms.push(currentTempoBpm);
+        noteKeys.push(currentKey);
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
     };
 
+    const applyDeferredKey = () => {
+        if (deferredKey !== null) {
+            currentKey = deferredKey;
+            pendingKey = deferredKey;
+            deferredKey = null;
+        }
+    };
+
     const flushTie = () => {
         if (tieDuration !== null) {
-            emitNote(tieDuration, tieContent, tieLyrics);
+            emitNote(tieDuration, tieContent, tieLyrics, tieStaccato);
             tieDuration = null;
             tieContent = null;
             tieLyrics = [];
+            tieStaccato = false;
         }
+        if (firstEndingBodyTie === null) applyDeferredKey();
     };
 
     const emitTempo = tempoBpm => {
@@ -1431,11 +1767,24 @@ function _processPart(
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
+            if (child.tagName === "attributes") {
+                const key = _readKeySignature(child.querySelector(":scope > key"));
+                const activeKey = deferredKey ?? currentKey;
+                if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
+                    if (tieDuration !== null || firstEndingBodyTie !== null) deferredKey = key;
+                    else {
+                        currentKey = key;
+                        pendingKey = key;
+                    }
+                }
+                continue;
+            }
+
             if (child.tagName === "direction") {
                 const directionVoice = _text(child, "voice")?.trim();
                 if (directionVoice && directionVoice !== importedVoice) continue;
 
-                const volume = _dynamicVolume(child);
+                const volume = _directionDynamicVolume(child);
                 if (volume !== null) {
                     // A tied note is emitted as one block. Keep it open so a
                     // dynamic between its start and stop cannot split it.
@@ -1473,12 +1822,23 @@ function _processPart(
                         const index = noteStartIds.length;
                         const duration = tieDuration;
                         const content = tieContent;
-                        emitNote(tieDuration, tieContent, tieLyrics);
+                        const bodyStaccato = tieStaccato;
+                        const staccato =
+                            bodyStaccato ||
+                            _firstEndingTieStopHasStaccato(
+                                partEl,
+                                measureEl,
+                                child,
+                                tieContent,
+                                instrumentMap
+                            );
+                        emitNote(tieDuration, tieContent, tieLyrics, staccato);
                         firstEndingBodyTie = { index, duration, content };
-                        bodyTieDurations.push({ index, duration });
+                        bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
                         tieLyrics = [];
+                        tieStaccato = false;
                     }
                     firstEndingStartIndex = noteStartIds.length;
                 }
@@ -1505,6 +1865,7 @@ function _processPart(
                     }
                     repeatPendingStart = null;
                     firstEndingStartIndex = null;
+                    if (firstEndingBodyTie !== null) applyDeferredKey();
                     firstEndingBodyTie = null;
                     bodyTieDurations = [];
                 } else if (
@@ -1515,6 +1876,7 @@ function _processPart(
                     // An ending can close without a backward repeat. Do not
                     // let that unrelated marker affect a later repeat.
                     firstEndingStartIndex = null;
+                    if (firstEndingBodyTie !== null) applyDeferredKey();
                     firstEndingBodyTie = null;
                     bodyTieDurations = [];
                 }
@@ -1525,24 +1887,51 @@ function _processPart(
             if (child.querySelector(":scope > chord") !== null) continue;
             if (child.querySelector(":scope > grace") !== null) continue;
 
+            let noteVolume = null;
+            for (const dynamicsEl of child.querySelectorAll(":scope > notations > dynamics")) {
+                noteVolume = _dynamicVolume(dynamicsEl);
+                if (noteVolume !== null) break;
+            }
+
             const duration = _noteDuration(child, divisions);
             const lyrics = _lyricTexts(child);
-            const unpitchedEl = child.querySelector(":scope > unpitched");
-            const pitchEl = child.querySelector(":scope > pitch");
+            const hasStaccato =
+                child.querySelector(":scope > notations > articulations > staccato") !== null;
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
-            const isRest =
-                child.querySelector(":scope > rest") !== null ||
-                child.querySelector(":scope > cue") !== null ||
-                (pitchEl === null && unpitchedEl === null);
+            const content = _noteContent(child, instrumentMap);
 
-            let content;
-            if (isRest) {
-                content = null;
-            } else if (unpitchedEl !== null) {
-                content = { type: "drum", name: _drumName(child, instrumentMap) };
-            } else {
-                content = { type: "pitch", ..._pitchToNoteName(pitchEl) };
+            // The <chord/> notes that follow sound with this one (a triad, or a
+            // kick and hi-hat on the same beat), so they join its content
+            // rather than being dropped.
+            if (content !== null) {
+                content.chord = [];
+                for (
+                    let next = child.nextElementSibling;
+                    next !== null &&
+                    next.tagName === "note" &&
+                    next.querySelector(":scope > chord") !== null;
+                    next = next.nextElementSibling
+                ) {
+                    const nextPitch = next.querySelector(":scope > pitch");
+                    const nextUnpitched = next.querySelector(":scope > unpitched");
+                    const member =
+                        content.type === "pitch" && nextPitch !== null
+                            ? _pitchToNoteName(nextPitch)
+                            : content.type === "drum" && nextUnpitched !== null
+                              ? { name: _drumName(next, instrumentMap) }
+                              : null;
+                    // Each sounding note on its own: the lead's content.chord
+                    // already holds the members pushed so far, and comparing
+                    // the whole chord against one note would keep a doubled C.
+                    const sounding = [content, ...content.chord];
+                    if (
+                        member !== null &&
+                        !sounding.some(m => m.name === member.name && m.octave === member.octave)
+                    ) {
+                        content.chord.push(member);
+                    }
+                }
             }
 
             let hasTieStart = false;
@@ -1558,16 +1947,18 @@ function _processPart(
                     const combinedDuration = _addFractions(firstEndingBodyTie.duration, duration);
                     _setNoteDuration(
                         noteBlocks,
-                        noteStartIds[firstEndingBodyTie.index],
+                        noteIds[firstEndingBodyTie.index],
                         combinedDuration
                     );
                     firstEndingBodyTie = hasTieStart
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
+                    if (!hasTieStart) applyDeferredKey();
                     offset += (duration[0] * 4) / duration[1];
                     continue;
                 }
                 firstEndingBodyTie = null;
+                applyDeferredKey();
             }
 
             // Only a note that both has a tie stop and shares the open tie's
@@ -1582,23 +1973,29 @@ function _processPart(
 
             if (tieDuration !== null && !continuesTie) flushTie();
 
+            if (noteVolume !== null) pendingVolumes.push(noteVolume);
+
             if (continuesTie) {
                 tieLyrics = _mergeLyrics(tieLyrics, lyrics);
+                tieStaccato = tieStaccato || hasStaccato;
                 const combined = _addFractions(tieDuration, duration);
                 if (hasTieStart) {
                     tieDuration = combined;
                 } else {
-                    emitNote(combined, tieContent, tieLyrics);
+                    emitNote(combined, tieContent, tieLyrics, tieStaccato);
                     tieDuration = null;
                     tieContent = null;
+                    applyDeferredKey();
                     tieLyrics = [];
+                    tieStaccato = false;
                 }
             } else if (hasTieStart && !hasTieStop) {
                 tieDuration = duration;
                 tieContent = content;
                 tieLyrics = lyrics;
+                tieStaccato = hasStaccato;
             } else {
-                emitNote(duration, content, lyrics);
+                emitNote(duration, content, lyrics, hasStaccato);
             }
 
             offset += (duration[0] * 4) / duration[1];
@@ -1628,8 +2025,10 @@ function _processPart(
         repeats,
         noteBlocks,
         noteStartIds,
+        noteIds,
         noteEndIds,
         noteTempoBpms,
+        noteKeys,
         timeSignature,
         blockId
     );

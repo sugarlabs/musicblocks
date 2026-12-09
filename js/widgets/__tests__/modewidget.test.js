@@ -31,6 +31,7 @@ global.makeKeyboardAccessible = require("../../utils/dom-helpers.js").makeKeyboa
 
 // --- 1. Global Mocks ---
 global._ = msg => msg;
+global.announceToScreenReader = jest.fn();
 global.platformColor = {
     selectorBackground: "#FFFFFF",
     selectorBackgroundHOVER: "#EEEEEE",
@@ -230,6 +231,7 @@ window.widgetWindows = {
                 appendChild: jest.fn(),
                 replaceChildren: jest.fn(),
                 removeChild: jest.fn(),
+                setAttribute: jest.fn(),
                 firstChild: null
             };
             btn.onclick = jest.fn();
@@ -324,6 +326,15 @@ describe("ModeWidget", () => {
         };
 
         modeWidget = new ModeWidget(mockActivity);
+    });
+
+    test("announces Mode opened on construction and Mode closed on onclose", () => {
+        expect(announceToScreenReader).toHaveBeenCalledWith("Mode opened");
+        announceToScreenReader.mockClear();
+
+        modeWidget.widgetWindow.onclose();
+
+        expect(announceToScreenReader).toHaveBeenCalledWith("Mode closed");
     });
 
     test("should initialize pitch from natural key signature", () => {
@@ -950,6 +961,21 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("should refuse to save a mode with nothing but the tonic selected", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+
+        const result = modeWidget._saveCustomMode("emptyMode", modeWidget._calculateMode());
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyMode"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyMode")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
     test("should refuse to overwrite a built-in mode on save", () => {
         const originalIonian = MUSICALMODES.ionian;
 
@@ -1218,6 +1244,107 @@ describe("ModeWidget", () => {
         expect(wholeTone).toEqual({ edo: 6, pattern: [1, 1, 1, 1, 1, 1] });
     });
 
+    test("points a ratio-based .scl file to the temperament widget", () => {
+        global.readTextFile = jest.fn((_inputId, cb) => {
+            // 5-limit just major: no equal division up to 55 fits it within 0.5 cents.
+            const content = [
+                "! ji.scl",
+                "Just major",
+                "7",
+                "9/8",
+                "5/4",
+                "4/3",
+                "3/2",
+                "5/3",
+                "15/8",
+                "2/1"
+            ].join("\n");
+            cb(null, { text: content, file: { name: "ji.scl", size: 100 } });
+        });
+
+        modeWidget._importFile();
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Not a valid EDO mode.")
+        );
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("import the file in the temperament widget")
+        );
+    });
+
+    test("_importFile reports an empty .scl file as unreadable", () => {
+        const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode");
+        global.readTextFile = jest.fn((_inputId, cb) => {
+            cb(null, { text: "", file: { name: "empty.scl", size: 0 } });
+        });
+
+        modeWidget._importFile();
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Error reading .scl file")
+        );
+        expect(saveSpy).not.toHaveBeenCalled();
+        saveSpy.mockRestore();
+    });
+
+    describe("the 0.5-cent EDO tolerance on .scl import", () => {
+        // A major scale with its third moved off 400 cents. Every other pitch is a whole
+        // semitone, so within the tolerance the coarsest fit is 12 EDO (#9615).
+        const importMajorWithThird = third => {
+            modeWidget._activeEDO = 5;
+            const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode").mockReturnValue(true);
+            jest.spyOn(modeWidget, "_temperamentKeyForEDO").mockReturnValue("equal");
+            jest.spyOn(modeWidget, "_cacheState").mockImplementation(() => {});
+            jest.spyOn(modeWidget, "_rebuildWheel").mockImplementation(() => {});
+            jest.spyOn(modeWidget, "_applyModePattern").mockImplementation(() => {});
+            jest.spyOn(modeWidget, "_updateModeDisplay").mockImplementation(() => {});
+            global.readTextFile = jest.fn((_inputId, cb) => {
+                const content = [
+                    "! major.scl",
+                    "Major scale",
+                    "7",
+                    "200.0",
+                    third,
+                    "500.0",
+                    "700.0",
+                    "900.0",
+                    "1100.0",
+                    "2/1"
+                ].join("\n");
+                cb(null, { text: content, file: { name: "major.scl", size: 100 } });
+            });
+
+            modeWidget._importFile();
+            const calls = saveSpy.mock.calls;
+            saveSpy.mockRestore();
+            return calls;
+        };
+
+        test("a pitch exactly 0.5 cents off its step still imports", () => {
+            const calls = importMajorWithThird("400.5");
+
+            expect(calls.length).toBe(1);
+            expect(calls[0][2]).toBe(12);
+            expect(calls[0][1]).toEqual([2, 2, 1, 2, 2, 2, 1]);
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("a pitch just past 0.5 cents off fits no EDO and is refused", () => {
+            const pitches = [200, 400.6, 500, 700, 900, 1100, 1200].map(cents => ({
+                cents,
+                ratio: Math.pow(2, cents / 1200)
+            }));
+            expect(modeWidget._findEdoSteps(pitches)).toBeNull();
+
+            const calls = importMajorWithThird("400.6");
+
+            expect(calls.length).toBe(0);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("Not a valid EDO mode.")
+            );
+        });
+    });
+
     test("_findEdoSteps rejects multi-octave .scl files", () => {
         const pitches = [200, 400, 1200, 1400].map(c => ({
             cents: c,
@@ -1230,8 +1357,7 @@ describe("ModeWidget", () => {
     test("should cancel in-flight animations and clear pending timeouts", () => {
         modeWidget._locked = true;
         modeWidget._playing = true;
-        modeWidget._timeouts = [123, 456];
-        modeWidget._setWidgetTimeout(jest.fn(), 500);
+        modeWidget._setAnimationTimeout(jest.fn(), 500);
         expect(modeWidget._timerManager.activeTimeoutCount).toBe(1);
         modeWidget._newPattern = [true, false];
         modeWidget._notesToPlay = [0, 2];
@@ -1240,8 +1366,8 @@ describe("ModeWidget", () => {
 
         expect(modeWidget._locked).toBe(false);
         expect(modeWidget._playing).toBe(false);
-        expect(modeWidget._timeouts).toEqual([]);
         expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
+        expect(modeWidget._animationTimeouts.size).toBe(0);
         expect(modeWidget._activeTimeouts.size).toBe(0);
         expect(modeWidget._newPattern).toBeNull();
         expect(modeWidget._notesToPlay).toBeNull();
@@ -1465,6 +1591,135 @@ describe("ModeWidget", () => {
         });
     });
 
+    describe("Undo during animation", () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+        });
+
+        test.each(["_rotateRight", "_rotateLeft", "_invert"])(
+            "Undo keeps the original notes after %s callbacks would have run",
+            operation => {
+                const original = [...modeWidget._selectedNotes];
+                const label = modeWidget._modeLabelCell.textContent;
+                modeWidget[operation]();
+                jest.advanceTimersByTime(250);
+                modeWidget._undo();
+                jest.runAllTimers();
+
+                expect(modeWidget._selectedNotes).toEqual(original);
+                expect(modeWidget._modeLabelCell.textContent).toBe(label);
+                expect(modeWidget._locked).toBe(false);
+                expect(modeWidget._undoStack).toHaveLength(0);
+                modeWidget._rotateRight();
+                jest.runAllTimers();
+                expect(modeWidget._locked).toBe(false);
+            }
+        );
+
+        test("Undo cancels rotation with the fallback timer implementation", () => {
+            modeWidget._timerManager = null;
+            const original = [...modeWidget._selectedNotes];
+            modeWidget._rotateRight();
+            jest.advanceTimersByTime(250);
+            modeWidget._undo();
+            jest.runAllTimers();
+
+            expect(modeWidget._selectedNotes).toEqual(original);
+            expect(modeWidget._activeTimeouts.size).toBe(0);
+            expect(modeWidget._locked).toBe(false);
+        });
+
+        test("Undo stops playback before restoring notes", () => {
+            const original = [...modeWidget._selectedNotes];
+            modeWidget._clear();
+            modeWidget._playButton.onclick();
+            jest.advanceTimersByTime(500);
+            const triggerCount = mockActivity.logo.synth.trigger.mock.calls.length;
+            const stopCount = mockActivity.logo.synth.stop.mock.calls.length;
+            const setIcon = jest.spyOn(modeWidget, "_setPlayButtonIcon");
+            modeWidget._undo();
+            jest.runAllTimers();
+
+            expect(modeWidget._selectedNotes).toEqual(original);
+            expect(modeWidget._playing).toBe(false);
+            expect(modeWidget._locked).toBe(false);
+            expect(mockActivity.logo.synth.stop).toHaveBeenCalledTimes(stopCount + 1);
+            expect(mockActivity.logo.synth.trigger).toHaveBeenCalledTimes(triggerCount);
+            expect(setIcon).toHaveBeenCalledWith("play-button.svg", "Play all");
+        });
+
+        test("Undo with no history leaves playback running", () => {
+            modeWidget._playButton.onclick();
+            const stopCount = mockActivity.logo.synth.stop.mock.calls.length;
+            modeWidget._undo();
+
+            expect(modeWidget._playing).toBe(true);
+            expect(modeWidget._locked).toBe(true);
+            expect(mockActivity.logo.synth.stop).toHaveBeenCalledTimes(stopCount);
+        });
+
+        test("finishing playback restores the Play button and unlocks the widget", () => {
+            const setIcon = jest.spyOn(modeWidget, "_setPlayButtonIcon");
+            modeWidget._playButton.onclick();
+            expect(modeWidget._locked).toBe(true);
+
+            jest.runAllTimers();
+
+            expect(modeWidget._playing).toBe(false);
+            expect(modeWidget._locked).toBe(false);
+            expect(setIcon).toHaveBeenLastCalledWith("play-button.svg", "Play all");
+        });
+
+        test.each(["managed", "fallback"])(
+            "Undo preserves a pending export with %s timers",
+            timers => {
+                if (timers === "fallback") {
+                    modeWidget._timerManager = null;
+                }
+                modeWidget._rotateRight();
+                jest.runAllTimers();
+                modeWidget.blocks.loadNewBlocks = jest.fn();
+                modeWidget._save();
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+                modeWidget._undo();
+                jest.advanceTimersByTime(2000);
+
+                expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+                const exported = modeWidget.blocks.loadNewBlocks.mock.calls[1][0];
+                expect(exported[0][1][0]).toBe("definemode");
+            }
+        );
+
+        test("Undo preserves pointer restoration after scaling", () => {
+            const svg = { style: {}, setAttribute: jest.fn() };
+            modeWidget._meterWheelDiv = { querySelector: jest.fn().mockReturnValue(svg) };
+            modeWidget._rotateRight();
+            modeWidget._scale();
+            expect(svg.style.pointerEvents).toBe("none");
+
+            modeWidget._undo();
+            jest.advanceTimersByTime(100);
+
+            expect(svg.style.pointerEvents).toBe("auto");
+        });
+
+        test("closing the widget still cancels a pending export", () => {
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            modeWidget._save();
+            modeWidget.widgetWindow.onclose();
+            jest.runAllTimers();
+
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(modeWidget._timerManager.activeTimeoutCount).toBe(0);
+        });
+    });
+
     describe("Clear during animation", () => {
         beforeEach(() => {
             jest.useFakeTimers();
@@ -1519,6 +1774,20 @@ describe("ModeWidget", () => {
             expect(modeWidget._locked).toBe(false);
             expect(mockActivity.logo.synth.trigger).toHaveBeenCalledTimes(triggerCount);
             expect(setIcon).toHaveBeenCalledWith("play-button.svg", "Play all");
+        });
+
+        test("play button's accessible name tracks Play/Stop so screen readers hear its current state", () => {
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Stop"
+            );
+
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
         });
 
         test("idle Clear preserves the root and can be undone", () => {
@@ -1583,7 +1852,7 @@ describe("ModeWidget", () => {
         });
 
         test("_cancelAnimations clears tracked timeouts and resets playing/locked flags", () => {
-            widget._setWidgetTimeout(jest.fn(), 500);
+            widget._setAnimationTimeout(jest.fn(), 500);
             widget._locked = true;
             widget._playing = true;
             widget._newPattern = [2, 2, 1];
@@ -1596,6 +1865,11 @@ describe("ModeWidget", () => {
             expect(widget._playing).toBe(false);
             expect(widget._newPattern).toBeNull();
             expect(widget._notesToPlay).toBeNull();
+            // Changing tuning mid-playback must not leave a stale "Stop" label (#10399).
+            expect(widget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
         });
 
         test("widgetWindow.onclose invokes _clearWidgetTimers and stops synth", () => {
@@ -1621,6 +1895,7 @@ describe("ModeWidget", () => {
 
         afterEach(() => {
             widget._clearWidgetTimers();
+            jest.useRealTimers();
         });
 
         test("initializes with ManagedTimer when available", () => {
@@ -1659,10 +1934,12 @@ describe("ModeWidget", () => {
             expect(count).toBe(3);
         });
 
-        test("_cancelAnimations delegates to timer manager clearAll and resets state", () => {
-            widget._timerManager = {
-                clearAll: jest.fn().mockReturnValue(2)
-            };
+        test("_cancelAnimations clears only animation timers and resets state", () => {
+            jest.useFakeTimers();
+            const unrelated = jest.fn();
+            const animation = jest.fn();
+            widget._setWidgetTimeout(unrelated, 500);
+            widget._setAnimationTimeout(animation, 500);
             widget._locked = true;
             widget._playing = true;
             widget._newPattern = [2, 2, 1];
@@ -1670,7 +1947,10 @@ describe("ModeWidget", () => {
 
             widget._cancelAnimations();
 
-            expect(widget._timerManager.clearAll).toHaveBeenCalledTimes(1);
+            jest.runAllTimers();
+            expect(unrelated).toHaveBeenCalledTimes(1);
+            expect(animation).not.toHaveBeenCalled();
+            expect(widget._animationTimeouts.size).toBe(0);
             expect(widget._locked).toBe(false);
             expect(widget._playing).toBe(false);
             expect(widget._newPattern).toBeNull();

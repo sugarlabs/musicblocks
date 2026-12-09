@@ -341,6 +341,11 @@ describe("Block positions for loadNewBlocks", () => {
         });
     };
 
+    test("quarter-tone pitches retain valid connections", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n[^/C E _/G] ^/D D | D|")[0];
+        expectLoadable(await parseAndCapture(tune));
+    });
+
     test("a repeat in a voice before the last one", async () => {
         const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\nV:1\n|:CDEF:|\nV:2\n|:C,D,E,F,:|\n")[0];
         expectLoadable(await parseAndCapture(tune));
@@ -661,6 +666,61 @@ describe("Test 4: Triplets", () => {
 // Test 5 — Inline accidentals on individual notes
 // ---------------------------------------------------------------------------
 describe("Test 5: Inline accidentals", () => {
+    test.each([
+        ["^/C,", "C(+50¢)", 3],
+        ["^/c", "C(+50¢)", 5],
+        ["_/d'", "D(-50¢)", 6]
+    ])("preserves the octave of %s", async (note, expected, octave) => {
+        const tune = ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${note}|`)[0];
+        const blocks = await parseAndCapture(tune);
+        const pitch = blocks.find(block => block[1] === "custompitch");
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        expect(byId.get(pitch[4][1])[1][1].value).toBe(expected);
+        expect(byId.get(pitch[4][2])[1][1].value).toBe(octave);
+    });
+
+    test.each([
+        ["^/C", "C(+50¢)"],
+        ["_/D", "D(-50¢)"]
+    ])(
+        "imports %s as a custom pitch and carries it only through the bar",
+        async (note, expected) => {
+            const letter = note.slice(-1);
+            const tune = ABCJS.parseOnly(`X:1\nL:1/4\nK:C\n${note} ${letter} | ${letter}|`)[0];
+            const blocks = await parseAndCapture(tune);
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            const notes = blocksOfType(blocks, "newnote");
+            expect(notes.map(block => block[1][1].collapsed)).toEqual([false, false, true]);
+            const pitches = blocks.filter(block => ["pitch", "custompitch"].includes(block[1]));
+            expect(pitches.map(block => block[1])).toEqual(["custompitch", "custompitch", "pitch"]);
+            expect(pitches.map(block => byId.get(block[4][1])[1][1].value)).toEqual([
+                expected,
+                expected,
+                letter
+            ]);
+        }
+    );
+
+    test("keeps quarter-tone and ordinary pitches together in a chord", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n[^/C E _/G]|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const pitches = blocks.filter(block => ["pitch", "custompitch"].includes(block[1]));
+        expect(pitches.map(block => byId.get(block[4][1])[1][1].value)).toEqual([
+            "C(+50¢)",
+            "E",
+            "G(-50¢)"
+        ]);
+        expect(pitches[0][4][3]).toBe(pitches[1][0]);
+        expect(pitches[1][4][3]).toBe(pitches[2][0]);
+    });
+
+    test("a quarter-tone accidental overrides a key-signature accidental", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:G\n_/F|")[0];
+        const blocks = await parseAndCapture(tune);
+        const pitch = blocks.find(block => block[1] === "custompitch");
+        expect(blocks.find(block => block[0] === pitch[4][1])[1][1].value).toBe("F(-50¢)");
+    });
     test("sharp accidental (^C) produces C♯ notename", async () => {
         const tune = makeTune({
             staves: [
@@ -1794,5 +1854,77 @@ describe("Key and meter changes inside a tune", () => {
             "B4"
         ]);
         expectLinked(blocks);
+    });
+});
+
+describe("Staccato", () => {
+    const parse = abc => parseAndCapture(ABCJS.parseOnly(abc)[0]);
+    const expectLoadable = blocks => {
+        blocks.forEach((block, position) => {
+            expect(block[0]).toBe(position);
+            block[4].forEach(connection => {
+                if (connection !== null) {
+                    expect(blocks[connection][4]).toContain(position);
+                }
+            });
+        });
+    };
+
+    test("wraps each staccato note in a staccato block", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\n.C D .E F|\n");
+
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        expect(staccatos).toHaveLength(2);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(4);
+
+        // Each staccato holds one note, at the 1/32 factor the block defaults to,
+        // and its hidden block leads on to the next note.
+        const [c, d, e] = blocksOfType(blocks, "newnote");
+        const factor = blocks[staccatos[0][4][1]];
+        expect([blocks[factor[4][1]][1][1].value, blocks[factor[4][2]][1][1].value]).toEqual([
+            1, 32
+        ]);
+        expect(blocks[staccatos[0][4][2]][4][1]).toBe(c[0]);
+        expect(blocks[c[4][3]][4][1]).toBeNull();
+        expect(blocks[staccatos[0][4][3]][4][1]).toBe(d[0]);
+        expect(blocks[staccatos[1][4][2]][4][1]).toBe(e[0]);
+        expectLoadable(blocks);
+    });
+
+    test("wraps a staccato chord and a staccato note that starts a repeat", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\n.[CE] D|:.E F:|\n");
+
+        expect(blocksOfType(blocks, "newstaccato")).toHaveLength(2);
+        expect(blocksOfType(blocks, "newnote")).toHaveLength(4);
+        expectLoadable(blocks);
+    });
+
+    test("wraps staccato notes inside a tuplet without changing their length", async () => {
+        const blocks = await parse("X:1\nL:1/8\nK:C\n(3.C.DE F|\n");
+        const lengthOf = note => {
+            const divide = blocks[note[4][1]];
+            return [blocks[divide[4][1]][1][1].value, blocks[divide[4][2]][1][1].value];
+        };
+
+        const staccatos = blocksOfType(blocks, "newstaccato");
+        const notes = blocksOfType(blocks, "newnote");
+        expect(staccatos).toHaveLength(2);
+        expect(blocks[staccatos[0][4][2]][4][1]).toBe(notes[0][0]);
+        expect(blocks[staccatos[1][4][2]][4][1]).toBe(notes[1][0]);
+        // The triplet still ends after its third note, so F is a plain eighth.
+        expect(notes.map(lengthOf)).toEqual([
+            [1, 12],
+            [1, 12],
+            [1, 12],
+            [1, 8]
+        ]);
+        expectLoadable(blocks);
+    });
+
+    test("leaves a staccato rest as a plain rest", async () => {
+        const blocks = await parse("X:1\nL:1/4\nK:C\n.z C|\n");
+
+        expect(blocksOfType(blocks, "newstaccato")).toHaveLength(0);
+        expectLoadable(blocks);
     });
 });

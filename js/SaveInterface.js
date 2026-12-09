@@ -12,10 +12,10 @@
 /*
    globals
 
-   TITLESTRING, GUIDEURL, docById, docByClass, doSVG,
+   TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
-   Midi, activity, normalizeNoteAccidentals
+   Midi, activity, normalizeNoteAccidentals, debugLog
  */
 
 /**
@@ -562,6 +562,15 @@ class SaveInterface {
             return isFinite(duration) && duration > 0 ? duration : null;
         };
 
+        // A note's velocity from the volume (0 to 100) it plays at, or the fallback when no
+        // volume was recorded. A velocity of 0 would end the note, so a silent note gets the
+        // lowest velocity. The MIDI library writes Math.floor(velocity * 127), hence the + 0.5.
+        const noteVelocity = (volume, fallback) => {
+            if (typeof volume !== "number" || !isFinite(volume)) return fallback;
+            const velocity = Math.round((Math.min(Math.max(volume, 0), 100) * 127) / 100);
+            return (Math.max(velocity, 1) + 0.5) / 127;
+        };
+
         // A MIDI time signature's note value is a power of two.
         const isMidiMeter = meter =>
             Array.isArray(meter) &&
@@ -671,7 +680,7 @@ class SaveInterface {
                             midi: midiNumber,
                             time: globalTime,
                             duration: duration,
-                            velocity: 0.9
+                            velocity: noteVelocity(noteData.volume?.drums?.[drum], 0.9)
                         });
                     }
 
@@ -694,12 +703,86 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
-                            instrumentTrack.addNote({
-                                name: normalizeNoteAccidentals(pitch),
-                                time: globalTime,
-                                duration: duration,
-                                velocity: 0.8
-                            });
+                            let noteName = normalizeNoteAccidentals(pitch);
+                            if (noteName.includes("##")) {
+                                noteName = noteName.replace(/##/g, "x");
+                            }
+                            try {
+                                instrumentTrack.addNote({
+                                    name: noteName,
+                                    time: globalTime,
+                                    duration: duration,
+                                    velocity: noteVelocity(noteData.volume?.note, 0.8)
+                                });
+                            } catch (e) {
+                                try {
+                                    if (typeof parseNoteString === "function") {
+                                        const parsed = parseNoteString(pitch);
+                                        if (parsed && parsed[0]) {
+                                            const clean =
+                                                typeof normalizeNoteAccidentals === "function"
+                                                    ? normalizeNoteAccidentals(parsed[0])
+                                                    : String(parsed[0]);
+                                            const letter = clean.charAt(0).toUpperCase();
+                                            const naturalSteps = {
+                                                C: 0,
+                                                D: 2,
+                                                E: 4,
+                                                F: 5,
+                                                G: 7,
+                                                A: 9,
+                                                B: 11
+                                            };
+                                            if (naturalSteps[letter] !== undefined) {
+                                                let semitones = naturalSteps[letter];
+                                                for (const char of clean.slice(1)) {
+                                                    if (char === "#" || char === "♯")
+                                                        semitones += 1;
+                                                    else if (char === "b" || char === "♭")
+                                                        semitones -= 1;
+                                                    else if (char === "x" || char === "𝄪")
+                                                        semitones += 2;
+                                                    else if (char === "𝄫") semitones -= 2;
+                                                }
+                                                const oct =
+                                                    typeof parsed[1] === "number" &&
+                                                    !isNaN(parsed[1])
+                                                        ? parsed[1]
+                                                        : 4;
+                                                const midiNumber = (oct + 1) * 12 + semitones;
+                                                const noteNames = [
+                                                    "C",
+                                                    "C#",
+                                                    "D",
+                                                    "Eb",
+                                                    "E",
+                                                    "F",
+                                                    "F#",
+                                                    "G",
+                                                    "Ab",
+                                                    "A",
+                                                    "Bb",
+                                                    "B"
+                                                ];
+                                                const fallbackName =
+                                                    noteNames[((midiNumber % 12) + 12) % 12] +
+                                                    (Math.floor(midiNumber / 12) - 1);
+                                                instrumentTrack.addNote({
+                                                    name: fallbackName,
+                                                    time: globalTime,
+                                                    duration: duration,
+                                                    velocity: noteVelocity(
+                                                        noteData.volume?.note,
+                                                        0.8
+                                                    )
+                                                });
+                                            }
+                                        }
+                                    }
+                                } catch (fallbackErr) {
+                                    // Ignore fallback error
+                                }
+                            }
                         });
                     }
                     globalTime += duration;
@@ -809,10 +892,25 @@ class SaveInterface {
     saveWAV(activity) {
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
-        activity.logo.synth.setupRecorder();
-        activity.logo.synth.recorder.start();
-        activity.logo.runLogoCommands();
-        activity.textMsg(_("Your recording is in progress."));
+        try {
+            activity.logo.synth.setupRecorder();
+            activity.logo.synth.recorder.start();
+            activity.logo.runLogoCommands();
+            if (activity.logo.recording) {
+                activity.textMsg(_("Your recording is in progress."));
+            }
+        } catch (e) {
+            document.body.style.cursor = "default";
+            activity.logo.recording = false;
+            try {
+                activity.logo.synth.abortRecorder();
+            } catch (abortErr) {
+                if (typeof debugLog === "function") {
+                    debugLog("Could not abort recorder after start failure:", abortErr);
+                }
+            }
+            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
+        }
     }
 
     /**
@@ -1010,10 +1108,25 @@ class SaveInterface {
         // } else {
         //     docById('submitPDF').disabled = true;
         // }
-        docByClass("close")[0].onclick = () => {
+
+        // Look the close control up inside the dialog: the first element with the
+        // class "close" on the page can be an open widget window's close button.
+        const modal = docById("lilypondModal");
+        const closeLilypond = () => {
             activity.logo.runningLilypond = false;
-            docById("lilypondModal").style.display = "none";
+            modal.style.display = "none";
         };
+        const closeControl = modal.querySelector(".close");
+        closeControl.onclick = closeLilypond;
+        // Enter and Space click it. The helper also stops the key reaching the
+        // document, where it would start the project once the dialog is hidden.
+        makeKeyboardAccessible(closeControl, _("Close"));
+        modal.onkeydown = event => {
+            if (event.key === "Escape" && modal.style.display === "block") {
+                closeLilypond();
+            }
+        };
+        docById("fileName").focus();
     }
     /**
      * Save Lilypond file with optional PDF conversion.
@@ -1317,9 +1430,22 @@ class SaveInterface {
         // Lazy-load mxml module before using saveMxmlOutput
 
         _lazyRequire(["activity/mxml"], () => {
-            const data = saveMxmlOutput(this.activity.logo);
-            this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
-            this.activity.logo.runningMxml = false;
+            try {
+                const data = saveMxmlOutput(this.activity.logo);
+                this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
+            } catch (e) {
+                console.error("Error generating MusicXML output: ", e);
+                if (this.activity && typeof this.activity.errorMsg === "function") {
+                    this.activity.errorMsg(
+                        `${_("Error generating MusicXML output.")} ${e.message}`
+                    );
+                }
+            } finally {
+                if (this.activity && this.activity.logo) {
+                    this.activity.logo.runningMxml = false;
+                }
+                document.body.style.cursor = "default";
+            }
         });
     }
 }

@@ -24,8 +24,12 @@ const _ABC_ACCIDENTAL_SUFFIX = {
     flat: "♭",
     dblsharp: "𝄪",
     dblflat: "𝄫",
+    quartersharp: "",
+    quarterflat: "",
     natural: ""
 };
+
+const _ABC_QUARTER_TONE_CENTS = { quartersharp: 50, quarterflat: -50 };
 
 /**
  * Maps abcjs key.acc values ("b", "#", "") to the Music Blocks
@@ -66,7 +70,7 @@ const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat
  * and "c''" becomes "c".  The octave itself comes from pitch.pitch.
  */
 function _stripAbcAccidentalPrefix(name) {
-    return name.replace(/^[\^_=]+/, "").replace(/[,']+$/, "");
+    return name.replace(/^[\^_=]+\/?/, "").replace(/[,']+$/, "");
 }
 
 // Converts an abcjs pitch object to a Music Blocks note name.
@@ -119,11 +123,14 @@ function _createPitchBlocks(
 ) {
     const duration = toFraction(pitchDuration);
     const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
+    const hasQuarterTone = inlineAccidentals.some(
+        accidental => _ABC_QUARTER_TONE_CENTS[accidental] !== undefined
+    );
 
     const noteBlocks = [
         [
             blockId,
-            ["newnote", { collapsed: true }],
+            ["newnote", { collapsed: !hasQuarterTone }],
             0,
             0,
             [blockId - 1, blockId + 1, blockId + 4, hiddenBlockId]
@@ -141,10 +148,11 @@ function _createPitchBlocks(
             keySignature,
             inlineAccidentals[i]
         ).toUpperCase();
+        const cents = _ABC_QUARTER_TONE_CENTS[inlineAccidentals[i]];
         noteBlocks.push(
             [
                 id,
-                "pitch",
+                cents === undefined ? "pitch" : "custompitch",
                 0,
                 0,
                 [
@@ -154,7 +162,18 @@ function _createPitchBlocks(
                     i === chord.length - 1 ? null : id + 3
                 ]
             ],
-            [id + 1, ["notename", { value: adjustedNote }], 0, 0, [id]],
+            [
+                id + 1,
+                cents === undefined
+                    ? ["notename", { value: adjustedNote }]
+                    : [
+                          "customNote",
+                          { value: `${adjustedNote}(${cents > 0 ? "+" : ""}${cents}¢)` }
+                      ],
+                0,
+                0,
+                [id]
+            ],
             [id + 2, ["number", { value: _abcToStandardValue(pitch.pitch) }], 0, 0, [id]]
         );
     });
@@ -165,6 +184,30 @@ function _createPitchBlocks(
     noteBlocks.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
     actionBlock.push(...noteBlocks);
     return noteBlocks.length;
+}
+
+// Wraps the note that addNote creates in a newstaccato clamp, laid out like the
+// staccato help macro: the note sits inside the clamp, and the clamp's own hidden
+// block leads on to the next note.
+function _createStaccatoBlocks(blockId, actionBlock, addNote) {
+    const staccato = [blockId, "newstaccato", 0, 0, [blockId - 1, blockId + 1, blockId + 4, null]];
+    actionBlock.push(
+        staccato,
+        [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+        [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+        [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
+        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+    );
+
+    const noteLength = addNote(blockId + 5);
+    // _createPitchBlocks pushes the note's hidden block last. Inside the clamp
+    // nothing follows it.
+    actionBlock[actionBlock.length - 1][4][1] = null;
+
+    const hiddenBlockId = blockId + 5 + noteLength;
+    staccato[4][3] = hiddenBlockId;
+    actionBlock.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
+    return noteLength + 6;
 }
 
 /**
@@ -455,14 +498,21 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 return barAccidentals[voiceIdx][pitch.pitch];
             });
 
-            blockId += _createPitchBlocks(
-                chord,
-                blockId,
-                element.duration * (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
-                staffRecord.keySignature,
-                actionBlock,
-                accidentals
-            );
+            const addNote = noteId =>
+                _createPitchBlocks(
+                    chord,
+                    noteId,
+                    element.duration * (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                    staffRecord.keySignature,
+                    actionBlock,
+                    accidentals
+                );
+            // abcjs lists a note's articulation marks, such as ".C", in decoration.
+            if (chord.length > 0 && element.decoration?.includes("staccato")) {
+                blockId += _createStaccatoBlocks(blockId, actionBlock, addNote);
+            } else {
+                blockId += addNote(blockId);
+            }
 
             if (tuplets[voiceIdx] && !isSpacerRest) {
                 // abcjs can omit endTriplet when the group crosses a staff line.

@@ -12,7 +12,7 @@
 /*
    global
 
-   _, FlowBlock, NOINPUTERRORMSG, Singer, ValueBlock, mixedNumber,
+   _, FlowBlock, NOINPUTERRORMSG, NANERRORMSG, Singer, ValueBlock, mixedNumber,
    FlowClampBlock, DEFAULTDRUM, i18nSolfege
  */
 
@@ -194,9 +194,11 @@ function setupRhythmBlocks(activity) {
             const value =
                 args[0] === null || typeof args[0] !== "number" ? 1 / 4 : Math.abs(args[0]);
 
-            Singer.RhythmActions.playNote(value, "osctime", turtle, blk);
-
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "osctime", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 
@@ -387,12 +389,15 @@ function setupRhythmBlocks(activity) {
             if (
                 args[0] === null ||
                 typeof args[0] !== "number" ||
-                args[0] <= 0 ||
                 args[1] === null ||
-                typeof args[1] !== "number" ||
-                args[1] <= 0
-            )
+                typeof args[1] !== "number"
+            ) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+            } else if (args[0] <= 0) {
+                activity.errorMsg(_("Swing value must be greater than 0."), blk);
+            } else if (args[1] <= 0) {
+                activity.errorMsg(_("Note value must be greater than 0."), blk);
+            }
             const arg0 =
                 args[0] === null || typeof args[0] !== "number" || args[0] <= 0 ? 1 / 24 : args[0];
             const arg1 =
@@ -457,6 +462,14 @@ function setupRhythmBlocks(activity) {
             }
 
             const rawArg = args[0];
+
+            // Reject non-finite values: NaN passes typeof === "number" and rawArg <= 0,
+            // displaying "Rounded down to NaN." and corrupting skipFactor; Infinity adds
+            // Infinity and leaves skipFactor as NaN on teardown (Infinity - Infinity).
+            if (!Number.isFinite(rawArg)) {
+                activity.errorMsg(NANERRORMSG, blk);
+                return;
+            }
 
             // Validate sign: negative or zero skip factors invert or disable the skip logic,
             // corrupting singer.skipFactor across all notes for this turtle.
@@ -1126,9 +1139,11 @@ function setupRhythmBlocks(activity) {
             const value =
                 args[0] === null || typeof args[0] !== "number" ? 1 / 4 : Math.abs(args[0]);
 
-            Singer.RhythmActions.playNote(value, "note", turtle, blk);
-
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "note", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 
@@ -1206,8 +1221,11 @@ function setupRhythmBlocks(activity) {
             if (logo.inMatrix && value > 0) {
                 logo.tupletRhythms.push(["individual", 1, 1 / value]);
             }
-            Singer.RhythmActions.playNote(value, "newnote", turtle, blk);
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "newnote", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 

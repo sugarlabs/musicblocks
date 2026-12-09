@@ -532,7 +532,14 @@ const PracticeUI = {
         container.querySelectorAll(".level-btn").forEach(btn => {
             btn.onclick = () => {
                 const level = Number(btn.dataset.level);
-                this.renderLevel(level);
+                // Opening a lesson, even the one just left, replaces the canvas with its starter.
+                const confirmed =
+                    !this.hasExtraBlocks() ||
+                    confirm(
+                        _("Opening this lesson will clear the blocks on your canvas. Continue?")
+                    );
+
+                if (confirmed) this.renderLevel(level);
             };
         });
     },
