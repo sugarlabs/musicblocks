@@ -126,6 +126,9 @@ class Palettes {
         // made from the palette should be placed next to it (see _placeBlockForKeyboard).
         this._lastWorkspaceBlock = null;
         this._keyboardPlaceRequested = false;
+        // The block that keyboard placement still means to move focus to, if the user has not
+        // gone anywhere else in the meantime.
+        this._pendingKeyboardFocus = null;
         this._menuOpenTimeout = null;
         // Tracks whether the palette was collapsed before Tab focus entered,
         // so we can restore its state when focus leaves.
@@ -167,6 +170,13 @@ class Palettes {
             const match = /^accessible-block-(\d+)$/.exec((event.target && event.target.id) || "");
             if (match) {
                 this._lastWorkspaceBlock = Number(match[1]);
+            }
+            // Focus going anywhere but to the block we were about to focus cancels that move.
+            if (
+                this._pendingKeyboardFocus !== null &&
+                (!match || Number(match[1]) !== this._pendingKeyboardFocus)
+            ) {
+                this._pendingKeyboardFocus = null;
             }
         });
 
@@ -674,9 +684,11 @@ class Palettes {
         for (let guard = 0; guard < blockList.length; guard++) {
             const last = lastDockOf(blockList[idx]);
             const next = last === -1 ? null : blockList[idx].connections[last];
-            if (next === null || next === undefined || lastDockOf(blockList[next]) === -1) {
+            if (next === null || next === undefined) {
                 break;
             }
+            // Step onto it even when it ends the flow (Stop and the like): nothing can be added
+            // after it, and adding before it would change the stack the user was in.
             idx = next;
         }
         return lastDockOf(blockList[idx]) === -1 ? null : idx;
@@ -699,9 +711,22 @@ class Palettes {
             right: b.container.x + (b.width || 0),
             bottom: b.container.y + (b.height || 0)
         });
-        const mine = blocks.blockList[blk];
-        const width = mine.width || 0;
-        const height = mine.height || 0;
+        // Measure the whole group, since a macro is several connected blocks.
+        const mineBox = [...group]
+            .map(id => blocks.blockList[id])
+            .filter(b => b && b.container)
+            .map(boxOf)
+            .reduce(
+                (acc, box) => ({
+                    left: Math.min(acc.left, box.left),
+                    top: Math.min(acc.top, box.top),
+                    right: Math.max(acc.right, box.right),
+                    bottom: Math.max(acc.bottom, box.bottom)
+                }),
+                { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+            );
+        const width = mineBox.right - mineBox.left;
+        const height = mineBox.bottom - mineBox.top;
         const others = [];
         for (let b = 0; b < blocks.blockList.length; b++) {
             const other = blocks.blockList[b];
@@ -734,7 +759,7 @@ class Palettes {
                 break;
             }
         }
-        return { dx: left - mine.container.x, dy: top0 - mine.container.y };
+        return { dx: left - mineBox.left, dy: top0 - mineBox.top };
     }
 
     /**
@@ -749,13 +774,17 @@ class Palettes {
         const blocks = this.activity.blocks;
         const block = blocks.blockList[blk];
         if (!block || !block.container) return;
+        this._pendingKeyboardFocus = blk;
 
         // A macro is built in chunks; wait until all of it exists and is connected.
         for (let tries = 0; blocks._loadCounter > 0 && tries < 100; tries++) {
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         // Undo may have trashed this stack while the wait ran.
-        if (block.trash) return;
+        if (block.trash) {
+            if (this._pendingKeyboardFocus === blk) this._pendingKeyboardFocus = null;
+            return;
+        }
 
         const moveGroup = (dx, dy) => {
             blocks.findDragGroup(blk);
@@ -815,10 +844,11 @@ class Palettes {
         // The accessible element is made after the artwork loads, so wait a little for it. Stop if
         // the block is gone or the user has already moved on to another block.
         const focusWhenReady = tries => {
-            if (block.trash || this._lastWorkspaceBlock !== blk) return;
+            if (block.trash || this._pendingKeyboardFocus !== blk) return;
             const el = document.getElementById("accessible-block-" + blk);
             if (el && typeof el.focus === "function") {
                 el.focus();
+                this._pendingKeyboardFocus = null;
             } else if (tries < 40) {
                 setTimeout(() => focusWhenReady(tries + 1), 50);
             }

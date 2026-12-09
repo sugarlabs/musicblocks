@@ -3377,9 +3377,10 @@ describe("Palettes edge cases", () => {
                 expect(el.focus).toHaveBeenCalledTimes(1);
             });
 
-            test("is not pulled back once the user has moved on to another block", async () => {
+            test("is not pulled back once the user has moved on to another control", async () => {
                 await palettes._placeBlockForKeyboard(0);
-                palettes._lastWorkspaceBlock = 5;
+                // The focusin listener clears this when focus goes anywhere else.
+                palettes._pendingKeyboardFocus = null;
                 exists = true;
                 await jest.advanceTimersByTimeAsync(200);
                 expect(el.focus).not.toHaveBeenCalled();
@@ -3392,6 +3393,99 @@ describe("Palettes edge cases", () => {
                 await jest.advanceTimersByTimeAsync(500);
                 expect(el.focus).not.toHaveBeenCalled();
             });
+        });
+
+        test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {
+            const stopDocks = [
+                [0, 0, "out"],
+                [0, 40, "unavailable"]
+            ];
+            blocks.blockList = [
+                makeBlock("a", 100, 100, { connections: [null, 1] }),
+                makeBlock("stop", 100, 140, { docks: stopDocks, connections: [0, null] })
+            ];
+            palettes._lastWorkspaceBlock = 0;
+            expect(palettes._findKeyboardAnchor()).toBeNull();
+        });
+
+        test("a block whose bottom is empty stays the anchor", () => {
+            blocks.blockList = [makeBlock("a", 100, 100, { connections: [null, null] })];
+            palettes._lastWorkspaceBlock = 0;
+            expect(palettes._findKeyboardAnchor()).toBe(0);
+        });
+
+        test("the free spot clears every block of a macro, not just its root", async () => {
+            blocks.blockList = [
+                // Another block where a 100x40 root alone would fit first.
+                makeBlock("other", 120, 80, { connections: [null, null] }),
+                makeBlock("root", 10, 10, { connections: [null, 2] }),
+                makeBlock("child", 10, 50, { connections: [1, null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            blocks.findDragGroup = jest.fn(() => {
+                blocks.dragGroup = [1, 2];
+            });
+            // A lone root fits at the top, and its child would then sit on "other".
+            await palettes._placeBlockForKeyboard(1);
+
+            const root = blocks.blockList[1];
+            const child = blocks.blockList[2];
+            const overlaps = (a, b) =>
+                a.container.x < b.container.x + 100 &&
+                a.container.x + 100 > b.container.x &&
+                a.container.y < b.container.y + 40 &&
+                a.container.y + 40 > b.container.y;
+            expect(overlaps(root, blocks.blockList[0])).toBe(false);
+            expect(overlaps(child, blocks.blockList[0])).toBe(false);
+            expect(child.container.y - root.container.y).toBe(40);
+        });
+
+        test("the free spot allows for a block of a macro that is wider than its root", async () => {
+            const wide = makeBlock("wide", 10, 50, { connections: [1, null] });
+            wide.width = 300;
+            blocks.blockList = [
+                // Clear of a 100-wide root at the first spot, but not of a 300-wide group.
+                makeBlock("other", 380, 70, { connections: [null, null] }),
+                makeBlock("root", 10, 10, { connections: [null, 2] }),
+                wide
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            blocks.findDragGroup = jest.fn(() => {
+                blocks.dragGroup = [1, 2];
+            });
+
+            await palettes._placeBlockForKeyboard(1);
+
+            const { x, y } = blocks.blockList[2].container;
+            const other = blocks.blockList[0].container;
+            const apart =
+                x + 300 <= other.x || x >= other.x + 100 || y + 40 <= other.y || y >= other.y + 40;
+            expect(apart).toBe(true);
+        });
+
+        test("keyboard navigation to another control cancels the pending focus", () => {
+            const origDocById = global.docById;
+            global.docById = () => ({ setAttribute: jest.fn(), addEventListener: jest.fn() });
+            const addSpy = jest.spyOn(document, "addEventListener");
+            try {
+                palettes._setupPaletteKeyboardNav();
+                const onFocusIn = addSpy.mock.calls.find(([type]) => type === "focusin")[1];
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "search" } });
+                expect(palettes._pendingKeyboardFocus).toBeNull();
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "accessible-block-4" } });
+                expect(palettes._pendingKeyboardFocus).toBeNull();
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "accessible-block-3" } });
+                expect(palettes._pendingKeyboardFocus).toBe(3);
+            } finally {
+                addSpy.mockRestore();
+                global.docById = origDocById;
+            }
         });
 
         describe("a macro asked for while another load is running", () => {
