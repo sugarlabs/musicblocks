@@ -486,6 +486,48 @@ describe("setupSensorsBlocks", () => {
     });
 
     describe("InputBlock", () => {
+        it("discards prompts from an earlier run", () => {
+            const block = DummyFlowBlock.createdBlocks.input;
+            activity.blocks.blockList.input = { connections: [null, null] };
+            logo.time = 1;
+            block.flow([], logo, 0, "input");
+            const oldInput = docById("labelDiv").children[0];
+            logo.time = 2;
+            block.flow([], logo, 0, "input");
+            const newInput = docById("labelDiv").children[0];
+            oldInput.value = "old";
+            oldInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.clearTurtleRun).not.toHaveBeenCalled();
+            newInput.value = "new";
+            newInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.inputValues[0]).toBe("new");
+        });
+
+        it("queues concurrent prompts and resumes each requesting turtle once", () => {
+            const block = DummyFlowBlock.createdBlocks.input;
+            activity.blocks.blockList.first = { connections: [null, "prompt1"] };
+            activity.blocks.blockList.second = { connections: [null, "prompt2"] };
+            activity.blocks.blockList.prompt1 = { value: "First answer" };
+            activity.blocks.blockList.prompt2 = { value: "Second answer" };
+            const label = docById("labelDiv");
+            block.flow([], logo, 0, "first");
+            const first = label.children[0];
+            block.flow([], logo, 1, "second");
+            expect(label.children[0]).toBe(first);
+            first.value = "12";
+            first.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            const second = label.children[0];
+            expect(second.placeholder).toBe("Second answer");
+            expect(logo.inputValues[0]).toBe(12);
+            expect(logo.inputValues[1]).toBeUndefined();
+            first.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.clearTurtleRun).toHaveBeenCalledTimes(1);
+            second.value = "hello";
+            second.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.inputValues[1]).toBe("hello");
+            expect(logo.clearTurtleRun.mock.calls).toEqual([[0], [1]]);
+        });
+
         it("should set up the input form and wait for input", () => {
             const inputBlock = DummyFlowBlock.createdBlocks["input"];
             // Stub doWait on the turtle.

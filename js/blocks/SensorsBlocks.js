@@ -20,6 +20,7 @@
 /* exported setupSensorsBlocks */
 
 function setupSensorsBlocks(activity) {
+    const inputQueues = new WeakMap();
     /**
      * Represents a block that prompts for keyboard input in the logo programming language.
      * @extends {FlowBlock}
@@ -78,6 +79,12 @@ function setupSensorsBlocks(activity) {
             // Pause the flow while waiting for input
             tur.doWait(120);
 
+            let queue = inputQueues.get(logo);
+            if (!queue || queue[0]?.runTime !== logo.time) {
+                queue = [];
+                inputQueues.set(logo, queue);
+            }
+
             // Display the input form.
             const inputElem = document.createElement("input");
             inputElem.id = "textLabel";
@@ -90,9 +97,6 @@ function setupSensorsBlocks(activity) {
             inputElem.style.msUserSelect = "text";
 
             const labelDiv = docById("labelDiv");
-            if (labelDiv) {
-                labelDiv.replaceChildren(inputElem);
-            }
             const cblk = activity.blocks.blockList[blk].connections[1];
             if (cblk !== null && activity.blocks.blockList[cblk]) {
                 inputElem.placeholder = activity.blocks.blockList[cblk].value;
@@ -102,15 +106,27 @@ function setupSensorsBlocks(activity) {
                 inputElem.style.left = turtleObj.container.x + "px";
                 inputElem.style.top = turtleObj.container.y + "px";
             }
-            inputElem.focus();
-
-            if (labelDiv) {
-                labelDiv.classList.add("hasKeyboard");
-            }
+            const request = {
+                runTime: logo.time,
+                show() {
+                    if (labelDiv) {
+                        labelDiv.replaceChildren(inputElem);
+                        labelDiv.classList.add("hasKeyboard");
+                    }
+                    inputElem.focus();
+                }
+            };
+            queue.push(request);
+            if (queue.length === 1) request.show();
 
             // Add a handler to continue the flow after the input.
             function __keyPressed(event) {
-                if (event.key === "Enter") {
+                if (
+                    event.key === "Enter" &&
+                    inputQueues.get(logo) === queue &&
+                    request.runTime === logo.time &&
+                    queue[0] === request
+                ) {
                     // RETURN
                     const value = inputElem.value;
                     if (isNaN(value)) {
@@ -120,11 +136,14 @@ function setupSensorsBlocks(activity) {
                     }
                     inputElem.blur();
                     inputElem.style.display = "none";
-                    logo.clearTurtleRun(turtle);
+                    queue.shift();
                     const currentLabelDiv = docById("labelDiv");
-                    if (currentLabelDiv) {
+                    if (queue.length > 0) {
+                        queue[0].show();
+                    } else if (currentLabelDiv) {
                         currentLabelDiv.classList.remove("hasKeyboard");
                     }
+                    logo.clearTurtleRun(turtle);
                 }
             }
 
