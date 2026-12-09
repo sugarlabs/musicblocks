@@ -24,8 +24,12 @@ const _ABC_ACCIDENTAL_SUFFIX = {
     flat: "♭",
     dblsharp: "𝄪",
     dblflat: "𝄫",
+    quartersharp: "",
+    quarterflat: "",
     natural: ""
 };
+
+const _ABC_QUARTER_TONE_CENTS = { quartersharp: 50, quarterflat: -50 };
 
 /**
  * Maps abcjs key.acc values ("b", "#", "") to the Music Blocks
@@ -55,13 +59,18 @@ const _ABC_MODE_MAP = {
 };
 
 /**
+ * abcjs bar types for |:, :| and ::.
+ */
+const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat"];
+
+/**
  * Strips ABC inline accidental prefixes (^, ^^, _, __, =) and octave
  * marks (any number of "," or "'") from a note name so only the bare
  * letter remains.  For example "^^G" becomes "G", "_E," becomes "E"
  * and "c''" becomes "c".  The octave itself comes from pitch.pitch.
  */
 function _stripAbcAccidentalPrefix(name) {
-    return name.replace(/^[\^_=]+/, "").replace(/[,']+$/, "");
+    return name.replace(/^[\^_=]+\/?/, "").replace(/[,']+$/, "");
 }
 
 // Converts an abcjs pitch object to a Music Blocks note name.
@@ -101,28 +110,27 @@ function _abcToStandardValue(pitchValue) {
     return octave;
 }
 
-// Creates pitch which consist of note pitch notename you could
-// see them in the function.
+// Creates the newnote block for one ABC note, rest or chord: a pitch block
+// (pitch, notename, octave) for each note of the chord, chained inside the
+// newnote's clamp, or a rest2 when there are none.
 function _createPitchBlocks(
-    pitches,
+    chord,
     blockId,
     pitchDuration,
     keySignature,
     actionBlock,
-    triplet,
-    meterDen,
-    inlineAccidental
+    inlineAccidentals
 ) {
     const duration = toFraction(pitchDuration);
-    const hiddenBlockId = blockId + (pitches ? 8 : 6);
-    if (triplet !== null) {
-        duration[1] = meterDen * triplet;
-    }
+    const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
+    const hasQuarterTone = inlineAccidentals.some(
+        accidental => _ABC_QUARTER_TONE_CENTS[accidental] !== undefined
+    );
 
     const noteBlocks = [
         [
             blockId,
-            ["newnote", { collapsed: true }],
+            ["newnote", { collapsed: !hasQuarterTone }],
             0,
             0,
             [blockId - 1, blockId + 1, blockId + 4, hiddenBlockId]
@@ -133,24 +141,43 @@ function _createPitchBlocks(
         [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
     ];
 
-    if (pitches) {
+    chord.forEach((pitch, i) => {
+        const id = blockId + 5 + 3 * i;
         const adjustedNote = _adjustPitch(
-            pitches.name,
+            pitch.name,
             keySignature,
-            inlineAccidental
+            inlineAccidentals[i]
         ).toUpperCase();
+        const cents = _ABC_QUARTER_TONE_CENTS[inlineAccidentals[i]];
         noteBlocks.push(
-            [blockId + 5, "pitch", 0, 0, [blockId + 4, blockId + 6, blockId + 7, null]],
-            [blockId + 6, ["notename", { value: adjustedNote }], 0, 0, [blockId + 5]],
             [
-                blockId + 7,
-                ["number", { value: _abcToStandardValue(pitches.pitch) }],
+                id,
+                cents === undefined ? "pitch" : "custompitch",
                 0,
                 0,
-                [blockId + 5]
-            ]
+                [
+                    i === 0 ? blockId + 4 : id - 3,
+                    id + 1,
+                    id + 2,
+                    i === chord.length - 1 ? null : id + 3
+                ]
+            ],
+            [
+                id + 1,
+                cents === undefined
+                    ? ["notename", { value: adjustedNote }]
+                    : [
+                          "customNote",
+                          { value: `${adjustedNote}(${cents > 0 ? "+" : ""}${cents}¢)` }
+                      ],
+                0,
+                0,
+                [id]
+            ],
+            [id + 2, ["number", { value: _abcToStandardValue(pitch.pitch) }], 0, 0, [id]]
         );
-    } else {
+    });
+    if (chord.length === 0) {
         noteBlocks.push([blockId + 5, "rest2", 0, 0, [blockId + 4, null]]);
     }
 
@@ -159,19 +186,45 @@ function _createPitchBlocks(
     return noteBlocks.length;
 }
 
-// Function to search index for particular type of block
-// mainly used to find nammeddo block in repeat block.
-function _searchIndexForMusicBlock(array, x) {
-    // Iterate over each sub-array in the main array
-    for (let i = 0; i < array.length; i++) {
-        // Check if the 0th element of the sub-array matches x
-        if (array[i][0] === x) {
-            // Return the index if a match is found
-            return i;
-        }
-    }
-    // Return -1 if no match is found
-    return -1;
+// Wraps the note that addNote creates in a newstaccato clamp, laid out like the
+// staccato help macro: the note sits inside the clamp, and the clamp's own hidden
+// block leads on to the next note.
+function _createStaccatoBlocks(blockId, actionBlock, addNote) {
+    const staccato = [blockId, "newstaccato", 0, 0, [blockId - 1, blockId + 1, blockId + 4, null]];
+    actionBlock.push(
+        staccato,
+        [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
+        [blockId + 2, ["number", { value: 1 }], 0, 0, [blockId + 1]],
+        [blockId + 3, ["number", { value: 32 }], 0, 0, [blockId + 1]],
+        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+    );
+
+    const noteLength = addNote(blockId + 5);
+    // _createPitchBlocks pushes the note's hidden block last. Inside the clamp
+    // nothing follows it.
+    actionBlock[actionBlock.length - 1][4][1] = null;
+
+    const hiddenBlockId = blockId + 5 + noteLength;
+    staccato[4][3] = hiddenBlockId;
+    actionBlock.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
+    return noteLength + 6;
+}
+
+/**
+ * Links blocks into one stack hanging from a connection slot of parent:
+ * each block's first connection is its previous block and its last
+ * connection is the next one.
+ *
+ * @param {Array} chain - Block literals in play order (mutated in place).
+ * @param {Array} parent - The block the stack hangs from (mutated in place).
+ * @param {number} slot - The parent connection that holds the stack.
+ */
+function _chainBlocks(chain, parent, slot) {
+    parent[4][slot] = chain[0][0];
+    chain.forEach((block, i) => {
+        block[4][0] = i === 0 ? parent[0] : chain[i - 1][0];
+        block[4][block[4].length - 1] = i === chain.length - 1 ? null : chain[i + 1][0];
+    });
 }
 
 /**
@@ -201,167 +254,173 @@ function _organizeStaffs(lines) {
  * @param {object} staff - The staff object from the parsed tune.
  * @param {string} title - The tune title (lowercased).
  * @param {string} instruction - The instrument name (lowercased).
- * @param {string} staffIdx - The staff index key.
+ * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @returns {{ startBlock: Array, newBlockId: number }}
  */
-function _buildStartBlock(blockId, staff, title, instruction, staffIdx) {
-    const keyRoot = staff.key.root + (_ABC_KEY_ACC_SUFFIX[staff.key.acc] || "");
-    const keyMode = _ABC_MODE_MAP[staff.key.mode] || "major";
+// A staff's meter as a numerator and denominator. abcjs spells M:C and M:C| as
+// named types with no value to read a number out of, so they are named here; every
+// other meter carries one.
+const _ABC_NAMED_METERS = {
+    common_time: { num: 4, den: 4 },
+    cut_time: { num: 2, den: 2 }
+};
+
+function _meterOf(staff) {
+    const meter = staff?.meter;
+    const named = _ABC_NAMED_METERS[meter?.type];
+    if (named !== undefined) return named;
+    const value = meter?.value?.[0];
+    return { num: Number(value?.num) || 4, den: Number(value?.den) || 4 };
+}
+
+function _tempoOf(tempo) {
+    if (!Number.isFinite(tempo?.bpm) || tempo.bpm <= 0 || tempo.suppressBpm) return null;
+    // An ABC tempo may define its beat as a sum, such as Q:1/4 1/8=60.
+    const beatValue = tempo.duration?.reduce((total, value) => total + value, 0);
+    if (!Number.isFinite(beatValue) || beatValue <= 0) return null;
+    return { bpm: tempo.bpm, duration: toFraction(beatValue) };
+}
+
+// An abcjs key as the root notename and modename a setkey2 block takes.
+function _keyNamesOf(key) {
+    // K:none has no key signature, which reads the same as C major.
+    if (key.root === "none") {
+        return { root: "C", mode: "major" };
+    }
+    return {
+        root: key.root + (_ABC_KEY_ACC_SUFFIX[key.acc] || ""),
+        mode: _ABC_MODE_MAP[key.mode] || "major"
+    };
+}
+
+// Makes key the voice's key and adds a setkey2 block to a segment, followed by a
+// hidden block like a note, so it chains into the segment the same way notes do.
+// Meter blocks do the same. Adds nothing when the root and mode are unchanged.
+function _createKeyBlocks(key, blockId, actionBlock, staffRecord) {
+    const previous = _keyNamesOf(staffRecord.keySignature);
+    staffRecord.keySignature = key;
+    const { root, mode } = _keyNamesOf(key);
+    if (root === previous.root && mode === previous.mode) {
+        return 0;
+    }
+    actionBlock.push(
+        [blockId, "setkey2", 0, 0, [blockId - 1, blockId + 1, blockId + 2, blockId + 3]],
+        [blockId + 1, ["notename", { value: root }], 0, 0, [blockId]],
+        [blockId + 2, ["modename", { value: mode }], 0, 0, [blockId]],
+        [blockId + 3, "hidden", 0, 0, [blockId, blockId + 4]]
+    );
+    return 4;
+}
+
+// Adds nothing when the voice is already in this meter.
+function _createMeterBlocks(meter, blockId, actionBlock, staffRecord) {
+    if (meter.num === staffRecord.meterNum && meter.den === staffRecord.meterDen) {
+        return 0;
+    }
+    staffRecord.meterNum = meter.num;
+    staffRecord.meterDen = meter.den;
+    actionBlock.push(
+        [blockId, "meter", 0, 0, [blockId - 1, blockId + 1, blockId + 2, blockId + 5]],
+        [blockId + 1, ["number", { value: meter.num }], 0, 0, [blockId]],
+        [blockId + 2, "divide", 0, 0, [blockId, blockId + 3, blockId + 4]],
+        [blockId + 3, ["number", { value: 1 }], 0, 0, [blockId + 2]],
+        [blockId + 4, ["number", { value: meter.den }], 0, 0, [blockId + 2]],
+        [blockId + 5, "hidden", 0, 0, [blockId, blockId + 6]]
+    );
+    return 6;
+}
+
+function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo) {
+    const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
+    const meter = _meterOf(staff);
+    const tempoId = blockId + 14;
+    const timbreId = tempoId + (tempo ? 6 : 0);
+    const beforeTimbreId = tempo ? tempoId + 5 : blockId + 11;
 
     const startBlock = [
         [blockId, ["start", { collapsed: false }], 100, 100, [null, blockId + 1, null]],
         [blockId + 1, "print", 0, 0, [blockId, blockId + 2, blockId + 3]],
         [blockId + 2, ["text", { value: title }], 0, 0, [blockId + 1]],
         [blockId + 3, "setturtlename2", 0, 0, [blockId + 1, blockId + 4, blockId + 5]],
-        [
-            blockId + 4,
-            ["text", { value: `Voice ${parseInt(staffIdx, 10) + 1} ` }],
-            0,
-            0,
-            [blockId + 3]
-        ],
+        [blockId + 4, ["text", { value: `Voice ${voiceNumber} ` }], 0, 0, [blockId + 3]],
         [blockId + 5, "meter", 0, 0, [blockId + 3, blockId + 6, blockId + 7, blockId + 10]],
-        [blockId + 6, ["number", { value: staff?.meter?.value[0]?.num || 4 }], 0, 0, [blockId + 5]],
+        [blockId + 6, ["number", { value: meter.num }], 0, 0, [blockId + 5]],
         [blockId + 7, "divide", 0, 0, [blockId + 5, blockId + 8, blockId + 9]],
         [blockId + 8, ["number", { value: 1 }], 0, 0, [blockId + 7]],
-        [blockId + 9, ["number", { value: staff?.meter?.value[0]?.den || 4 }], 0, 0, [blockId + 7]],
+        [blockId + 9, ["number", { value: meter.den }], 0, 0, [blockId + 7]],
         [blockId + 10, "vspace", 0, 0, [blockId + 5, blockId + 11]],
         [blockId + 11, "setkey2", 0, 0, [blockId + 10, blockId + 12, blockId + 13, blockId + 14]],
         [blockId + 12, ["notename", { value: keyRoot }], 0, 0, [blockId + 11]],
         [blockId + 13, ["modename", { value: keyMode }], 0, 0, [blockId + 11]],
         // Connection to first nameddo is resolved during finalization.
-        [blockId + 14, "settimbre", 0, 0, [blockId + 11, blockId + 15, null, blockId + 16]],
-        [blockId + 15, ["voicename", { value: instruction }], 0, 0, [blockId + 14]],
-        [blockId + 16, "hidden", 0, 0, [blockId + 14, null]]
+        [timbreId, "settimbre", 0, 0, [beforeTimbreId, timbreId + 1, null, timbreId + 2]],
+        [timbreId + 1, ["voicename", { value: instruction }], 0, 0, [timbreId]],
+        [timbreId + 2, "hidden", 0, 0, [timbreId, null]]
     ];
+
+    if (tempo) {
+        startBlock.splice(
+            14,
+            0,
+            [tempoId, "setbpm3", 0, 0, [blockId + 11, tempoId + 1, tempoId + 2, tempoId + 5]],
+            [tempoId + 1, ["number", { value: tempo.bpm }], 0, 0, [tempoId]],
+            [tempoId + 2, "divide", 0, 0, [tempoId, tempoId + 3, tempoId + 4]],
+            [tempoId + 3, ["number", { value: tempo.duration[0] }], 0, 0, [tempoId + 2]],
+            [tempoId + 4, ["number", { value: tempo.duration[1] }], 0, 0, [tempoId + 2]],
+            [tempoId + 5, "vspace", 0, 0, [tempoId, timbreId]]
+        );
+    }
 
     return { startBlock, newBlockId: blockId + startBlock.length };
 }
 
 /**
- * Handles a bar element — updates repeatArray for left/right repeat bar types.
+ * Records the segment range of a repeat. Lines are split at repeat bars, so
+ * the bar sits between the last segment built and the next one.
  *
- * @param {object} element - The bar element from the voice.
- * @param {Array} repeatArray - The staff's repeat array (mutated in place).
- * @param {number} baseBlocksCount - The current count of base blocks.
+ * A :| with no |: repeats from the end of the previous repeat or from the
+ * start of the tune, and :: ends one repeat and starts the next.
+ *
+ * @param {string} type - A bar type from _ABC_REPEAT_BARS.
+ * @param {object} staffRecord - The localized staff record (mutated in place).
  */
-function _handleBarElement(element, repeatArray, baseBlocksCount) {
-    if (element.type === "bar_left_repeat") {
-        repeatArray.push({
-            start: baseBlocksCount,
-            end: -1
-        });
-    } else if (element.type === "bar_right_repeat") {
-        for (const repeatbar of repeatArray) {
-            if (repeatbar.end === -1) {
-                repeatbar.end = baseBlocksCount;
-            }
+function _handleRepeatBar(type, staffRecord) {
+    const next = staffRecord.baseBlocks.length;
+    if (type !== "bar_left_repeat") {
+        const start = staffRecord.repeatStart ?? staffRecord.repeatFrom;
+        if (start < next) {
+            staffRecord.repeatArray.push({ start, end: next - 1 });
         }
+        staffRecord.repeatFrom = next;
     }
+    staffRecord.repeatStart = type === "bar_right_repeat" ? null : next;
 }
 
 /**
- * Processes one voice: iterates all elements, builds pitch blocks for notes
- * and updates repeat markers for bars, then appends the nameddo/action/hidden
- * tail. Returns early without pushing if no note blocks were produced.
+ * Turns the notes collected so far into an action block called by a nameddo
+ * block. The nameddo blocks are linked into the start stack later, in
+ * _finalizeStaffBlocks. Does nothing when no notes were collected.
  *
- * tripletFinder is initialized fresh for each voice so that triplet state
- * never bleeds from one voice into the next.
- *
- * @param {Array} voice - The voice element array.
+ * @param {Array} actionBlock - Note blocks of the segment (mutated in place).
  * @param {number} blockId - Current block ID counter.
- * @param {object} staff - The staff object.
- * @param {string} staffIdx - The staff index key.
+ * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @param {object} staffRecord - The localized staff record (mutated in place).
- * @param {number} voiceIdx - The voice's index within the staff.
  * @returns {number} newBlockId
  */
-function _processVoice(voice, blockId, staff, staffIdx, staffRecord, voiceIdx) {
-    // Reset triplet state at every voice boundary so that an unclosed
-    // triplet in one voice cannot affect timing in subsequent voices.
-    let tripletFinder = null;
-    // An inline accidental holds for the same pitch until the next bar line,
-    // but abcjs only sets it on the note that carries the mark. A bar can run
-    // across staff lines, so the state lives on the staff record per voice.
-    const barAccidentals = staffRecord.barAccidentals;
-    if (!barAccidentals[voiceIdx]) {
-        barAccidentals[voiceIdx] = {};
-    }
-    const actionBlock = [];
-
-    voice.forEach(element => {
-        if (element.el_type === "note") {
-            //check if triplet exists
-            if (element?.startTriplet !== null && element?.startTriplet !== undefined) {
-                tripletFinder = element.startTriplet;
-            }
-
-            const pitch = element.pitches?.[0];
-            let accidental = pitch?.accidental;
-            if (pitch) {
-                if (accidental) {
-                    barAccidentals[voiceIdx][pitch.pitch] = accidental;
-                } else {
-                    accidental = barAccidentals[voiceIdx][pitch.pitch];
-                }
-            }
-
-            blockId += _createPitchBlocks(
-                pitch,
-                blockId,
-                element.duration,
-                staff.key,
-                actionBlock,
-                tripletFinder,
-                staffRecord.meterDen,
-                accidental
-            );
-
-            // Check and set tripletFinder to null if element?.endTriplet exists.
-            if (element?.endTriplet !== null && element?.endTriplet !== undefined) {
-                tripletFinder = null;
-            }
-        } else if (element.el_type === "bar") {
-            barAccidentals[voiceIdx] = {};
-            _handleBarElement(element, staffRecord.repeatArray, staffRecord.baseBlocks.length);
-        }
-    });
-
-    // Skip voices that produced no note blocks (e.g. bar-only voices).
+function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
     if (actionBlock.length === 0) {
         return blockId;
     }
 
-    // actionBlock.length > 0 is guaranteed by the guard above.
     // Update the newnote connection with hidden
     actionBlock[0][4][0] = blockId + 3;
     actionBlock[actionBlock.length - 1][4][1] = null;
 
-    // Update the namedo block if not first nameddo block appear
-    if (staffRecord.baseBlocks.length !== 0) {
-        staffRecord.baseBlocks[staffRecord.baseBlocks.length - 1][0][
-            staffRecord.baseBlocks[staffRecord.baseBlocks.length - 1][0].length - 4
-        ][4][1] = blockId;
-    }
-
-    const lineLabel = `V: ${parseInt(staffIdx, 10) + 1} Line ${staffRecord.baseBlocks.length + 1}`;
+    const lineLabel = `V: ${voiceNumber} Line ${staffRecord.baseBlocks.length + 1}`;
 
     // Add the nameddo action text and hidden block for each line
     actionBlock.push(
-        [
-            blockId,
-            ["nameddo", { value: lineLabel }],
-            0,
-            0,
-            [
-                staffRecord.baseBlocks.length === 0
-                    ? null
-                    : staffRecord.baseBlocks[staffRecord.baseBlocks.length - 1][0][
-                          staffRecord.baseBlocks[staffRecord.baseBlocks.length - 1][0].length - 4
-                      ][0],
-                null
-            ]
-        ],
+        [blockId, ["nameddo", { value: lineLabel }], 0, 0, [null, null]],
         [
             blockId + 1,
             ["action", { collapsed: false }],
@@ -374,193 +433,119 @@ function _processVoice(voice, blockId, staff, staffIdx, staffRecord, voiceIdx) {
     ); // blockid of topaction block
 
     staffRecord.nameddoIds.push(blockId);
-    blockId += 4;
-
     staffRecord.baseBlocks.push([actionBlock]);
 
-    return blockId;
+    return blockId + 4;
 }
 
 /**
- * Handles a repeat that starts at the very beginning of the staff (repeatId.start === 0).
- * Pushes the repeat and its count block, then rewires settimbre and nameddo connections.
+ * Processes one voice: iterates all elements, builds pitch blocks for notes,
+ * setkey2 and meter blocks for key and meter changes, and updates repeat
+ * markers for bars. The notes become one action block per
+ * stretch between repeat bars, so a repeat can start or end mid-line.
+ * Voices that produced no note blocks add nothing.
  *
- * @param {object} repeatId - The repeat entry { start, end }.
- * @param {number} blockId - Current block ID counter.
- * @param {string} staffIndex - The staff index key.
- * @param {object} staffBlocksMap - The shared staff blocks map (mutated in place).
- * @returns {number} newBlockId
- */
-/**
- * Handles a repeat that starts at the very beginning of the staff (repeatId.start === 0).
- * Pushes the repeat and its count block, then rewires settimbre and nameddo connections.
+ * Tuplet ratios are tracked per voice and retained across staff lines.
  *
- * @param {object} repeatId - The repeat entry { start, end }.
+ * @param {Array} voice - The voice element array.
  * @param {number} blockId - Current block ID counter.
+ * @param {object} staff - The staff object.
+ * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @param {object} staffRecord - The localized staff record (mutated in place).
+ * @param {number} voiceIdx - The voice's index within the staff.
  * @returns {number} newBlockId
  */
-function _processRepeatFromStart(repeatId, blockId, staffRecord) {
-    staffRecord.repeatBlock.push([
-        blockId,
-        "repeat",
-        0,
-        0,
-        [
-            staffRecord.startBlock[staffRecord.startBlock.length - 3][0] /*settimbre*/,
-            blockId + 1,
-            staffRecord.nameddoIds[0],
-            staffRecord.nameddoIds[repeatId.end + 1] === undefined
-                ? null
-                : staffRecord.nameddoIds[repeatId.end + 1]
-        ]
-    ]);
-    staffRecord.repeatBlock.push([blockId + 1, ["number", { value: 2 }], 100, 100, [blockId]]);
+function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
+    const tuplets = staffRecord.tuplets;
+    // An inline accidental holds for the same pitch until the next bar line,
+    // but abcjs only sets it on the note that carries the mark. A bar can run
+    // across staff lines, so the state lives on the staff record per voice.
+    const barAccidentals = staffRecord.barAccidentals;
+    if (!barAccidentals[voiceIdx]) {
+        barAccidentals[voiceIdx] = {};
+    }
+    let actionBlock = [];
+    // abcjs gives each line the key it starts in, and a [K:] inside the line
+    // as a key element that holds from there on. A K: line inside one voice's
+    // music changes the line's key without a key element, so compare it here.
+    blockId += _createKeyBlocks(staff.key, blockId, actionBlock, staffRecord);
 
-    // Update the settimbre block
-    staffRecord.startBlock[staffRecord.startBlock.length - 3][4][2] = blockId;
-
-    const firstNameddo = _searchIndexForMusicBlock(
-        staffRecord.baseBlocks[0][0],
-        staffRecord.nameddoIds[0]
-    );
-    const endNameddo = _searchIndexForMusicBlock(
-        staffRecord.baseBlocks[repeatId.end][0],
-        staffRecord.nameddoIds[repeatId.end]
-    );
-
-    // Check if the block after the repeat end exists before accessing it
-    if (staffRecord.baseBlocks[repeatId.end + 1] && staffRecord.baseBlocks[repeatId.end + 1][0]) {
-        const secondNameddo = _searchIndexForMusicBlock(
-            staffRecord.baseBlocks[repeatId.end + 1][0],
-            staffRecord.nameddoIds[repeatId.end + 1]
-        );
-
-        if (secondNameddo !== -1) {
-            staffRecord.baseBlocks[repeatId.end + 1][0][secondNameddo][4][0] = blockId;
-        }
+    // A line that starts in a new meter carries it on the staff, not as an element.
+    if (staff.meter) {
+        blockId += _createMeterBlocks(_meterOf(staff), blockId, actionBlock, staffRecord);
     }
 
-    staffRecord.baseBlocks[0][0][firstNameddo][4][0] = blockId;
-    staffRecord.baseBlocks[repeatId.end][0][endNameddo][4][1] = null;
+    voice.forEach(element => {
+        if (element.el_type === "note") {
+            const isSpacerRest = element.rest?.type === "spacer";
+            if (element?.startTriplet !== null && element?.startTriplet !== undefined) {
+                // abcjs supplies the ratio, including explicit p:q:r tuplets.
+                // Apply it to each written duration, independently of the meter.
+                tuplets[voiceIdx] = {
+                    multiplier: element.tripletMultiplier ?? 1,
+                    remaining: element.tripletR ?? element.startTriplet
+                };
+            }
 
-    return blockId + 2;
+            // Every note of a chord ([CEG]) is played, each with its own
+            // carried accidental; reading pitches[0] alone kept just the first.
+            const chord = element.pitches ?? [];
+            const accidentals = chord.map(pitch => {
+                if (pitch.accidental) {
+                    barAccidentals[voiceIdx][pitch.pitch] = pitch.accidental;
+                    return pitch.accidental;
+                }
+                return barAccidentals[voiceIdx][pitch.pitch];
+            });
+
+            const addNote = noteId =>
+                _createPitchBlocks(
+                    chord,
+                    noteId,
+                    element.duration * (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
+                    staffRecord.keySignature,
+                    actionBlock,
+                    accidentals
+                );
+            // abcjs lists a note's articulation marks, such as ".C", in decoration.
+            if (chord.length > 0 && element.decoration?.includes("staccato")) {
+                blockId += _createStaccatoBlocks(blockId, actionBlock, addNote);
+            } else {
+                blockId += addNote(blockId);
+            }
+
+            if (tuplets[voiceIdx] && !isSpacerRest) {
+                // abcjs can omit endTriplet when the group crosses a staff line.
+                tuplets[voiceIdx].remaining--;
+                if (element.endTriplet || tuplets[voiceIdx].remaining === 0) {
+                    tuplets[voiceIdx] = null;
+                }
+            }
+        } else if (element.el_type === "bar") {
+            barAccidentals[voiceIdx] = {};
+            if (_ABC_REPEAT_BARS.includes(element.type)) {
+                blockId = _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
+                actionBlock = [];
+                _handleRepeatBar(element.type, staffRecord);
+            }
+        } else if (element.el_type === "key") {
+            blockId += _createKeyBlocks(element, blockId, actionBlock, staffRecord);
+        } else if (element.el_type === "meter") {
+            blockId += _createMeterBlocks(
+                _meterOf({ meter: element }),
+                blockId,
+                actionBlock,
+                staffRecord
+            );
+        }
+    });
+
+    return _closeSegment(actionBlock, blockId, voiceNumber, staffRecord);
 }
 
 /**
- * Handles a mid-piece repeat (repeatId.start > 0).
- * Pushes the repeat and its count block, then rewires predecessor and successor
- * nameddo connections.
- *
- * @param {object} repeatId - The repeat entry { start, end }.
- * @param {number} blockId - Current block ID counter.
- * @param {object} staffRecord - The localized staff record (mutated in place).
- * @returns {number} newBlockId
- */
-function _processRepeatMid(repeatId, blockId, staffRecord) {
-    const currentNameddo = _searchIndexForMusicBlock(
-        staffRecord.baseBlocks[repeatId.start][0],
-        staffRecord.nameddoIds[repeatId.start]
-    );
-    const prevnameddo = _searchIndexForMusicBlock(
-        staffRecord.baseBlocks[repeatId.start - 1][0],
-        staffRecord.baseBlocks[repeatId.start][0][currentNameddo][4][0]
-    );
-    const afterNameddo = _searchIndexForMusicBlock(
-        staffRecord.baseBlocks[repeatId.end][0],
-        staffRecord.baseBlocks[repeatId.start][0][currentNameddo][4][1]
-    );
-
-    let prevRepeatNameddo = -1;
-    if (prevnameddo === -1) {
-        prevRepeatNameddo = _searchIndexForMusicBlock(
-            staffRecord.repeatBlock,
-            staffRecord.baseBlocks[repeatId.start][0][currentNameddo][4][0]
-        );
-    }
-
-    const currentBlockId = staffRecord.baseBlocks[repeatId.start][0][currentNameddo][0];
-
-    // Needs null checking optimize
-    const nextBlockId = staffRecord.nameddoIds[repeatId.end + 1];
-
-    staffRecord.repeatBlock.push([
-        blockId,
-        "repeat",
-        0,
-        0,
-        [
-            staffRecord.baseBlocks[repeatId.start][0][currentNameddo][4][0],
-            blockId + 1,
-            currentBlockId,
-            nextBlockId === null || nextBlockId === undefined ? null : nextBlockId
-        ]
-    ]);
-    staffRecord.repeatBlock.push([blockId + 1, ["number", { value: 2 }], 100, 100, [blockId]]);
-
-    if (prevnameddo !== -1) {
-        staffRecord.baseBlocks[repeatId.start - 1][0][prevnameddo][4][1] = blockId;
-    } else {
-        staffRecord.repeatBlock[prevRepeatNameddo][4][3] = blockId;
-    }
-
-    if (afterNameddo !== -1) {
-        staffRecord.baseBlocks[repeatId.end][0][afterNameddo][4][1] = null;
-    }
-
-    staffRecord.baseBlocks[repeatId.start][0][currentNameddo][4][0] = blockId;
-
-    if (
-        nextBlockId !== null &&
-        nextBlockId !== undefined &&
-        staffRecord.baseBlocks[repeatId.end + 1] &&
-        staffRecord.baseBlocks[repeatId.end + 1][0]
-    ) {
-        const nextnameddo = _searchIndexForMusicBlock(
-            staffRecord.baseBlocks[repeatId.end + 1][0],
-            nextBlockId
-        );
-        if (nextnameddo !== -1) {
-            staffRecord.baseBlocks[repeatId.end + 1][0][nextnameddo][4][0] = blockId;
-        }
-    }
-
-    return blockId + 2;
-}
-
-/**
- * Iterates all repeat entries for a staff, applies bounds checks, and dispatches
- * to _processRepeatFromStart or _processRepeatMid as appropriate.
- *
- * @param {object} staffRecord - The localized staff record (mutated in place).
- * @param {number} blockId - Current block ID counter.
- * @returns {number} newBlockId
- */
-function _processRepeats(staffRecord, blockId) {
-    const repeatblockids = staffRecord.repeatArray;
-    for (const repeatId of repeatblockids) {
-        // Skip repeat entries with out-of-bounds block indices
-        if (
-            repeatId.start < 0 ||
-            repeatId.end < 0 ||
-            repeatId.start >= staffRecord.baseBlocks.length ||
-            repeatId.end >= staffRecord.baseBlocks.length
-        ) {
-            continue;
-        }
-
-        if (repeatId.start === 0) {
-            blockId = _processRepeatFromStart(repeatId, blockId, staffRecord);
-        } else {
-            blockId = _processRepeatMid(repeatId, blockId, staffRecord);
-        }
-    }
-    return blockId;
-}
-
-/**
- * Links settimbre to the first nameddo block, processes all repeats, then
- * flattens and pushes the complete staff block data into finalBlock.
+ * Links the nameddo blocks under settimbre, wrapping each repeat range in a
+ * repeat block, then flattens and pushes the complete staff block data into finalBlock.
  *
  * @param {object} staffRecord - The localized staff record (mutated in place).
  * @param {number} blockId - Current block ID counter.
@@ -586,15 +571,25 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
         return blockId;
     }
 
-    // Link settimbre -> first nameddo block (forward direction)
-    staffRecord.startBlock[staffRecord.startBlock.length - 3][4][2] =
-        staffRecord.baseBlocks[0][0][staffRecord.baseBlocks[0][0].length - 4][0];
-
-    // Update the first namedo block with settimbre (back-link)
-    staffRecord.baseBlocks[0][0][staffRecord.baseBlocks[0][0].length - 4][4][0] =
-        staffRecord.startBlock[staffRecord.startBlock.length - 3][0];
-
-    blockId = _processRepeats(staffRecord, blockId);
+    // Play the segments in order under settimbre, with each repeat range
+    // wrapped in a repeat block that plays it twice.
+    const segments = staffRecord.baseBlocks.map(
+        ([actionBlock]) => actionBlock[actionBlock.length - 4]
+    );
+    const stack = [];
+    let next = 0;
+    for (const { start, end } of staffRecord.repeatArray) {
+        stack.push(...segments.slice(next, start));
+        const repeat = [blockId, "repeat", 0, 0, [null, blockId + 1, null, null]];
+        const count = [blockId + 1, ["number", { value: 2 }], 0, 0, [blockId]];
+        staffRecord.repeatBlock.push(repeat, count);
+        _chainBlocks(segments.slice(start, end + 1), repeat, 2);
+        stack.push(repeat);
+        next = end + 1;
+        blockId += 2;
+    }
+    stack.push(...segments.slice(next));
+    _chainBlocks(stack, staffRecord.startBlock[staffRecord.startBlock.length - 3], 2);
 
     const lineBlock = staffRecord.baseBlocks.reduce((acc, curr) => acc.concat(curr), []);
     // Flatten the multidimensional array
@@ -622,43 +617,55 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
  */
 const setupActivityAbcParser = activityInstance => {
     activityInstance.parseABC = async function (tune) {
-        const staffBlocksMap = {};
+        const voiceBlocks = [];
         let blockId = 0;
+        let voiceNumber = 0;
         const title = (tune.metaText?.title ?? "title").toString().toLowerCase();
         const instruction = (tune.metaText?.instruction ?? "guitar").toString().toLowerCase();
+        const tempo = _tempoOf(tune.metaText?.tempo);
 
         const organizedStaffs = _organizeStaffs(tune.lines ?? []);
         Object.keys(organizedStaffs).forEach(staffIdx => {
+            const staffVoices = new Map();
             organizedStaffs[staffIdx].arrangedBlocks?.forEach(staff => {
-                if (!Object.prototype.hasOwnProperty.call(staffBlocksMap, staffIdx)) {
-                    const { startBlock, newBlockId } = _buildStartBlock(
-                        blockId,
-                        staff,
-                        title,
-                        instruction,
-                        staffIdx
-                    );
-                    staffBlocksMap[staffIdx] = {
-                        meterNum: staff?.meter?.value[0]?.num || 4,
-                        meterDen: staff?.meter?.value[0]?.den || 4,
-                        keySignature: staff.key,
-                        baseBlocks: [],
-                        startBlock,
-                        repeatBlock: [],
-                        repeatArray: [],
-                        nameddoIds: [],
-                        barAccidentals: []
-                    };
-                    blockId = newBlockId;
-                }
-
                 staff.voices.forEach((voice, voiceIdx) => {
+                    if (!staffVoices.has(voiceIdx)) {
+                        voiceNumber += 1;
+                        const { startBlock, newBlockId } = _buildStartBlock(
+                            blockId,
+                            staff,
+                            title,
+                            instruction,
+                            voiceNumber,
+                            tempo
+                        );
+                        const staffMeter = _meterOf(staff);
+                        staffVoices.set(voiceIdx, {
+                            voiceNumber,
+                            meterNum: staffMeter.num,
+                            meterDen: staffMeter.den,
+                            keySignature: staff.key,
+                            baseBlocks: [],
+                            startBlock,
+                            repeatBlock: [],
+                            repeatArray: [],
+                            repeatStart: null,
+                            repeatFrom: 0,
+                            nameddoIds: [],
+                            barAccidentals: [],
+                            tuplets: []
+                        });
+                        voiceBlocks.push(staffVoices.get(voiceIdx));
+                        blockId = newBlockId;
+                    }
+
+                    const voiceRecord = staffVoices.get(voiceIdx);
                     blockId = _processVoice(
                         voice,
                         blockId,
                         staff,
-                        staffIdx,
-                        staffBlocksMap[staffIdx],
+                        voiceRecord.voiceNumber,
+                        voiceRecord,
                         voiceIdx
                     );
                 });
@@ -666,10 +673,17 @@ const setupActivityAbcParser = activityInstance => {
         });
 
         const finalBlock = [];
-        Object.keys(staffBlocksMap).forEach(staffIndex => {
-            blockId = _finalizeStaffBlocks(staffBlocksMap[staffIndex], blockId, finalBlock);
+        voiceBlocks.forEach(voiceRecord => {
+            blockId = _finalizeStaffBlocks(voiceRecord, blockId, finalBlock);
         });
 
+        // Blocks.loadNewBlocks() reads every connection as a position in this array, not as
+        // the id in each block's [0]. Ids are handed out in one reading pass across all the
+        // voices and are gapless, but a voice's blocks are only added to finalBlock when that
+        // voice is finished, so a repeat in an earlier voice, or two voices sharing a staff
+        // over several lines, puts blocks out of id order. Sorting by id lines position up
+        // with id again, as mxml-parser.js does.
+        finalBlock.sort((a, b) => a[0] - b[0]);
         this.blocks.loadNewBlocks(finalBlock);
         return null;
     };

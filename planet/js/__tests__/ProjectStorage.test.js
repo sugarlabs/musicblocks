@@ -309,6 +309,30 @@ describe("ProjectStorage", () => {
             expect(version).toBe(storage.Version);
         });
 
+        it("should keep saved projects when the version key is missing", async () => {
+            const savedProjects = { Projects: { saved: { ProjectName: "Saved Project" } } };
+            await storage.set(storage.LocalStorageKey, savedProjects);
+            const setSpy = jest.spyOn(storage, "set");
+
+            await storage.port();
+
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(savedProjects);
+            expect(setSpy).not.toHaveBeenCalledWith(storage.LocalStorageKey, expect.anything());
+            expect(await storage.get(storage.VersionKey)).toBe(storage.Version);
+        });
+
+        it("should keep IndexedDB projects over older localStorage data", async () => {
+            const savedProjects = { Projects: { saved: { ProjectName: "Saved Project" } } };
+            await storage.set(storage.LocalStorageKey, savedProjects);
+            jest.spyOn(Storage.prototype, "getItem").mockReturnValueOnce(
+                JSON.stringify({ Projects: { legacy: { ProjectName: "Old Project" } } })
+            );
+
+            await storage.port();
+
+            expect(await storage.get(storage.LocalStorageKey)).toEqual(savedProjects);
+        });
+
         it("should not re-port if already at current version", async () => {
             await storage.set(storage.VersionKey, storage.Version);
             const setSpy = jest.spyOn(storage, "set");
@@ -536,6 +560,534 @@ describe("ProjectStorage", () => {
             await storage.saveLocally("data", "img");
             expect(initSpy).toHaveBeenCalled();
         });
+
+        it("should preserve ProjectData when data is undefined", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "original-data",
+                        ProjectImage: "old-thumb",
+                        DateLastModified: 1000
+                    }
+                }
+            };
+
+            await storage.saveLocally(undefined, "new-thumb", "proj1");
+
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("original-data");
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("new-thumb");
+        });
+    });
+
+    describe("saveThumbnail", () => {
+        it("should update ProjectImage without modifying ProjectData", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "original-data",
+                        ProjectImage: "old-thumb",
+                        DateLastModified: 1000
+                    }
+                }
+            };
+
+            await storage.saveThumbnail("new-thumb", "proj1");
+
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("original-data");
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("new-thumb");
+        });
+
+        it("should update explicit projectId without modifying CurrentProject", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj2",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "data-1",
+                        ProjectImage: "img-1",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Song 2",
+                        ProjectData: "data-2",
+                        ProjectImage: "img-2",
+                        DateLastModified: 2000
+                    }
+                }
+            };
+
+            await storage.saveThumbnail("updated-thumb-1", "proj1");
+
+            expect(storage.data.CurrentProject).toBe("proj2");
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("updated-thumb-1");
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("data-1");
+            expect(storage.data.Projects["proj2"].ProjectImage).toBe("img-2");
+            expect(storage.data.Projects["proj2"].ProjectData).toBe("data-2");
+        });
+
+        it("should ignore non-existent or deleted project without creating phantom project", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            const initSpy = jest.spyOn(storage, "initialiseNewProject");
+            storage.data = {
+                CurrentProject: "proj2",
+                Projects: {
+                    proj2: {
+                        ProjectName: "Song 2",
+                        ProjectData: "data-2",
+                        ProjectImage: "img-2",
+                        DateLastModified: 2000
+                    }
+                }
+            };
+
+            await storage.saveThumbnail("orphan-thumb", "deleted-proj-1");
+
+            expect(initSpy).not.toHaveBeenCalled();
+            expect(storage.data.Projects["deleted-proj-1"]).toBeUndefined();
+            expect(Object.keys(storage.data.Projects)).toEqual(["proj2"]);
+            expect(storage.data.Projects["proj2"].ProjectImage).toBe("img-2");
+        });
+
+        it("should ignore thumbnail save with undefined project ID without modifying CurrentProject image or timestamp", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Active Song",
+                        ProjectData: "data-1",
+                        ProjectImage: "img-1-original",
+                        DateLastModified: 1000
+                    }
+                }
+            };
+
+            await storage.saveThumbnail("stray-thumb", undefined);
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("img-1-original");
+            expect(storage.data.Projects["proj1"].DateLastModified).toBe(1000);
+            expect(storage.data.CurrentProject).toBe("proj1");
+        });
+
+        it("older saveThumbnail resolving after newer saveLocally does not overwrite newer ProjectData", async () => {
+            const persistedStorage = {};
+            storage.LocalStorage = {
+                setItem: jest.fn(async (key, val) => {
+                    persistedStorage[key] = val;
+                }),
+                getItem: jest.fn(async key => persistedStorage[key] || null)
+            };
+
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "snapshot-A",
+                        ProjectImage: "img-fallback",
+                        DateLastModified: 1000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.save();
+
+            // 1. Save newer snapshot B
+            await storage.saveLocally("snapshot-B", "img-fallback-B", "proj1");
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("snapshot-B");
+
+            // 2. Resolve older deferred thumbnail callback for proj1
+            await storage.saveThumbnail("thumbnail-A", "proj1");
+
+            // 3. Inspect both in-memory and persisted data
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("snapshot-B");
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("thumbnail-A");
+
+            const persisted = JSON.parse(persistedStorage[storage.LocalStorageKey]);
+            expect(persisted.Projects["proj1"].ProjectData).toBe("snapshot-B");
+            expect(persisted.Projects["proj1"].ProjectImage).toBe("thumbnail-A");
+        });
+
+        it("delayed saveThumbnail for proj1 while user is on proj2 does not corrupt either project", async () => {
+            const persistedStorage = {};
+            storage.LocalStorage = {
+                setItem: jest.fn(async (key, val) => {
+                    persistedStorage[key] = val;
+                }),
+                getItem: jest.fn(async key => persistedStorage[key] || null)
+            };
+
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "data-proj1",
+                        ProjectImage: "img-proj1-old",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Song 2",
+                        ProjectData: "data-proj2",
+                        ProjectImage: "img-proj2",
+                        DateLastModified: 2000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.save();
+
+            // User switches to proj2
+            storage.data.CurrentProject = "proj2";
+
+            // Delayed thumbnail callback arrives for proj1
+            await storage.saveThumbnail("thumbnail-proj1-new", "proj1");
+
+            // Verify proj1 updated its thumbnail, retained its data
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("data-proj1");
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("thumbnail-proj1-new");
+
+            // Verify proj2 is completely untouched
+            expect(storage.data.CurrentProject).toBe("proj2");
+            expect(storage.data.Projects["proj2"].ProjectData).toBe("data-proj2");
+            expect(storage.data.Projects["proj2"].ProjectImage).toBe("img-proj2");
+
+            const persisted = JSON.parse(persistedStorage[storage.LocalStorageKey]);
+            expect(persisted.Projects["proj1"].ProjectData).toBe("data-proj1");
+            expect(persisted.Projects["proj1"].ProjectImage).toBe("thumbnail-proj1-new");
+            expect(persisted.Projects["proj2"].ProjectData).toBe("data-proj2");
+            expect(persisted.Projects["proj2"].ProjectImage).toBe("img-proj2");
+        });
+
+        it("Check A: resolving older saveThumbnail must not alter DateLastModified or corrupt replacement project selection", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj3",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Older Song",
+                        ProjectData: "data-1",
+                        ProjectImage: "img-1-fallback",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Middle Song",
+                        ProjectData: "data-2",
+                        ProjectImage: "img-2",
+                        DateLastModified: 2000
+                    },
+                    proj3: {
+                        ProjectName: "Active Song",
+                        ProjectData: "data-3",
+                        ProjectImage: "img-3",
+                        DateLastModified: 3000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            // 1. proj1 (1000), proj2 (2000), proj3 (3000, active)
+            // 2. Start a thumbnail operation for older proj1 (deferred)
+            // 3. Complete a newer project save (done for proj3 at 3000)
+            // 4. Resolve the older thumbnail operation for proj1 at a later timestamp
+            const nowSpy = jest.spyOn(Date, "now").mockReturnValue(5000);
+            await storage.saveThumbnail("img-1-rendered", "proj1");
+            nowSpy.mockRestore();
+
+            // DateLastModified for proj1 MUST remain 1000 (thumbnail rendering is not content modification)
+            expect(storage.data.Projects["proj1"].DateLastModified).toBe(1000);
+            expect(storage.data.Projects["proj1"].ProjectImage).toBe("img-1-rendered");
+
+            // 5. Delete active project (proj3) and inspect which replacement is selected
+            await storage.deleteProject("proj3");
+
+            // proj2 was modified at 2000, whereas proj1 was modified at 1000.
+            // Next project selected MUST be proj2, NOT proj1!
+            expect(storage.getCurrentProjectID()).toBe("proj2");
+            expect(storage.data.Projects["proj3"]).toBeUndefined();
+        });
+    });
+
+    describe("Regression Tests: BUG-10 Thumbnail Identity, Ownership and Preservation (Tests 1 - 11)", () => {
+        beforeEach(() => {
+            storage.data = {
+                CurrentProject: "projA",
+                Projects: {
+                    projA: {
+                        ProjectName: "Project A",
+                        ProjectData: "data-A",
+                        ProjectImage: "thumbnail-A",
+                        PublishedData: null,
+                        DateLastModified: 1000
+                    },
+                    projB: {
+                        ProjectName: "Project B",
+                        ProjectData: "data-B",
+                        ProjectImage: "thumbnail-B",
+                        PublishedData: null,
+                        DateLastModified: 2000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+        });
+
+        // Test 1 — Preserve thumbnail when image is undefined
+        it("Test 1 — Preserve thumbnail when image is undefined: existing thumbnail + saveLocally(data, undefined, projectId) must preserve the thumbnail", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            // Explicit target with undefined image
+            await storage.saveLocally("updated-data-A", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectData).toBe("updated-data-A");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            // CurrentProject save with undefined image
+            storage.data.CurrentProject = "projA";
+            await storage.saveLocally("another-update-A", undefined);
+            expect(storage.data.Projects["projA"].ProjectData).toBe("another-update-A");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+        });
+
+        // Test 2 — Missing SVG
+        it("Test 2 — Missing SVG: saveLocally with missing image data preserves existing thumbnail instead of erasing it", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+
+            // When no new SVG/image is available during auto-save or workspace edit
+            await storage.saveLocally("new-blocks-no-art", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            await storage.saveThumbnail(undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            // Empty string or whitespace preserves existing thumbnail without saving
+            await storage.saveLocally("new-blocks-empty-thumb", "", "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            saveSpy.mockClear();
+            await storage.saveThumbnail("", "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+            expect(saveSpy).not.toHaveBeenCalled();
+
+            await storage.saveThumbnail("   ", "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
+        // Test 3 — Valid thumbnail replacement
+        it("Test 3 — Valid thumbnail replacement: a valid newly generated thumbnail replaces the previous thumbnail", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            await storage.saveThumbnail("new-thumbnail-A", "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("new-thumbnail-A");
+            expect(storage.data.Projects["projA"].ProjectData).toBe("data-A");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+
+            await storage.saveLocally("data-A-v2", "replacement-thumb-A", "projA");
+            expect(storage.data.Projects["projA"].ProjectData).toBe("data-A-v2");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("replacement-thumb-A");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+        });
+
+        // Test 4 — Explicit clearing
+        it("Test 4 — Explicit clearing: intentional clearing via null works without making missing-image saves destructive", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            // undefined must preserve thumbnail
+            await storage.saveLocally("data-preserved", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            // explicit null must clear thumbnail
+            await storage.saveLocally("data-cleared", null, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBeNull();
+
+            // explicit null via saveThumbnail must clear thumbnail
+            await storage.saveThumbnail(null, "projB");
+            expect(storage.data.Projects["projB"].ProjectImage).toBeNull();
+
+            // explicit null without explicit projectId clears CurrentProject thumbnail
+            storage.data.CurrentProject = "projA";
+            storage.data.Projects["projA"].ProjectImage = "persisted-thumb";
+            await storage.saveLocally("data-cleared-current", null);
+            expect(storage.data.Projects["projA"].ProjectImage).toBeNull();
+        });
+
+        // Test 5 — Two-project isolation
+        it("Test 5 — Two-project isolation: create projects A and B with different thumbnails; edit and save A; verify B remains unchanged", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            await storage.saveLocally("modified-data-A", "modified-thumb-A", "projA");
+
+            expect(storage.data.Projects["projA"].ProjectData).toBe("modified-data-A");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("modified-thumb-A");
+            expect(storage.data.Projects["projB"].ProjectData).toBe("data-B");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+        });
+
+        // Test 6 — Project switch during pending thumbnail generation
+        it("Test 6 — Project switch during pending thumbnail generation: start save for A, switch current project to B, resolve A; verify A is updated and B untouched", async () => {
+            let resolveStorageSave;
+            jest.spyOn(storage, "save").mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        resolveStorageSave = resolve;
+                    })
+            );
+
+            // Start saving Project A
+            const savePromise = storage.saveLocally("async-data-A", "async-thumb-A", "projA");
+
+            // User switches to Project B before async save finishes
+            storage.data.CurrentProject = "projB";
+
+            // Complete save operation
+            resolveStorageSave();
+            await savePromise;
+
+            // Verify Project A received updates and Project B was completely untouched
+            expect(storage.data.Projects["projA"].ProjectData).toBe("async-data-A");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("async-thumb-A");
+            expect(storage.data.Projects["projB"].ProjectData).toBe("data-B");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+            expect(storage.data.CurrentProject).toBe("projB");
+        });
+
+        // Test 7 — Sequential thumbnail operations with reverse settlement
+        it("Test 7 — Sequential thumbnail operations: start two thumbnail operations on projA; verify in-memory update order and that latest thumbnail is preserved even under reverse persistence settlement", async () => {
+            const saveOrder = [];
+            let resolveSave1, resolveSave2;
+            const save1Promise = new Promise(resolve => {
+                resolveSave1 = resolve;
+            });
+            const save2Promise = new Promise(resolve => {
+                resolveSave2 = resolve;
+            });
+
+            let saveCount = 0;
+            jest.spyOn(storage, "save").mockImplementation(() => {
+                saveCount++;
+                saveOrder.push(storage.data.Projects["projA"].ProjectImage);
+                if (saveCount === 1) return save1Promise;
+                return save2Promise;
+            });
+
+            // Start Op 1 (early thumbnail) and Op 2 (late thumbnail) sequentially
+            const op1 = storage.saveThumbnail("thumb-early", "projA");
+            const op2 = storage.saveThumbnail("thumb-late", "projA");
+
+            // Deliberately resolve the second persistence promise before the first
+            resolveSave2();
+            await op2;
+            resolveSave1();
+            await op1;
+
+            // In-memory data updates occurred in invocation order
+            expect(saveOrder).toEqual(["thumb-early", "thumb-late"]);
+            // Invariant: latest thumbnail remains persisted without getting clobbered
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumb-late");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+        });
+
+        // Test 8 — Reload persistence
+        it("Test 8 — Reload persistence: save both projects, reload/restore storage layer, and verify both project-thumbnail associations remain correct", async () => {
+            // Persist the two projects
+            await storage.save();
+
+            // Verify storage has written to mockLocalforage
+            const rawStored = mockLocalforage._store[storage.LocalStorageKey];
+            expect(rawStored).toBeDefined();
+
+            // Create a completely new ProjectStorage instance and restore/initialize it
+            const reloadedStorage = new ProjectStorage(storage.Planet);
+            reloadedStorage.LocalStorage = mockLocalforage;
+            await reloadedStorage.restore();
+            await reloadedStorage.initialiseStorage();
+
+            // Verify both project associations are intact after storage reload
+            expect(reloadedStorage.data.Projects["projA"].ProjectName).toBe("Project A");
+            expect(reloadedStorage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+            expect(reloadedStorage.data.Projects["projB"].ProjectName).toBe("Project B");
+            expect(reloadedStorage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+        });
+
+        // Test 9 — Repeated editing
+        it("Test 9 — Repeated editing: edit and save the same project multiple times; verify thumbnail remains stable unless intentionally replaced", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            // Multiple edits without generating new artwork
+            await storage.saveLocally("edit-v1", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            await storage.saveLocally("edit-v2", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            await storage.saveLocally("edit-v3", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+
+            // Valid replacement
+            await storage.saveLocally("edit-v4", "new-thumb-A", "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("new-thumb-A");
+
+            // Subsequent edit preserves the new thumbnail
+            await storage.saveLocally("edit-v5", undefined, "projA");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("new-thumb-A");
+        });
+
+        // Test 10 — Deleted project
+        it("Test 10 — Deleted project: delete project while thumbnail operation is pending; verify callback cannot recreate deleted project", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            // Delete project A
+            delete storage.data.Projects["projA"];
+
+            // Delayed thumbnail callback arrives targeting deleted project A
+            await storage.saveThumbnail("stale-thumb-A", "projA");
+            await storage.saveLocally("stale-data-A", "stale-thumb-A", "projA");
+
+            // Project A must NOT be recreated
+            expect(storage.data.Projects["projA"]).toBeUndefined();
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+        });
+
+        // Test 11 — Same workspace content
+        it("Test 11 — Same workspace content: two projects with identical workspace content retain independent thumbnail identities", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+
+            const sharedWorkspaceContent = JSON.stringify({ blocks: ["do", "note", "440"] });
+
+            // Both projects have identical block data
+            storage.data.Projects["projA"].ProjectData = sharedWorkspaceContent;
+            storage.data.Projects["projB"].ProjectData = sharedWorkspaceContent;
+
+            // Save project A
+            await storage.saveLocally(sharedWorkspaceContent, undefined, "projA");
+
+            // Verify project identities and thumbnails remain completely independent
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("thumbnail-B");
+
+            // Update thumbnail for project B only
+            await storage.saveThumbnail("custom-turtle-B", "projB");
+            expect(storage.data.Projects["projA"].ProjectImage).toBe("thumbnail-A");
+            expect(storage.data.Projects["projB"].ProjectImage).toBe("custom-turtle-B");
+        });
     });
 
     describe("project CRUD operations", () => {
@@ -566,8 +1118,54 @@ describe("ProjectStorage", () => {
             expect(storage.getCurrentProjectName()).toBe("My Project");
         });
 
+        it("setRemixedFrom should remember the original project and save", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+
+            expect(storage.data.Projects.proj1.RemixedFrom).toEqual({
+                repoName: "guitar-song",
+                projectName: "Guitar Song"
+            });
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("setRemixedFrom should keep the credit when the repo link changes", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("proj1", "guitar-song", "Guitar Song");
+            await storage.addGitRepoData("proj1", "remix-of-guitar-song", "", [], "key");
+
+            expect(storage.data.Projects.proj1.RemixedFrom.repoName).toBe("guitar-song");
+        });
+
+        it("setRemixedFrom should do nothing for a missing project or repo", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            await storage.setRemixedFrom("nonexistent", "guitar-song", "Guitar Song");
+            await storage.setRemixedFrom("proj1", "", "Guitar Song");
+
+            expect(storage.data.Projects.nonexistent).toBeUndefined();
+            expect(storage.data.Projects.proj1.RemixedFrom).toBeUndefined();
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
+
         it("getCurrentProjectID should return current project ID", () => {
             expect(storage.getCurrentProjectID()).toBe("proj1");
+        });
+
+        it("setCurrentProjectID should persist the selected project ID", async () => {
+            await storage.save();
+
+            await storage.setCurrentProjectID("proj2");
+
+            const persisted = await storage.get(storage.LocalStorageKey);
+            expect(persisted.CurrentProject).toBe("proj2");
+        });
+
+        it("setCurrentProjectID should keep the new selection when saving fails", async () => {
+            jest.spyOn(storage, "save").mockRejectedValueOnce(new Error("quota exceeded"));
+
+            await expect(storage.setCurrentProjectID("proj2")).rejects.toThrow("quota exceeded");
+
+            expect(storage.data.CurrentProject).toBe("proj2");
         });
 
         it("removeSyncedDrafts should drop only synced drafts matched by a commit", async () => {
@@ -669,6 +1267,319 @@ describe("ProjectStorage", () => {
             expect(saveSpy).toHaveBeenCalled();
         });
 
+        it("deleteProject should switch CurrentProject to the most recently modified remaining project", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song A",
+                        ProjectData: "data-A",
+                        ProjectImage: "img-A",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Song B",
+                        ProjectData: "data-B",
+                        ProjectImage: "img-B",
+                        DateLastModified: 3000
+                    },
+                    proj3: {
+                        ProjectName: "Song C",
+                        ProjectData: "data-C",
+                        ProjectImage: "img-C",
+                        DateLastModified: 2000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj1");
+
+            expect(storage.data.Projects["proj1"]).toBeUndefined();
+            expect(storage.getCurrentProjectID()).toBe("proj2");
+            expect(storage.data.Projects["proj2"].ProjectData).toBe("data-B");
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("deleteProject should tie-break deterministically when DateLastModified is equal or missing", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: { ProjectName: "Song A", DateLastModified: 1000 },
+                    projA: { ProjectName: "Song Alpha", DateLastModified: 2000 },
+                    projZ: { ProjectName: "Song Zeta", DateLastModified: 2000 }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj1");
+
+            expect(storage.getCurrentProjectID()).toBe("projZ");
+        });
+
+        it("getLatestProjectID should ignore null or undefined project entries", () => {
+            storage.data = {
+                Projects: {
+                    projA: null,
+                    projB: undefined,
+                    projValid: { ProjectName: "Valid", DateLastModified: 1000 }
+                }
+            };
+
+            expect(storage.getLatestProjectID()).toBe("projValid");
+        });
+
+        it("deleteProject should clear CurrentProject when the last project is deleted", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: { ProjectName: "Only Song", DateLastModified: 1000 }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj1");
+
+            expect(storage.data.Projects["proj1"]).toBeUndefined();
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+        });
+
+        it("deleteProject should not change CurrentProject when deleting an inactive project", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: { ProjectName: "Song A", DateLastModified: 1000 },
+                    proj2: { ProjectName: "Song B", DateLastModified: 2000 }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj2");
+
+            expect(storage.data.Projects["proj2"]).toBeUndefined();
+            expect(storage.getCurrentProjectID()).toBe("proj1");
+            expect(storage.data.Projects["proj1"]).toBeDefined();
+        });
+
+        it("deleteProject should handle unknown or repeated deletion without corrupting state", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: { ProjectName: "Song A", DateLastModified: 1000 }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("nonexistent");
+            expect(storage.getCurrentProjectID()).toBe("proj1");
+
+            await storage.deleteProject("proj1");
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+
+            await storage.deleteProject("proj1");
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+        });
+
+        it("saveLocally should NOT resurrect a deleted project when active project was deleted and others remain", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Deleted Song",
+                        ProjectData: "data-old",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Remaining Song",
+                        ProjectData: "data-keep",
+                        DateLastModified: 2000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj1");
+            expect(storage.getCurrentProjectID()).toBe("proj2");
+
+            await storage.saveLocally("stale-data", "stale-img", "proj1");
+            expect(storage.data.Projects["proj1"]).toBeUndefined();
+            expect(storage.data.Projects["proj2"].ProjectData).toBe("data-keep");
+        });
+
+        it("saveLocally should NOT create a phantom project when last project was deleted and delayed save targets deleted ID", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Only Song",
+                        ProjectData: "data-1",
+                        DateLastModified: 1000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.deleteProject("proj1");
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+            expect(Object.keys(storage.data.Projects).length).toBe(0);
+
+            // Delayed save arriving with explicit deleted ID must be ignored
+            await storage.saveLocally("stale-data", "stale-img", "proj1");
+            expect(storage.data.Projects["proj1"]).toBeUndefined();
+            expect(Object.keys(storage.data.Projects).length).toBe(0);
+            expect(storage.getCurrentProjectID()).toBeUndefined();
+
+            // Normal save without explicit ID initializes a valid new project
+            await storage.saveLocally("new-data", "new-img");
+            const newId = storage.getCurrentProjectID();
+            expect(newId).toBeDefined();
+            expect(newId).not.toBe("proj1");
+            expect(Object.keys(storage.data.Projects).length).toBe(1);
+            expect(storage.data.Projects[newId].ProjectData).toBe("new-data");
+        });
+
+        it("saveLocally should save to explicit existing project without creating phantom project even if CurrentProject is missing", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            const initSpy = jest.spyOn(storage, "initialiseNewProject");
+            storage.data = {
+                CurrentProject: undefined,
+                Projects: {
+                    projExisting: {
+                        ProjectName: "Existing Song",
+                        ProjectData: "data-orig",
+                        ProjectImage: "img-orig",
+                        DateLastModified: 1000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.saveLocally("data-updated", "img-updated", "projExisting");
+
+            expect(initSpy).not.toHaveBeenCalled();
+            expect(Object.keys(storage.data.Projects).length).toBe(1);
+            expect(storage.data.Projects["projExisting"].ProjectData).toBe("data-updated");
+            expect(storage.data.Projects["projExisting"].ProjectImage).toBe("img-updated");
+        });
+
+        it("saveLocally should ignore explicit save targeting non-existent project without creating phantom project", async () => {
+            jest.spyOn(storage, "save").mockResolvedValue();
+            const initSpy = jest.spyOn(storage, "initialiseNewProject");
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Song 1",
+                        ProjectData: "data-1",
+                        DateLastModified: 1000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.saveLocally("phantom-data", "phantom-img", "nonexistent-id");
+
+            expect(initSpy).not.toHaveBeenCalled();
+            expect(storage.data.Projects["nonexistent-id"]).toBeUndefined();
+            expect(Object.keys(storage.data.Projects).length).toBe(1);
+            expect(storage.data.Projects["proj1"].ProjectData).toBe("data-1");
+            expect(storage.getCurrentProjectID()).toBe("proj1");
+        });
+
+        it("in-flight save paused during active project deletion should not resurrect deleted project or corrupt replacement project", async () => {
+            let resolveStorageSet;
+            const deferredPromise = new Promise(resolve => {
+                resolveStorageSet = resolve;
+            });
+
+            const persistedStorage = {};
+            storage.LocalStorage = {
+                setItem: jest.fn(async (key, val) => {
+                    persistedStorage[key] = val;
+                }),
+                getItem: jest.fn(async key => persistedStorage[key] || null)
+            };
+
+            storage.data = {
+                CurrentProject: "proj1",
+                Projects: {
+                    proj1: {
+                        ProjectName: "Active Song",
+                        ProjectData: "data-A-orig",
+                        ProjectImage: "img-A",
+                        DateLastModified: 1000
+                    },
+                    proj2: {
+                        ProjectName: "Replacement Song",
+                        ProjectData: "data-B-orig",
+                        ProjectImage: "img-B",
+                        DateLastModified: 2000
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            await storage.save();
+
+            let pauseHit = false;
+            storage.LocalStorage.setItem = jest.fn(async (key, val) => {
+                persistedStorage[key] = val;
+                if (!pauseHit && key === storage.LocalStorageKey) {
+                    pauseHit = true;
+                    await deferredPromise;
+                }
+            });
+
+            // 1. Begin a workspace save for the active project
+            const inFlightSave = storage.saveLocally("data-A-modified", "img-A-new", "proj1");
+
+            // 2. Delete active project and transition state while save is in-flight
+            const deletePromise = storage.deleteProject("proj1");
+
+            // 3. Resolve the paused in-flight operation
+            resolveStorageSet();
+
+            await inFlightSave;
+            await deletePromise;
+
+            // 4. Inspect in-memory state and persisted state
+            expect(storage.data.Projects["proj1"]).toBeUndefined();
+            expect(storage.getCurrentProjectID()).toBe("proj2");
+            expect(storage.data.Projects["proj2"].ProjectData).toBe("data-B-orig");
+
+            const persisted = JSON.parse(persistedStorage[storage.LocalStorageKey]);
+            expect(persisted.Projects["proj1"]).toBeUndefined();
+            expect(persisted.CurrentProject).toBe("proj2");
+            expect(persisted.Projects["proj2"].ProjectData).toBe("data-B-orig");
+        });
+
         it("renameProject should update project name", async () => {
             const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
             await storage.renameProject("proj1", "New Name");
@@ -710,6 +1621,19 @@ describe("ProjectStorage", () => {
             expect(storage.data.Projects[id].ProjectName).toBe("My Song");
             expect(storage.data.Projects[id].ProjectData).toBe("data");
             expect(storage.data.Projects[id].ProjectImage).toBe("img");
+            expect(saveSpy).toHaveBeenCalled();
+        });
+
+        it("adds a project without switching to it when makeCurrent is false", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data.CurrentProject = "open";
+
+            const id = await storage.initialiseNewProject("Copy", "data", "img", null, {
+                makeCurrent: false
+            });
+
+            expect(storage.data.CurrentProject).toBe("open");
+            expect(storage.data.Projects[id].ProjectName).toBe("Copy");
             expect(saveSpy).toHaveBeenCalled();
         });
 

@@ -73,9 +73,7 @@ global.VOICENAMES = [];
 global.EFFECTSNAMES = [];
 global.getComputedStyle = jest.fn().mockReturnValue({ backgroundColor: "#303030" });
 global.ManagedTimer = ManagedTimer;
-global.clampNumber = jest
-    .fn()
-    .mockImplementation((val, min, max) => Math.min(Math.max(val, min), max));
+global.clampNumber = require("../../utils/utils-logic.js").clampNumber;
 
 // Mock Window Manager
 
@@ -405,6 +403,21 @@ describe("RhythmRuler Widget", () => {
 
             expect(callback).not.toHaveBeenCalled();
             expect(rhythmRuler._timerManager.activeCount).toBe(0);
+        });
+
+        test("__pause and __resume update the Play all button's own accessible name", () => {
+            rhythmRuler._playAllCell = document.createElement("div");
+            rhythmRuler.Rulers = [[[4], []]];
+            rhythmRuler.activity.logo.synth.stop = jest.fn();
+            jest.spyOn(rhythmRuler, "_playAll").mockImplementation();
+            jest.spyOn(rhythmRuler, "_calculateZebraStripes").mockImplementation();
+            jest.spyOn(rhythmRuler, "_refreshCircularView").mockImplementation();
+
+            rhythmRuler.__resume();
+            expect(rhythmRuler._playAllCell.getAttribute("aria-label")).toBe("Pause");
+
+            rhythmRuler.__pause();
+            expect(rhythmRuler._playAllCell.getAttribute("aria-label")).toBe("Play all");
         });
     });
 
@@ -1354,6 +1367,40 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             expect(rhythmRuler.Rulers[0][0]).toEqual(initialRulerValues);
             expect(rhythmRuler._undoList).toHaveLength(0);
             expect(mockRuler.deleteCell).not.toHaveBeenCalled();
+
+            rhythmRuler.__dissectByNumber(cell, 0, true);
+            expect(rhythmRuler.Rulers[0][0]).toEqual(initialRulerValues);
+            expect(rhythmRuler._undoList).toHaveLength(0);
+            expect(mockRuler.deleteCell).not.toHaveBeenCalled();
+
+            rhythmRuler.__dissectByNumber(cell, 1, true);
+            expect(rhythmRuler.Rulers[0][0]).toEqual(initialRulerValues);
+            expect(rhythmRuler._undoList).toHaveLength(0);
+            expect(mockRuler.deleteCell).not.toHaveBeenCalled();
+
+            rhythmRuler.__dissectByNumber(cell, -2, true);
+            expect(rhythmRuler.Rulers[0][0]).toEqual(initialRulerValues);
+            expect(rhythmRuler._undoList).toHaveLength(0);
+            expect(mockRuler.deleteCell).not.toHaveBeenCalled();
+        });
+
+        test("__divideFromList does not save the history while replaying a tap", () => {
+            jest.spyOn(rhythmRuler, "saveDissectHistory").mockImplementation();
+
+            rhythmRuler.__divideFromList(cell, [8, 16, 16], false);
+            expect(rhythmRuler.saveDissectHistory).not.toHaveBeenCalled();
+        });
+
+        test("__divideFromList saves the history after a tap by the user", () => {
+            let saved;
+            jest.spyOn(rhythmRuler, "saveDissectHistory").mockImplementation(() => {
+                saved = JSON.parse(JSON.stringify(rhythmRuler.Rulers[0][1]));
+            });
+
+            rhythmRuler.__divideFromList(cell, [8, 16, 16], true);
+            expect(rhythmRuler.saveDissectHistory).toHaveBeenCalledTimes(1);
+            // Saved once the tap is in the history.
+            expect(saved).toEqual([[0, [8, 16, 16]]]);
         });
 
         test("__divideFromList divides cell into custom list of subdivisions", () => {
@@ -1511,6 +1558,52 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
 
             rhythmRuler.__toggleRestState(cellA, true);
             expect(rhythmRuler.Rulers[0][0][0]).toBe(8);
+        });
+
+        test("does not save the history while replaying a rest or tie", () => {
+            cellA.removeEventListener = jest.fn();
+            cellA.addEventListener = jest.fn();
+            jest.spyOn(rhythmRuler, "saveDissectHistory").mockImplementation();
+
+            rhythmRuler.__toggleRestState(cellA, false);
+            rhythmRuler._mouseDownCell = cellA;
+            rhythmRuler._mouseUpCell = cellB;
+            rhythmRuler.__tie(false);
+
+            expect(rhythmRuler.saveDissectHistory).not.toHaveBeenCalled();
+        });
+
+        test("saves the history after a rest by the user", () => {
+            cellA.removeEventListener = jest.fn();
+            cellA.addEventListener = jest.fn();
+            let saved;
+            jest.spyOn(rhythmRuler, "saveDissectHistory").mockImplementation(() => {
+                saved = JSON.parse(JSON.stringify(rhythmRuler.Rulers[0][1]));
+            });
+
+            rhythmRuler.__toggleRestState(cellA, true);
+
+            expect(rhythmRuler.saveDissectHistory).toHaveBeenCalledTimes(1);
+            expect(saved).toEqual([0]);
+        });
+
+        test("saves the history after a tie by the user", () => {
+            let saved;
+            jest.spyOn(rhythmRuler, "saveDissectHistory").mockImplementation(() => {
+                saved = JSON.parse(JSON.stringify(rhythmRuler.Rulers[0][1]));
+            });
+            rhythmRuler._mouseDownCell = cellA;
+            rhythmRuler._mouseUpCell = cellB;
+
+            rhythmRuler.__tie(true);
+
+            expect(rhythmRuler.saveDissectHistory).toHaveBeenCalledTimes(1);
+            expect(saved).toEqual([
+                [
+                    [0, 8],
+                    [1, 8]
+                ]
+            ]);
         });
     });
 
@@ -2270,6 +2363,26 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             expect(rhythmRuler._drawCircularView).toHaveBeenCalled();
         });
 
+        test("_onCircularMouseUp defaults subdivision to 2 when dissect number is less than 2", () => {
+            const mockCell = { style: {} };
+            rhythmRuler._rulers = [{ cells: [mockCell] }];
+            rhythmRuler._circularDownHit = { rulerIndex: 0, cellIndex: 0 };
+            rhythmRuler._hitTestCircular = jest.fn(() => ({ rulerIndex: 0, cellIndex: 0 }));
+            rhythmRuler._dissectNumber = {
+                value: "0",
+                classList: { add: jest.fn(), remove: jest.fn() }
+            };
+            rhythmRuler.__dissectByNumber = jest.fn();
+            rhythmRuler.saveDissectHistory = jest.fn();
+            rhythmRuler._drawCircularView = jest.fn();
+
+            rhythmRuler._onCircularMouseUp({ clientX: 200, clientY: 100 });
+
+            expect(rhythmRuler.__dissectByNumber).toHaveBeenCalledWith(mockCell, 2, true);
+            expect(rhythmRuler.saveDissectHistory).toHaveBeenCalled();
+            expect(rhythmRuler._drawCircularView).toHaveBeenCalled();
+        });
+
         test("_tieCircular configures linear tie cells and triggers tie operation", () => {
             const cell1 = { style: {} };
             const cell2 = { style: {} };
@@ -2435,6 +2548,20 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._dissectRuler(fakeEvent, "0");
 
             expect(rhythmRuler.__dissectByNumber).toHaveBeenCalledWith(mockCell, 2, true);
+        });
+
+        test("_dissectRuler defaults subdivision count to 2 when input is less than 2", () => {
+            const fakeEvent = { currentTarget: mockCell };
+
+            rhythmRuler._dissectNumber.value = "0";
+            rhythmRuler._dissectRuler(fakeEvent, "0");
+            expect(rhythmRuler.__dissectByNumber).toHaveBeenCalledWith(mockCell, 2, true);
+            expect(rhythmRuler._dissectNumber.value).toBe(2);
+
+            rhythmRuler._dissectNumber.value = "1";
+            rhythmRuler._dissectRuler(fakeEvent, "0");
+            expect(rhythmRuler.__dissectByNumber).toHaveBeenCalledWith(mockCell, 2, true);
+            expect(rhythmRuler._dissectNumber.value).toBe(2);
         });
 
         test("_dissectRuler ignores clicks when playback is active", () => {
@@ -2774,6 +2901,32 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
     });
 
     describe("Helper and Calculation Methods", () => {
+        describe("_getDissectNumber", () => {
+            it("defaults to 2 when _dissectNumber is null", () => {
+                rhythmRuler._dissectNumber = null;
+                expect(rhythmRuler._getDissectNumber()).toBe(2);
+            });
+
+            it.each([
+                ["0", 2],
+                ["1", 2],
+                ["-10", 2],
+                ["invalid", 2],
+                ["2.5", 2],
+                ["16", 16],
+                ["200", 128]
+            ])("normalizes %s to %i and updates the input value", (inputVal, expected) => {
+                rhythmRuler._dissectNumber = { value: inputVal };
+                expect(rhythmRuler._getDissectNumber()).toBe(expected);
+                expect(rhythmRuler._dissectNumber.value).toBe(expected);
+            });
+        });
+
+        it("gracefully returns null when container is invalid or missing replaceChildren", () => {
+            expect(rhythmRuler._setButtonIcon(null, "play-button.svg", "Play Note")).toBeNull();
+            expect(rhythmRuler._setButtonIcon({}, "play-button.svg", "Play Note")).toBeNull();
+        });
+
         it("creates button icon image correctly via _setButtonIcon", () => {
             const container = {
                 replaceChildren: jest.fn(),
@@ -2898,12 +3051,25 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
                     title: title,
                     onclick: null
                 })),
-                addInputButton: jest.fn().mockImplementation(val => ({
-                    value: val,
-                    addEventListener: jest.fn(),
-                    classList: { add: jest.fn(), remove: jest.fn() },
-                    style: {}
-                })),
+                addInputButton: jest.fn().mockImplementation(val => {
+                    const listeners = {};
+                    let currentValue = String(val);
+                    return {
+                        get value() {
+                            return currentValue;
+                        },
+                        set value(v) {
+                            currentValue = String(v);
+                        },
+                        addEventListener: jest.fn((type, fn) => {
+                            listeners[type] = fn;
+                        }),
+                        _listeners: listeners,
+                        blur: jest.fn(),
+                        classList: { add: jest.fn(), remove: jest.fn() },
+                        style: {}
+                    };
+                }),
                 getWidgetBody: jest.fn().mockReturnValue({
                     append: jest.fn()
                 }),
@@ -3098,6 +3264,29 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
                 expect(rhythmRuler._playAllCell.onclick).not.toHaveBeenCalled();
                 activeSpy.mockRestore();
             }
+        });
+
+        test("_dissectNumber Enter key validates bounds and defaults invalid input to 2", () => {
+            const keydownHandler = rhythmRuler._dissectNumber._listeners["keydown"];
+            expect(typeof keydownHandler).toBe("function");
+
+            const makeEvent = () => ({
+                key: "Enter",
+                preventDefault: jest.fn(),
+                stopPropagation: jest.fn()
+            });
+
+            rhythmRuler._dissectNumber.value = "0";
+            keydownHandler(makeEvent());
+            expect(rhythmRuler._dissectNumber.value).toBe("2");
+
+            rhythmRuler._dissectNumber.value = "invalid";
+            keydownHandler(makeEvent());
+            expect(rhythmRuler._dissectNumber.value).toBe("2");
+
+            rhythmRuler._dissectNumber.value = "16";
+            keydownHandler(makeEvent());
+            expect(rhythmRuler._dissectNumber.value).toBe("16");
         });
 
         test("widgetWindow.onclose cleanly removes the keydown listener and nulls _keyHandler", () => {

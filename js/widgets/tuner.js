@@ -1,4 +1,4 @@
-/* global generateNoteNames */
+/* global generateNoteNames, clampNumber */
 
 /**
  * Copyright (c) 2025 Anvita Prasad DMP'25
@@ -146,7 +146,12 @@ const TunerUtils = {
     frequencyToPitch: function (frequency, edo) {
         const A4 = 440;
         const C0 = A4 * Math.pow(2, -4.75);
-        const currentEDO = edo || 12;
+        const numericEDO = Number(edo);
+        const clampedEDO = clampNumber(numericEDO, 1, 256, 12);
+        const currentEDO =
+            Number.isFinite(numericEDO) && Number.isInteger(numericEDO) && numericEDO === clampedEDO
+                ? clampedEDO
+                : 12;
         const noteNames = generateNoteNames(currentEDO);
 
         if (frequency < C0) {
@@ -428,18 +433,20 @@ function Tuner() {
                 );
             };
 
-            // Autocorrelation Function
-            const autocorrelation = buffer =>
-                buffer.map((_, lag) =>
-                    buffer
-                        .slice(0, buffer.length - lag)
-                        .reduce((sum, value, index) => sum + value * buffer[index + lag], 0)
-                );
-
-            // Difference Function
+            // Difference Function: squared difference between the first half of the
+            // buffer and the same window shifted by tau
             const difference = buffer => {
-                const autocorr = autocorrelation(buffer);
-                return autocorr.map((_, tau) => autocorr[0] + autocorr[tau] - 2 * autocorr[tau]);
+                const windowSize = Math.floor(buffer.length / 2);
+                const diff = new Float32Array(windowSize);
+                for (let tau = 0; tau < windowSize; tau++) {
+                    let sum = 0;
+                    for (let i = 0; i < windowSize; i++) {
+                        const delta = buffer[i] - buffer[i + tau];
+                        sum += delta * delta;
+                    }
+                    diff[tau] = sum;
+                }
+                return diff;
             };
 
             // Cumulative Mean Normalized Difference Function
@@ -475,7 +482,7 @@ function Tuner() {
                 const s0 = cmnDiff[x0],
                     s1 = cmnDiff[tau],
                     s2 = cmnDiff[x2];
-                const adjustment = ((x2 - x0) * (s0 - s2)) / (2 * (s0 - 2 * s1 + s2));
+                const adjustment = (s0 - s2) / (2 * (s0 - 2 * s1 + s2));
 
                 return tau + adjustment;
             };

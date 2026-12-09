@@ -107,7 +107,7 @@ const makeActivity = (overrides = {}) => ({
         bottomMostBlock: jest.fn(() => 100)
     },
     logo: {
-        tempo: { speedUp: jest.fn(), slowDown: jest.fn() },
+        tempo: { activeBPMIndex: 0, BPMInputs: [], speedUp: jest.fn(), slowDown: jest.fn() },
         doStopTurtles: jest.fn()
     },
     toolbar: { highlightStop: jest.fn() },
@@ -142,6 +142,7 @@ const makeEvent = (overrides = {}) => ({
 });
 
 const KEYCODE = {
+    RETURN: 13,
     UP: 38,
     DOWN: 40,
     LEFT: 37,
@@ -349,6 +350,161 @@ describe("KeyboardController", () => {
         });
     });
 
+    describe("return / enter key handling", () => {
+        it("starts playback and prevents default when not running", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(false);
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalled();
+            expect(activity.toolbar.highlightStop).toHaveBeenCalledWith("red");
+            expect(activity._doFastButton).toHaveBeenCalled();
+        });
+
+        it("stops playback and prevents default when running", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(true);
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalled();
+            expect(activity._doHardStopButton).toHaveBeenCalled();
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+        });
+
+        it("does not start playback when an open widget window is present", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(false);
+            global.window.widgetWindows = {
+                isOpen: jest.fn(() => false),
+                openWindows: { tempo: true }
+            };
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+        });
+
+        it("submits paste text and hides paste box on Enter when visible", () => {
+            const activity = makeActivity();
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = "stack payload";
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity.pasted).toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("hidden");
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+        });
+
+        it("hides paste box without pasting or starting playback on Enter when paste box is empty", () => {
+            const activity = makeActivity();
+            activity.paste.style.visibility = "visible";
+            activity.paste.value = "";
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity.pasted).not.toHaveBeenCalled();
+            expect(activity.paste.style.visibility).toBe("hidden");
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+        });
+
+        it("toggles playback with Alt+Enter when idle or running", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(false);
+            const controller = createController(activity);
+            const eventIdle = makeEvent({ keyCode: KEYCODE.RETURN, altKey: true });
+
+            controller.__keyPressed(eventIdle);
+
+            expect(eventIdle.preventDefault).toHaveBeenCalled();
+            expect(activity._doFastButton).toHaveBeenCalled();
+
+            activity.turtles.running.mockReturnValue(true);
+            const eventRunning = makeEvent({ keyCode: KEYCODE.RETURN, altKey: true });
+
+            controller.__keyPressed(eventRunning);
+
+            expect(eventRunning.preventDefault).toHaveBeenCalled();
+            expect(activity._doHardStopButton).toHaveBeenCalled();
+        });
+
+        it("toggles playback with Shift+Enter when idle or running", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(false);
+            const controller = createController(activity);
+            const eventIdle = makeEvent({ keyCode: KEYCODE.RETURN, shiftKey: true });
+
+            controller.__keyPressed(eventIdle);
+
+            expect(eventIdle.preventDefault).toHaveBeenCalled();
+            expect(activity._doFastButton).toHaveBeenCalled();
+
+            activity.turtles.running.mockReturnValue(true);
+            const eventRunning = makeEvent({ keyCode: KEYCODE.RETURN, shiftKey: true });
+
+            controller.__keyPressed(eventRunning);
+
+            expect(eventRunning.preventDefault).toHaveBeenCalled();
+            expect(activity._doHardStopButton).toHaveBeenCalled();
+        });
+
+        it("toggles playback with Ctrl+Enter when idle or running", () => {
+            const activity = makeActivity();
+            activity.turtles.running.mockReturnValue(false);
+            const controller = createController(activity);
+            const eventIdle = makeEvent({ keyCode: KEYCODE.RETURN, ctrlKey: true });
+
+            controller.__keyPressed(eventIdle);
+
+            expect(eventIdle.preventDefault).toHaveBeenCalled();
+            expect(activity._doFastButton).toHaveBeenCalled();
+
+            activity.turtles.running.mockReturnValue(true);
+            const eventRunning = makeEvent({ keyCode: KEYCODE.RETURN, ctrlKey: true });
+
+            controller.__keyPressed(eventRunning);
+
+            expect(eventRunning.preventDefault).toHaveBeenCalled();
+            expect(activity._doHardStopButton).toHaveBeenCalled();
+        });
+
+        it("suppresses Enter when isInputON is true", () => {
+            const activity = makeActivity();
+            activity.isInputON = true;
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+            expect(activity._doHardStopButton).not.toHaveBeenCalled();
+        });
+
+        it("suppresses Enter when searchWidget is visible", () => {
+            const activity = makeActivity();
+            activity.searchWidget.style.visibility = "visible";
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE.RETURN });
+
+            controller.__keyPressed(event);
+
+            expect(activity._doFastButton).not.toHaveBeenCalled();
+            expect(activity._doHardStopButton).not.toHaveBeenCalled();
+        });
+    });
+
     describe("Tab handoff", () => {
         it("leaves Tab handling to FocusCycleManager when it is active", () => {
             const activity = makeActivity();
@@ -421,7 +577,7 @@ describe("KeyboardController", () => {
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
 
             expect(activity.inTempoWidget).toBe(true);
-            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0);
+            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0, 1);
             expect(activity.blocks.moveStackRelative).not.toHaveBeenCalled();
         });
 
@@ -433,7 +589,47 @@ describe("KeyboardController", () => {
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.DOWN }));
 
             expect(activity.inTempoWidget).toBe(true);
-            expect(activity.logo.tempo.slowDown).toHaveBeenCalledWith(0);
+            expect(activity.logo.tempo.slowDown).toHaveBeenCalledWith(0, 1);
+        });
+
+        it.each([
+            ["up", KEYCODE.UP, "speedUp"],
+            ["down", KEYCODE.DOWN, "slowDown"]
+        ])("changes the selected row by 1 BPM on the %s arrow", (_label, keyCode, method) => {
+            const activity = makeActivity();
+            activity.logo.tempo.activeBPMIndex = 1;
+            window.widgetWindows.isOpen.mockImplementation(name => name === "tempo");
+            const controller = createController(activity);
+
+            controller.__keyPressed(makeEvent({ keyCode }));
+
+            expect(activity.logo.tempo[method]).toHaveBeenCalledTimes(1);
+            expect(activity.logo.tempo[method]).toHaveBeenCalledWith(1, 1);
+        });
+
+        it.each([
+            ["up", KEYCODE.UP, "speedUp"],
+            ["down", KEYCODE.DOWN, "slowDown"]
+        ])("leaves the %s arrow to a BPM input being edited", (_label, keyCode, method) => {
+            const activity = makeActivity();
+            const inputs = [document.createElement("input"), document.createElement("input")];
+            inputs.forEach(input => document.body.appendChild(input));
+            activity.logo.tempo.BPMInputs = inputs;
+            activity.logo.tempo.activeBPMIndex = 1;
+            window.widgetWindows.isOpen.mockImplementation(name => name === "tempo");
+            const controller = createController(activity);
+
+            inputs[1].focus();
+            controller.__keyPressed(makeEvent({ keyCode }));
+            const callsWhileEditing = activity.logo.tempo[method].mock.calls.length;
+            inputs[1].blur();
+            controller.__keyPressed(makeEvent({ keyCode }));
+            inputs.forEach(input => input.remove());
+
+            expect(callsWhileEditing).toBe(0);
+            expect(activity.logo.tempo[method]).toHaveBeenCalledTimes(1);
+            expect(activity.logo.tempo[method]).toHaveBeenCalledWith(1, 1);
+            expect(activity.blocks.moveStackRelative).not.toHaveBeenCalled();
         });
 
         it("resets inTempoWidget and moves blocks when tempo widget is closed", () => {
@@ -445,7 +641,7 @@ describe("KeyboardController", () => {
             window.widgetWindows.isOpen.mockImplementation(name => name === "tempo");
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
             expect(activity.inTempoWidget).toBe(true);
-            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0);
+            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0, 1);
             expect(activity.blocks.moveStackRelative).not.toHaveBeenCalled();
 
             // Now simulate tempo widget closed
@@ -478,7 +674,7 @@ describe("KeyboardController", () => {
             window.widgetWindows.isOpen.mockImplementation(name => name === "tempo");
             controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
             expect(activity.inTempoWidget).toBe(true);
-            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0);
+            expect(activity.logo.tempo.speedUp).toHaveBeenCalledWith(0, 1);
             expect(rhythm.scrollEvent).not.toHaveBeenCalled();
 
             // Now simulate tempo widget closed

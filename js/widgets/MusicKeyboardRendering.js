@@ -64,6 +64,16 @@ const MusicKeyboardRendering = {
             getSelectedNotes
         } = deps;
 
+        // Scoped element lookup. the ids repeat across keyboard windows.
+        if (typeof this._mkbEl !== "function") {
+            this._mkbEl = id => {
+                if (this._widgetBody && typeof this._widgetBody.querySelector === "function") {
+                    return this._widgetBody.querySelector(`[id="${id}"]`);
+                }
+                return docById(id);
+            };
+        }
+
         // Black-key column indices that are gaps in the piano layout (no black
         // key between E-F and B-C) and are rendered as invisible spacers.
         const BLACKKEY_SPACER_INDICES = [
@@ -84,8 +94,9 @@ const MusicKeyboardRendering = {
         // an invisible spacer occupying a gap position in the piano layout.
         const appendSpacerKey = (parentEl, keyElement) => {
             parentEl.appendChild(keyElement);
-            keyElement.style.background = "transparent";
-            keyElement.style.border = "none";
+            keyElement.className = "spacer";
+            keyElement.style.setProperty("background", "transparent", "important");
+            keyElement.style.setProperty("border", "none", "important");
             keyElement.style.zIndex = "10";
             keyElement.style.position = "relative";
         };
@@ -98,7 +109,7 @@ const MusicKeyboardRendering = {
          * @param {boolean} playNote - Indicates whether to trigger note playback.
          */
         this._setNotes = function (colIndex, playNote) {
-            const start = docById("cells-" + colIndex).getAttribute("start");
+            const start = this._mkbEl("cells-" + colIndex).getAttribute("start");
 
             this._notesPlayed = this._notesPlayed.filter(function (ele) {
                 return ele.startTime !== parseInt(start, 10);
@@ -108,7 +119,7 @@ const MusicKeyboardRendering = {
             let silence = true;
             let row, cell, ele, dur;
             for (let j = 0; j < this.layout.length; j++) {
-                row = docById("mkb" + j);
+                row = this._mkbEl("mkb" + j);
                 cell = row.cells[colIndex];
                 if (cell.style.backgroundColor === "black") {
                     this._setNoteCell(j, colIndex, start, playNote);
@@ -117,7 +128,7 @@ const MusicKeyboardRendering = {
             }
 
             if (silence) {
-                ele = docById("cells-" + colIndex);
+                ele = this._mkbEl("cells-" + colIndex);
                 dur = ele.getAttribute("dur");
                 this._notesPlayed.push({
                     startTime: parseInt(start, 10),
@@ -151,7 +162,7 @@ const MusicKeyboardRendering = {
                 temp2 = resolveSynthNoteName(temp1, this.layout[n - j - 1].noteOctave);
             }
 
-            const ele = docById(j + ":" + colIndex);
+            const ele = this._mkbEl(j + ":" + colIndex);
             this._notesPlayed.push({
                 startTime: parseInt(start, 10),
                 noteOctave: temp2,
@@ -184,71 +195,219 @@ const MusicKeyboardRendering = {
          */
         this.makeClickable = function () {
             const selectedNotes = getSelectedNotes();
-            const rowNote = docById("mkbNoteDurationRow");
-            let cell;
+            const rowNote = this._mkbEl("mkbNoteDurationRow");
+            const roving = [];
+
+            const setRoving = target => {
+                if (!target) return;
+                for (const item of roving) {
+                    if (item && typeof item.setAttribute === "function") {
+                        item.setAttribute("tabindex", item === target ? "0" : "-1");
+                    }
+                }
+                this._mkbRovingId = target.getAttribute ? target.getAttribute("id") : null;
+            };
+
+            const focusRoving = target => {
+                if (!target) return;
+                setRoving(target);
+                if (typeof target.focus === "function") target.focus();
+            };
 
             for (let i = 0; i < selectedNotes.length; i++) {
-                cell = rowNote.cells[i];
+                let cell = rowNote.cells[i];
+                if (!cell) continue;
+
+                if (typeof cell.setAttribute === "function") {
+                    cell.setAttribute("tabindex", "-1");
+                    cell.setAttribute("role", "button");
+                    const duration = cell.textContent ? cell.textContent.trim() : "";
+                    cell.setAttribute(
+                        "aria-label",
+                        `${_("note duration")}${duration ? " " + duration : ""}, ${_(
+                            "column"
+                        )} ${i + 1}`
+                    );
+                }
+                roving.push(cell);
 
                 cell.onclick = event => {
-                    cell = event.target;
+                    const target = (event && event.currentTarget) || cell;
+                    setRoving(target);
                     this._createpiesubmenu(
-                        cell.getAttribute("id"),
-                        cell.getAttribute("start"),
-                        cell.getAttribute("dur")
+                        target.getAttribute("id"),
+                        target.getAttribute("start"),
+                        target.getAttribute("dur")
                     );
+                };
+                cell.onkeydown = event => {
+                    const target = (event && event.currentTarget) || cell;
+                    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                        if (typeof event.preventDefault === "function") event.preventDefault();
+                        const dir = event.key === "ArrowRight" ? 1 : -1;
+                        const next = rowNote.cells[i + dir];
+                        if (next) focusRoving(next);
+                        return;
+                    }
+                    if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+                        if (typeof event.preventDefault === "function") event.preventDefault();
+                        if (typeof event.stopPropagation === "function") event.stopPropagation();
+                        setRoving(target);
+                        this._createpiesubmenu(
+                            target.getAttribute("id"),
+                            target.getAttribute("start"),
+                            target.getAttribute("dur")
+                        );
+                    }
                 };
             }
 
-            let row, isMouseDown;
+            const grid = [];
             for (let i = 0; i < this.layout.length; i++) {
-                // The buttons get added to the embedded table.
-                row = docById("mkb" + i);
+                const row = this._mkbEl("mkb" + i);
+                if (!row) continue;
+                const rowCells = [];
                 for (let j = 0; j < row.cells.length; j++) {
-                    cell = row.cells[j];
-                    // Give each clickable cell a unique id
+                    const cell = row.cells[j];
                     cell.setAttribute("id", i + ":" + j);
+                    if (typeof cell.setAttribute === "function") {
+                        cell.setAttribute("tabindex", "-1");
+                        cell.setAttribute("role", "button");
 
-                    isMouseDown = false;
-
-                    cell.onmousedown = e => {
-                        cell = e.target;
-                        isMouseDown = true;
-                        const obj = cell.id.split(":");
-                        const j = Number(obj[1]);
-                        if (cell.style.backgroundColor === "black") {
-                            cell.style.backgroundColor = cell.getAttribute("cellColor");
-                            this._setNotes(j, false);
-                        } else {
-                            cell.style.backgroundColor = "black";
-                            this._setNotes(j, true);
+                        const notes = this.displayLayout || this.layout;
+                        const note = notes[notes.length - i - 1];
+                        const labelEl = this._mkbEl("labelcol" + i);
+                        let pitch =
+                            labelEl && labelEl.textContent ? labelEl.textContent.trim() : "";
+                        if (!pitch && note) {
+                            if (note.noteName === "drum") {
+                                pitch = note.voice;
+                            } else if (note.noteName === "hertz") {
+                                pitch = note.noteOctave + "HZ";
+                            } else if (typeof note.noteName === "string") {
+                                pitch = i18nSolfege(note.noteName) + note.noteOctave;
+                            } else if (note.noteName !== undefined) {
+                                pitch = String(note.noteName);
+                            }
                         }
+                        const timingCell = this._mkbEl("cells-" + j);
+                        const duration =
+                            timingCell && timingCell.textContent
+                                ? timingCell.textContent.trim()
+                                : "";
+                        const labelParts = [pitch || _("note"), `${_("column")} ${j + 1}`];
+                        if (duration) {
+                            labelParts.push(`${_("duration")} ${duration}`);
+                        }
+                        cell.setAttribute("aria-label", labelParts.join(", "));
+                        cell.setAttribute(
+                            "aria-pressed",
+                            cell.style.backgroundColor === "black" ? "true" : "false"
+                        );
+                    }
+                    rowCells.push(cell);
+                    roving.push(cell);
+                }
+                grid.push(rowCells);
+            }
+
+            let isMouseDown = false;
+            const toggleCell = targetCell => {
+                if (!targetCell || !targetCell.id) return;
+                const obj = targetCell.id.split(":");
+                const col = Number(obj[1]);
+                if (targetCell.style.backgroundColor === "black") {
+                    targetCell.style.backgroundColor = targetCell.getAttribute("cellColor");
+                    this._setNotes(col, false);
+                    if (typeof targetCell.setAttribute === "function") {
+                        targetCell.setAttribute("aria-pressed", "false");
+                    }
+                } else {
+                    targetCell.style.backgroundColor = "black";
+                    this._setNotes(col, true);
+                    if (typeof targetCell.setAttribute === "function") {
+                        targetCell.setAttribute("aria-pressed", "true");
+                    }
+                }
+            };
+
+            for (let i = 0; i < grid.length; i++) {
+                for (let j = 0; j < grid[i].length; j++) {
+                    const cell = grid[i][j];
+                    cell.onmousedown = event => {
+                        isMouseDown = true;
+                        setRoving((event && event.currentTarget) || cell);
+                        toggleCell((event && event.currentTarget) || cell);
                     };
 
-                    cell.onmouseover = () => {
+                    cell.onmouseover = event => {
                         if (isMouseDown) {
-                            if (cell.style.backgroundColor === "black") {
-                                cell.style.backgroundColor = cell.getAttribute("cellColor");
-                                this._setNotes(j, false);
-                            } else {
-                                cell.style.backgroundColor = "black";
-                                this._setNotes(j, true);
-                            }
+                            toggleCell((event && event.currentTarget) || cell);
                         }
                     };
 
                     cell.onmouseup = function () {
                         isMouseDown = false;
                     };
+
+                    cell.onkeydown = event => {
+                        const target = (event && event.currentTarget) || cell;
+                        let dr = 0;
+                        let dc = 0;
+                        if (event.key === "ArrowLeft") dc = -1;
+                        else if (event.key === "ArrowRight") dc = 1;
+                        else if (event.key === "ArrowUp") dr = -1;
+                        else if (event.key === "ArrowDown") dr = 1;
+
+                        if (dr !== 0 || dc !== 0) {
+                            if (typeof event.preventDefault === "function") event.preventDefault();
+                            if (typeof event.stopPropagation === "function")
+                                event.stopPropagation();
+                            const nr = i + dr;
+                            const nc = j + dc;
+                            if (grid[nr] && grid[nr][nc]) {
+                                focusRoving(grid[nr][nc]);
+                            } else if (dr === -1 && i === 0 && rowNote.cells[j]) {
+                                focusRoving(rowNote.cells[j]);
+                            }
+                            return;
+                        }
+
+                        if (
+                            event.key === "Enter" ||
+                            event.key === " " ||
+                            event.key === "Spacebar"
+                        ) {
+                            if (typeof event.preventDefault === "function") event.preventDefault();
+                            if (typeof event.stopPropagation === "function")
+                                event.stopPropagation();
+                            setRoving(target);
+                            toggleCell(target);
+                        }
+                    };
+
+                    // Assistive technologies can activate a button with a click
+                    // (detail 0) without a preceding mousedown or keydown.
+                    cell.onclick = event => {
+                        if (event && event.detail === 0) {
+                            const target = (event && event.currentTarget) || cell;
+                            setRoving(target);
+                            toggleCell(target);
+                        }
+                    };
                 }
             }
+
+            let active = roving.find(c => c && c.id === this._mkbRovingId);
+            if (!active) active = roving[0] || null;
+            if (active) setRoving(active);
         };
 
         /**
          * Update the widget window size based on whether it is maximized or not.
          */
         this._updateWidgetWindowSize = function () {
-            const outerDiv = docById("mkbOuterDiv");
+            const outerDiv = this._mkbEl("mkbOuterDiv");
             if (!outerDiv) return;
 
             if (this.widgetWindow._maximized) {
@@ -259,12 +418,12 @@ const MusicKeyboardRendering = {
                 outerDiv.style.height = "calc(100vh - 64px)";
                 outerDiv.style.width = "calc(200vh - 64px)";
 
-                const keyboardHolder = docById("keyboardHolder2");
+                const keyboardHolder = this._mkbEl("keyboardHolder2");
                 if (keyboardHolder) {
                     keyboardHolder.style.width = "calc(200vh - 64px)";
                 }
 
-                const innerDiv = docById("mkbInnerDiv");
+                const innerDiv = this._mkbEl("mkbInnerDiv");
                 if (innerDiv) {
                     innerDiv.style.width = "95.5vw";
                     innerDiv.style.height = "auto";
@@ -280,7 +439,7 @@ const MusicKeyboardRendering = {
                 this.widgetWindow.getWidgetBody().style.width = "1000px";
                 outerDiv.style.width = w + "px";
 
-                const innerDiv = docById("mkbInnerDiv");
+                const innerDiv = this._mkbEl("mkbInnerDiv");
                 if (innerDiv) {
                     innerDiv.style.height = "auto";
                 }
@@ -333,10 +492,10 @@ const MusicKeyboardRendering = {
                     this._cellScale * MATRIXSOLFEHEIGHT * (this.displayLayout.length + 4) + "px";
             }
 
-            outerDiv.style.backgroundColor = "white";
+            outerDiv.style.backgroundColor = "var(--color-bg-secondary)";
             outerDiv.style.marginTop = "15px";
 
-            docById("mkbInnerDiv").style.marginLeft = 0;
+            this._mkbEl("mkbInnerDiv").style.marginLeft = 0;
 
             if (selectedNotes.length < 1) {
                 outerDiv.replaceChildren();
@@ -392,7 +551,7 @@ const MusicKeyboardRendering = {
                 cellTable.setAttribute("cellpadding", "0px");
                 cellTable.id = `mkbCellTable${j}`;
                 mkbCell.append(cellTable);
-                mkbCellTable = docById("mkbCellTable" + j);
+                mkbCellTable = this._mkbEl("mkbCellTable" + j);
                 mkbCellTable.style.marginTop = "-1px";
 
                 // We'll use this element to put the clickable notes for this row.
@@ -433,7 +592,7 @@ const MusicKeyboardRendering = {
                     this._noteWidth(Math.max.apply(Math, selectedNotes[j].duration)) * 2 + "px";
                 n = this.displayLayout.length;
                 for (let i = 0; i < this.displayLayout.length; i++) {
-                    row = docById("mkb" + i);
+                    row = this._mkbEl("mkb" + i);
                     cell = row.insertCell();
                     cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + 1 + "px";
                     cell.style.width = noteMaxWidth;
@@ -463,7 +622,7 @@ const MusicKeyboardRendering = {
                 }
 
                 dur = toFraction(Math.max.apply(Math, selectedNotes[j].duration));
-                row = docById("mkbNoteDurationRow");
+                row = this._mkbEl("mkbNoteDurationRow");
                 cell = row.insertCell();
                 cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + 1 + "px";
                 cell.style.width = noteMaxWidth;
@@ -490,8 +649,6 @@ const MusicKeyboardRendering = {
          * It sets up event handling for key presses on the keyboard.
          */
         this._createKeyboard = function () {
-            this._cacheDocumentKeyHandlers();
-            document.onkeydown = null;
             const mkbKeyboardDiv = this.keyboardDiv;
             mkbKeyboardDiv.style.display = "flex";
             mkbKeyboardDiv.style.visibility = "visible";
@@ -521,11 +678,10 @@ const MusicKeyboardRendering = {
             keyboardHolder2.style.bottom = "10px";
             keyboardHolder2.style.left = "0px";
             keyboardHolder2.style.height = "145px";
-            keyboardHolder2.style.backgroundColor = "white";
-            const blackTables = document.getElementsByClassName("black");
-            blackTables[0].style.top = "1px";
-            blackTables[0].style.borderSpacing = "0px 0px 20px";
-            blackTables[0].style.borderCollapse = "separate";
+            keyboardHolder2.style.backgroundColor = "var(--color-bg-secondary)";
+            blackTable.style.top = "1px";
+            blackTable.style.borderSpacing = "0px 0px 20px";
+            blackTable.style.borderCollapse = "separate";
 
             whiteRow.replaceChildren();
             blackRowElement.replaceChildren();
@@ -550,8 +706,8 @@ const MusicKeyboardRendering = {
             let myrow2Id = 0;
             let myrow3Id = 0;
 
-            let parenttbl = document.getElementById("myrow");
-            let parenttbl2 = document.getElementById("myrow2");
+            let parenttbl = this._mkbEl("myrow");
+            let parenttbl2 = this._mkbEl("myrow2");
             let newel, newel2, nname;
 
             for (let p = 0; p < this.displayLayout.length; p++) {
@@ -836,7 +992,7 @@ const MusicKeyboardRendering = {
                     continue;
                 }
                 this.loadHandler(
-                    document.getElementById(this.idContainer[i][0]),
+                    this._mkbEl(this.idContainer[i][0]),
                     i,
                     this.idContainer[i][1],
                     this.displayLayout

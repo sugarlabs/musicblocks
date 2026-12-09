@@ -98,6 +98,8 @@ global.Oscilloscope = jest.fn();
 global.Oscilloscope.dependencies = ["widgets/oscilloscope"];
 global.ModeWidget = jest.fn();
 global.ModeWidget.dependencies = ["widgets/modewidget"];
+global.ChordBuilderWidget = jest.fn();
+global.ChordBuilderWidget.dependencies = ["widgets/ChordBuilderAudio", "widgets/chordbuilder"];
 global.StatusMatrix = jest.fn(() => ({ init: jest.fn() }));
 global.Tempo = jest.fn(() => ({ BPMBlocks: [], BPMs: [], init: jest.fn() }));
 global.Tempo.dependencies = [
@@ -175,6 +177,8 @@ global.MusicKeyboard = jest.fn();
 global.MusicKeyboard.dependencies = [
     "widgets/MusicKeyboardEditing",
     "widgets/MusicKeyboardRendering",
+    "widgets/MusicKeyboardPlayback",
+    "widgets/MusicKeyboardInput",
     "widgets/musickeyboard"
 ];
 global.PhraseMaker = jest.fn();
@@ -352,6 +356,7 @@ describe("setupWidgetBlocks", () => {
             expect(getBlock("timbre")).toBeDefined();
             expect(getBlock("tempo")).toBeDefined();
             expect(getBlock("meterwidget")).toBeDefined();
+            expect(getBlock("chordbuilder")).toBeDefined();
             expect(activity.blockTypes).toEqual([
                 "aidebugger",
                 "envelope",
@@ -362,6 +367,7 @@ describe("setupWidgetBlocks", () => {
                 "timbre",
                 "temperament",
                 "modewidget",
+                "chordbuilder",
                 "meterwidget",
                 "tempo",
                 "sampler",
@@ -497,7 +503,7 @@ describe("setupWidgetBlocks", () => {
 
             // Second call: proceeds
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
 
@@ -554,7 +560,13 @@ describe("setupWidgetBlocks", () => {
             runBlock(widget([], []));
 
             expect(logo.inPitchDrumMatrix).toBe(true);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("pdmBlk", 0, "_pitchdrummatrix_0");
+            // So the selected cells are saved on this block.
+            expect(logo.pitchDrumMatrix.blockNo).toBe("pdmBlk");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "pdmBlk",
+                0,
+                "_pitchdrummatrix_0_pdmBlk"
+            );
         });
 
         it("stops recording once the block has run, so later notes play", () => {
@@ -613,8 +625,101 @@ describe("setupWidgetBlocks", () => {
         it("sets dispatch block and listener", () => {
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("meterBlk", 0, "_meterwidget_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "meterBlk",
+                0,
+                "_meterwidget_0_meterBlk"
+            );
             expect(logo.setTurtleListener).toHaveBeenCalled();
+        });
+
+        // Meter 3 beats with the beat value 1 / 4, or as one number block.
+        const openMeterWidget = beatValueBlocks => {
+            activity.blocks.blockList = {
+                1: { name: "meter", connections: [null, 2, 3] },
+                2: { name: "number", value: 3 },
+                ...beatValueBlocks
+            };
+            global.MeterWidget.mockClear();
+            getBlock("meterwidget").flow(["childBlk"], logo, 0, "meterBlk");
+            logo._meterBlock = 1;
+            logo.setTurtleListener.mock.calls[0][2]();
+        };
+
+        it("opens the widget for a beat value of 1 / 4", () => {
+            openMeterWidget({
+                3: { name: "divide", value: 0.25, connections: [1, 4, 5] },
+                4: { name: "number", value: 1 },
+                5: { name: "number", value: 4 }
+            });
+
+            expect(global.MeterWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it("opens the widget for a beat value given as one number", () => {
+            openMeterWidget({ 3: { name: "number", value: 0.25, connections: [1] } });
+
+            expect(global.MeterWidget).toHaveBeenCalledTimes(1);
+            expect(logo.insideMeterWidget).toBe(false);
+        });
+
+        it("opens the widget for a beat value of 0 + 0.25", () => {
+            openMeterWidget({
+                3: { name: "plus", value: 0.25, connections: [1, 4, 5] },
+                4: { name: "number", value: 0 },
+                5: { name: "number", value: 0.25 }
+            });
+
+            expect(global.MeterWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ["is 0", { 3: { name: "number", value: 0, connections: [1] } }],
+            [
+                "is 1 - 1",
+                {
+                    3: { name: "minus", value: 0, connections: [1, 4, 5] },
+                    4: { name: "number", value: 1 },
+                    5: { name: "number", value: 1 }
+                }
+            ],
+            [
+                "is 0 / 4",
+                {
+                    3: { name: "divide", value: 0 / 4, connections: [1, 4, 5] },
+                    4: { name: "number", value: 0 },
+                    5: { name: "number", value: 4 }
+                }
+            ],
+            [
+                "is -1 / 4",
+                {
+                    3: { name: "divide", value: -1 / 4, connections: [1, 4, 5] },
+                    4: { name: "number", value: -1 },
+                    5: { name: "number", value: 4 }
+                }
+            ],
+            [
+                "is 1 / -4",
+                {
+                    3: { name: "divide", value: 1 / -4, connections: [1, 4, 5] },
+                    4: { name: "number", value: 1 },
+                    5: { name: "number", value: -4 }
+                }
+            ],
+            [
+                "has no denominator",
+                {
+                    3: { name: "divide", value: 0, connections: [1, 4, null] },
+                    4: { name: "number", value: 1 }
+                }
+            ],
+            ["is missing", {}]
+        ])("does not open the widget when the beat value %s", (_label, beatValueBlocks) => {
+            openMeterWidget(beatValueBlocks);
+
+            expect(global.MeterWidget).not.toHaveBeenCalled();
+            expect(logo.insideMeterWidget).toBe(false);
         });
     });
 
@@ -624,6 +729,55 @@ describe("setupWidgetBlocks", () => {
             const result = modeWidget.flow(["childBlk"], logo, 0, "modeBlk");
             expect(logo.insideModeWidget).toBe(true);
             expect(result).toEqual(["childBlk", 1]);
+        });
+    });
+
+    describe("ChordBuilderBlock", () => {
+        it("sets insideChordBuilder and returns child block", () => {
+            const chordBuilder = getBlock("chordbuilder");
+            const result = chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
+            expect(logo.insideChordBuilder).toBe(true);
+            expect(result).toEqual(["childBlk", 1]);
+        });
+
+        it("shows existing widget window if widget already exists", () => {
+            const chordBuilder = getBlock("chordbuilder");
+            chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
+
+            const showMock = jest.fn();
+            logo.chordBuilderWidget = { widgetWindow: { show: showMock } };
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+
+            listener();
+            expect(showMock).toHaveBeenCalled();
+            expect(logo.insideChordBuilder).toBe(false);
+        });
+
+        it("does not trigger second load and resets flag if widget is loading", () => {
+            const chordBuilder = getBlock("chordbuilder");
+            chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
+
+            logo.chordBuilderWidget = "loading";
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            global.ChordBuilderWidget.mockClear();
+
+            listener();
+            expect(global.ChordBuilderWidget).not.toHaveBeenCalled();
+            expect(logo.insideChordBuilder).toBe(false);
+        });
+
+        it("clears loading placeholder and resets insideChordBuilder if widget construction fails", () => {
+            const chordBuilder = getBlock("chordbuilder");
+            chordBuilder.flow(["childBlk"], logo, 0, "chordBlk");
+
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            global.ChordBuilderWidget.mockImplementationOnce(() => {
+                throw new Error("Load failed");
+            });
+
+            listener();
+            expect(logo.chordBuilderWidget).toBeNull();
+            expect(logo.insideChordBuilder).toBe(false);
         });
     });
 
@@ -696,7 +850,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
             expect(logo.aiDebugger).toBeDefined();
             expect(logo.sample).not.toBe(logo.aiDebugger);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it("does not depend on sampler state being initialized", () => {
@@ -711,8 +869,23 @@ describe("setupWidgetBlocks", () => {
 
             const result = aiDebugger.flow(["childBlk"], logo, 0, "debuggerBlk");
             expect(result).toEqual(["childBlk", 1]);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
+
+        it.each(["aidebugger", "reflection"])(
+            "gives the %s block a hidden block below its clamp to open the window from",
+            name => {
+                const macro = getBlock(name).macroFunc(0, 0);
+                const tail = macro[macro[0][4][2]];
+                expect(macro[0][4]).toHaveLength(3);
+                expect(tail[1]).toBe("hiddennoflow");
+                expect(tail[4]).toEqual([0, null]);
+            }
+        );
     });
 
     describe("First-Click Flow (Lazy Loading)", () => {
@@ -727,10 +900,12 @@ describe("setupWidgetBlocks", () => {
         it("gives the Music Keyboard the turtle that ran the block (#9337)", () => {
             const keyboard = getBlock("musickeyboard");
             let turtleAtInit = null;
-            logo.musicKeyboard = {
-                init: jest.fn(() => {
-                    turtleAtInit = logo.musicKeyboard.turtle;
-                })
+            logo.musicKeyboards = {
+                kbdBlk: {
+                    init: jest.fn(() => {
+                        turtleAtInit = logo.musicKeyboards.kbdBlk.turtle;
+                    })
+                }
             };
 
             keyboard.flow(["childBlk"], logo, 2, "kbdBlk");
@@ -743,8 +918,13 @@ describe("setupWidgetBlocks", () => {
         it("opens each turtle's Music Keyboard with that turtle, whatever ran in between", () => {
             const keyboard = getBlock("musickeyboard");
             const turtlesAtInit = [];
-            logo.musicKeyboard = {
-                init: jest.fn(() => turtlesAtInit.push(logo.musicKeyboard.turtle))
+            logo.musicKeyboards = {
+                kbdBlk1: {
+                    init: jest.fn(() => turtlesAtInit.push(logo.musicKeyboards.kbdBlk1.turtle))
+                },
+                kbdBlk2: {
+                    init: jest.fn(() => turtlesAtInit.push(logo.musicKeyboards.kbdBlk2.turtle))
+                }
             };
 
             // Two turtles run Music Keyboard blocks before either listener fires.
@@ -761,10 +941,61 @@ describe("setupWidgetBlocks", () => {
 
         it("returns interruption and triggers runFromBlockNow for MusicKeyboardBlock", () => {
             const keyboard = getBlock("musickeyboard");
-            logo.musicKeyboard = null;
+            logo.musicKeyboards = {};
             const res = keyboard.flow(["childBlk"], logo, 0, "kbdBlk", "received");
             expect(res).toEqual([null, 0, true]);
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "kbdBlk", true, "received");
+        });
+
+        it("gives each Music Keyboard block its own keyboard instance", () => {
+            const keyboard = getBlock("musickeyboard");
+            logo.musicKeyboards = {};
+
+            // First pass lazy-loads; the re-run (mocked here) sets the instance active.
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk1", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk1", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk2", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk2", "received");
+
+            expect(logo.musicKeyboards.kbdBlk1).toBeDefined();
+            expect(logo.musicKeyboards.kbdBlk2).toBeDefined();
+            // The second block must not reuse (or overwrite) the first block's keyboard.
+            expect(logo.musicKeyboards.kbdBlk1).not.toBe(logo.musicKeyboards.kbdBlk2);
+            expect(logo.musicKeyboards.kbdBlk1.blockNo).toBe("kbdBlk1");
+            expect(logo.musicKeyboards.kbdBlk2.blockNo).toBe("kbdBlk2");
+        });
+
+        it("routes rows to the keyboard of the turtle that ran the block", () => {
+            const keyboard = getBlock("musickeyboard");
+            const kb1 = { instruments: [], noteNames: [], octaves: [], addRowBlock: jest.fn() };
+            const kb2 = { instruments: [], noteNames: [], octaves: [], addRowBlock: jest.fn() };
+            logo.musicKeyboards = { kbdBlk1: kb1, kbdBlk2: kb2 };
+            logo.musicKeyboardByTurtle = {};
+
+            keyboard.flow(["childBlk"], logo, 1, "kbdBlk1", "received");
+            keyboard.flow(["childBlk"], logo, 2, "kbdBlk2", "received");
+
+            // Both blocks ran, but a turtle's rows must resolve to its own keyboard.
+            const kb1Sink = logo.musicKeyboardByTurtle[1] || logo.musicKeyboard;
+            kb1Sink.instruments.push("snare");
+
+            expect(kb1.instruments).toContain("snare");
+            expect(kb2.instruments).not.toContain("snare");
+        });
+
+        it("points logo.musicKeyboard at the block that ran, so clamps land on it", () => {
+            const keyboard = getBlock("musickeyboard");
+            logo.musicKeyboards = {};
+
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk1", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk1", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk2", "received");
+            keyboard.flow(["childBlk"], logo, 0, "kbdBlk2", "received");
+
+            // The second block ran last, so its pitch/drum/meter rows must land
+            // on the second keyboard, not the first.
+            expect(logo.musicKeyboard).toBe(logo.musicKeyboards.kbdBlk2);
+            expect(logo.inMusicKeyboard).toBe(true);
         });
 
         it("returns interruption and triggers runFromBlockNow for MatrixBlock (PhraseMaker)", () => {
@@ -788,6 +1019,226 @@ describe("setupWidgetBlocks", () => {
             expect(res).toEqual([null, 0, true]);
             // Should not trigger another runFromBlockNow or lazy load callback
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Loading widget modules with RequireJS", () => {
+        let loads;
+        const failLoad = load => load.ids.forEach(id => load.onError({ requireModules: [id] }));
+
+        beforeEach(() => {
+            loads = [];
+            global.define = Object.assign(jest.fn(), { amd: {} });
+            global.requirejs = Object.assign(
+                jest.fn((ids, done, onError) => loads.push({ ids, done, onError })),
+                { undef: jest.fn() }
+            );
+            logo.runGeneration = 0;
+            logo.doStopTurtles = jest.fn(() => (logo.runGeneration += 1));
+            global.Oscilloscope.mockClear();
+            global.ChordBuilderWidget.mockClear();
+        });
+
+        afterEach(() => {
+            delete global.define;
+            delete global.requirejs;
+        });
+
+        const runTemperament = receivedArg =>
+            getBlock("temperament").flow([0, "childBlk"], logo, 0, "tempBlk", receivedArg);
+
+        it("resumes the block once the modules arrive", () => {
+            expect(runTemperament("received")).toEqual([null, 0, true]);
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+
+            loads[0].done();
+
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, "tempBlk", true, "received");
+        });
+
+        it("reports a failed load once, stops the run and fetches again on the next try", () => {
+            runTemperament("received");
+            failLoad(loads[0]);
+
+            expect(global.requirejs.undef.mock.calls).toEqual(loads[0].ids.map(id => [id]));
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(logo.doStopTurtles).toHaveBeenCalledTimes(1);
+            expect(logo.temperament).toBeNull();
+
+            runTemperament("received");
+            // RequireJS also calls back the failed request once the retry loads the modules.
+            loads[0].done();
+            loads[1].done();
+
+            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(logo.temperament).not.toBe("loading");
+        });
+
+        it("does not resume a block from a run that was stopped while loading", () => {
+            runTemperament("received");
+            logo.runGeneration += 2;
+
+            loads[0].done();
+
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(logo.temperament).not.toBe("loading");
+        });
+
+        it("resumes only the block run again after a stop while loading", () => {
+            runTemperament("first run");
+            logo.runGeneration += 2;
+            runTemperament("second run");
+
+            expect(loads).toHaveLength(1);
+            loads[0].done();
+
+            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(
+                logo,
+                0,
+                "tempBlk",
+                true,
+                "second run"
+            );
+        });
+
+        it("does not resume the next waiting block once a resumed one stops the run", () => {
+            const temperament = getBlock("temperament");
+            temperament.flow([0, "childBlk"], logo, 0, "tempBlk1", "received");
+            temperament.flow([0, "childBlk"], logo, 1, "tempBlk2", "received");
+            logo.runFromBlockNow.mockImplementation(() => logo.doStopTurtles());
+
+            loads[0].done();
+
+            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(1);
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(
+                logo,
+                0,
+                "tempBlk1",
+                true,
+                "received"
+            );
+        });
+
+        it("stays quiet about a failed load from a run that was stopped", () => {
+            runTemperament("received");
+            logo.runGeneration += 2;
+
+            failLoad(loads[0]);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(logo.doStopTurtles).not.toHaveBeenCalled();
+            expect(logo.temperament).toBeNull();
+        });
+
+        describe("from a clamp listener", () => {
+            const runOscilloscopeListener = () => {
+                getBlock("oscilloscope").flow(["childBlk"], logo, 0, "oscBlk");
+                logo.setTurtleListener.mock.calls[0][2]();
+            };
+
+            it("opens the widget once the modules arrive", () => {
+                runOscilloscopeListener();
+                loads[0].done();
+
+                expect(global.Oscilloscope).toHaveBeenCalledTimes(1);
+                expect(logo.inOscilloscope).toBe(false);
+            });
+
+            it("does not open the widget for a run that was stopped while loading", () => {
+                runOscilloscopeListener();
+                logo.runGeneration += 1;
+                loads[0].done();
+
+                expect(global.Oscilloscope).not.toHaveBeenCalled();
+                expect(logo.Oscilloscope).toBeNull();
+            });
+
+            it("reports a failed load and leaves the oscilloscope mode", () => {
+                runOscilloscopeListener();
+                failLoad(loads[0]);
+
+                expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(logo.inOscilloscope).toBe(false);
+                expect(global.Oscilloscope).not.toHaveBeenCalled();
+            });
+
+            it("lets the Chord Builder load again after a load from a stopped run", () => {
+                getBlock("chordbuilder").flow(["childBlk"], logo, 0, "chordBlk");
+                logo.setTurtleListener.mock.calls[0][2]();
+                logo.runGeneration += 1;
+                loads[0].done();
+
+                expect(global.ChordBuilderWidget).not.toHaveBeenCalled();
+                expect(logo.chordBuilderWidget).toBeNull();
+            });
+        });
+    });
+
+    describe("TemperamentBlock", () => {
+        let temperament;
+
+        beforeEach(() => {
+            temperament = getBlock("temperament");
+            logo.temperament = { inTemperament: null, scale: null, init: jest.fn() };
+            logo.synth.temperamentChanged = jest.fn();
+        });
+
+        it("does not throw when the pitch arg has been removed", () => {
+            // connections[2] is where the pitch block docks; a user can drag it
+            // out of the clamp, leaving the slot empty.
+            activity.blocks.blockList["tempBlk"] = {
+                connections: [null, "nameBlk", null, "hiddenBlk"]
+            };
+            expect(() =>
+                temperament.flow(["equal", "childBlk"], logo, 0, "tempBlk", "received")
+            ).not.toThrow();
+            expect(logo.temperament.scale).toBeNull();
+        });
+
+        it("does not throw when a block under the pitch arg has been removed", () => {
+            // Pitch is still docked, but one of the blocks it reads from (here the
+            // set-key notename) has been dragged out, leaving that slot empty.
+            activity.blocks.blockList["tempBlk"] = {
+                connections: [null, "nameBlk", "pitchBlk", "hiddenBlk"]
+            };
+            activity.blocks.blockList["pitchBlk"] = {
+                name: "pitch",
+                connections: ["tempBlk", "noteBlk", "octaveBlk", "setKeyBlk"]
+            };
+            activity.blocks.blockList["noteBlk"] = { value: "C" };
+            activity.blocks.blockList["octaveBlk"] = { value: 4 };
+            activity.blocks.blockList["setKeyBlk"] = {
+                connections: ["pitchBlk", null, "modeBlk"]
+            };
+            activity.blocks.blockList["modeBlk"] = { value: "major" };
+
+            expect(() =>
+                temperament.flow(["equal", "childBlk"], logo, 0, "tempBlk", "received")
+            ).not.toThrow();
+            expect(logo.temperament.scale).toBeNull();
+        });
+
+        it("sets the scale and starting pitch when the full pitch chain is docked", () => {
+            activity.blocks.blockList["tempBlk"] = {
+                connections: [null, "nameBlk", "pitchBlk", "hiddenBlk"]
+            };
+            activity.blocks.blockList["pitchBlk"] = {
+                name: "pitch",
+                connections: ["tempBlk", "noteBlk", "octaveBlk", "setKeyBlk"]
+            };
+            activity.blocks.blockList["noteBlk"] = { value: "D" };
+            activity.blocks.blockList["octaveBlk"] = { value: 4 };
+            activity.blocks.blockList["setKeyBlk"] = {
+                connections: ["pitchBlk", "keyNameBlk", "modeBlk"]
+            };
+            activity.blocks.blockList["keyNameBlk"] = { value: "C" };
+            activity.blocks.blockList["modeBlk"] = { value: "major" };
+
+            temperament.flow(["equal", "childBlk"], logo, 0, "tempBlk", "received");
+
+            expect(logo.temperament.scale).toEqual(["C", "major"]);
+            expect(logo.synth.startingPitch).toBe("D4");
         });
     });
 
@@ -938,6 +1389,25 @@ describe("setupWidgetBlocks", () => {
             expect(logo.reflection.init).toHaveBeenCalledTimes(1);
             expect(logo.inReflectionMatrix).toBe(false);
         });
+
+        it("leaves the Status widget's fields alone", () => {
+            const reflection = getBlock("reflection");
+            const fields = [
+                ["xBlk", "x"],
+                ["bpmBlk", "bpm"]
+            ];
+            logo.statusFields = fields;
+
+            reflection.flow(["childBlk"], logo, 0, "reflBlk", "received");
+            reflection.flow(["childBlk"], logo, 0, "reflBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+
+            expect(logo.statusFields).toBe(fields);
+            expect(logo.statusFields).toEqual([
+                ["xBlk", "x"],
+                ["bpmBlk", "bpm"]
+            ]);
+        });
     });
 
     describe("Widget dependency resolution", () => {
@@ -964,7 +1434,6 @@ describe("setupWidgetBlocks", () => {
                 ["arpeggio", "Arpeggio"],
                 ["pitchDrumMatrix", "PitchDrumMatrix"],
                 ["pitchSlider", "PitchSlider"],
-                ["musicKeyboard", "MusicKeyboard"],
                 ["pitchStaircase", "PitchStaircase"],
                 ["rhythmRuler", "RhythmRuler"],
                 ["phraseMaker", "PhraseMaker"],
@@ -976,7 +1445,8 @@ describe("setupWidgetBlocks", () => {
             const lazyLoadWidgetSites = [
                 ["meterWidget", "MeterWidget"],
                 ["Oscilloscope", "Oscilloscope"],
-                ["modeWidget", "ModeWidget"]
+                ["modeWidget", "ModeWidget"],
+                ["chordBuilderWidget", "ChordBuilderWidget"]
             ];
 
             const notWired = [];
@@ -987,6 +1457,13 @@ describe("setupWidgetBlocks", () => {
                 if (!callSite.test(widgetBlocksSource)) {
                     notWired.push(`_ensureWidget("${widgetKey}") is missing a dependency fallback`);
                 }
+            }
+            // Music Keyboard lazy-loads per block, not via _ensureWidget.
+            const musicKeyboardCallSite = new RegExp(
+                `_getWidgetDependencies\\(\\s*typeof MusicKeyboard !== "undefined" \\? MusicKeyboard : null,`
+            );
+            if (!musicKeyboardCallSite.test(widgetBlocksSource)) {
+                notWired.push(`musicKeyboard is missing a dependency fallback`);
             }
             for (const [widgetKey, className] of lazyLoadWidgetSites) {
                 const callSite = new RegExp(
@@ -1023,15 +1500,109 @@ describe("setupWidgetBlocks", () => {
         });
 
         it.each([
+            ["pitchslider", "pitchSlider", "inPitchSlider", "_pitchslider_"],
+            ["pitchstaircase", "pitchStaircase", "inPitchStaircase", "_pitchstaircase_"]
+        ])("%s opens after its body completes and stops collecting", (type, key, flag, prefix) => {
+            const widget = { init: jest.fn() };
+            logo[key] = widget;
+
+            expect(getBlock(type).flow(["childBlk"], logo, 0, 42)).toEqual(["childBlk", 1]);
+            expect(logo[flag]).toBe(true);
+            expect(widget.init).not.toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(42, 0, `${prefix}0_42`);
+
+            const [turtle, name, complete] = logo.setTurtleListener.mock.calls[0];
+            expect([turtle, name]).toEqual([0, `${prefix}0_42`]);
+            complete();
+
+            expect(widget.init).toHaveBeenCalledWith(activity);
+            expect(logo[flag]).toBe(false);
+        });
+
+        it.each([
+            ["matrix", "phraseMaker", "_matrix_"],
+            ["legobricks", "legoWidget", "_legobricks_"]
+        ])("%s opens the owning block's collected rows on completion", (type, key, prefix) => {
+            const widget = {
+                clearBlocks: jest.fn(),
+                init: jest.fn(),
+                addNotes: jest.fn(),
+                makeClickable: jest.fn()
+            };
+            logo[key] = widget;
+
+            expect(getBlock(type).flow(["childBlk"], logo, 0, 42)).toEqual(["childBlk", 1]);
+            expect(widget.clearBlocks).toHaveBeenCalledTimes(1);
+            expect(widget.rowLabels).toEqual([]);
+            expect(widget.blockNo).toBe(42);
+            expect(widget.init).not.toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(42, 0, `${prefix}0_42`);
+
+            widget.rowLabels.push("do");
+            if (type === "matrix") logo.tupletRhythms.push(["rhythm", 1, 4]);
+            const [turtle, name, complete] = logo.setTurtleListener.mock.calls[0];
+            expect([turtle, name]).toEqual([0, `${prefix}0_42`]);
+            complete();
+
+            expect(widget.init.mock.calls).toEqual([
+                type === "matrix" ? [activity, 0] : [activity]
+            ]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("tells the Rhythm Maker which block opened it, so its edits are saved there", () => {
+            logo.rhythmRuler = { Rulers: [[[1], []]], Drums: [3] };
+
+            getBlock("rhythmruler2").flow(["childBlk"], logo, 0, "rrBlk");
+
+            expect(logo.rhythmRuler.rulerBlock).toBe("rrBlk");
+            expect(logo.rhythmRuler.Rulers).toEqual([]);
+        });
+
+        it("arpeggiomatrix sets logo.inArpeggio to true and listener resets it to false", () => {
+            let capturedListener;
+            logo.setTurtleListener = jest.fn((turtle, name, cb) => {
+                capturedListener = cb;
+            });
+            logo.setDispatchBlock = jest.fn();
+            logo.arpeggio = { defaultCols: 4, notesToPlay: [], init: jest.fn() };
+
+            const block = getBlock("arpeggiomatrix");
+            block.flow([4, "childBlk"], logo, 0, "arpBlk", [null, 0]);
+
+            expect(logo.inArpeggio).toBe(true);
+            expect(logo.arpeggioTurtle).toBe(0);
+            expect(capturedListener).toBeDefined();
+
+            capturedListener();
+            expect(logo.inArpeggio).toBe(false);
+            expect(logo.arpeggioTurtle).toBeNull();
+            expect(logo.arpeggio.init).toHaveBeenCalledWith(activity);
+        });
+
+        it("rejects overlapping arpeggiomatrix clamps to protect active collection state", () => {
+            logo.arpeggio = { defaultCols: 4, notesToPlay: ["existing"], init: jest.fn() };
+            logo.inArpeggio = true;
+            logo.arpeggioTurtle = 0;
+
+            const block = getBlock("arpeggiomatrix");
+            const result = block.flow([4, "childBlk"], logo, 1, "arpBlk2", [null, 0]);
+
+            expect(result).toEqual([null, 0]);
+            expect(logo.arpeggio.notesToPlay).toEqual(["existing"]);
+        });
+
+        it.each([
             ["meterwidget", "meterBlk", "meterWidget", global.MeterWidget],
             ["oscilloscope", "oscBlk", "Oscilloscope", global.Oscilloscope],
-            ["modewidget", "modeBlk", "modeWidget", global.ModeWidget]
+            ["modewidget", "modeBlk", "modeWidget", global.ModeWidget],
+            ["chordbuilder", "chordBlk", "chordBuilderWidget", global.ChordBuilderWidget]
         ])("%s lazy-loads its widget once its listener fires", (type, blk, logoKey, Widget) => {
             if (type === "meterwidget") {
                 activity.blocks.blockList = {
                     1: { connections: [null, 2, 3] },
                     2: { value: 4 },
-                    3: { connections: [null, 4, 5] },
+                    3: { name: "divide", connections: [null, 4, 5] },
                     4: { value: 1 },
                     5: { value: 4 }
                 };
@@ -1054,7 +1625,7 @@ describe("setupWidgetBlocks", () => {
             activity.blocks.blockList = {
                 1: { connections: [null, 2, 3] },
                 2: { value: 4 },
-                3: { connections: [null, 4, 5] },
+                3: { name: "divide", connections: [null, 4, 5] },
                 4: { value: 1 },
                 5: { value: 4 }
             };
@@ -1088,7 +1659,7 @@ describe("setupWidgetBlocks", () => {
             activity.blocks.blockList = {
                 1: { connections: [null, 2, 3] },
                 2: { value: 4 },
-                3: { connections: [null, 4, 5] },
+                3: { name: "divide", connections: [null, 4, 5] },
                 4: { value: 1 },
                 5: { value: 4 }
             };
@@ -1139,7 +1710,11 @@ describe("setupWidgetBlocks", () => {
 
             expect(logo.inSample).toBe(false);
             expect(logo.sample).toBeNull();
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("aiMusicBlk", 0, "_aimusic_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "aiMusicBlk",
+                0,
+                "_aimusic_0_aiMusicBlk"
+            );
         });
     });
 });

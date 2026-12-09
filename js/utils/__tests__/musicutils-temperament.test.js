@@ -45,6 +45,60 @@ describe("musicutils-temperament", () => {
         it("is the same value when read through musicutils.js", () => {
             temperament.setOctaveRatio(1.5);
             expect(musicutils.getOctaveRatio()).toBe(1.5);
+            temperament.setOctaveRatio(2);
+        });
+    });
+
+    describe("getEffectiveOctaveRatio", () => {
+        it("defaults to 2 when temperament is unspecified or equal", () => {
+            expect(temperament.getEffectiveOctaveRatio()).toBe(2);
+            expect(temperament.getEffectiveOctaveRatio("equal")).toBe(2);
+            expect(temperament.getEffectiveOctaveRatio("just intonation")).toBe(2);
+        });
+
+        it("reads octaveRatio from custom temperament object or dictionary entry", () => {
+            const customStretched = { octaveRatio: 2.01, isEDO: true, pitchNumber: 12 };
+            expect(temperament.getEffectiveOctaveRatio(customStretched)).toBe(2.01);
+
+            temperament.addTemperamentToDictionary("stretched12", customStretched);
+            expect(temperament.getEffectiveOctaveRatio("stretched12")).toBe(2.01);
+            temperament.deleteTemperamentFromList("stretched12");
+        });
+
+        it("falls back to global getOctaveRatio when temperament lacks octaveRatio", () => {
+            temperament.setOctaveRatio(3);
+            expect(temperament.getEffectiveOctaveRatio({})).toBe(3);
+            expect(temperament.getEffectiveOctaveRatio(null)).toBe(3);
+            temperament.setOctaveRatio(2);
+        });
+
+        it("ignores invalid temperament and global octave ratios", () => {
+            temperament.setOctaveRatio(3);
+            for (const octaveRatio of [null, 0, 1, -2, Infinity, "not a ratio"]) {
+                expect(temperament.getEffectiveOctaveRatio({ octaveRatio })).toBe(3);
+            }
+
+            for (const globalRatio of [0, NaN, Infinity]) {
+                temperament.setOctaveRatio(globalRatio);
+                expect(temperament.getEffectiveOctaveRatio({})).toBe(2);
+            }
+        });
+
+        it("detects equal division of non-octave periods in isEquallyTempered", () => {
+            const bpRatios = Array.from({ length: 13 }, (_, i) => Math.pow(3, i / 13));
+            const bpTemperament = {
+                octaveRatio: 3,
+                pitchNumber: 13,
+                ratios: bpRatios
+            };
+            expect(temperament.isEquallyTempered(bpTemperament)).toBe(true);
+
+            const stretched19 = {
+                octaveRatio: 2.02,
+                pitchNumber: 19,
+                ratios: Array.from({ length: 19 }, (_, i) => Math.pow(2.02, i / 19))
+            };
+            expect(temperament.isEquallyTempered(stretched19)).toBe(true);
         });
     });
 
@@ -64,6 +118,51 @@ describe("musicutils-temperament", () => {
             // Assigning to __proto__ would make the entry's own fields look like temperaments.
             expect(temperament.getTemperament("pitchNumber")).toBeUndefined();
             expect(temperament.getTemperamentKeys()).not.toContain("pitchNumber");
+        });
+
+        it("safely ignores inherited Object prototype properties and reserved keys (#10308)", () => {
+            expect(temperament.getTemperament("toString")).toBeUndefined();
+            expect(temperament.getTemperament("valueOf")).toBeUndefined();
+            expect(temperament.getTemperament("constructor")).toBeUndefined();
+            expect(temperament.getTemperament("__proto__")).toBeUndefined();
+            expect(temperament.getTemperament("prototype")).toBeUndefined();
+            expect(temperament.getTemperament("hasOwnProperty")).toBeUndefined();
+
+            expect(temperament.isCustomTemperament("toString")).toBe(true);
+            expect(temperament.isCustomTemperament("valueOf")).toBe(true);
+            expect(temperament.isCustomTemperament("constructor")).toBe(true);
+            expect(temperament.isCustomTemperament("__proto__")).toBe(true);
+            expect(temperament.isCustomTemperament("prototype")).toBe(true);
+
+            const keys = temperament.getTemperamentKeys();
+            expect(keys).not.toContain("toString");
+            expect(keys).not.toContain("valueOf");
+            expect(keys).not.toContain("constructor");
+            expect(keys).not.toContain("__proto__");
+
+            for (const key of ["__proto__", "constructor", "prototype"]) {
+                const descriptor = {
+                    value: custom,
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                };
+                Object.defineProperty(temperament.TEMPERAMENT, key, descriptor);
+                try {
+                    temperament.deleteTemperamentFromList(key);
+                    expect(Object.getOwnPropertyDescriptor(temperament.TEMPERAMENT, key)).toEqual(
+                        descriptor
+                    );
+                } finally {
+                    delete temperament.TEMPERAMENT[key];
+                }
+            }
+
+            temperament.updateTemperaments();
+            const listNames = temperament.getTemperamentsList().map(e => e[1]);
+            expect(listNames).not.toContain("toString");
+            expect(listNames).not.toContain("constructor");
+            expect(listNames).not.toContain("__proto__");
         });
 
         it("picks up a new dictionary entry when the list is rebuilt", () => {
@@ -91,6 +190,108 @@ describe("musicutils-temperament", () => {
         });
     });
 
+    describe("getEdoNoteNamePosition", () => {
+        it("resolves enharmonic note spellings in 12-EDO via EQUIVALENTNATURALS", () => {
+            expect(temperament.getEdoNoteNamePosition("E♯", 12)).toBe(5);
+            expect(temperament.getEdoNoteNamePosition("B♯", 12)).toBe(0);
+            expect(temperament.getEdoNoteNamePosition("C♭", 12)).toBe(11);
+            expect(temperament.getEdoNoteNamePosition("F♭", 12)).toBe(4);
+        });
+
+        it("resolves ASCII single and double accidental spellings in 12-EDO", () => {
+            expect(temperament.getEdoNoteNamePosition("E#", 12)).toBe(5);
+            expect(temperament.getEdoNoteNamePosition("B#", 12)).toBe(0);
+            expect(temperament.getEdoNoteNamePosition("Cb", 12)).toBe(11);
+            expect(temperament.getEdoNoteNamePosition("Fb", 12)).toBe(4);
+            expect(temperament.getEdoNoteNamePosition("D##", 12)).toBe(4);
+            expect(temperament.getEdoNoteNamePosition("Cbb", 12)).toBe(10);
+            expect(temperament.getEdoNoteNamePosition("Fbb", 12)).toBe(3);
+        });
+
+        it("resolves double-accidental natural and chained equivalents in 12-EDO", () => {
+            expect(temperament.getEdoNoteNamePosition("D𝄪", 12)).toBe(4);
+            expect(temperament.getEdoNoteNamePosition("D♯♯", 12)).toBe(4);
+            expect(temperament.getEdoNoteNamePosition("A𝄪", 12)).toBe(11);
+            expect(temperament.getEdoNoteNamePosition("C𝄫", 12)).toBe(10);
+            expect(temperament.getEdoNoteNamePosition("C♭♭", 12)).toBe(10);
+            expect(temperament.getEdoNoteNamePosition("F𝄫", 12)).toBe(3);
+            expect(temperament.getEdoNoteNamePosition("F♭♭", 12)).toBe(3);
+            expect(temperament.getEdoNoteNamePosition("B𝄪", 12)).toBe(1);
+            expect(temperament.getEdoNoteNamePosition("E𝄪", 12)).toBe(6);
+        });
+
+        it("keeps resolving standard sharps and flats in 12-EDO", () => {
+            expect(temperament.getEdoNoteNamePosition("C♯", 12)).toBe(1);
+            expect(temperament.getEdoNoteNamePosition("D♭", 12)).toBe(1);
+            expect(temperament.getEdoNoteNamePosition("F♯", 12)).toBe(6);
+            expect(temperament.getEdoNoteNamePosition("G♭", 12)).toBe(6);
+            expect(temperament.getEdoNoteNamePosition("A", 12)).toBe(9);
+        });
+
+        it("preserves non-12 EDO distinct pitch positions", () => {
+            expect(temperament.getEdoNoteNamePosition("E♯", 19)).toBe(7);
+            expect(temperament.getEdoNoteNamePosition("F", 19)).toBe(8);
+            expect(temperament.getEdoNoteNamePosition("B♯", 19)).toBe(18);
+            expect(temperament.getEdoNoteNamePosition("C", 19)).toBe(0);
+            expect(temperament.getEdoNoteNamePosition("C♯", 19)).toBe(1);
+            expect(temperament.getEdoNoteNamePosition("D♭", 19)).toBe(2);
+        });
+
+        it("returns -1 for invalid or unresolvable pitch names", () => {
+            expect(temperament.getEdoNoteNamePosition("H", 12)).toBe(-1);
+            expect(temperament.getEdoNoteNamePosition("invalid", 12)).toBe(-1);
+        });
+    });
+
+    describe("generateNoteNames with an invalid EDO", () => {
+        it("falls back to the 12-EDO names instead of hanging", () => {
+            for (const edo of [Infinity, -Infinity, NaN, 12.5, 0, -3, 10000, "19"]) {
+                expect(temperament.generateNoteNames(edo)).toEqual(temperament.SHARP_NAMES);
+                expect(temperament.generateNoteNames(edo)).toHaveLength(12);
+            }
+        });
+
+        it("does not cache the fallback under the invalid key", () => {
+            temperament.generateNoteNames(Infinity);
+            expect(temperament.EDO_NOTE_NAMES[Infinity]).toBeUndefined();
+        });
+
+        it("keeps ordinary EDO tables unchanged", () => {
+            expect(temperament.generateNoteNames(12)).toHaveLength(12);
+            expect(temperament.generateNoteNames(19)).toHaveLength(19);
+            expect(temperament.generateNoteNames(5)).toEqual(["C", "D", "E", "G", "A"]);
+        });
+
+        it("keeps delegates returning promptly for a non-finite EDO", () => {
+            expect(temperament.getEdoNoteNamePosition("C", Infinity)).toBe(0);
+            expect(temperament.getEdoNoteNamePosition("C♯", Infinity)).toBe(1);
+            expect(temperament.getEdoNoteNamePosition("C4", Infinity)).toBe(-1);
+        });
+
+        it("normalises an invalid EDO to 12 and leaves valid ones alone", () => {
+            for (const edo of [Infinity, -Infinity, NaN, 12.5, 0, -3, 257, "19", undefined]) {
+                expect(temperament.normalizeEDO(edo)).toBe(12);
+            }
+            for (const edo of [1, 5, 12, 19, 256]) {
+                expect(temperament.normalizeEDO(edo)).toBe(edo);
+            }
+        });
+
+        it("resolves flat spellings through the 12-EDO fallback for an invalid EDO", () => {
+            // D♭ is not in the sharp name table, so this only resolves
+            // when the enharmonic/proportional fallbacks also see the
+            // normalised 12; with the raw bad EDO it returned NaN.
+            for (const edo of [Infinity, NaN, 0, 12.5, 257]) {
+                expect(temperament.getEdoNoteNamePosition("D♭", edo)).toBe(1);
+                expect(temperament.getEdoNoteNamePosition("D♭", edo)).toBe(
+                    temperament.getEdoNoteNamePosition("D♭", 12)
+                );
+            }
+            // A valid non-12 EDO keeps its own table.
+            expect(temperament.getEdoNoteNamePosition("D♭", 19)).toBe(2);
+        });
+    });
+
     describe("what musicutils.js still exports", () => {
         it("re-exports the same tables and functions", () => {
             for (const name of [
@@ -100,6 +301,7 @@ describe("musicutils-temperament", () => {
                 "getTemperamentsList",
                 "addTemperamentToDictionary",
                 "setOctaveRatio",
+                "getEffectiveOctaveRatio",
                 "isEquallyTempered"
             ]) {
                 expect(musicutils[name]).toBe(temperament[name]);

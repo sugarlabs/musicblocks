@@ -21,13 +21,13 @@
 
     TemperamentUI, _, addTemperamentToDictionary, buildScale,
     deleteTemperamentFromList, docById, FLAT, getNoteFromInterval,
-    getOctaveRatio, getTemperament, getTemperamentKeys, getTemperamentsList,
+    getTemperament, getTemperamentKeys, getTemperamentsList,
     getTemperamentRatio, isCustomTemperament, isUnsafeObjectKey, last,
     normalizeNoteAccidentals, parseNoteString, pitchToFrequency, platformColor,
-    PREVIEWVOLUME, rationalToFraction, setOctaveRatio, SHARP, Singer,
+    PREVIEWVOLUME, rationalToFraction, SHARP, Singer,
     TuningFormats, updateTemperaments, frequencyToPitch, clampNumber,
     ManagedTimer, readTextFile, downloadTextFile, createSharePopup,
-    closeSharePopup
+    closeSharePopup, stripMicrotonalPrefix, announceToScreenReader
 */
 
 /* exported TemperamentWidget, deviationColor, deviationFrom12EDO, largestGapMid */
@@ -133,6 +133,8 @@ function TemperamentWidget() {
     let temperamentTableDiv;
 
     const _stripCents = n => n.replace(/\(.*?\)/g, "");
+    // Strip cents deviations and microtonal prefixes: display annotations, not note names.
+    const _cleanNoteName = n => stripMicrotonalPrefix(_stripCents(n));
 
     /**
      * Reference to the temperament cell.
@@ -646,33 +648,26 @@ function TemperamentWidget() {
         canvas.setAttribute("role", "img");
         canvas.setAttribute("aria-label", _("Temperament visualizer circle"));
 
-        let focusedDot = -1;
-
         const _triggerFocused = function () {
-            that._logo.resetSynth(0);
-            that._logo.synth.trigger(
-                0,
-                Number(that.frequencies[focusedDot]),
-                1 / 4,
-                "electronic synth",
-                null,
-                null
-            );
+            _highlightTableRow(highlightDot);
+            _updateRemoveButton();
+            _playNote(highlightDot);
         };
 
         canvas.onkeydown = function (e) {
-            if (that._playAllRunning) return;
+            if (that._playAllRunning || !that.pitchNumber) return;
             if (e.key === "ArrowRight" || e.key === "ArrowDown") {
                 e.preventDefault();
-                focusedDot = (focusedDot + 1) % that.pitchNumber;
+                highlightDot = (highlightDot + 1) % that.pitchNumber;
                 _triggerFocused();
             } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
                 e.preventDefault();
-                focusedDot = (focusedDot - 1 + that.pitchNumber) % that.pitchNumber;
+                highlightDot =
+                    (Math.max(0, highlightDot) - 1 + that.pitchNumber) % that.pitchNumber;
                 _triggerFocused();
             } else if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                if (focusedDot >= 0) _triggerFocused();
+                if (highlightDot >= 0) _triggerFocused();
             }
         };
 
@@ -1630,7 +1625,7 @@ function TemperamentWidget() {
             } else if (Array.isArray(this.notes[i])) {
                 interval.push(this.notes[i][0]);
             } else if (typeof this.notes[i] === "string") {
-                interval.push(parseNoteString(_stripCents(this.notes[i]))[0]);
+                interval.push(parseNoteString(_cleanNoteName(this.notes[i]))[0]);
             } else {
                 interval.push("");
             }
@@ -1817,7 +1812,6 @@ function TemperamentWidget() {
         addTemperamentToDictionary(name, entry);
         updateTemperaments();
         Singer.clearPitchToFrequencyCache();
-        setOctaveRatio(ratios[pitchNumber]);
 
         this._logo.customTemperamentDefined = true;
         this.activity.blocks.protoBlockDict["custompitch"].hidden = false;
@@ -1903,7 +1897,34 @@ function TemperamentWidget() {
             }
         }
 
-        setOctaveRatio(this.powerBase);
+        // Strip cents-deviation prefixes (^/v): they are display annotations,
+        // not note names; persisting "vB" breaks pitch lookup ("pitch vB not
+        // found in mode"). Parse once: the block emission below reuses these.
+        const cleanNotes = this.notes.map(_cleanNoteName);
+        const parsedNotes = cleanNotes.map(parseNoteString);
+
+        // Build and validate the replacement entry before the dictionary
+        // replace: a refused save keeps the old entry (later side effects
+        // like block emission still run). Classify once: findUniqueTemperamentName
+        // may rename the key below, and the classification must not flip with it.
+        const isCustom = isCustomTemperament(this.inTemperament);
+        let newTemperament = null;
+        if (isCustom) {
+            newTemperament = {
+                pitchNumber: this.pitchNumber,
+                octaveRatio: this.powerBase
+            };
+            for (let i = 0; i < this.pitchNumber; i++) {
+                if (!parsedNotes[i] || !Number.isFinite(parsedNotes[i][1])) {
+                    this.activity.errorMsg(
+                        _(`Cannot save temperament: pitch ${i + 1} has no valid octave.`),
+                        3000
+                    );
+                    return;
+                }
+                newTemperament["" + i] = [this.ratios[i], parsedNotes[i][0], parsedNotes[i][1]];
+            }
+        }
 
         const startPitchParsed = parseNoteString(this._logo.synth.startingPitch);
         const note = startPitchParsed[0];
@@ -1919,6 +1940,7 @@ function TemperamentWidget() {
         const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
+        const octaveFraction = rationalToFraction(this.powerBase);
         const newStack = [
             [
                 0,
@@ -1938,14 +1960,8 @@ function TemperamentWidget() {
             [4, ["number", { value: this.frequencies[0] }], 0, 0, [2]],
             [5, ["octavespace"], 0, 0, [2, 6, 9]],
             [6, ["divide"], 0, 0, [5, 7, 8]],
-            // Cache rationalToFraction result to avoid duplicate calls
-            ...(function () {
-                const octaveFraction = rationalToFraction(getOctaveRatio());
-                return [
-                    [7, ["number", { value: octaveFraction[0] }], 0, 0, [6]],
-                    [8, ["number", { value: octaveFraction[1] }], 0, 0, [6]]
-                ];
-            })(),
+            [7, ["number", { value: octaveFraction[0] }], 0, 0, [6]],
+            [8, ["number", { value: octaveFraction[1] }], 0, 0, [6]],
             [9, "vspace", 0, 0, [5, 10]]
         ];
         let previousBlock = 9;
@@ -1979,7 +1995,7 @@ function TemperamentWidget() {
                 newStack.push([idx + 7, ["number", { value: this.pitchNumber }], 0, 0, [idx + 5]]);
                 newStack.push([idx + 8, "vspace", 0, 0, [idx, idx + 9]]);
                 newStack.push([idx + 9, ["pitch"], 0, 0, [idx + 8, idx + 10, idx + 11, null]]);
-                if (!isCustomTemperament(this.inTemperament)) {
+                if (!isCustom) {
                     newStack.push([
                         idx + 10,
                         ["notename", { value: this.ratiosNotesPair[i][1][0] }],
@@ -1995,21 +2011,10 @@ function TemperamentWidget() {
                         [idx + 9]
                     ]);
                 } else {
-                    newStack.push([
-                        idx + 10,
-                        [
-                            "text",
-                            {
-                                value: _stripCents(this.notes[i])
-                            }
-                        ],
-                        0,
-                        0,
-                        [idx + 9]
-                    ]);
+                    newStack.push([idx + 10, ["text", { value: cleanNotes[i] }], 0, 0, [idx + 9]]);
                     newStack.push([
                         idx + 11,
-                        ["number", { value: parseNoteString(_stripCents(this.notes[i]))[1] }],
+                        ["number", { value: parsedNotes[i][1] }],
                         0,
                         0,
                         [idx + 9]
@@ -2046,7 +2051,7 @@ function TemperamentWidget() {
                 newStack.push([idx + 6, "vspace", 0, 0, [idx, idx + 7]]);
                 newStack.push([idx + 7, ["pitch"], 0, 0, [idx + 6, idx + 8, idx + 9, null]]);
 
-                if (!isCustomTemperament(this.inTemperament)) {
+                if (!isCustom) {
                     newStack.push([
                         idx + 8,
                         ["notename", { value: this.ratiosNotesPair[i][1][0] }],
@@ -2062,21 +2067,10 @@ function TemperamentWidget() {
                         [idx + 7]
                     ]);
                 } else {
-                    newStack.push([
-                        idx + 8,
-                        [
-                            "text",
-                            {
-                                value: _stripCents(this.notes[i])
-                            }
-                        ],
-                        0,
-                        0,
-                        [idx + 7]
-                    ]);
+                    newStack.push([idx + 8, ["text", { value: cleanNotes[i] }], 0, 0, [idx + 7]]);
                     newStack.push([
                         idx + 9,
-                        ["number", { value: parseNoteString(_stripCents(this.notes[i]))[1] }],
+                        ["number", { value: parsedNotes[i][1] }],
                         0,
                         0,
                         [idx + 7]
@@ -2098,18 +2092,9 @@ function TemperamentWidget() {
             that.activity.textMsg(_("New action block generated."), 3000);
         }, 500);
 
-        if (isCustomTemperament(this.inTemperament)) {
+        if (isCustom) {
+            // Entries validated above; replace atomically.
             deleteTemperamentFromList(this.inTemperament);
-            const newTemperament = {
-                pitchNumber: this.pitchNumber,
-                octaveRatio: this.powerBase
-            };
-            for (let i = 0; i < this.pitchNumber; i++) {
-                const number = "" + i;
-                const cleanName = _stripCents(this.notes[i]);
-                const noteParsed = parseNoteString(cleanName);
-                newTemperament[number] = [this.ratios[i], noteParsed[0], noteParsed[1]];
-            }
             addTemperamentToDictionary(this.inTemperament, newTemperament);
             updateTemperaments();
             // The redefined temperament keeps its old name, so any frequency
@@ -2119,7 +2104,7 @@ function TemperamentWidget() {
             Singer.clearPitchToFrequencyCache();
         }
 
-        if (isCustomTemperament(this.inTemperament)) {
+        if (isCustom) {
             this._logo.customTemperamentDefined = true;
             this.activity.blocks.protoBlockDict["custompitch"].hidden = false;
             this.activity.blocks.palettes.updatePalettes("pitch");
@@ -2222,6 +2207,7 @@ function TemperamentWidget() {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Temperament opened"));
 
         widgetWindow.getWidgetBody().append(temperamentTableDiv);
         widgetWindow.getWidgetBody().style.height = "500px";
@@ -2251,6 +2237,7 @@ function TemperamentWidget() {
             TemperamentUI._removeWheelIfPresent("wheelDiv3", that.wheel);
             TemperamentUI._removeWheelIfPresent("wheelDiv4", that.wheel1);
 
+            announceToScreenReader(_("Temperament closed"));
             this.destroy();
         };
 

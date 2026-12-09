@@ -66,6 +66,8 @@ describe("Utility Functions (logic-only)", () => {
         newTone,
         preloadProjectSamples,
         resolveInstrumentName,
+        calculateInstrumentVolumeDb,
+        getCalibratedVolumeDb,
         Synth,
         transport;
 
@@ -168,6 +170,7 @@ describe("Utility Functions (logic-only)", () => {
                 VOICENAMES: typeof VOICENAMES !== "undefined" ? VOICENAMES : undefined,
                 DRUMNAMES: typeof DRUMNAMES !== "undefined" ? DRUMNAMES : undefined,
                 NOISENAMES: typeof NOISENAMES !== "undefined" ? NOISENAMES : undefined,
+                calculateInstrumentVolumeDb: typeof calculateInstrumentVolumeDb !== "undefined" ? calculateInstrumentVolumeDb : undefined,
                   };
         `);
         const results = wrapper();
@@ -209,6 +212,8 @@ describe("Utility Functions (logic-only)", () => {
         newTone = Synth.newTone;
         preloadProjectSamples = Synth.preloadProjectSamples;
         resolveInstrumentName = Synth.resolveInstrumentName;
+        calculateInstrumentVolumeDb = Synth.calculateInstrumentVolumeDb;
+        getCalibratedVolumeDb = Synth.getCalibratedVolumeDb;
         transport = Synth.transport;
     });
 
@@ -308,14 +313,14 @@ describe("Utility Functions (logic-only)", () => {
             const instrumentName = "drumKick";
             const sourceName = "http://example.com/drumKick.wav";
             await __createSynth(turtle, instrumentName, sourceName, {});
-            expect(instruments[turtle][sourceName]["noteDict"]).toBe(sourceName);
+            expect(instruments[turtle][sourceName]).toBeInstanceOf(Tone.Player);
             expect(instrumentsSource[instrumentName]).toStrictEqual([1, "drum"]);
         });
         it("it should create a CUSTOMSAMPLES based on the specified parameters, either using samples, built-in synths, or custom synths", async () => {
             const instrumentName = "guitar";
             const sourceName = "file://testing.wav";
             await __createSynth(turtle, instrumentName, sourceName, {});
-            expect(instruments[turtle][sourceName]["noteDict"]).toBe(sourceName);
+            expect(instruments[turtle][sourceName]).toBeInstanceOf(Tone.Player);
             expect(instrumentsSource[instrumentName]).toStrictEqual([1, "drum"]);
         });
         it("it should create a CUSTOMSAMPLES based on the specified parameters, either using samples, built-in synths, or custom synths", async () => {
@@ -536,6 +541,138 @@ describe("Utility Functions (logic-only)", () => {
             }
 
             expect(instruments[turtle]["snare drum"].start).toHaveBeenCalled();
+        });
+
+        test("should wait for a URL sample's own download before playing it (#10319)", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {}; // Initialize instruments for the turtle
+            }
+
+            const sourceName = "https://example.com/custom-noise.wav";
+            const queueSpy = jest.spyOn(Tone.ToneAudioBuffer, "loaded");
+            try {
+                const playback = trigger(
+                    turtle,
+                    ["C2"],
+                    beatValue,
+                    sourceName,
+                    null,
+                    null,
+                    false,
+                    0
+                );
+
+                for (let i = 0; i < 100 && !instruments[turtle][sourceName]; i++) {
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+
+                const player = instruments[turtle][sourceName];
+                expect(player).toBeInstanceOf(Tone.Player);
+                expect(player.loaded).toBe(false);
+                expect(player.start).not.toHaveBeenCalled();
+
+                player.onload();
+                await playback;
+
+                expect(player.start).toHaveBeenCalledTimes(1);
+                // The URL player waits on its own buffer, not the global queue.
+                expect(queueSpy).not.toHaveBeenCalled();
+            } finally {
+                queueSpy.mockRestore();
+            }
+        });
+
+        test("should still play a URL sample when another download rejects (#10319)", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {}; // Initialize instruments for the turtle
+            }
+
+            const sourceName = "https://example.com/noise-before-trigger.wav";
+            const queueSpy = jest
+                .spyOn(Tone.ToneAudioBuffer, "loaded")
+                .mockRejectedValue(new Error("unrelated download failed"));
+            try {
+                // The player is registered while its download is still pending.
+                await loadSynth(turtle, sourceName);
+                const player = instruments[turtle][sourceName];
+                expect(player).toBeInstanceOf(Tone.Player);
+
+                const playback = trigger(
+                    turtle,
+                    ["C2"],
+                    beatValue,
+                    sourceName,
+                    null,
+                    null,
+                    false,
+                    0
+                );
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(player.start).not.toHaveBeenCalled();
+
+                player.onload();
+                await playback;
+
+                expect(player.start).toHaveBeenCalledTimes(1);
+                expect(queueSpy).not.toHaveBeenCalled();
+            } finally {
+                queueSpy.mockRestore();
+            }
+        });
+
+        test("should not start a URL sample that failed to load (#10319)", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {}; // Initialize instruments for the turtle
+            }
+
+            const sourceName = "https://example.com/broken-noise.wav";
+            const playback = trigger(turtle, ["C2"], beatValue, sourceName, null, null, false, 0);
+
+            for (let i = 0; i < 100 && !instruments[turtle][sourceName]; i++) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+
+            const player = instruments[turtle][sourceName];
+            player.onerror();
+            await playback;
+
+            expect(player.start).not.toHaveBeenCalled();
+        });
+
+        test("should wait for a URL player that replaced the one it was waiting for (#10319)", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {}; // Initialize instruments for the turtle
+            }
+
+            const sourceName = "https://example.com/replaced-noise.wav";
+            const playback = trigger(turtle, ["C2"], beatValue, sourceName, null, null, false, 0);
+
+            for (let i = 0; i < 100 && !instruments[turtle][sourceName]; i++) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            const first = instruments[turtle][sourceName];
+
+            // Let trigger() capture this player and settle on its wait.
+            for (let i = 0; i < 5; i++) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+
+            // A second loadSynth() for the same URL replaces the player.
+            await loadSynth(turtle, sourceName);
+            const second = instruments[turtle][sourceName];
+            expect(second).not.toBe(first);
+
+            // Let the first player finish, so trigger() notices the replacement.
+            first.onload();
+            await new Promise(resolve => setTimeout(resolve, 0));
+
+            expect(second.start).not.toHaveBeenCalled();
+
+            second.onload();
+            await playback;
+
+            expect(second.start).toHaveBeenCalledTimes(1);
+            expect(first.start).not.toHaveBeenCalled();
         });
 
         test("should reapply the cent adjustment when a voice sample is reloaded after Stop (#7996)", async () => {
@@ -769,6 +906,66 @@ describe("Utility Functions (logic-only)", () => {
             expect(Tone.gainToDb).not.toHaveBeenCalled();
             expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).not.toHaveBeenCalled();
         });
+
+        test("verifies calibrated instrument at volumes 0, 50, and 100 preserving ramp scheduling", () => {
+            const now = 3000;
+            Tone.now.mockReturnValue(now);
+            const rampTime = 2.5;
+
+            // Volume 0
+            rampTo("turtle1", "flute", 50, 0, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+            expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
+                4,
+                now + rampTime
+            );
+
+            // Volume 50
+            rampTo("turtle1", "flute", 0, 50, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.9);
+            expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
+                4,
+                now + rampTime
+            );
+
+            // Volume 100
+            rampTo("turtle1", "flute", 50, 100, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(instruments.turtle1.flute.volume.linearRampToValueAtTime).toHaveBeenCalledWith(
+                4,
+                now + rampTime
+            );
+        });
+
+        test("verifies default instrument at volumes 0, 50, and 100 preserving ramp scheduling", () => {
+            if (!instruments.turtle1.custom_synth) {
+                instruments.turtle1.custom_synth = new Tone.Sampler();
+            }
+            const now = 4000;
+            Tone.now.mockReturnValue(now);
+            const rampTime = 3;
+
+            // Volume 0
+            rampTo("turtle1", "custom_synth", 50, 0, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+            expect(
+                instruments.turtle1.custom_synth.volume.linearRampToValueAtTime
+            ).toHaveBeenCalledWith(4, now + rampTime);
+
+            // Volume 50
+            rampTo("turtle1", "custom_synth", 0, 50, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.5);
+            expect(
+                instruments.turtle1.custom_synth.volume.linearRampToValueAtTime
+            ).toHaveBeenCalledWith(4, now + rampTime);
+
+            // Volume 100
+            rampTo("turtle1", "custom_synth", 50, 100, rampTime);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(
+                instruments.turtle1.custom_synth.volume.linearRampToValueAtTime
+            ).toHaveBeenCalledWith(4, now + rampTime);
+        });
     });
 
     describe("setVolume function", () => {
@@ -803,6 +1000,211 @@ describe("Utility Functions (logic-only)", () => {
 
         test("should not throw error if instrument is not found in turtle", () => {
             expect(() => setVolume("turtle1", "nonexistent", 50)).not.toThrow();
+        });
+
+        test("verifies calibrated instrument at volumes 0, 50, and 100 with click-prevention scheduling", () => {
+            const fluteSynth = instruments.turtle1.flute;
+            const now = 1000;
+            Tone.now.mockReturnValue(now);
+
+            // Volume 0
+            fluteSynth.volume.value = 10;
+            setVolume("turtle1", "flute", 0);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+            expect(fluteSynth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(fluteSynth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(fluteSynth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+
+            // Volume 50
+            fluteSynth.volume.value = 10;
+            setVolume("turtle1", "flute", 50);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.9);
+            expect(fluteSynth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(fluteSynth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(fluteSynth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+
+            // Volume 100
+            fluteSynth.volume.value = 10;
+            setVolume("turtle1", "flute", 100);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(fluteSynth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(fluteSynth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(fluteSynth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+        });
+
+        test("verifies default instrument at volumes 0, 50, and 100 with click-prevention scheduling", () => {
+            if (!instruments.turtle1.synth) {
+                instruments.turtle1.synth = new Tone.Sampler();
+            }
+            const synth = instruments.turtle1.synth;
+            const now = 2000;
+            Tone.now.mockReturnValue(now);
+
+            // Volume 0
+            synth.volume.value = 10;
+            setVolume("turtle1", "synth", 0);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+            expect(synth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(synth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(synth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+
+            // Volume 50
+            synth.volume.value = 10;
+            setVolume("turtle1", "synth", 50);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(0.5);
+            expect(synth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(synth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(synth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+
+            // Volume 100
+            synth.volume.value = 10;
+            setVolume("turtle1", "synth", 100);
+            expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            expect(synth.volume.cancelScheduledValues).toHaveBeenCalledWith(now);
+            expect(synth.volume.setValueAtTime).toHaveBeenCalledWith(10, now);
+            expect(synth.volume.linearRampToValueAtTime).toHaveBeenCalledWith(4, now + 0.01);
+        });
+
+        test("skips scheduling when volume in decibels does not change (flutter prevention)", () => {
+            const fluteSynth = instruments.turtle1.flute;
+            // When synth.volume.value is already close to db (4), no ramp should be scheduled
+            fluteSynth.volume.value = 4;
+            fluteSynth.volume.linearRampToValueAtTime.mockClear();
+
+            setVolume("turtle1", "flute", 50);
+            expect(fluteSynth.volume.linearRampToValueAtTime).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("calculateInstrumentVolumeDb and getCalibratedVolumeDb", () => {
+        beforeEach(() => {
+            jest.clearAllMocks();
+        });
+
+        describe("calibrated instruments (DEFAULTSYNTHVOLUME)", () => {
+            test("calculates volume at 0 (minimum audio boundary safety gain 0.0001)", () => {
+                const db = calculateInstrumentVolumeDb("flute", 0);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+                expect(db).toBe(Tone.gainToDb(0.0001));
+            });
+
+            test("calculates volume at 50 (calibrated default volume level)", () => {
+                // flute default volume is 90, so at vol 50, nv is (50/50)*90 = 90, gain = 0.9
+                const db = calculateInstrumentVolumeDb("flute", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.9);
+                expect(db).toBe(Tone.gainToDb(0.9));
+            });
+
+            test("calculates volume at 100 (maximum calibrated level)", () => {
+                // at vol 100, nv is ((100-50)/50)*(100-90) + 90 = 100, gain = 1.0
+                const db = calculateInstrumentVolumeDb("flute", 100);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+                expect(db).toBe(Tone.gainToDb(1));
+            });
+
+            test("calculates calibrated volume with different default volumes (sv = 20, sv = 100)", () => {
+                // viola has default volume 20
+                calculateInstrumentVolumeDb("viola", 0);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+
+                calculateInstrumentVolumeDb("viola", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.2);
+
+                calculateInstrumentVolumeDb("viola", 100);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+
+                // piano has default volume 100
+                calculateInstrumentVolumeDb("piano", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            });
+        });
+
+        describe("default / uncalibrated instruments", () => {
+            test("calculates volume at 0 (minimum gain 0.0001)", () => {
+                const db = calculateInstrumentVolumeDb("synth", 0);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+                expect(db).toBe(Tone.gainToDb(0.0001));
+            });
+
+            test("calculates volume at 50 (linear raw volume level)", () => {
+                const db = calculateInstrumentVolumeDb("synth", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.5);
+                expect(db).toBe(Tone.gainToDb(0.5));
+            });
+
+            test("calculates volume at 100 (maximum volume level)", () => {
+                const db = calculateInstrumentVolumeDb("synth", 100);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+                expect(db).toBe(Tone.gainToDb(1));
+            });
+        });
+
+        describe("boundary clamping and safety", () => {
+            test("clamps negative volume to 0 (gain 0.0001)", () => {
+                calculateInstrumentVolumeDb("flute", -25);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+
+                calculateInstrumentVolumeDb("synth", -50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.0001);
+            });
+
+            test("clamps volume above 100 to 100 (gain 1.0)", () => {
+                calculateInstrumentVolumeDb("flute", 150);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+
+                calculateInstrumentVolumeDb("synth", 200);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(1);
+            });
+        });
+
+        describe("audio decibel verification", () => {
+            test("verifies decibel conversion aligns with 20 * log10(gain)", () => {
+                const realGainToDb = gain => 20 * Math.log10(gain);
+                Tone.gainToDb.mockImplementation(realGainToDb);
+
+                expect(calculateInstrumentVolumeDb("synth", 100)).toBeCloseTo(0, 5); // 0 dB
+                expect(calculateInstrumentVolumeDb("synth", 50)).toBeCloseTo(realGainToDb(0.5), 5); // ~ -6.02 dB
+                expect(calculateInstrumentVolumeDb("synth", 0)).toBeCloseTo(-80, 5); // 20 * log10(0.0001) = -80 dB
+                expect(calculateInstrumentVolumeDb("flute", 50)).toBeCloseTo(realGainToDb(0.9), 5); // ~ -0.915 dB
+
+                Tone.gainToDb.mockImplementation(() => 4);
+            });
+        });
+
+        describe("alias and name resolution", () => {
+            test("getCalibratedVolumeDb returns identical result to calculateInstrumentVolumeDb", () => {
+                expect(getCalibratedVolumeDb("flute", 50)).toBe(
+                    calculateInstrumentVolumeDb("flute", 50)
+                );
+            });
+
+            test("resolves localized instrument name if resolver is provided", () => {
+                const mockResolve = jest.fn(() => "flute");
+                calculateInstrumentVolumeDb("flûte", 50, mockResolve);
+                expect(mockResolve).toHaveBeenCalledWith("flûte");
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.9);
+            });
+
+            test("resolves localized instrument name via resolveInstrumentName by default", () => {
+                const resolveSpy = jest
+                    .spyOn(Synth, "resolveInstrumentName")
+                    .mockReturnValue("flute");
+                calculateInstrumentVolumeDb("flûte", 50);
+                expect(resolveSpy).toHaveBeenCalledWith("flûte");
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.9);
+                resolveSpy.mockRestore();
+            });
+
+            test("treats inherited property names as unconfigured instruments", () => {
+                // "constructor" and "toString" exist on Object.prototype, so `in` would
+                // match them; Object.hasOwn must not, so they fall back to uncalibrated.
+                calculateInstrumentVolumeDb("constructor", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.5);
+
+                jest.clearAllMocks();
+                calculateInstrumentVolumeDb("toString", 50);
+                expect(Tone.gainToDb).toHaveBeenCalledWith(0.5);
+            });
         });
     });
 
@@ -1339,12 +1741,90 @@ describe("Utility Functions (logic-only)", () => {
             delete global.TEMPERAMENT[customEdoName];
             Synth.inTemperament = originalInTemp;
         });
+
+        it("should scale octave frequencies with dynamic octaveRatio for stretched EDO", () => {
+            const stretchedEdoName = "stretched12EDO";
+            global.TEMPERAMENT[stretchedEdoName] = {
+                isEDO: true,
+                pitchNumber: 12,
+                octaveRatio: 2.01
+            };
+            const originalInTemp = Synth.inTemperament;
+            Synth.inTemperament = stretchedEdoName;
+
+            const a4 = _getFrequency("A4", false, stretchedEdoName);
+            const a5 = _getFrequency("A5", false, stretchedEdoName);
+            expect(a5 / a4).toBeCloseTo(2.01, 5);
+
+            delete global.TEMPERAMENT[stretchedEdoName];
+            Synth.inTemperament = originalInTemp;
+        });
+
+        it("should scale non-EDO octave frequencies with getEffectiveOctaveRatio", () => {
+            const stretchedJiName = "stretchedJI";
+            global.TEMPERAMENT[stretchedJiName] = {
+                ...global.TEMPERAMENT["just intonation"],
+                octaveRatio: 2.02
+            };
+            const originalInTemp = Synth.inTemperament;
+            Synth.inTemperament = stretchedJiName;
+            Synth.temperamentChanged(stretchedJiName, "C4");
+
+            const c4 = _getFrequency("C4", false, stretchedJiName);
+            const c5 = _getFrequency("C5", false, stretchedJiName);
+            expect(c5 / c4).toBeCloseTo(2.02, 5);
+
+            delete global.TEMPERAMENT[stretchedJiName];
+            Synth.inTemperament = originalInTemp;
+            Synth.temperamentChanged("equal", "C4");
+        });
     });
     describe("getCustomFrequency", () => {
         it("it should return the custom frequency or frequencies.", () => {
             expect(getCustomFrequency("Bb2", "equal")).toBe("B♭");
             expect(getCustomFrequency("A4", "equal")).toBe("A");
             expect(getCustomFrequency("Bb3", "equal")).toBe("B♭");
+        });
+    });
+
+    describe("octave ratio of each temperament", () => {
+        let startingPitch;
+
+        beforeEach(() => {
+            startingPitch = Synth.startingPitch;
+            Synth.startingPitch = "C4";
+            global.TEMPERAMENT.tritave = {
+                pitchNumber: 2,
+                octaveRatio: 3,
+                0: [1, "C", 4],
+                1: [Math.sqrt(3), "F", 4]
+            };
+        });
+
+        afterEach(() => {
+            delete global.TEMPERAMENT.tritave;
+            setOctaveRatio(2);
+            Synth.startingPitch = startingPitch;
+        });
+
+        it("plays a custom temperament at its own octave ratio", () => {
+            const c4 = getCustomFrequency("C4", "tritave");
+
+            expect(getCustomFrequency("C5", "tritave") / c4).toBeCloseTo(3, 10);
+            expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
+        });
+
+        it("keeps just intonation at 2:1 when another temperament has a 3:1 octave", () => {
+            setOctaveRatio(3);
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "just intonation";
+            try {
+                const freqs = _getFrequency(["C4", "C5", "G3", "E5"], true);
+
+                [264, 528, 198, 660].forEach((hz, i) => expect(freqs[i]).toBeCloseTo(hz, 6));
+            } finally {
+                Synth.inTemperament = inTemperament;
+            }
         });
     });
 
@@ -1615,7 +2095,7 @@ describe("Utility Functions (logic-only)", () => {
                 close: jest.fn(),
                 dispose: jest.fn()
             };
-            Synth.recorder = mockRecorder;
+            Synth.micRecorder = mockRecorder;
             Synth.mic = mockMic;
 
             const result = await Synth.stopRecording();
@@ -1626,7 +2106,7 @@ describe("Utility Functions (logic-only)", () => {
             expect(mockMic.dispose).toHaveBeenCalled();
             expect(Synth.mic).toBeNull();
             expect(mockRecorder.dispose).toHaveBeenCalled();
-            expect(Synth.recorder).toBeNull();
+            expect(Synth.micRecorder).toBeNull();
             expect(global.URL.createObjectURL).toHaveBeenCalledWith("recording-blob");
             expect(result).toBe("blob:recording-url");
         });
@@ -1663,11 +2143,11 @@ describe("Utility Functions (logic-only)", () => {
             expect(Synth.audioURL).toBeNull();
         });
 
-        it("disposes previous mic and recorder before creating new ones on startRecording", async () => {
+        it("disposes previous mic and micRecorder before creating new ones on startRecording", async () => {
             const oldMic = { close: jest.fn(), dispose: jest.fn() };
             const oldRecorder = { dispose: jest.fn() };
             Synth.mic = oldMic;
-            Synth.recorder = oldRecorder;
+            Synth.micRecorder = oldRecorder;
 
             await Synth.startRecording();
 
@@ -1675,23 +2155,56 @@ describe("Utility Functions (logic-only)", () => {
             expect(oldMic.dispose).toHaveBeenCalled();
             expect(oldRecorder.dispose).toHaveBeenCalled();
             expect(Synth.mic).not.toBe(oldMic);
-            expect(Synth.recorder).not.toBe(oldRecorder);
+            expect(Synth.micRecorder).not.toBe(oldRecorder);
         });
 
-        it("does not throw when a native MediaRecorder (no dispose) is set as previous recorder", async () => {
-            const oldMic = { close: jest.fn(), dispose: jest.fn() };
-            const nativeRecorder = { stop: jest.fn(), state: "inactive" };
-            Synth.mic = oldMic;
-            Synth.recorder = nativeRecorder;
+        it("leaves the save as wav recorder alone when the sampler starts recording", async () => {
+            const wavRecorder = { stop: jest.fn(), state: "recording" };
+            Synth.recorder = wavRecorder;
+            Synth.mic = null;
+            Synth.micRecorder = null;
 
-            await expect(Synth.startRecording()).resolves.not.toThrow();
-            expect(Synth.mic).not.toBe(oldMic);
-            expect(Synth.recorder).not.toBe(nativeRecorder);
+            await Synth.startRecording();
+
+            expect(Synth.recorder).toBe(wavRecorder);
+            expect(wavRecorder.stop).not.toHaveBeenCalled();
+            expect(Synth.micRecorder).toBeInstanceOf(Tone.Recorder);
+            Synth.recorder = null;
+        });
+
+        it("doesn't stop the save as wav recorder when the sampler stops recording", async () => {
+            const wavRecorder = { stop: jest.fn(), state: "recording" };
+            Synth.recorder = wavRecorder;
+            Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+            Synth.micRecorder = {
+                stop: jest.fn().mockResolvedValue("recording-blob"),
+                dispose: jest.fn()
+            };
+
+            const result = await Synth.stopRecording();
+
+            expect(wavRecorder.stop).not.toHaveBeenCalled();
+            expect(Synth.recorder).toBe(wavRecorder);
+            expect(global.URL.createObjectURL).toHaveBeenCalledWith("recording-blob");
+            expect(result).toBe("blob:recording-url");
+            Synth.recorder = null;
+        });
+
+        it("does not overwrite project MediaRecorder when startRecording is called", async () => {
+            const projectRecorder = { stop: jest.fn(), state: "recording" };
+            Synth.recorder = projectRecorder;
+
+            await Synth.startRecording();
+
+            // Project recorder must remain completely untouched
+            expect(Synth.recorder).toBe(projectRecorder);
+            expect(Synth.micRecorder).toBeDefined();
+            expect(Synth.micRecorder).not.toBe(projectRecorder);
         });
 
         it("returns null when stopRecording is called without an active recorder", async () => {
             Synth.mic = null;
-            Synth.recorder = null;
+            Synth.micRecorder = null;
 
             const result = await Synth.stopRecording();
             expect(result).toBeNull();
@@ -1699,7 +2212,7 @@ describe("Utility Functions (logic-only)", () => {
 
         it("does not throw when startRecording is called with no previous mic/recorder", async () => {
             Synth.mic = null;
-            Synth.recorder = null;
+            Synth.micRecorder = null;
 
             await expect(Synth.startRecording()).resolves.not.toThrow();
         });
@@ -1874,6 +2387,125 @@ describe("Utility Functions (logic-only)", () => {
             );
 
             Synth._getFrequency = originalGetFrequency;
+        });
+
+        it("should handle chord array when frequency conversion returns undefined without throwing TypeError", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "just intonation";
+            const originalGetFrequency = Synth._getFrequency;
+            Synth._getFrequency = jest.fn().mockReturnValue(undefined);
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["F#4", "A#4", "C#5"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledWith(
+                ["F#4", "A#4", "C#5"],
+                0.25,
+                expect.anything()
+            );
+
+            Synth._getFrequency = originalGetFrequency;
+            Synth.inTemperament = "equal";
+        });
+
+        it("should handle chord playback with real frequency conversion for non-EDO temperaments", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "Pythagorean";
+            Synth.temperamentChanged("Pythagorean", "C4");
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["F#4", "A#4", "C#5"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalled();
+            const calledNotes = mockSynth.triggerAttackRelease.mock.calls[0][0];
+            expect(Array.isArray(calledNotes)).toBe(true);
+            expect(calledNotes.length).toBe(3);
+            calledNotes.forEach(freq => {
+                expect(typeof freq).toBe("number");
+                expect(freq).toBeGreaterThan(0);
+                expect(isNaN(freq)).toBe(false);
+            });
+
+            Synth.inTemperament = "equal";
+        });
+
+        it("should fall back gracefully for unresolved scalar and partially unresolved chord notes with nonzero cents", async () => {
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn()
+            };
+            Synth.inTemperament = "just intonation";
+            Synth.temperamentChanged("just intonation", "C4");
+            const cents = 10;
+            const expectedC4 = Synth._getFrequency("C4", false) * Math.pow(2, cents / 1200);
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    ["C4", "unresolvedPitch"],
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0,
+                    undefined,
+                    cents
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(1);
+            const calledChord = mockSynth.triggerAttackRelease.mock.calls[0][0];
+            expect(Array.isArray(calledChord)).toBe(true);
+            expect(calledChord).toHaveLength(2);
+            expect(calledChord[0]).toBeCloseTo(expectedC4, 5);
+            expect(calledChord[1]).toBe("unresolvedPitch");
+
+            await expect(
+                _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "unresolvedPitch",
+                    0.25,
+                    null,
+                    null,
+                    false,
+                    0,
+                    undefined,
+                    cents
+                )
+            ).resolves.not.toThrow();
+
+            expect(mockSynth.triggerAttackRelease).toHaveBeenCalledTimes(2);
+            expect(mockSynth.triggerAttackRelease.mock.calls[1][0]).toBe("unresolvedPitch");
+
+            Synth.inTemperament = "equal";
         });
     });
 
@@ -2143,6 +2775,145 @@ describe("Utility Functions (logic-only)", () => {
                 Synth.activity = undefined;
             }
         });
+
+        it("should dispose in-flight effect and filter nodes when stop cancels cleanup timer", async () => {
+            const ManagedTimer = require("../ManagedTimer");
+            const timerManager = new ManagedTimer();
+            const originalTimerManager = Synth._timerManager;
+            const originalActivity = Synth.activity;
+
+            const filterDispose = jest.fn();
+            const tremoloDispose = jest.fn();
+            const origFilter = global.Tone.Filter;
+            const origTremolo = global.Tone.Tremolo;
+            global.Tone.Filter = jest.fn(() => ({ dispose: filterDispose }));
+            global.Tone.Tremolo = jest.fn(() => ({
+                start: jest.fn().mockReturnThis(),
+                dispose: tremoloDispose
+            }));
+
+            Synth._timerManager = timerManager;
+            Synth.activity = { logo: { stopTurtle: false } };
+            Synth.inTemperament = "equal";
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    2,
+                    { doTremolo: true, tremoloFrequency: 5, tremoloDepth: 0.5 },
+                    [{ filterFrequency: 800, filterType: "lowpass", filterRolloff: -12 }],
+                    false,
+                    0
+                );
+
+                Synth.activity.logo.stopTurtle = true;
+                timerManager.clearAll();
+                Synth.disposeAllInstruments();
+
+                expect(filterDispose).toHaveBeenCalledTimes(1);
+                expect(tremoloDispose).toHaveBeenCalledTimes(1);
+            } finally {
+                global.Tone.Filter = origFilter;
+                global.Tone.Tremolo = origTremolo;
+                Synth._timerManager = originalTimerManager;
+                Synth.activity = originalActivity;
+            }
+        });
+
+        it("should not double-dispose transient nodes or reconnect disposed synth when cleanup fires after disposeAllInstruments", async () => {
+            jest.useFakeTimers();
+            const originalTimerManager = Synth._timerManager;
+            Synth._timerManager = undefined;
+
+            const vibratoDispose = jest.fn();
+            const origVibrato = global.Tone.Vibrato;
+            global.Tone.Vibrato = jest.fn(() => ({ dispose: vibratoDispose }));
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    2,
+                    { doVibrato: true, vibratoFrequency: 5, vibratoIntensity: 0.5 },
+                    null,
+                    false,
+                    0
+                );
+
+                Synth.disposeAllInstruments();
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+                jest.advanceTimersByTime(3000);
+
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+                Synth._timerManager = originalTimerManager;
+                jest.useRealTimers();
+            }
+        });
+
+        it("should dispose transient nodes and skip setNote if epoch changes during graph construction", async () => {
+            const origVibrato = global.Tone.Vibrato;
+            const vibratoDispose = jest.fn();
+            global.Tone.Vibrato = jest.fn(() => ({ dispose: vibratoDispose }));
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                oscillator: {},
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn(() => {
+                    Synth.disposeAllInstruments();
+                    return mockSynth;
+                })
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "D4",
+                    0.5,
+                    { doVibrato: true, vibratoFrequency: 5, vibratoIntensity: 0.5 },
+                    null,
+                    true,
+                    0
+                );
+
+                expect(mockSynth.setNote).not.toHaveBeenCalled();
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+            }
+        });
     });
 
     describe("instrument output routing", () => {
@@ -2354,6 +3125,16 @@ describe("Utility Functions (logic-only)", () => {
     });
 
     describe("microphone analyser and recording player lifecycle", () => {
+        let previousDebugLog;
+
+        beforeEach(() => {
+            previousDebugLog = global.debugLog;
+            global.debugLog = jest.fn();
+        });
+
+        afterEach(() => {
+            global.debugLog = previousDebugLog;
+        });
         let savedPlayer, savedTimeout, savedAnalyser, savedMic;
 
         beforeEach(() => {
@@ -2472,10 +3253,1041 @@ describe("Utility Functions (logic-only)", () => {
             expect(Synth.getWaveFormValues()).toBe(values);
             expect(Synth.analyser.getValue).toHaveBeenCalled();
         });
+
+        it("returns null when analyser is null, undefined, disposed, or has no getValue method", () => {
+            Synth.analyser = null;
+            expect(Synth.getWaveFormValues()).toBeNull();
+
+            Synth.analyser = undefined;
+            expect(Synth.getWaveFormValues()).toBeNull();
+
+            Synth.analyser = {};
+            expect(Synth.getWaveFormValues()).toBeNull();
+
+            Synth.analyser = { disposed: true, getValue: jest.fn(() => new Float32Array([1])) };
+            expect(Synth.getWaveFormValues()).toBeNull();
+            expect(Synth.analyser.getValue).not.toHaveBeenCalled();
+        });
+
+        it("safely handles missing microphone when replacing an analyser in LiveWaveForm", () => {
+            const previous = { dispose: jest.fn() };
+            Synth.analyser = previous;
+            Synth.mic = null;
+
+            expect(() => Synth.LiveWaveForm()).not.toThrow();
+            expect(previous.dispose).toHaveBeenCalled();
+            expect(Synth.analyser).not.toBeNull();
+        });
+
+        it("safely catches errors when mic.disconnect or analyser.dispose throws in LiveWaveForm", () => {
+            const previous = {
+                dispose: jest.fn(() => {
+                    throw new Error("Dispose error");
+                })
+            };
+            const disconnect = jest.fn(() => {
+                throw new Error("Disconnect error");
+            });
+            Synth.analyser = previous;
+            Synth.mic = { connect: jest.fn(), disconnect };
+
+            expect(() => Synth.LiveWaveForm()).not.toThrow();
+            expect(disconnect).toHaveBeenCalledWith(previous);
+            expect(previous.dispose).toHaveBeenCalled();
+            expect(Synth.analyser).not.toBe(previous);
+        });
+
+        it("stopRecording disposes analyser and clears reference", async () => {
+            const analyserDispose = jest.fn();
+            const micDisconnect = jest.fn();
+            const analyser = { dispose: analyserDispose };
+            Synth.analyser = analyser;
+            Synth.mic = {
+                disconnect: micDisconnect,
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            Synth.micRecorder = {
+                stop: jest.fn().mockResolvedValue(new Blob()),
+                dispose: jest.fn()
+            };
+            const origCreate = global.URL.createObjectURL;
+            global.URL.createObjectURL = jest.fn(() => "blob:test-url");
+
+            await Synth.stopRecording();
+
+            expect(micDisconnect).toHaveBeenCalledWith(analyser);
+            expect(analyserDispose).toHaveBeenCalled();
+            expect(Synth.analyser).toBeNull();
+            expect(Synth.getWaveFormValues()).toBeNull();
+
+            global.URL.createObjectURL = origCreate;
+        });
+
+        it("disposeAllInstruments leaves active project WAV recorder and sampler recorder intact", () => {
+            const callOrder = [];
+            const projectRecorder = {
+                state: "recording",
+                stop: jest.fn(),
+                dispose: jest.fn(() => callOrder.push("projectRecorder.dispose"))
+            };
+            const micRecorder = {
+                state: "started",
+                stop: jest.fn(),
+                dispose: jest.fn(() => callOrder.push("micRecorder.dispose"))
+            };
+
+            Synth.recorder = projectRecorder;
+            Synth.micRecorder = micRecorder;
+
+            Synth.disposeAllInstruments();
+
+            expect(callOrder).toEqual([]);
+            // Both recorders must be preserved
+            expect(Synth.recorder).toBe(projectRecorder);
+            expect(Synth.micRecorder).toBe(micRecorder);
+            expect(projectRecorder.dispose).not.toHaveBeenCalled();
+            expect(projectRecorder.stop).not.toHaveBeenCalled();
+            expect(micRecorder.dispose).not.toHaveBeenCalled();
+            expect(micRecorder.stop).not.toHaveBeenCalled();
+        });
+
+        it("repeated startRecording calls cleanly dispose existing session without resource leaks", async () => {
+            const oldAnalyser = { dispose: jest.fn() };
+            const oldMic = {
+                disconnect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn(),
+                open: jest.fn().mockResolvedValue()
+            };
+            const oldRecorder = {
+                dispose: jest.fn(),
+                start: jest.fn()
+            };
+
+            Synth.analyser = oldAnalyser;
+            Synth.mic = oldMic;
+            Synth.micRecorder = oldRecorder;
+
+            await Synth.startRecording();
+
+            expect(oldMic.disconnect).toHaveBeenCalledWith(oldAnalyser);
+            expect(oldAnalyser.dispose).toHaveBeenCalled();
+            expect(oldMic.close).toHaveBeenCalled();
+            expect(oldMic.dispose).toHaveBeenCalled();
+            expect(oldRecorder.dispose).toHaveBeenCalled();
+            expect(Synth.mic).not.toBe(oldMic);
+            expect(Synth.micRecorder).not.toBe(oldRecorder);
+        });
+
+        it("async race: starting session B while session A is stopping does not destroy session B", async () => {
+            let resolveStopA;
+            const stopPromiseA = new Promise(resolve => {
+                resolveStopA = resolve;
+            });
+            const micA = { close: jest.fn(), dispose: jest.fn() };
+            const recorderA = {
+                stop: jest.fn(() => stopPromiseA),
+                dispose: jest.fn()
+            };
+            const analyserA = { dispose: jest.fn() };
+
+            Synth.mic = micA;
+            Synth.micRecorder = recorderA;
+            Synth.analyser = analyserA;
+            Synth._recordingSessionId = 1;
+
+            const stopTaskA = Synth.stopRecording();
+
+            const micB = {
+                close: jest.fn(),
+                dispose: jest.fn(),
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn()
+            };
+            const recorderB = { dispose: jest.fn(), start: jest.fn() };
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => micB);
+            Tone.Recorder = jest.fn(() => recorderB);
+
+            try {
+                await Synth.startRecording();
+                expect(Synth.micRecorder).toBe(recorderB);
+                expect(Synth.mic).toBe(micB);
+
+                resolveStopA(new Blob());
+                await stopTaskA;
+
+                expect(Synth.micRecorder).toBe(recorderB);
+                expect(Synth.mic).toBe(micB);
+                expect(recorderB.dispose).not.toHaveBeenCalled();
+                expect(micB.close).not.toHaveBeenCalled();
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("concurrent stop requests share single stop promise and execute underlying recorder.stop() exactly once", async () => {
+            let resolveStop;
+            const stopPromise = new Promise(resolve => {
+                resolveStop = resolve;
+            });
+            const micClose = jest.fn();
+            const micDispose = jest.fn();
+            const recorderDispose = jest.fn();
+            const analyserDispose = jest.fn();
+
+            const mic = { close: micClose, dispose: micDispose, disconnect: jest.fn() };
+            const recorder = {
+                stop: jest.fn(() => stopPromise),
+                dispose: recorderDispose
+            };
+            const analyser = { dispose: analyserDispose };
+
+            Synth.mic = mic;
+            Synth.micRecorder = recorder;
+            Synth.analyser = analyser;
+            Synth._recordingSessionId = 42;
+
+            const origCreate = global.URL.createObjectURL;
+            global.URL.createObjectURL = jest.fn(() => "blob:single-flight-test");
+
+            try {
+                // Call 1 (e.g. from Logo.doStopTurtles) and Call 2 (e.g. from SamplerCanvas draw)
+                const stopTask1 = Synth.stopRecording();
+                const stopTask2 = Synth.stopRecording();
+
+                // Assert underlying Tone.Recorder.stop() was called exactly once
+                expect(recorder.stop).toHaveBeenCalledTimes(1);
+
+                // Resources must not be disposed before the stop promise resolves
+                expect(micClose).not.toHaveBeenCalled();
+                expect(recorderDispose).not.toHaveBeenCalled();
+
+                // Resolve the stop promise with mock blob
+                const mockBlob = new Blob(["audio-data"], { type: "audio/webm" });
+                resolveStop(mockBlob);
+
+                const [result1, result2] = await Promise.all([stopTask1, stopTask2]);
+
+                // Both callers receive the exact same finalized result
+                expect(result1).toBe("blob:single-flight-test");
+                expect(result2).toBe("blob:single-flight-test");
+
+                // Cleanup must happen exactly once
+                expect(micClose).toHaveBeenCalledTimes(1);
+                expect(micDispose).toHaveBeenCalledTimes(1);
+                expect(recorderDispose).toHaveBeenCalledTimes(1);
+                expect(analyserDispose).toHaveBeenCalledTimes(1);
+            } finally {
+                global.URL.createObjectURL = origCreate;
+            }
+        });
+
+        it("failed recorder.stop() still disposes microphone and resources without leaking", async () => {
+            const micClose = jest.fn();
+            const micDispose = jest.fn();
+            const recorderDispose = jest.fn();
+            const analyserDispose = jest.fn();
+
+            const mic = { close: micClose, dispose: micDispose, disconnect: jest.fn() };
+            const recorder = {
+                stop: jest.fn(() => Promise.reject(new Error("MediaRecorder encoding failure"))),
+                dispose: recorderDispose
+            };
+            const analyser = { dispose: analyserDispose };
+
+            Synth.mic = mic;
+            Synth.micRecorder = recorder;
+            Synth.analyser = analyser;
+
+            const result = await Synth.stopRecording();
+            expect(result).toBeNull();
+
+            // Resources must still be released even when recorder.stop fails
+            expect(micClose).toHaveBeenCalledTimes(1);
+            expect(micDispose).toHaveBeenCalledTimes(1);
+            expect(recorderDispose).toHaveBeenCalledTimes(1);
+            expect(analyserDispose).toHaveBeenCalledTimes(1);
+        });
+
+        it("concurrent start requests share single start promise and do not duplicate streams", async () => {
+            let resolveOpen;
+            const openPromise = new Promise(resolve => {
+                resolveOpen = resolve;
+            });
+            const micInstance = {
+                open: jest.fn(() => openPromise),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderInstance = {
+                start: jest.fn(),
+                dispose: jest.fn(),
+                state: "stopped"
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => micInstance);
+            Tone.Recorder = jest.fn(() => recorderInstance);
+
+            try {
+                // Two concurrent start calls (e.g. rapid double-clicks on Record button)
+                const startTask1 = Synth.startRecording();
+                const startTask2 = Synth.startRecording();
+
+                await Promise.resolve();
+                await Promise.resolve();
+
+                expect(Tone.UserMedia).toHaveBeenCalledTimes(1);
+                expect(Tone.Recorder).toHaveBeenCalledTimes(1);
+                expect(micInstance.open).toHaveBeenCalledTimes(1);
+
+                resolveOpen();
+                await Promise.all([startTask1, startTask2]);
+
+                expect(micInstance.connect).toHaveBeenCalledWith(recorderInstance);
+                expect(recorderInstance.start).toHaveBeenCalledTimes(1);
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("disposeAllInstruments preserves active Sampler analyser and recorder across natural project completion", () => {
+            const projectRecorder = {
+                state: "recording",
+                stop: jest.fn(),
+                dispose: jest.fn()
+            };
+            const micRecorder = {
+                state: "started",
+                stop: jest.fn(),
+                dispose: jest.fn()
+            };
+            const analyser = {
+                dispose: jest.fn(),
+                getValue: jest.fn(() => new Float32Array([0.5, 0.5]))
+            };
+
+            Synth.recorder = projectRecorder;
+            Synth.micRecorder = micRecorder;
+            Synth.analyser = analyser;
+
+            Synth.disposeAllInstruments();
+
+            // Both project recorder and Sampler audio chain must survive natural completion
+            expect(Synth.recorder).toBe(projectRecorder);
+            expect(Synth.micRecorder).toBe(micRecorder);
+            expect(Synth.analyser).toBe(analyser);
+            expect(analyser.dispose).not.toHaveBeenCalled();
+            expect(projectRecorder.stop).not.toHaveBeenCalled();
+            expect(micRecorder.stop).not.toHaveBeenCalled();
+        });
+
+        it("session-aware stop locks prevent cross-session lock clearing during overlapping multi-session stops", async () => {
+            let resolveStopA;
+            let resolveStopB;
+            const stopPromiseA = new Promise(resolve => {
+                resolveStopA = resolve;
+            });
+            const stopPromiseB = new Promise(resolve => {
+                resolveStopB = resolve;
+            });
+
+            const micA = { close: jest.fn(), dispose: jest.fn(), disconnect: jest.fn() };
+            const recorderA = {
+                stop: jest.fn(() => stopPromiseA),
+                dispose: jest.fn()
+            };
+            const analyserA = { dispose: jest.fn() };
+
+            const micB = {
+                close: jest.fn(),
+                dispose: jest.fn(),
+                disconnect: jest.fn(),
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn()
+            };
+            const recorderB = {
+                stop: jest.fn(() => stopPromiseB),
+                start: jest.fn(),
+                dispose: jest.fn(),
+                state: "started"
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => micB);
+            Tone.Recorder = jest.fn(() => recorderB);
+
+            try {
+                // Session A is active
+                Synth.mic = micA;
+                Synth.micRecorder = recorderA;
+                Synth.analyser = analyserA;
+                Synth._recordingSessionId = 1;
+
+                // Stop Session A (pending)
+                const stopTaskA = Synth.stopRecording();
+                expect(recorderA.stop).toHaveBeenCalledTimes(1);
+
+                // Start Session B
+                await Synth.startRecording();
+                expect(Synth._recordingSessionId).toBe(2);
+                expect(Synth.micRecorder).toBe(recorderB);
+
+                // Stop Session B concurrently from two callers
+                const stopTaskB1 = Synth.stopRecording();
+                const stopTaskB2 = Synth.stopRecording();
+                expect(recorderB.stop).toHaveBeenCalledTimes(1);
+
+                // Resolve Session A
+                const blobA = new Blob(["a"], { type: "audio/webm" });
+                resolveStopA(blobA);
+                await stopTaskA;
+
+                // Session A resolution must NOT dispose Session B or clear Session B's stop lock
+                expect(recorderB.dispose).not.toHaveBeenCalled();
+                expect(micB.close).not.toHaveBeenCalled();
+
+                // A third stop call for Session B while stopPromiseB is still pending must join Session B's lock
+                const stopTaskB3 = Synth.stopRecording();
+                expect(recorderB.stop).toHaveBeenCalledTimes(1);
+
+                // Resolve Session B
+                const blobB = new Blob(["b"], { type: "audio/webm" });
+                resolveStopB(blobB);
+                await Promise.all([stopTaskB1, stopTaskB2, stopTaskB3]);
+
+                expect(recorderB.dispose).toHaveBeenCalledTimes(1);
+                expect(micB.close).toHaveBeenCalledTimes(1);
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("cleans up partially initialized resources and releases lock if startRecording fails", async () => {
+            const micClose = jest.fn();
+            const micDispose = jest.fn();
+            const recorderDispose = jest.fn();
+
+            const failingMic = {
+                open: jest.fn().mockRejectedValue(new Error("Permission denied")),
+                close: micClose,
+                dispose: micDispose
+            };
+            const recorder = {
+                dispose: recorderDispose,
+                start: jest.fn()
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => failingMic);
+            Tone.Recorder = jest.fn(() => recorder);
+
+            try {
+                // Initial start fails
+                await expect(Synth.startRecording()).rejects.toThrow("Permission denied");
+
+                // Verify immediate teardown of opened resources
+                expect(failingMic.close).toHaveBeenCalledTimes(1);
+                expect(failingMic.dispose).toHaveBeenCalledTimes(1);
+                expect(recorderDispose).toHaveBeenCalledTimes(1);
+                expect(Synth.mic).toBeNull();
+                expect(Synth.micRecorder).toBeNull();
+                expect(Synth.analyser).toBeNull();
+
+                // Subsequent start is not locked and can succeed
+                const workingMic = {
+                    open: jest.fn().mockResolvedValue(),
+                    connect: jest.fn(),
+                    close: jest.fn(),
+                    dispose: jest.fn()
+                };
+                const workingRecorder = {
+                    start: jest.fn(),
+                    dispose: jest.fn()
+                };
+                Tone.UserMedia = jest.fn(() => workingMic);
+                Tone.Recorder = jest.fn(() => workingRecorder);
+
+                await expect(Synth.startRecording()).resolves.not.toThrow();
+                expect(Synth.micRecorder).toBe(workingRecorder);
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("cancels in-flight startup if stopRecording is called while mic.open is pending", async () => {
+            let resolveOpen;
+            const openPromise = new Promise(resolve => {
+                resolveOpen = resolve;
+            });
+            let micOpenInvokedResolve;
+            const micOpenInvokedPromise = new Promise(resolve => {
+                micOpenInvokedResolve = resolve;
+            });
+
+            const micInstance = {
+                open: jest.fn(() => {
+                    micOpenInvokedResolve();
+                    return openPromise;
+                }),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderInstance = {
+                start: jest.fn(),
+                dispose: jest.fn()
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => micInstance);
+            Tone.Recorder = jest.fn(() => recorderInstance);
+
+            try {
+                // User clicks Record: startRecording begins and awaits mic.open()
+                const startPromise = Synth.startRecording();
+                expect(Synth.isRecordingStarting()).toBe(true);
+
+                // Wait until mic.open() is actually invoked before cancelling
+                await micOpenInvokedPromise;
+                expect(micInstance.open).toHaveBeenCalledTimes(1);
+
+                // User calls stopRecording() before mic.open() resolves
+                const stopResult = await Synth.stopRecording();
+                expect(stopResult).toBeNull();
+                expect(Synth.isRecordingStarting()).toBe(false);
+
+                // Now mic.open() finally resolves
+                resolveOpen();
+
+                // startRecording should reject with AbortError
+                await expect(startPromise).rejects.toThrow("Recording start cancelled");
+
+                // Assert recorder never started and microphone was closed and disposed
+                expect(recorderInstance.start).not.toHaveBeenCalled();
+                expect(micInstance.connect).not.toHaveBeenCalled();
+                expect(micInstance.close).toHaveBeenCalledTimes(1);
+                expect(micInstance.dispose).toHaveBeenCalledTimes(1);
+                expect(recorderInstance.dispose).toHaveBeenCalledTimes(1);
+                expect(Synth.micRecorder).toBeNull();
+                expect(Synth.mic).toBeNull();
+            } finally {
+                Synth.micRecorder = null;
+                Synth.mic = null;
+                Synth.analyser = null;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("handles Session A cancelled during mic.open, Session B starting and becoming active, and Session A resolving later without corrupting Session B", async () => {
+            let resolveOpenA;
+            let resolveOpenB;
+            const openPromiseA = new Promise(resolve => {
+                resolveOpenA = resolve;
+            });
+            const openPromiseB = new Promise(resolve => {
+                resolveOpenB = resolve;
+            });
+            let micAOpenInvokedResolve;
+            const micAOpenInvokedPromise = new Promise(resolve => {
+                micAOpenInvokedResolve = resolve;
+            });
+
+            const micA = {
+                open: jest.fn(() => {
+                    micAOpenInvokedResolve();
+                    return openPromiseA;
+                }),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderA = {
+                start: jest.fn(),
+                dispose: jest.fn()
+            };
+
+            const micB = {
+                open: jest.fn(() => openPromiseB),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderB = {
+                start: jest.fn(),
+                dispose: jest.fn(),
+                state: "started"
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+
+            try {
+                // Session A starts
+                Tone.UserMedia = jest.fn(() => micA);
+                Tone.Recorder = jest.fn(() => recorderA);
+                const startPromiseA = Synth.startRecording();
+
+                // Await micA.open invocation to ensure mic.open is genuinely pending
+                await micAOpenInvokedPromise;
+                expect(micA.open).toHaveBeenCalledTimes(1);
+
+                // Stop cancels Session A
+                await Synth.stopRecording();
+
+                // Session B starts immediately
+                Tone.UserMedia = jest.fn(() => micB);
+                Tone.Recorder = jest.fn(() => recorderB);
+                const startPromiseB = Synth.startRecording();
+
+                // Session B completes and becomes active
+                resolveOpenB();
+                await startPromiseB;
+
+                expect(Synth.micRecorder).toBe(recorderB);
+                expect(Synth.mic).toBe(micB);
+                expect(recorderB.start).toHaveBeenCalledTimes(1);
+
+                // Now Session A's delayed open resolves
+                resolveOpenA();
+                await expect(startPromiseA).rejects.toThrow("Recording start cancelled");
+
+                // Session A must be disposed, but Session B must be untouched
+                expect(recorderA.start).not.toHaveBeenCalled();
+                expect(micA.close).toHaveBeenCalledTimes(1);
+                expect(micA.dispose).toHaveBeenCalledTimes(1);
+                expect(recorderA.dispose).toHaveBeenCalledTimes(1);
+
+                // Crucial invariant: Session B's resources remain active and undamaged
+                expect(Synth.micRecorder).toBe(recorderB);
+                expect(Synth.mic).toBe(micB);
+                expect(micB.close).not.toHaveBeenCalled();
+                expect(recorderB.dispose).not.toHaveBeenCalled();
+            } finally {
+                Synth.micRecorder = null;
+                Synth.mic = null;
+                Synth.analyser = null;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("safely handles repeated Stop requests during pending startup without error", async () => {
+            let resolveOpen;
+            const openPromise = new Promise(resolve => {
+                resolveOpen = resolve;
+            });
+            let micOpenInvokedResolve;
+            const micOpenInvokedPromise = new Promise(resolve => {
+                micOpenInvokedResolve = resolve;
+            });
+
+            const mic = {
+                open: jest.fn(() => {
+                    micOpenInvokedResolve();
+                    return openPromise;
+                }),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorder = {
+                start: jest.fn(),
+                dispose: jest.fn()
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => mic);
+            Tone.Recorder = jest.fn(() => recorder);
+
+            try {
+                const startPromise = Synth.startRecording();
+
+                // Wait until mic.open is actually invoked
+                await micOpenInvokedPromise;
+                expect(mic.open).toHaveBeenCalledTimes(1);
+
+                // Multiple stops during pending startup
+                const stop1 = Synth.stopRecording();
+                const stop2 = Synth.stopRecording();
+                const stop3 = Synth.stopRecording();
+
+                const [res1, res2, res3] = await Promise.all([stop1, stop2, stop3]);
+                expect(res1).toBeNull();
+                expect(res2).toBeNull();
+                expect(res3).toBeNull();
+
+                resolveOpen();
+                await expect(startPromise).rejects.toThrow("Recording start cancelled");
+
+                expect(mic.close).toHaveBeenCalledTimes(1);
+                expect(recorder.dispose).toHaveBeenCalledTimes(1);
+            } finally {
+                Synth.micRecorder = null;
+                Synth.mic = null;
+                Synth.analyser = null;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("prevents an older delayed recording session A from overwriting newer session B published result", async () => {
+            let resolveStopA;
+            const stopPromiseA = new Promise(resolve => {
+                resolveStopA = resolve;
+            });
+
+            const blobA = new Blob(["audio-take-A"], { type: "audio/wav" });
+            const blobB = new Blob(["audio-take-B"], { type: "audio/wav" });
+
+            const recorderA = {
+                start: jest.fn(),
+                stop: jest.fn(() => stopPromiseA),
+                dispose: jest.fn(),
+                state: "started"
+            };
+            const micA = {
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+
+            const recorderB = {
+                start: jest.fn(),
+                stop: jest.fn().mockResolvedValue(blobB),
+                dispose: jest.fn(),
+                state: "started"
+            };
+            const micB = {
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            const origCreateObjectURL = URL.createObjectURL;
+            const origRevokeObjectURL = URL.revokeObjectURL;
+
+            const urlMap = new Map();
+            let urlCounter = 0;
+            URL.createObjectURL = jest.fn(blob => {
+                const url = `blob:http://localhost/test-audio-${++urlCounter}`;
+                urlMap.set(url, blob);
+                return url;
+            });
+            URL.revokeObjectURL = jest.fn(url => {
+                urlMap.delete(url);
+            });
+
+            try {
+                // 1. Session A starts and completes startup
+                Tone.UserMedia = jest.fn(() => micA);
+                Tone.Recorder = jest.fn(() => recorderA);
+                await Synth.startRecording();
+                expect(Synth.micRecorder).toBe(recorderA);
+
+                // 2. Stop Session A is initiated, but recorderA.stop() remains delayed
+                const stopTaskA = Synth.stopRecording();
+                expect(recorderA.stop).toHaveBeenCalledTimes(1);
+
+                // 3. While Session A's stop is in flight, Session B starts
+                Tone.UserMedia = jest.fn(() => micB);
+                Tone.Recorder = jest.fn(() => recorderB);
+                await Synth.startRecording();
+                expect(Synth.micRecorder).toBe(recorderB);
+
+                // 4. Session B stops and its stop completes immediately
+                const resultB = await Synth.stopRecording();
+                expect(resultB).toContain("blob:http://localhost/test-audio-");
+                expect(Synth.recording).toBe(blobB);
+                expect(Synth.audioURL).toBe(resultB);
+                const publishedUrlB = resultB;
+
+                // 5. Now Session A's delayed stop operation finally resolves with blobA
+                resolveStopA(blobA);
+                const resultA = await stopTaskA;
+
+                // 6. Session A must NOT overwrite Session B's published result or state
+                expect(Synth.recording).toBe(blobB);
+                expect(Synth.audioURL).toBe(publishedUrlB);
+                expect(resultA).toBeNull();
+
+                // 7. Session A's blob URL must be revoked, while Session B's URL remains active
+                expect(URL.revokeObjectURL).toHaveBeenCalledWith(
+                    expect.stringMatching(/blob:http:\/\/localhost\/test-audio-/)
+                );
+                expect(urlMap.has(publishedUrlB)).toBe(true);
+
+                // 8. Session A's teardown must not dispose Session B's resources
+                expect(recorderA.dispose).toHaveBeenCalled();
+            } finally {
+                Synth.micRecorder = null;
+                Synth.mic = null;
+                Synth.analyser = null;
+                Synth.recording = null;
+                Synth.audioURL = null;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+                URL.createObjectURL = origCreateObjectURL;
+                URL.revokeObjectURL = origRevokeObjectURL;
+            }
+        });
+
+        it("startRecording returns immediately when micRecorder is already started", async () => {
+            const Synth = new synthutilsModule.Synth();
+            Synth.micRecorder = { state: "started" };
+            const origToneStart = Tone.start;
+            Tone.start = jest.fn();
+            try {
+                await Synth.startRecording();
+                expect(Tone.start).not.toHaveBeenCalled();
+            } finally {
+                Tone.start = origToneStart;
+                Synth.micRecorder = null;
+            }
+        });
+
+        it("cancels startup and disposes resources if cancelled while Tone.start is pending", async () => {
+            const Synth = new synthutilsModule.Synth();
+            let resolveToneStart;
+            const toneStartPromise = new Promise(resolve => {
+                resolveToneStart = resolve;
+            });
+            const origToneStart = Tone.start;
+            Tone.start = jest.fn(() => toneStartPromise);
+
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            const micInstance = {
+                open: jest.fn().mockResolvedValue(),
+                connect: jest.fn(),
+                close: jest.fn(),
+                dispose: jest.fn()
+            };
+            const recorderInstance = {
+                start: jest.fn(),
+                stop: jest.fn().mockResolvedValue(null),
+                dispose: jest.fn(),
+                state: "stopped"
+            };
+            Tone.UserMedia = jest.fn(() => micInstance);
+            Tone.Recorder = jest.fn(() => recorderInstance);
+
+            try {
+                const startPromise = Synth.startRecording();
+                expect(Synth.isRecordingStarting()).toBe(true);
+
+                // Cancel while Tone.start() is still pending
+                await Synth.stopRecording();
+
+                resolveToneStart();
+                await expect(startPromise).rejects.toThrow("Recording start cancelled");
+
+                expect(Synth.isRecordingStarting()).toBe(false);
+                expect(Synth.micRecorder).toBeNull();
+                expect(Synth.mic).toBeNull();
+                expect(micInstance.open).not.toHaveBeenCalled();
+                expect(recorderInstance.start).not.toHaveBeenCalled();
+                expect(micInstance.close).toHaveBeenCalled();
+                expect(micInstance.dispose).toHaveBeenCalled();
+                expect(recorderInstance.dispose).toHaveBeenCalled();
+            } finally {
+                Tone.start = origToneStart;
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+
+        it("safely catches and logs errors when disposing session resources during teardown", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const debugSpy = global.debugLog;
+
+            const throwingAnalyser = {
+                dispose: jest.fn(() => {
+                    throw new Error("analyser dispose failed");
+                })
+            };
+            const throwingMic = {
+                disconnect: jest.fn(() => {
+                    throw new Error("mic disconnect failed");
+                }),
+                close: jest.fn(() => {
+                    throw new Error("mic close failed");
+                }),
+                dispose: jest.fn(() => {
+                    throw new Error("mic dispose failed");
+                })
+            };
+            const throwingRecorder = {
+                state: "started",
+                stop: jest.fn(() => {
+                    throw new Error("recorder stop failed");
+                }),
+                dispose: jest.fn(() => {
+                    throw new Error("recorder dispose failed");
+                })
+            };
+
+            Synth.analyser = throwingAnalyser;
+            Synth.mic = throwingMic;
+            Synth.micRecorder = throwingRecorder;
+
+            await expect(Synth.stopRecording()).resolves.toBeNull();
+
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error disconnecting analyser:",
+                expect.any(Error)
+            );
+            expect(debugSpy).toHaveBeenCalledWith("Error disposing analyser:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith("Error closing mic:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith("Error disposing mic:", expect.any(Error));
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error stopping recorder in cleanup:",
+                expect.any(Error)
+            );
+            expect(debugSpy).toHaveBeenCalledWith(
+                "Error disposing sampler recorder:",
+                expect.any(Error)
+            );
+        });
+
+        it("returns null if an in-flight stop promise rejects", async () => {
+            const Synth = new synthutilsModule.Synth();
+            Synth._stopPromiseBySession.set(
+                Synth._recordingSessionId,
+                Promise.reject(new Error("Stop rejection"))
+            );
+
+            const res = await Synth.stopRecording();
+            expect(res).toBeNull();
+        });
+
+        it("returns null and logs debug without throwing if URL.createObjectURL fails", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const debugSpy = global.debugLog;
+            const origCreate = global.URL.createObjectURL;
+            global.URL.createObjectURL = jest.fn(() => {
+                throw new Error("createObjectURL failed");
+            });
+
+            try {
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(new Blob(["data"], { type: "audio/wav" })),
+                    dispose: jest.fn()
+                };
+
+                await expect(Synth.stopRecording()).resolves.toBeNull();
+                expect(Synth.audioURL).toBeNull();
+                expect(debugSpy).toHaveBeenCalledWith(
+                    "Error creating recording URL:",
+                    expect.any(Error)
+                );
+            } finally {
+                global.URL.createObjectURL = origCreate;
+            }
+        });
+
+        it("disposes mic if Tone.Recorder constructor throws synchronously during startRecording", async () => {
+            const Synth = new synthutilsModule.Synth();
+            const mic = { close: jest.fn(), dispose: jest.fn(), open: jest.fn() };
+            const origUserMedia = Tone.UserMedia;
+            const origRecorder = Tone.Recorder;
+            Tone.UserMedia = jest.fn(() => mic);
+            Tone.Recorder = jest.fn(() => {
+                throw new Error("Recorder init failed");
+            });
+
+            try {
+                await expect(Synth.startRecording()).rejects.toThrow("Recorder init failed");
+                expect(mic.close).toHaveBeenCalledTimes(1);
+                expect(mic.dispose).toHaveBeenCalledTimes(1);
+                expect(Synth.mic).toBeNull();
+                expect(Synth.micRecorder).toBeNull();
+                expect(Synth.isRecordingStarting()).toBe(false);
+            } finally {
+                Tone.UserMedia = origUserMedia;
+                Tone.Recorder = origRecorder;
+            }
+        });
+    });
+
+    describe("audioBufferToWav", () => {
+        const { audioBufferToWav } = synthutilsModule;
+        const makeBuffer = (channels, sampleRate) => ({
+            numberOfChannels: channels.length,
+            length: channels[0].length,
+            sampleRate,
+            getChannelData: c => Float32Array.from(channels[c])
+        });
+
+        it("writes a 16-bit PCM WAV header", () => {
+            const wav = audioBufferToWav(makeBuffer([[0, 0, 0]], 44100));
+            const view = new DataView(wav);
+            const text = (offset, length) =>
+                String.fromCharCode(...new Uint8Array(wav, offset, length));
+
+            expect(wav.byteLength).toBe(44 + 3 * 2);
+            expect(text(0, 4)).toBe("RIFF");
+            expect(view.getUint32(4, true)).toBe(36 + 6);
+            expect(text(8, 4)).toBe("WAVE");
+            expect(text(12, 4)).toBe("fmt ");
+            expect(view.getUint16(20, true)).toBe(1); // PCM
+            expect(view.getUint16(22, true)).toBe(1); // mono
+            expect(view.getUint32(24, true)).toBe(44100);
+            expect(view.getUint32(28, true)).toBe(44100 * 2);
+            expect(view.getUint16(32, true)).toBe(2);
+            expect(view.getUint16(34, true)).toBe(16);
+            expect(text(36, 4)).toBe("data");
+            expect(view.getUint32(40, true)).toBe(6);
+        });
+
+        it("converts samples to 16-bit and clamps values outside -1..1", () => {
+            const view = new DataView(audioBufferToWav(makeBuffer([[1, -1, 0, 2, -2]], 8000)));
+            const samples = [0, 1, 2, 3, 4].map(i => view.getInt16(44 + i * 2, true));
+            expect(samples).toEqual([32767, -32768, 0, 32767, -32768]);
+        });
+
+        it("interleaves stereo channels", () => {
+            const view = new DataView(
+                audioBufferToWav(
+                    makeBuffer(
+                        [
+                            [1, 0],
+                            [-1, 0.5]
+                        ],
+                        8000
+                    )
+                )
+            );
+            expect(view.getUint16(22, true)).toBe(2);
+            const samples = [0, 1, 2, 3].map(i => view.getInt16(44 + i * 2, true));
+            expect(samples).toEqual([32767, -32768, 0, Math.trunc(0.5 * 0x7fff)]);
+        });
     });
 
     describe("recorder setup and recording download flow", () => {
-        let savedFF, savedMBDialog, savedCreateObjectURL, savedAlert;
+        let savedMBDialog, savedCreateObjectURL, savedRevokeObjectURL, savedAlert, savedBlob;
+        let savedGetContext;
+        let decodeAudioData;
+        let recorderMimeType;
 
         // setupRecorder connects every live instrument to the media-stream
         // destination, and the Tone mocks do not implement connect(), so run
@@ -2493,169 +4305,280 @@ describe("Utility Functions (logic-only)", () => {
             }
         };
 
+        // onstop is async (it decodes the recording), so let it finish.
+        const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+        // jsdom's Blob has no arrayBuffer(), which the WAV conversion needs.
+        class FakeBlob {
+            constructor(parts, options = {}) {
+                this.parts = parts;
+                this.type = options.type || "";
+            }
+            arrayBuffer() {
+                return Promise.resolve(new ArrayBuffer(8));
+            }
+        }
+
+        const fakeAudioBuffer = {
+            numberOfChannels: 1,
+            length: 2,
+            sampleRate: 8000,
+            getChannelData: () => new Float32Array([0.5, -0.5])
+        };
+
         beforeEach(() => {
-            savedFF = platform.FF;
             savedMBDialog = window.MBDialog;
             savedCreateObjectURL = global.URL.createObjectURL;
+            savedRevokeObjectURL = global.URL.revokeObjectURL;
             savedAlert = global.alert;
+            savedBlob = global.Blob;
+            savedGetContext = global.Tone.getContext;
             global.URL.createObjectURL = jest.fn(() => "blob:recording");
+            global.URL.revokeObjectURL = jest.fn();
             global.alert = jest.fn();
+            global.Blob = FakeBlob;
+            recorderMimeType = "audio/webm;codecs=opus";
             global.MediaRecorder = jest.fn(function () {
+                this.mimeType = recorderMimeType;
                 return this;
             });
+            decodeAudioData = jest.fn(() => Promise.resolve(fakeAudioBuffer));
+            global.Tone.getContext = jest.fn(() => ({
+                createMediaStreamDestination: () => ({ stream: {} }),
+                decodeAudioData
+            }));
         });
 
         afterEach(() => {
-            platform.FF = savedFF;
             window.MBDialog = savedMBDialog;
             global.URL.createObjectURL = savedCreateObjectURL;
+            global.URL.revokeObjectURL = savedRevokeObjectURL;
             global.alert = savedAlert;
+            global.Blob = savedBlob;
+            global.Tone.getContext = savedGetContext;
             delete window.prompt;
+            jest.restoreAllMocks();
         });
 
         const setup = () => withNoInstruments(() => Synth.setupRecorder());
 
-        it("requests a wav recorder on Firefox", () => {
-            platform.FF = true;
+        const captureDownloads = () => {
+            const clicked = [];
+            jest.spyOn(document.body, "appendChild").mockImplementation(node => {
+                if (node.tagName === "A") clicked.push(node);
+                return node;
+            });
+            jest.spyOn(document.body, "removeChild").mockImplementation(node => node);
+            return clicked;
+        };
+
+        const recordAndStop = async (data = { size: 12 }) => {
+            Synth.recorder.ondataavailable({ data });
+            Synth.recorder.onstop();
+            await flush();
+            await flush();
+        };
+
+        it("records in the browser's own format instead of asking for wav", () => {
             setup();
-            expect(global.MediaRecorder.mock.calls[0][1]).toEqual({ type: "audio/wav" });
+            // Browsers can't record WAV, and { type } isn't a MediaRecorder option.
+            expect(global.MediaRecorder.mock.calls[0]).toHaveLength(1);
         });
 
-        it("requests a webm recorder on other browsers", () => {
-            platform.FF = false;
+        it("connects Tone.Destination to the recorder dest so audio is not silence", () => {
             setup();
-            expect(global.MediaRecorder.mock.calls[0][1]).toEqual({ mimeType: "audio/webm" });
+            expect(global.Tone.Destination.connect).toHaveBeenCalled();
         });
 
-        it("ignores data events with no payload", () => {
-            platform.FF = false;
+        it("disconnects Tone.Destination from the recorder dest when recording stops", async () => {
+            setup();
+            Synth.recorder.ondataavailable({ data: { size: 12 } });
+            window.prompt = jest.fn(() => "recording");
+            captureDownloads();
+            await Synth.recorder.onstop();
+            await flush();
+            await flush();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+        });
+
+        it("abortRecorder disconnects Tone.Destination and skips onstop", () => {
+            setup();
+            Synth.abortRecorder();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+            expect(Synth.recorder.onstop).toBeNull();
+        });
+
+        it("abortRecorder disconnects Tone.Destination even if recorder is null", () => {
+            setup();
+            Synth.recorder = null;
+            global.Tone.Destination.disconnect.mockClear();
+            Synth.abortRecorder();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+            expect(Synth.recorderDest).toBeNull();
+        });
+
+        it("setupRecorder aborts an active WAV recording before starting a new one", () => {
+            setup();
+            const firstStop = jest.fn();
+            Synth.recorder.stop = firstStop;
+            Synth.recorder.state = "recording";
+            global.Tone.Destination.disconnect.mockClear();
+            Synth.setupRecorder();
+            expect(firstStop).toHaveBeenCalled();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+        });
+
+        it("ignores data events with no payload", async () => {
             setup();
 
             expect(() => Synth.recorder.ondataavailable({})).not.toThrow();
-            Synth.recorder.onstop();
+            await Synth.recorder.onstop();
 
             // No chunks were collected, so no object URL is ever minted.
             expect(global.URL.createObjectURL).not.toHaveBeenCalled();
         });
 
-        it("ignores zero-length data chunks", () => {
-            platform.FF = false;
+        it("ignores zero-length data chunks", async () => {
             setup();
 
             Synth.recorder.ondataavailable({ data: { size: 0 } });
-            Synth.recorder.onstop();
+            await Synth.recorder.onstop();
 
             expect(global.URL.createObjectURL).not.toHaveBeenCalled();
         });
 
-        it("does nothing on stop when nothing was recorded", () => {
-            platform.FF = false;
+        it("does nothing on stop when nothing was recorded", async () => {
             setup();
 
-            expect(() => Synth.recorder.onstop()).not.toThrow();
+            await expect(Synth.recorder.onstop()).resolves.toBeUndefined();
             expect(global.URL.createObjectURL).not.toHaveBeenCalled();
         });
 
-        it("prompts through MBDialog and downloads an ogg file off Firefox", async () => {
-            platform.FF = false;
+        it("converts the recording and saves a real .wav file", async () => {
             window.MBDialog = {
                 prompt: jest.fn(() => Promise.resolve("my song")),
                 alert: jest.fn()
             };
-            const clicked = [];
-            jest.spyOn(document.body, "appendChild").mockImplementation(node => {
-                if (node.tagName === "A") clicked.push(node);
-                return node;
-            });
-            jest.spyOn(document.body, "removeChild").mockImplementation(node => node);
+            const clicked = captureDownloads();
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
-            await Promise.resolve();
+            await recordAndStop();
 
-            expect(window.MBDialog.prompt).toHaveBeenCalled();
-            expect(global.URL.createObjectURL).toHaveBeenCalled();
+            expect(decodeAudioData).toHaveBeenCalled();
+            const saved = global.URL.createObjectURL.mock.calls[0][0];
+            expect(saved.type).toBe("audio/wav");
+            const header = new Uint8Array(saved.parts[0]);
+            expect(String.fromCharCode(...header.slice(0, 4))).toBe("RIFF");
+            expect(String.fromCharCode(...header.slice(8, 12))).toBe("WAVE");
             expect(clicked).toHaveLength(1);
-            expect(clicked[0].download).toBe("my song.ogg");
-            jest.restoreAllMocks();
+            expect(clicked[0].download).toBe("my song.wav");
+            expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording");
         });
 
-        it("uses a wav extension on Firefox", async () => {
-            platform.FF = true;
+        it("saves a webm file named .webm when Chrome's recording can't be converted", async () => {
+            decodeAudioData.mockImplementation(() => Promise.reject(new Error("cannot decode")));
+            window.MBDialog = {
+                prompt: jest.fn(() => Promise.resolve("my song")),
+                alert: jest.fn()
+            };
+            const clicked = captureDownloads();
+
+            setup();
+            await recordAndStop();
+
+            expect(global.URL.createObjectURL.mock.calls[0][0].type).toBe("audio/webm;codecs=opus");
+            expect(clicked[0].download).toBe("my song.webm");
+        });
+
+        it("saves an ogg file named .ogg when Firefox's recording can't be converted", async () => {
+            recorderMimeType = "audio/ogg; codecs=opus";
+            decodeAudioData.mockImplementation(() => Promise.reject(new Error("cannot decode")));
             window.MBDialog = {
                 prompt: jest.fn(() => Promise.resolve("take one")),
                 alert: jest.fn()
             };
-            const clicked = [];
-            jest.spyOn(document.body, "appendChild").mockImplementation(node => {
-                if (node.tagName === "A") clicked.push(node);
-                return node;
-            });
-            jest.spyOn(document.body, "removeChild").mockImplementation(node => node);
+            const clicked = captureDownloads();
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
-            await Promise.resolve();
+            await recordAndStop();
 
-            expect(clicked[0].download).toBe("take one.wav");
-            jest.restoreAllMocks();
+            expect(clicked[0].download).toBe("take one.ogg");
         });
 
-        it("falls back to the browser prompt when MBDialog is unavailable", () => {
-            platform.FF = false;
-            delete window.MBDialog;
-            window.prompt = jest.fn(() => "fallback");
-            jest.spyOn(document.body, "appendChild").mockImplementation(node => node);
-            jest.spyOn(document.body, "removeChild").mockImplementation(node => node);
+        it("names a Firefox recording .ogg from its data when mimeType was cleared on stop", async () => {
+            recorderMimeType = "";
+            decodeAudioData.mockImplementation(() => Promise.reject(new Error("cannot decode")));
+            window.MBDialog = {
+                prompt: jest.fn(() => Promise.resolve("take two")),
+                alert: jest.fn()
+            };
+            const clicked = captureDownloads();
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
+            await recordAndStop({ size: 12, type: "audio/ogg; codecs=opus" });
+
+            expect(global.URL.createObjectURL.mock.calls[0][0].type).toBe("audio/ogg; codecs=opus");
+            expect(clicked[0].download).toBe("take two.ogg");
+        });
+
+        it("saves an mp4 file named .m4a when Safari's recording can't be converted", async () => {
+            recorderMimeType = "audio/mp4";
+            decodeAudioData.mockImplementation(() => Promise.reject(new Error("cannot decode")));
+            window.MBDialog = {
+                prompt: jest.fn(() => Promise.resolve("safari take")),
+                alert: jest.fn()
+            };
+            const clicked = captureDownloads();
+
+            setup();
+            await recordAndStop();
+
+            expect(clicked[0].download).toBe("safari take.m4a");
+        });
+
+        it("falls back to the browser prompt when MBDialog is unavailable", async () => {
+            delete window.MBDialog;
+            window.prompt = jest.fn(() => "fallback");
+            const clicked = captureDownloads();
+
+            setup();
+            await recordAndStop();
 
             expect(window.prompt).toHaveBeenCalled();
-            jest.restoreAllMocks();
+            expect(clicked[0].download).toBe("fallback.wav");
         });
 
         it("reports a cancelled download when the name is null", async () => {
-            platform.FF = false;
             window.MBDialog = {
                 prompt: jest.fn(() => Promise.resolve(null)),
                 alert: jest.fn()
             };
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
-            await Promise.resolve();
+            await recordAndStop();
 
             expect(window.MBDialog.alert).toHaveBeenCalled();
+            expect(global.URL.revokeObjectURL).toHaveBeenCalled();
         });
 
         it("treats a whitespace-only name as a cancelled download", async () => {
-            platform.FF = false;
             window.MBDialog = {
                 prompt: jest.fn(() => Promise.resolve("   ")),
                 alert: jest.fn()
             };
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
-            await Promise.resolve();
+            await recordAndStop();
 
             expect(window.MBDialog.alert).toHaveBeenCalled();
         });
 
-        it("falls back to a plain alert when MBDialog cannot report the cancel", () => {
-            platform.FF = false;
+        it("falls back to a plain alert when MBDialog cannot report the cancel", async () => {
             delete window.MBDialog;
             window.prompt = jest.fn(() => null);
 
             setup();
-            Synth.recorder.ondataavailable({ data: { size: 12 } });
-            Synth.recorder.onstop();
+            await recordAndStop();
 
             expect(global.alert).toHaveBeenCalled();
         });
@@ -3209,15 +5132,52 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             synth.temperamentChanged("equal", "F♯4");
 
             // Pythagorean and Just intonation
-            synth.temperamentChanged("pythagorean", "C4");
+            synth.temperamentChanged("Pythagorean", "C4");
             expect(Object.keys(synth.noteFrequencies).length).toBeGreaterThan(0);
+            expect(synth.noteFrequencies["C#"]).toBeDefined();
+            expect(synth.noteFrequencies["D#"]).toBeDefined();
+            expect(synth.noteFrequencies["F#"]).toBeDefined();
+            expect(synth.noteFrequencies["G#"]).toBeDefined();
+            expect(synth.noteFrequencies["A#"]).toBeDefined();
+            expect(synth._getFrequency("F#4", false)).toBeGreaterThan(0);
 
             synth.temperamentChanged("just intonation", "C4");
             expect(Object.keys(synth.noteFrequencies).length).toBeGreaterThan(0);
+            expect(synth.noteFrequencies["C#"]).toBeDefined();
+            expect(synth.noteFrequencies["D#"]).toBeDefined();
+            expect(synth.noteFrequencies["F#"]).toBeDefined();
+            expect(synth.noteFrequencies["G#"]).toBeDefined();
+            expect(synth.noteFrequencies["A#"]).toBeDefined();
+
+            // Custom non-EDO temperament with ASCII accidental labels (# and b)
+            // Pins the self-deletion bug where `note === key` deleted ASCII keys.
+            const origGetTemp = global.getTemperament;
+            const origToneFreq = Tone.Frequency;
+            const asciiRatioTemp = {
+                0: [1, "C", 4],
+                1: [1.067, "C#", 4],
+                2: [1.125, "D", 4],
+                3: [1.185, "Eb", 4]
+            };
+            global.getTemperament = jest.fn(name =>
+                name === "ascii-ratio-temp" ? asciiRatioTemp : origGetTemp(name)
+            );
+            Tone.Frequency = jest.fn(() => ({ toFrequency: () => 261.63 }));
+            try {
+                synth.inTemperament = "ascii-ratio-temp";
+                synth.changeInTemperament = true;
+                synth.temperamentChanged("ascii-ratio-temp", "C4");
+                expect(synth.noteFrequencies["C#"]).toEqual([4, 1.067 * 261.63]);
+                expect(synth.noteFrequencies["Eb"]).toEqual([4, 1.185 * 261.63]);
+                expect(synth._getFrequency("C#4", false)).toBeCloseTo(1.067 * 261.63, 5);
+                expect(synth._getFrequency("Eb4", false)).toBeCloseTo(1.185 * 261.63, 5);
+            } finally {
+                Tone.Frequency = origToneFreq;
+                global.getTemperament = origGetTemp;
+            }
 
             // Custom EDO temperament (t.isEDO path)
             const customEdoTemp = { isEDO: true, pitchNumber: 19 };
-            const origGetTemp = global.getTemperament;
             global.getTemperament = jest.fn(name =>
                 name === "custom-19-edo" ? customEdoTemp : origGetTemp(name)
             );
@@ -4023,7 +5983,7 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             global.URL.revokeObjectURL = jest.fn();
 
             await synth.startRecording();
-            expect(synth.recorder).not.toBeNull();
+            expect(synth.micRecorder).not.toBeNull();
             expect(synth.mic).not.toBeNull();
 
             const url = await synth.stopRecording();
@@ -4060,5 +6020,167 @@ describe("DRUMNAMES Lilypond symbols", () => {
     it("leaves the snare drum and the hi hat alone", () => {
         expect(symbolFor("snare drum")).toBe("sn");
         expect(symbolFor("hi hat")).toBe("hh");
+    });
+
+    it("registers all 11 Sonic Pi drum samples with correct metadata and symbols", () => {
+        const expectedDrums = [
+            {
+                name: "heavy kick",
+                symbol: "bd",
+                category: "drum",
+                global: "HEAVY_KICK_SAMPLE",
+                file: "heavy_kick"
+            },
+            {
+                name: "snare hard",
+                symbol: "sn",
+                category: "drum",
+                global: "SNARE_HARD_SAMPLE",
+                file: "snare_hard"
+            },
+            {
+                name: "snare soft",
+                symbol: "sn",
+                category: "drum",
+                global: "SNARE_SOFT_SAMPLE",
+                file: "snare_soft"
+            },
+            {
+                name: "snare roll",
+                symbol: "sn",
+                category: "drum",
+                global: "SNARE_ROLL_SAMPLE",
+                file: "snare_roll"
+            },
+            {
+                name: "tom mid",
+                symbol: "tomml",
+                category: "drum",
+                global: "TOM_MID_SAMPLE",
+                file: "tom_mid"
+            },
+            {
+                name: "tom hi",
+                symbol: "tomh",
+                category: "drum",
+                global: "TOM_HI_SAMPLE",
+                file: "tom_hi"
+            },
+            {
+                name: "tom lo",
+                symbol: "tomfl",
+                category: "drum",
+                global: "TOM_LO_SAMPLE",
+                file: "tom_lo"
+            },
+            {
+                name: "cymbal closed",
+                symbol: "hh",
+                category: "bell",
+                global: "CYMBAL_CLOSED_SAMPLE",
+                file: "cymbal_closed"
+            },
+            {
+                name: "cymbal open",
+                symbol: "hh",
+                category: "bell",
+                global: "CYMBAL_OPEN_SAMPLE",
+                file: "cymbal_open"
+            },
+            {
+                name: "cymbal pedal",
+                symbol: "hh",
+                category: "bell",
+                global: "CYMBAL_PEDAL_SAMPLE",
+                file: "cymbal_pedal"
+            },
+            {
+                name: "sonic cowbell",
+                symbol: "cb",
+                category: "bell",
+                global: "SONIC_COWBELL_SAMPLE",
+                file: "sonic_cowbell"
+            }
+        ];
+
+        const { SAMPLE_INFO, DEFAULTSYNTHVOLUME } = synthutilsModule;
+
+        expectedDrums.forEach(({ name, symbol, category, global: globalVar, file }) => {
+            const entry = DRUMNAMES.find(d => d[1] === name);
+            expect(entry).toBeDefined();
+            expect(entry[3]).toBe(symbol);
+            expect(entry[4]).toBe(category);
+
+            expect(SAMPLE_INFO.drum[name]).toEqual({
+                path: `samples/${file}`,
+                global: globalVar
+            });
+
+            expect(DEFAULTSYNTHVOLUME[name]).toBeGreaterThan(0);
+        });
+    });
+
+    it("groups drum families together in DRUMNAMES", () => {
+        const drumNames = DRUMNAMES.map(d => d[1]);
+
+        const snares = ["snare drum", "snare hard", "snare soft", "snare roll"];
+        const snareIndices = snares.map(name => drumNames.indexOf(name));
+        for (let i = 1; i < snareIndices.length; i++) {
+            expect(snareIndices[i]).toBe(snareIndices[i - 1] + 1);
+        }
+
+        const kicks = ["kick drum", "heavy kick", "bass drum"];
+        const kickIndices = kicks.map(name => drumNames.indexOf(name));
+        for (let i = 1; i < kickIndices.length; i++) {
+            expect(kickIndices[i]).toBe(kickIndices[i - 1] + 1);
+        }
+
+        const toms = ["tom tom", "tom hi", "tom mid", "tom lo", "floor tom"];
+        const tomIndices = toms.map(name => drumNames.indexOf(name));
+        for (let i = 1; i < tomIndices.length; i++) {
+            expect(tomIndices[i]).toBe(tomIndices[i - 1] + 1);
+        }
+
+        const cymbals = [
+            "hi hat",
+            "cymbal closed",
+            "cymbal open",
+            "cymbal pedal",
+            "finger cymbals"
+        ];
+        const cymbalIndices = cymbals.map(name => drumNames.indexOf(name));
+        for (let i = 1; i < cymbalIndices.length; i++) {
+            expect(cymbalIndices[i]).toBe(cymbalIndices[i - 1] + 1);
+        }
+    });
+});
+
+describe("DRUMNAMES MIDI notes", () => {
+    const { DRUMNAMES } = synthutilsModule;
+    const { DRUM_MIDI_MAP } = require("../musicutils-constants");
+
+    // Save as MIDI writes a drum with no entry as a kick drum (36).
+    it("gives every drum and bell its own General MIDI note", () => {
+        const unmapped = DRUMNAMES.filter(
+            ([, name, , , category]) =>
+                ["drum", "bell"].includes(category) && !(name in DRUM_MIDI_MAP)
+        ).map(([, name]) => name);
+
+        expect(unmapped).toEqual([]);
+    });
+
+    it.each([
+        ["snare roll", 38],
+        ["snare hard", 40],
+        ["heavy kick", 35],
+        ["tom hi", 50],
+        ["tom mid", 47],
+        ["tom lo", 45],
+        ["floor tom", 43],
+        ["cymbal open", 46],
+        ["cymbal pedal", 44],
+        ["splash", 55]
+    ])("writes the %s as MIDI note %i", (name, note) => {
+        expect(DRUM_MIDI_MAP[name]).toBe(note);
     });
 });

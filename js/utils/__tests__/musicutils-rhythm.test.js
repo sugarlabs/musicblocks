@@ -32,6 +32,79 @@ describe("musicutils-rhythm", () => {
         expect(rhythm.reducedFraction(3, 9)).toContain("3");
     });
 
+    it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
+        // The Euclid loop inside reducedFraction never terminates on a NaN
+        // operand, so Phrase Maker / Rhythm Ruler renders hit a RangeError.
+        expect(() => rhythm.reducedFraction(3, NaN)).not.toThrow();
+        expect(() => rhythm.reducedFraction(NaN, 2)).not.toThrow();
+        expect(() => rhythm.reducedFraction(Infinity, 2)).not.toThrow();
+        expect(() => rhythm.reducedFraction(2, Infinity)).not.toThrow();
+        expect(rhythm.reducedFraction(3, NaN)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.reducedFraction(Infinity, 2)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.reducedFraction(2, Infinity)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.reducedFraction(0, 0)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(rhythm.calcNoteValueToDisplay(NaN, 2)).not.toContain("NaN");
+        expect(rhythm.calcNoteValueToDisplay(2, NaN)).not.toContain("NaN");
+        expect(rhythm.calcNoteValueToDisplay(0, 0)).not.toContain("NaN");
+        // Ordinary values are unchanged.
+        expect(rhythm.reducedFraction(4, 8)).toContain("2");
+        expect(rhythm.calcNoteValueToDisplay(4, 2)).toContain("2");
+    });
+
+    it("ignores floating-point noise in a duration", () => {
+        expect(rhythm.durationToNoteValue(6.0000000000001)).toEqual([1, 0, [3, 2], 4]);
+        expect(rhythm.durationToNoteValue(1.5000000000001)).toEqual([1, 0, [3, 0.5], 1]);
+        expect(rhythm.durationToNoteValue(4.0000000000001)).toEqual([4, 0, null]);
+    });
+
+    describe("plainUnwritableTuplets", () => {
+        beforeAll(() => {
+            global.NOTATIONDURATION = 1;
+            global.NOTATIONDOTCOUNT = 2;
+            global.NOTATIONTUPLETVALUE = 3;
+        });
+
+        const row = duration => {
+            const [noteValue, dotCount, tuplet, roundDown] = rhythm.durationToNoteValue(duration);
+            return [["G4"], noteValue, dotCount, tuplet, roundDown, -1, false, null];
+        };
+        const plain = (duration, maxCount = 32) =>
+            rhythm.plainUnwritableTuplets([row(duration)], maxCount)[0];
+
+        it("uses the nearest note value, not the one below", () => {
+            expect(plain(2.006018054162).slice(1, 4)).toEqual([2, 0, null]);
+            expect(plain(1.994017946161).slice(1, 4)).toEqual([2, 0, null]);
+        });
+
+        it("uses a dotted note when that is nearest", () => {
+            expect(plain(2.7).slice(1, 4)).toEqual([4, 1, null]);
+        });
+
+        it("writes a note of two whole notes as a breve", () => {
+            expect(plain(0.5).slice(1, 4)).toEqual([0.5, 0, null]);
+        });
+
+        it("replaces a tuplet above the exporter's limit", () => {
+            expect(plain(625, 32).slice(1, 4)).toEqual([128, 0, null]);
+            expect(plain(9, 9)[3]).toEqual([9, 1]);
+            expect(plain(11, 9)[3]).toBeNull();
+            expect(plain(11, 32)[3]).toEqual([11, 1]);
+            expect(plain(33, 32)[3]).toBeNull();
+        });
+
+        it("keeps whole tuplets and everything else as they are", () => {
+            const staging = [row(1.5), row(3), row(6), row(4), "meter", 4, 4];
+            expect(rhythm.plainUnwritableTuplets(staging, 9)).toEqual(staging);
+        });
+
+        it("does not change the staging it is given, which mxml.js also reads", () => {
+            const staging = [row(2.7)];
+            const tuplet = staging[0][3];
+            rhythm.plainUnwritableTuplets(staging, 9);
+            expect(staging[0][3]).toBe(tuplet);
+        });
+    });
+
     it("converts durations to note values and rhythm-block factors", () => {
         expect(rhythm.durationToNoteValue(0.25)).toEqual([1, 0, [0.5, 0.5], 1]);
         expect(rhythm.durationToNoteValue(0.75)).toEqual([1, 0, [1.5, 0.5], 1]);
@@ -120,12 +193,14 @@ describe("musicutils-rhythm", () => {
             expect(rhythm.getMeasurePosition(singer(), 0)).toEqual({
                 beat: 1,
                 measure: 1,
-                timeLeftInMeasure: 1
+                timeLeftInMeasure: 1,
+                beats: 0
             });
             expect(rhythm.getMeasurePosition(singer(), 1.25)).toEqual({
                 beat: 2,
                 measure: 2,
-                timeLeftInMeasure: 0.75
+                timeLeftInMeasure: 0.75,
+                beats: 5
             });
         });
 
@@ -133,27 +208,32 @@ describe("musicutils-rhythm", () => {
             expect(rhythm.getMeasurePosition(singer({ pickup: 0.25 }), 0)).toEqual({
                 beat: 0,
                 measure: 0,
-                timeLeftInMeasure: 0.25
+                timeLeftInMeasure: 0.25,
+                beats: 0
             });
             expect(rhythm.getMeasurePosition(singer({ pickup: 0.25 }), 0.25)).toEqual({
                 beat: 1,
                 measure: 1,
-                timeLeftInMeasure: 1
+                timeLeftInMeasure: 1,
+                beats: 0
             });
         });
 
         it("counts from the latest meter change", () => {
             // Three beats of 3/4, then 4/4 from measure 2.
-            const s = singer({ meterAnchor: { wholeNotes: 0.75, measures: 1 } });
+            const s = singer({ meterAnchor: { wholeNotes: 0.75, measures: 1, beats: 3 } });
             expect(rhythm.getMeasurePosition(s, 0.75)).toEqual({
                 beat: 1,
                 measure: 2,
-                timeLeftInMeasure: 1
+                timeLeftInMeasure: 1,
+                beats: 3
             });
+            // Three beats of 3/4 plus five of 4/4.
             expect(rhythm.getMeasurePosition(s, 2)).toEqual({
                 beat: 2,
                 measure: 3,
-                timeLeftInMeasure: 0.75
+                timeLeftInMeasure: 0.75,
+                beats: 8
             });
         });
 
@@ -178,23 +258,36 @@ describe("musicutils-rhythm", () => {
         it("anchors a change on a barline after the measures before it", () => {
             expect(rhythm.getMeterAnchor(singer([3, 4]))).toEqual({
                 wholeNotes: 0.75,
-                measures: 1
+                measures: 1,
+                beats: 3
             });
         });
 
         it("counts a measure the change cuts short", () => {
             expect(rhythm.getMeterAnchor(singer([1, 4]))).toEqual({
                 wholeNotes: 0.25,
-                measures: 1
+                measures: 1,
+                beats: 1
             });
         });
 
         it("builds on an earlier meter change", () => {
             const s = singer([7, 4], {
                 beatsPerMeasure: 4,
-                meterAnchor: { wholeNotes: 0.75, measures: 1 }
+                meterAnchor: { wholeNotes: 0.75, measures: 1, beats: 3 }
             });
-            expect(rhythm.getMeterAnchor(s)).toEqual({ wholeNotes: 1.75, measures: 2 });
+            // Three beats of 3/4 plus four of 4/4.
+            expect(rhythm.getMeterAnchor(s)).toEqual({ wholeNotes: 1.75, measures: 2, beats: 7 });
+        });
+
+        it("counts beats in each meter's own beat value", () => {
+            // Four quarter-note beats of 4/4, then 6/8 from 1.0: 0.375 more is three eighths.
+            const s = singer([11, 8], {
+                beatsPerMeasure: 6,
+                noteValuePerBeat: 8,
+                meterAnchor: { wholeNotes: 1, measures: 1, beats: 4 }
+            });
+            expect(rhythm.getMeasurePosition(s, 11 / 8).beats).toBe(7);
         });
 
         it("does not anchor before the pickup ends", () => {
