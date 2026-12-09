@@ -952,6 +952,45 @@ describe("Sampler Widget", () => {
             expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Playback");
         });
 
+        test("pausing for multisample cancels a pending microphone start", async () => {
+            widget.init(mockActivity, 1);
+            const synth = mockActivity.logo.synth;
+            let finishStarting;
+            synth.startRecording.mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        finishStarting = resolve;
+                    })
+            );
+
+            const starting = widget._recordBtn.onclick();
+            expect(widget.is_recording_starting).toBe(true);
+            widget.pauseForMultisample();
+            expect(synth.stopRecording).toHaveBeenCalledTimes(1);
+            expect(widget.is_recording_starting).toBe(false);
+
+            finishStarting();
+            await starting;
+            expect(widget.is_recording).toBe(false);
+            expect(synth.LiveWaveForm).not.toHaveBeenCalled();
+        });
+
+        test("pausing for multisample cancels recording playback and resets its label", () => {
+            widget.init(mockActivity, 1);
+            const synth = mockActivity.logo.synth;
+            widget._playbackBtn.onclick();
+            const [, isCurrent] = synth.playRecording.mock.calls[0];
+            expect(isCurrent()).toBe(true);
+            expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Stop");
+
+            widget.pauseForMultisample();
+
+            expect(isCurrent()).toBe(false);
+            expect(synth.stopPlayBackRecording).toHaveBeenCalledTimes(1);
+            expect(widget.playback).toBe(false);
+            expect(widget._playbackBtn.getAttribute("aria-label")).toBe("Playback");
+        });
+
         test("announces Sampler opened on init", () => {
             widget.init(mockActivity, 1);
             expect(announceToScreenReader).toHaveBeenCalledWith("Sampler opened");

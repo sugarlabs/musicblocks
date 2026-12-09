@@ -1322,7 +1322,7 @@ describe("Blocks Foundation", () => {
             global.prepareMacroExports.mockReset();
         });
 
-        it("restores opaque instrument JSON and independent labels through history", () => {
+        it("restores opaque instrument JSON and independent labels through history", async () => {
             const blocks = new Blocks(mockActivity);
             const block = new RealBlock(
                 { name: "multisample", scale: 1, capabilities: { wideLabel: true } },
@@ -1338,13 +1338,13 @@ describe("Blocks Foundation", () => {
             block.setMultisampleValue(oldValue);
             block.setMultisampleValue(newValue, true);
             expect(block.text.text).toBe("Unsupported instrument: <new>");
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(block.value).toEqual(oldValue);
             expect(block.text.text).toBe("Unsupported instrument: <old>");
             block.value.extra.push(3);
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(block.value).toEqual(newValue);
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(block.value).toEqual(oldValue);
             expect(block.label).toBeNull();
         });

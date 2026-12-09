@@ -247,8 +247,20 @@ const SamplerUI = {
                 }
             };
 
+            const resetRecordingPlayback = () => {
+                this.playback = false;
+                const img = this._playbackBtn.getElementsByTagName("img")[0];
+                if (img) {
+                    img.src = "header-icons/playback.svg";
+                    img.title = _("Playback");
+                    img.alt = _("Playback");
+                }
+                this._playbackBtn.setAttribute("aria-label", _("Playback"));
+            };
+
             this.pauseForMultisample = () => {
                 this._multisamplePauseGeneration = (this._multisamplePauseGeneration || 0) + 1;
+                this._recordingStartToken = (this._recordingStartToken || 0) + 1;
                 this.pause();
                 this._clearWidgetTimeout(this._restartPitchTimeout);
                 this._restartPitchTimeout = null;
@@ -256,15 +268,20 @@ const SamplerUI = {
                 this.tuner.stopTuner();
                 this.stopPitchDetection();
                 if (this.audioPreview) this.audioPreview.pause();
-                if (this.is_recording) {
+                if (this.is_recording || this.is_recording_starting) {
                     activity.logo.synth.stopRecording();
                     this.is_recording = false;
-                    this._recordBtn.querySelector("img").src = "header-icons/mic.svg";
+                    this.is_recording_starting = false;
+                    const img = this._recordBtn.getElementsByTagName("img")[0];
+                    if (img) img.src = "header-icons/mic.svg";
+                    if (this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
                 }
                 if (this.playback) {
                     activity.logo.synth.stopPlayBackRecording();
-                    this.playback = false;
-                    this._playbackBtn.querySelector("img").src = "header-icons/playback.svg";
+                    resetRecordingPlayback();
                 }
                 for (const name of [
                     "electronic synth",
@@ -724,26 +741,12 @@ const SamplerUI = {
                     this._playbackBtn.setAttribute("aria-label", _("Stop"));
                     this.playback = true;
                     this.activity.logo.synth.playRecording(
-                        () => {
-                            this.playback = false;
-                            if (img) {
-                                img.src = "header-icons/playback.svg";
-                                img.title = _("Playback");
-                                img.alt = _("Playback");
-                            }
-                            this._playbackBtn.setAttribute("aria-label", _("Playback"));
-                        },
+                        resetRecordingPlayback,
                         () => generation === (this._multisamplePauseGeneration || 0)
                     );
                 } else {
                     this.activity.logo.synth.stopPlayBackRecording();
-                    this.playback = false;
-                    if (img) {
-                        img.src = "header-icons/playback.svg";
-                        img.title = _("Playback");
-                        img.alt = _("Playback");
-                    }
-                    this._playbackBtn.setAttribute("aria-label", _("Playback"));
+                    resetRecordingPlayback();
                 }
             };
 
