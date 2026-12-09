@@ -514,5 +514,63 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.ProjectStorage.data.Projects.p1.ProjectName).toBe("aaa-renamed");
             expect(localPlanet.projects[0][0]).toBe("p1");
         });
+
+        it("reorders cards when leaving the rename input after selecting A-Z without re-selecting", () => {
+            jest.useFakeTimers();
+            const PrevLocalCard = global.LocalCard;
+            const { LocalCard: RealLocalCard } = jest.requireActual("../LocalCard");
+            global.LocalCard = RealLocalCard;
+
+            try {
+                mockPlanet.LocalPlanet = localPlanet;
+                mockPlanet.ProjectStorage.ImageDataURL = "images/default.png";
+                mockPlanet.ProjectStorage.renameProject = jest.fn((id, name) => {
+                    mockPlanet.ProjectStorage.data.Projects[id].ProjectName = name;
+                });
+                mockPlanet.ProjectStorage.data.Projects = {
+                    alphaId: {
+                        ProjectName: "Alpha",
+                        DateLastModified: 100,
+                        ProjectData: "d1",
+                        PublishedData: null
+                    },
+                    betaId: {
+                        ProjectName: "Beta",
+                        DateLastModified: 200,
+                        ProjectData: "d2",
+                        PublishedData: null
+                    }
+                };
+
+                localPlanet.init();
+                localPlanet.setSortOrder("ALPHABETICAL");
+
+                const getRenderedNames = () =>
+                    Array.from(document.querySelectorAll("#local-projects .card-title")).map(
+                        el => el.value
+                    );
+
+                expect(getRenderedNames()).toEqual(["Alpha", "Beta"]);
+
+                const alphaInput = document.getElementById("local-project-input-alphaId");
+                alphaInput.value = "Zulu";
+                alphaInput.dispatchEvent(new Event("input"));
+
+                // Even after the 400ms save debounce fires, cards must not reorder while typing
+                jest.advanceTimersByTime(400);
+                expect(mockPlanet.ProjectStorage.renameProject).toHaveBeenCalledWith(
+                    "alphaId",
+                    "Zulu"
+                );
+                expect(getRenderedNames()).toEqual(["Zulu", "Beta"]);
+
+                // Leaving the input re-applies the active A-Z sort without changing the selector
+                alphaInput.dispatchEvent(new Event("blur"));
+                expect(getRenderedNames()).toEqual(["Beta", "Zulu"]);
+            } finally {
+                global.LocalCard = PrevLocalCard;
+                jest.useRealTimers();
+            }
+        });
     });
 });

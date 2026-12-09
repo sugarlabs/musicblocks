@@ -244,14 +244,38 @@ class LocalCard {
 
         // set input modify listener
 
-        frag.getElementById(`local-project-input-${this.id}`).addEventListener("input", evt => {
+        const projectInput = frag.getElementById(`local-project-input-${this.id}`);
+        let pendingReorder = false;
+
+        projectInput.addEventListener("input", evt => {
             const projectId = this.id;
             const newName = evt.target.value;
+            pendingReorder = true;
             clearTimeout(this._renameTimers[projectId]);
             this._renameTimers[projectId] = setTimeout(() => {
                 Planet.ProjectStorage.renameProject(projectId, newName);
                 delete this._renameTimers[projectId];
             }, 400);
+        });
+
+        projectInput.addEventListener("blur", evt => {
+            if (!pendingReorder && !this._renameTimers[this.id]) {
+                return;
+            }
+            const projectId = this.id;
+            const newName = evt.target.value;
+            pendingReorder = false;
+            if (this._renameTimers[projectId]) {
+                clearTimeout(this._renameTimers[projectId]);
+                delete this._renameTimers[projectId];
+                if (this.ProjectData) {
+                    this.ProjectData.ProjectName = newName;
+                }
+                Planet.ProjectStorage.renameProject(projectId, newName);
+            }
+            if (Planet.LocalPlanet && typeof Planet.LocalPlanet.updateProjects === "function") {
+                Planet.LocalPlanet.updateProjects();
+            }
         });
 
         // set delete button listener
