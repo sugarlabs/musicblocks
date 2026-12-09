@@ -119,7 +119,8 @@ function _createPitchBlocks(
     pitchDuration,
     keySignature,
     actionBlock,
-    inlineAccidentals
+    inlineAccidentals,
+    octaveShift = 0
 ) {
     const duration = toFraction(pitchDuration);
     const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
@@ -174,7 +175,13 @@ function _createPitchBlocks(
                 0,
                 [id]
             ],
-            [id + 2, ["number", { value: _abcToStandardValue(pitch.pitch) }], 0, 0, [id]]
+            [
+                id + 2,
+                ["number", { value: _abcToStandardValue(pitch.pitch) + octaveShift }],
+                0,
+                0,
+                [id]
+            ]
         );
     });
     if (chord.length === 0) {
@@ -589,6 +596,10 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
  */
 function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
     const tuplets = staffRecord.tuplets;
+    // abcjs keeps octave-transposing clefs separate from the written pitches.
+    const clefShift = clef =>
+        clef?.type?.endsWith("-8") ? -1 : clef?.type?.endsWith("+8") ? 1 : 0;
+    let octaveShift = clefShift(staff.clef);
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run
     // across staff lines, so the state lives on the staff record per voice.
@@ -673,7 +684,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                     element.sharedTempoSplit.totalDuration - elapsed,
                     staffRecord.keySignature,
                     actionBlock,
-                    accidentals
+                    accidentals,
+                    octaveShift
                 );
                 if (tie) {
                     actionBlock[actionBlock.length - 1][4][1] = null;
@@ -704,6 +716,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 actionBlock = [];
                 _handleRepeatBar(element.type, staffRecord);
             }
+        } else if (element.el_type === "clef") {
+            octaveShift = clefShift(element);
         } else if (element.el_type === "key") {
             blockId += _createKeyBlocks(element, blockId, actionBlock, staffRecord);
         } else if (element.el_type === "meter") {

@@ -2289,3 +2289,74 @@ describe("Staccato", () => {
         expectLoadable(blocks);
     });
 });
+
+describe("octave-transposing ABC clefs", () => {
+    const pitchesOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => block[1] === "pitch")
+            .map(block => [byId.get(block[4][1])[1][1].value, byId.get(block[4][2])[1][1].value]);
+    };
+
+    test.each([
+        ["treble", 4],
+        ["bass", 4],
+        ["alto", 4],
+        ["treble-8", 3],
+        ["treble+8", 5],
+        ["bass-8", 3],
+        ["bass+8", 5]
+    ])("imports %s at sounding octave %i", async (clef, octave) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
+        const original = JSON.stringify(tune);
+        const blocks = await parseAndCapture(tune);
+        expect(pitchesOf(blocks)).toEqual(["C", "D", "E", "F"].map(name => [name, octave]));
+        expect(JSON.stringify(tune)).toBe(original);
+    });
+
+    test("applies inline changes and restores ordinary clef pitch", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C clef=treble-8\nC [K:C clef=treble+8] D [K:C clef=treble] E|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 3],
+            ["D", 5],
+            ["E", 4]
+        ]);
+    });
+
+    test("keeps each staff's clef through line breaks", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 3],
+            ["D", 3],
+            ["G", 3],
+            ["A", 3],
+            ["E", 5],
+            ["F", 5],
+            ["B", 5],
+            ["C", 6]
+        ]);
+    });
+
+    test("shifts every chord member while preserving accidentals and octave marks", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expect(pitchesOf(blocks)).toEqual([
+            ["C", 3],
+            ["E", 3],
+            ["G", 3],
+            ["F♯", 2],
+            ["C", 5]
+        ]);
+        expect(blocks.filter(block => block[1] === "rest2")).toHaveLength(1);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        for (const block of blocks) {
+            for (const connection of block[4]) {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            }
+        }
+    });
+});
