@@ -763,8 +763,12 @@ function setupEnsembleBlocks(activity) {
                     }
 
                     value =
-                        pitchToNumber(obj[0], obj[1], thisTurtle.singer.keySignature) -
-                        tur.singer.pitchNumberOffset;
+                        pitchToNumber(
+                            obj[0],
+                            obj[1],
+                            thisTurtle.singer.keySignature,
+                            logo.synth.inTemperament
+                        ) - tur.singer.pitchNumberOffset;
                     activity.blocks.blockList[blk].value = value;
                     break;
                 }
@@ -798,8 +802,12 @@ function setupEnsembleBlocks(activity) {
                 }
 
                 value =
-                    pitchToNumber(obj[0], obj[1], tur.singer.keySignature) -
-                    tur.singer.pitchNumberOffset;
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        tur.singer.keySignature,
+                        logo.synth.inTemperament
+                    ) - tur.singer.pitchNumberOffset;
                 activity.blocks.blockList[blk].value = value;
             }
             return activity.blocks.blockList[blk].value;

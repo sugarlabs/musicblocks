@@ -146,7 +146,7 @@ describe("setupDictActions", () => {
         it("should get the pitch number correctly with lastNotePlayed", () => {
             const pitchNumber = Turtle.DictActions._GetDict(0, turtle, "pitch number");
             expect(pitchNumber).toBe(60);
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 4, "C", "equal");
         });
 
         it("should get the pitch number from the note being built when lastNotePlayed is null", () => {
@@ -169,7 +169,7 @@ describe("setupDictActions", () => {
                 activity.errorMsg,
                 "equal"
             );
-            expect(pitchToNumber).toHaveBeenCalledWith("E", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("E", 4, "C", "equal");
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
 
@@ -190,7 +190,7 @@ describe("setupDictActions", () => {
             expect(pitchNumber).toBe(60);
             expect(getNote).not.toHaveBeenCalled();
             expect(activity.errorMsg).toHaveBeenCalledWith(INVALIDPITCH, 1);
-            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C", "equal");
         });
 
         it("should handle error when the note being built has no pitch yet", () => {
@@ -203,7 +203,7 @@ describe("setupDictActions", () => {
 
             expect(getNote).not.toHaveBeenCalled();
             expect(activity.errorMsg).toHaveBeenCalledWith(INVALIDPITCH, 1);
-            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("G", 4, "C", "equal");
         });
 
         it("should subtract pitchNumberOffset from the computed pitch number", () => {
@@ -239,11 +239,11 @@ describe("setupDictActions", () => {
         it("should parse multi-digit and negative octaves correctly from lastNotePlayed", () => {
             targetTurtle.singer.lastNotePlayed = ["C10", 0.25];
             Turtle.DictActions._GetDict(0, turtle, "pitch number");
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C", "equal");
 
             targetTurtle.singer.lastNotePlayed = ["A-1", 0.25];
             Turtle.DictActions._GetDict(0, turtle, "pitch number");
-            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C", "equal");
         });
     });
 

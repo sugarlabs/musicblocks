@@ -455,8 +455,11 @@ class Singer {
             activity && activity.logo && activity.logo.synth
                 ? activity.logo.synth.inTemperament
                 : undefined;
-        if (offset.temperament !== temperament) {
-            offset.temperament = temperament;
+        // Keyed on the step count too: the Temperament widget saves an edited
+        // custom temperament under the same name, and C4's number follows its steps.
+        const key = temperament + ":" + getCurrentEDO(temperament);
+        if (offset.temperament !== key) {
+            offset.temperament = key;
             offset.value = pitchToNumber(
                 offset.pitch,
                 offset.octave,

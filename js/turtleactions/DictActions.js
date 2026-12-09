@@ -180,8 +180,12 @@ function setupDictActions(activity) {
                 }
 
                 return (
-                    pitchToNumber(obj[0], obj[1], targetTur.singer.keySignature) -
-                    targetTur.singer.pitchNumberOffset
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        targetTur.singer.keySignature,
+                        activity.logo.synth.inTemperament
+                    ) - targetTur.singer.pitchNumberOffset
                 );
             } else {
                 activity.errorMsg(
