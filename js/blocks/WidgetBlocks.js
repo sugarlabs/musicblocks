@@ -19,7 +19,8 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs,
+   ColtraneCircle
  */
 
 /*
@@ -912,6 +913,68 @@ function setupWidgetBlocks(activity) {
                     () => new Oscilloscope(activity),
                     resetFlag,
                     resetFlag
+                );
+            };
+
+            logo.setTurtleListener(turtle, listenerName, __listener);
+
+            if (args.length === 1) return [args[0], 1];
+        }
+    }
+
+    /**
+     * Represents a block that opens the Coltrane circle, which draws the notes
+     * the mice play on a circle of pitch classes while the project runs.
+     * @extends StackClampBlock
+     */
+    class ColtraneCircleBlock extends StackClampBlock {
+        /**
+         * Creates a ColtraneCircleBlock instance.
+         */
+        constructor() {
+            super("coltranecircle");
+            this.setPalette("widgets", activity);
+            this.setHelpString([
+                _(
+                    "The Coltrane circle block opens a tool that draws the notes being played on a circle, so intervals and chords become shapes."
+                ),
+                "documentation",
+                null,
+                "coltranecircle"
+            ]);
+            this.formBlock({ name: _("coltrane circle"), canCollapse: true });
+            this.makeMacro((x, y) => [
+                [0, "coltranecircle", x, y, [null, null, 1]],
+                [1, "hiddennoflow", 0, 0, [0, null]]
+            ]);
+        }
+
+        /**
+         * Opens the widget, or clears it for the new run if it is already open.
+         * @param {any[]} args - The arguments passed to the block.
+         * @param {object} logo - The logo object.
+         * @param {object} turtle - The turtle object.
+         * @param {object} blk - The block object.
+         * @returns {number[]} - The processed arguments.
+         */
+        flow(args, logo, turtle, blk) {
+            const listenerName = "_coltranecircle_" + turtle + "_" + blk;
+            logo.setDispatchBlock(blk, turtle, listenerName);
+
+            const __listener = () => {
+                const open = logo.coltraneCircle;
+                if (open instanceof Object && !open.closed) {
+                    open.reset();
+                    return;
+                }
+                _lazyLoadWidget(
+                    logo,
+                    "coltraneCircle",
+                    _getWidgetDependencies(
+                        typeof ColtraneCircle !== "undefined" ? ColtraneCircle : null,
+                        ["widgets/ColtraneMath", "widgets/coltranecircle"]
+                    ),
+                    () => new ColtraneCircle(activity)
                 );
             };
 
@@ -2611,6 +2674,7 @@ function setupWidgetBlocks(activity) {
         new TempoBlock().setup(activity);
         new SamplerBlock().setup(activity);
         new OscilloscopeWidgetBlock().setup(activity);
+        new ColtraneCircleBlock().setup(activity);
         new PitchDrumMatrixBlock().setup(activity);
         new ArpeggioMatrixBlock().setup(activity);
         new PitchStaircaseBlock().setup(activity);

@@ -96,6 +96,8 @@ global.MeterWidget = jest.fn();
 global.MeterWidget.dependencies = ["widgets/meterwidget"];
 global.Oscilloscope = jest.fn();
 global.Oscilloscope.dependencies = ["widgets/oscilloscope"];
+global.ColtraneCircle = jest.fn();
+global.ColtraneCircle.dependencies = ["widgets/ColtraneMath", "widgets/coltranecircle"];
 global.ModeWidget = jest.fn();
 global.ModeWidget.dependencies = ["widgets/modewidget"];
 global.ChordBuilderWidget = jest.fn();
@@ -372,6 +374,7 @@ describe("setupWidgetBlocks", () => {
                 "tempo",
                 "sampler",
                 "oscilloscope",
+                "coltranecircle",
                 "pitchdrummatrix",
                 "arpeggiomatrix",
                 "pitchstaircase",
@@ -787,6 +790,46 @@ describe("setupWidgetBlocks", () => {
             const result = oscilloscope.flow(["childBlk"], logo, 0, "oscBlk");
             expect(logo.inOscilloscope).toBe(true);
             expect(result).toEqual(["childBlk", 1]);
+        });
+    });
+
+    describe("ColtraneCircleBlock", () => {
+        beforeEach(() => global.ColtraneCircle.mockClear());
+
+        it("opens the widget once its clamp has run and returns the child block", () => {
+            const result = getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            expect(result).toEqual(["childBlk", 1]);
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "ctBlk",
+                0,
+                "_coltranecircle_0_ctBlk"
+            );
+            logo.setTurtleListener.mock.calls[0][2]();
+            expect(global.ColtraneCircle).toHaveBeenCalledWith(activity);
+        });
+
+        it("clears the open widget for a new run instead of opening another", () => {
+            const open = { closed: false, reset: jest.fn() };
+            logo.coltraneCircle = open;
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+            expect(open.reset).toHaveBeenCalledTimes(1);
+            expect(global.ColtraneCircle).not.toHaveBeenCalled();
+        });
+
+        it("opens a new widget after the old one was closed", () => {
+            logo.coltraneCircle = { closed: true, reset: jest.fn() };
+            getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+            logo.setTurtleListener.mock.calls[0][2]();
+            expect(global.ColtraneCircle).toHaveBeenCalledTimes(1);
+        });
+
+        it("loads the example the help offers from its own macro", () => {
+            const macro = getBlock("coltranecircle").macroFunc(10, 20);
+            expect(macro).toEqual([
+                [0, "coltranecircle", 10, 20, [null, null, 1]],
+                [1, "hiddennoflow", 0, 0, [0, null]]
+            ]);
         });
     });
 
@@ -1595,6 +1638,7 @@ describe("setupWidgetBlocks", () => {
         it.each([
             ["meterwidget", "meterBlk", "meterWidget", global.MeterWidget],
             ["oscilloscope", "oscBlk", "Oscilloscope", global.Oscilloscope],
+            ["coltranecircle", "ctBlk", "coltraneCircle", global.ColtraneCircle],
             ["modewidget", "modeBlk", "modeWidget", global.ModeWidget],
             ["chordbuilder", "chordBlk", "chordBuilderWidget", global.ChordBuilderWidget]
         ])("%s lazy-loads its widget once its listener fires", (type, blk, logoKey, Widget) => {

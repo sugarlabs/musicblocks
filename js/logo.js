@@ -242,6 +242,7 @@ class Logo {
         this.modeWidget = null;
         this.Oscilloscope = null;
         this.oscilloscopeTurtles = [];
+        this.coltraneCircle = null;
         this.meterWidget = null;
         this.statusMatrix = null;
         this.legobricks = null;
@@ -2166,7 +2167,7 @@ class Logo {
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
             if (
-                ["start", "drum", "status", "oscilloscope"].includes(
+                ["start", "drum", "status", "oscilloscope", "coltranecircle"].includes(
                     this.blockList[this.blocks.stackList[blk]].name
                 )
             ) {
@@ -2277,13 +2278,16 @@ class Logo {
             // Whether a start or drum stack will be launched after the delay.
             const hasMainStack = startBlocks.some(
                 blk =>
-                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
-                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
+                    !["status", "oscilloscope", "coltranecircle"].includes(
+                        this.blockList[blk].name
+                    ) && !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
             );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
-                    ["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name) &&
+                    ["status", "oscilloscope", "coltranecircle"].includes(
+                        this.blockList[startBlocks[b]].name
+                    ) &&
                     !this.blockList[startBlocks[b]].trash
                 ) {
                     const turtle = 0;
@@ -2316,7 +2320,7 @@ class Logo {
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
                         if (
-                            !["status", "oscilloscope"].includes(
+                            !["status", "oscilloscope", "coltranecircle"].includes(
                                 this.blockList[startBlocks[b]].name
                             )
                         ) {
