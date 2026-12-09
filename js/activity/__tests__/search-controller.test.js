@@ -448,6 +448,16 @@ describe("SearchController.prepSearchWidget", () => {
         const labels = activity.searchController.searchSuggestions.map(s => s.label);
         expect(labels).toEqual(expect.arrayContaining(["5", "0", "drum"]));
     });
+
+    test("turns number argument names into strings and drops empty ones", () => {
+        const block = makeProtoBlock("myblock", "myBox");
+        block.staticLabels = ["myBox", 5, null];
+        const activity = makeActivity({ myblock: block });
+        setupSearchController(activity);
+
+        expect(() => activity.searchController.prepSearchWidget()).not.toThrow();
+        expect(activity.searchController.searchSuggestions[0].argLabels).toBe("5");
+    });
 });
 
 // ---------------------------------------------------------------------------
