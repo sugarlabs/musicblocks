@@ -230,6 +230,7 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
     if (editDivisions !== undefined) {
         tw.divisions = editDivisions;
     }
+    tw.checkTemperament(compareRatios);
     for (let k = 0; k < pitchNumber; k++) {
         tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
         const f = Number(tw.frequencies[0]) * tw.ratios[k];
@@ -238,7 +239,6 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
         tw.intervals[k] = "";
         tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
     }
-    tw.checkTemperament(compareRatios);
     tw._visualizerView();
 };
 
