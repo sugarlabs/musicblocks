@@ -19,7 +19,8 @@ const _paletteIconCache = new Map();
    PALETTEFILLCOLORS, PALETTESTROKECOLORS, last, getTextWidth,
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix,
-   activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible
+   activity, cameraPALETTE, mediaPALETTE, videoPALETTE, makeKeyboardAccessible,
+   announceToScreenReader, ErrorHandler
 */
 
 /* exported Palettes, initPalettes */
@@ -121,6 +122,10 @@ class Palettes {
         this._navBlockIndex = 0;
         this._navPaletteBlockIndex = 0; // For navigating actual blocks in the right panel
         this._keyboardNavActive = false;
+        // The workspace block the keyboard user last had focus on, and whether the next block
+        // made from the palette should be placed next to it (see _placeBlockForKeyboard).
+        this._lastWorkspaceBlock = null;
+        this._keyboardPlaceRequested = false;
         this._menuOpenTimeout = null;
         // Tracks whether the palette was collapsed before Tab focus entered,
         // so we can restore its state when focus leaves.
@@ -155,6 +160,15 @@ class Palettes {
 
         // Make palette focusable
         palette.setAttribute("tabindex", "0");
+
+        // Remember which workspace block was focused last, so a block added from the palette
+        // can be placed next to it.
+        document.addEventListener("focusin", event => {
+            const match = /^accessible-block-(\d+)$/.exec((event.target && event.target.id) || "");
+            if (match) {
+                this._lastWorkspaceBlock = Number(match[1]);
+            }
+        });
 
         palette.addEventListener("keydown", event => {
             const key = event.key;
@@ -617,10 +631,191 @@ class Palettes {
                         clientY: 200
                     });
                     blockImg.dispatchEvent(mouseDownEvent);
-                    setTimeout(() => blockImg.dispatchEvent(mouseUpEvent), 50);
+                    // The block is made when the mouse is released; ask for it to be placed
+                    // by the keyboard rules instead of wherever the pointer happened to be.
+                    this._keyboardPlaceRequested = true;
+                    setTimeout(() => {
+                        blockImg.dispatchEvent(mouseUpEvent);
+                        this._keyboardPlaceRequested = false;
+                    }, 50);
                 }
             }
         }
+    }
+
+    /**
+     * The last block of the stack the keyboard user was working in, when a new block can be
+     * attached below it. From a value block this climbs to the flow block it belongs to.
+     * @private
+     * @returns {number|null} Block index, or null when there is no such stack.
+     */
+    _findKeyboardAnchor() {
+        const blocks = this.activity.blocks;
+        const blockList = blocks && blocks.blockList;
+        if (!blockList || !Number.isInteger(this._lastWorkspaceBlock)) {
+            return null;
+        }
+        const flowBottom = ["in", "vspacein", "casein"];
+        const lastDockOf = b => {
+            if (!b || b.trash || !b.docks || !b.connections) return -1;
+            const last = Math.min(b.connections.length, b.docks.length) - 1;
+            return last >= 1 && b.docks[last] && flowBottom.includes(b.docks[last][2]) ? last : -1;
+        };
+
+        let idx = this._lastWorkspaceBlock;
+        for (let guard = 0; guard < blockList.length; guard++) {
+            const b = blockList[idx];
+            if (!b || b.trash) return null;
+            if (lastDockOf(b) !== -1) break;
+            const parent = b.connections && b.connections[0];
+            if (parent === null || parent === undefined) return null;
+            idx = parent;
+        }
+        for (let guard = 0; guard < blockList.length; guard++) {
+            const last = lastDockOf(blockList[idx]);
+            const next = last === -1 ? null : blockList[idx].connections[last];
+            if (next === null || next === undefined || lastDockOf(blockList[next]) === -1) {
+                break;
+            }
+            idx = next;
+        }
+        return lastDockOf(blockList[idx]) === -1 ? null : idx;
+    }
+
+    /**
+     * Find free space inside the visible workspace for the block `blk` and its group, clear of
+     * the other blocks and of the palette.
+     * @param {number} blk - Block index.
+     * @private
+     * @returns {{ dx: number, dy: number }} How far to move the group from where it is now.
+     */
+    _findKeyboardFreeSpot(blk) {
+        const blocks = this.activity.blocks;
+        const group = new Set(blocks.dragGroup || []);
+        group.add(blk);
+        const boxOf = b => ({
+            left: b.container.x,
+            top: b.container.y,
+            right: b.container.x + (b.width || 0),
+            bottom: b.container.y + (b.height || 0)
+        });
+        const mine = blocks.blockList[blk];
+        const width = mine.width || 0;
+        const height = mine.height || 0;
+        const others = [];
+        for (let b = 0; b < blocks.blockList.length; b++) {
+            const other = blocks.blockList[b];
+            if (!other || other.trash || !other.container || group.has(b)) continue;
+            others.push(boxOf(other));
+        }
+        const view =
+            typeof blocks._getWorkspaceViewport === "function"
+                ? blocks._getWorkspaceViewport()
+                : null;
+        const margin = 20;
+        const left =
+            Math.max(this.activity.palettes.paletteWidth * 2, view ? view.left : 0) + margin;
+        const top = (view ? view.top : 0) + margin;
+        const step = Math.max(height, 40) + margin;
+        let top0 = top;
+        for (let row = 0; row < 40; row++) {
+            const y = top + row * step;
+            if (view && y + height > view.bottom) break;
+            const clear = !others.some(
+                o =>
+                    left < o.right + margin &&
+                    left + width > o.left - margin &&
+                    y < o.bottom + margin &&
+                    y + height > o.top - margin
+            );
+            if (clear) {
+                top0 = y;
+                break;
+            }
+        }
+        return { dx: left - mine.container.x, dy: top0 - mine.container.y };
+    }
+
+    /**
+     * Place a block just made from the palette by keyboard: below the last block of the stack
+     * the user was in when it fits there, otherwise in free space on the screen. Tells the
+     * user where it went and moves focus to it.
+     * @param {number} blk - Index of the new block (its drag group is already computed).
+     * @private
+     * @returns {Promise<void>}
+     */
+    async _placeBlockForKeyboard(blk) {
+        const blocks = this.activity.blocks;
+        const block = blocks.blockList[blk];
+        if (!block || !block.container) return;
+
+        // A macro is built in chunks; wait until all of it exists and is connected.
+        for (let tries = 0; blocks._loadCounter > 0 && tries < 100; tries++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+
+        const moveGroup = (dx, dy) => {
+            blocks.findDragGroup(blk);
+            for (const id of blocks.dragGroup) {
+                blocks.moveBlockRelative(id, dx, dy);
+            }
+        };
+
+        const anchor = this._findKeyboardAnchor();
+        let attachedTo = null;
+        if (anchor !== null && block.docks && block.docks[0]) {
+            const anchorBlock = blocks.blockList[anchor];
+            const dock = anchorBlock.docks[anchorBlock.docks.length - 1];
+            moveGroup(
+                anchorBlock.container.x + dock[0] - (block.container.x + block.docks[0][0]),
+                anchorBlock.container.y + dock[1] - (block.container.y + block.docks[0][1])
+            );
+            await blocks.blockMoved(blk);
+            if (block.connections && block.connections[0] === anchor) {
+                attachedTo = anchor;
+            }
+        }
+        if (attachedTo === null) {
+            blocks.findDragGroup(blk);
+            const { dx, dy } = this._findKeyboardFreeSpot(blk);
+            moveGroup(dx, dy);
+            await blocks.blockMoved(blk);
+        }
+
+        this._lastWorkspaceBlock = blk;
+        if (typeof announceToScreenReader === "function") {
+            const label =
+                typeof block.getAccessibleLabel === "function" ? block.getAccessibleLabel() : "";
+            // A stack ends in a hidden connector with no accessible element, so name the visible
+            // block it hangs from.
+            let labelBlock = attachedTo !== null ? blocks.blockList[attachedTo] : null;
+            for (
+                let guard = 0;
+                guard < 10 &&
+                labelBlock &&
+                ["hidden", "hiddennoflow"].includes(labelBlock.name) &&
+                blocks.blockList[labelBlock.connections[0]];
+                guard++
+            ) {
+                labelBlock = blocks.blockList[labelBlock.connections[0]];
+            }
+            const anchorLabel =
+                labelBlock && typeof labelBlock.getAccessibleLabel === "function"
+                    ? labelBlock.getAccessibleLabel()
+                    : "";
+            announceToScreenReader(
+                attachedTo !== null
+                    ? _("Added %s, after %s").replace("%s", label).replace("%s", anchorLabel)
+                    : _("Added %s on its own").replace("%s", label)
+            );
+        }
+        // The accessible element may not exist yet; focus it when it does.
+        setTimeout(() => {
+            const el = document.getElementById("accessible-block-" + blk);
+            if (el && typeof el.focus === "function") {
+                el.focus();
+            }
+        }, 0);
     }
 
     deltaY(dy) {
@@ -2102,6 +2297,12 @@ class Palette {
         this.activity.blocks.dragStartX = undefined;
         this.activity.blocks.dragStartY = undefined;
 
+        // Consume the request made by _activateCurrentNavItem, so a later mouse drag is unaffected.
+        const placeByKeyboard = Boolean(this.palettes && this.palettes._keyboardPlaceRequested);
+        if (this.palettes) {
+            this.palettes._keyboardPlaceRequested = false;
+        }
+
         let newBlock;
         const __myCallback = newBlock => {
             // Move the drag group under the cursor.
@@ -2109,9 +2310,20 @@ class Palette {
             for (const blockId of this.activity.blocks.dragGroup) {
                 this.activity.blocks.moveBlockRelative(blockId, saveX, saveY);
             }
-            // Dock with other blocks if needed
-            this.activity.blocks.blockMoved(newBlock);
+            if (placeByKeyboard) {
+                placeForKeyboard(newBlock);
+            } else {
+                // Dock with other blocks if needed
+                this.activity.blocks.blockMoved(newBlock);
+            }
             this.activity.blocks.checkBounds();
+        };
+        const placeForKeyboard = blk => {
+            this.palettes._placeBlockForKeyboard(blk).catch(error => {
+                if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                    ErrorHandler.recoverable(error, { operation: "keyboardPaletteBlockPlace" });
+                }
+            });
         };
         const initializeStatusMatrix = topBlk => {
             if (blkname !== "status") {
@@ -2232,14 +2444,18 @@ class Palette {
                 // Ensure that the newly created block is not under
                 // the palette.
                 if (
+                    !placeByKeyboard &&
                     this.activity.blocks.blockList[topBlk].container.x <
-                    this.activity.palettes.paletteWidth * 2
+                        this.activity.palettes.paletteWidth * 2
                 ) {
                     this.activity.blocks.moveBlock(
                         topBlk,
                         this.activity.palettes.paletteWidth * 2,
                         this.activity.blocks.blockList[topBlk].container.y
                     );
+                }
+                if (placeByKeyboard) {
+                    placeForKeyboard(topBlk);
                 }
 
                 initializeStatusMatrix(topBlk);
@@ -2307,14 +2523,18 @@ class Palette {
                 // Ensure that the newly created block is not under
                 // the palette.
                 if (
+                    !placeByKeyboard &&
                     this.activity.blocks.blockList[topBlk].container.x <
-                    this.activity.palettes.paletteWidth * 2
+                        this.activity.palettes.paletteWidth * 2
                 ) {
                     this.activity.blocks.moveBlock(
                         topBlk,
                         this.activity.palettes.paletteWidth * 2,
                         this.activity.blocks.blockList[topBlk].container.y
                     );
+                }
+                if (placeByKeyboard) {
+                    placeForKeyboard(topBlk);
                 }
                 // Ensure collapse state of new stack is set properly.
                 setTimeout(() => {
@@ -2337,8 +2557,9 @@ class Palette {
                 // Ensure that the newly created block is not under
                 // the palette.
                 if (
+                    !placeByKeyboard &&
                     this.activity.blocks.blockList[newBlock].container.x <
-                    this.activity.palettes.paletteWidth * 2
+                        this.activity.palettes.paletteWidth * 2
                 ) {
                     this.activity.blocks.moveBlock(
                         newBlock,

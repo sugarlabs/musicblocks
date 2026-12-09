@@ -120,6 +120,8 @@
   "Block Palettes": "Block Palettes",
   "Palette Categories": "Palette Categories",
   "Toggle Palette": "Toggle Palette",
+  "Added %s, after %s": "Added %s, after %s",
+  "Added %s on its own": "Added %s on its own",
   "box": "box",
   "pen size": "pen size",
   "text": "text",
