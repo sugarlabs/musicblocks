@@ -1596,13 +1596,12 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
     });
 
     test("doScrollXY keeps scrolling past the edge of the scroll buffer", () => {
-        const bufferImage = { width: 1600, height: 1200, data: [] };
         const bufferCtx = {
             rect: jest.fn(),
             fill: jest.fn(),
             clearRect: jest.fn(),
             putImageData: jest.fn(),
-            getImageData: jest.fn(() => bufferImage)
+            getImageData: jest.fn((x, y, width, height) => ({ width, height, data: [] }))
         };
         HTMLCanvasElement.prototype.getContext.mockReturnValueOnce(bufferCtx);
 
@@ -1614,11 +1613,16 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
 
         // The next scroll would leave the buffer: its contents move 410 px right,
         // so the drawing keeps moving and the view is back in the middle
+        bufferCtx.getImageData.mockClear();
         painter.doScrollXY(10, 0);
-        expect(bufferCtx.getImageData).toHaveBeenCalledWith(0, 0, 1600, 1200);
+        const [bufferImage, viewImage] = bufferCtx.getImageData.mock.results.map(r => r.value);
+        expect(bufferCtx.getImageData.mock.calls).toEqual([
+            [0, 0, 1600, 1200],
+            [400, 300, 800, 600]
+        ]);
         expect(bufferCtx.clearRect).toHaveBeenCalledWith(0, 0, 1600, 1200);
         expect(bufferCtx.putImageData).toHaveBeenLastCalledWith(bufferImage, 410, 0);
-        expect(bufferCtx.getImageData).toHaveBeenLastCalledWith(400, 300, 800, 600);
+        expect(mockTurtle.ctx.putImageData).toHaveBeenLastCalledWith(viewImage, 0, 0);
         expect(painter.turtles.gx).toBe(400);
         expect(painter.turtles.gy).toBe(300);
 
