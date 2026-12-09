@@ -255,7 +255,10 @@ class MidiTranscriber {
         const nextAttack = new Map();
         const ends = new Map();
         const orderedNotes = pedalEvents.length
-            ? [...track.notes].sort((a, b) => this.noteSeconds(b)[0] - this.noteSeconds(a)[0])
+            ? this.midi.tracks
+                  .filter(part => part.channel === track.channel && !part.instrument.percussion)
+                  .flatMap(part => part.notes)
+                  .sort((a, b) => this.noteSeconds(b)[0] - this.noteSeconds(a)[0])
             : [];
         for (const note of orderedNotes) {
             const [start, end] = this.noteSeconds(note);

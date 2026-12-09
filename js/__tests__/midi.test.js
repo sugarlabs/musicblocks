@@ -1218,6 +1218,25 @@ describe("transcribeMidi", () => {
             expect(noteValues(blocks)).toEqual(["1/1", "1/2"]);
         });
 
+        it.each([0, 1])(
+            "limits sustained notes by same-pitch attacks on channel %i",
+            async channel => {
+                const midi = new Midi();
+                const first = midi.addTrack();
+                first.channel = 0;
+                first.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+                first.addCC({ number: 64, ticks: 0, value: 1 });
+                first.addCC({ number: 64, ticks: 2880, value: 0 });
+                const second = midi.addTrack();
+                second.channel = channel;
+                second.addNote({ midi: 60, ticks: 960, durationTicks: 480 });
+                const blocks = await importBlocks(new Midi(midi.toArray()));
+                const values = noteValues(blocks);
+                expect(values[0]).toBe(channel === 0 ? "1/2" : "3/2");
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            }
+        );
+
         it("uses another track's final pedal event for an unreleased pedal", async () => {
             const midi = new Midi();
             const track = midi.addTrack();
