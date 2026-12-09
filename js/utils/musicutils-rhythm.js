@@ -53,6 +53,9 @@ var reducedFraction = (a, b) => {
     if (!Number.isFinite(a) || !Number.isFinite(b)) {
         return "0<br>&mdash;<br>1<br><br>";
     }
+    if ((!Number.isInteger(a) || !Number.isInteger(b)) && b !== 0) {
+        [a, b] = toFraction(a / b);
+    }
     const greatestCommonMultiple = (a, b) => {
         return b === 0 ? a : greatestCommonMultiple(b, a % b);
     };

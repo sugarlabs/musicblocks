@@ -32,6 +32,13 @@ describe("musicutils-rhythm", () => {
         expect(rhythm.reducedFraction(3, 9)).toContain("3");
     });
 
+    it("reduces decimal inputs cleanly without floating-point blowup", () => {
+        expect(rhythm.reducedFraction(0.3, 1)).toBe("3<br>&mdash;<br>10<br><br>");
+        expect(rhythm.reducedFraction(0.5, 1)).toContain("1<br>&mdash;<br>2<br>");
+        expect(rhythm.reducedFraction(1.5, 3)).toContain("1<br>&mdash;<br>2<br>");
+        expect(rhythm.reducedFraction(-0.3, 1)).toBe("-3<br>&mdash;<br>10<br><br>");
+    });
+
     it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
         // The Euclid loop inside reducedFraction never terminates on a NaN
         // operand, so Phrase Maker / Rhythm Ruler renders hit a RangeError.
