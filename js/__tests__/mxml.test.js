@@ -1825,6 +1825,35 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@1", "F5 1@2", "E4 2@0"]);
     });
 
+    it.each([
+        ["the last measure", []],
+        ["a measure with more after it", [note("A4", 1)]]
+    ])("ends the nested notes at the end of %s", (_label, after) => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4"),
+            "voice two",
+            note("C4"),
+            "voice one",
+            note("G4", 2),
+            "one voice",
+            note("G4", 2),
+            ...after
+        ]);
+        const divisions = Number(measures[0].ownerDocument.querySelector("divisions").textContent);
+        // Where a reader is when it reaches the barline or the end of the measure.
+        let position = 0;
+        for (const element of measures[0].children) {
+            if (element.tagName === "barline") break;
+            if (["note", "backup", "forward"].includes(element.tagName)) {
+                if (element.tagName === "note" && element.querySelector("chord")) continue;
+                const duration = Number(element.querySelector("duration").textContent);
+                position += element.tagName === "backup" ? -duration : duration;
+            }
+        }
+        expect(position).toBe(4 * divisions);
+    });
+
     it("gives each level of nesting a voice of its own", () => {
         const measures = measuresOf([
             "voice three",

@@ -955,6 +955,7 @@ class MusicXMLExporter {
                     voiceNotes = voiceNotes.filter(note => !due.includes(note));
                     due.sort((a, b) => a.marks.voice - b.marks.voice || a.start - b.start);
                     let position = writtenPos - measureStart;
+                    let furthest = position;
                     due.forEach(note => {
                         const offset = note.start - measureStart;
                         const shift = Math.round(position - offset);
@@ -1074,7 +1075,12 @@ class MusicXMLExporter {
                         position =
                             offset +
                             pieces.reduce((total, piece) => total + piece.length.preciseDur, 0);
+                        furthest = Math.max(furthest, position);
                     });
+                    // Readers place a barline where the last voice stopped, so go on to the
+                    // furthest point written before anything else in the measure.
+                    const shift = Math.round(furthest - position);
+                    if (shift > 0) this.addTimeShift("forward", shift);
                 };
 
                 let currMeasure = 1,
