@@ -4112,6 +4112,19 @@ describe("Block Foundation", () => {
             expect(block.label.value).toBe(rawText);
         });
 
+        it("does not replace an unanswered program Input prompt with a label editor", () => {
+            const prompt = document.createElement("input");
+            prompt.className = "input";
+            document.getElementById("labelDiv").appendChild(prompt);
+            const block = makeInputBlock("text", "edit me");
+            block._changeLabel();
+            expect(prompt.isConnected).toBe(true);
+            expect(block.label).toBeNull();
+            prompt.style.display = "none";
+            block._changeLabel();
+            expect(block.label.value).toBe("edit me");
+        });
+
         it("preserves raw special characters when reading from an existing text label", () => {
             const rawText = '<hello> & "world"';
             const block = makeInputBlock("text", "old");

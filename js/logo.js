@@ -1498,6 +1498,16 @@ class Logo {
     clearTurtleRun(turtle) {
         const tur = this.turtles.ithTurtle(turtle);
 
+        if (tur._inputRequest) {
+            const request = tur._inputRequest;
+            tur._inputRequest = null;
+            if (request.runTime === this.time && request.continuation && !this.stopTurtle) {
+                const { blk, flow, arg } = request.continuation;
+                this.runFromBlock(this, turtle, blk, flow, arg);
+            }
+            return;
+        }
+
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
             tur.delayTimeout = null;
@@ -1614,6 +1624,8 @@ class Logo {
         tur.butNotThese = {};
 
         tur.runGeneration += 1;
+        tur._inputRequest?.cancel?.();
+        tur._inputRequest = null;
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
             tur.delayTimeout = null;
@@ -1854,6 +1866,8 @@ class Logo {
         this.stepQueue = {};
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;
@@ -2379,6 +2393,11 @@ class Logo {
 
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
+
+        if (tur._inputRequest && tur._inputRequest.runTime === logo.time) {
+            tur._inputRequest.continuation = { blk, flow: isflow, arg: receivedArg };
+            return;
+        }
 
         // Synchronous fast path for notation exports; yield every 100 transitions.
         if (logo._exportingNotation) {

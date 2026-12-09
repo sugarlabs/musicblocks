@@ -77,7 +77,8 @@ function setupSensorsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             // Pause the flow while waiting for input
-            tur.doWait(120);
+            tur.doWait(0);
+            tur._inputRequest = { runTime: logo.time, continuation: null };
 
             let queue = inputQueues.get(logo);
             if (!queue || queue[0]?.runTime !== logo.time) {
@@ -117,7 +118,20 @@ function setupSensorsBlocks(activity) {
                 }
             };
             queue.push(request);
-            if (queue.length === 1) request.show();
+            if (queue.length === 1 || labelDiv?.querySelector?.("input.input") === null) {
+                queue[0].show();
+            }
+            const dismiss = () => {
+                inputElem.blur();
+                inputElem.style.display = "none";
+                const index = queue.indexOf(request);
+                if (index < 0) return;
+                queue.splice(index, 1);
+                if (index !== 0) return;
+                if (queue.length > 0) queue[0].show();
+                else docById("labelDiv")?.classList.remove("hasKeyboard");
+            };
+            tur._inputRequest.cancel = dismiss;
 
             // Add a handler to continue the flow after the input.
             function __keyPressed(event) {
@@ -134,15 +148,7 @@ function setupSensorsBlocks(activity) {
                     } else {
                         logo.inputValues[turtle] = parseFloat(value);
                     }
-                    inputElem.blur();
-                    inputElem.style.display = "none";
-                    queue.shift();
-                    const currentLabelDiv = docById("labelDiv");
-                    if (queue.length > 0) {
-                        queue[0].show();
-                    } else if (currentLabelDiv) {
-                        currentLabelDiv.classList.remove("hasKeyboard");
-                    }
+                    dismiss();
                     logo.clearTurtleRun(turtle);
                 }
             }

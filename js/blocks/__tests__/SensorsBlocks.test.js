@@ -541,7 +541,7 @@ describe("setupSensorsBlocks", () => {
             const labelDiv = docById("labelDiv");
             expect(labelDiv.replaceChildren).toHaveBeenCalled();
             expect(labelDiv.innerHTML).toContain('input id="textLabel"');
-            expect(activity.turtles.ithTurtle(turtleIndex).doWait).toHaveBeenCalledWith(120);
+            expect(activity.turtles.ithTurtle(turtleIndex).doWait).toHaveBeenCalledWith(0);
             expect(labelDiv.classList.add).toHaveBeenCalledWith("hasKeyboard");
         });
 

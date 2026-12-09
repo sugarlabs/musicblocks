@@ -4353,6 +4353,23 @@ describe("Logo clearTurtleRun", () => {
 
     afterEach(() => jest.restoreAllMocks());
 
+    test("holds an Input continuation beyond the old timeout until answered", () => {
+        jest.useFakeTimers();
+        try {
+            turtle0._inputRequest = { runTime: logo.time, continuation: null };
+            logo.runFromBlock(logo, 0, 4, 1, ["answer"]);
+            jest.advanceTimersByTime(180000);
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(logo.timerManager.activeTimeoutCount).toBe(0);
+            logo.clearTurtleRun(0);
+            jest.runOnlyPendingTimers();
+            expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 4, 1, ["answer"]);
+            expect(turtle0._inputRequest).toBeNull();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test("cancels the managed timeout and resumes execution", () => {
         const clearTimeoutSpy = jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);
         turtle0.delayTimeout = 123;
