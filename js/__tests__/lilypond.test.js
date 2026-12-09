@@ -679,6 +679,30 @@ describe("processLilypondNotes", () => {
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("\\tuplet");
     });
+
+    test.each([
+        [
+            "one-note incomplete tuplet followed by a key change",
+            [[["G4"], 4, 0, [3, 2], 2, -1, false], "key", "G", "major"],
+            ["\\tuplet", "g' 2}", "\\key g \\major"]
+        ],
+        [
+            "two-note incomplete tuplet followed by a key change",
+            [tripletNote("C4"), tripletNote("D4"), "key", "D", "minor"],
+            ["\\tuplet", "c' 8d' 8}", "\\key d \\minor"]
+        ],
+        [
+            "key change between tuplet notes",
+            [tripletNote("C4"), "key", "G", "major", tripletNote("D4"), tripletNote("E4")],
+            ["c' 8}", "\\key g \\major", "d' 8e' 8}"]
+        ]
+    ])("should handle %s", (_, staging, expected) => {
+        logo.notation.notationStaging[turtle] = staging;
+        processLilypondNotes(lilypond, logo, turtle);
+        for (const fragment of expected) {
+            expect(logo.notationNotes[turtle]).toContain(fragment);
+        }
+    });
     test("should break tuplet when tuplet factor changes", () => {
         logo.notation.notationStaging[turtle] = [
             [["G4"], 4, 0, [3, 2], 2, -1, false],
