@@ -733,6 +733,70 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
+    describe("Time Travel path", () => {
+        // A fake panel: stops stacked 100px tall with a 72px gap, node on alternating sides
+        const panel = count => {
+            const wrap = document.createElement("div");
+            const rect = (left, top, width, height) => () => ({
+                left,
+                top,
+                width,
+                height,
+                right: left + width,
+                bottom: top + height
+            });
+            wrap.getBoundingClientRect = rect(0, 0, 500, count * 172);
+            for (let i = 0; i < count; i++) {
+                const stop = document.createElement("div");
+                stop.className = "git-tt-stop";
+                const top = 36 + i * 172;
+                stop.getBoundingClientRect = rect(0, top, 500, 100);
+                const node = document.createElement("div");
+                node.className = "git-tt-node";
+                node.getBoundingClientRect = rect(i % 2 ? 10 : 426, top + 18, 64, 64);
+                stop.appendChild(node);
+                wrap.appendChild(stop);
+            }
+            return wrap;
+        };
+        const segments = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .trim()
+                .split("M ")
+                .filter(Boolean)
+                .map(seg =>
+                    seg
+                        .replace("C", "")
+                        .trim()
+                        .split(/\s+/)
+                        .map(Number)
+                        .filter((_n, i) => i % 2 === 1)
+                );
+
+        test("draws each curve in the gap between stops, not over their text", () => {
+            const wrap = panel(3);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // the y of each point: a curve leaves the bottom of one stop (136, 308),
+            // bends halfway through the gap, and lands on top of the next (208, 380)
+            expect(segments(wrap)).toEqual([
+                [136, 172, 172, 208],
+                [308, 344, 344, 380]
+            ]);
+        });
+
+        test("draws nothing for a single stop", () => {
+            const wrap = panel(1);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
+        });
+    });
+
     describe("Open Project Binding", () => {
         const useProject = gitData => {
             mockActivity.planet.getCurrentGitRepoData = jest.fn(() => gitData);
