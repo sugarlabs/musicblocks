@@ -277,7 +277,10 @@ class ProjectStorage {
         await this.save();
     }
 
-    async clearPendingPublication(id) {
+    async clearPendingPublication(id, expected) {
+        if (expected !== undefined && this.data.Projects[id].pendingPublication !== expected) {
+            return;
+        }
         this.data.Projects[id].pendingPublication = null;
         await this.save();
     }

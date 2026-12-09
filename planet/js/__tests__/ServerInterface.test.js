@@ -157,6 +157,21 @@ describe("ServerInterface", () => {
             );
             expect(callback).toHaveBeenCalledWith({ success: true, offline: true });
         });
+
+        it("bounds an online publish request with the POST timeout", async () => {
+            const callback = jest.fn();
+            jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+
+            await server.publishProject("song", "key", callback, "Song");
+
+            expect(server._post).toHaveBeenCalledWith(
+                "/publish",
+                expect.objectContaining({ repoName: "song", key: "key" }),
+                "POST",
+                true
+            );
+            expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+        });
     });
 
     describe("caching behavior", () => {
@@ -478,7 +493,9 @@ describe("ServerInterface", () => {
                 "/create",
                 expect.objectContaining({
                     projectName: "Test"
-                })
+                }),
+                "POST",
+                true
             );
             expect(callback).toHaveBeenCalledWith(
                 expect.objectContaining({

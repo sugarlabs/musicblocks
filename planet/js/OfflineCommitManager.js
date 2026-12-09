@@ -404,7 +404,7 @@ class OfflineCommitManager {
                         repoName: gitData.repoName
                     });
                     await this.storage.renameProject(id, pending.projectName);
-                    await this.storage.clearPendingPublication(id);
+                    await this.storage.clearPendingPublication(id, pending);
                     this.server.Planet?.LocalPlanet?.updateProjects?.();
                     this.server.Planet?.GlobalPlanet?.refreshProjects?.();
                 } catch (err) {

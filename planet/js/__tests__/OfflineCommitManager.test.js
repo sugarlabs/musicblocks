@@ -89,8 +89,10 @@ describe("OfflineCommitManager", () => {
             renameProject: jest.fn(async (id, name) => {
                 storage.data.Projects[id].ProjectName = name;
             }),
-            clearPendingPublication: jest.fn(async id => {
-                storage.data.Projects[id].pendingPublication = null;
+            clearPendingPublication: jest.fn(async (id, expected) => {
+                if (storage.data.Projects[id].pendingPublication === expected) {
+                    storage.data.Projects[id].pendingPublication = null;
+                }
             }),
             getCachedCommits: jest.fn(id => storage.data.Projects[id]?.cachedCommits || []),
             setCachedCommits: jest.fn(async (id, commits) => {
@@ -379,7 +381,10 @@ describe("OfflineCommitManager", () => {
                 ProjectTags: ["music"],
                 repoName: "queued-song"
             });
-            expect(storage.clearPendingPublication).toHaveBeenCalledWith("p_off");
+            expect(storage.clearPendingPublication).toHaveBeenCalledWith(
+                "p_off",
+                expect.objectContaining({ projectName: "Queued song" })
+            );
         });
 
         test("keeps a failed publication for the next reconnect", async () => {
@@ -402,7 +407,30 @@ describe("OfflineCommitManager", () => {
             });
             await manager._onOnline();
 
-            expect(storage.clearPendingPublication).toHaveBeenCalledWith("p1");
+            expect(storage.clearPendingPublication).toHaveBeenCalledWith(
+                "p1",
+                expect.objectContaining({ projectName: "My Jazz Project" })
+            );
+        });
+
+        test("retains a newer publication queued while the previous one is sent", async () => {
+            const original = { projectName: "First", description: "Old", tags: ["music"] };
+            const replacement = { projectName: "Second", description: "New", tags: ["art"] };
+            storage.data.Projects.p1.pendingPublication = original;
+            let finishPublish;
+            server.publishProject.mockImplementation((repo, key, callback) => {
+                finishPublish = callback;
+            });
+
+            const syncing = manager._onOnline();
+            await Promise.resolve();
+            expect(finishPublish).toEqual(expect.any(Function));
+            storage.data.Projects.p1.pendingPublication = replacement;
+            finishPublish({ success: true });
+            await syncing;
+
+            expect(storage.data.Projects.p1.pendingPublication).toBe(replacement);
+            expect(storage.clearPendingPublication).toHaveBeenCalledWith("p1", original);
         });
 
         test("creates pending repos first, updates GitRepoData, and syncs all drafts", async () => {
