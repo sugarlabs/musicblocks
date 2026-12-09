@@ -89,10 +89,14 @@ describe("Coltrane circle widget", () => {
             });
 
         inFrame(".coltrane-title").should("contain.text", "Coltrane");
-        inFrame('[title="Change the layout"]').first().click();
+        inFrame('[role="button"][aria-label="Change the layout"]').first().click();
         inFrame(".coltrane-title").should("have.text", "Circle of fifths");
-        inFrame('[title="Change the layout"]').first().click();
+        inFrame('[role="button"][aria-label="Change the layout"]').first().click();
         inFrame(".coltrane-title").should("have.text", "Chromatic circle");
+        inFrame('.coltrane-layout-btn[data-layout="coltrane"]').click();
+        inFrame(".coltrane-title").should("contain.text", "Coltrane");
+        inFrame("#coltraneAxesToggle").click().should("have.attr", "aria-pressed", "false");
+        inFrame("#coltraneAxesToggle").click().should("have.attr", "aria-pressed", "true");
 
         cy.window().then(win => {
             const blocks = win.ActivityContext.getActivity().blocks;
