@@ -617,7 +617,7 @@ a {
 
 #backToTopBtn:hover,
 #backToTopBtn:focus-visible {
-    background-color: #0056b3;
+    background-color: #0056b3 !important;
     transform: translateY(-2px);
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
@@ -642,6 +642,17 @@ a {
 @media (prefers-reduced-motion: no-preference) {
     #backToTopBtn.is-visible {
         transition: opacity 150ms ease, transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #backToTopBtn {
+        transition: none;
+    }
+
+    #backToTopBtn:hover,
+    #backToTopBtn:focus-visible {
+        transform: none;
     }
 }
 
