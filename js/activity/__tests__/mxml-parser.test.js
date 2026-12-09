@@ -270,6 +270,49 @@ describe("Test 1: A single pitched note", () => {
         expect(settimbre[4][2]).toBe(newnote[0]);
     });
 
+    it("wraps a staccato-marked note in one newstaccato block", async () => {
+        const note =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>" +
+            "<type>quarter</type><notations><articulations><staccato/></articulations></notations></note>";
+        const { blocks } = await parseAndCapture(scorePartwise(note));
+        const staccatos = blocks.filter(b => blockName(b) === "newstaccato");
+        const newnotes = blocks.filter(b => blockName(b) === "newnote");
+        expect(newnotes).toHaveLength(1);
+        expect(staccatos).toHaveLength(1);
+
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        const staccatoVspace = byIndex.get(staccatos[0][4][2]);
+
+        expect(blockName(byIndex.get(staccatoVspace[4][1]))).toBe("newnote");
+        expect(newnotes[0][4][0]).toBe(staccatoVspace[0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("connects the staccato wrapper to a following ordinary note", async () => {
+        const staccatoNote =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>" +
+            "<type>quarter</type><notations><articulations><staccato/></articulations></notations></note>";
+        const { blocks } = await parseAndCapture(
+            scorePartwise(staccatoNote + SIMPLE_NOTE("D", 4, "quarter"))
+        );
+        const staccato = blocks.find(block => blockName(block) === "newstaccato");
+        const newnotes = blocks.filter(block => blockName(block) === "newnote");
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        const staccatoVspace = byIndex.get(staccato[4][2]);
+        const innerNoteId = staccatoVspace[4][1];
+        const outerHidden = byIndex.get(staccato[4][3]);
+        const followingNote = newnotes.find(block => block[0] !== innerNoteId);
+
+        expect(newnotes).toHaveLength(2);
+        expect(blockName(byIndex.get(innerNoteId))).toBe("newnote");
+        expect(blockName(byIndex.get(outerHidden[4][1]))).toBe("newnote");
+        expect(followingNote[4][0]).toBe(outerHidden[0]);
+        expect(outerHidden[4][0]).toBe(staccato[0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
     it("returns loadNewBlocks's own token so callers can track this load's completion", async () => {
         const activity = makeActivity();
         const result = await activity.parseMXML(scorePartwise(SIMPLE_NOTE("C", 4, "quarter")));
@@ -916,6 +959,188 @@ describe("Test 12: Tempo", () => {
         const { blocks } = await parseAndCapture(xml);
         expect(tempos(blocks)).toEqual([96]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("reads a standard metronome marking into a setbpm3 block", async () => {
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>8</divisions></attributes>" +
+            "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            "<per-minute>120</per-minute></metronome></direction-type></direction>" +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([120]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+
+        const setkey2 = blocks.find(b => blockName(b) === "setkey2");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        const spacer = blocks.find(b => b[0] === tempo[4][3]);
+        const settimbre = blocks.find(b => blockName(b) === "settimbre");
+        const note = blocks.find(b => blockName(b) === "newnote");
+        expect(setkey2[4][3]).toBe(tempo[0]);
+        expect(spacer[4][1]).toBe(settimbre[0]);
+        expect(settimbre[4][2]).toBe(note[0]);
+    });
+
+    it("converts dotted metronome beat units to quarter notes per minute", async () => {
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>8</divisions></attributes>" +
+            "<direction><direction-type><metronome><beat-unit>eighth</beat-unit>" +
+            "<beat-unit-dot/><per-minute>120</per-minute></metronome></direction-type></direction>" +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90]);
+    });
+
+    it.each([
+        ["long", 128],
+        ["maxima", 256]
+    ])("converts a %s metronome beat unit", async (unit, expected) => {
+        const xml = scorePartwise(
+            `<direction><direction-type><metronome><beat-unit>${unit}</beat-unit>` +
+                `<per-minute>8</per-minute></metronome></direction-type></direction>` +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([expected]);
+    });
+
+    it.each([
+        "",
+        "<beat-unit>unknown</beat-unit><per-minute>120</per-minute>",
+        "<beat-unit>quarter</beat-unit><beat-unit-tied><beat-unit>unknown</beat-unit></beat-unit-tied><per-minute>120</per-minute>",
+        "<beat-unit>quarter</beat-unit>",
+        ...["0", "-1", "Infinity", "NaN"].map(
+            value => `<beat-unit>quarter</beat-unit><per-minute>${value}</per-minute>`
+        )
+    ])("ignores an invalid metronome marking: %s", async marking => {
+        const xml = scorePartwise(
+            `<direction><direction-type><metronome>${marking}</metronome></direction-type></direction>` +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([]);
+    });
+
+    it("keeps a sound tempo when the metronome marking is invalid", async () => {
+        const xml = scorePartwise(
+            "<direction><direction-type><metronome><beat-unit>unknown</beat-unit>" +
+                '</metronome></direction-type><sound tempo="96"/></direction>' +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([96]);
+    });
+
+    it("preserves fractional metronome tempos", async () => {
+        const xml = scorePartwise(
+            "<direction><direction-type><metronome><beat-unit>eighth</beat-unit>" +
+                "<beat-unit-dot/><per-minute>150</per-minute></metronome></direction-type></direction>" +
+                SIMPLE_NOTE("C", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([112.5]);
+    });
+
+    it("includes tied metronome beat units in the quarter-note tempo", async () => {
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>8</divisions></attributes>" +
+            "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            "<beat-unit-tied><beat-unit>eighth</beat-unit></beat-unit-tied>" +
+            "<per-minute>120</per-minute></metronome></direction-type></direction>" +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([180]);
+    });
+
+    it("prefers a valid sound tempo and falls back to a metronome tempo", async () => {
+        const metronome =
+            "<direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            "<per-minute>120</per-minute></metronome></direction-type>";
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>8</divisions></attributes>' +
+            `<direction>${metronome}<sound tempo="96"/></direction>` +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure>" +
+            '<measure number="2">' +
+            `<direction>${metronome}<sound tempo="invalid"/></direction>` +
+            SIMPLE_NOTE("D", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([96, 120]);
+    });
+
+    it("applies a playback direction offset to a metronome tempo", async () => {
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>8</divisions></attributes>" +
+            "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+            "<per-minute>120</per-minute></metronome></direction-type>" +
+            '<offset sound="yes">8</offset></direction>' +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            SIMPLE_NOTE("D", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const [cNote, dNote] = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([120]);
+        expect(tempo[4][0]).toBe(cNote[4][3]);
+        expect(dNote[4][0]).toBe(tempo[0] + 5);
+    });
+
+    it.each([
+        ['<sound tempo="120"/>', '<offset sound="yes">8</offset>'],
+        ['<sound tempo="120"><offset>8</offset></sound>', '<offset sound="yes">0</offset>'],
+        ['<sound tempo="invalid"/>', '<offset sound="yes">8</offset>']
+    ])("uses the playback offset with %s", async (sound, offset) => {
+        const xml = scorePartwise(
+            "<attributes><divisions>8</divisions></attributes>" +
+                "<direction><direction-type><metronome><beat-unit>quarter</beat-unit>" +
+                "<per-minute>120</per-minute></metronome></direction-type>" +
+                offset +
+                sound +
+                "</direction>" +
+                SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const [cNote, dNote] = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempos(blocks)).toEqual([120]);
+        expect(tempo[4][0]).toBe(cNote[4][3]);
+        expect(dNote[4][0]).toBe(tempo[0] + 5);
+    });
+
+    it.each([
+        ['<offset sound="no">8</offset>', '<sound tempo="120"/>'],
+        ['<offset sound="yes">8</offset>', '<sound tempo="120"><offset>0</offset></sound>']
+    ])("does not apply a non-playback or overridden direction offset", async (offset, sound) => {
+        const xml = scorePartwise(
+            "<attributes><divisions>8</divisions></attributes>" +
+                "<direction>" +
+                offset +
+                sound +
+                "</direction>" +
+                SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter")
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        const setkey = blocks.find(b => blockName(b) === "setkey2");
+        expect(tempos(blocks)).toEqual([120]);
+        expect(setkey[4][3]).toBe(tempo[0]);
     });
 
     it("reads a measure-level <sound tempo> into a setbpm3 block", async () => {
@@ -1760,6 +1985,33 @@ describe("Test 16: Ties", () => {
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
 
+    it("does not carry a completed staccato tie into the following ordinary note", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                tiedNote(
+                    "C",
+                    4,
+                    '<tie type="start"/><notations><articulations><staccato/></articulations></notations>'
+                ) +
+                    tiedNote("C", 4, '<tie type="stop"/>') +
+                    SIMPLE_NOTE("D", 4, "quarter")
+            )
+        );
+        const staccatos = blocks.filter(block => blockName(block) === "newstaccato");
+        const newnotes = blocks.filter(block => blockName(block) === "newnote");
+        const byIndex = new Map(blocks.map(block => [block[0], block]));
+        const outerHidden = byIndex.get(staccatos[0][4][3]);
+        const staccatoVspace = byIndex.get(staccatos[0][4][2]);
+        const innerNoteId = staccatoVspace[4][1];
+        const followingNote = newnotes.find(block => block[0] !== innerNoteId);
+
+        expect(staccatos).toHaveLength(1);
+        expect(newnotes).toHaveLength(2);
+        expect(followingNote[4][0]).toBe(outerHidden[0]);
+        expect(blocks.filter(block => blockName(block) === "pitch")).toHaveLength(2);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it("keeps a long tie chain finite when importing its combined duration", async () => {
         const notes = Array.from({ length: 512 }, (_, index) => {
             const ties =
@@ -2547,6 +2799,54 @@ describe("Test 17: Repeats", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
+
+    it.each([
+        ["unmarked", "", 1],
+        ["already staccato", "<notations><articulations><staccato/></articulations></notations>", 2]
+    ])(
+        "preserves original body articulation in the repeat clone (%s)",
+        async (_, bodyArticulation, expectedStaccatos) => {
+            const tiedNote = (step, tie) =>
+                `<note><pitch><step>${step}</step><octave>4</octave></pitch>` +
+                `<duration>1</duration><type>quarter</type>${tie}</note>`;
+            const xml =
+                '<score-partwise><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes>' +
+                '<barline location="left"><repeat direction="forward"/></barline>' +
+                tiedNote("C", `<tie type="start"/>${bodyArticulation}`) +
+                '<barline location="left"><ending number="1" type="start"/></barline>' +
+                tiedNote(
+                    "C",
+                    '<tie type="stop"/><notations><articulations><staccato/></articulations></notations>'
+                ) +
+                '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>' +
+                '<barline location="left"><ending number="2" type="start"/></barline>' +
+                SIMPLE_NOTE("F", 4, "quarter") +
+                "</measure></part></score-partwise>";
+            const { blocks } = await parseAndCapture(xml);
+            const byIndex = new Map(blocks.map(block => [block[0], block]));
+            const staccatos = blocks.filter(block => blockName(block) === "newstaccato");
+            const staccatoFactors = staccatos.map(block => {
+                const divide = byIndex.get(block[4][1]);
+                return [
+                    byIndex.get(divide[4][1])[1][1].value,
+                    byIndex.get(divide[4][2])[1][1].value
+                ];
+            });
+
+            expect(noteValues(blocks)).toEqual([
+                [1, 2],
+                [1, 4],
+                [1, 4]
+            ]);
+            expect(blocks.filter(block => blockName(block) === "newnote")).toHaveLength(3);
+            expect(staccatos).toHaveLength(expectedStaccatos);
+            expect(staccatoFactors).toEqual(
+                Array.from({ length: expectedStaccatos }, () => [1, 32])
+            );
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            expect(findPositionMismatches(blocks)).toEqual([]);
+        }
+    );
 
     it("keeps a tie chain through the first ending", async () => {
         const tiedNote = (step, tie) =>

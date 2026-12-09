@@ -343,6 +343,7 @@ class ModeWidget {
         this._playing = false;
         this._newPattern = null;
         this._notesToPlay = null;
+        this._setPlayButtonIcon("play-button.svg", _("Play all"));
     }
 
     _setPlayButtonIcon(iconName, titleText) {
@@ -358,6 +359,7 @@ class ModeWidget {
             img,
             document.createTextNode("\u00a0\u00a0")
         );
+        this._playButton.setAttribute("aria-label", titleText);
     }
 
     // ── EDO helpers ───────────────────────────────────────────────
@@ -661,6 +663,14 @@ class ModeWidget {
         }
         if (isUnsafeObjectKey(name)) {
             this.errorMsg(_("Invalid mode name."));
+            return false;
+        }
+        // The tonic is always selected, so a single-interval pattern means
+        // nothing else is on the wheel -- the state left behind by Clear.
+        // Saving it would register a note-less mode and generate a
+        // meaningless single-pitch action block.
+        if (pattern.length < 2) {
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
             return false;
         }
         const modes = getSavedCustomModes();

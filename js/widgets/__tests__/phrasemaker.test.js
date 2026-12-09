@@ -3493,6 +3493,7 @@ describe("PhraseMaker Widget", () => {
     describe("handleClose", () => {
         test("cleans up state and calls PhraseMakerAudio.clearPlaybackTimers on close", () => {
             phraseMaker.activity = {
+                isInputON: true,
                 logo: {
                     synth: {
                         stopSound: jest.fn(),
@@ -3517,11 +3518,180 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker.playingNow).toBe(false);
             expect(phraseMaker._rowOffset).toEqual([]);
             expect(phraseMaker._rowMap).toEqual([0, 1, 2]);
+            expect(phraseMaker.activity.isInputON).toBe(false);
             expect(phraseMaker.activity.hideMsgs).toHaveBeenCalled();
             expect(global.PhraseMakerAudio.clearPlaybackTimers).toHaveBeenCalledWith(phraseMaker);
             expect(phraseMaker.activity.logo.synth.stop).toHaveBeenCalled();
             expect(phraseMaker.activity.logo.synth.stopSound).toHaveBeenCalledWith(0, "piano");
             expect(phraseMaker.widgetWindow.destroy).toHaveBeenCalled();
+        });
+        test("resets activity.isInputON when closed via close button while typing in lyrics input (#10570)", () => {
+            const frame = document.createElement("div");
+            const widgetBody = document.createElement("div");
+            const closeBtn = document.createElement("button");
+            frame.append(closeBtn, widgetBody);
+            document.body.appendChild(frame);
+
+            const mockActivity = {
+                isInputON: false,
+                turtles: {
+                    ithTurtle: jest.fn(() => ({
+                        singer: {
+                            beatsPerMeasure: 4,
+                            noteValuePerBeat: 4,
+                            keySignature: 0
+                        }
+                    }))
+                },
+                logo: {
+                    tupletRhythms: [["notes", 0, 4]],
+                    synth: {
+                        inTemperament: "equal",
+                        stopSound: jest.fn(),
+                        stop: jest.fn(),
+                        loadSynth: jest.fn()
+                    }
+                },
+                blocks: {
+                    protoBlockDict: {
+                        forward: { staticLabels: ["Forward"] }
+                    }
+                },
+                canvas: { width: 800, height: 600 },
+                getStageScale: jest.fn(() => 1),
+                hideMsgs: jest.fn(),
+                textMsg: jest.fn()
+            };
+
+            phraseMaker._rows = [];
+            phraseMaker._headcols = [];
+            phraseMaker._labelcols = [];
+            phraseMaker._blockMap = {};
+            phraseMaker.blockNo = 0;
+            phraseMaker.rowLabels = ["C", "kick", "forward"];
+            phraseMaker.rowArgs = [4, 4, 100];
+            phraseMaker._deps.getDrumName = jest.fn(name => (name === "kick" ? "kick" : null));
+            phraseMaker.lyricsON = true;
+
+            global.PhraseMakerUtils = {
+                MATRIXGRAPHICS: ["forward"],
+                MATRIXGRAPHICS2: [],
+                MATRIXSYNTHS: []
+            };
+            global.PhraseMakerUI = {
+                calculateNoteWidth: jest.fn(() => 80),
+                resetMatrix: jest.fn()
+            };
+
+            const winMock = {
+                clear: jest.fn(),
+                show: jest.fn(),
+                addButton: jest.fn(() => document.createElement("button")),
+                getWidgetBody: jest.fn(() => widgetBody),
+                getWidgetFrame: jest.fn(() => frame),
+                sendToCenter: jest.fn(),
+                close() {
+                    if (typeof this.onclose === "function") {
+                        this.onclose();
+                    }
+                },
+                destroy: jest.fn(() => {
+                    frame.remove();
+                })
+            };
+            closeBtn.onclick = () => winMock.close();
+            global.window.widgetWindows = {
+                windowFor: jest.fn(() => winMock)
+            };
+
+            try {
+                phraseMaker.init(mockActivity);
+                const lyricsInput = widgetBody.querySelector(".pm-lyrics-input");
+                expect(lyricsInput).not.toBeNull();
+
+                lyricsInput.focus();
+                expect(mockActivity.isInputON).toBe(true);
+
+                closeBtn.click();
+
+                expect(mockActivity.isInputON).toBe(false);
+                expect(phraseMaker._stopOrCloseClicked).toBe(true);
+                expect(phraseMaker._lyricsInputs).toEqual([]);
+                expect(winMock.destroy).toHaveBeenCalledTimes(1);
+                expect(document.body.contains(frame)).toBe(false);
+            } finally {
+                frame.remove();
+            }
+        });
+        test("preserves activity.isInputON when another widget text input holds focus on close (#10570)", () => {
+            const externalInput = document.createElement("input");
+            document.body.appendChild(externalInput);
+            externalInput.focus();
+
+            const ownedInput = document.createElement("input");
+            phraseMaker._lyricsInputs = [ownedInput];
+            phraseMaker.activity = {
+                isInputON: true,
+                logo: {
+                    synth: {
+                        stopSound: jest.fn(),
+                        stop: jest.fn()
+                    }
+                },
+                hideMsgs: jest.fn()
+            };
+            phraseMaker.widgetWindow = {
+                getWidgetFrame: jest.fn(() => document.createElement("div")),
+                destroy: jest.fn()
+            };
+
+            try {
+                phraseMaker.handleClose();
+                expect(phraseMaker.activity.isInputON).toBe(true);
+            } finally {
+                externalInput.remove();
+            }
+        });
+        test("preserves activity.isInputON when another lock-owning window remains open on close (#10570)", () => {
+            const previousWidgetWindows = window.widgetWindows;
+            window.widgetWindows = {
+                isEditableElement: jest.fn(() => false),
+                hasActiveInputLock: jest.fn(() => true)
+            };
+
+            const ownedInput = document.createElement("input");
+            const frame = document.createElement("div");
+            frame.appendChild(ownedInput);
+            document.body.appendChild(frame);
+            ownedInput.focus();
+            expect(document.activeElement).toBe(ownedInput);
+
+            phraseMaker._lyricsInputs = [ownedInput];
+            phraseMaker.activity = {
+                isInputON: true,
+                logo: {
+                    synth: {
+                        stopSound: jest.fn(),
+                        stop: jest.fn()
+                    }
+                },
+                hideMsgs: jest.fn()
+            };
+            phraseMaker.widgetWindow = {
+                getWidgetFrame: jest.fn(() => frame),
+                destroy: jest.fn()
+            };
+
+            try {
+                phraseMaker.handleClose();
+                expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(
+                    phraseMaker.widgetWindow
+                );
+                expect(phraseMaker.activity.isInputON).toBe(true);
+            } finally {
+                frame.remove();
+                window.widgetWindows = previousWidgetWindows;
+            }
         });
         test("announces widget closed to screen readers", () => {
             phraseMaker.activity = {

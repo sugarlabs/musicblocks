@@ -1235,6 +1235,35 @@ class PhraseMaker {
             this._rowMap[i] = i;
         }
 
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const frame =
+            this.widgetWindow &&
+            (typeof this.widgetWindow.getWidgetFrame === "function"
+                ? this.widgetWindow.getWidgetFrame()
+                : this.widgetWindow._frame);
+        const activeInPhraseMaker = Boolean(
+            active &&
+            ((Array.isArray(this._lyricsInputs) && this._lyricsInputs.includes(active)) ||
+                (frame && typeof frame.contains === "function" && frame.contains(active)))
+        );
+        const externalEditableActive = Boolean(
+            active &&
+            !activeInPhraseMaker &&
+            (typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.isEditableElement === "function"
+                ? window.widgetWindows.isEditableElement(active)
+                : active.tagName === "INPUT" ||
+                  active.tagName === "TEXTAREA" ||
+                  active.isContentEditable)
+        );
+        const otherWindowLocksInput = Boolean(
+            typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.hasActiveInputLock === "function" &&
+            window.widgetWindows.hasActiveInputLock(this.widgetWindow)
+        );
+
         // Clean up lyrics input event listeners
         if (this._lyricsInputs && this._lyricsInputs.length > 0) {
             this._lyricsInputs.forEach(input => {
@@ -1243,6 +1272,10 @@ class PhraseMaker {
                 // The inputs are in the widget body which gets destroyed
             });
             this._lyricsInputs = [];
+        }
+
+        if (this.activity && !externalEditableActive && !otherWindowLocksInput) {
+            this.activity.isInputON = false;
         }
 
         if (this.activity && this.activity.logo && this.activity.logo.synth) {

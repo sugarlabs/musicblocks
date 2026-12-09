@@ -3539,6 +3539,203 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // A custom mode is saved in the browser of whoever made it, so a
+        // project carries its definition on the mode name block. Opening the
+        // project must bring the mode back, or it plays in major.
+        describe("custom modes carried by a project", () => {
+            const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "setkey2", "notename", "modename"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const setKey = (mode, customMode) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "setkey2", 0, 0, [0, 2, 3, null]],
+                [2, ["notename", { value: "C" }], 0, 0, [1]],
+                [3, ["modename", { value: mode, customMode }], 0, 0, [1]]
+            ];
+
+            const savedModes = () => JSON.parse(localStorage.getItem("customModes") || "[]");
+
+            beforeEach(() => {
+                global.MUSICALMODES = { major: [2, 2, 1, 2, 2, 2, 1], custom: [1] };
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                ({
+                    PITCH_COLLECTIONS: global.PITCH_COLLECTIONS,
+                    PITCH_COLLECTION_ALIASES: global.PITCH_COLLECTION_ALIASES
+                } = require("../utils/musicutils-constants"));
+                localStorage.clear();
+            });
+
+            afterEach(() => {
+                delete global.MUSICALMODES;
+                delete global.getSavedCustomModes;
+                delete global.isUnsafeObjectKey;
+                delete global.PITCH_COLLECTIONS;
+                delete global.PITCH_COLLECTION_ALIASES;
+                localStorage.clear();
+            });
+
+            it("registers the mode before the project runs and keeps it saved", () => {
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("plays the project's mode over a saved mode of the same name", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "Zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("keeps the other saved modes", () => {
+                const other = { name: "Mine", pattern: [6, 6], edo: 12 };
+                localStorage.setItem("customModes", JSON.stringify([other]));
+
+                open(setKey("Zelda", zelda));
+
+                expect(savedModes()).toEqual([other, { name: "Zelda", ...zelda }]);
+            });
+
+            it("replaces a saved mode whose name differs only in case", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("drops the old pattern kept under another letter case", () => {
+                MUSICALMODES.Zelda = [2, 2, 1, 2, 2, 2, 1];
+
+                open(setKey("zelda", zelda));
+
+                expect(Object.keys(MUSICALMODES)).toEqual(["major", "custom", "zelda"]);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+            });
+
+            it("tells the user when storage is full but still plays the mode", () => {
+                const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                    throw new Error("QuotaExceededError");
+                });
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Could not save the custom mode. Local storage is full or unavailable."
+                );
+                setItem.mockRestore();
+            });
+
+            it("does not write storage again when the mode is already saved", () => {
+                localStorage.setItem("customModes", JSON.stringify([{ name: "Zelda", ...zelda }]));
+                const setItem = jest.spyOn(Storage.prototype, "setItem");
+
+                open(setKey("Zelda", zelda));
+
+                expect(setItem).not.toHaveBeenCalled();
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                setItem.mockRestore();
+            });
+
+            it("never replaces a built-in mode", () => {
+                open(setKey("Major", { pattern: [6, 6], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("never replaces a built-in mode found in storage", () => {
+                const stored = [{ name: "major", pattern: [6, 6], edo: 12 }];
+                localStorage.setItem("customModes", JSON.stringify(stored));
+
+                open(setKey("Major", { pattern: [3, 4, 5], edo: 12 }));
+                open(setKey("Ionian", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(MUSICALMODES.ionian).toBeUndefined();
+                expect(savedModes()).toEqual(stored);
+            });
+
+            it("restores a mode named custom", () => {
+                open(setKey("custom", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.custom).toEqual([3, 4, 5]);
+            });
+
+            it("ignores a definition that does not fit its EDO", () => {
+                open(setKey("Zelda", { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 19 }));
+                open(setKey("Odd", { pattern: [1.5, 10.5] }));
+                open(setKey("__proto__", { pattern: [12] }));
+                open(setKey("Huge", { pattern: [1000000], edo: 1000000 }));
+                open(setKey("Tiny", { pattern: [1, 1, 1], edo: 3 }));
+
+                expect(MUSICALMODES.Zelda).toBeUndefined();
+                expect(MUSICALMODES.Odd).toBeUndefined();
+                expect(MUSICALMODES.Huge).toBeUndefined();
+                expect(MUSICALMODES.Tiny).toBeUndefined();
+                expect(Object.getPrototypeOf(MUSICALMODES)).toBe(Object.prototype);
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("accepts an EDO from 5 to 55 only", () => {
+                open(setKey("Empty", { pattern: [] }));
+                open(setKey("Four", { pattern: [1, 3], edo: 4 }));
+                open(setKey("Five", { pattern: [2, 3], edo: 5 }));
+                open(setKey("Fiftyfive", { pattern: [27, 28], edo: 55 }));
+                open(setKey("Fiftysix", { pattern: [28, 28], edo: 56 }));
+
+                expect(Object.keys(MUSICALMODES)).toEqual([
+                    "major",
+                    "custom",
+                    "Five",
+                    "five",
+                    "Fiftyfive",
+                    "fiftyfive"
+                ]);
+                expect(MUSICALMODES.five).toEqual([2, 3]);
+                expect(MUSICALMODES.fiftyfive).toEqual([27, 28]);
+                expect(savedModes()).toEqual([
+                    { name: "Five", pattern: [2, 3], edo: 5 },
+                    { name: "Fiftyfive", pattern: [27, 28], edo: 55 }
+                ]);
+            });
+
+            it("leaves a mode name without a definition alone", () => {
+                open(setKey("major"));
+
+                expect(MUSICALMODES).toEqual({ major: [2, 2, 1, 2, 2, 2, 1], custom: [1] });
+                expect(localStorage.getItem("customModes")).toBeNull();
+            });
+        });
+
         it("accepts valid parent-child stacks without false cycle detection", () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = [];

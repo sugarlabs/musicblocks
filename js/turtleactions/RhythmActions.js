@@ -49,7 +49,8 @@ function setupRhythmActions(activity) {
          * @param {String} blkName - note block type name
          * @param {Object} turtle - Turtle object
          * @param {Object} blk - corresponding Block object index in blocks.blockList or custom block number
-         * @returns {void}
+         * @returns {Boolean} true if the note was accepted; false if the scaled-value
+         * guard rejected it (the caller then queues no child flow for the note)
          */
         static playNote(value, blkName, turtle, blk) {
             /**
@@ -63,6 +64,40 @@ function setupRhythmActions(activity) {
              */
 
             const tur = activity.turtles.ithTurtle(turtle);
+
+            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
+
+            // The multiplyNoteValue guard caps beatFactor at
+            // Number.MAX_VALUE / 1024, but scaling a note value by a
+            // beatFactor under that cap can still overflow: a 2000 ms
+            // note at a beatFactor above ~8.99e304 makes the product
+            // Infinity, so the stored note value would be
+            // 1 / Infinity === 0 and the listener would hand processNote
+            // Infinity, which converts back to a zero beat duration and
+            // never advances the turtle clock. A product just below the
+            // overflow point fails the other way: the stored reciprocal
+            // is subnormal, and reciprocating it when the note is handed
+            // off overflows back to Infinity. A product below the
+            // subnormal range fails a third way: the stored value itself
+            // is Infinity, which the reciprocal check alone would miss
+            // (1 / Infinity is 0). Validate before the beat actions
+            // dispatch or any singer state changes, so a rejected note
+            // leaves no trace.
+            const scaledNoteBeatValue = noteBeatValue * tur.singer.beatFactor;
+            const storedNoteValue = 1 / scaledNoteBeatValue;
+            if (
+                !Number.isFinite(scaledNoteBeatValue) ||
+                !Number.isFinite(storedNoteValue) ||
+                !Number.isFinite(1 / storedNoteValue)
+            ) {
+                activity.errorMsg(
+                    _(
+                        "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block."
+                    ),
+                    blk
+                );
+                return false;
+            }
 
             // Use the outer most note when nesting to determine the beat and triggering
             if (tur.singer.inNoteBlock.length === 0) {
@@ -120,14 +155,11 @@ function setupRhythmActions(activity) {
             // arrays, which are used when we play the note
             activity.logo.clearNoteParams(tur, blk, []);
 
-            const noteBeatValue = blkName === "newnote" ? 1 / value : value;
-
             tur.singer.inNoteBlock.push(blk);
             tur.singer.multipleVoices = tur.singer.inNoteBlock.length > 1;
 
             // Adjust the note value based on the beatFactor
-            tur.singer.noteValue[last(tur.singer.inNoteBlock)] =
-                1 / (noteBeatValue * tur.singer.beatFactor);
+            tur.singer.noteValue[last(tur.singer.inNoteBlock)] = storedNoteValue;
 
             const listenerName = "_playnote_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -197,6 +229,7 @@ function setupRhythmActions(activity) {
             };
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
+            return true;
         }
 
         /**
@@ -441,7 +474,28 @@ function setupRhythmActions(activity) {
                 return;
             }
 
-            tur.singer.beatFactor /= factor;
+            // A tiny finite factor makes beatFactor huge enough to overflow
+            // the note-value arithmetic downstream: 1 / 5e-324 is Infinity
+            // (and the clamp-exit listener can then never restore it, since
+            // Infinity * 5e-324 === Infinity), while even 1 / 1e-308 leaves
+            // beatFactor at 1e308, where an ordinary quarter note overflows
+            // (4 * 1e308 === Infinity) so its note value reaches processNote
+            // as Infinity and the turtle clock stalls (turtleTime += 0).
+            // Reject before touching beatFactor when the new beatFactor
+            // would be non-finite or leave no headroom for ordinary note
+            // values (a 128th note is 128; 1024 leaves ample headroom).
+            const newBeatFactor = tur.singer.beatFactor / factor;
+            if (!Number.isFinite(newBeatFactor) || newBeatFactor > Number.MAX_VALUE / 1024) {
+                activity.errorMsg(
+                    _(
+                        "The number in the Multiply note value block is too small. Try a bigger number."
+                    ),
+                    blk
+                );
+                return;
+            }
+
+            tur.singer.beatFactor = newBeatFactor;
             tur.singer.beatFactorValues.push(factor);
 
             const listenerName = "_multiplybeat_" + turtle;
