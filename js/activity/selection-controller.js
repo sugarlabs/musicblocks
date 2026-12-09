@@ -117,6 +117,8 @@ class SelectionController {
 
         this.setupMouseEvents();
 
+        let pendingSelectionUpdate = null;
+
         activity.addEventListener(document, "mousemove", event => {
             this.hasMouseMoved = true;
             if (this.isDragging && this.isSelecting) {
@@ -129,14 +131,26 @@ class SelectionController {
                     !activity.turtles.running()
                 ) {
                     this._dragSelectRafPending = true;
-                    requestAnimationFrame(() => {
+                    const updateSelection = (finalize = false) => {
+                        if (pendingSelectionUpdate !== updateSelection) return;
+                        pendingSelectionUpdate = null;
                         this._dragSelectRafPending = false;
+                        if (!this.isDragging || !this.isSelecting) return;
                         this.setSelectionMode(true);
                         this.drawSelectionArea();
                         this.selectedBlocks = this.selectBlocksInDragArea();
+
+                        if (finalize && !this.selectionModeOn) {
+                            const selectedBlocks = this.selectedBlocks;
+                            this.setSelectionMode(true);
+                            this.selectedBlocks = selectedBlocks;
+                        }
+
                         this.unhighlightSelectedBlocks(true, true);
                         activity.blocks.setSelectedBlocks(this.selectedBlocks);
-                    });
+                    };
+                    pendingSelectionUpdate = updateSelection;
+                    requestAnimationFrame(() => updateSelection());
                 }
             }
         });
@@ -144,6 +158,12 @@ class SelectionController {
         activity.addEventListener(document, "mouseup", () => {
             // event.preventDefault();
             if (!this.isSelecting) return;
+
+            // Apply the last pending selection before clearing the drag coordinates.
+            if (this.isDragging && pendingSelectionUpdate) {
+                pendingSelectionUpdate(true);
+            }
+
             this.isDragging = false;
             this.selectionArea.style.display = "none";
             this.startX = 0;
