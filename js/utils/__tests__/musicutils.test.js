@@ -5274,7 +5274,7 @@ describe("getNote additional paths", () => {
             expect(transpose("D", 5, 3)).toEqual(["F", 5]);
             expect(transpose("A♭", 5, 1)).toEqual(["A", 5]);
             expect(transpose("C", 5, -1)).toEqual(["B", 4]);
-            expect(transpose("A", 4, -1)).toEqual(["A♭", 4]);
+            expect(transpose("A", 4, -2)).toEqual(["G", 4]);
             // No transposition leaves the octave alone.
             expect(transpose("C", 5, 0)).toEqual(["C", 5]);
         } finally {
