@@ -861,6 +861,7 @@ describe("GraphicsBlocks", () => {
                 listeners: {},
                 endOfClampSignals: {},
                 butNotThese: {},
+                calculating: 0,
                 queue: [],
                 parentFlowQueue: [],
                 unhighlightQueue: [],
