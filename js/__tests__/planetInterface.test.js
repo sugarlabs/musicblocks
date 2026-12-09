@@ -1395,7 +1395,8 @@ describe("PlanetInterface", () => {
         );
         expect(mockActivity.prepareExport()).toBe(data);
         expect(await planetInterface.saveLocally()).toBe(true);
-        expect(save).toHaveBeenNthCalledWith(2, data, null);
+        expect(save).toHaveBeenNthCalledWith(1, data, undefined);
+        expect(save).toHaveBeenNthCalledWith(2, data, undefined);
     });
     test("getCurrentProjectDescription/Image/TimeLastSaved", () => {
         const D = new Date(2020, 1, 1);

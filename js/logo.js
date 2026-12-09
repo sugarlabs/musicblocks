@@ -2273,10 +2273,10 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this._stopTurtle = true;
         this._pendingPlayRequest = null;
         this._executionRequest = null;
         this.synth.releaseMultisamples?.();
-        this._stopTurtle = true;
         this.runGeneration += 1;
         if (this.synth && typeof this.synth.cancelPendingStarts === "function") {
             this.synth.cancelPendingStarts();
@@ -3342,6 +3342,7 @@ class Logo {
     _runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart) {
         if (logo.stopTurtle) return;
         const request = logo._executionRequest;
+        const runGeneration = logo.runGeneration;
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -3686,7 +3687,8 @@ class Logo {
                 logo.stopTurtle = true;
             }
 
-            if (logo._executionRequest !== request || (logo.stopTurtle && !tur.running)) {
+            // A standalone value block also sets stopTurtle and still needs normal cleanup.
+            if (logo._executionRequest !== request || logo.runGeneration !== runGeneration) {
                 if (profilingEnabled) {
                     Logo._recordBlockTiming(logo, blk, profilingStart);
                     tracker.exitBlock();

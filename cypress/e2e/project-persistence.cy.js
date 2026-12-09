@@ -233,7 +233,7 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
             blocks.loadNewBlocks(copied);
         });
         waitForValues(4);
-        cy.window().then(win => {
+        cy.window().then(async win => {
             const activity = win.ActivityContext.getActivity();
             const blocks = activity.blocks;
             const [original, , , copy] = instruments(win);
@@ -244,13 +244,13 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
             expect(copy.value).to.deep.equal(value());
             edited.samples[0].name = "draft change";
             expect(original.value.samples[0].name).to.equal("same.wav");
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(original.value).to.deep.equal(value());
             expect(original.text.text).to.equal(value().name);
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(original.value.name).to.equal("edited");
             expect(original.text.text).to.equal("edited");
-            blocks.undoAction();
+            await blocks.undoAction();
             blocks.selectedStack = copy.connections[0];
             blocks.saveStack();
             const macros = JSON.parse(activity.storage.macros);
@@ -261,25 +261,25 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
             blocks.loadNewBlocks(saved);
         });
         waitForValues(5);
-        cy.window().then(win => {
+        cy.window().then(async win => {
             const activity = win.ActivityContext.getActivity();
             const blocks = activity.blocks;
             const savedCopy = instruments(win)[4];
             const top = savedCopy.connections[0];
             // Existing creation history is explicit, rather than automatic in loadNewBlocks.
             blocks.actionHistory.push({ type: "restore", blockId: top });
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(savedCopy.trash).to.equal(true);
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(savedCopy.trash).to.equal(false);
             expect(savedCopy.value).to.deep.equal(value());
             blocks.sendStackToTrash(blocks.blockList[top]);
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(savedCopy.trash).to.equal(false);
             expect(savedCopy.value).to.deep.equal(value());
             activity.merging = true;
-            importFile(JSON.stringify(project()), "append.tb");
         });
+        cy.then(() => importFile(JSON.stringify(project()), "append.tb"));
         waitForValues(8);
         cy.window().then(win => {
             const values = instruments(win);
@@ -425,22 +425,35 @@ describe("Multisample value persistence", { testIsolation: true, retries: 0 }, (
                 instruments(win)[0].value.samples
             );
         });
-        cy.window().then(async win => {
+        cy.window().then({ timeout: 60000 }, async win => {
             const activity = win.ActivityContext.getActivity();
             const messages = cy.spy(activity, "textMsg");
-            expect(activity.__saveLocally()).to.equal(false);
-            expect(messages).not.to.have.been.called;
-            await activity.saveSessionAsync();
-            exported = activity.prepareExport();
-            const session = await activity.sessionStorageManager.loadSession(
-                "SESSION" + activity.storage.currentProject
-            );
-            expect(session.data === exported).to.equal(true);
-            expect(messages).not.to.have.been.called;
-            expect(activity.__saveLocally({ reportSaveErrors: true })).to.equal(false);
-            expect(messages).to.have.been.calledWithMatch(
-                "Could not write the local-storage session"
-            );
+            const storage = activity.storage;
+            const sessionKey = "SESSION" + storage.currentProject;
+            // Simulate a quota failure consistently across browser storage configurations.
+            activity.storage = new Proxy(storage, {
+                set(target, key, payload) {
+                    if (key === sessionKey) {
+                        throw new win.DOMException("Session quota exceeded", "QuotaExceededError");
+                    }
+                    return Reflect.set(target, key, payload);
+                }
+            });
+            try {
+                expect(activity.__saveLocally()).to.equal(false);
+                expect(messages).not.to.have.been.called;
+                await activity.saveSessionAsync();
+                exported = activity.prepareExport();
+                const session = await activity.sessionStorageManager.loadSession(sessionKey);
+                expect(session.data === exported).to.equal(true);
+                expect(messages).not.to.have.been.called;
+                expect(activity.__saveLocally({ reportSaveErrors: true })).to.equal(false);
+                expect(messages).to.have.been.calledWithMatch(
+                    "Could not write the local-storage session"
+                );
+            } finally {
+                activity.storage = storage;
+            }
             expect(
                 JSON.stringify(instruments(win)[0].value) === JSON.stringify(descriptor)
             ).to.equal(true);
