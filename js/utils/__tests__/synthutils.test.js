@@ -1814,6 +1814,32 @@ describe("Utility Functions (logic-only)", () => {
             expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
         });
 
+        it("falls back to the stored names for a name the EDO doesn't use", () => {
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            // A custom pitch name still names its own step, even one the
+            // EDO uses for another step (7 EDO's A is step 5).
+            entry[4] = [...entry[4], "A"];
+            global.TEMPERAMENT["even steps"] = entry;
+            try {
+                // 7 EDO has no E♭; the step stored under that name plays.
+                expect(getCustomFrequency("E♭4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 2 / 7),
+                    6
+                );
+                expect(getCustomFrequency("A4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 4 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
         it("plays every step of an equally tempered custom temperament by its EDO name", () => {
             // What the Temperament widget stores: each step named after the
             // nearest 12-EDO pitch (E♭ and B♭ in 7 steps; D♭, D, E, F, G♭, ...

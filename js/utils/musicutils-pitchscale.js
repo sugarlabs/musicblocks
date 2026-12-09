@@ -831,9 +831,6 @@ const equalCustomPitch = (temperament, steps, startPitch, pitchNumber) => {
         return null;
     }
     const names = generateNoteNames(steps);
-    if (names.length !== steps) {
-        return null;
-    }
     const spell = name =>
         typeof name === "string"
             ? name.charAt(0).toUpperCase() +

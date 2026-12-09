@@ -5561,6 +5561,28 @@ describe("_getStepSize with temperament", () => {
 });
 
 describe("numberToPitch in an equally tempered custom temperament", () => {
+    it("counts from step 0 without a starting pitch, and keeps stored names off the EDO", () => {
+        const define = startHz => {
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary("even steps", entry);
+        };
+        try {
+            define(261.6255653005986);
+            // Scalar distance passes no starting pitch.
+            expect(numberToPitch(39 + 2, "even steps", undefined, 39)).toEqual(["E", 4]);
+
+            // Started on E♭, which 7 EDO doesn't name: the stored names are kept.
+            define(311.1269837220809);
+            expect(numberToPitch(39, "even steps", "E♭4", 39)).toEqual(["E♭", 4]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
+    });
+
     it("names an equally tempered custom temperament's steps as getNote spells them", () => {
         // What the Temperament widget stores: each step under the nearest
         // 12-EDO name, which in 10 steps puts E on step 3.
