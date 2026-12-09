@@ -25,15 +25,20 @@ describe("Coltrane circle widget", () => {
         cy.get("#myOpenFile").selectFile("cypress/fixtures/coltrane-circle-minimal.tb", {
             force: true
         });
+        let stableObservations = 0;
+        cy.window({ timeout: 30000 }).should(win => {
+            const { blocks } = win.ActivityContext.getActivity();
+            const pitchCount = blocks.blockList.filter(b => b.name === "pitch" && !b.trash).length;
+            const hasColtrane = blocks.blockList.some(b => !b.trash && b.name === "coltranecircle");
+            const fullyLoaded = blocks._loadCounter === 0 && hasColtrane && pitchCount === 6;
+            stableObservations = fullyLoaded ? stableObservations + 1 : 0;
+            expect(
+                stableObservations,
+                "coltrane fixture should remain fully loaded"
+            ).to.be.at.least(5);
+        });
         cy.get("#load-container", { timeout: 30000 }).should("not.be.visible");
         cy.get("#errorText").should("not.be.visible");
-        cy.window({ timeout: 20000 }).should(win => {
-            const blocks = win.ActivityContext.getActivity().blocks.blockList;
-            expect(
-                blocks.filter(b => b.name === "pitch" && !b.trash),
-                "pitches loaded"
-            ).to.have.length(6);
-        });
     });
 
     it("draws the melody, names the chord and starts afresh on the next run", () => {
@@ -95,8 +100,10 @@ describe("Coltrane circle widget", () => {
         inFrame(".coltrane-title").should("have.text", "Chromatic circle");
         inFrame('.coltrane-layout-btn[data-layout="coltrane"]').click();
         inFrame(".coltrane-title").should("contain.text", "Coltrane");
-        inFrame("#coltraneAxesToggle").click().should("have.attr", "aria-pressed", "false");
-        inFrame("#coltraneAxesToggle").click().should("have.attr", "aria-pressed", "true");
+        inFrame("#coltraneAxesToggle").click();
+        inFrame("#coltraneAxesToggle").should("have.attr", "aria-pressed", "false");
+        inFrame("#coltraneAxesToggle").click();
+        inFrame("#coltraneAxesToggle").should("have.attr", "aria-pressed", "true");
 
         cy.window().then(win => {
             const blocks = win.ActivityContext.getActivity().blocks;
