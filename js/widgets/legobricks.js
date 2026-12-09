@@ -146,6 +146,29 @@ function LegoWidget() {
      * @returns {void}
      */
     this.init = function (activity) {
+        if (this.running) {
+            this._stopPlayback();
+            this._clearWidgetTimers();
+            this._stopWebcam();
+            this._deactivateEyeDropper();
+            this._cleanupDragListeners();
+            if (this._animationFrameId !== null) {
+                cancelAnimationFrame(this._animationFrameId);
+                this._animationFrameId = null;
+            }
+            if (this._fileInput !== null) {
+                if (this._fileInput.parentNode) {
+                    this._fileInput.parentNode.removeChild(this._fileInput);
+                }
+                this._fileInput = null;
+            }
+            this.imageWrapper = null;
+            this.webcamVideo = null;
+            this._offscreenCanvas = null;
+            this._offscreenCtx = null;
+            this._offscreenMediaElement = null;
+        }
+
         this.activity = activity;
         this.running = true;
 
@@ -192,7 +215,7 @@ function LegoWidget() {
      */
     this.updateParams = function (params) {
         // Handle parameter updates if needed
-        if (params.zoom && this.zoomSlider) {
+        if (params && params.zoom && this.zoomSlider) {
             this.zoomSlider.value = params.zoom;
             this._handleZoom();
         }

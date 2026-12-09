@@ -3214,3 +3214,121 @@ describe("LegoWidget — a module that fails to load", () => {
         expect(typeof widget._startWebcam).toBe("function");
     });
 });
+
+describe("LegoWidget — re-initialization cleanup and updateParams safety", () => {
+    let legoWidget;
+    let mockWindow;
+    let originalWidgetWindows;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn()
+        }));
+
+        mockWindow = {
+            clear: jest.fn(),
+            show: jest.fn(),
+            addButton: jest.fn(() => document.createElement("button")),
+            getWidgetBody: jest.fn(() => document.createElement("div")),
+            sendToCenter: jest.fn(),
+            destroy: jest.fn(),
+            onclose: null,
+            onmaximize: null
+        };
+        originalWidgetWindows = window.widgetWindows;
+        window.widgetWindows = {
+            windowFor: jest.fn(() => mockWindow)
+        };
+
+        legoWidget = new LegoWidget();
+        legoWidget._initAudio = jest.fn();
+        legoWidget.createMainContainer = jest.fn();
+        legoWidget._generateRowsFromPitchBlocks = jest.fn();
+        legoWidget._initializeRowHeaders = jest.fn();
+        legoWidget._scale = jest.fn();
+    });
+
+    afterEach(() => {
+        window.widgetWindows = originalWidgetWindows;
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+        jest.restoreAllMocks();
+    });
+
+    it("cleans up active resources when init is called while already running", () => {
+        legoWidget.init({ textMsg: jest.fn() });
+        expect(legoWidget.running).toBe(true);
+
+        legoWidget._stopPlayback = jest.fn();
+        legoWidget._clearWidgetTimers = jest.fn();
+        legoWidget._stopWebcam = jest.fn();
+        legoWidget._deactivateEyeDropper = jest.fn();
+        legoWidget._cleanupDragListeners = jest.fn();
+
+        const fileInput = document.createElement("input");
+        document.body.appendChild(fileInput);
+        legoWidget._fileInput = fileInput;
+        legoWidget._animationFrameId = 42;
+        legoWidget.imageWrapper = document.createElement("div");
+        legoWidget.webcamVideo = document.createElement("video");
+        legoWidget._offscreenCanvas = document.createElement("canvas");
+        legoWidget._offscreenCtx = {};
+        legoWidget._offscreenMediaElement = legoWidget.webcamVideo;
+
+        const cancelSpy = jest.spyOn(global, "cancelAnimationFrame").mockImplementation(() => {});
+
+        legoWidget.init({ textMsg: jest.fn() });
+
+        expect(legoWidget._stopPlayback).toHaveBeenCalledTimes(1);
+        expect(legoWidget._clearWidgetTimers).toHaveBeenCalledTimes(1);
+        expect(legoWidget._stopWebcam).toHaveBeenCalledTimes(1);
+        expect(legoWidget._deactivateEyeDropper).toHaveBeenCalledTimes(1);
+        expect(legoWidget._cleanupDragListeners).toHaveBeenCalledTimes(1);
+        expect(cancelSpy).toHaveBeenCalledWith(42);
+        expect(legoWidget._animationFrameId).toBeNull();
+        expect(fileInput.parentNode).toBeNull();
+        expect(legoWidget._fileInput).toBeNull();
+        expect(legoWidget.imageWrapper).toBeNull();
+        expect(legoWidget.webcamVideo).toBeNull();
+        expect(legoWidget._offscreenCanvas).toBeNull();
+        expect(legoWidget._offscreenCtx).toBeNull();
+        expect(legoWidget._offscreenMediaElement).toBeNull();
+    });
+
+    it("does not run re-init cleanup on initial init", () => {
+        legoWidget._stopPlayback = jest.fn();
+        legoWidget._clearWidgetTimers = jest.fn();
+        legoWidget._stopWebcam = jest.fn();
+
+        legoWidget.init({ textMsg: jest.fn() });
+
+        expect(legoWidget._stopPlayback).not.toHaveBeenCalled();
+        expect(legoWidget._clearWidgetTimers).not.toHaveBeenCalled();
+        expect(legoWidget._stopWebcam).not.toHaveBeenCalled();
+    });
+
+    it("handles null or undefined params safely in updateParams", () => {
+        legoWidget.zoomSlider = { value: "1" };
+        legoWidget._handleZoom = jest.fn();
+
+        expect(() => legoWidget.updateParams(undefined)).not.toThrow();
+        expect(() => legoWidget.updateParams(null)).not.toThrow();
+        expect(legoWidget._handleZoom).not.toHaveBeenCalled();
+
+        legoWidget.updateParams({ zoom: "1.5" });
+        expect(legoWidget.zoomSlider.value).toBe("1.5");
+        expect(legoWidget._handleZoom).toHaveBeenCalledTimes(1);
+    });
+});
