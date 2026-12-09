@@ -660,4 +660,41 @@ describe("ColtraneCircle widget", () => {
         expect(global.requestAnimationFrame).not.toHaveBeenCalled();
         expect(jest.getTimerCount()).toBe(0);
     });
+
+    it("toggles geometric axis overlays, switches via layout pills, and draws curved mandala geometry", () => {
+        ctx.setLineDash = jest.fn();
+        ctx.quadraticCurveTo = jest.fn();
+        ctx.createRadialGradient = jest.fn(() => ({ addColorStop: jest.fn() }));
+
+        const fifthsPill = body().querySelector('.coltrane-layout-btn[data-layout="fifths"]');
+        const axesBtn = body().querySelector("#coltraneAxesToggle");
+        expect(fifthsPill).not.toBeNull();
+        expect(axesBtn.getAttribute("aria-pressed")).toBe("true");
+        expect(win.buttons[0].title).toBe("Change the layout");
+
+        play(0, "C4", 1);
+        frame();
+        now += 400;
+        play(0, "E4", 2);
+        frame();
+        expect(ctx.createRadialGradient).toHaveBeenCalled();
+        expect(ctx.setLineDash).toHaveBeenCalled();
+        expect(ctx.quadraticCurveTo).toHaveBeenCalled();
+
+        fifthsPill.click();
+        expect(widget.layout).toBe("fifths");
+        expect(fifthsPill.getAttribute("aria-pressed")).toBe("true");
+
+        axesBtn.click();
+        expect(widget.showAxes).toBe(false);
+        expect(axesBtn.getAttribute("aria-pressed")).toBe("false");
+        ctx.quadraticCurveTo.mockClear();
+        ctx.setLineDash.mockClear();
+
+        widget.setLayout("chromatic");
+        widget.toggleAxes(true);
+        expect(ctx.setLineDash).not.toHaveBeenCalled();
+        expect(widget._isDarkColor("#1e1e1e")).toBe(true);
+        expect(widget._isDarkColor("rgb(245, 245, 245)")).toBe(false);
+    });
 });
