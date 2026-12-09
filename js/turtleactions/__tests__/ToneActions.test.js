@@ -682,6 +682,28 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.delayTime).toEqual([0]);
             expect(targetTurtle.singer.chorusDepth).toEqual([0.5]);
         });
+
+        it("should keep JS API listener stack balanced when nested chorus, phaser, or tremolo rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            // Outer tremolo registers its listener on mouse.MB.listeners
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Inner rejected chorus, phaser, and tremolo push null placeholders for ENDFLOWCOMMAND
+            Singer.ToneActions.doChorus(0, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(0, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(0, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+        });
     });
 
     describe("doPhaser", () => {

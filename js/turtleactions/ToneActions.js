@@ -229,6 +229,7 @@ function setupToneActions(activity) {
             ) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -241,18 +242,21 @@ function setupToneActions(activity) {
             if (chorusRate <= 0) {
                 activity.errorMsg(_("Chorus rate must be greater than 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (delayTime < 0) {
                 activity.errorMsg(_("Chorus delay time must be greater than or equal to 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (chorusDepth < 0 || chorusDepth > 1) {
                 activity.errorMsg(_("Depth is out of range."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -280,6 +284,28 @@ function setupToneActions(activity) {
         }
 
         /**
+         * Keeps the JS API listener stack balanced with ENDFLOWCOMMAND when a
+         * clamp-style effect action rejects before registering its own listener.
+         *
+         * @private
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @param {Number|undefined} blk - Block index or undefined for JS API runs
+         */
+        static _pushNullListenerIfApiRun(turtle, blk) {
+            if (
+                !(blk !== undefined && blk in activity.blocks.blockList) &&
+                typeof MusicBlocks !== "undefined" &&
+                MusicBlocks.isRun
+            ) {
+                const tur = activity.turtles.ithTurtle(turtle);
+                const mouse = tur ? Mouse.getMouseFromTurtle(tur) : null;
+                if (mouse !== null) {
+                    mouse.MB.listeners.push(null);
+                }
+            }
+        }
+
+        /**
          * Adds a sweeping sound.
          *
          * @param {Number} rate
@@ -298,6 +324,7 @@ function setupToneActions(activity) {
             if (isInvalidInput(rate) || isInvalidInput(octaves) || isInvalidInput(baseFrequency)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -308,18 +335,21 @@ function setupToneActions(activity) {
             if (rate <= 0) {
                 activity.errorMsg(_("Phaser rate must be greater than 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (octaves < 0) {
                 activity.errorMsg(_("Phaser octaves must be greater than or equal to 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
             if (baseFrequency <= 0) {
                 activity.errorMsg(_("Phaser base frequency must be greater than 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -364,6 +394,7 @@ function setupToneActions(activity) {
             if (isInvalidInput(frequency) || isInvalidInput(depth)) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -375,6 +406,7 @@ function setupToneActions(activity) {
             if (frequency <= 0) {
                 activity.errorMsg(_("Tremolo frequency must be greater than 0."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
@@ -382,6 +414,7 @@ function setupToneActions(activity) {
                 //.TRANS: Depth is the intesity of the tremolo or chorus effect.
                 activity.errorMsg(_("Depth is out of range."), blk);
                 activity.logo.stopTurtle = true;
+                this._pushNullListenerIfApiRun(turtle, blk);
                 return;
             }
 
