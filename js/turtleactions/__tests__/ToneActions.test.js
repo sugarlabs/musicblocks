@@ -673,6 +673,15 @@ describe("setupToneActions", () => {
             expect(activity.logo.stopTurtle).toBe(true);
             expect(targetTurtle.singer.delayTime).toEqual([]);
         });
+
+        it("should accept delayTime of 0", () => {
+            Singer.ToneActions.doChorus(1.5, 0, 50, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.chorusRate).toEqual([1.5]);
+            expect(targetTurtle.singer.delayTime).toEqual([0]);
+            expect(targetTurtle.singer.chorusDepth).toEqual([0.5]);
+        });
     });
 
     describe("doPhaser", () => {
@@ -753,6 +762,15 @@ describe("setupToneActions", () => {
             );
             expect(activity.logo.stopTurtle).toBe(true);
             expect(targetTurtle.singer.octaves).toEqual([]);
+        });
+
+        it("should accept phaser octaves of 0", () => {
+            Singer.ToneActions.doPhaser(2, 0, 100, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.rate).toEqual([2]);
+            expect(targetTurtle.singer.octaves).toEqual([0]);
+            expect(targetTurtle.singer.baseFrequency).toEqual([100]);
         });
 
         it.each([0, -100])("should reject non-positive phaser baseFrequency %p", freq => {
