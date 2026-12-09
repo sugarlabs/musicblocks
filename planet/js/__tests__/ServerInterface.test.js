@@ -173,6 +173,37 @@ describe("ServerInterface", () => {
             }
         });
 
+        it("should report an HTTP error when the response body is JSON null", async () => {
+            const originalFetch = global.fetch;
+
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false,
+                status: 401,
+                text: jest.fn().mockResolvedValue("null")
+            });
+
+            const callback = jest.fn();
+
+            try {
+                await server.editProject(
+                    "test-project",
+                    "owner-key",
+                    { ProjectName: "Test" },
+                    "Test commit",
+                    callback
+                );
+
+                expect(callback).toHaveBeenCalledWith({
+                    success: false,
+                    error: "HTTP_401"
+                });
+
+                expect(mockCacheManager.cacheProject).not.toHaveBeenCalled();
+            } finally {
+                global.fetch = originalFetch;
+            }
+        });
+
         it("should fetch and cache when metadata is missing", async () => {
             mockCacheManager.getMetadata.mockResolvedValue(null);
             const serverResponse = {
