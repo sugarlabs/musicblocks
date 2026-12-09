@@ -419,6 +419,14 @@ describe("Header tempo", () => {
         expect(byId.get(reset[4][2])[1]).toBe("divide");
     });
 
+    test("uses different tempo boxes for separate imports", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n|: C [Q:1/4=60] D :|")[0];
+        const first = await parseAndCapture(tune);
+        const second = await parseAndCapture(tune);
+        const name = blocks => blocksOfType(blocks, "storein2")[0][1][1].value;
+        expect(name(first)).not.toBe(name(second));
+    });
+
     test("uses the tempo in effect at the start of each successive repeat", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nL:1/4\nQ:1/4=120\nK:C\n" + "|: C [Q:1/4=80] D :| |: E [Q:1/4=60] F :|"

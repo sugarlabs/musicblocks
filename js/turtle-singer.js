@@ -2129,6 +2129,7 @@ class Singer {
             // Delay running graphics from second note in tie.
             let tieDelay = tur.singer.tie ? tur.singer.tieCarryOver : 0;
             const segmentSeconds = bpmFactor / noteBeatValue;
+            let articulationBpmFactor = bpmFactor;
             let tieOffset =
                 tieDelay > 0 ? (tur.singer.tieNoteExtras[8] ?? bpmFactor) / tieDelay : 0;
             let continuedTieDuration = 0;
@@ -2264,7 +2265,9 @@ class Singer {
                         }
 
                         tieDelay = tur.singer.tieCarryOver;
-                        tieOffset = 0;
+                        tieOffset = tur.singer.tieNoteExtras[6]
+                            ? tur.singer.tieNoteExtras[7] / 1000
+                            : pendingBpmFactor / tur.singer.tieNoteExtras[7];
                         tur.singer.tieCarryOver = 0;
                         tur.singer.tie = true;
 
@@ -2323,6 +2326,7 @@ class Singer {
                     const firstDuration = 1 / carry;
                     const secondDuration = 1 / noteBeatValue;
                     const firstBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                    articulationBpmFactor = tur.singer.tieNoteExtras[9] ?? firstBpmFactor;
                     bpmFactor =
                         (firstBpmFactor * firstDuration + bpmFactor * secondDuration) /
                         (firstDuration + secondDuration);
@@ -2347,6 +2351,7 @@ class Singer {
                         tur.singer.tieNoteExtras[6] = false;
                         tur.singer.tieNoteExtras[7] = noteBeatValue;
                         tur.singer.tieNoteExtras[8] = bpmFactor;
+                        tur.singer.tieNoteExtras[9] = articulationBpmFactor;
                         noteBeatValue = 0;
                     } else {
                         tur.singer.tieCarryOver = 0;
@@ -2537,7 +2542,7 @@ class Singer {
                         beatValue = bpmFactor * (1 / noteBeatValue - 1 / staccatoBeatValue);
                     } else if (staccatoBeatValue > noteBeatValue) {
                         // staccato
-                        beatValue = bpmFactor / staccatoBeatValue;
+                        beatValue = articulationBpmFactor / staccatoBeatValue;
                     } else {
                         beatValue = bpmFactor / noteBeatValue;
                     }
@@ -3191,7 +3196,12 @@ class Singer {
                 // While we tie notes together, we don't want to tie
                 // the corresponding graphics.
                 if (tur.singer.tie && (tieDelay > 0 || noteBeatValue === 0)) {
-                    activity.logo.dispatchTurtleSignals(turtle, segmentSeconds, blk, tieOffset);
+                    activity.logo.dispatchTurtleSignals(
+                        turtle,
+                        tieOffset + segmentSeconds,
+                        blk,
+                        tieOffset
+                    );
                 } else {
                     activity.logo.dispatchTurtleSignals(turtle, beatValue, blk, 0);
                 }

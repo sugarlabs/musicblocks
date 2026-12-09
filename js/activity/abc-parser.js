@@ -731,7 +731,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
  * @param {Array} finalBlock - The output block array (mutated in place).
  * @returns {number} newBlockId
  */
-function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
+function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
     // Validate that the staff has sufficient block data for linking.
     // Staves with no notes or incomplete structures from certain
     // ABC notation inputs can cause crashes when accessing nested
@@ -764,7 +764,7 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
             .some(([blocks]) => blocks.some(block => block[1] === "setbpm3"));
         let tempoBox;
         if (hasTempoChange && !tempo) {
-            tempoBox = `abc repeat tempo ${staffRecord.voiceNumber} ${start}`;
+            tempoBox = `abc repeat tempo ${importId} ${staffRecord.voiceNumber} ${start}`;
             const capture = [
                 blockId,
                 ["storein2", { value: tempoBox }],
@@ -831,8 +831,10 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock) {
  *
  * @param {object} activityInstance - The activity instance.
  */
+let abcImportId = 0;
 const setupActivityAbcParser = activityInstance => {
     activityInstance.parseABC = async function (tune) {
+        const importId = `${Date.now()}-${Math.random().toString(36).slice(2)}-${++abcImportId}`;
         const voiceBlocks = [];
         let blockId = 0;
         let voiceNumber = 0;
@@ -894,7 +896,7 @@ const setupActivityAbcParser = activityInstance => {
 
         const finalBlock = [];
         voiceBlocks.forEach(voiceRecord => {
-            blockId = _finalizeStaffBlocks(voiceRecord, blockId, finalBlock);
+            blockId = _finalizeStaffBlocks(voiceRecord, blockId, finalBlock, importId);
         });
 
         // Blocks.loadNewBlocks() reads every connection as a position in this array, not as

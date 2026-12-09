@@ -2432,6 +2432,36 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents()).toHaveLength(1);
         expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.75);
         expect(turtleMock.doWait).toHaveBeenCalledWith(0.75);
+        expect(activityMock.logo.dispatchTurtleSignals).toHaveBeenCalledWith(
+            0,
+            0.75,
+            "note2",
+            0.25
+        );
+    });
+
+    test("staccato across a tempo change uses its onset tempo", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        singer.staccato = [32];
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        singer.bpm.push(60);
+        seedNoteBlock(singer, "note2", "C", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(1 / 32);
+        expect(turtleMock.doWait).toHaveBeenCalledWith(0.75);
+    });
+
+    test("a mismatched tied note schedules its graphics after the pending note", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        seedNoteBlock(singer, "note2", "D", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
         expect(activityMock.logo.dispatchTurtleSignals).toHaveBeenCalledWith(0, 0.5, "note2", 0.25);
     });
 
