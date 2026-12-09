@@ -1814,6 +1814,34 @@ describe("Utility Functions (logic-only)", () => {
             expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
         });
 
+        it("tunes an equal custom temperament's sharps and flats from its starting pitch", () => {
+            // Sharps and flats reach the synth through _getFrequency (only plain
+            // letter names skip it), as does Pitch in Hertz.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 19, octaveRatio: 2 };
+            for (let i = 0; i < 19; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 19));
+                entry[i] = [Math.pow(2, i / 19), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                const names = generateNoteNames(19);
+                const hertz = _getFrequency(
+                    names.map(name => name + "4"),
+                    false
+                );
+                names.forEach((name, i) => {
+                    expect(hertz[i]).toBeCloseTo(c4 * Math.pow(2, i / 19), 6);
+                });
+                expect(_getFrequency("A4", false)).toBeCloseTo(c4 * Math.pow(2, 14 / 19), 6);
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
         it("falls back to the stored names for a name the EDO doesn't use", () => {
             const c4 = 261.6255653005986;
             const entry = { pitchNumber: 7, octaveRatio: 2 };
