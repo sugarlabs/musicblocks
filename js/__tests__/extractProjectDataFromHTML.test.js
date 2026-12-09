@@ -74,6 +74,12 @@ describe("parseProjectFileData", () => {
         );
     });
 
+    it("throws for an HTML export whose code div holds malformed JSON", () => {
+        const html =
+            '<!DOCTYPE html><html><body><div class="code" id="codeBlock">not JSON</div></body></html>';
+        expect(() => parseProjectFileData(html, "export.html")).toThrow(SyntaxError);
+    });
+
     it("treats a .html file name as an HTML export", () => {
         expect(parseProjectFileData("<p>no project here</p>", "export.HTML")).toBeNull();
     });
