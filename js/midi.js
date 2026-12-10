@@ -478,12 +478,13 @@ class MidiTranscriber {
             const duration = end - start;
             const segIndex = this.tempoSegmentIndexAt(start);
             const bpm = this.tempoSegments[segIndex].bpm;
-            const durationToWrite = preserveDuration ? duration : end - written;
-            const isShortRest =
-                notes[0].name === "R" &&
-                this.wholeNotesAt(duration, bpm) < shortestStandardDuration;
+            const isRest = notes[0].name === "R";
+            const isShort = this.wholeNotesAt(duration, bpm) < shortestStandardDuration;
+            // A short sounding note keeps its own duration. A rest catches up to its endpoint.
+            const durationToWrite =
+                preserveDuration || (isShort && !isRest) ? duration : end - written;
             // The previous note may have rounded up to the end of the rest.
-            if (isShortRest && this.boundarySeconds(durationToWrite) <= 0) continue;
+            if (isShort && isRest && this.boundarySeconds(durationToWrite) <= 0) continue;
 
             noteSum += duration;
             const isLastNoteInBlock =
@@ -574,7 +575,7 @@ class MidiTranscriber {
             if (tempoVspaceEntry) tempoVspaceEntry[4][1] = val;
 
             const obj =
-                preserveDuration || isShortRest
+                preserveDuration || isShort
                     ? this.noteValueForInterval(durationToWrite, bpm)
                     : getNoteValue(this.wholeNotesAt(durationToWrite, bpm));
             if (!preserveDuration) written += (obj[0] / obj[1]) * (240 / bpm);
