@@ -1261,6 +1261,17 @@ describe("saveLilypondOutput - drum staff numbering", () => {
 
         expect(result).toContain('shortInstrumentName = "d1"');
     });
+
+    it.each([1, 2, 3])("plays the drum staff as drums in MIDI above %i melodic staves", n => {
+        const result = saveLilypondOutput(build(n));
+
+        // "drums" is LilyPond's name for the MIDI percussion channel;
+        // "snare drum" is not a LilyPond MIDI instrument.
+        expect(result.match(/midiInstrument = "[^"]*"/g)).toEqual([
+            ...Array(n).fill('midiInstrument = "acoustic grand"'),
+            'midiInstrument = "drums"'
+        ]);
+    });
 });
 
 describe("processLilypondNotes - fractional tuplets", () => {
