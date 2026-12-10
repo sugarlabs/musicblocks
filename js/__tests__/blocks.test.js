@@ -2853,14 +2853,28 @@ describe("Blocks Foundation", () => {
             global.ProtoBlock.mockReset();
         });
 
-        it("labels store in and box blocks with text and keeps the name as their value", () => {
-            blocks.newStorein2Block(4);
-            blocks.newNamedboxBlock(4);
+        it.each([4, 0])(
+            "labels store in and box blocks named %s with text and keeps the name as their value",
+            name => {
+                blocks.newStorein2Block(name);
+                blocks.newNamedboxBlock(name);
 
-            expect(blocks.protoBlockDict["yourStorein2_4"].staticLabels).toEqual(["4"]);
-            expect(blocks.protoBlockDict["yourStorein2_4"].defaults).toEqual([4]);
-            expect(blocks.protoBlockDict["myBox_4"].staticLabels).toEqual(["4"]);
-            expect(blocks.protoBlockDict["myBox_4"].defaults).toEqual([4]);
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].staticLabels).toEqual([
+                    String(name)
+                ]);
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].defaults).toEqual([name]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].staticLabels).toEqual([String(name)]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].defaults).toEqual([name]);
+            }
+        );
+
+        it.each([null, undefined])("adds no store in or box block for a %s name", name => {
+            blocks.newStorein2Block(name);
+            blocks.newNamedboxBlock(name);
+
+            expect(blocks.protoBlockDict[`yourStorein2_${name}`]).toBeUndefined();
+            expect(blocks.protoBlockDict[`myBox_${name}`]).toBeUndefined();
+            expect(mockActivity.palettes.dict.boxes.add).not.toHaveBeenCalled();
         });
 
         it.each([
