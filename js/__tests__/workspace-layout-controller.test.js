@@ -1,4 +1,4 @@
-git; // Copyright (c) 2026 Sugarlabs
+// Copyright (c) 2026 Sugarlabs
 //
 // This program is free software; you can redistribute it and/or
 // modify it under the terms of the The GNU Affero General Public
@@ -79,42 +79,57 @@ const createMockActivity = (blockList, width = 1536) => {
 describe("WorkspaceLayoutController._findBlocks", () => {
     const originalInnerWidth = window.innerWidth;
 
-    afterEach(() => {
+    const makeBlock = (name, x, y, width, height, connections = [null]) => ({
+        name,
+        trash: false,
+        connections,
+        container: { x, y },
+        width,
+        height
+    });
+
+    const setWindowWidth = width => {
         Object.defineProperty(window, "innerWidth", {
             configurable: true,
             writable: true,
-            value: originalInnerWidth
+            value: width
         });
+    };
+
+    afterEach(() => {
+        setWindowWidth(originalInnerWidth);
         jest.clearAllMocks();
     });
 
-    it("wraps row layout before overflowing the right edge on first Home click", () => {
-        Object.defineProperty(window, "innerWidth", {
-            configurable: true,
-            writable: true,
-            value: 1440
-        });
+    it("completes without moving anything on an empty workspace", () => {
+        setWindowWidth(1536);
+        const activity = createMockActivity([], 1536);
+        activity.blocksContainer = { x: 120, y: -80 };
+        const controller = new WorkspaceLayoutController(activity);
 
-        const makeBlock = (name, x, y, width, height, connections = [null]) => ({
-            name,
-            trash: false,
-            connections,
-            container: { x, y },
-            width,
-            height
-        });
+        controller.findBlocks();
+        expect(activity.blocks.moveBlockRelative).not.toHaveBeenCalled();
+        expect(activity.blocksContainer).toEqual({ x: 0, y: 0 });
+        expect(activity.boundary.hide).toHaveBeenCalledTimes(1);
+        expect(controller._isFirstHomeClick).toBe(false);
 
-        // 1440px -> rowStartX = 360, rightLimit = 1430. Six blocks step by 150 up to 1260;
-        // a 240px wide divide stack at x=1260 would reach 1500 > 1430 if it did not wrap.
+        controller.findBlocks();
+        expect(activity.blocks.moveBlockRelative).not.toHaveBeenCalled();
+        expect(controller._isFirstHomeClick).toBe(true);
+    });
+
+    it("advances row layout by group width plus gap and wraps before overflowing right edge", () => {
+        setWindowWidth(1440);
+
+        // 1440px -> rowStartX = 360, rightLimit = 1430, groupGap = 20.
         const blockList = [
-            makeBlock("start", 10, 10, 120, 200),
-            makeBlock("number", 20, 10, 80, 42),
-            makeBlock("number", 30, 10, 80, 42),
-            makeBlock("number", 40, 10, 80, 42),
-            makeBlock("number", 50, 10, 80, 42),
-            makeBlock("number", 60, 10, 80, 42),
-            makeBlock("divide", 70, 10, 120, 84, [null, 7]),
-            makeBlock("number", 190, 10, 120, 42, [6])
+            makeBlock("start", 10, 10, 220, 200),
+            makeBlock("divide", 200, 10, 140, 84, [null, 2, 3]),
+            makeBlock("number", 160, 10, 80, 42, [1]),
+            makeBlock("number", 340, 10, 100, 42, [1]),
+            makeBlock("number", 20, 10, 300, 42),
+            makeBlock("divide", 70, 10, 120, 84, [null, 6]),
+            makeBlock("number", 190, 10, 120, 42, [5])
         ];
 
         const activity = createMockActivity(blockList, 1440);
@@ -122,26 +137,23 @@ describe("WorkspaceLayoutController._findBlocks", () => {
 
         controller.findBlocks();
 
-        // Wrapped divide stack (6 + 7) moves to row 2 below the 200px tall start block
-        expect(blockList[6].container.y).toBe(290);
-        expect(blockList[7].container.x + blockList[7].width).toBeLessThanOrEqual(1430);
+        // Start spans [360, 580]; next group (leftOffset=40, rightExtent=240) starts at 580 + 20 = 600
+        expect(blockList[1].container.x).toBe(640);
+        expect(blockList[2].container.x).toBe(600);
+        expect(blockList[3].container.x + blockList[3].width).toBe(880);
+
+        // Next block starts after 880 + 20 = 900 -> spans [900, 1200]
+        expect(blockList[4].container.x).toBe(900);
+
+        // Final 240px divide stack (1200 + 20 + 240 = 1460 > 1430) wraps below the 200px start block
+        expect(blockList[5].container.x).toBe(402);
+        expect(blockList[5].container.y).toBe(290);
+        expect(blockList[6].container.x + blockList[6].width).toBe(642);
+        expect(blockList[6].container.x + blockList[6].width).toBeLessThanOrEqual(1430);
     });
 
     it("keeps all columns inside the visible viewport on second Home click", () => {
-        Object.defineProperty(window, "innerWidth", {
-            configurable: true,
-            writable: true,
-            value: 1536
-        });
-
-        const makeBlock = (name, x, y, width, height, connections = [null]) => ({
-            name,
-            trash: false,
-            connections,
-            container: { x, y },
-            width,
-            height
-        });
+        setWindowWidth(1536);
 
         const blockList = [
             makeBlock("start", 0, 0, 160, 120),
@@ -161,35 +173,90 @@ describe("WorkspaceLayoutController._findBlocks", () => {
             expect(block.container.x).toBeGreaterThanOrEqual(100);
             expect(block.container.x + block.width).toBeLessThanOrEqual(1526);
         });
+
+        // Wide 420px stack (3 + 4) in column 1 fits cleanly before column 2 without colliding
+        expect(blockList[4].container.x + blockList[4].width + 20).toBeLessThanOrEqual(
+            blockList[2].container.x
+        );
+    });
+
+    it.each([320, 321])(
+        "arranges single-column groups within viewport bounds at %ipx width",
+        width => {
+            setWindowWidth(width);
+            const expectedMinLeft = Math.floor(width / 4);
+            const expectedRightLimit = width - 10;
+
+            const blockList = [
+                makeBlock("divide", 500, 200, 100, 60, [null, 1]),
+                makeBlock("number", 580, 220, 80, 42, [0]),
+                makeBlock("number", 600, 400, 90, 42)
+            ];
+
+            const activity = createMockActivity(blockList, width);
+            const controller = new WorkspaceLayoutController(activity);
+
+            controller.findBlocks();
+            controller.findBlocks();
+
+            // Group 1 (0 + 1) bounds and relative member offsets (dx=+80, dy=+20)
+            const groupLeft = Math.min(blockList[0].container.x, blockList[1].container.x);
+            const groupRight = Math.max(
+                blockList[0].container.x + blockList[0].width,
+                blockList[1].container.x + blockList[1].width
+            );
+            expect(groupLeft).toBeGreaterThanOrEqual(expectedMinLeft);
+            expect(groupRight).toBeLessThanOrEqual(expectedRightLimit);
+            expect(blockList[1].container.x - blockList[0].container.x).toBe(80);
+            expect(blockList[1].container.y - blockList[0].container.y).toBe(20);
+
+            // Group 2 stacks in the same single column below Group 1
+            expect(blockList[2].container.x).toBe(expectedMinLeft);
+            expect(blockList[2].container.x + blockList[2].width).toBeLessThanOrEqual(
+                expectedRightLimit
+            );
+            expect(blockList[2].container.y).toBe(90 + 62 + 24);
+        }
+    );
+
+    it("clamps a group with nonzero leftOffset within bounds and preserves member offsets", () => {
+        setWindowWidth(1536);
+
+        const blockList = [
+            makeBlock("divide", 200, 100, 120, 60, [null, 1, 2]),
+            makeBlock("number", 160, 100, 80, 42, [0]),
+            makeBlock("number", 300, 110, 100, 42, [0])
+        ];
+
+        const activity = createMockActivity(blockList, 1536);
+        const controller = new WorkspaceLayoutController(activity);
+
+        controller.findBlocks();
+        controller.findBlocks();
+
+        // Child 1 extends 40px left of root, so root clamps to 100 + 40 = 140
+        expect(blockList[0].container.x).toBe(140);
+        expect(blockList[1].container.x - blockList[0].container.x).toBe(-40);
+        expect(blockList[1].container.y - blockList[0].container.y).toBe(0);
+        expect(blockList[2].container.x - blockList[0].container.x).toBe(100);
+        expect(blockList[2].container.y - blockList[0].container.y).toBe(10);
+
+        const groupLeft = Math.min(...blockList.map(b => b.container.x));
+        const groupRight = Math.max(...blockList.map(b => b.container.x + b.width));
+        expect(groupLeft).toBeGreaterThanOrEqual(100);
+        expect(groupRight).toBeLessThanOrEqual(1526);
     });
 
     it("clears stale resize session state so widening after Home does not snap blocks back", () => {
-        Object.defineProperty(window, "innerWidth", {
-            configurable: true,
-            writable: true,
-            value: 1536
-        });
+        setWindowWidth(1536);
 
-        const blockList = [
-            {
-                name: "start",
-                trash: false,
-                connections: [null],
-                container: { x: 1400, y: 90 },
-                width: 100,
-                height: 100
-            }
-        ];
+        const blockList = [makeBlock("start", 1400, 90, 100, 100)];
         const activity = createMockActivity(blockList, 1536);
         const controller = new WorkspaceLayoutController(activity);
 
         // Initial wide layout, then shrink below tablet breakpoint to start a resize session
         controller.repositionBlocks();
-        Object.defineProperty(window, "innerWidth", {
-            configurable: true,
-            writable: true,
-            value: 700
-        });
+        setWindowWidth(700);
         activity.canvas.width = 700;
         controller.repositionBlocks();
 
@@ -203,11 +270,7 @@ describe("WorkspaceLayoutController._findBlocks", () => {
         expect(controller._resizeSession).toBeNull();
         expect(blockList[0].beforeMobilePosition).toBeNull();
 
-        Object.defineProperty(window, "innerWidth", {
-            configurable: true,
-            writable: true,
-            value: 1536
-        });
+        setWindowWidth(1536);
         activity.canvas.width = 1536;
         controller.repositionBlocks();
 

@@ -597,10 +597,10 @@ class WorkspaceLayoutController {
             const rowStartX = Math.floor(viewportWidth / 4);
             const minLeft = Math.min(LEFT_BOUNDARY, rowStartX);
             const rightLimit = Math.max(minLeft + 1, viewportWidth - RIGHT_PADDING);
-            const stepX = Math.floor(150 * scale);
+            const groupGap = Math.floor(20 * scale);
 
             activity.palettes.updatePalettes();
-            let x = rowStartX;
+            let rowLeft = rowStartX;
             let y = Math.floor(toppos * scale);
             let even = true;
             let placedInRow = false;
@@ -618,20 +618,22 @@ class WorkspaceLayoutController {
 
             for (const [blk] of orderedRoots) {
                 const metrics = this._getGroupMetrics(blk);
-                if (placedInRow && x + metrics.rightExtent > rightLimit) {
+                let desiredX = rowLeft + metrics.leftOffset;
+                if (placedInRow && desiredX + metrics.rightExtent > rightLimit) {
                     even = !even;
-                    x = even ? rowStartX : Math.floor(rowStartX + STANDARDBLOCKHEIGHT);
+                    rowLeft = even ? rowStartX : Math.floor(rowStartX + STANDARDBLOCKHEIGHT);
                     y += Math.max(STANDARDBLOCKHEIGHT, rowMaxHeight);
                     rowMaxHeight = 0;
                     placedInRow = false;
+                    desiredX = rowLeft + metrics.leftOffset;
                 }
 
-                const targetX = this._clampGroupX(x, metrics, minLeft, rightLimit);
+                const targetX = this._clampGroupX(desiredX, metrics, minLeft, rightLimit);
                 this._moveGroupTo(blk, metrics.groupIds, targetX, y);
 
                 rowMaxHeight = Math.max(rowMaxHeight, metrics.height);
                 placedInRow = true;
-                x = targetX + stepX;
+                rowLeft = targetX + metrics.rightExtent + groupGap;
             }
 
             activity.blocks._endDeferCheckBounds();
@@ -641,10 +643,20 @@ class WorkspaceLayoutController {
             const rightLimit = Math.max(minLeft + 1, viewportWidth - RIGHT_PADDING);
             const usableWidth = Math.max(1, rightLimit - minLeft);
             const minColumnWidth = 320;
+            const columnGap = Math.floor(20 * scale);
+            const groupItems = rootEntries.map(([blk]) => ({
+                blk,
+                metrics: this._getGroupMetrics(blk)
+            }));
+            const maxGroupWidth = groupItems.reduce(
+                (max, item) => Math.max(max, item.metrics.leftOffset + item.metrics.rightExtent),
+                0
+            );
+            const slotWidth = Math.max(minColumnWidth, maxGroupWidth + columnGap);
             const numColumns =
                 viewportWidth <= minColumnWidth
                     ? 1
-                    : Math.max(1, Math.floor(usableWidth / minColumnWidth));
+                    : Math.max(1, Math.floor((usableWidth + columnGap) / slotWidth));
             const columnWidth = usableWidth / numColumns;
 
             const initialY = Math.floor(toppos * scale);
@@ -658,7 +670,7 @@ class WorkspaceLayoutController {
             // Defer checkBounds during bulk block moves (see first-click path).
             activity.blocks._beginDeferCheckBounds();
 
-            for (const [blk] of rootEntries) {
+            for (const { blk, metrics } of groupItems) {
                 let minYIndex = 0;
                 for (let i = 1; i < numColumns; i++) {
                     if (columnYPositions[i] < columnYPositions[minYIndex]) {
@@ -666,13 +678,8 @@ class WorkspaceLayoutController {
                     }
                 }
 
-                const metrics = this._getGroupMetrics(blk);
-                const targetX = this._clampGroupX(
-                    columnXPositions[minYIndex],
-                    metrics,
-                    minLeft,
-                    rightLimit
-                );
+                const desiredX = columnXPositions[minYIndex] + metrics.leftOffset;
+                const targetX = this._clampGroupX(desiredX, metrics, minLeft, rightLimit);
                 this._moveGroupTo(blk, metrics.groupIds, targetX, columnYPositions[minYIndex]);
                 columnYPositions[minYIndex] += metrics.height + verticalSpacing;
             }
