@@ -1767,13 +1767,18 @@ describe("getSharpFlatPreference", () => {
     );
 
     it.each([
-        ["B♭ melodic minor", "C", -2, "B♭"],
-        ["G melodic minor", "D", 1, "E♭"],
-        ["A♭ harmonic minor", "D", 1, "E♭"],
-        ["A♭ melodic minor", "C", 1, "D♭"]
-    ])("should spell a transposed note in %s with flats, as in its minor", (ks, note, t, out) => {
-        expect(getNote(note, 4, t, ks, false, null, null, "equal")[0]).toBe(out);
-    });
+        ["B♭ melodic minor", "C", -2, "B♭", 3],
+        ["G melodic minor", "D", 1, "E♭", 4],
+        ["A♭ harmonic minor", "D", 1, "E♭", 4],
+        ["A♭ melodic minor", "C", 1, "D♭", 4]
+    ])(
+        "should spell a transposed note in %s with flats, as in its minor",
+        (ks, note, t, out, octave) => {
+            const [name, oct] = getNote(note, 4, t, ks, false, null, null, "equal");
+            expect(name).toBe(out);
+            expect(oct).toBe(octave);
+        }
+    );
 });
 
 describe("getCustomNote", () => {
