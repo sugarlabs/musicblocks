@@ -2843,6 +2843,98 @@ describe("Block Foundation", () => {
             expect(block.text.text).toBe("this is a...");
         });
 
+        it("trims a store-in name when the edit is committed", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "box";
+            block._capturedInitialValue = "box";
+            block.label = { value: " myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "box" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+            mockBlocksForRename.newStorein2Block = jest.fn();
+            mockBlocksForRename.newNamedboxBlock = jest.fn();
+            mockBlocksForRename.renameBoxes = jest.fn();
+            mockBlocksForRename.renameNamedboxes = jest.fn();
+            mockBlocksForRename.renameStoreinBoxes = jest.fn();
+            mockBlocksForRename.renameStorein2Boxes = jest.fn();
+            mockBlocksForRename.palettes = {
+                hide: jest.fn(),
+                show: jest.fn(),
+                updatePalettes: jest.fn()
+            };
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(mockBlocksForRename.newStorein2Block).toHaveBeenCalledWith("myBox");
+            expect(mockBlocksForRename.newNamedboxBlock).toHaveBeenCalledWith("myBox");
+        });
+
+        it("trims a box name on blur after it was updated while typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "myBox";
+            block._capturedInitialValue = "myBox";
+            block.label = { value: "myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "myBox" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "box",
+                connections: [null, 2]
+            };
+
+            block._labelChanged(false, true);
+            expect(block.value).toBe("myBox ");
+            expect(block.label.value).toBe("myBox ");
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(block.text.text).toBe("myBox");
+        });
+
+        it("leaves a store-in name untrimmed while the user is still typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "my";
+            block._capturedInitialValue = "my";
+            block.label = { value: "my ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "my" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+
+            block._labelChanged(false, true);
+
+            expect(block.label.value).toBe("my ");
+            expect(block.value).toBe("my ");
+        });
+
         it("_labelChanged storein/action wideLabel truncation", () => {
             global.getTextWidth.mockReturnValue(500); // Forces > TEXTWIDTH
             block.name = "storein";
@@ -3962,6 +4054,103 @@ describe("Block Foundation", () => {
             expect(mockUnhighlight).not.toHaveBeenCalled();
             expect(updateCacheSpy).not.toHaveBeenCalled();
             expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("_changeLabel input values", () => {
+        let originalDocById;
+        let originalHasMouse;
+
+        beforeEach(() => {
+            originalDocById = global.docById;
+            originalHasMouse = window.hasMouse;
+            document.body.innerHTML = '<div id="labelDiv"></div>';
+            global.docById = id => document.getElementById(id);
+            window.hasMouse = true;
+        });
+
+        afterEach(() => {
+            global.docById = originalDocById;
+            window.hasMouse = originalHasMouse;
+            document.body.innerHTML = "";
+        });
+
+        function makeInputBlock(name, value) {
+            const mockBlocks = {
+                activity: {
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { x: 0, y: 0 },
+                    getStageScale: () => 1
+                },
+                blockList: [],
+                blockScale: 1,
+                octaveNumber: jest.fn().mockReturnValue(false),
+                noteValueNumber: jest.fn().mockReturnValue(false),
+                octaveModifierNumber: jest.fn().mockReturnValue(false),
+                intervalModifierNumber: jest.fn().mockReturnValue(false),
+                setTimeout: jest.fn()
+            };
+            const block = new Block({ name, x: 0, y: 0, scale: 1 }, mockBlocks);
+            block.activity = mockBlocks.activity;
+            block.value = value;
+            block.label = null;
+            block.labelattr = null;
+            block.text = { text: String(value) };
+            block.container = { x: 0, y: 0 };
+            block.connections = [null];
+            block._usePiemenu = jest.fn().mockReturnValue(false);
+            return block;
+        }
+
+        it("preserves raw special characters in text block input value", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", rawText);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves raw special characters when reading from an existing text label", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", "old");
+            const existingLabel = document.createElement("input");
+            existingLabel.value = rawText;
+            block.label = existingLabel;
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label).not.toBe(existingLabel);
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves empty text in text block input value", () => {
+            const block = makeInputBlock("text", "");
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("");
+        });
+
+        it("populates number block input value directly", () => {
+            const block = makeInputBlock("number", 42);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("42");
+        });
+
+        it("populates numeric zero in number block input value", () => {
+            const block = makeInputBlock("number", 0);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("0");
         });
     });
 });

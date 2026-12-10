@@ -1313,19 +1313,19 @@ function Synth() {
      * @memberof Synth
      */
     this.setupRecorder = () => {
+        if (this.recorderDest && this.recorder && this.recorder.state === "recording") {
+            this.abortRecorder();
+        }
         const cont = Tone.getContext();
         const dest = cont.createMediaStreamDestination();
+        this.recorderDest = dest;
         let chunks = [];
         const stream = dest.stream;
         // Browsers can't record WAV, so record in their own format (WebM in
         // Chrome, Ogg in Firefox) and convert to WAV when recording stops.
         const recorder = new MediaRecorder(stream);
         this.recorder = recorder;
-        for (const tur in instruments) {
-            for (const synth in instruments[tur]) {
-                instruments[tur][synth].connect(dest);
-            }
-        }
+        Tone.Destination.connect(dest);
         this.recorder.ondataavailable = evt => {
             // console.debug(evt.data);
             if (typeof evt.data === "undefined" || evt.data.size === 0) return;
@@ -1340,6 +1340,12 @@ function Synth() {
             document.body.removeChild(link);
         };
         this.recorder.onstop = async () => {
+            document.body.style.cursor = "default";
+            try {
+                Tone.Destination.disconnect(dest);
+            } catch (e) {
+                logRecordingDebug("Could not disconnect recorder destination:", e);
+            }
             if (!chunks.length) return;
             // Firefox clears recorder.mimeType on stop, so take the type from the data.
             const type = chunks[0].type || recorder.mimeType || "";
@@ -1401,6 +1407,29 @@ function Synth() {
         };
         // this.recorder.start();
         // setTimeout(()=>{this.recorder.stop();},5000);
+    };
+
+    /**
+     * Aborts an active recording without triggering the save prompt,
+     * resets the cursor, and disconnects Tone.Destination.
+     * @function
+     * @memberof Synth
+     */
+    this.abortRecorder = () => {
+        const rec = this.recorder;
+        if (rec) {
+            rec.onstop = null;
+            if (rec.state === "recording") rec.stop();
+        }
+        if (this.recorderDest) {
+            try {
+                Tone.Destination.disconnect(this.recorderDest);
+            } catch (e) {
+                logRecordingDebug("Could not disconnect recorder destination:", e);
+            }
+            this.recorderDest = null;
+        }
+        document.body.style.cursor = "default";
     };
 
     /**
@@ -2109,6 +2138,22 @@ function Synth() {
         const temp_filters = [];
         const effectsToDispose = [];
         const epoch = this._instrumentEpoch;
+        const registerTransientNode = (list, node) => {
+            list.push(node);
+            if (this._pendingEffectNodes) {
+                this._pendingEffectNodes.add(node);
+            }
+            return node;
+        };
+        const disposeTransientNode = node => {
+            if (this._pendingEffectNodes) {
+                if (!this._pendingEffectNodes.has(node)) return;
+                this._pendingEffectNodes.delete(node);
+            }
+            if (node && typeof node.dispose === "function") {
+                node.dispose();
+            }
+        };
 
         try {
             if (paramsEffects === null && paramsFilters === null) {
@@ -2194,7 +2239,7 @@ function Synth() {
                             paramsFilters[k].filterType,
                             paramsFilters[k].filterRolloff
                         );
-                        temp_filters.push(filterVal);
+                        registerTransientNode(temp_filters, filterVal);
                         chainNodes.push(filterVal);
                     }
                 }
@@ -2222,13 +2267,13 @@ function Synth() {
 
                         vibrato = new Tone.Vibrato(vibFreq, vibIntensity);
                         chainNodes.push(vibrato);
-                        effectsToDispose.push(vibrato);
+                        registerTransientNode(effectsToDispose, vibrato);
                     }
 
                     if (paramsEffects.doDistortion) {
                         distortion = new Tone.Distortion(paramsEffects.distortionAmount);
                         chainNodes.push(distortion);
-                        effectsToDispose.push(distortion);
+                        registerTransientNode(effectsToDispose, distortion);
                     }
 
                     if (paramsEffects.doTremolo) {
@@ -2238,7 +2283,7 @@ function Synth() {
                         }).start();
 
                         chainNodes.push(tremolo);
-                        effectsToDispose.push(tremolo);
+                        registerTransientNode(effectsToDispose, tremolo);
                     }
 
                     if (paramsEffects.doPhaser) {
@@ -2249,7 +2294,7 @@ function Synth() {
                         });
 
                         chainNodes.push(phaser);
-                        effectsToDispose.push(phaser);
+                        registerTransientNode(effectsToDispose, phaser);
                     }
 
                     if (paramsEffects.doChorus) {
@@ -2260,7 +2305,7 @@ function Synth() {
                         });
 
                         chainNodes.push(chorus);
-                        effectsToDispose.push(chorus);
+                        registerTransientNode(effectsToDispose, chorus);
                     }
 
                     if (paramsEffects.doPartials) {
@@ -2315,15 +2360,54 @@ function Synth() {
                         neighbor = new Tone.Part((time, value) => {
                             synth.triggerAttackRelease(value.note, value.duration, time);
                         }, obj).start();
-                        effectsToDispose.push(neighbor);
+                        registerTransientNode(effectsToDispose, neighbor);
                     }
                 }
+
+                const timerManager =
+                    this._timerManager ||
+                    (this.activity && this.activity.logo && this.activity.logo._timerManager);
+                const cleanupFn = () => {
+                    try {
+                        // Dispose of effects
+                        effectsToDispose.forEach(disposeTransientNode);
+
+                        // Dispose of filters
+                        if (temp_filters.length > 0) {
+                            temp_filters.forEach(disposeTransientNode);
+                        }
+
+                        // Re-establish the dry path only when no other effects chain
+                        // is still active on this synth; otherwise the direct
+                        // connection would bypass the in-flight chain.
+                        const remaining = (_effectsInFlight.get(synth) || 1) - 1;
+                        _effectsInFlight.set(synth, remaining);
+                        if (
+                            this._instrumentEpoch === epoch &&
+                            remaining === 0 &&
+                            synth &&
+                            typeof synth.toDestination === "function"
+                        ) {
+                            try {
+                                synth.disconnect();
+                            } catch (_) {
+                                // Already disconnected — safe to ignore.
+                            }
+                            synth.connect(_routedOutput.get(synth) || output);
+                        }
+                    } catch (e) {
+                        console.debug("Error disposing effects:", e);
+                    }
+                };
 
                 synth.chain(...chainNodes, output);
 
                 if (!paramsEffects || !paramsEffects.doNeighbor) {
                     if (setNote !== undefined && setNote) {
-                        if (this._instrumentEpoch !== epoch) return;
+                        if (this._instrumentEpoch !== epoch) {
+                            cleanupFn();
+                            return;
+                        }
                         if (synth.oscillator !== undefined) {
                             synth.setNote(notes);
                         } else if (synth.voices !== undefined) {
@@ -2343,45 +2427,6 @@ function Synth() {
                     }
                 }
 
-                const timerManager =
-                    this._timerManager ||
-                    (this.activity && this.activity.logo && this.activity.logo._timerManager);
-                const cleanupFn = () => {
-                    try {
-                        // Dispose of effects
-                        effectsToDispose.forEach(effect => {
-                            if (effect && typeof effect.dispose === "function") {
-                                effect.dispose();
-                            }
-                        });
-
-                        // Dispose of filters
-                        if (temp_filters.length > 0) {
-                            temp_filters.forEach(filter => {
-                                if (filter && typeof filter.dispose === "function") {
-                                    filter.dispose();
-                                }
-                            });
-                        }
-
-                        // Re-establish the dry path only when no other effects chain
-                        // is still active on this synth; otherwise the direct
-                        // connection would bypass the in-flight chain.
-                        const remaining = (_effectsInFlight.get(synth) || 1) - 1;
-                        _effectsInFlight.set(synth, remaining);
-                        if (remaining === 0 && synth && typeof synth.toDestination === "function") {
-                            try {
-                                synth.disconnect();
-                            } catch (_) {
-                                // Already disconnected — safe to ignore.
-                            }
-                            synth.connect(_routedOutput.get(synth) || output);
-                        }
-                    } catch (e) {
-                        console.debug("Error disposing effects:", e);
-                    }
-                };
-
                 // Schedule cleanup after the note duration.
                 // A 500 ms safety buffer is added beyond the note duration to prevent
                 // premature disposal caused by audio-clock drift or scheduler jitter,
@@ -2399,20 +2444,17 @@ function Synth() {
         } catch (e) {
             console.error("Error in _performNotes:", e);
             // Clean up any created effects/filters on error
-            effectsToDispose.forEach(effect => {
-                if (effect && typeof effect.dispose === "function") {
-                    effect.dispose();
-                }
-            });
-            temp_filters.forEach(filter => {
-                if (filter && typeof filter.dispose === "function") {
-                    filter.dispose();
-                }
-            });
+            effectsToDispose.forEach(disposeTransientNode);
+            temp_filters.forEach(disposeTransientNode);
 
             const remaining = (_effectsInFlight.get(synth) || 1) - 1;
             _effectsInFlight.set(synth, remaining);
-            if (remaining === 0 && synth && typeof synth.toDestination === "function") {
+            if (
+                this._instrumentEpoch === epoch &&
+                remaining === 0 &&
+                synth &&
+                typeof synth.toDestination === "function"
+            ) {
                 synth.connect(_routedOutput.get(synth) || output);
             }
         }
@@ -3314,6 +3356,18 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
+            for (const node of Array.from(this._pendingEffectNodes)) {
+                this._pendingEffectNodes.delete(node);
+                if (node && typeof node.dispose === "function") {
+                    try {
+                        node.dispose();
+                    } catch (e) {
+                        console.debug("Error disposing pending effect node:", e);
+                    }
+                }
+            }
+        }
         _disposeRecordingPlayer();
         _revokeRecordingURL();
         if (!this.micRecorder || this.micRecorder.state !== "started") {
@@ -3374,6 +3428,7 @@ function Synth() {
     };
 
     this._instrumentEpoch = 0;
+    this._pendingEffectNodes = new Set();
     this.tone = null;
     this.noteFrequencies = {};
     this.startingPitch = "C4";
