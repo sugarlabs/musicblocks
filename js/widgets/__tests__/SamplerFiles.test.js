@@ -187,6 +187,15 @@ describe("SamplerFiles", () => {
             ["zero bit depth", bytes => bytes.writeUInt16LE(0, 34)],
             ["invalid alignment", bytes => bytes.writeUInt16LE(4, 32)],
             ["invalid byte rate", bytes => bytes.writeUInt32LE(8000, 28)],
+            ["padded incomplete PCM frame", bytes => bytes.writeUInt32LE(1, 40)],
+            [
+                "incomplete stereo frame",
+                bytes => {
+                    bytes.writeUInt16LE(2, 22);
+                    bytes.writeUInt32LE(32000, 28);
+                    bytes.writeUInt16LE(4, 32);
+                }
+            ],
             [
                 "partial trailing chunk",
                 bytes => {
@@ -219,28 +228,36 @@ describe("SamplerFiles", () => {
             );
         });
 
-        test.each(["unknown padded chunk", "non-PCM encoding"])("accepts %s", variant => {
-            let bytes = makeWave();
-            if (variant === "unknown padded chunk") {
-                const chunk = Buffer.alloc(10);
-                chunk.write("JUNK");
-                chunk.writeUInt32LE(1, 4);
-                bytes = Buffer.concat([bytes, chunk]);
-                bytes.writeUInt32LE(bytes.length - 8, 4);
-            } else {
-                // Preserve non-PCM WAV encoding support.
-                bytes.writeUInt16LE(6, 20);
-                bytes.writeUInt32LE(8000, 28);
-                bytes.writeUInt16LE(1, 32);
-                bytes.writeUInt16LE(8, 34);
+        test.each(["unknown padded chunk", "non-PCM encoding", "padded 8-bit PCM"])(
+            "accepts %s",
+            variant => {
+                let bytes = makeWave();
+                if (variant === "unknown padded chunk") {
+                    const chunk = Buffer.alloc(10);
+                    chunk.write("JUNK");
+                    chunk.writeUInt32LE(1, 4);
+                    bytes = Buffer.concat([bytes, chunk]);
+                    bytes.writeUInt32LE(bytes.length - 8, 4);
+                } else if (variant === "padded 8-bit PCM") {
+                    bytes.writeUInt32LE(8000, 28);
+                    bytes.writeUInt16LE(1, 32);
+                    bytes.writeUInt16LE(8, 34);
+                    bytes.writeUInt32LE(1, 40);
+                } else {
+                    // Preserve non-PCM WAV encoding support.
+                    bytes.writeUInt16LE(6, 20);
+                    bytes.writeUInt32LE(8000, 28);
+                    bytes.writeUInt16LE(1, 32);
+                    bytes.writeUInt16LE(8, 34);
+                }
+                const widget = makeUploadWidget();
+                widget.handleFiles({ name: "sample.wav", type: "" });
+                readers[0].result = `data:application/octet-stream;base64,${bytes.toString("base64")}`;
+                readers[0].onload();
+                expect(widget._addSample).toHaveBeenCalledTimes(1);
+                expect(widget.activity.errorMsg).not.toHaveBeenCalled();
             }
-            const widget = makeUploadWidget();
-            widget.handleFiles({ name: "sample.wav", type: "" });
-            readers[0].result = `data:application/octet-stream;base64,${bytes.toString("base64")}`;
-            readers[0].onload();
-            expect(widget._addSample).toHaveBeenCalledTimes(1);
-            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
-        });
+        );
 
         test("reports oversized generic uploads before decoding them", () => {
             const widget = makeUploadWidget();

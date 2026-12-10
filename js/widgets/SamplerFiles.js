@@ -40,6 +40,8 @@ function hasWaveContents(dataURL) {
         if (end > bytes.length || end < 12) return false;
         let format = false;
         let data = false;
+        let pcmBlockAlign = 0;
+        const dataSizes = [];
         let offset = 12;
         for (; offset + 8 <= end;) {
             const size = uint32(offset + 4);
@@ -64,11 +66,20 @@ function hasWaveContents(dataURL) {
                 )
                     return false;
                 format = true;
+                pcmBlockAlign = encoding === 1 ? blockAlign : 0;
             }
-            if (type === "data" && size > 0) data = true;
+            if (type === "data") {
+                dataSizes.push(size);
+                if (size > 0) data = true;
+            }
             offset = next;
         }
-        return offset === end && format && data;
+        return (
+            offset === end &&
+            format &&
+            data &&
+            (!pcmBlockAlign || dataSizes.every(size => size % pcmBlockAlign === 0))
+        );
     } catch (_) {
         return false;
     }
