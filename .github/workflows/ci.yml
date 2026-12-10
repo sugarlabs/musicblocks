@@ -8,6 +8,12 @@ name: CI
 # Trigger note: uses `pull_request` (NOT pull_request_target) so untrusted
 # fork code is never executed with repository secrets or a write-scoped token.
 # See the Codecov note in ci.yml's `test` job re: fork PRs.
+#
+# Checkout note: integration jobs (`lint`, `build`, `test`, `mutation`, `e2e`,
+# `security`) omit `ref:` on `actions/checkout` so `pull_request` runs test
+# GitHub's synthetic merge commit (`refs/pull/<N>/merge`) rather than the
+# unmerged PR branch head. `commitlint` intentionally keeps `head.sha` to
+# validate the contributor's submitted commit messages.
 
 on:
     push:
@@ -75,8 +81,9 @@ jobs:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
+                  # Needs full history so `lint` can diff the merge result
+                  # against its base-branch parent.
                   fetch-depth: 0
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -93,12 +100,28 @@ jobs:
                   fi
               shell: bash
 
+            - name: Verify merge-ref checkout
+              if: github.event_name == 'pull_request'
+              run: |
+                  echo "GITHUB_REF=$GITHUB_REF"
+                  echo "GITHUB_SHA=$GITHUB_SHA"
+                  echo "PR_HEAD=${{ github.event.pull_request.head.sha }}"
+                  echo "PR_BASE=${{ github.event.pull_request.base.sha }}"
+                  git log --oneline -3
+
             - name: Get changed JavaScript files
               id: get_files
               run: |
                   if [ "${{ github.event_name }}" = "pull_request" ]; then
-                    BASE="${{ github.event.pull_request.base.sha }}"
-                    HEAD="${{ github.event.pull_request.head.sha }}"
+                    # On pull_request, actions/checkout provides refs/pull/<N>/merge.
+                    # Diff its first parent (base branch at merge time) to HEAD so
+                    # only files modified by this PR on top of master are linted.
+                    if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+                      BASE="$(git rev-parse HEAD^1)"
+                    else
+                      BASE="${{ github.event.pull_request.base.sha }}"
+                    fi
+                    HEAD="$(git rev-parse HEAD)"
                   else
                     BASE="${{ github.event.before }}"
                     HEAD="${{ github.sha }}"
@@ -149,9 +172,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-              with:
-                  fetch-depth: 0
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Use Node.js ${{ matrix.node-version }}
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -201,8 +221,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -249,8 +267,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -280,8 +296,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -331,8 +345,6 @@ jobs:
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-              with:
-                  ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
               uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
