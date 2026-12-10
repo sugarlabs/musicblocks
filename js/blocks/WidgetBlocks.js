@@ -959,16 +959,22 @@ function setupWidgetBlocks(activity) {
          */
         flow(args, logo) {
             const open = logo.coltraneCircle;
-            if (open === "loading") {
-                // Another Coltrane circle block is already opening the widget.
+            if (open === "loading" && this._loadingRun === logo.runGeneration) {
+                // Another Coltrane circle block in the same run is already opening the widget.
             } else if (open instanceof Object && !open.closed) {
                 open.reset();
             } else {
                 // The first time, the widget takes a moment to load while the mice
                 // start to play, so keep the notes they play meanwhile for it.
+                const loadingRun = logo.runGeneration;
+                this._loadingRun = loadingRun;
                 const early = new Map();
                 const record = setInterval(() => {
-                    if (logo.stopTurtle || logo.coltraneCircle !== "loading") {
+                    if (
+                        logo.stopTurtle ||
+                        logo.coltraneCircle !== "loading" ||
+                        this._loadingRun !== loadingRun
+                    ) {
                         clearInterval(record);
                         return;
                     }
@@ -988,10 +994,14 @@ function setupWidgetBlocks(activity) {
                     ),
                     () => {
                         clearInterval(record);
+                        if (this._loadingRun === loadingRun) this._loadingRun = null;
                         return new ColtraneCircle(activity, early);
                     },
                     null,
-                    () => clearInterval(record)
+                    () => {
+                        clearInterval(record);
+                        if (this._loadingRun === loadingRun) this._loadingRun = null;
+                    }
                 );
             }
 
