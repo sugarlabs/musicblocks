@@ -2421,6 +2421,18 @@ describe("Logo runLogoCommands", () => {
         jest.restoreAllMocks();
     });
 
+    test("cancels unanswered Input requests before starting a new run", () => {
+        const firstCancel = jest.fn();
+        const secondCancel = jest.fn();
+        turtle0._inputRequest = { runTime: logo.time, cancel: firstCancel };
+        turtle1._inputRequest = { runTime: logo.time, cancel: secondCancel };
+        logo.runLogoCommands(null, null);
+        expect(firstCancel).toHaveBeenCalledTimes(1);
+        expect(secondCancel).toHaveBeenCalledTimes(1);
+        expect(turtle0._inputRequest).toBeNull();
+        expect(turtle1._inputRequest).toBeNull();
+    });
+
     describe("performance mode detection from the URL", () => {
         // window.location cannot be reassigned in this jsdom, so drive the query
         // string through history.replaceState, which jsdom does support.
@@ -4399,6 +4411,37 @@ describe("Logo clearTurtleRun", () => {
             jest.useRealTimers();
         }
     });
+
+    test.each([[1], [0, 1]])(
+        "preserves caller flow on Return after a Set mouse dispatch (%j)",
+        (...boundaries) => {
+            jest.useFakeTimers();
+            try {
+                const executed = [];
+                logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+                const returnBlock = makeFlowBlock("return", [null, null, true]);
+                const caller = makeFlowBlock("caller");
+                const dispatched = makeFlowBlock("dispatched");
+                caller.protoblock.flow = jest.fn(() => {
+                    executed.push("caller");
+                });
+                dispatched.protoblock.flow = jest.fn(() => {
+                    executed.push("dispatched");
+                });
+                logo.blockList = [returnBlock, caller, dispatched];
+                turtle0.queue = [Queue.obtain(1, 1, null, null)];
+                turtle0.actionBoundaries = boundaries;
+                turtle0._inputRequest = { runTime: logo.time, continuation: null };
+                logo.runFromBlock(logo, 0, 0, 1, null);
+                logo.runFromBlock(logo, 0, 2, 1, null);
+                logo.clearTurtleRun(0);
+                jest.runAllTimers();
+                expect(executed).toEqual(["caller", "dispatched"]);
+            } finally {
+                jest.useRealTimers();
+            }
+        }
+    );
 
     test("cancels the managed timeout and resumes execution", () => {
         const clearTimeoutSpy = jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);

@@ -2051,6 +2051,8 @@ class Logo {
         this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
             turtle.embeddedGraphicsPending = 0;
             turtle.embeddedGraphicsGeneration += 1;
         }
@@ -2398,6 +2400,9 @@ class Logo {
             if (tur._inputRequest.continuation) {
                 // Set mouse may dispatch another stack while Input is unanswered.
                 tur.queue.unshift(Queue.obtain(blk, 1, null, receivedArg));
+                for (let i = 0; i < (tur.actionBoundaries?.length || 0); i++) {
+                    tur.actionBoundaries[i]++;
+                }
             } else {
                 tur._inputRequest.continuation = { blk, flow: isflow, arg: receivedArg };
             }
