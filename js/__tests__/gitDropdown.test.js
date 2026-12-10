@@ -1355,6 +1355,11 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 7. SVG Icon Rendering ────────────────────────────────────────────────
     describe("SVG icon rendering (_parseSVG)", () => {
+        afterEach(() => {
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
+        });
+
         test("returns an SVG element, not a string or plain HTML element", () => {
             const svgStr =
                 '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">' +
@@ -1387,43 +1392,66 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(el.getAttribute("fill")).toBe("white");
         });
 
-        test("icons inside the rendered history panel are actual SVG DOM elements", () => {
+        test("each node icon in the rendered history panel is an SVG DOM element", () => {
             gitDropdown._renderHistoryPanel([
                 { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
                 { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
             ]);
 
-            const svgs = document.querySelectorAll(".git-tt-node svg");
-            expect(svgs.length).toBeGreaterThanOrEqual(2);
-            svgs.forEach(svg => {
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(3);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
                 expect(svg.tagName.toLowerCase()).toBe("svg");
                 expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
             });
-
-            gitDropdown._closeHistoryPanel();
         });
 
-        test("button icons in the rendered history panel are actual SVG DOM elements", () => {
+        test("Undo and Go back button icons are each SVG DOM elements", () => {
             gitDropdown._renderHistoryPanel([
                 { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
                 { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
             ]);
 
-            const btnSvgs = document.querySelectorAll(".git-tt-btn-row svg");
-            expect(btnSvgs.length).toBeGreaterThanOrEqual(1);
-            btnSvgs.forEach(svg => {
-                expect(svg.tagName.toLowerCase()).toBe("svg");
+            const clearBtn = document.querySelector(".git-tt-clear-btn");
+            expect(clearBtn).not.toBeNull();
+            const clearSvg = clearBtn.querySelector("svg");
+            expect(clearSvg).not.toBeNull();
+            expect(clearSvg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+
+            const goBtns = document.querySelectorAll(".git-tt-go-btn");
+            expect(goBtns.length).toBeGreaterThanOrEqual(1);
+            goBtns.forEach(btn => {
+                const svg = btn.querySelector("svg");
+                expect(svg).not.toBeNull();
                 expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
             });
+        });
 
-            gitDropdown._closeHistoryPanel();
+        test("exercises all seven rotating icon variants", () => {
+            const commits = Array.from({ length: 8 }, (_, i) => ({
+                sha: `sha-${i}`,
+                message: `Commit ${i}`,
+                date: new Date(2026, 9, 24 - i).toISOString()
+            }));
+            gitDropdown._renderHistoryPanel(commits);
+
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(9);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
         });
     });
 
     // ── 8. Dropdown Items Rendering ───────────────────────────────────────────
     describe("History panel dropdown items", () => {
         afterEach(() => {
-            gitDropdown._closeHistoryPanel();
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
         });
 
         test("renders the correct number of stops (commits + origin flag)", () => {
