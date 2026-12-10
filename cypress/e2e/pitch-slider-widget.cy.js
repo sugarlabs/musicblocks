@@ -15,16 +15,38 @@ const PITCH_SLIDER_DIALOG = '[role="dialog"][aria-label="pitch slider"]';
 const openPitchSliderWithHz = hz => {
     cy.window({ timeout: 30000 }).then(win => {
         const activity = win.ActivityContext.getActivity();
-        activity.blocks.loadNewBlocks([
-            [0, "start", 80, 80, [null, 1, null]],
-            [1, "pitchslider", 0, 0, [0, 2, null]],
+        const testProject = [
+            [0, "start", 500, 150, [null, 1, null]],
+            [1, "pitchslider", 0, 0, [0, 2, 4]],
             [2, "hertz", 0, 0, [1, 3, null]],
-            [3, ["number", { value: hz }], 0, 0, [2]]
-        ]);
+            [3, ["number", { value: hz }], 0, 0, [2]],
+            [4, "hiddennoflow", 0, 0, [1, null]]
+        ];
+
+        return new Promise(resolve => {
+            const loadAfterTrash = () => {
+                activity.stage.removeEventListener("trashsignal", loadAfterTrash);
+                win.pubsub.once("finishedLoading", () => {
+                    const start = activity.blocks.blockList.find(
+                        b => b && !b.trash && b.name === "start"
+                    );
+                    if (start) {
+                        activity.blocks.adjustDocks(start.blockIndex, true);
+                    }
+                    activity.refreshCanvas();
+                    resolve();
+                });
+                activity.blocks.loadNewBlocks(testProject);
+            };
+            activity.stage.addEventListener("trashsignal", loadAfterTrash);
+            activity.sendAllToTrash(false, true);
+        });
     });
 
-    cy.get("#play").click({ force: true });
-    cy.get(PITCH_SLIDER_DIALOG, { timeout: 15000 }).should("be.visible");
+    cy.get("#play")
+        .should($button => expect($button[0].onclick, "Play is ready").to.be.a("function"))
+        .click({ force: true });
+    cy.get(PITCH_SLIDER_DIALOG, { timeout: 30000 }).should("be.visible");
 };
 
 describe("Pitch Slider widget fractional hertz", () => {
