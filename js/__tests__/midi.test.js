@@ -1187,6 +1187,30 @@ describe("transcribeMidi", () => {
             expect(attacks[0][2] - attacks[0][1]).toBeCloseTo(1 / 128, 8);
         });
 
+        it.each([
+            [480, 481, 1],
+            [479, 480, 0],
+            [479, 481, 1]
+        ])(
+            "preserves the next single-voice attack after C4 ends at tick %i and G4 starts at tick %i",
+            async (c4End, g4Start, restCount) => {
+                const file = new Midi();
+                file.header.setTempo(120);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 0, durationTicks: c4End });
+                track.addNote({ midi: 67, ticks: g4Start, durationTicks: PPQ });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(1);
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                expect(attacks[1][1]).toBeCloseTo(g4Start / (2 * PPQ), 8);
+                expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(
+                    restCount
+                );
+            }
+        );
+
         it.each([40, 60, 72, 90, 120, 140, 180, 208])(
             "keeps quarter, eighth, half and whole notes at %i bpm",
             async bpm => {
