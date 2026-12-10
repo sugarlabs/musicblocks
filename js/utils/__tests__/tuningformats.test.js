@@ -395,9 +395,7 @@ describe("Scala .kbm support", () => {
         expect(() => parseKbmFile("0\n0\n127\n60\n69\n-440\n12")).toThrow(
             "reference frequency must be positive"
         );
-        expect(() => parseKbmFile("2\n0\n127\n60\n69\n440\n12\n0")).toThrow(
-            "expected 2 mapping entries, got 1"
-        );
+        expect(parseKbmFile("2\n0\n127\n60\n69\n440\n12\n0").mapping).toEqual([0, null]);
         expect(() => parseKbmFile("1\n0\n127\n60\n69\n440\n12\n0\n1")).toThrow(
             "expected 1 mapping entries, got more"
         );
@@ -454,5 +452,66 @@ describe("Scala .kbm support", () => {
         const mappedKbm = parseKbmFile("2\n0\n127\n60\n60\n256\n1\n0\nx");
         expect(resolveKbmFrequency(mappedKbm, scl.pitches, 60).frequency).toBeCloseTo(256, 6);
         expect(resolveKbmFrequency(mappedKbm, scl.pitches, 61)).toBeNull();
+    });
+
+    it("pads omitted trailing unmapped keys with null per Scala .kbm spec", () => {
+        const whiteKeysKbm = parseKbmFile(
+            [
+                "12",
+                "0",
+                "127",
+                "60",
+                "69",
+                "440.0",
+                "12",
+                "0",
+                "x",
+                "2",
+                "x",
+                "4",
+                "5",
+                "x",
+                "7",
+                "x",
+                "9"
+            ].join("\n")
+        );
+        expect(whiteKeysKbm.mapping).toEqual([
+            0,
+            null,
+            2,
+            null,
+            4,
+            5,
+            null,
+            7,
+            null,
+            9,
+            null,
+            null
+        ]);
+    });
+
+    it("steps through full scale without wrapping at formalOctave for linear (size 0) maps", () => {
+        const nineteenEdoLines = ["19-EDO", "19"];
+        for (let i = 1; i <= 19; i++) {
+            nineteenEdoLines.push(((i * 1200) / 19).toFixed(6));
+        }
+        const scl19 = parseSclFile(nineteenEdoLines.join("\n"));
+        const linearKbm = parseKbmFile("0\n0\n127\n60\n69\n432\n12");
+
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 69).degree).toBe(9);
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 69).frequency).toBeCloseTo(432, 6);
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 71).degree).toBe(11);
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 72).degree).toBe(12);
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 72).frequency).toBeCloseTo(
+            432 * Math.pow(2, 3 / 19),
+            4
+        );
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 73).degree).toBe(13);
+        expect(resolveKbmFrequency(linearKbm, scl19.pitches, 59).frequency).toBeCloseTo(
+            432 * Math.pow(2, -10 / 19),
+            4
+        );
     });
 });

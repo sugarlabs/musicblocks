@@ -185,14 +185,6 @@ const parseKbmFile = content => {
     const formalOctave = parseIntField(lines[6], "formal octave", 1, 500);
 
     const mappingLines = lines.slice(7);
-    if (mappingLines.length < mapSize) {
-        throw new Error(
-            "Invalid .kbm file: expected " +
-                mapSize +
-                " mapping entries, got " +
-                mappingLines.length
-        );
-    }
     if (mappingLines.length > mapSize) {
         throw new Error("Invalid .kbm file: expected " + mapSize + " mapping entries, got more");
     }
@@ -207,6 +199,10 @@ const parseKbmFile = content => {
         }
         return parseInt(token, 10);
     });
+    // Per Scala .kbm spec, trailing unmapped ('x') entries may be omitted.
+    while (mapping.length < mapSize) {
+        mapping.push(null);
+    }
 
     return {
         mapSize,
@@ -304,8 +300,8 @@ const resolveKbmFrequency = (kbm, sclPitches, midiNote) => {
         let octaveOffset;
         let degree;
         if (kbm.mapSize === 0) {
-            octaveOffset = Math.floor(diff / kbm.formalOctave);
-            degree = ((diff % kbm.formalOctave) + kbm.formalOctave) % kbm.formalOctave;
+            octaveOffset = 0;
+            degree = diff;
         } else {
             const cycle = Math.floor(diff / kbm.mapSize);
             const idx = ((diff % kbm.mapSize) + kbm.mapSize) % kbm.mapSize;
@@ -319,7 +315,7 @@ const resolveKbmFrequency = (kbm, sclPitches, midiNote) => {
 
         const scaleLen = sclPitches.length;
         const extraOctaves = Math.floor(degree / scaleLen);
-        const wrappedDegree = degree % scaleLen;
+        const wrappedDegree = ((degree % scaleLen) + scaleLen) % scaleLen;
         const degreeCents = wrappedDegree === 0 ? 0 : sclPitches[wrappedDegree - 1].cents;
         return {
             degree,
