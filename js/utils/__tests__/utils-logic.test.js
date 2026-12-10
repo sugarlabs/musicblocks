@@ -500,6 +500,14 @@ describe("Utility Logic Functions", () => {
             expect(rgbToHex(0, 0, 0)).toBe("#000000");
             expect(rgbToHex(255, 255, 255)).toBe("#ffffff");
         });
+
+        it("clamps out-of-range, negative, floating-point, and NaN channel values", () => {
+            expect(rgbToHex(-1, 0, 0)).toBe("#000000");
+            expect(rgbToHex(300, 0, 0)).toBe("#ff0000");
+            expect(rgbToHex(255, 128, 12.7)).toBe("#ff800d");
+            expect(rgbToHex(255, 0, NaN)).toBe("#ff0000");
+            expect(rgbToHex(null, undefined, "invalid")).toBe("#000000");
+        });
     });
 
     describe("hexToRGB()", () => {

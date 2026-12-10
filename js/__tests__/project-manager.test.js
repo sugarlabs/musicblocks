@@ -1047,6 +1047,23 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
     });
 
+    it("preserves imported sustained-note continuation when saving", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            {
+                name: "newnote",
+                trash: false,
+                collapsed: true,
+                abcTempoContinuation: true,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const result = JSON.parse(new ProjectManager(activity).prepareExport());
+        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+    });
+
     it("exports namedbox with privateData", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
@@ -1400,6 +1417,142 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("custom modes", () => {
+        const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+        const exportModes = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "modename",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.getSavedCustomModes = jest.fn(() => [
+                { name: "Zelda", ...zelda },
+                { name: "Mine", pattern: [6, 6] }
+            ]);
+        });
+
+        afterEach(() => {
+            delete global.getSavedCustomModes;
+        });
+
+        it("saves the definition of a custom mode with its mode name block", () => {
+            expect(exportModes("Zelda")).toEqual([
+                ["modename", { value: "Zelda", customMode: zelda }]
+            ]);
+        });
+
+        it("saves a mode that predates the EDO field", () => {
+            expect(exportModes("Mine")).toEqual([
+                ["modename", { value: "Mine", customMode: { pattern: [6, 6] } }]
+            ]);
+        });
+
+        it("leaves a built-in mode as just its name", () => {
+            expect(exportModes("major", "dorian")).toEqual([
+                ["modename", { value: "major" }],
+                ["modename", { value: "dorian" }]
+            ]);
+        });
+
+        it("reads the saved modes once per save", () => {
+            exportModes("Zelda", "major", "Zelda");
+
+            expect(getSavedCustomModes).toHaveBeenCalledTimes(1);
+        });
+
+        it("matches the saved mode whatever the letter case", () => {
+            expect(exportModes("zelda")).toEqual([
+                ["modename", { value: "zelda", customMode: zelda }]
+            ]);
+        });
+
+        describe("with the real saved mode reader", () => {
+            beforeEach(() => {
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                localStorage.clear();
+            });
+
+            it("saves just the name when no mode is saved", () => {
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+            });
+
+            it("saves just the name when storage cannot be read", () => {
+                const getItem = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                    throw new Error("SecurityError");
+                });
+
+                expect(exportModes("Zelda")).toEqual([["modename", { value: "Zelda" }]]);
+                getItem.mockRestore();
+            });
+        });
+    });
+
+    describe("custom chord", () => {
+        const minor7 = [
+            [0, 0],
+            [1, 1],
+            [4, 0],
+            [5, 1]
+        ];
+
+        const exportChords = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "chordname",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.CHORDVALUES = [
+                [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ],
+                minor7
+            ];
+        });
+
+        afterEach(() => {
+            delete global.CHORDVALUES;
+        });
+
+        it("saves the custom chord with its chord name block", () => {
+            expect(exportChords("custom")).toEqual([
+                ["chordname", { value: "custom", customChord: minor7 }]
+            ]);
+        });
+
+        it("leaves a built-in chord as just its name", () => {
+            expect(exportChords("triad (root position)")).toEqual([
+                ["chordname", { value: "triad (root position)" }]
+            ]);
+        });
+
+        it("saves a copy, not the live chord", () => {
+            const [[, args]] = exportChords("custom");
+            CHORDVALUES[1][0][1] = 7;
+
+            expect(args.customChord[0]).toEqual([0, 0]);
+        });
+    });
+
     it("remaps connections to dense indices", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
@@ -1502,6 +1655,18 @@ describe("saveLocally", () => {
         activity.blocks.runAfterLoad.mock.calls[0][0]();
 
         expect(storage["SESSIONMy Project"]).toBe("[full]");
+    });
+
+    it.each([null, undefined])("skips saving when the blocks are %p", blocks => {
+        const storage = { "currentProject": "My Project", "SESSIONMy Project": "[saved]" };
+        const activity = makeActivity({ storage, canvas: { width: 100 } });
+        activity.blocks = blocks;
+        const pm = new ProjectManager(activity);
+        pm.prepareExport = jest.fn(() => "[]");
+
+        expect(() => pm.saveLocally()).not.toThrow();
+        expect(pm.prepareExport).not.toHaveBeenCalled();
+        expect(storage["SESSIONMy Project"]).toBe("[saved]");
     });
 });
 

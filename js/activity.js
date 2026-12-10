@@ -463,11 +463,7 @@ class Activity {
                 // named en/en_GB/zh_CN. Hand i18next the file name, not the menu id.
                 i18next.changeLanguage(normalizeLanguageCode(lang));
             } else {
-                lang = navigator.language;
-                if (lang.includes("-")) {
-                    lang = lang.slice(0, lang.indexOf("-"));
-                }
-                i18next.changeLanguage(lang);
+                i18next.changeLanguage(normalizeLanguageCode(navigator.language));
             }
         } catch (e) {
             ErrorHandler.recoverable(e, { operation: "loadLanguagePreference" });

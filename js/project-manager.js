@@ -25,6 +25,8 @@
    isSafeUrl,
    getTemperament,
    getEffectiveOctaveRatio,
+   getSavedCustomModes,
+   CHORDVALUES,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -954,6 +956,7 @@ class ProjectManager {
 
         const restored = activity.logo.getRestoredConnections();
         const data = [];
+        let customModes = null;
         for (let blk = 0; blk < activity.blocks.blockList.length; blk++) {
             const myBlock = activity.blocks.blockList[blk];
             if (!myBlock || myBlock.trash) {
@@ -991,6 +994,29 @@ class ProjectManager {
                             myBlock.manualAccidental !== null
                         ) {
                             args.manualAccidental = myBlock.manualAccidental;
+                        }
+                        if (myBlock.name === "modename") {
+                            customModes ??= getSavedCustomModes();
+                            const lower = String(myBlock.value).toLowerCase();
+                            const mode = customModes.find(m => m.name.toLowerCase() === lower);
+                            if (mode) {
+                                args.customMode = {
+                                    pattern: mode.pattern,
+                                    edo: mode.edo,
+                                    temperamentKey: mode.temperamentKey
+                                };
+                            }
+                        }
+                        // The custom chord lives in memory only, so it is
+                        // saved with the chord name block that plays it.
+                        if (
+                            myBlock.name === "chordname" &&
+                            myBlock.value === "custom" &&
+                            typeof CHORDVALUES !== "undefined"
+                        ) {
+                            args.customChord = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                                ...step
+                            ]);
                         }
                 }
             } else {
@@ -1049,8 +1075,13 @@ class ProjectManager {
                             };
                         }
                         break;
-                    case "interval":
                     case "newnote":
+                        args = { collapsed: myBlock.collapsed };
+                        if (myBlock.abcTempoContinuation === true) {
+                            args.abcTempoContinuation = true;
+                        }
+                        break;
+                    case "interval":
                     case "action":
                     case "timbre":
                     case "pitchstaircase":
@@ -1177,6 +1208,11 @@ class ProjectManager {
 
     saveLocally(options = {}) {
         const activity = this.activity;
+
+        // The blocks are created later in init(), so there is nothing to save yet.
+        if (!activity.blocks) {
+            return;
+        }
 
         // Don't replace the saved session with a partly loaded project.
         if (activity.blocks.isLoading()) {

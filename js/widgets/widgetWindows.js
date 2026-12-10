@@ -289,30 +289,61 @@ window.widgetWindows = {
         const toolbarBottom = this._getToolbarBottom();
 
         for (const win of Object.values(this.openWindows)) {
-            if (!win || win._frame.style.display === "none") continue;
+            this._handleWindowResize(win, toolbarBottom);
+        }
+    },
+    _handleWindowResize(win, toolbarBottom = this._getToolbarBottom()) {
+        if (!win || win._frame.style.display === "none") return;
 
-            if (win._maximized) {
-                win._frame.style.top = `${toolbarBottom}px`;
-                if (!win._rolled) {
-                    win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
-                }
-                continue;
+        if (win._maximized) {
+            win._toolbarRestorePosition = null;
+            win._frame.style.top = `${toolbarBottom}px`;
+            if (!win._rolled) {
+                win._frame.style.height = `calc(100vh - ${toolbarBottom}px)`;
             }
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            // Preserve the existing small-screen behavior for floating windows.
-            if (window.innerWidth <= 600) continue;
+        // Preserve the existing small-screen behavior for floating windows.
+        if (window.innerWidth <= 600) {
+            if (typeof win.onresize === "function") win.onresize();
+            return;
+        }
 
-            const rect = win._frame.getBoundingClientRect();
-            const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
-            const y = Math.min(
-                Math.max(rect.top, toolbarBottom),
-                Math.max(toolbarBottom, window.innerHeight - rect.height)
-            );
+        const rect = win._frame.getBoundingClientRect();
+        const x = Math.min(Math.max(rect.left, 0), Math.max(0, window.innerWidth - rect.width));
+        let top = rect.top;
+        const restorePosition = win._toolbarRestorePosition;
 
-            if (x !== rect.left || y !== rect.top) {
-                win.setPosition(x, y);
+        if (restorePosition) {
+            if (Math.abs(rect.top - restorePosition.clampedTop) > 1) {
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom < restorePosition.clampedTop) {
+                top = restorePosition.top;
+                win._toolbarRestorePosition = null;
+            } else if (toolbarBottom > restorePosition.clampedTop) {
+                restorePosition.clampedTop = toolbarBottom;
             }
         }
+
+        if (top < toolbarBottom) {
+            if (!win._toolbarRestorePosition) {
+                win._toolbarRestorePosition = { top, clampedTop: toolbarBottom };
+            } else {
+                win._toolbarRestorePosition.clampedTop = toolbarBottom;
+            }
+        }
+
+        const y = Math.min(
+            Math.max(top, toolbarBottom),
+            Math.max(toolbarBottom, window.innerHeight - rect.height)
+        );
+
+        if (x !== rect.left || y !== rect.top) {
+            win.setPosition(x, y);
+        }
+        if (typeof win.onresize === "function") win.onresize();
     },
     _initGlobalListeners() {
         if (this._globalListenersInitialized) return;
@@ -425,6 +456,39 @@ window.widgetWindows = {
         if (previous && previous !== clickedWindow && typeof previous.onblurred === "function") {
             previous.onblurred();
         }
+    },
+
+    /**
+     * Checks whether a DOM element accepts text entry.
+     * @param {Element|null} el
+     * @returns {boolean}
+     */
+    isEditableElement(el) {
+        return Boolean(
+            el &&
+            ((el.tagName === "INPUT" &&
+                ["text", "search", "email", "url", "tel", "password", "number"].includes(
+                    el.type
+                )) ||
+                el.tagName === "TEXTAREA" ||
+                el.isContentEditable)
+        );
+    },
+
+    /**
+     * Returns true if any open, visible widget window (other than excludeWin)
+     * holds a widget-level keyboard input lock.
+     * @param {WidgetWindow} [excludeWin]
+     * @returns {boolean}
+     */
+    hasActiveInputLock(excludeWin) {
+        return Object.values(this.openWindows || {}).some(
+            win =>
+                win &&
+                win !== excludeWin &&
+                win._visible !== false &&
+                (win._ownsInputLock || win._key === "Debugger" || win._key === "reflection")
+        );
     }
 };
 
@@ -443,8 +507,10 @@ class WidgetWindow {
         this._visible = true;
         this._rolled = false;
         this._savedPos = null;
+        this._toolbarRestorePosition = null;
         this._maximized = false;
         this._fullscreenEnabled = fullscreen;
+        this._ownsInputLock = false;
         this.timerManager = typeof ManagedTimer !== "undefined" ? new ManagedTimer() : null;
 
         // Drag offset for correct positioning
@@ -1055,6 +1121,7 @@ class WidgetWindow {
         this._frame.style.maxWidth = "100vw";
         this._frame.style.minWidth =
             window.innerWidth && window.innerWidth <= 600 ? "0px" : "470px";
+        this.onresize();
     }
 
     /**
@@ -1117,11 +1184,13 @@ class WidgetWindow {
      * @returns {void}
      */
     destroy() {
+        const activeBefore = document.activeElement;
         const isFocusInside =
             this._frame &&
-            document.activeElement &&
-            (this._frame === document.activeElement ||
-                this._frame.contains(document.activeElement));
+            activeBefore &&
+            (this._frame === activeBefore || this._frame.contains(activeBefore));
+        const wasEditableInside =
+            isFocusInside && window.widgetWindows.isEditableElement(activeBefore);
         if (this._widget && this._widgetWheelHandler) {
             this._widget.removeEventListener("wheel", this._widgetWheelHandler, false);
             this._widget.removeEventListener("DOMMouseScroll", this._widgetWheelHandler, false);
@@ -1162,6 +1231,37 @@ class WidgetWindow {
                     canvas.focus();
                 }
             }
+
+            try {
+                let act = null;
+                if (
+                    typeof window !== "undefined" &&
+                    window.ActivityContext &&
+                    typeof window.ActivityContext.getActivity === "function"
+                ) {
+                    act = window.ActivityContext.getActivity();
+                } else if (typeof globalActivity !== "undefined" && globalActivity) {
+                    act = globalActivity;
+                }
+                if (act && typeof act.isInputON !== "undefined") {
+                    const active = document.activeElement;
+                    const activeIsEditable = window.widgetWindows.isEditableElement(active);
+                    const remainingLocksInput =
+                        window.widgetWindows.hasActiveInputLock(this) &&
+                        remainingWindows.length > 0;
+                    if (activeIsEditable || remainingLocksInput) {
+                        act.isInputON = true;
+                    } else if (
+                        remainingWindows.length === 0 ||
+                        wasEditableInside ||
+                        this._ownsInputLock
+                    ) {
+                        act.isInputON = false;
+                    }
+                }
+            } catch (e) {
+                // Ignore if ActivityContext is not initialized
+            }
         }
     }
 
@@ -1170,6 +1270,14 @@ class WidgetWindow {
      * @returns {WidgetWindow} this
      */
     onmaximize() {
+        return this;
+    }
+
+    /**
+     * @public
+     * @returns {WidgetWindow} this
+     */
+    onresize() {
         return this;
     }
 
@@ -1325,6 +1433,7 @@ class WidgetWindow {
             this._rollButton.setAttribute("aria-label", _("Roll up window"));
             this._rollButton.title = _("Minimize");
         }
+        this.onresize();
         return this;
     }
 }

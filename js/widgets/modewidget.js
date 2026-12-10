@@ -214,7 +214,7 @@ class ModeWidget {
         labelCell.textContent = "\u00a0";
         labelCell.style.fontSize = "14px";
         labelCell.style.fontWeight = "bold";
-        labelCell.style.textAlign = "center";
+        labelCell.classList.add("mb-text-center");
         labelCell.style.padding = "6px 0";
         labelCell.style.verticalAlign = "middle";
         this._modeLabelCell = labelCell;
@@ -663,6 +663,14 @@ class ModeWidget {
         }
         if (isUnsafeObjectKey(name)) {
             this.errorMsg(_("Invalid mode name."));
+            return false;
+        }
+        // The tonic is always selected, so a single-interval pattern means
+        // nothing else is on the wheel -- the state left behind by Clear.
+        // Saving it would register a note-less mode and generate a
+        // meaningless single-pitch action block.
+        if (pattern.length < 2) {
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
             return false;
         }
         const modes = getSavedCustomModes();
