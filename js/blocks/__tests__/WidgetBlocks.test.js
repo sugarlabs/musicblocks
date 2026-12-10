@@ -872,6 +872,28 @@ describe("setupWidgetBlocks", () => {
                 jest.advanceTimersByTime(40);
                 expect(jest.getTimerCount()).toBe(0);
             });
+
+            it("serves a newer run if restarted while modules are still loading", () => {
+                const stale = { notes: ["C4"], start: 1 };
+                const fresh = { notes: ["E4"], start: 1 };
+                const singer = { pitchStatus: [stale] };
+                activity.turtles.turtleList = [{ singer }];
+
+                getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+                jest.advanceTimersByTime(20);
+                const firstDone = finish;
+
+                logo.runGeneration = 1;
+                singer.pitchStatus = [fresh];
+                getBlock("coltranecircle").flow(["childBlk"], logo, 0, "ctBlk");
+                jest.advanceTimersByTime(20);
+
+                firstDone();
+                expect(global.ColtraneCircle).not.toHaveBeenCalled();
+                finish();
+                expect(global.ColtraneCircle).toHaveBeenCalledTimes(1);
+                expect([...global.ColtraneCircle.mock.calls[0][1]]).toEqual([[fresh, 0]]);
+            });
         });
 
         it("loads the example the help offers from its own macro", () => {

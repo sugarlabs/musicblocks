@@ -44,7 +44,7 @@ describe("Coltrane circle widget", () => {
     it("draws the melody, names the chord and starts afresh on the next run", () => {
         cy.get("#play").click();
         frame().should("be.visible");
-        inFrame("canvas").should("be.visible");
+        inFrame("svg.coltrane-svg").should("be.visible");
         inFrame("button").should("have.length.at.least", 12);
 
         inFrame(".coltrane-info")
@@ -60,12 +60,20 @@ describe("Coltrane circle widget", () => {
 
         // The next run clears the trail of the last one, in the same window.
         cy.window().then(win => {
-            win.ActivityContext.getActivity().__firstWidget =
-                win.ActivityContext.getActivity().logo.coltraneCircle;
+            const activity = win.ActivityContext.getActivity();
+            const widget = activity.logo.coltraneCircle;
+            activity.__firstWidget = widget;
+            activity.__resetCount = 0;
+            const origReset = widget.reset.bind(widget);
+            widget.reset = () => {
+                activity.__resetCount += 1;
+                return origReset();
+            };
         });
         cy.get("#play").click();
         cy.window({ timeout: 20000 }).should(win => {
             const activity = win.ActivityContext.getActivity();
+            expect(activity.__resetCount, "second run reset widget").to.be.at.least(1);
             expect(activity.logo.coltraneCircle).to.equal(activity.__firstWidget);
             expect([...activity.logo.coltraneCircle._trails.values()]).to.deep.equal([
                 [0, 4, 8, 0]
@@ -78,11 +86,10 @@ describe("Coltrane circle widget", () => {
         cy.get("#play").click();
         frame().should("be.visible");
 
-        // A canvas fills its parent in the app's style sheet; resizing the browser
-        // must not stretch the circle out of its window.
+        // Resizing the browser must keep the SVG dial square and within the window.
         cy.window().then(win => win.dispatchEvent(new win.Event("resize")));
-        inFrame("canvas").should($canvas => {
-            const rect = $canvas[0].getBoundingClientRect();
+        inFrame("svg.coltrane-svg").should($svg => {
+            const rect = $svg[0].getBoundingClientRect();
             expect(Math.round(rect.width)).to.equal(Math.round(rect.height));
             expect(rect.height).to.be.at.most(420);
         });
