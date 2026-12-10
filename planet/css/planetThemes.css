@@ -563,3 +563,23 @@
     color: #000000 !important;
     -webkit-text-fill-color: #000000 !important;
 }
+
+.dark .local-sort-field label {
+    color: #e0e0e0;
+}
+
+.dark .local-sort-select {
+    background-color: #424242;
+    color: #e0e0e0;
+    border-color: #616161;
+}
+
+.highcontrast .local-sort-field label {
+    color: #ffffff !important;
+}
+
+.highcontrast .local-sort-select {
+    background-color: #000000 !important;
+    color: #00ffff !important;
+    border-color: #ffff00 !important;
+}
