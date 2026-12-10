@@ -195,6 +195,14 @@ function setupSensorsBlocks(activity) {
             super("pitchness", _("pitch"));
             this.setPalette("sensors", activity);
             this.parameter = true;
+
+            this.setHelpString([
+                _(
+                    "The Pitch block returns the frequency, in hertz, of the sound detected by the microphone."
+                ),
+                "documentation",
+                ""
+            ]);
         }
 
         /**
