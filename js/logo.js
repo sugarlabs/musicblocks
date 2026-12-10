@@ -136,6 +136,9 @@ class Queue {
 
 Queue._pool = [];
 
+// Flow blocks that own a loop body. A break stops the innermost one that is running.
+const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
+
 // Single authoritative monotonic counter for internal stage listener names.
 // Shared across all Logo instances and never reset across stop/restart/cleanup.
 let _nextListenerId = 0;
@@ -1555,42 +1558,91 @@ class Logo {
      * @returns {void}
      */
     doBreak(turtle) {
-        // Look for a parent loopBlock in queue and set its count to 1
+        const queue = turtle.queue;
+        const loopFrames = turtle.loopFrames;
+
         let parentLoopBlock = null;
         let loopBlkIdx = -1;
+        // Everything at or above this queue index belongs to the loop being stopped.
+        let cut = -1;
 
-        const queueLength = turtle.queue.length;
-        for (let i = queueLength - 1; i > -1; i--) {
-            if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].blk].name
-                )
-            ) {
-                // while or until
-                loopBlkIdx = turtle.queue[i].blk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
-                break;
-            } else if (
-                ["forever", "repeat", "while", "until"].includes(
-                    this.blockList[turtle.queue[i].parentBlk].name
-                )
-            ) {
-                // repeat or forever
-                loopBlkIdx = turtle.queue[i].parentBlk;
-                parentLoopBlock = this.blockList[loopBlkIdx];
-                // Flush the parent from the queue
-                turtle.queue.splice(i, 1);
-                break;
+        // The interpreter records a frame for every loop whose body it queued, so a break
+        // finds the innermost running loop even when that loop has no queue entry left of
+        // its own: the body entry of a "repeat 1", and of every while/until pass, is popped
+        // before the body runs. Without the frame the search below would skip to an outer
+        // loop and discard blocks that sit outside the loop being broken.
+        const frame =
+            loopFrames && loopFrames.length > 0 ? loopFrames[loopFrames.length - 1] : null;
+
+        if (frame) {
+            loopBlkIdx = frame.blk;
+            parentLoopBlock = this.blockList[loopBlkIdx];
+            // A while/until queues itself just below its body, so that entry goes too.
+            const selfIdx = frame.selfEntry ? queue.indexOf(frame.selfEntry) : -1;
+            const bodyIdx = queue.indexOf(frame.bodyEntry);
+            if (selfIdx > -1) {
+                cut = selfIdx;
+            } else if (bodyIdx > -1) {
+                cut = bodyIdx;
+            } else {
+                // The loop is on its last pass, so only what its body queued is left.
+                cut = frame.floor;
+            }
+        } else {
+            // No frame (for example a caller outside the interpreter): look for the
+            // innermost loop that still has an entry in the queue.
+            for (let i = queue.length - 1; i > -1; i--) {
+                const queuedBlock = this.blockList[queue[i].blk];
+                const queuedParent = this.blockList[queue[i].parentBlk];
+                if (queuedBlock && LOOP_BLOCK_NAMES.includes(queuedBlock.name)) {
+                    // while or until
+                    loopBlkIdx = queue[i].blk;
+                    parentLoopBlock = queuedBlock;
+                    cut = i;
+                    break;
+                } else if (queuedParent && LOOP_BLOCK_NAMES.includes(queuedParent.name)) {
+                    // repeat or forever
+                    loopBlkIdx = queue[i].parentBlk;
+                    parentLoopBlock = queuedParent;
+                    cut = i;
+                    break;
+                }
+            }
+
+            // eslint-disable-next-line eqeqeq
+            if (parentLoopBlock == null) {
+                // Flush the child flow
+                queue.pop();
+                return;
             }
         }
 
-        // eslint-disable-next-line eqeqeq
-        if (parentLoopBlock == null) {
-            // Flush the child flow
-            turtle.queue.pop();
-            return;
+        // Flush the loop's own entry and everything queued from inside its body, firing the
+        // end-of-clamp signals that were waiting on those entries so clamp effects
+        // (volume, transposition, etc.) are still undone.
+        while (queue.length > cut) {
+            const flushed = queue.pop();
+            const signals = turtle.endOfClampSignals && turtle.endOfClampSignals[flushed.blk];
+            while (signals && signals.length > 0) {
+                const signal = signals.pop();
+                // eslint-disable-next-line eqeqeq
+                if (signal != null) {
+                    this.stage.dispatchEvent(signal);
+                }
+            }
+            Queue.recycle(flushed);
+        }
+
+        // The flush removed entries that belong to actions called from inside the loop body.
+        // Drop their boundaries too, otherwise a later "return" would pop a stale boundary
+        // and discard too few entries. The boundary of the action that owns the loop is at
+        // or below the loop's own entry, so it stays.
+        while (
+            turtle.actionBoundaries &&
+            turtle.actionBoundaries.length > 0 &&
+            this.deps.utils.last(turtle.actionBoundaries) > cut
+        ) {
+            turtle.actionBoundaries.pop();
         }
 
         // For while and until, we need to add any childflow from the parent to the queue
@@ -1602,8 +1654,16 @@ class Logo {
                 // We need to keep track of the parent block to the child flow so we can
                 // unlightlight the parent block after the child flow completes
                 turtle.parentFlowQueue.push(loopBlkIdx);
-                turtle.queue.push(queueBlock);
+                queue.push(queueBlock);
+                if (frame) {
+                    // The requeued body replaces the one just flushed.
+                    frame.bodyEntry = queueBlock;
+                    frame.selfEntry = null;
+                    frame.floor = cut;
+                }
             }
+        } else if (frame && loopFrames) {
+            loopFrames.pop();
         }
     }
 
@@ -1619,6 +1679,7 @@ class Logo {
 
         tur.queue = [];
         tur.parentFlowQueue = [];
+        tur.loopFrames = [];
         tur.unhighlightQueue = [];
         tur.parameterQueue = [];
         tur.actionBoundaries = [];
@@ -2229,6 +2290,7 @@ class Logo {
 
         for (const turtle of this.turtles.turtleList) {
             turtle.parentFlowQueue = [];
+            turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
             turtle.parameterQueue = [];
             turtle.actionBoundaries = [];
@@ -2287,6 +2349,7 @@ class Logo {
 
             tur.queue = [];
             tur.parentFlowQueue = [];
+            tur.loopFrames = [];
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             tur.actionBoundaries = [];
@@ -2313,6 +2376,7 @@ class Logo {
 
                     tur.queue = [];
                     tur.parentFlowQueue = [];
+                    tur.loopFrames = [];
                     tur.unhighlightQueue = [];
                     tur.parameterQueue = [];
                     tur.actionBoundaries = [];
@@ -2347,6 +2411,7 @@ class Logo {
 
                             tur.queue = [];
                             tur.parentFlowQueue = [];
+                            tur.loopFrames = [];
                             tur.unhighlightQueue = [];
                             tur.parameterQueue = [];
                             tur.actionBoundaries = [];
@@ -2841,6 +2906,22 @@ class Logo {
                         tur.actionBoundaries.push(tur.queue.length);
                     }
                     tur.queue.push(queueBlock);
+                    if (LOOP_BLOCK_NAMES.includes(blockName)) {
+                        if (!tur.loopFrames) tur.loopFrames = [];
+                        // A while/until queues itself just below its body entry.
+                        const selfEntry =
+                            (blockName === "while" || blockName === "until") &&
+                            tur.queue.length > 1 &&
+                            tur.queue[tur.queue.length - 2].blk === blk
+                                ? tur.queue[tur.queue.length - 2]
+                                : null;
+                        tur.loopFrames.push({
+                            blk,
+                            floor: tur.queue.length - 1,
+                            bodyEntry: queueBlock,
+                            selfEntry
+                        });
+                    }
                 }
             }
 
@@ -2854,6 +2935,17 @@ class Logo {
                 tur.queue.length <= logo.deps.utils.last(tur.actionBoundaries)
             ) {
                 tur.actionBoundaries.pop();
+            }
+
+            // A loop frame only holds while its body is still reachable in the queue.
+            // Once the body has finished, a break belongs to an outer loop.
+            if (tur.loopFrames) {
+                while (
+                    tur.loopFrames.length > 0 &&
+                    tur.loopFrames[tur.loopFrames.length - 1].floor >= tur.queue.length
+                ) {
+                    tur.loopFrames.pop();
+                }
             }
 
             // Run the last flow in the queue.
