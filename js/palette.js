@@ -768,8 +768,33 @@ class Palettes {
                 }
             }
         }
+        if (x0 === null && view && typeof blocks.findDockCandidate === "function") {
+            // The visible area is crowded. Look for a visible spot where the block would not
+            // dock onto anything, asking the same dock search that blockMoved() will use.
+            const root = blocks.blockList[blk].container;
+            const wouldDock = (x, y) => {
+                const { x: rx, y: ry } = root;
+                root.x = x + (rx - mineBox.left);
+                root.y = y + (ry - mineBox.top);
+                try {
+                    return blocks.findDockCandidate(blk) !== null;
+                } finally {
+                    root.x = rx;
+                    root.y = ry;
+                }
+            };
+            for (let y = top; y + height <= view.bottom && x0 === null; y += 10) {
+                for (let x = left; x + width <= view.right; x += 10) {
+                    if (!wouldDock(x, y)) {
+                        x0 = x;
+                        top0 = y;
+                        break;
+                    }
+                }
+            }
+        }
         if (x0 === null) {
-            // Nothing visible is free: go just to the right of everything instead.
+            // Nothing visible is safe: go just to the right of everything instead.
             x0 = Math.max(left, ...others.map(o => o.right + 2 * margin));
         }
         return { dx: x0 - mineBox.left, dy: top0 - mineBox.top };

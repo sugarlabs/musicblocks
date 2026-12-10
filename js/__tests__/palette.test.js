@@ -3422,29 +3422,59 @@ describe("Palettes edge cases", () => {
             });
         });
 
-        test("when no visible spot is free the block never lands on another block's docks", async () => {
-            // Blocks fill the whole visible area, with a connected Number in the first spot.
-            blocks.blockList = [
-                makeBlock("number", 120, 20, { docks: [[0, 0, "numberout"]], connections: [5] }),
-                makeBlock("wall", 100, 0, { connections: [null, null] }),
-                makeBlock("fresh", 10, 10, { docks: [[0, 0, "numberout"]], connections: [null] })
-            ];
-            blocks.blockList[1].width = 700;
-            blocks.blockList[1].height = 100;
-            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
-
-            await palettes._placeBlockForKeyboard(2);
-
-            const fresh = blocks.blockList[2].container;
-            for (const other of [blocks.blockList[0], blocks.blockList[1]]) {
-                const o = other.container;
-                const overlaps =
-                    fresh.x < o.x + other.width + 20 &&
-                    fresh.x + 100 > o.x - 20 &&
-                    fresh.y < o.y + other.height + 20 &&
-                    fresh.y + 40 > o.y - 20;
-                expect(overlaps).toBe(false);
+        describe("when no visible spot is free", () => {
+            function crowd() {
+                // One block fills the whole visible area, and a connected Number sits at the
+                // first spot.
+                blocks.blockList = [
+                    makeBlock("number", 120, 20, {
+                        docks: [[0, 0, "numberout"]],
+                        connections: [5]
+                    }),
+                    makeBlock("wall", 100, 0, { connections: [null, null] }),
+                    makeBlock("fresh", 10, 10, {
+                        docks: [[0, 0, "numberout"]],
+                        connections: [null]
+                    })
+                ];
+                blocks.blockList[1].width = 700;
+                blocks.blockList[1].height = 100;
+                blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
+                // Docks onto the Number's input when the new block's output is within 30 of it.
+                blocks.findDockCandidate = jest.fn(blk => {
+                    const me = blocks.blockList[blk].container;
+                    const target = blocks.blockList[0].container;
+                    return Math.abs(me.x - target.x) < 30 && Math.abs(me.y - target.y) < 30
+                        ? { targetBlock: 0 }
+                        : null;
+                });
             }
+
+            test("the block stays visible and out of docking range of an occupied input", async () => {
+                crowd();
+
+                await palettes._placeBlockForKeyboard(2);
+
+                const fresh = blocks.blockList[2].container;
+                expect(fresh.x).toBeGreaterThanOrEqual(0);
+                expect(fresh.x + 100).toBeLessThanOrEqual(800);
+                expect(fresh.y).toBeGreaterThanOrEqual(0);
+                expect(fresh.y + 40).toBeLessThanOrEqual(100);
+                // The first safe spot, not somewhere the search left the block behind.
+                expect(fresh.x).toBeLessThan(200);
+                expect(blocks.findDockCandidate(2)).toBeNull();
+            });
+
+            test("only when nothing visible is safe does it go beside everything, still clear", async () => {
+                crowd();
+                // Every visible spot would dock.
+                blocks.findDockCandidate = jest.fn(() => ({ targetBlock: 0 }));
+                // Calls made while searching must not leave the block moved.
+                await palettes._placeBlockForKeyboard(2);
+
+                const fresh = blocks.blockList[2].container;
+                expect(fresh.x).toBeGreaterThanOrEqual(800);
+            });
         });
 
         test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {
