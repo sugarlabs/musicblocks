@@ -188,6 +188,10 @@ class ServerInterface {
         try {
             const res = await fetch(this.BaseURL + path, {
                 method: "GET",
+                cache:
+                    path.startsWith("/allRepos?") || path.startsWith("/search?")
+                        ? "no-store"
+                        : "default",
                 headers: { Accept: "application/json" },
                 signal: controller.signal
             });
@@ -316,7 +320,12 @@ class ServerInterface {
      * @returns {string}
      */
     getThumbnailUrl(repoName) {
-        return `${this.BaseURL}/thumbnail/${encodeURIComponent(repoName)}`;
+        const updatedAt = this.Planet.GlobalPlanet?.cache[repoName]?.ProjectLastUpdated;
+        const version =
+            updatedAt === null || updatedAt === undefined
+                ? ""
+                : `?v=${encodeURIComponent(updatedAt)}`;
+        return `${this.BaseURL}/thumbnail/${encodeURIComponent(repoName)}${version}`;
     }
 
     // ── Response normalisers ───────────────────────────────────────────────
@@ -486,14 +495,15 @@ class ServerInterface {
      * @param {Function}     callback  called with { success, data: [[repoName, updatedAt], ...] }
      */
     async downloadProjectList(tags, sort, start, end, callback) {
+        const requestId = this.Planet.GlobalPlanet?._requestId;
         try {
             const sortMap = {
-                RECENT: "createdAt",
+                RECENT: "updatedAt",
                 LIKED: "likes",
                 DOWNLOADED: "downloads",
                 ALPHABETICAL: "projectName"
             };
-            const sortParam = sortMap[sort] || "createdAt";
+            const sortParam = sortMap[sort] || "updatedAt";
 
             // Resolve topic filter from tag array (JSON string, Array, or comma-separated string)
             let topicParam = "";
@@ -532,6 +542,7 @@ class ServerInterface {
                 end
             );
 
+            if (requestId !== this.Planet.GlobalPlanet?._requestId) return;
             callback(this._normaliseProjectList(response));
         } catch (err) {
             console.error("[ServerInterface] downloadProjectList error:", err);
@@ -576,6 +587,7 @@ class ServerInterface {
      * @param {Function} callback  called with { success, data }
      */
     async searchProjects(query, sort, start, end, callback) {
+        const requestId = this.Planet.GlobalPlanet?._requestId;
         if (!query || !query.trim()) {
             callback({ success: true, data: [] });
             return;
@@ -589,6 +601,7 @@ class ServerInterface {
                 end
             );
 
+            if (requestId !== this.Planet.GlobalPlanet?._requestId) return;
             callback(this._normaliseProjectList(response));
         } catch (err) {
             console.error("[ServerInterface] searchProjects error:", err);
@@ -897,11 +910,19 @@ class ServerInterface {
             await this._initCache();
             await this.cacheManager.cacheProject(repoName, null);
 
+            this.refreshProjectGallery(repoName);
             callback({ success: true });
         } catch (err) {
             console.error("[ServerInterface] editProject error:", err);
             callback(this.ConnectionFailureData);
         }
+    }
+
+    refreshProjectGallery(repoName) {
+        const gallery = this.Planet.GlobalPlanet;
+        if (!gallery) return;
+        delete gallery.cache[repoName];
+        gallery.refreshProjects();
     }
 
     // ── Fork ───────────────────────────────────────────────────────────────
