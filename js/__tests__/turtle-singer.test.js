@@ -2767,6 +2767,29 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents()[0].beatValue).toBe(0.5);
     });
 
+    test("keeps E♯4 and F4 apart in 19-EDO, where they sound different", () => {
+        activityMock.logo.synth.inTemperament = "equal19";
+        global.getTemperament.mockReturnValue({ pitchNumber: 19 });
+        try {
+            Singer.RhythmActions.doTie(0, "outerTie");
+
+            seedNoteBlock(singer, "note1", "E♯", 4, 4);
+            singer.inNoteBlock = ["note1"];
+            Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+            seedNoteBlock(singer, "note2", "F", 4, 4);
+            singer.inNoteBlock = ["note2"];
+            Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+        } finally {
+            global.getTemperament.mockReturnValue({ pitchNumber: 12 });
+        }
+
+        expect(activityMock.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("You can only tie notes of the same pitch"),
+            "note2"
+        );
+    });
+
     test("pitch mismatch inside nested tie emits user warning and plays both notes without loss", () => {
         let outerCleanupListener;
         activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
@@ -3805,6 +3828,11 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             expect(stageNotation("sol", "D major", true)).toEqual(["A4"]);
         }
     );
+
+    test("leaves a name with an unknown suffix as it is", () => {
+        activityMock.logo.runningLilypond = true;
+        expect(() => stageNotation("Cconstructor", "C major")).not.toThrow();
+    });
 
     test("writes the octave that plays when the lowest octave is raised", () => {
         activityMock.logo.runningLilypond = true;
