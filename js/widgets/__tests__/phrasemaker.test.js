@@ -4259,6 +4259,27 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
                 true
             );
         });
+
+        test("pitchBlockAdded stops retrying after reaching the retry limit", () => {
+            phraseMaker.init = jest.fn();
+            phraseMaker.columnBlocksMap = [[5]];
+            phraseMaker._createColumnPieSubmenu = jest.fn();
+
+            phraseMaker.pitchBlockAdded(99, 0);
+            for (let attempt = 0; attempt < 6; attempt++) {
+                jest.advanceTimersByTime(300);
+            }
+
+            expect(phraseMaker.init).toHaveBeenCalledTimes(6);
+            expect(phraseMaker._createColumnPieSubmenu).toHaveBeenCalledWith(
+                1,
+                "pitchblocks",
+                true
+            );
+
+            jest.advanceTimersByTime(1000);
+            expect(phraseMaker.init).toHaveBeenCalledTimes(6);
+        });
     });
 
     describe("_createMatrixGraphics2PieSubmenu", () => {
@@ -4313,6 +4334,11 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             phraseMaker._pitchWheel.selectedNavItemIndex = 0;
             phraseMaker._pitchWheel.navItems[0].navigateFunction();
 
+            expect(phraseMaker.activity.blocks.blockList[1].value).toBe(0);
+            expect(phraseMaker.activity.blocks.blockList[1].text.text).toBe("0");
+            expect(phraseMaker.activity.blocks.blockList[2].value).toBe(10);
+            expect(phraseMaker.activity.blocks.blockList[2].text.text).toBe("10");
+            expect(phraseMaker.rowArgs[0]).toEqual([0, 10]);
             expect(phraseMaker._labelcols[0].appendChild).toHaveBeenCalled();
 
             // Test setxy branch and creating a new block via __selectionChanged(undefined)
@@ -4392,6 +4418,9 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             global.lastIndex = 0;
             phraseMaker._pitchWheel.selectedNavItemIndex = 0;
             phraseMaker._pitchWheel.navItems[0].navigateFunction();
+            expect(phraseMaker.activity.blocks.blockList[1].value).toBe(0);
+            expect(phraseMaker.activity.blocks.blockList[1].text.text).toBe("0");
+            expect(phraseMaker.rowArgs[0]).toBe(0);
             expect(phraseMaker.activity.blocks.blockList[1].updateCache).toHaveBeenCalled();
 
             // Test __selectionChanged(undefined) for graphicsblocks
@@ -4493,9 +4522,10 @@ describe("PhraseMaker Pie Submenus, Export, and Grid Interactions", () => {
             expect(phraseMaker.activity.logo.synth.createDefaultSynth).toHaveBeenCalled();
 
             // Second trigger when already in instrumentNames
+            phraseMaker.activity.logo.synth.start.mockClear();
             phraseMaker._pitchWheel.navItems[0].navigateFunction();
             jest.advanceTimersByTime(10);
-            expect(phraseMaker.activity.logo.synth.start).toHaveBeenCalled();
+            expect(phraseMaker.activity.logo.synth.start).toHaveBeenCalledTimes(1);
         });
     });
 
