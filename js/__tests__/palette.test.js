@@ -3778,9 +3778,12 @@ describe("Palettes edge cases", () => {
                     expect(blocks.actionHistory).toEqual([]);
 
                     blocks.blockList.push(makeStack());
-                    emit("finishedLoading", { token: 7 });
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
                     blocks.blockList.push(makeStack());
-                    emit("finishedLoading", { token: 8 });
+                    // The user adds an unrelated block before the second macro's load completes,
+                    // so the last block in the workspace is not the macro's.
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 8, firstBlock: 2 });
 
                     expect(placed).toEqual([1, 2]);
                     expect(blocks.actionHistory).toEqual([
@@ -3791,14 +3794,43 @@ describe("Palettes edge cases", () => {
                     expect(blocks.blockList[1].collapseToggle).toHaveBeenCalledTimes(1);
                     expect(blocks.blockList[2].collapseToggle).toHaveBeenCalledTimes(1);
                     expect(stackA.collapseToggle).not.toHaveBeenCalled();
+                    expect(blocks.blockList[3].collapseToggle).not.toHaveBeenCalled();
+
+                    // One Undo takes back the last thing added to the history: the second macro.
+                    const undone = blocks.actionHistory[blocks.actionHistory.length - 1];
+                    blocks.blockList[undone.blockId].trash = true;
+                    expect(blocks.blockList.map(b => b.trash)).toEqual([false, false, true, false]);
                     expect(listeners.finishedLoading).toEqual([]);
                     expect(listeners.loadFailed).toEqual([]);
+                });
+
+                test("a collapse the user made before the timer fires is left alone", () => {
+                    addMacro();
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+
+                    // The user collapses the new stack with the keyboard before 500 ms.
+                    blocks.blockList[1].collapsed = true;
+                    jest.advanceTimersByTime(500);
+
+                    expect(blocks.blockList[1].collapseToggle).not.toHaveBeenCalled();
+                });
+
+                test("a stack undone before the collapse timer fires is not toggled", () => {
+                    addMacro();
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+
+                    blocks.blockList[1].trash = true;
+                    jest.advanceTimersByTime(500);
+
+                    expect(blocks.blockList[1].collapseToggle).not.toHaveBeenCalled();
                 });
 
                 test("a load that fails leaves nothing behind", () => {
                     addMacro();
                     emit("loadFailed", { token: 7 });
-                    emit("finishedLoading", { token: 7 });
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
 
                     expect(placed).toEqual([]);
                     expect(blocks.actionHistory).toEqual([]);
@@ -3812,6 +3844,28 @@ describe("Palettes edge cases", () => {
                 expect(global.pubsub.on).not.toHaveBeenCalled();
                 expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(0);
             });
+        });
+
+        test("placing a block leaves the start of a drag in progress alone", async () => {
+            blocks.blockList = [makeBlock("anchor", 300, 200), makeBlock("fresh", 10, 10)];
+            blocks.dragStartX = 55;
+            blocks.dragStartY = 66;
+            const seen = [];
+            blocks.blockMoved = jest.fn(async () => {
+                seen.push([blocks.dragStartX, blocks.dragStartY]);
+                // The real blockMoved() clears them as it records an undo step.
+                blocks.dragStartX = undefined;
+                blocks.dragStartY = undefined;
+            });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(1);
+
+            // blockMoved() was not handed the other gesture's start, and the drag keeps it.
+            expect(seen.length).toBeGreaterThan(0);
+            expect(seen.every(([x, y]) => x === undefined && y === undefined)).toBe(true);
+            expect(blocks.dragStartX).toBe(55);
+            expect(blocks.dragStartY).toBe(66);
         });
 
         test("focusing a workspace block is remembered as the place to add the next one", () => {

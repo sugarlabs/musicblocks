@@ -848,6 +848,23 @@ class Palettes {
             }
         };
 
+        // blockMoved() reads and clears the start of the drag in progress, which belongs to whoever
+        // is dragging a block, not to this placement. Set it aside so the placement neither makes
+        // an undo record from it nor takes it away from the drag.
+        const moveWithoutDragStart = async () => {
+            const { dragStartX, dragStartY } = blocks;
+            blocks.dragStartX = undefined;
+            blocks.dragStartY = undefined;
+            try {
+                await blocks.blockMoved(blk);
+            } finally {
+                if (blocks.dragStartX === undefined && blocks.dragStartY === undefined) {
+                    blocks.dragStartX = dragStartX;
+                    blocks.dragStartY = dragStartY;
+                }
+            }
+        };
+
         const anchor = this._findKeyboardAnchor();
         let attachedTo = null;
         // Only a block that joins a stack from above fits the anchor's bottom dock. A value block
@@ -865,7 +882,7 @@ class Palettes {
                 anchorBlock.container.x + dock[0] - (block.container.x + block.docks[0][0]),
                 anchorBlock.container.y + dock[1] - (block.container.y + block.docks[0][1])
             );
-            await blocks.blockMoved(blk);
+            await moveWithoutDragStart();
             if (block.connections && block.connections[0] === anchor) {
                 attachedTo = anchor;
             }
@@ -874,7 +891,7 @@ class Palettes {
             blocks.findDragGroup(blk);
             const { dx, dy } = this._findKeyboardFreeSpot(blk);
             moveGroup(dx, dy);
-            await blocks.blockMoved(blk);
+            await moveWithoutDragStart();
         }
 
         this._lastWorkspaceBlock = blk;
@@ -2431,7 +2448,12 @@ class Palette {
         // and use that one root for everything done with the new stack.
         const withMacroRoot = (queued, loadToken, run) => {
             const blocks = this.activity.blocks;
-            const rootNow = () => blocks.findTopBlock(blocks.blockList.length - 1);
+            // Straight after loadNewBlocks() the new stack is the last block. Later, other blocks
+            // may have been added, so use the block the loader says its load started at.
+            const rootNow = firstBlock =>
+                blocks.findTopBlock(
+                    Number.isInteger(firstBlock) ? firstBlock : blocks.blockList.length - 1
+                );
             if (!queued) {
                 run(rootNow());
                 return;
@@ -2443,7 +2465,7 @@ class Palette {
             const onFinished = data => {
                 if (!data || data.token !== loadToken) return;
                 stopWaiting();
-                run(rootNow());
+                run(rootNow(data.firstBlock));
             };
             const onFailed = data => {
                 if (data && data.token === loadToken) stopWaiting();
@@ -2663,9 +2685,14 @@ class Palette {
                     if (placeByKeyboard) {
                         placeForKeyboard(topBlk);
                     }
-                    // Ensure collapse state of new stack is set properly.
+                    // Ensure collapse state of new stack is set properly. If the user has already
+                    // collapsed or expanded it by then, leave their choice alone.
+                    const newStack = this.activity.blocks.blockList[topBlk];
+                    const collapsedAtStart = newStack.collapsed;
                     setTimeout(() => {
-                        this.activity.blocks.blockList[topBlk].collapseToggle();
+                        if (!newStack.trash && newStack.collapsed === collapsedAtStart) {
+                            newStack.collapseToggle();
+                        }
                     }, 500);
 
                     // Add block creation to the undo history

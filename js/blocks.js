@@ -365,6 +365,11 @@ class Blocks {
         /** The loadToken of whichever load is currently running, if any — see _loadNewBlocksNow. */
         this._activeLoadToken = null;
         /**
+         * Index of the first block the running load adds, so a listener of "finishedLoading"
+         * can find the stack that load made even if other blocks were added meanwhile.
+         */
+        this._activeLoadFirstBlock = null;
+        /**
          * Unsupported block names encountered during active load session.
          * Used to notify the user upon load completion.
          */
@@ -5809,6 +5814,7 @@ class Blocks {
             // "finishedLoading" with the token of whichever load is
             // current when it fires.
             this._activeLoadToken = loadToken;
+            this._activeLoadFirstBlock = null;
             this._unsupportedBlocksInCurrentLoad = new Set();
 
             try {
@@ -6625,6 +6631,7 @@ class Blocks {
                 /** We add new blocks to the end of the block list. */
                 const blockOffset = this.blockList.length;
                 const firstBlock = this.blockList.length;
+                this._activeLoadFirstBlock = firstBlock;
 
                 /**
                  * Chunked block-loading: yield to the main thread every ~50ms
@@ -7805,7 +7812,10 @@ class Blocks {
                 // unrelated call's completion — including one that was
                 // still queued behind this one when that listener was set
                 // up (review comment on issue #8855's fix).
-                pubsub.emit("finishedLoading", { token: this._activeLoadToken });
+                pubsub.emit("finishedLoading", {
+                    token: this._activeLoadToken,
+                    firstBlock: this._activeLoadFirstBlock
+                });
             } finally {
                 /** All blocks loaded — allow canvas redraws again. */
                 this.activity._suppressRefresh = false;
