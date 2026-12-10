@@ -1293,32 +1293,31 @@ function setupProgramBlocks(activity) {
                 }
             };
 
-            // Reject replacing with an ancestor of the target, which would create a cycle.
+            // Reject replacing with an ancestor (or the target itself after hidden-block lookup).
             const c = activity.blocks.blockList[args[0]].connections[args[1]];
             const targets = new Set([args[0]]);
-            if (
+            const hasHiddenTarget =
                 c !== null &&
                 activity.blocks.blockList[c] &&
-                activity.blocks.blockList[c].name === "hidden"
-            ) {
+                activity.blocks.blockList[c].name === "hidden";
+            if (hasHiddenTarget) {
                 targets.add(c);
             }
-            if (hasDescendantTarget(args[2], targets)) {
-                activity.errorMsg(NOINPUTERRORMSG, blk);
+            if (targets.has(args[2]) || hasDescendantTarget(args[2], targets)) {
+                activity.errorMsg(_("Cannot connect a block to its own ancestor."), blk);
                 return;
             }
 
-            // Make sure there is not another block already connected.
-            if (c !== null) {
-                if (activity.blocks.blockList[c].name === "hidden") {
-                    // Dock to the hidden block.
-                    args[0] = c;
-                    args[1] = 1;
-                } else {
-                    // Or disconnect the old connection.
-                    clearConnection(c, args[0]);
-                    activity.blocks.blockList[args[0]].connections[args[1]] = null;
-                }
+            // Redirect to the hidden block first so any block already after it is disconnected.
+            if (hasHiddenTarget) {
+                args[0] = c;
+                args[1] = 1;
+            }
+
+            const occupant = activity.blocks.blockList[args[0]].connections[args[1]];
+            if (Number.isInteger(occupant)) {
+                clearConnection(occupant, args[0]);
+                activity.blocks.blockList[args[0]].connections[args[1]] = null;
             }
 
             // Disconnect the incoming block from its previous parent and record any enclosing clamp.

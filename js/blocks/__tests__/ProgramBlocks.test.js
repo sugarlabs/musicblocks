@@ -1425,11 +1425,31 @@ describe("ProgramBlocks", () => {
 
             block.flow([0, 1, 2], logo, 0, 5);
 
-            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, 5);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot connect a block to its own ancestor.",
+                5
+            );
             expect(activity.blocks.blockList[0].connections).toEqual([2, 1]);
             expect(activity.blocks.blockList[1].connections).toEqual([0]);
             expect(activity.blocks.blockList[2].connections).toEqual([null, 0]);
             expect(activity.blocks.adjustDocks).not.toHaveBeenCalled();
+        });
+
+        test("disconnects existing next block when docking onto a clamp's hidden outie block", () => {
+            const block = getBlock("dockblock");
+            activity.blocks.blockList = [
+                { name: "note", connections: [null, null, 1] }, // block 0: note A
+                { name: "hidden", connections: [0, 2] }, // block 1: hidden outie of note A
+                { name: "note", connections: [1, null, null] }, // block 2: note B
+                { name: "print", connections: [null, null] } // block 3: loose print block
+            ];
+
+            block.flow([0, -1, 3], logo, 0, 5);
+
+            expect(activity.blocks.blockList[2].connections[0]).toBeNull();
+            expect(activity.blocks.blockList[1].connections[1]).toBe(3);
+            expect(activity.blocks.blockList[3].connections[0]).toBe(1);
+            expect(activity.blocks.adjustDocks).toHaveBeenCalledWith(1, true);
         });
 
         test("resizes previous enclosing clamp and adjusts previous parent docks when detaching a block", () => {
