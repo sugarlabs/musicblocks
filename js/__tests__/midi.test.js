@@ -859,6 +859,20 @@ describe("transcribeMidi", () => {
             expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
+
+        it("imports the complete split note at the exact note limit", async () => {
+            const blocks = await importFile(
+                [{ ticks: 480, timeSignature: [3, 4] }],
+                [{ ticks: 0, durationTicks: 960 }],
+                { limit: 2 }
+            );
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(1);
+            expect(readPlayback(blocks).map(note => [note.start, note.end])).toEqual([
+                [0, 0.5],
+                [0.5, 1]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
     });
 
     describe("polyphonic note boundaries", () => {
