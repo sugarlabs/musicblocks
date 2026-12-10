@@ -3739,6 +3739,50 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             []
         );
     });
+
+    const stageNotation = (pitch, keySignature, movable = false) => {
+        const originalGetNote = global.getNote;
+        global.getNote = musicUtils.getNote;
+
+        turtleMock.singer.notePitches.mockBlk = [];
+        turtleMock.singer.noteOctaves.mockBlk = [];
+        turtleMock.singer.noteCents.mockBlk = [];
+        turtleMock.singer.noteHertz.mockBlk = [];
+        turtleMock.singer.noteBeatValues.mockBlk = [];
+        turtleMock.singer.keySignature = keySignature;
+        turtleMock.singer.movable = movable;
+        activityMock.logo.notationMIDI = jest.fn();
+        activityMock.logo.updateNotation = jest.fn();
+
+        try {
+            Singer.processPitch(activityMock, pitch, 4, 0, 0, "pitchBlk");
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
+
+        return activityMock.logo.updateNotation.mock.calls[0][0];
+    };
+
+    test.each([
+        ["runningLilypond", "E♯", "F♯ major", "E♯4"],
+        ["runningAbc", "E♯", "F♯ major", "E♯4"],
+        ["runningMxml", "E♯", "F♯ major", "E♯4"],
+        ["runningLilypond", "B♯", "C♯ major", "B♯4"],
+        ["runningLilypond", "C♭", "G♭ major", "C♭4"],
+        ["runningAbc", "F𝄪", "C major", "F𝄪4"]
+    ])("%s keeps %s as written in %s", (exporter, pitch, keySignature, expected) => {
+        activityMock.logo[exporter] = true;
+        expect(stageNotation(pitch, keySignature)).toEqual([expected]);
+    });
+
+    test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+        "%s writes the pitch movable Do plays",
+        exporter => {
+            activityMock.logo[exporter] = true;
+            expect(stageNotation("sol", "D major", true)).toEqual(["A4"]);
+        }
+    );
 });
 
 describe("record notation while playing", () => {

@@ -64,6 +64,10 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
     return pitchToFrequencyCache.get(cacheKey);
 };
 
+// Save as Lilypond, ABC and MusicXML write a pitch as the project spells it,
+// E♯ rather than the F it plays.
+const writingNotation = logo => logo.runningLilypond || logo.runningAbc || logo.runningMxml;
+
 const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed) => {
     if (transformed) return [resolvedNote, resolvedOctave];
 
@@ -1618,7 +1622,10 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0 || ratio !== 1
+                    !writingNotation(activity.logo) ||
+                        tur.singer.movable ||
+                        pitchTransform !== 0 ||
+                        ratio !== 1
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -1829,7 +1836,7 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0
+                    !writingNotation(activity.logo) || tur.singer.movable || pitchTransform !== 0
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2697,7 +2704,7 @@ class Singer {
                         }
 
                         const notationNote =
-                            activity.logo.runningMxml &&
+                            writingNotation(activity.logo) &&
                             note !== "R" &&
                             tur.singer.noteCents[thisBlk][i] === 0
                                 ? tur.singer.notePitches[thisBlk][i] +
