@@ -743,7 +743,30 @@ class Palettes {
         const left = (view ? view.left : 0) + this.activity.palettes.paletteWidth * 2 + margin;
         const top = (view ? view.top : 0) + margin;
         const step = Math.max(height, 40) + margin;
+        // blockMoved() snaps a block to a compatible dock that is close, and throws it 40 to 60
+        // pixels away from an incompatible one. Either would undo the placement, or replace an
+        // argument, so keep our own dock clear of every other dock.
+        const root = blocks.blockList[blk];
+        const ownDock = root.docks && root.docks[0] ? root.docks[0] : [0, 0];
+        const safeDock = 30;
+        const nearDock = (x, y) => {
+            const px = x + (root.container.x - mineBox.left) + ownDock[0];
+            const py = y + (root.container.y - mineBox.top) + ownDock[1];
+            for (let b = 0; b < blocks.blockList.length; b++) {
+                const other = blocks.blockList[b];
+                if (!other || other.trash || !other.container || !other.docks || group.has(b)) {
+                    continue;
+                }
+                for (let d = 1; d < other.docks.length; d++) {
+                    const dx = other.container.x + other.docks[d][0] - px;
+                    const dy = other.container.y + other.docks[d][1] - py;
+                    if (dx * dx + dy * dy < safeDock * safeDock) return true;
+                }
+            }
+            return false;
+        };
         const isClear = (x, y) =>
+            !nearDock(x, y) &&
             !others.some(
                 o =>
                     x < o.right + margin &&
@@ -751,8 +774,6 @@ class Palettes {
                     y < o.bottom + margin &&
                     y + height > o.top - margin
             );
-        // The spot must be clear of every block, or moving the block there could dock it onto
-        // an occupied input and replace the argument that is in it.
         let x0 = null;
         let top0 = top;
         for (let row = 0; row < 40 && x0 === null; row++) {
@@ -768,24 +789,12 @@ class Palettes {
                 }
             }
         }
-        if (x0 === null && view && typeof blocks.findDockCandidate === "function") {
-            // The visible area is crowded. Look for a visible spot where the block would not
-            // dock onto anything, asking the same dock search that blockMoved() will use.
-            const root = blocks.blockList[blk].container;
-            const wouldDock = (x, y) => {
-                const { x: rx, y: ry } = root;
-                root.x = x + (rx - mineBox.left);
-                root.y = y + (ry - mineBox.top);
-                try {
-                    return blocks.findDockCandidate(blk) !== null;
-                } finally {
-                    root.x = rx;
-                    root.y = ry;
-                }
-            };
+        if (x0 === null && view) {
+            // The visible area is crowded. Overlapping a block is fine, so look for any visible
+            // spot away from every dock.
             for (let y = top; y + height <= view.bottom && x0 === null; y += 10) {
                 for (let x = left; x + width <= view.right; x += 10) {
-                    if (!wouldDock(x, y)) {
+                    if (!nearDock(x, y)) {
                         x0 = x;
                         top0 = y;
                         break;

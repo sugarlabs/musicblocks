@@ -3423,34 +3423,44 @@ describe("Palettes edge cases", () => {
         });
 
         describe("when no visible spot is free", () => {
-            function crowd() {
-                // One block fills the whole visible area, and a connected Number sits at the
-                // first spot.
+            // What blockMoved() does to a block dropped near a dock: a compatible one is joined
+            // to, an incompatible one throws it 42 right and 60 down (flow blocks).
+            function realisticBlockMoved(blk) {
+                const me = blocks.blockList[blk];
+                const px = me.container.x + me.docks[0][0];
+                const py = me.container.y + me.docks[0][1];
+                for (const other of blocks.blockList) {
+                    if (other === me) continue;
+                    for (let d = 1; d < other.docks.length; d++) {
+                        const dx = other.container.x + other.docks[d][0] - px;
+                        const dy = other.container.y + other.docks[d][1] - py;
+                        if (dx * dx + dy * dy < 400) {
+                            me.container.x += 42;
+                            me.container.y += 60;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            function crowd(extraDocks = []) {
+                // One block fills the whole visible area. It has an argument input where the
+                // first spot would be, which a flow block cannot join.
                 blocks.blockList = [
-                    makeBlock("number", 120, 20, {
-                        docks: [[0, 0, "numberout"]],
-                        connections: [5]
+                    makeBlock("target", 120, 20, {
+                        docks: [[0, 0, "out"], [0, 0, "numberin"], ...extraDocks],
+                        connections: [null, 5]
                     }),
                     makeBlock("wall", 100, 0, { connections: [null, null] }),
-                    makeBlock("fresh", 10, 10, {
-                        docks: [[0, 0, "numberout"]],
-                        connections: [null]
-                    })
+                    makeBlock("fresh", 10, 10, { connections: [null, null] })
                 ];
                 blocks.blockList[1].width = 700;
                 blocks.blockList[1].height = 100;
                 blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
-                // Docks onto the Number's input when the new block's output is within 30 of it.
-                blocks.findDockCandidate = jest.fn(blk => {
-                    const me = blocks.blockList[blk].container;
-                    const target = blocks.blockList[0].container;
-                    return Math.abs(me.x - target.x) < 30 && Math.abs(me.y - target.y) < 30
-                        ? { targetBlock: 0 }
-                        : null;
-                });
+                blocks.blockMoved = jest.fn(async blk => realisticBlockMoved(blk));
             }
 
-            test("the block stays visible and out of docking range of an occupied input", async () => {
+            test("the block is still fully visible after blockMoved has had its say", async () => {
                 crowd();
 
                 await palettes._placeBlockForKeyboard(2);
@@ -3460,21 +3470,42 @@ describe("Palettes edge cases", () => {
                 expect(fresh.x + 100).toBeLessThanOrEqual(800);
                 expect(fresh.y).toBeGreaterThanOrEqual(0);
                 expect(fresh.y + 40).toBeLessThanOrEqual(100);
-                // The first safe spot, not somewhere the search left the block behind.
-                expect(fresh.x).toBeLessThan(200);
-                expect(blocks.findDockCandidate(2)).toBeNull();
+                // The first spot is next to the target's input, so it was skipped.
+                expect(fresh.x).toBeGreaterThanOrEqual(120 + 30);
             });
 
-            test("only when nothing visible is safe does it go beside everything, still clear", async () => {
-                crowd();
-                // Every visible spot would dock.
-                blocks.findDockCandidate = jest.fn(() => ({ targetBlock: 0 }));
-                // Calls made while searching must not leave the block moved.
+            test("only when nothing visible is safe does it go beside everything", async () => {
+                // Inputs all over the visible area.
+                const carpet = [];
+                for (let x = 0; x <= 800; x += 20) {
+                    for (let y = 0; y <= 100; y += 20) carpet.push([x - 120, y - 20, "numberin"]);
+                }
+                crowd(carpet);
+
                 await palettes._placeBlockForKeyboard(2);
 
-                const fresh = blocks.blockList[2].container;
-                expect(fresh.x).toBeGreaterThanOrEqual(800);
+                expect(blocks.blockList[2].container.x).toBeGreaterThanOrEqual(800);
             });
+        });
+
+        test("an open spot is skipped when another block's dock is right there", async () => {
+            // The block's box is far away, but one of its docks sits at (130, 30).
+            blocks.blockList = [
+                makeBlock("far", 500, 300, {
+                    docks: [
+                        [0, 0, "out"],
+                        [-370, -270, "numberin"]
+                    ],
+                    connections: [null, null]
+                }),
+                makeBlock("fresh", 10, 10, { connections: [null, null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+
+            await palettes._placeBlockForKeyboard(1);
+
+            const fresh = blocks.blockList[1].container;
+            expect(Math.hypot(fresh.x - 130, fresh.y - 30)).toBeGreaterThanOrEqual(30);
         });
 
         test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {
