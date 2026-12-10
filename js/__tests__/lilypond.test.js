@@ -385,6 +385,33 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("f'4 ");
     });
 
+    test("should end a tuplet at a key change inside it", () => {
+        logo.notation.notationStaging[turtle] = [
+            tripletNote("C4"),
+            "key",
+            "G",
+            "major",
+            tripletNote("D4"),
+            tripletNote("E4")
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("{ c' 8}  \\key g \\major\n");
+        expect(logo.notationNotes[turtle]).toContain("{ d' 8e' 8} ");
+    });
+
+    test("should end an unfinished tuplet at a key change after it", () => {
+        logo.notation.notationStaging[turtle] = [
+            tripletNote("C4"),
+            tripletNote("D4"),
+            "key",
+            "D",
+            "minor",
+            [["E4"], 4, 0, null, 0, -1, false]
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("{ c' 8d' 8}  \\key d \\minor\ne'4 ");
+    });
+
     test("should wrap a forever loop in repeat bars that run to the end of the voice", () => {
         logo.notation.notationStaging[turtle] = [
             [["C4"], 4, 0, null, 0, -1, false],
