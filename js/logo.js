@@ -1492,7 +1492,7 @@ class Logo {
     /** Cancels every queued Input, or only those belonging to one turtle. */
     cancelInputRequests(turtle) {
         for (const request of this.inputRequests.slice()) {
-            if (turtle !== undefined && request.turtle !== turtle) continue;
+            if (turtle !== undefined && String(request.turtle) !== String(turtle)) continue;
             request.cancel();
             const tur = this.turtles.ithTurtle(request.turtle);
             if (tur._inputRequest === request) tur._inputRequest = null;
@@ -1512,7 +1512,11 @@ class Logo {
         if (tur._inputRequest) {
             const request = tur._inputRequest;
             tur._inputRequest = null;
-            if (request.runTime === this.time && request.continuation && !this.stopTurtle) {
+            if (
+                request.runGeneration === this.runGeneration &&
+                request.continuation &&
+                !this.stopTurtle
+            ) {
                 const { blk, flow, arg } = request.continuation;
                 this.runFromBlock(this, turtle, blk, flow, arg);
             }
@@ -2410,7 +2414,7 @@ class Logo {
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
 
-        if (tur._inputRequest && tur._inputRequest.runTime === logo.time) {
+        if (tur._inputRequest && tur._inputRequest.runGeneration === logo.runGeneration) {
             if (tur._inputRequest.continuation) {
                 // Set mouse may dispatch another stack while Input is unanswered.
                 tur.queue.unshift(Queue.obtain(blk, 1, null, receivedArg));

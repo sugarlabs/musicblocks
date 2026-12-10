@@ -79,7 +79,7 @@ function setupSensorsBlocks(activity) {
             tur.doWait(0);
 
             let queue = logo.inputRequests;
-            if (!queue || queue[0]?.runTime !== logo.time) {
+            if (!queue || queue[0]?.runGeneration !== logo.runGeneration) {
                 const stale = queue || [];
                 queue = [];
                 logo.inputRequests = queue;
@@ -89,6 +89,7 @@ function setupSensorsBlocks(activity) {
             // Display the input form.
             const inputElem = document.createElement("input");
             inputElem.id = "textLabel";
+            inputElem.dataset.inputRequest = "true";
             inputElem.className = "input";
             inputElem.type = "text";
             inputElem.value = "";
@@ -108,7 +109,7 @@ function setupSensorsBlocks(activity) {
                 inputElem.style.top = turtleObj.container.y + "px";
             }
             const request = {
-                runTime: logo.time,
+                runGeneration: logo.runGeneration,
                 continuation: null,
                 turtle,
                 show() {
@@ -143,7 +144,7 @@ function setupSensorsBlocks(activity) {
                 if (
                     event.key === "Enter" &&
                     logo.inputRequests === queue &&
-                    request.runTime === logo.time &&
+                    request.runGeneration === logo.runGeneration &&
                     queue[0] === request
                 ) {
                     // RETURN

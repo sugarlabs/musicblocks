@@ -2433,8 +2433,8 @@ describe("Logo runLogoCommands", () => {
         const secondCancel = jest.fn();
         const earlierCancel = jest.fn();
         logo.inputRequests.push({ turtle: 0, cancel: earlierCancel });
-        turtle0._inputRequest = { runTime: logo.time, cancel: firstCancel };
-        turtle1._inputRequest = { runTime: logo.time, cancel: secondCancel };
+        turtle0._inputRequest = { runGeneration: logo.runGeneration, cancel: firstCancel };
+        turtle1._inputRequest = { runGeneration: logo.runGeneration, cancel: secondCancel };
         logo.runLogoCommands(null, null);
         expect(earlierCancel).toHaveBeenCalledTimes(1);
         expect(firstCancel).toHaveBeenCalledTimes(1);
@@ -4378,11 +4378,13 @@ describe("Logo clearTurtleRun", () => {
     test("holds an Input continuation beyond the old timeout until answered", () => {
         jest.useFakeTimers();
         try {
-            turtle0._inputRequest = { runTime: logo.time, continuation: null };
+            logo.time = 123;
+            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 4, 1, ["answer"]);
             jest.advanceTimersByTime(180000);
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
             expect(logo.timerManager.activeTimeoutCount).toBe(0);
+            logo.time = 0;
             logo.clearTurtleRun(0);
             jest.runOnlyPendingTimers();
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 4, 1, ["answer"]);
@@ -4404,7 +4406,7 @@ describe("Logo clearTurtleRun", () => {
                 });
                 return block;
             });
-            turtle0._inputRequest = { runTime: logo.time, continuation: null };
+            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 0, 1, ["answer"]);
             logo.runFromBlock(logo, 0, 1, 1, ["sent"]);
             logo.runFromBlock(logo, 0, 2, 1, ["later"]);
@@ -4441,7 +4443,7 @@ describe("Logo clearTurtleRun", () => {
                 logo.blockList = [returnBlock, caller, dispatched];
                 turtle0.queue = [Queue.obtain(1, 1, null, null)];
                 turtle0.actionBoundaries = boundaries;
-                turtle0._inputRequest = { runTime: logo.time, continuation: null };
+                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
                 logo.runFromBlock(logo, 0, 0, 1, null);
                 logo.runFromBlock(logo, 0, 2, 1, null);
                 logo.clearTurtleRun(0);
@@ -4484,7 +4486,7 @@ describe("Logo clearTurtleRun", () => {
             }
             input.protoblock.flow = jest.fn(() => {
                 executed.push("input");
-                turtle0._inputRequest = { runTime: logo.time, continuation: null };
+                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
             });
             logo.blockList = [
                 outerCall,
