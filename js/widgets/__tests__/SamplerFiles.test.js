@@ -152,7 +152,7 @@ describe("SamplerFiles", () => {
             return widget;
         };
 
-        test.each(["", "application/octet-stream"])("validates WAV bytes for type %s", type => {
+        const makeWave = () => {
             const bytes = Buffer.alloc(46);
             bytes.write("RIFF");
             bytes.writeUInt32LE(38, 4);
@@ -166,6 +166,11 @@ describe("SamplerFiles", () => {
             bytes.writeUInt16LE(16, 34);
             bytes.write("data", 36);
             bytes.writeUInt32LE(2, 40);
+            return bytes;
+        };
+
+        test.each(["", "application/octet-stream"])("validates WAV bytes for type %s", type => {
+            const bytes = makeWave();
             const widget = makeUploadWidget();
             widget.handleFiles({ name: "sample.wav", type });
             readers[0].result = `data:${type};base64,${bytes.toString("base64")}`;
@@ -173,6 +178,86 @@ describe("SamplerFiles", () => {
             expect(widget.sampleData).toBe(`data:audio/wav;base64,${bytes.toString("base64")}`);
             expect(widget._addSample).toHaveBeenCalledTimes(1);
             expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ["zero channels", bytes => bytes.writeUInt16LE(0, 22)],
+            ["zero sample rate", bytes => bytes.writeUInt32LE(0, 24)],
+            ["zero alignment", bytes => bytes.writeUInt16LE(0, 32)],
+            ["zero bit depth", bytes => bytes.writeUInt16LE(0, 34)],
+            ["invalid alignment", bytes => bytes.writeUInt16LE(4, 32)],
+            ["invalid byte rate", bytes => bytes.writeUInt32LE(8000, 28)],
+            [
+                "partial trailing chunk",
+                bytes => {
+                    const result = Buffer.concat([bytes, Buffer.from("JUNK")]);
+                    result.writeUInt32LE(result.length - 8, 4);
+                    return result;
+                }
+            ],
+            [
+                "missing chunk padding",
+                bytes => {
+                    const result = bytes.subarray(0, 45);
+                    result.writeUInt32LE(37, 4);
+                    result.writeUInt32LE(1, 40);
+                    return result;
+                }
+            ]
+        ])("rejects generic WAV with %s", (name, mutate) => {
+            let bytes = makeWave();
+            const result = mutate(bytes);
+            if (Buffer.isBuffer(result)) bytes = result;
+            const widget = makeUploadWidget();
+            widget.handleFiles({ name: "sample.wav", type: "" });
+            readers[0].result = `data:application/octet-stream;base64,${bytes.toString("base64")}`;
+            readers[0].onload();
+            expect(widget._addSample).not.toHaveBeenCalled();
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Upload failed: Sample is not a .wav file.",
+                undefined
+            );
+        });
+
+        test.each(["unknown padded chunk", "non-PCM encoding"])("accepts %s", variant => {
+            let bytes = makeWave();
+            if (variant === "unknown padded chunk") {
+                const chunk = Buffer.alloc(10);
+                chunk.write("JUNK");
+                chunk.writeUInt32LE(1, 4);
+                bytes = Buffer.concat([bytes, chunk]);
+                bytes.writeUInt32LE(bytes.length - 8, 4);
+            } else {
+                // Preserve non-PCM WAV encoding support.
+                bytes.writeUInt16LE(6, 20);
+                bytes.writeUInt32LE(8000, 28);
+                bytes.writeUInt16LE(1, 32);
+                bytes.writeUInt16LE(8, 34);
+            }
+            const widget = makeUploadWidget();
+            widget.handleFiles({ name: "sample.wav", type: "" });
+            readers[0].result = `data:application/octet-stream;base64,${bytes.toString("base64")}`;
+            readers[0].onload();
+            expect(widget._addSample).toHaveBeenCalledTimes(1);
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("reports oversized generic uploads before decoding them", () => {
+            const widget = makeUploadWidget();
+            const decode = jest.spyOn(global, "atob");
+            try {
+                widget.handleFiles({ name: "large.wav", type: "" });
+                readers[0].result = "data:application/octet-stream;base64," + "x".repeat(1333334);
+                readers[0].onload();
+                expect(decode).not.toHaveBeenCalled();
+                expect(widget._addSample).not.toHaveBeenCalled();
+                expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                    "Warning: Your sample cannot be loaded because it is >1MB.",
+                    undefined
+                );
+            } finally {
+                decode.mockRestore();
+            }
         });
 
         test.each(["not a wave", "RIFFxxxxWAVE", ""])("rejects generic non-WAV data %s", bytes => {
