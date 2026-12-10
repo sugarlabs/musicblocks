@@ -24,10 +24,12 @@ const defaultVolume = 50;
 // velocities vary a little from note to note does not get a block before every note.
 const volumeStep = 10;
 
+const shortestStandardDuration = 1 / 128;
+
 // Note values an imported note can take, in whole notes. Plain values come first, so a length
 // exactly between two values keeps the plain one. Dotted values stop at 3/32 and triplets at
-// 1/12: shorter ones sit so close to the plain values that a note played slightly short, or the
-// 0.01 s rounding of note times, would snap it to the wrong one.
+// 1/12: shorter ones sit so close to the plain values that a note played slightly short would
+// snap to the wrong one.
 const standardDurations = [
     { value: "1/1", duration: 1 },
     { value: "1/2", duration: 0.5 },
@@ -36,7 +38,7 @@ const standardDurations = [
     { value: "1/16", duration: 0.0625 },
     { value: "1/32", duration: 0.03125 },
     { value: "1/64", duration: 0.015625 },
-    { value: "1/128", duration: 0.0078125 },
+    { value: "1/128", duration: shortestStandardDuration },
     // dotted
     { value: "3/2", duration: 1.5 },
     { value: "3/4", duration: 0.75 },
@@ -84,7 +86,7 @@ const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const getNoteValue = length => {
     const error = ([n, d]) => Math.abs(n / d - length);
     const closest = getClosestStandardNoteValue(length);
-    if (length <= 1 / 128 || error(closest) <= 1 / 32) return closest;
+    if (length <= shortestStandardDuration || error(closest) <= 1 / 32) return closest;
 
     const plain = length >= 1 ? [Math.floor(length), 1] : [1, 2 ** Math.ceil(-Math.log2(length))];
     const [n, d] = getNoteValue(length - plain[0] / plain[1]);
@@ -135,6 +137,9 @@ class MidiTranscriber {
         this.instruments = [];
         this.trackNames = [];
 
+        // MIDI tempo is an integer number of microseconds per quarter note. One tick
+        // therefore spans an integer number of these units at every tempo in the file.
+        this.timeUnitsPerSecond = 1_000_000 * (this.midi.header.ppq || 1);
         this.tempos = this.midi.header.tempos || [];
         // The project plays at the tempo in force when the file starts, which is 120 bpm until
         // the first tempo event.
@@ -158,6 +163,11 @@ class MidiTranscriber {
         this.tempoSegments = this.buildTempoSegments();
     }
 
+    // Normalize floating-point seconds from the decoder without merging distinct MIDI ticks.
+    boundarySeconds(seconds) {
+        return Math.round(seconds * this.timeUnitsPerSecond) / this.timeUnitsPerSecond;
+    }
+
     buildTempoSegments() {
         const ppq = this.midi.header.ppq;
         const segments = [];
@@ -170,7 +180,7 @@ class MidiTranscriber {
         }
         for (const tempo of this.tempos) {
             segments.push({
-                start: Math.round(midiTicksToSeconds(tempo.ticks, this.tempos, ppq) * 100) / 100,
+                start: this.boundarySeconds(midiTicksToSeconds(tempo.ticks, this.tempos, ppq)),
                 bpm: Math.round(tempo.bpm)
             });
         }
@@ -181,7 +191,7 @@ class MidiTranscriber {
     tempoSegmentIndexAt(seconds) {
         let idx = 0;
         for (let i = 0; i < this.tempoSegments.length; i++) {
-            if (this.tempoSegments[i].start > seconds + 1e-9) break;
+            if (this.tempoSegments[i].start > seconds) break;
             idx = i;
         }
         return idx;
@@ -217,8 +227,8 @@ class MidiTranscriber {
         const chords = new Map();
         for (const note of track.notes) {
             const [noteStart, noteEnd] = this.noteSeconds(note);
-            const start = Math.round(noteStart * 100) / 100;
-            const end = Math.round(noteEnd * 100) / 100;
+            const start = this.boundarySeconds(noteStart);
+            const end = this.boundarySeconds(noteEnd);
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
                 continue;
             }
@@ -246,17 +256,15 @@ class MidiTranscriber {
         return schedules;
     }
 
-    noteValueForInterval(seconds, bpm, preserveDuration) {
-        if (!preserveDuration) return getClosestStandardNoteValue(this.wholeNotesAt(seconds, bpm));
-        // Independent voices must keep a common clock. Quantising each voice's rests
-        // separately would shift its later attacks relative to the sustained voice.
-        // Schedule boundaries use centiseconds and tempo segments use integer BPM.
-        const numerator = Math.round(seconds * 100) * bpm;
-        const denominator = 24000;
-        let a = numerator;
-        let b = denominator;
-        while (b !== 0) [a, b] = [b, a % b];
-        return [numerator / a, denominator / a];
+    // Convert a clock interval to an exact note value at its playback BPM.
+    // Reduce the elapsed time before multiplying by the BPM.
+    noteValueForInterval(seconds, bpm) {
+        const elapsed = Math.round(seconds * this.timeUnitsPerSecond);
+        const unitsPerWholeNoteAtOneBpm = 240 * this.timeUnitsPerSecond;
+        const divisor = gcd(elapsed, unitsPerWholeNoteAtOneBpm);
+        const denominator = unitsPerWholeNoteAtOneBpm / divisor;
+        const bpmDivisor = gcd(bpm, denominator);
+        return [(elapsed / divisor) * (bpm / bpmDivisor), denominator / bpmDivisor];
     }
 
     atNoteLimit() {
@@ -468,6 +476,16 @@ class MidiTranscriber {
             if (this.stopProcessing) break; // Exit inner loop if flag is set
             const { notes, start, end } = sched[i];
             const duration = end - start;
+            const segIndex = this.tempoSegmentIndexAt(start);
+            const bpm = this.tempoSegments[segIndex].bpm;
+            const isRest = notes[0].name === "R";
+            const isShort = this.wholeNotesAt(duration, bpm) < shortestStandardDuration;
+            // A short sounding note keeps its own duration. A rest catches up to its endpoint.
+            const durationToWrite =
+                preserveDuration || (isShort && !isRest) ? duration : end - written;
+            // The previous note may have rounded up to the end of the rest.
+            if (isShort && isRest && this.boundarySeconds(durationToWrite) <= 0) continue;
+
             noteSum += duration;
             const isLastNoteInBlock =
                 noteSum >= 16 || (this.noteblockCount > 0 && this.noteblockCount % 24 === 0);
@@ -488,11 +506,9 @@ class MidiTranscriber {
             // follows the file's own tempo map via noteSeconds()/buildSchedules(), unaffected
             // by this). jsONON is append-only, so later indices just shift to make room; no
             // renumbering of already-pushed blocks is needed.
-            const segIndex = this.tempoSegmentIndexAt(start);
             let tempoVspaceEntry = null;
             if (segIndex !== appliedTempoIndex) {
                 const tempoBase = baseIdx;
-                const tempoBpm = this.tempoSegments[segIndex].bpm;
                 currentActionBlock.push(
                     [
                         tempoBase,
@@ -505,7 +521,7 @@ class MidiTranscriber {
                     // beats of the time signature's note value (see MeterActions.setBPM).
                     [
                         tempoBase + 1,
-                        ["number", { value: (tempoBpm * this.currentMidiTimeSignature[1]) / 4 }],
+                        ["number", { value: (bpm * this.currentMidiTimeSignature[1]) / 4 }],
                         0,
                         0,
                         [tempoBase]
@@ -558,10 +574,10 @@ class MidiTranscriber {
             if (k !== 0) val = val + 2;
             if (tempoVspaceEntry) tempoVspaceEntry[4][1] = val;
 
-            const bpm = this.tempoSegments[segIndex].bpm;
-            const obj = preserveDuration
-                ? this.noteValueForInterval(duration, bpm, true)
-                : getNoteValue(this.wholeNotesAt(end - written, bpm));
+            const obj =
+                preserveDuration || isShort
+                    ? this.noteValueForInterval(durationToWrite, bpm)
+                    : getNoteValue(this.wholeNotesAt(durationToWrite, bpm));
             if (!preserveDuration) written += (obj[0] / obj[1]) * (240 / bpm);
 
             const pitches = this.getPitch(val + 5, notes, val, isPercussionTrack);

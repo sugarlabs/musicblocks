@@ -962,17 +962,6 @@ describe("transcribeMidi", () => {
                     [1, []],
                     [1, ["E4"]]
                 ]
-            ],
-            [
-                "notes collapsed by centisecond rounding",
-                [
-                    [60, 0, 0.001],
-                    [64, 1, 2]
-                ],
-                [
-                    [1, []],
-                    [1, ["E4"]]
-                ]
             ]
         ])(
             "preserves %s through MIDI decoding and block generation",
@@ -981,19 +970,38 @@ describe("transcribeMidi", () => {
                 expect(events).toEqual(expected);
                 expect(attacksOf(playback)).toEqual(
                     parsed.tracks[0].notes
-                        .filter(
-                            note =>
-                                Math.round((note.time + note.duration) * 100) >
-                                Math.round(note.time * 100)
-                        )
+                        .filter(note => note.durationTicks > 0)
                         .map(note => [note.name, note.time, note.time + note.duration])
                         .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2])
                 );
             }
         );
 
+        it("keeps a staggered attack separate from a chord within the same centisecond", async () => {
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            // C and G start together. E starts three ticks (3.125 ms) later.
+            for (const [midi, ticks] of [
+                [60, 96],
+                [67, 96],
+                [64, 99]
+            ]) {
+                track.addNote({ midi, ticks, durationTicks: 288 });
+            }
+
+            await transcribeMidi(new Midi(file.toArray()));
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(blocks.filter(b => blockName(b) === "start")).toHaveLength(2);
+            expect(attacksOf(readPlayback(blocks))).toEqual([
+                ["C4", 0.1, 0.4],
+                ["G4", 0.1, 0.4],
+                ["E4", 0.103125, 0.403125]
+            ]);
+        });
+
         it("does not create an empty action or start stack for a track with no playable notes", async () => {
-            const { events, blocks } = await importNotes([[60, 0, 0.001]]);
+            const { events, blocks } = await importNotes([[60, 0, 0]]);
             expect(events).toEqual([]);
             expect(blocks).toEqual([]);
         });
@@ -1030,7 +1038,7 @@ describe("transcribeMidi", () => {
         it("skips an unplayable track without mixing subsequent tracks or their instruments", async () => {
             const file = new Midi();
             file.header.setTempo(120);
-            file.addTrack().addNote({ midi: 60, time: 0, duration: 0.001 });
+            file.addTrack().addNote({ midi: 60, time: 0, duration: 0 });
             const piano = file.addTrack();
             piano.instrument.number = 0;
             piano.addNote({ midi: 60, time: 0, duration: 2 });
@@ -1164,6 +1172,59 @@ describe("transcribeMidi", () => {
             const setbpms = blocks.filter(block => blockName(block) === "setbpm3");
             return setbpms.slice(0, -1).map(setbpm => decodeTempo(byIndex, setbpm));
         };
+
+        it("imports a 128th note whose endpoints round to the same centisecond", async () => {
+            // PPQ 480 at 240 bpm: C4 spans ticks 184–199 (95.833–103.646 ms).
+            const file = new Midi();
+            file.header.setTempo(240);
+            const track = file.addTrack();
+            track.addNote({ midi: 60, ticks: 184, durationTicks: 15 });
+            track.addNote({ midi: 67, ticks: 480, durationTicks: 120 });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+            expect(attacks[0][2] - attacks[0][1]).toBeCloseTo(1 / 128, 8);
+        });
+
+        it.each([
+            [480, 481, 1],
+            [479, 480, 0],
+            [479, 481, 1]
+        ])(
+            "preserves the next single-voice attack after C4 ends at tick %i and G4 starts at tick %i",
+            async (c4End, g4Start, restCount) => {
+                const file = new Midi();
+                file.header.setTempo(120);
+                const track = file.addTrack();
+                track.addNote({ midi: 60, ticks: 0, durationTicks: c4End });
+                track.addNote({ midi: 67, ticks: g4Start, durationTicks: PPQ });
+
+                const blocks = await importBlocks(new Midi(file.toArray()));
+                expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(1);
+                const attacks = attacksOf(readPlayback(blocks));
+                expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+                expect(attacks[1][1]).toBeCloseTo(g4Start / (2 * PPQ), 8);
+                expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(
+                    restCount
+                );
+            }
+        );
+
+        it("keeps a one-tick note and rest before the next single-voice attack", async () => {
+            const file = new Midi();
+            file.header.setTempo(120);
+            const track = file.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 1 });
+            track.addNote({ midi: 67, ticks: 2, durationTicks: PPQ });
+
+            const blocks = await importBlocks(new Midi(file.toArray()));
+            const attacks = attacksOf(readPlayback(blocks));
+            expect(attacks.map(([pitch]) => pitch)).toEqual(["C4", "G4"]);
+            expect(attacks[1][1]).toBeCloseTo(2 / (2 * PPQ), 7);
+            expect(attacks[0][2]).toBeCloseTo(1 / (2 * PPQ), 8);
+            expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+        });
 
         it.each([40, 60, 72, 90, 120, 140, 180, 208])(
             "keeps quarter, eighth, half and whole notes at %i bpm",
