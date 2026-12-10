@@ -128,6 +128,24 @@ describe("MusicKeyboardPlayback", () => {
         );
     });
 
+    test("preserves independent chord durations in the first and later columns", () => {
+        const first = column(["C4", "E4"], 1 / 4);
+        first.duration = [1 / 4, 1 / 2];
+        const second = column(["D4", "E4"], 1 / 4, ["whiteRow1", "whiteRow2"]);
+        second.duration = [1 / 2, 1 / 4];
+        const keyboard = makeKeyboard(() => [first, second]);
+        keyboard.playAll();
+        jest.advanceTimersByTime(1002);
+        expect(
+            keyboard.activity.logo.synth.trigger.mock.calls.map(call => [call[1], call[2]])
+        ).toEqual([
+            ["C4", 0.5],
+            ["E4", 1],
+            ["D4", 1],
+            ["E4", 0.5]
+        ]);
+    });
+
     test("plays each column for its note value at the tempo", () => {
         const selectedNotes = [
             column(["C4"], 1 / 4),

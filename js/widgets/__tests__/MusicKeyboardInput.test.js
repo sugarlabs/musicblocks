@@ -386,6 +386,40 @@ describe("MusicKeyboardInput", () => {
     });
 
     describe("computer keyboard", () => {
+        test("records each chord key until its own release", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(50);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(450);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            jest.advanceTimersByTime(550);
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.25],
+                [start, 0.5]
+            ]);
+        });
+
+        test("does not group a later overlapping key with an earlier chord", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.5],
+                [start + 500, 0.25]
+            ]);
+        });
+
         test("records how long a key was held as a note value at the tempo", () => {
             const keyboard = makeKeyboard();
             // A 6/8 meter does not change how long a note is.
