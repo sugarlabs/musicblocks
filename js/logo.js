@@ -1197,6 +1197,11 @@ class Logo {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
         }
 
+        // A Return in an action run with Do leaves its value on the stack.
+        // Only a value pushed while this action runs belongs to this Calculate.
+        const returns = this.returns[turtle];
+        const returnsLength = returns.length;
+
         tur.calculating++;
         try {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
@@ -1206,7 +1211,13 @@ class Logo {
             tur.butNotThese = butNotThese;
         }
 
-        return this.returns[turtle].pop();
+        if (returns.length <= returnsLength) {
+            return undefined;
+        }
+
+        const value = returns.pop();
+        returns.length = returnsLength;
+        return value;
     }
 
     /**

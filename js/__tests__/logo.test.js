@@ -4253,6 +4253,31 @@ describe("Logo runCalculation", () => {
         expect(logo.returns[0]).toEqual([]);
     });
 
+    test("does not return a value left by an action run with Do", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [makeFlowBlock("print")];
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("returns its own value even when an earlier value is on the stack", () => {
+        logo.returns[0] = [7];
+        logo.blockList = [returnBlock(3)];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
+    test("drops extra values pushed while the action runs", () => {
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            logo.returns[0].push(4, 5);
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(5);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
     test("passes the action args to the action", () => {
         const spy = jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
             logo.returns[0].push(1);
