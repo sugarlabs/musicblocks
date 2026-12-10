@@ -552,6 +552,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             });
             mockActivity.planet.planet = { OfflineCommitManager: { commitAfterPending } };
             const saving = gitDropdown._doCommit("my-repo", "my-key", "New save");
+            const originalHash = gitDropdown._simpleHash(mockActivity.prepareExport());
             expect(global.fetch).not.toHaveBeenCalled();
             mockActivity.prepareExport.mockReturnValue("different project data");
             resume();
@@ -564,6 +565,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             );
             const request = global.fetch.mock.calls.find(call => call[1]?.method === "PUT");
             expect(JSON.parse(request[1].body).projectData).toEqual({ blocks: ["note1"] });
+            expect(gitDropdown._getLastSavedHash()).toBe(originalHash);
         });
 
         test("does not bypass a failed pending sync with an online write", async () => {
@@ -575,6 +577,29 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             };
             expect(await gitDropdown._doCommit("my-repo", "my-key", "New save")).toBe(false);
             expect(global.fetch).not.toHaveBeenCalled();
+        });
+
+        test("keeps the captured snapshot offline when draft synchronization loses connectivity", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const snapshot = gitDropdown._getProjectData();
+            const fallback = jest.spyOn(gitDropdown, "_saveOfflineDraft").mockResolvedValue(true);
+            mockActivity.planet.planet = {
+                OfflineCommitManager: {
+                    commitAfterPending: jest
+                        .fn()
+                        .mockRejectedValue(new Error("ERROR_CONNECTION_FAILURE"))
+                }
+            };
+            expect(await gitDropdown._doCommit("repo", "key", "save")).toBe(true);
+            expect(global.fetch).not.toHaveBeenCalled();
+            expect(fallback).toHaveBeenCalledWith(
+                "repo",
+                "key",
+                snapshot,
+                "save",
+                undefined,
+                expect.any(String)
+            );
         });
 
         test("commits to backend online and updates session hashes", async () => {

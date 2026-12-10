@@ -467,6 +467,16 @@ class OfflineCommitManager {
         return this._queueProjectOperation(projectId, async () => {
             if (pending.size > 0) {
                 const result = await this._syncPending(projectId, repoName, hashedKey, pending);
+                if (result.synced > 0) {
+                    try {
+                        window.parent?.postMessage(
+                            { type: "MB_SYNC_COMPLETE", synced: result.synced },
+                            "*"
+                        );
+                    } catch (_) {
+                        /* cross-origin guard */
+                    }
+                }
                 if (!result.success)
                     throw new Error(result.error || "Pending saves could not sync");
             }

@@ -671,6 +671,13 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
+        let savedHash;
+        try {
+            const exported = this.activity.prepareExport();
+            if (exported) savedHash = this._simpleHash(exported);
+        } catch (_) {
+            // Dirty checking is best-effort.
+        }
         const projectId = this._getProjectGitData()?.projectId;
         const thumbnail = this._getThumbnail();
 
@@ -684,7 +691,8 @@ class GitDropdownUI {
                 hashedKey,
                 projectData,
                 commitMessage,
-                projectId
+                projectId,
+                savedHash
             );
         }
 
@@ -726,7 +734,7 @@ class GitDropdownUI {
                     throw new Error(err.message || `HTTP ${res.status}`);
                 }
 
-                this.onSaveLocally(projectId);
+                if (savedHash && this._isOpenProject(projectId)) this._setLastSavedHash(savedHash);
                 localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
                 localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
                 this._prefetchCommits(); // Refresh cache after a new commit
@@ -752,7 +760,8 @@ class GitDropdownUI {
                         hashedKey,
                         projectData,
                         commitMessage,
-                        projectId
+                        projectId,
+                        savedHash
                     );
                 } else {
                     // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
@@ -770,6 +779,16 @@ class GitDropdownUI {
         try {
             return await offlineManager.commitAfterPending(projectId, repoName, hashedKey, save);
         } catch (error) {
+            if (error.message === "ERROR_CONNECTION_FAILURE" || this._isOffline()) {
+                return this._saveOfflineDraft(
+                    repoName,
+                    hashedKey,
+                    projectData,
+                    commitMessage,
+                    projectId,
+                    savedHash
+                );
+            }
             console.error("[GitDropdownUI] Pending saves could not sync:", error);
             this._showToast(
                 _("Could not save this moment — the server returned an error."),
@@ -790,7 +809,7 @@ class GitDropdownUI {
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId) {
+    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId, savedHash) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
@@ -817,7 +836,8 @@ class GitDropdownUI {
         try {
             const result = await this._waitForMessage("MB_OFFLINE_COMMIT_RESULT");
             if (result.success) {
-                this.onSaveLocally(projectId);
+                if (savedHash && this._isOpenProject(projectId)) this._setLastSavedHash(savedHash);
+                else if (!savedHash) this.onSaveLocally(projectId);
                 this._showToast(_("Saved offline ✔ — will sync when you reconnect."), "success");
                 return true;
             } else if (result.error === "OFFLINE_DRAFT_CAP_REACHED") {
