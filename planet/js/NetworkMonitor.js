@@ -23,8 +23,9 @@
  *
  * Solution:
  *   A lightweight fetch probe is sent to the backend's /health endpoint
- *   (4-second timeout, no-cors). If it succeeds → online. If it throws
- *   (network error, timeout, CORS block) → offline.
+ *   (4-second timeout). Successful responses indicate online. A 404 or 405
+ *   also indicates reachability when a backend does not support HEAD /health.
+ *   Other HTTP errors and failed requests indicate offline.
  *   Probes fire on construction, on every browser online/offline event,
  *   and every 30 seconds in the background.
  *
@@ -87,7 +88,7 @@ class NetworkMonitor {
                 signal: controller.signal
             });
             clearTimeout(timer);
-            nowOnline = response.ok;
+            nowOnline = response.ok || response.status === 404 || response.status === 405;
         } catch (_) {
             // fetch throws on network error OR abort (timeout) → offline
             nowOnline = false;
