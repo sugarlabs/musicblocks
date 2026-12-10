@@ -2843,6 +2843,98 @@ describe("Block Foundation", () => {
             expect(block.text.text).toBe("this is a...");
         });
 
+        it("trims a store-in name when the edit is committed", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "box";
+            block._capturedInitialValue = "box";
+            block.label = { value: " myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "box" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+            mockBlocksForRename.newStorein2Block = jest.fn();
+            mockBlocksForRename.newNamedboxBlock = jest.fn();
+            mockBlocksForRename.renameBoxes = jest.fn();
+            mockBlocksForRename.renameNamedboxes = jest.fn();
+            mockBlocksForRename.renameStoreinBoxes = jest.fn();
+            mockBlocksForRename.renameStorein2Boxes = jest.fn();
+            mockBlocksForRename.palettes = {
+                hide: jest.fn(),
+                show: jest.fn(),
+                updatePalettes: jest.fn()
+            };
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(mockBlocksForRename.newStorein2Block).toHaveBeenCalledWith("myBox");
+            expect(mockBlocksForRename.newNamedboxBlock).toHaveBeenCalledWith("myBox");
+        });
+
+        it("trims a box name on blur after it was updated while typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            global.docById.mockReturnValue({ style: {} });
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "myBox";
+            block._capturedInitialValue = "myBox";
+            block.label = { value: "myBox ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "myBox" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "box",
+                connections: [null, 2]
+            };
+
+            block._labelChanged(false, true);
+            expect(block.value).toBe("myBox ");
+            expect(block.label.value).toBe("myBox ");
+
+            block._labelChanged(true, true);
+
+            expect(block.value).toBe("myBox");
+            expect(block.label.value).toBe("myBox");
+            expect(block.text.text).toBe("myBox");
+        });
+
+        it("leaves a store-in name untrimmed while the user is still typing", () => {
+            global.getTextWidth.mockReturnValue(10);
+            block.blocks = mockBlocksForRename;
+            block.name = "text";
+            block.blockIndex = 2;
+            block.value = "my";
+            block._capturedInitialValue = "my";
+            block.label = { value: "my ", style: {} };
+            block.labelattr = null;
+            block.connections = [1];
+            block.text = { text: "my" };
+            block.container = { setChildIndex: jest.fn(), children: { length: 1 } };
+            block.updateCache = jest.fn();
+            mockBlocksForRename.blockList[1] = {
+                name: "storein",
+                connections: [null, 2, null, null]
+            };
+
+            block._labelChanged(false, true);
+
+            expect(block.label.value).toBe("my ");
+            expect(block.value).toBe("my ");
+        });
+
         it("_labelChanged storein/action wideLabel truncation", () => {
             global.getTextWidth.mockReturnValue(500); // Forces > TEXTWIDTH
             block.name = "storein";
@@ -3133,6 +3225,31 @@ describe("Block Foundation", () => {
             expect(el.id).toBe("accessible-block-0");
         });
 
+        it.each(["hidden", "hiddennoflow"])(
+            "_setupAccessibleElement skips the invisible %s connector block",
+            name => {
+                const hiddenBlock = new Block(
+                    { name, staticLabels: [], image: "", docks: [] },
+                    testBlocks
+                );
+                hiddenBlock.blockIndex = 5;
+                hiddenBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+
+                expect(hiddenBlock._setupAccessibleElement()).toBeNull();
+                expect(hiddenBlock.accessibleElement).toBeFalsy();
+                expect(document.getElementById("accessible-block-5")).toBeNull();
+            }
+        );
+
+        it("_setupAccessibleElement removes a stale element when the block becomes hidden", () => {
+            block._setupAccessibleElement();
+            expect(document.getElementById("accessible-block-0")).not.toBeNull();
+
+            block.name = "hidden";
+            expect(block._setupAccessibleElement()).toBeNull();
+            expect(document.getElementById("accessible-block-0")).toBeNull();
+        });
+
         it("activate dispatches synthetic click event to container", () => {
             block.activate();
             expect(block.container.dispatchEvent).toHaveBeenCalledWith(
@@ -3178,6 +3295,270 @@ describe("Block Foundation", () => {
             const spaceEvent = new KeyboardEvent("keydown", { key: " ", bubbles: true });
             el.dispatchEvent(spaceEvent);
             expect(activateSpy).toHaveBeenCalledTimes(2);
+        });
+
+        describe("keyboard collapse and expand", () => {
+            const press = (el, key, init = {}) =>
+                el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+
+            beforeEach(() => {
+                block.isCollapsible = jest.fn().mockReturnValue(true);
+                block.collapseToggle = jest.fn();
+                block.activate = jest.fn();
+            });
+
+            it("Shift+Enter and Shift+Space toggle collapse instead of activating", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                press(el, " ", { shiftKey: true });
+
+                expect(block.collapseToggle).toHaveBeenCalledTimes(2);
+                expect(block.activate).not.toHaveBeenCalled();
+            });
+
+            it("plain Enter and Space still activate a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter");
+                press(el, " ");
+
+                expect(block.activate).toHaveBeenCalledTimes(2);
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+            });
+
+            it("Shift+Enter on a block that cannot collapse just activates it", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+
+                expect(block.collapseToggle).not.toHaveBeenCalled();
+                expect(block.activate).toHaveBeenCalledTimes(1);
+            });
+
+            it("reports aria-expanded for a collapsible block", () => {
+                const el = block._setupAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapsed = true;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                block.collapsed = false;
+                block._updateAccessibleElement();
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("leaves aria-expanded off a block that cannot collapse", () => {
+                block.isCollapsible.mockReturnValue(false);
+                const el = block._setupAccessibleElement();
+
+                expect(el.hasAttribute("aria-expanded")).toBe(false);
+            });
+
+            it("collapseToggle keeps aria-expanded in step with the visible state", () => {
+                const realToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = { visible: true };
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+
+                realToggle.call(block);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+            });
+
+            it("Shift+Enter does nothing until the collapse artwork is ready, then toggles", () => {
+                // Use the real keyboard listener and the real collapseToggle().
+                block.collapseToggle = Block.prototype.collapseToggle;
+                block.collapseBlockBitmap = null;
+                block.collapseButtonBitmap = null;
+                block.expandButtonBitmap = null;
+                block.highlightCollapseBlockBitmap = null;
+                block.collapseText = null;
+                block.blocks.findDragGroup = jest.fn();
+                block.blocks.dragGroup = [0];
+                block.blocks._updateViewportGrid = jest.fn();
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block._createCache = jest.fn();
+                block.updateCache = jest.fn();
+                block.unhighlight = jest.fn();
+                block.activity = { refreshCanvas: jest.fn() };
+                const el = block._setupAccessibleElement();
+
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(false);
+                expect(el.getAttribute("aria-expanded")).toBe("true");
+
+                block.collapseBlockBitmap = { visible: true };
+                press(el, "Enter", { shiftKey: true });
+                expect(block.collapsed).toBe(true);
+                expect(el.getAttribute("aria-expanded")).toBe("false");
+            });
+        });
+
+        it("announces a value set after the accessible element was created", () => {
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = 4;
+            // Nothing refreshed the label yet, so it is still stale.
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 4");
+        });
+
+        it("keeps the label current when the value changes between focuses", () => {
+            block.value = 1;
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 1");
+
+            block.value = 9;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: 9");
+
+            block.value = null;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+        });
+
+        it("announces falsy values that are real values, and clears an empty string", () => {
+            block.value = 5;
+            const el = block._setupAccessibleElement();
+            const refresh = value => {
+                block.value = value;
+                el.dispatchEvent(new FocusEvent("focus"));
+                return el.getAttribute("aria-label");
+            };
+
+            expect(refresh(0)).toBe("forward, value: 0");
+            expect(refresh(false)).toBe("forward, value: false");
+            expect(refresh("")).toBe("forward block");
+        });
+
+        it("describes a file block by its filename and never its data URL", () => {
+            block.value = ["song.wav", "data:audio/wav;base64,AAAA"];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: song.wav");
+            expect(el.getAttribute("aria-label")).not.toContain("base64");
+
+            block.value = ["", "data:audio/wav;base64,AAAA"];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = "data:audio/wav;base64,AAAA";
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+
+            block.value = [];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward block");
+        });
+
+        it("announces a sample block's pitch and octave along with its name", () => {
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4");
+
+            // The same sample at another octave is announced differently.
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 5];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 5");
+
+            // A sample with no name yet still announces its pitch, and never the payload.
+            block.value = ["", "", "do", 4];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: do, 4");
+        });
+
+        it("includes a sample's cent adjustment when it has one", () => {
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4, 25];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4, 25");
+
+            block.value = ["kick", "data:audio/wav;base64,AAAA", "do", 4, 0];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: kick, do, 4, 0");
+        });
+
+        it("keeps the blob: URL of a recorded sample out of the label", () => {
+            const url = "blob:https://musicblocks.example/1f3c-9a";
+            block.value = [url, url, "do", 4];
+            const el = block._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("forward, value: do, 4");
+            expect(el.getAttribute("aria-label")).not.toContain("blob:");
+
+            // A real name next to a blob: URL still shows the name.
+            block.value = ["snare", url, "re", 3];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: snare, re, 3");
+
+            // Only the URL schemes are filtered, not names that merely contain the word.
+            block.value = ["blobfish", "data:audio/wav;base64,AAAA", "do", 4];
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("forward, value: blobfish, do, 4");
+        });
+
+        it.each(["loadFile", "audiofile"])(
+            "announces only the filename of a %s block, never its contents",
+            name => {
+                const fileBlock = new Block(
+                    { name, staticLabels: [name], image: "", docks: [] },
+                    testBlocks
+                );
+                fileBlock.blockIndex = 9;
+                fileBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+
+                // loadFile reads plain text, which no data: filter can recognise.
+                fileBlock.value = ["notes.txt", "hello world, this is the whole file"];
+                expect(fileBlock.getAccessibleLabel()).toBe(`${name}, value: notes.txt`);
+
+                const el = fileBlock._setupAccessibleElement();
+                expect(el.getAttribute("aria-label")).toBe(`${name}, value: notes.txt`);
+                expect(el.getAttribute("aria-label")).not.toContain("hello world");
+
+                fileBlock.value = ["song.wav", "data:audio/wav;base64,AAAA"];
+                el.dispatchEvent(new FocusEvent("focus"));
+                expect(el.getAttribute("aria-label")).toBe(`${name}, value: song.wav`);
+
+                // No filename yet: fall back to the plain label, whatever the contents are.
+                fileBlock.value = ["", "some text"];
+                el.dispatchEvent(new FocusEvent("focus"));
+                expect(el.getAttribute("aria-label")).toBe(`${name} block`);
+            }
+        );
+
+        it("does not announce the turtle number held by a start block", () => {
+            const startBlock = new Block(
+                { name: "start", staticLabels: ["start"], image: "start.svg", docks: [] },
+                testBlocks
+            );
+            startBlock.blockIndex = 7;
+            startBlock.container = { x: 0, y: 0, on: jest.fn(), children: [] };
+            startBlock.value = 0;
+
+            expect(startBlock.getAccessibleLabel()).toBe("start block");
+
+            const el = startBlock._setupAccessibleElement();
+            expect(el.getAttribute("aria-label")).toBe("start block");
+
+            startBlock.value = 2;
+            el.dispatchEvent(new FocusEvent("focus"));
+            expect(el.getAttribute("aria-label")).toBe("start block");
         });
 
         it("arrow keys navigate between sibling block elements", () => {
@@ -3603,6 +3984,173 @@ describe("Block Foundation", () => {
             block._mouseoutCallback({}, false, false, false, true, false);
             expect(mockBlocks.dragStartX).toBeUndefined();
             expect(mockBlocks.dragStartY).toBeUndefined();
+        });
+    });
+
+    describe("unhighlightSelectedBlocks()", () => {
+        let block;
+        let mockUnhighlight;
+        let mockContainerUpdateCache;
+        let updateCacheSpy;
+
+        beforeEach(() => {
+            block = new Block(mockProtoBlock, mockBlocks);
+            mockContainerUpdateCache = jest.fn();
+            block.container = {
+                ...new global.createjs.Container(),
+                updateCache: mockContainerUpdateCache
+            };
+            block.bounds = { x: 0, y: 0, width: 100, height: 50 };
+            updateCacheSpy = jest.spyOn(block, "updateCache");
+            mockUnhighlight = jest.fn();
+            block.blocks = {
+                ...mockBlocks,
+                unhighlight: mockUnhighlight
+            };
+            block.collapsed = false;
+            // disconnectedBitmap is null by default (constructor state before artwork loads)
+            block.disconnectedBitmap = null;
+        });
+
+        it("should not throw when disconnectedBitmap is null and selection is true", () => {
+            // Regression: previously threw TypeError: Cannot set properties of null (setting 'visible')
+            // because disconnectedBitmap is null until artwork generation completes.
+            expect(() => block.unhighlightSelectedBlocks(0, true)).not.toThrow();
+        });
+
+        it("should call blocks.unhighlight and update container cache when selection is true", async () => {
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(mockUnhighlight).toHaveBeenCalledWith(0, true);
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).toHaveBeenCalledTimes(1);
+            expect(mockBlocks.activity.refreshCanvas).toHaveBeenCalledTimes(1);
+        });
+
+        it("should skip container cache update when bitmapCache has not been created", async () => {
+            block.container.bitmapCache = null;
+            block.unhighlightSelectedBlocks(0, true);
+            await updateCacheSpy.mock.results[0].value;
+            expect(updateCacheSpy).toHaveBeenCalledTimes(1);
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+            expect(mockBlocks.activity.refreshCanvas).not.toHaveBeenCalled();
+        });
+
+        it("should set disconnectedBitmap.visible to true when it exists and block is not collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(true);
+        });
+
+        it("should not set disconnectedBitmap.visible when block is collapsed", () => {
+            block.disconnectedBitmap = { visible: false };
+            block.collapsed = true;
+            block.unhighlightSelectedBlocks(0, true);
+            expect(block.disconnectedBitmap.visible).toBe(false);
+        });
+
+        it("should do nothing when selection is false", () => {
+            block.unhighlightSelectedBlocks(0, false);
+            expect(mockUnhighlight).not.toHaveBeenCalled();
+            expect(updateCacheSpy).not.toHaveBeenCalled();
+            expect(mockContainerUpdateCache).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("_changeLabel input values", () => {
+        let originalDocById;
+        let originalHasMouse;
+
+        beforeEach(() => {
+            originalDocById = global.docById;
+            originalHasMouse = window.hasMouse;
+            document.body.innerHTML = '<div id="labelDiv"></div>';
+            global.docById = id => document.getElementById(id);
+            window.hasMouse = true;
+        });
+
+        afterEach(() => {
+            global.docById = originalDocById;
+            window.hasMouse = originalHasMouse;
+            document.body.innerHTML = "";
+        });
+
+        function makeInputBlock(name, value) {
+            const mockBlocks = {
+                activity: {
+                    canvas: { offsetLeft: 0, offsetTop: 0 },
+                    blocksContainer: { x: 0, y: 0 },
+                    getStageScale: () => 1
+                },
+                blockList: [],
+                blockScale: 1,
+                octaveNumber: jest.fn().mockReturnValue(false),
+                noteValueNumber: jest.fn().mockReturnValue(false),
+                octaveModifierNumber: jest.fn().mockReturnValue(false),
+                intervalModifierNumber: jest.fn().mockReturnValue(false),
+                setTimeout: jest.fn()
+            };
+            const block = new Block({ name, x: 0, y: 0, scale: 1 }, mockBlocks);
+            block.activity = mockBlocks.activity;
+            block.value = value;
+            block.label = null;
+            block.labelattr = null;
+            block.text = { text: String(value) };
+            block.container = { x: 0, y: 0 };
+            block.connections = [null];
+            block._usePiemenu = jest.fn().mockReturnValue(false);
+            return block;
+        }
+
+        it("preserves raw special characters in text block input value", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", rawText);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves raw special characters when reading from an existing text label", () => {
+            const rawText = '<hello> & "world"';
+            const block = makeInputBlock("text", "old");
+            const existingLabel = document.createElement("input");
+            existingLabel.value = rawText;
+            block.label = existingLabel;
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label).not.toBe(existingLabel);
+            expect(block.label.value).toBe(rawText);
+        });
+
+        it("preserves empty text in text block input value", () => {
+            const block = makeInputBlock("text", "");
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("");
+        });
+
+        it("populates number block input value directly", () => {
+            const block = makeInputBlock("number", 42);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("42");
+        });
+
+        it("populates numeric zero in number block input value", () => {
+            const block = makeInputBlock("number", 0);
+
+            block._changeLabel();
+
+            expect(block.label).not.toBeNull();
+            expect(block.label.value).toBe("0");
         });
     });
 });

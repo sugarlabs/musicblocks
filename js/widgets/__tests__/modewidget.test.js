@@ -46,8 +46,25 @@ global.DEFAULTVOICE = "piano";
 global.last = arr => arr[arr.length - 1];
 
 // Mock utils
+const createClassListMock = () => {
+    const classes = new Set();
+    return {
+        add: jest.fn((...cls) => cls.forEach(c => classes.add(c))),
+        remove: jest.fn((...cls) => cls.forEach(c => classes.delete(c))),
+        contains: jest.fn(c => classes.has(c)),
+        toggle: jest.fn((c, force) => {
+            const has = classes.has(c);
+            const next = force !== undefined ? !!force : !has;
+            if (next) classes.add(c);
+            else classes.delete(c);
+            return next;
+        })
+    };
+};
+
 global.docById = jest.fn().mockImplementation(id => ({
     style: {},
+    classList: createClassListMock(),
     innerHTML: "",
     append: jest.fn(),
     appendChild: jest.fn(),
@@ -58,6 +75,7 @@ global.docById = jest.fn().mockImplementation(id => ({
     insertRow: jest.fn().mockReturnValue({
         insertCell: jest.fn().mockReturnValue({
             style: {},
+            classList: createClassListMock(),
             innerHTML: "",
             appendChild: jest.fn(),
             append: jest.fn()
@@ -231,6 +249,7 @@ window.widgetWindows = {
                 appendChild: jest.fn(),
                 replaceChildren: jest.fn(),
                 removeChild: jest.fn(),
+                setAttribute: jest.fn(),
                 firstChild: null
             };
             btn.onclick = jest.fn();
@@ -262,6 +281,7 @@ if (typeof document === "undefined") {
 }
 document.createElement = jest.fn().mockImplementation(tag => ({
     style: {},
+    classList: createClassListMock(),
     setAttribute: jest.fn(),
     innerHTML: "",
     append: jest.fn(),
@@ -279,6 +299,7 @@ document.createElement = jest.fn().mockImplementation(tag => ({
     insertRow: jest.fn().mockReturnValue({
         insertCell: jest.fn().mockReturnValue({
             style: {},
+            classList: createClassListMock(),
             innerHTML: ""
         })
     }),
@@ -960,6 +981,21 @@ describe("ModeWidget", () => {
         );
     });
 
+    test("should refuse to save a mode with nothing but the tonic selected", () => {
+        // The state left behind by Clear: _calculateMode() returns [12].
+        modeWidget._selectedNotes = Array(12).fill(false);
+        modeWidget._selectedNotes[0] = true;
+
+        const result = modeWidget._saveCustomMode("emptyMode", modeWidget._calculateMode());
+
+        expect(result).toBe(false);
+        expect(MUSICALMODES["emptyMode"]).toBeUndefined();
+        expect(getSavedCustomModes().some(m => m.name === "emptyMode")).toBe(false);
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("at least one note in addition to the tonic")
+        );
+    });
+
     test("should refuse to overwrite a built-in mode on save", () => {
         const originalIonian = MUSICALMODES.ionian;
 
@@ -1275,6 +1311,7 @@ describe("ModeWidget", () => {
         // A major scale with its third moved off 400 cents. Every other pitch is a whole
         // semitone, so within the tolerance the coarsest fit is 12 EDO (#9615).
         const importMajorWithThird = third => {
+            modeWidget._activeEDO = 5;
             const saveSpy = jest.spyOn(modeWidget, "_saveCustomMode").mockReturnValue(true);
             jest.spyOn(modeWidget, "_temperamentKeyForEDO").mockReturnValue("equal");
             jest.spyOn(modeWidget, "_cacheState").mockImplementation(() => {});
@@ -1759,6 +1796,20 @@ describe("ModeWidget", () => {
             expect(setIcon).toHaveBeenCalledWith("play-button.svg", "Play all");
         });
 
+        test("play button's accessible name tracks Play/Stop so screen readers hear its current state", () => {
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Stop"
+            );
+
+            modeWidget._playButton.onclick();
+            expect(modeWidget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
+        });
+
         test("idle Clear preserves the root and can be undone", () => {
             const original = [...modeWidget._selectedNotes];
             modeWidget._clear();
@@ -1834,6 +1885,11 @@ describe("ModeWidget", () => {
             expect(widget._playing).toBe(false);
             expect(widget._newPattern).toBeNull();
             expect(widget._notesToPlay).toBeNull();
+            // Changing tuning mid-playback must not leave a stale "Stop" label (#10399).
+            expect(widget._playButton.setAttribute).toHaveBeenLastCalledWith(
+                "aria-label",
+                "Play all"
+            );
         });
 
         test("widgetWindow.onclose invokes _clearWidgetTimers and stops synth", () => {

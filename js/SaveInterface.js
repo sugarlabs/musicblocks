@@ -15,7 +15,7 @@
    TITLESTRING, GUIDEURL, docById, doSVG, makeKeyboardAccessible,
    fileExt, ABCHEADER, LILYPONDHEADER, platform, saveAbcOutput,
    saveLilypondOutput, escapeLilypondString, saveMxmlOutput, getMidiInstrument, getMidiDrum,
-   Midi, activity, normalizeNoteAccidentals
+   Midi, activity, normalizeNoteAccidentals, debugLog
  */
 
 /**
@@ -562,6 +562,15 @@ class SaveInterface {
             return isFinite(duration) && duration > 0 ? duration : null;
         };
 
+        // A note's velocity from the volume (0 to 100) it plays at, or the fallback when no
+        // volume was recorded. A velocity of 0 would end the note, so a silent note gets the
+        // lowest velocity. The MIDI library writes Math.floor(velocity * 127), hence the + 0.5.
+        const noteVelocity = (volume, fallback) => {
+            if (typeof volume !== "number" || !isFinite(volume)) return fallback;
+            const velocity = Math.round((Math.min(Math.max(volume, 0), 100) * 127) / 100);
+            return (Math.max(velocity, 1) + 0.5) / 127;
+        };
+
         // A MIDI time signature's note value is a power of two.
         const isMidiMeter = meter =>
             Array.isArray(meter) &&
@@ -671,7 +680,7 @@ class SaveInterface {
                             midi: midiNumber,
                             time: globalTime,
                             duration: duration,
-                            velocity: 0.9
+                            velocity: noteVelocity(noteData.volume?.drums?.[drum], 0.9)
                         });
                     }
 
@@ -703,7 +712,7 @@ class SaveInterface {
                                     name: noteName,
                                     time: globalTime,
                                     duration: duration,
-                                    velocity: 0.8
+                                    velocity: noteVelocity(noteData.volume?.note, 0.8)
                                 });
                             } catch (e) {
                                 try {
@@ -762,7 +771,10 @@ class SaveInterface {
                                                     name: fallbackName,
                                                     time: globalTime,
                                                     duration: duration,
-                                                    velocity: 0.8
+                                                    velocity: noteVelocity(
+                                                        noteData.volume?.note,
+                                                        0.8
+                                                    )
                                                 });
                                             }
                                         }
@@ -880,10 +892,25 @@ class SaveInterface {
     saveWAV(activity) {
         document.body.style.cursor = "wait";
         activity.logo.recording = true;
-        activity.logo.synth.setupRecorder();
-        activity.logo.synth.recorder.start();
-        activity.logo.runLogoCommands();
-        activity.textMsg(_("Your recording is in progress."));
+        try {
+            activity.logo.synth.setupRecorder();
+            activity.logo.synth.recorder.start();
+            activity.logo.runLogoCommands();
+            if (activity.logo.recording) {
+                activity.textMsg(_("Your recording is in progress."));
+            }
+        } catch (e) {
+            document.body.style.cursor = "default";
+            activity.logo.recording = false;
+            try {
+                activity.logo.synth.abortRecorder();
+            } catch (abortErr) {
+                if (typeof debugLog === "function") {
+                    debugLog("Could not abort recorder after start failure:", abortErr);
+                }
+            }
+            activity.errorMsg(`${_("Failed to generate audio.")} ${e.message}`);
+        }
     }
 
     /**
@@ -1403,9 +1430,22 @@ class SaveInterface {
         // Lazy-load mxml module before using saveMxmlOutput
 
         _lazyRequire(["activity/mxml"], () => {
-            const data = saveMxmlOutput(this.activity.logo);
-            this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
-            this.activity.logo.runningMxml = false;
+            try {
+                const data = saveMxmlOutput(this.activity.logo);
+                this.download("xml", "data:text;utf8," + encodeURIComponent(data), filename);
+            } catch (e) {
+                console.error("Error generating MusicXML output: ", e);
+                if (this.activity && typeof this.activity.errorMsg === "function") {
+                    this.activity.errorMsg(
+                        `${_("Error generating MusicXML output.")} ${e.message}`
+                    );
+                }
+            } finally {
+                if (this.activity && this.activity.logo) {
+                    this.activity.logo.runningMxml = false;
+                }
+                document.body.style.cursor = "default";
+            }
         });
     }
 }

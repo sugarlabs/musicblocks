@@ -28,7 +28,9 @@
     docById, define, BlocksDependencies, deepClone, pubsub,
     MINIMUMDOCKDISTANCE, LONGSTACK, SPATIAL_GRID_CELL_SIZE,
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
-    announceToScreenReader
+    announceToScreenReader, MUSICALMODES, getSavedCustomModes,
+    isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES,
+    setCustomChord, CHORDVALUES
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -59,7 +61,12 @@
         addTemperamentToDictionary,
         getDrumSynthName, getNoiseName, getNoiseSynthName,
         getTemperamentsList, getVoiceSynthName, i18nSolfege,
-        splitScaleDegree, splitSolfege, updateTemperaments
+        splitScaleDegree, splitSolfege, updateTemperaments,
+        MUSICALMODES, getSavedCustomModes, setCustomChord
+   - js/utils/musicutils-constants.js
+        PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
+   - js/utils/utils-logic.js
+        isUnsafeObjectKey
 */
 // Constants moved to js/block-constants.js
 
@@ -363,6 +370,9 @@ class Blocks {
          * Used to notify the user upon load completion.
          */
         this._unsupportedBlocksInCurrentLoad = new Set();
+        // The custom chord from before the current load, kept so a failed
+        // load can put it back. See _restoreCustomChord().
+        this._chordBeforeLoad = null;
         /**
          * Stacks of blocks that need adjusting as blocks are repositioned
          * due to expanding and contracting or insertion into the flow.
@@ -5429,7 +5439,7 @@ class Blocks {
                             case "turtleshell":
                                 name = `${_("avatar")}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
-                            case "sample":
+                            case "customsample":
                                 name = `${_("sample")}-${MathUtility.doRandom(0, 1000)}`;
                                 break;
                             default:
@@ -5513,6 +5523,8 @@ class Blocks {
                         value[1] = "";
                     }
                     blockItem = [b, [myBlock.name, { value: value }], x, y, []];
+                } else if (myBlock.name === "newnote" && myBlock.abcTempoContinuation === true) {
+                    blockItem = [b, [myBlock.name, { abcTempoContinuation: true }], x, y, []];
                 } else {
                     blockItem = [b, myBlock.name, x, y, []];
                 }
@@ -5593,6 +5605,146 @@ class Blocks {
         };
 
         /**
+         * Registers the custom modes saved with a project's mode name blocks.
+         * The project's definition replaces a saved mode of the same name,
+         * but never a built-in mode.
+         * @param - blockObjs - Block Objects
+         * @private
+         * @returns {void}
+         */
+        this._restoreCustomModes = blockObjs => {
+            let builtIn = null;
+            let saved = null;
+            let changed = false;
+            for (const blkData of blockObjs) {
+                if (!Array.isArray(blkData[1]) || blkData[1][0] !== "modename") continue;
+
+                const { value: name, customMode } = blkData[1][1] ?? {};
+                const pattern = customMode?.pattern;
+                if (
+                    typeof name !== "string" ||
+                    !name ||
+                    isUnsafeObjectKey(name) ||
+                    !Array.isArray(pattern) ||
+                    pattern.length === 0 ||
+                    !pattern.every(step => Number.isInteger(step) && step > 0)
+                ) {
+                    continue;
+                }
+
+                const edo = pattern.reduce((a, b) => a + b, 0);
+                if (
+                    edo < 5 ||
+                    edo > 55 ||
+                    (customMode.edo !== undefined && customMode.edo !== edo)
+                ) {
+                    continue;
+                }
+
+                builtIn ??= [
+                    ...Object.values(PITCH_COLLECTIONS).flatMap(Object.keys),
+                    ...Object.keys(PITCH_COLLECTION_ALIASES)
+                ].map(k => k.toLowerCase());
+                const lower = name.toLowerCase();
+                if (builtIn.includes(lower)) continue;
+
+                saved ??= getSavedCustomModes();
+
+                const mode = { name, pattern, edo };
+                if (typeof customMode.temperamentKey === "string") {
+                    mode.temperamentKey = customMode.temperamentKey;
+                }
+                const i = saved.findIndex(m => m.name.toLowerCase() === lower);
+                if (i < 0 || JSON.stringify(saved[i]) !== JSON.stringify(mode)) {
+                    saved[i < 0 ? saved.length : i] = mode;
+                    changed = true;
+                }
+
+                for (const key of Object.keys(MUSICALMODES)) {
+                    if (key.toLowerCase() === lower) delete MUSICALMODES[key];
+                }
+                MUSICALMODES[name] = pattern;
+                MUSICALMODES[lower] = pattern;
+            }
+
+            if (changed) {
+                try {
+                    localStorage.setItem("customModes", JSON.stringify(saved));
+                } catch (e) {
+                    this.activity.errorMsg(
+                        _("Could not save the custom mode. Local storage is full or unavailable.")
+                    );
+                }
+            }
+        };
+
+        /**
+         * Restores the custom chord saved with a project's chord name blocks.
+         * The Arpeggio widget keeps the custom chord in memory only, so a
+         * project carries it on its "custom" chord name block.
+         *
+         * There is only one custom chord slot (the last entry of
+         * CHORDVALUES), so every "custom" chord name block in a project
+         * plays the same chord. prepareExport() writes that one chord on
+         * each of them, so they all carry the same steps; if a hand-edited
+         * project gives them different steps, the last block wins.
+         * @param - blockObjs - Block Objects
+         * @private
+         * @returns {void}
+         */
+        this._restoreCustomChord = blockObjs => {
+            if (typeof setCustomChord !== "function") return;
+
+            // The Arpeggio widget only makes small steps (a scale degree and
+            // a few semitones). Playback walks the scale one step at a time,
+            // so a huge number from a damaged or crafted project would hang
+            // the page. The built-in chords use -3 to 12.
+            const MAX_STEP = 100;
+            const isNumber = n => Number.isInteger(n) && Math.abs(n) <= MAX_STEP;
+            const isStep = step =>
+                Array.isArray(step) &&
+                step.length === 2 &&
+                ((step[0] === "-" && step[1] === "-") || (isNumber(step[0]) && isNumber(step[1])));
+
+            for (const blkData of blockObjs) {
+                if (!Array.isArray(blkData[1]) || blkData[1][0] !== "chordname") continue;
+
+                const { value, customChord } = blkData[1][1] ?? {};
+                if (
+                    value !== "custom" ||
+                    !Array.isArray(customChord) ||
+                    customChord.length === 0 ||
+                    !customChord.every(isStep)
+                ) {
+                    continue;
+                }
+
+                // Remember the chord in use before this load, so a load that
+                // fails part way can put it back (_undoCustomChordRestore).
+                if (this._chordBeforeLoad === null && typeof CHORDVALUES !== "undefined") {
+                    this._chordBeforeLoad = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                        ...step
+                    ]);
+                }
+
+                setCustomChord(customChord.map(step => [...step]));
+            }
+        };
+
+        /**
+         * Puts back the custom chord that was in use before a load that
+         * failed, so the blocks already in the workspace keep playing it.
+         * @private
+         * @returns {void}
+         */
+        this._undoCustomChordRestore = () => {
+            if (this._chordBeforeLoad !== null && typeof setCustomChord === "function") {
+                setCustomChord(this._chordBeforeLoad);
+            }
+            this._chordBeforeLoad = null;
+        };
+
+        /**
          * Load new blocks. Queues the call instead of running it immediately
          * if another load is still in progress, so the two loads' bookkeeping
          * never overlaps (issue #8392).
@@ -5603,22 +5755,12 @@ class Blocks {
          * (see "finishedLoading"/"loadFailed" in _loadNewBlocksNow) should
          * keep this token rather than assuming whatever is currently active
          * when the request eventually runs is still this one (issue #8855).
-         * @param - blockObj - Block Objects
+         * @param {*} blockObjs - Block Objects
          * @public
          * @returns {number} this request's load token
          */
         this.loadNewBlocks = blockObjs => {
             const loadToken = ++this._nextLoadToken;
-
-            // Invalid input is reported by _loadNewBlocksNow when idle. Do not
-            // queue it behind a valid load: it cannot complete normally and
-            // must not interfere with the active load's bookkeeping.
-            if (!Array.isArray(blockObjs) && this._loadInProgress) {
-                if (typeof this.activity?.errorMsg === "function") {
-                    this.activity.errorMsg(_("Cannot load project: invalid project structure."));
-                }
-                return loadToken;
-            }
 
             if (this._loadInProgress) {
                 this._loadQueue.push({ blockObjs, loadToken });
@@ -5626,6 +5768,7 @@ class Blocks {
             }
 
             this._loadInProgress = true;
+            this._activeLoadToken = loadToken;
             this._loadNewBlocksNow(blockObjs, loadToken);
             return loadToken;
         };
@@ -5635,17 +5778,28 @@ class Blocks {
          * queued while it ran, starts that one. Otherwise runs whatever
          * was waiting on runAfterLoad().
          * @private
+         * @param {number} [token] - Optional token of the completing request.
+         * Stale tokens (superseded by a newer load) are ignored.
          * @returns {void}
          */
-        this._advanceLoadQueue = () => {
+        this._advanceLoadQueue = token => {
+            if (
+                token !== undefined &&
+                this._activeLoadToken !== null &&
+                this._activeLoadToken !== token
+            ) {
+                return;
+            }
             this._loadInProgress = false;
+            this._activeLoadToken = null;
 
             // A failed load leaves only part of the project behind, which is
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
-            if (this._lastLoadFailed) {
+            if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
                 this._afterLoadCallbacks.clear();
             }
+            this._callbacksClearedOnAbort = false;
 
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
@@ -5719,6 +5873,8 @@ class Blocks {
             // current when it fires.
             this._activeLoadToken = loadToken;
             this._unsupportedBlocksInCurrentLoad = new Set();
+            // Set by _restoreCustomChord() when this load changes the chord.
+            this._chordBeforeLoad = null;
 
             try {
                 /**
@@ -5745,13 +5901,42 @@ class Blocks {
                      * successful path leaves it.
                      */
                     document.body.style.cursor = "default";
+                    const loadContainer = document.getElementById("load-container");
+                    if (loadContainer) {
+                        loadContainer.style.display = "none";
+                    }
                     if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
                         this.activity.stopLoadAnimation();
                     }
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
+                    this._lastLoadFailed = true;
                     this._afterLoadCallbacks.clear();
-                    this._advanceLoadQueue();
+                    this._callbacksClearedOnAbort = true;
+                    // Keep the loader non-idle while requests remain queued so
+                    // that runAfterLoad() does not fire prematurely before the
+                    // next queued request starts. _advanceLoadQueue sets
+                    // _loadInProgress = false once the queue is drained.
+                    if (this._loadQueue.length === 0) {
+                        this._loadInProgress = false;
+                    }
+                    this._activeLoadToken = null;
+                    if (
+                        typeof pubsub !== "undefined" &&
+                        pubsub &&
+                        typeof pubsub.emit === "function"
+                    ) {
+                        const err = new Error(warning);
+                        this.setTimeout(() => {
+                            pubsub.emit("loadFailed", {
+                                token: loadToken,
+                                error: err
+                            });
+                            this._advanceLoadQueue(loadToken);
+                        }, 0);
+                    } else {
+                        this._advanceLoadQueue(loadToken);
+                    }
                 };
 
                 if (!Array.isArray(blockObjs)) {
@@ -6501,6 +6686,9 @@ class Blocks {
                     this.activity.logo.synth.preloadProjectSamples(blockObjs);
                 }
 
+                this._restoreCustomModes(blockObjs);
+                this._restoreCustomChord(blockObjs);
+
                 /** We add new blocks to the end of the block list. */
                 const blockOffset = this.blockList.length;
                 const firstBlock = this.blockList.length;
@@ -6567,6 +6755,7 @@ class Blocks {
                             } catch (e) {
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
+                                this._undoCustomChordRestore();
                                 this._advanceLoadQueue();
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
@@ -6591,6 +6780,7 @@ class Blocks {
             } catch (e) {
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
+                this._undoCustomChordRestore();
                 this._advanceLoadQueue();
                 // Not emitting "loadFailed" here: this catch only ever runs
                 // for the first, synchronous chunk, so the throw below
@@ -6681,6 +6871,17 @@ class Blocks {
                             blkData[4],
                             postProcess,
                             [thisBlock, blkInfo[1]]
+                        );
+                        break;
+                    case "newnote":
+                        this._makeNewBlockWithConnections(
+                            name,
+                            blockOffset,
+                            blkData[4],
+                            args => {
+                                that.blockList[args[0]].abcTempoContinuation = args[1] === true;
+                            },
+                            [thisBlock, blkInfo[1]?.abcTempoContinuation]
                         );
                         break;
                     case "action":

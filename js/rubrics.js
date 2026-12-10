@@ -918,7 +918,7 @@ const getStatsFromNotation = activity => {
             default:
         }
 
-        if (b.protoblock && b.protoblock.palette && b.protoblock.palette.name === "ornaments") {
+        if (b.protoblock && b.protoblock.palette && b.protoblock.palette.name === "ornament") {
             projectStats["ornaments"]++;
         }
     }

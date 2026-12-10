@@ -2438,13 +2438,44 @@ describe("Blocks Foundation", () => {
 
                 blocks.saveStack();
 
-                const macro = JSON.parse(blocks.storage.macros)["customsample-7"];
+                const macro = JSON.parse(blocks.storage.macros)["sample-7"];
                 expect(macro[1][1]).toEqual([
                     "customsample",
                     { value: ["mysound", "", "do", 4, 25] }
                 ]);
                 expect(macro[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
-                expect(blocks.addToMyPalette).toHaveBeenCalledWith("customsample-7");
+                expect(blocks.addToMyPalette).toHaveBeenCalledWith("sample-7");
+            });
+
+            it("localizes the saved macro name for customsample, show, and turtleshell stacks", () => {
+                const origTranslate = global._;
+                global._ = jest.fn(str => `i18n:${str}`);
+                global.MathUtility = { doRandom: jest.fn(() => 7) };
+                global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.addToMyPalette = jest.fn();
+
+                try {
+                    blocks.storage = {};
+                    blocks.blockList = sampleStack();
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:sample-7");
+
+                    blocks.storage = {};
+                    blocks.blockList = [makeBlock("show", null, [null, null], false)];
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:show-7");
+
+                    blocks.storage = {};
+                    blocks.blockList = [makeBlock("turtleshell", null, [null, null], false)];
+                    blocks.selectedStack = 0;
+                    blocks.saveStack();
+                    expect(blocks.addToMyPalette).toHaveBeenLastCalledWith("i18n:avatar-7");
+                } finally {
+                    global._ = origTranslate;
+                }
             });
         });
     });
@@ -3108,6 +3139,27 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
+        it("restores imported sustained-note continuation", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn(
+                (name, offset, conns, postProcess, args) => {
+                    blocks.blockList[args[0]] = {
+                        name,
+                        connections: conns,
+                        container: { x: 0, y: 0 }
+                    };
+                    postProcess(args);
+                }
+            );
+            blocks.loadNewBlocks([
+                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
+            ]);
+            expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
+        });
+
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
             const blocks = new Blocks(mockActivity);
             // Two blocks already in the workspace, so the loaded blocks start at 2.
@@ -3536,6 +3588,354 @@ describe("Blocks Foundation", () => {
                 merge(project);
 
                 expect(project[6][1][1]).toEqual({ value: "action" });
+            });
+        });
+
+        // A custom mode is saved in the browser of whoever made it, so a
+        // project carries its definition on the mode name block. Opening the
+        // project must bring the mode back, or it plays in major.
+        describe("custom modes carried by a project", () => {
+            const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "setkey2", "notename", "modename"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const setKey = (mode, customMode) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "setkey2", 0, 0, [0, 2, 3, null]],
+                [2, ["notename", { value: "C" }], 0, 0, [1]],
+                [3, ["modename", { value: mode, customMode }], 0, 0, [1]]
+            ];
+
+            const savedModes = () => JSON.parse(localStorage.getItem("customModes") || "[]");
+
+            beforeEach(() => {
+                global.MUSICALMODES = { major: [2, 2, 1, 2, 2, 2, 1], custom: [1] };
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                ({
+                    PITCH_COLLECTIONS: global.PITCH_COLLECTIONS,
+                    PITCH_COLLECTION_ALIASES: global.PITCH_COLLECTION_ALIASES
+                } = require("../utils/musicutils-constants"));
+                localStorage.clear();
+            });
+
+            afterEach(() => {
+                delete global.MUSICALMODES;
+                delete global.getSavedCustomModes;
+                delete global.isUnsafeObjectKey;
+                delete global.PITCH_COLLECTIONS;
+                delete global.PITCH_COLLECTION_ALIASES;
+                localStorage.clear();
+            });
+
+            it("registers the mode before the project runs and keeps it saved", () => {
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("plays the project's mode over a saved mode of the same name", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "Zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("keeps the other saved modes", () => {
+                const other = { name: "Mine", pattern: [6, 6], edo: 12 };
+                localStorage.setItem("customModes", JSON.stringify([other]));
+
+                open(setKey("Zelda", zelda));
+
+                expect(savedModes()).toEqual([other, { name: "Zelda", ...zelda }]);
+            });
+
+            it("replaces a saved mode whose name differs only in case", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("drops the old pattern kept under another letter case", () => {
+                MUSICALMODES.Zelda = [2, 2, 1, 2, 2, 2, 1];
+
+                open(setKey("zelda", zelda));
+
+                expect(Object.keys(MUSICALMODES)).toEqual(["major", "custom", "zelda"]);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+            });
+
+            it("tells the user when storage is full but still plays the mode", () => {
+                const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                    throw new Error("QuotaExceededError");
+                });
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Could not save the custom mode. Local storage is full or unavailable."
+                );
+                setItem.mockRestore();
+            });
+
+            it("does not write storage again when the mode is already saved", () => {
+                localStorage.setItem("customModes", JSON.stringify([{ name: "Zelda", ...zelda }]));
+                const setItem = jest.spyOn(Storage.prototype, "setItem");
+
+                open(setKey("Zelda", zelda));
+
+                expect(setItem).not.toHaveBeenCalled();
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                setItem.mockRestore();
+            });
+
+            it("never replaces a built-in mode", () => {
+                open(setKey("Major", { pattern: [6, 6], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("never replaces a built-in mode found in storage", () => {
+                const stored = [{ name: "major", pattern: [6, 6], edo: 12 }];
+                localStorage.setItem("customModes", JSON.stringify(stored));
+
+                open(setKey("Major", { pattern: [3, 4, 5], edo: 12 }));
+                open(setKey("Ionian", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(MUSICALMODES.ionian).toBeUndefined();
+                expect(savedModes()).toEqual(stored);
+            });
+
+            it("restores a mode named custom", () => {
+                open(setKey("custom", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.custom).toEqual([3, 4, 5]);
+            });
+
+            it("ignores a definition that does not fit its EDO", () => {
+                open(setKey("Zelda", { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 19 }));
+                open(setKey("Odd", { pattern: [1.5, 10.5] }));
+                open(setKey("__proto__", { pattern: [12] }));
+                open(setKey("Huge", { pattern: [1000000], edo: 1000000 }));
+                open(setKey("Tiny", { pattern: [1, 1, 1], edo: 3 }));
+
+                expect(MUSICALMODES.Zelda).toBeUndefined();
+                expect(MUSICALMODES.Odd).toBeUndefined();
+                expect(MUSICALMODES.Huge).toBeUndefined();
+                expect(MUSICALMODES.Tiny).toBeUndefined();
+                expect(Object.getPrototypeOf(MUSICALMODES)).toBe(Object.prototype);
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("accepts an EDO from 5 to 55 only", () => {
+                open(setKey("Empty", { pattern: [] }));
+                open(setKey("Four", { pattern: [1, 3], edo: 4 }));
+                open(setKey("Five", { pattern: [2, 3], edo: 5 }));
+                open(setKey("Fiftyfive", { pattern: [27, 28], edo: 55 }));
+                open(setKey("Fiftysix", { pattern: [28, 28], edo: 56 }));
+
+                expect(Object.keys(MUSICALMODES)).toEqual([
+                    "major",
+                    "custom",
+                    "Five",
+                    "five",
+                    "Fiftyfive",
+                    "fiftyfive"
+                ]);
+                expect(MUSICALMODES.five).toEqual([2, 3]);
+                expect(MUSICALMODES.fiftyfive).toEqual([27, 28]);
+                expect(savedModes()).toEqual([
+                    { name: "Five", pattern: [2, 3], edo: 5 },
+                    { name: "Fiftyfive", pattern: [27, 28], edo: 55 }
+                ]);
+            });
+
+            it("leaves a mode name without a definition alone", () => {
+                open(setKey("major"));
+
+                expect(MUSICALMODES).toEqual({ major: [2, 2, 1, 2, 2, 2, 1], custom: [1] });
+                expect(localStorage.getItem("customModes")).toBeNull();
+            });
+        });
+
+        // The Arpeggio widget keeps its custom chord in memory, so a project
+        // carries it on the "custom" chord name block. Opening the project
+        // must bring the chord back, or the arpeggio plays a major triad.
+        describe("custom chord carried by a project", () => {
+            const minor7 = [
+                [0, 0],
+                [1, 1],
+                [4, 0],
+                [5, 1]
+            ];
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "arpeggio", "chordname"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const arpeggio = (value, customChord) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "arpeggio", 0, 0, [0, 2, null, null]],
+                [2, ["chordname", { value, customChord }], 0, 0, [1]]
+            ];
+
+            beforeEach(() => {
+                global.setCustomChord = jest.fn();
+            });
+
+            afterEach(() => {
+                delete global.setCustomChord;
+            });
+
+            it("restores the custom chord before the project runs", () => {
+                open(arpeggio("custom", minor7));
+
+                expect(setCustomChord).toHaveBeenCalledWith(minor7);
+            });
+
+            it("restores a chord with rests", () => {
+                const withRest = [
+                    [0, 0],
+                    ["-", "-"],
+                    [2, 0]
+                ];
+                open(arpeggio("custom", withRest));
+
+                expect(setCustomChord).toHaveBeenCalledWith(withRest);
+            });
+
+            it("leaves a built-in chord alone", () => {
+                open(arpeggio("seventh", minor7));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("leaves a custom chord block without a definition alone", () => {
+                open(arpeggio("custom"));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores a definition that is not a list of steps", () => {
+                for (const bad of [[], "0,0", [[0]], [[0, "x"]], [[0.5, 0]], [null]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores steps too big to play safely", () => {
+                for (const bad of [[[1e308, 0]], [[0, 101]], [[-101, 0]], [[2 ** 40, 0]]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("accepts the largest allowed steps", () => {
+                const edges = [
+                    [100, 0],
+                    [-100, 100]
+                ];
+                open(arpeggio("custom", edges));
+
+                expect(setCustomChord).toHaveBeenCalledWith(edges);
+            });
+
+            describe("when the load fails", () => {
+                const before = [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ];
+
+                beforeEach(() => {
+                    global.CHORDVALUES = [[[0, 0]], before];
+                    global.setCustomChord = jest.fn(chord => {
+                        CHORDVALUES[CHORDVALUES.length - 1] = chord;
+                    });
+                });
+
+                afterEach(() => {
+                    delete global.CHORDVALUES;
+                });
+
+                const openBroken = project => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    blocks.protoBlockDict = {};
+                    for (const name of ["start", "arpeggio", "chordname"]) {
+                        blocks.protoBlockDict[name] = {
+                            hasCapability: () => false,
+                            dockTypes: []
+                        };
+                    }
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn(() => {
+                        throw new Error("broken block");
+                    });
+                    mockActivity._suppressRefresh = true;
+                    expect(() => blocks.loadNewBlocks(project)).toThrow("broken block");
+                    return blocks;
+                };
+
+                it("puts back the chord that was in use before", () => {
+                    openBroken(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(before);
+                });
+
+                it("keeps the loaded chord when the load succeeds", () => {
+                    open(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+
+                it("does not carry the old chord over to a later failed load", () => {
+                    open(arpeggio("custom", minor7));
+                    openBroken(arpeggio("seventh"));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
             });
         });
 
@@ -4440,23 +4840,226 @@ describe("Blocks Foundation", () => {
             ["an object", { name: "equal", pitchNumber: 12 }],
             ["null", null],
             ["undefined", undefined]
-        ])("reports %s without leaving a load in progress", (_label, notBlocks) => {
-            expect(() => blocks.loadNewBlocks(notBlocks)).not.toThrow();
+        ])(
+            "rejects %s cleanly via abortLoad without throwing or leaving a load in progress",
+            async (_label, notBlocks) => {
+                const loadFailedPromise = nextLoadEvent("loadFailed");
+                let loadToken;
+
+                expect(() => {
+                    loadToken = blocks.loadNewBlocks(notBlocks);
+                }).not.toThrow();
+                expect(blocks.isLoading()).toBe(false);
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project: invalid project structure."
+                );
+                expect(mockActivity.stopLoadAnimation).toHaveBeenCalled();
+                expect(blocks._lastLoadFailed).toBe(true);
+
+                const failedPayload = await loadFailedPromise;
+                expect(failedPayload.token).toBe(loadToken);
+                expect(failedPayload.error.message).toContain("Invalid block data");
+            }
+        );
+
+        it("queues non-array data behind a running load and aborts cleanly when its turn runs", async () => {
+            const nextLoadFailed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks(makeBatch(1));
+
+            let queuedToken;
+            expect(() => {
+                queuedToken = blocks.loadNewBlocks({});
+            }).not.toThrow();
+            expect(blocks.isLoading()).toBe(true);
+            expect(blocks._loadQueue).toHaveLength(1);
+
+            const failedPayload = await nextLoadFailed;
+            expect(failedPayload.token).toBe(queuedToken);
+            expect(failedPayload.error.message).toContain("Invalid block data");
+            expect(blocks._loadQueue).toHaveLength(0);
             expect(blocks.isLoading()).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
                 "Cannot load project: invalid project structure."
             );
         });
 
-        it("reports invalid data without queuing it behind a running load", () => {
-            blocks.loadNewBlocks(makeBatch(1));
+        it("session recovery: runAfterLoad callbacks are cleared when non-array input aborts", () => {
+            const staleCallback = jest.fn();
+            blocks._afterLoadCallbacks.add(staleCallback);
 
-            expect(() => blocks.loadNewBlocks({})).not.toThrow();
+            expect(() => blocks.loadNewBlocks({ bad: "data" })).not.toThrow();
+
+            expect(blocks.isLoading()).toBe(false);
+            expect(staleCallback).not.toHaveBeenCalled();
+            expect(blocks._afterLoadCallbacks.size).toBe(0);
+            expect(mockActivity.stopLoadAnimation).toHaveBeenCalled();
+        });
+
+        it("does not allow stale deferred queue advancement from failed load A to clear newer load B", async () => {
+            const nextLoadFailed = nextLoadEvent("loadFailed");
+            const tokenA = blocks.loadNewBlocks({});
+            expect(blocks.isLoading()).toBe(false);
+
+            // Start load B immediately before A's failure timeout fires
+            const callbackB = jest.fn();
+            const tokenB = blocks.loadNewBlocks(makeBatch(25));
+            blocks.runAfterLoad(callbackB);
             expect(blocks.isLoading()).toBe(true);
-            expect(blocks._loadQueue).toHaveLength(0);
-            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                "Cannot load project: invalid project structure."
+
+            // A's deferred failure fires
+            const failedPayload = await nextLoadFailed;
+            expect(failedPayload.token).toBe(tokenA);
+
+            // Verify load B remains in progress and its callback has not fired prematurely
+            expect(blocks.isLoading()).toBe(true);
+            expect(callbackB).not.toHaveBeenCalled();
+
+            // Allow load B to finish
+            await nextLoadEvent("finishedLoading");
+            expect(blocks.isLoading()).toBe(false);
+            expect(callbackB).toHaveBeenCalled();
+        });
+
+        it("autosave guard: _lastLoadFailed stays true after abortLoad until a valid load clears it", async () => {
+            blocks.loadNewBlocks({ bad: "data" });
+            expect(blocks._lastLoadFailed).toBe(true);
+            expect(blocks.isLoading()).toBe(false);
+
+            const finished = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(1));
+            expect(blocks._lastLoadFailed).toBe(false);
+
+            await finished;
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: valid → invalid → valid loads run in order without race", async () => {
+            const startedOrder = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                startedOrder.push(loadToken);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const events = [];
+            const allThreeDone = new Promise(resolve => {
+                const onEvent = (type, payload) => {
+                    events.push({ type, token: payload.token });
+                    if (events.length === 3) {
+                        resolve();
+                    }
+                };
+                global.pubsub.on("finishedLoading", p => onEvent("ok", p));
+                global.pubsub.on("loadFailed", p => onEvent("fail", p));
+            });
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            await allThreeDone;
+
+            expect(startedOrder).toEqual([t1, t2, t3]);
+            expect(events).toEqual(
+                expect.arrayContaining([
+                    { type: "ok", token: t1 },
+                    { type: "fail", token: t2 },
+                    { type: "ok", token: t3 }
+                ])
             );
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._lastLoadFailed).toBe(false);
+        });
+
+        it("queue ordering: loadFailed fires before queued successor starts and runAfterLoad waits until successor finishes", async () => {
+            const timeline = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                timeline.push(`start:${loadToken}`);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const firstFinished = nextLoadEvent("finishedLoading");
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            await firstFinished;
+            expect(blocks.isLoading()).toBe(true);
+            const afterCallback = jest.fn(() => timeline.push("afterLoad"));
+            blocks.runAfterLoad(afterCallback);
+            expect(afterCallback).not.toHaveBeenCalled();
+
+            const allDone = new Promise(resolve => {
+                global.pubsub.on("loadFailed", p => {
+                    if (p.token === t2) {
+                        timeline.push(`loadFailed:${t2}`);
+                    }
+                });
+                global.pubsub.on("finishedLoading", p => {
+                    if (p.token === t3) {
+                        timeline.push(`finished:${t3}`);
+                        setTimeout(resolve, 0);
+                    }
+                });
+            });
+
+            await allDone;
+
+            expect(afterCallback).toHaveBeenCalledTimes(1);
+            expect(timeline).toEqual([
+                `start:${t1}`,
+                `start:${t2}`,
+                `loadFailed:${t2}`,
+                `start:${t3}`,
+                `finished:${t3}`,
+                "afterLoad"
+            ]);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: synchronous dispatch error in queued successor does not suppress predecessor loadFailed", async () => {
+            const events = [];
+            global.pubsub.on("loadFailed", p => events.push(`fail:${p.token}`));
+            global.pubsub.on("finishedLoading", p => events.push(`ok:${p.token}`));
+
+            const origLoadNow = blocks._loadNewBlocksNow;
+            let throwOnToken = null;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                if (loadToken === throwOnToken) {
+                    blocks._advanceLoadQueue();
+                    throw new Error("successor dispatch failure");
+                }
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+            throwOnToken = t3;
+            const t4 = blocks.loadNewBlocks(makeBatch(1));
+
+            const suppressConsoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const onWindowError = event => event.preventDefault();
+            window.addEventListener("error", onWindowError);
+
+            try {
+                await new Promise(resolve => {
+                    global.pubsub.on("finishedLoading", p => {
+                        if (p.token === t4) resolve();
+                    });
+                });
+            } finally {
+                window.removeEventListener("error", onWindowError);
+                suppressConsoleError.mockRestore();
+            }
+
+            expect(events).toEqual([`ok:${t1}`, `fail:${t2}`, `ok:${t4}`]);
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
         });
 
         it("runAfterLoad runs the callback right away when nothing is loading", () => {
@@ -4581,6 +5184,44 @@ describe("Blocks Foundation", () => {
             expect(blocks._loadQueue).toHaveLength(0);
             expect(mockActivity.errorMsg).toHaveBeenCalled();
             expect(callback).not.toHaveBeenCalled();
+        });
+
+        it("runAfterLoad registered between abort and queue advance does not fire prematurely", async () => {
+            // Scenario: A runs async; B (invalid) and C (valid) are both queued behind it.
+            // When A finishes, _advanceLoadQueue dequeues B. B aborts synchronously.
+            // At that point C is still in _loadQueue. Without the fix, abortLoad would set
+            // _loadInProgress = false even though C is pending, causing runAfterLoad to
+            // fire before C starts. With the fix, _loadInProgress stays true until
+            // _advanceLoadQueue dequeues C and C finishes.
+            const prematureCallback = jest.fn();
+
+            const firstLoadDone = nextLoadEvent("finishedLoading"); // A's event
+            blocks.loadNewBlocks(makeBatch(25)); // A: runs immediately (async)
+            blocks.loadNewBlocks([null]); // B: queued behind A (invalid block entry → will abort)
+            blocks.loadNewBlocks(makeBatch(3)); // C: queued behind B (valid → will finish)
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            blocks.runAfterLoad(prematureCallback);
+            expect(prematureCallback).not.toHaveBeenCalled();
+
+            // A finishes; _advanceLoadQueue dequeues B; B aborts synchronously;
+            // C is still in _loadQueue. With the fix _loadInProgress must stay true.
+            await firstLoadDone;
+
+            // B aborted synchronously (malformed block check), cleared _afterLoadCallbacks.
+            // The prematureCallback was cleared by abortLoad. Even so, _loadInProgress
+            // must NOT have been false in the gap between B's abort and C starting.
+            // The deferred _advanceLoadQueue for B now fires and dequeues C.
+            const cDone = nextLoadEvent("finishedLoading"); // C's event
+            await nextLoadEvent("loadFailed"); // B's deferred failure
+            await cDone;
+
+            // Once C finishes the queue is fully drained.
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
+            // The callback was cleared by B's abortLoad — it must not have been
+            // invoked prematurely or at all.
+            expect(prematureCallback).not.toHaveBeenCalled();
         });
     });
 
