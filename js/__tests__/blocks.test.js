@@ -5042,7 +5042,7 @@ describe("Blocks Foundation", () => {
                 suppressConsoleError.mockRestore();
             }
 
-            expect(events).toEqual([`ok:${t1}`, `fail:${t2}`, `ok:${t4}`]);
+            expect(events).toEqual([`ok:${t1}`, `fail:${t2}`, `fail:${t3}`, `ok:${t4}`]);
             expect(blocks.isLoading()).toBe(false);
             expect(blocks._loadQueue).toHaveLength(0);
         });

@@ -5775,12 +5775,8 @@ class Blocks {
         };
 
         /**
-         * Marks the current load as finished and, if another load was
-         * queued while it ran, starts that one. Otherwise runs whatever
-         * was waiting on runAfterLoad().
+         * Record the incomplete workspace so autosave can resume after a user edits it.
          * @private
-         * @param {number} [token] - Optional token of the completing request.
-         * Stale tokens (superseded by a newer load) are ignored.
          * @returns {void}
          */
         this._recordFailedLoad = () => {
@@ -5794,6 +5790,15 @@ class Blocks {
             }
         };
 
+        /**
+         * Marks the current load as finished and, if another load was
+         * queued while it ran, starts that one. Otherwise runs whatever
+         * was waiting on runAfterLoad().
+         * @private
+         * @param {number} [token] - Optional token of the completing request.
+         * Stale tokens (superseded by a newer load) are ignored.
+         * @returns {void}
+         */
         this._advanceLoadQueue = token => {
             if (
                 token !== undefined &&
