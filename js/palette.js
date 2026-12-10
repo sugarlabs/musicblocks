@@ -15,7 +15,7 @@ const _paletteIconCache = new Map();
    docById, LEADING, DEFAULTPALETTE, MULTIPALETTES, platformColor,
    PALETTEICONS, MULTIPALETTEICONS, MULTIPALETTENAMES, SKIPPALETTES, toTitleCase,
    i18nSolfege, NUMBERBLOCKDEFAULT, TEXTWIDTH, STRINGLEN,
-   DEFAULTBLOCKSCALE, SVG, DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR,
+   DEFAULTBLOCKSCALE, MINIMUMDOCKDISTANCE, SVG, DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR,
    PALETTEFILLCOLORS, PALETTESTROKECOLORS, last, getTextWidth,
    STANDARDBLOCKHEIGHT, CLOSEICON, BUILTINPALETTES, base64Encode,
    safeSVG, blockIsMacro, getMacroExpansion, StatusMatrix,
@@ -748,7 +748,15 @@ class Palettes {
         // argument, so keep our own dock clear of every other dock.
         const root = blocks.blockList[blk];
         const ownDock = root.docks && root.docks[0] ? root.docks[0] : [0, 0];
-        const safeDock = 30;
+        // The distance within which blockMoved() snaps to a compatible dock grows with the block
+        // scale, so take it from the same constants, and keep the fixed bounce distance too.
+        const snapDistance =
+            typeof MINIMUMDOCKDISTANCE === "number" &&
+            typeof DEFAULTBLOCKSCALE === "number" &&
+            blocks.blockScale
+                ? Math.sqrt((MINIMUMDOCKDISTANCE / DEFAULTBLOCKSCALE) * blocks.blockScale)
+                : 0;
+        const safeDock = Math.max(30, Math.ceil(snapDistance) + 5);
         const nearDock = (x, y) => {
             const px = x + (root.container.x - mineBox.left) + ownDock[0];
             const py = y + (root.container.y - mineBox.top) + ownDock[1];

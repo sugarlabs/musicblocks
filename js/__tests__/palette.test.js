@@ -3508,6 +3508,52 @@ describe("Palettes edge cases", () => {
             expect(Math.hypot(fresh.x - 130, fresh.y - 30)).toBeGreaterThanOrEqual(30);
         });
 
+        describe("keeping clear of a dock by the real snapping distance", () => {
+            let saved;
+            beforeEach(() => {
+                saved = [global.MINIMUMDOCKDISTANCE, global.DEFAULTBLOCKSCALE];
+                global.MINIMUMDOCKDISTANCE = 400;
+                global.DEFAULTBLOCKSCALE = 1.5;
+            });
+            afterEach(() => {
+                [global.MINIMUMDOCKDISTANCE, global.DEFAULTBLOCKSCALE] = saved;
+                if (saved[0] === undefined) delete global.MINIMUMDOCKDISTANCE;
+                if (saved[1] === undefined) delete global.DEFAULTBLOCKSCALE;
+            });
+
+            // The first spot is at (120, 20). A numeric input of another block sits 31 away.
+            async function placeWithScale(scale) {
+                blocks.blockScale = scale;
+                blocks.blockList = [
+                    makeBlock("far", 500, 300, {
+                        docks: [
+                            [0, 0, "out"],
+                            [151 - 500, 20 - 300, "numberin"]
+                        ],
+                        connections: [null, 5]
+                    }),
+                    makeBlock("fresh", 10, 10, {
+                        docks: [[0, 0, "numberout"]],
+                        connections: [null]
+                    })
+                ];
+                blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+                await palettes._placeBlockForKeyboard(1);
+                return blocks.blockList[1].container;
+            }
+
+            test("at the largest block scale a dock 31 units away is too close", async () => {
+                // blockMoved() snaps to a compatible dock up to about 32.7 units away here.
+                const spot = await placeWithScale(4);
+                expect(Math.hypot(spot.x - 151, spot.y - 20)).toBeGreaterThan(33);
+            });
+
+            test("at the default scale the same dock is far enough", async () => {
+                const spot = await placeWithScale(1.5);
+                expect(spot.x).toBe(120);
+            });
+        });
+
         test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {
             const stopDocks = [
                 [0, 0, "out"],
