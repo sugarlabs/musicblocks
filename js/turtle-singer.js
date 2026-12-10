@@ -22,7 +22,8 @@
     pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp,
     getStepSizeDown, numberToPitch, pitchToNumber, rationalSum,
     temperamentHasRatios, isEquallyTempered, isNonEDO,
-   noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1, SOLFEGECONVERSIONTABLE,
+   noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1, FIXEDSOLFEGE1,
+   SOLFEGECONVERSIONTABLE,
    getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
    noteToFrequency, getTemperament,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO,
@@ -37,6 +38,7 @@
     js/utils/musicutils.js
         frequencyToPitch, pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp, getStepSizeDown,
         numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1,
+        FIXEDSOLFEGE1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered
     js/utils/musicutils-rhythm.js
@@ -64,12 +66,31 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
     return pitchToFrequencyCache.get(cacheKey);
 };
 
-const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed) => {
-    if (transformed) return [resolvedNote, resolvedOctave];
+const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed, movable) => {
+    if (transformed || typeof note !== "string") return [resolvedNote, resolvedOctave];
 
-    const solfegeIndex = SOLFEGENAMES1.indexOf(note);
-    return [solfegeIndex === -1 ? note : NOTENAMES1[solfegeIndex], octave];
+    const numericPart = note.replace(/(?:#|♯|b|♭)$/u, "");
+    if (numericPart.trim() !== "" && Number.isFinite(Number(numericPart))) {
+        return [resolvedNote, resolvedOctave];
+    }
+
+    if (noteIsSolfege(note)) {
+        if (movable) return [resolvedNote, resolvedOctave];
+
+        const solfegeIndex = SOLFEGENAMES1.indexOf(note);
+        const fixedSolfege = note.replace(/#/g, "♯").replace(/b/g, "♭");
+        const fixedNote = FIXEDSOLFEGE1[fixedSolfege];
+        return [
+            solfegeIndex === -1 ? (fixedNote ?? note) : NOTENAMES1[solfegeIndex],
+            octave
+        ];
+    }
+
+    return [note, octave];
 };
+
+const isTextNotationExport = logo =>
+    logo.runningLilypond || logo.runningAbc || logo.runningMxml;
 
 /**
  * Gets the number of pitch intervals per octave for the current temperament.
@@ -1618,7 +1639,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0 || ratio !== 1
+                    !isTextNotationExport(activity.logo) || pitchTransform !== 0 || ratio !== 1,
+                    tur.singer.movable
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -1829,7 +1851,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0
+                    !isTextNotationExport(activity.logo) || pitchTransform !== 0,
+                    tur.singer.movable
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2696,13 +2719,16 @@ class Singer {
                             }
                         }
 
-                        const notationNote =
-                            activity.logo.runningMxml &&
+                        let notationNote =
+                            isTextNotationExport(activity.logo) &&
                             note !== "R" &&
                             tur.singer.noteCents[thisBlk][i] === 0
                                 ? tur.singer.notePitches[thisBlk][i] +
                                   tur.singer.noteOctaves[thisBlk][i]
                                 : note;
+                        if (activity.logo.runningLilypond && typeof notationNote === "string") {
+                            notationNote = notationNote.replace(/#/g, "♯").replace(/b/g, "♭");
+                        }
 
                         if (note !== "R") {
                             // Apply harmonic here instead of in synth.
