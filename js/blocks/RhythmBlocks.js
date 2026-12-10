@@ -214,9 +214,11 @@ function setupRhythmBlocks(activity) {
 
             const value = resolveNoteValue(args[0], blk);
 
-            Singer.RhythmActions.playNote(value, "osctime", turtle, blk);
-
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "osctime", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 
@@ -1154,9 +1156,11 @@ function setupRhythmBlocks(activity) {
 
             const value = resolveNoteValue(args[0], blk);
 
-            Singer.RhythmActions.playNote(value, "note", turtle, blk);
-
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "note", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 
@@ -1229,8 +1233,11 @@ function setupRhythmBlocks(activity) {
             if (logo.inMatrix && value > 0) {
                 logo.tupletRhythms.push(["individual", 1, 1 / value]);
             }
-            Singer.RhythmActions.playNote(value, "newnote", turtle, blk);
-            return [args[1], 1];
+            // A rejected note queues no child flow, so its contents cannot
+            // write into an enclosing note.
+            return Singer.RhythmActions.playNote(value, "newnote", turtle, blk) === false
+                ? [null, 0]
+                : [args[1], 1];
         }
     }
 

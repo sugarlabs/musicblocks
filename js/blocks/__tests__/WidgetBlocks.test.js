@@ -503,7 +503,7 @@ describe("setupWidgetBlocks", () => {
 
             // Second call: proceeds
             tempo.flow(["childBlk"], logo, 0, "tempoBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith("tempoBlk", 0, "_tempo_0_tempoBlk");
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
 
@@ -562,7 +562,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.inPitchDrumMatrix).toBe(true);
             // So the selected cells are saved on this block.
             expect(logo.pitchDrumMatrix.blockNo).toBe("pdmBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("pdmBlk", 0, "_pitchdrummatrix_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "pdmBlk",
+                0,
+                "_pitchdrummatrix_0_pdmBlk"
+            );
         });
 
         it("stops recording once the block has run, so later notes play", () => {
@@ -621,7 +625,11 @@ describe("setupWidgetBlocks", () => {
         it("sets dispatch block and listener", () => {
             const meterWidget = getBlock("meterwidget");
             meterWidget.flow(["childBlk"], logo, 0, "meterBlk");
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("meterBlk", 0, "_meterwidget_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "meterBlk",
+                0,
+                "_meterwidget_0_meterBlk"
+            );
             expect(logo.setTurtleListener).toHaveBeenCalled();
         });
 
@@ -842,7 +850,11 @@ describe("setupWidgetBlocks", () => {
             expect(logo.sample).toBeDefined();
             expect(logo.aiDebugger).toBeDefined();
             expect(logo.sample).not.toBe(logo.aiDebugger);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it("does not depend on sampler state being initialized", () => {
@@ -857,7 +869,11 @@ describe("setupWidgetBlocks", () => {
 
             const result = aiDebugger.flow(["childBlk"], logo, 0, "debuggerBlk");
             expect(result).toEqual(["childBlk", 1]);
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("debuggerBlk", 0, "_aidebugger_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "debuggerBlk",
+                0,
+                "_aidebugger_0_debuggerBlk"
+            );
         });
 
         it.each(["aidebugger", "reflection"])(
@@ -1483,6 +1499,57 @@ describe("setupWidgetBlocks", () => {
             expect(logo[logoKey]).toBeDefined();
         });
 
+        it.each([
+            ["pitchslider", "pitchSlider", "inPitchSlider", "_pitchslider_"],
+            ["pitchstaircase", "pitchStaircase", "inPitchStaircase", "_pitchstaircase_"]
+        ])("%s opens after its body completes and stops collecting", (type, key, flag, prefix) => {
+            const widget = { init: jest.fn() };
+            logo[key] = widget;
+
+            expect(getBlock(type).flow(["childBlk"], logo, 0, 42)).toEqual(["childBlk", 1]);
+            expect(logo[flag]).toBe(true);
+            expect(widget.init).not.toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(42, 0, `${prefix}0_42`);
+
+            const [turtle, name, complete] = logo.setTurtleListener.mock.calls[0];
+            expect([turtle, name]).toEqual([0, `${prefix}0_42`]);
+            complete();
+
+            expect(widget.init).toHaveBeenCalledWith(activity);
+            expect(logo[flag]).toBe(false);
+        });
+
+        it.each([
+            ["matrix", "phraseMaker", "_matrix_"],
+            ["legobricks", "legoWidget", "_legobricks_"]
+        ])("%s opens the owning block's collected rows on completion", (type, key, prefix) => {
+            const widget = {
+                clearBlocks: jest.fn(),
+                init: jest.fn(),
+                addNotes: jest.fn(),
+                makeClickable: jest.fn()
+            };
+            logo[key] = widget;
+
+            expect(getBlock(type).flow(["childBlk"], logo, 0, 42)).toEqual(["childBlk", 1]);
+            expect(widget.clearBlocks).toHaveBeenCalledTimes(1);
+            expect(widget.rowLabels).toEqual([]);
+            expect(widget.blockNo).toBe(42);
+            expect(widget.init).not.toHaveBeenCalled();
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(42, 0, `${prefix}0_42`);
+
+            widget.rowLabels.push("do");
+            if (type === "matrix") logo.tupletRhythms.push(["rhythm", 1, 4]);
+            const [turtle, name, complete] = logo.setTurtleListener.mock.calls[0];
+            expect([turtle, name]).toEqual([0, `${prefix}0_42`]);
+            complete();
+
+            expect(widget.init.mock.calls).toEqual([
+                type === "matrix" ? [activity, 0] : [activity]
+            ]);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
         it("tells the Rhythm Maker which block opened it, so its edits are saved there", () => {
             logo.rhythmRuler = { Rulers: [[[1], []]], Drums: [3] };
 
@@ -1643,7 +1710,11 @@ describe("setupWidgetBlocks", () => {
 
             expect(logo.inSample).toBe(false);
             expect(logo.sample).toBeNull();
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith("aiMusicBlk", 0, "_aimusic_0");
+            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+                "aiMusicBlk",
+                0,
+                "_aimusic_0_aiMusicBlk"
+            );
         });
     });
 });
