@@ -122,6 +122,7 @@ global.deleteTemperamentFromList = jest.fn();
 global.getDrumSynthName = jest.fn();
 global.getNoiseName = jest.fn();
 global.getNoiseSynthName = jest.fn();
+global.getTemperamentKeys = jest.fn(() => []);
 global.getTemperamentsList = jest.fn(() => []);
 global.getVoiceSynthName = jest.fn();
 global.i18nSolfege = jest.fn();
@@ -3944,7 +3945,7 @@ describe("Blocks Foundation", () => {
         // overwrite the other in the TEMPERAMENT dictionary.
         describe("custom temperament renames when merging", () => {
             const merge = (workspaceName, project, workspace = [], registered = []) => {
-                global.getTemperamentsList.mockReturnValue(registered);
+                global.getTemperamentKeys.mockReturnValue(registered);
                 const blocks = new Blocks(mockActivity);
                 mockActivity.palettes.updatePalettes = jest.fn();
                 blocks.blockList = workspaceName
@@ -4120,13 +4121,9 @@ describe("Blocks Foundation", () => {
                 expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
             });
 
-            it("does not take a registered name that a box may still select", () => {
-                const project = merge(
-                    "custom",
-                    definition(0, "custom"),
-                    [],
-                    [["custom1", "custom1", "custom1"]]
-                );
+            it("does not take a registered tuning missing from the temperament list", () => {
+                global.getTemperamentsList.mockReturnValue([]);
+                const project = merge("custom", definition(0, "custom"), [], ["custom1"]);
 
                 expect(project[1][1][1]).toEqual({ value: "custom2" });
             });
@@ -4136,7 +4133,7 @@ describe("Blocks Foundation", () => {
                     null,
                     definition(0, "custom"),
                     [{ name: "start", trash: true, connections: [] }],
-                    [["custom", "custom", "custom"]]
+                    ["custom"]
                 );
 
                 expect(project[1][1][1]).toEqual({ value: "custom" });
@@ -4152,14 +4149,37 @@ describe("Blocks Foundation", () => {
                 expect(project[4][1][1]).toEqual({ value: "custom1" });
             });
 
-            it("renames a text name given to a selection", () => {
+            it.each(
+                ["settemperament", "temperament"].flatMap(blockName =>
+                    ["text", "string"].flatMap(literal =>
+                        ["custom", { value: "custom" }].map(value => [blockName, literal, value])
+                    )
+                )
+            )("renames a %s name given as %s %p", (blockName, literal, value) => {
                 const project = merge("custom", [
                     ...definition(0, "custom"),
-                    [3, "settemperament", 0, 0, [null, 4, null]],
-                    [4, ["text", "custom"], 0, 0, [3]]
+                    [3, blockName, 0, 0, [null, 4, null]],
+                    [4, [literal, value], 0, 0, [3]]
                 ]);
 
                 expect(project[4][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it.each([
+                ["keeps copies of a definition on one name when loaded", null, "custom"],
+                ["renames copies of a definition to one name when merged", "custom", "custom1"]
+            ])("%s", (_, workspaceName, name) => {
+                const project = merge(workspaceName, [
+                    ...definition(0, "custom"),
+                    ...definition(3, "custom"),
+                    ...selection(6, "custom")
+                ]);
+
+                expect([project[1], project[4], project[7]].map(block => block[1][1])).toEqual([
+                    { value: name },
+                    { value: name },
+                    { value: name }
+                ]);
             });
 
             it("leaves a box named like the temperament alone", () => {

@@ -21,7 +21,7 @@
     WESTERN2EISOLFEGENAMES, addTemperamentToDictionary,
    Block, ConnectionValidator, createjs, delayExecution, DEFAULTCHORD,
    deleteTemperamentFromList, getDrumSynthName, getNoiseName,
-   getNoiseSynthName, getTemperamentsList, getTextWidth,
+   getNoiseSynthName, getTemperamentKeys, getTemperamentsList, getTextWidth,
    getVoiceSynthName, i18nSolfege, last, MathUtility, mixedNumber,
    piemenuBlockContext, prepareMacroExports, ProtoBlock,
     splitScaleDegree, splitSolfege, updateTemperaments,
@@ -60,7 +60,7 @@
    - js/utils/musicutils.js
         addTemperamentToDictionary,
         getDrumSynthName, getNoiseName, getNoiseSynthName,
-        getTemperamentsList, getVoiceSynthName, i18nSolfege,
+        getTemperamentKeys, getTemperamentsList, getVoiceSynthName, i18nSolfege,
         splitScaleDegree, splitSolfege, updateTemperaments,
         MUSICALMODES, getSavedCustomModes, setCustomChord
    - js/utils/musicutils-constants.js
@@ -6106,7 +6106,7 @@ class Blocks {
                 }
 
                 if (this.blockList.some(blk => blk && !blk.trash)) {
-                    currentTemperamentNames.push(...getTemperamentsList().map(t => t[1]));
+                    currentTemperamentNames.push(...getTemperamentKeys());
                 }
 
                 /** We need to track two-arg blocks in case they need expanding. */
@@ -6342,18 +6342,20 @@ class Blocks {
                 for (const b in temperamentNames) {
                     const label = blockObjs[temperamentNames[b]][1];
                     const oldName = typeof label[1] === "object" ? label[1].value : label[1];
-                    name = oldName;
-                    for (let i = 1; currentTemperamentNames.includes(name); i++) {
-                        name = oldName + i;
+                    if (!renamedTemperaments.has(oldName)) {
+                        name = oldName;
+                        for (let i = 1; currentTemperamentNames.includes(name); i++) {
+                            name = oldName + i;
+                        }
+
+                        currentTemperamentNames.push(name);
+                        renamedTemperaments.set(oldName, name);
                     }
 
-                    currentTemperamentNames.push(name);
+                    name = renamedTemperaments.get(oldName);
                     if (name !== oldName) {
                         label[1] = { value: name };
                         blockObjs[b][1][1].customName = name;
-                        if (!renamedTemperaments.has(oldName)) {
-                            renamedTemperaments.set(oldName, name);
-                        }
                     }
                 }
 
@@ -6376,7 +6378,7 @@ class Blocks {
                             renameLiteral(blkData[1]);
                         } else if (["settemperament", "temperament"].includes(name)) {
                             const arg = blockObjs[blkData[4][1]]?.[1];
-                            if (Array.isArray(arg) && arg[0] === "text") {
+                            if (Array.isArray(arg) && ["text", "string"].includes(arg[0])) {
                                 renameLiteral(arg);
                             }
                         }
