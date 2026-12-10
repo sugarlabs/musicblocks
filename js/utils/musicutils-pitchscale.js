@@ -448,6 +448,39 @@ var pitchToNumber = (pitch, octave, keySignature, temperament) => {
         }
     }
 
+    // Outside 12 EDO a solfege name is not in the step-name table, and its place in a
+    // 12-note octave (sol is 7) used to be counted as steps of the temperament: sol 4
+    // was G♯4 in 19 EDO. Name it by the letter it stands for in the key, as 12 EDO
+    // does below, keep its own accidental, and count that letter instead.
+    if (currentEDO !== 12 && !/^[a-g]$/i.test(pitch)) {
+        const obj = getScaleAndHalfSteps(keySignature);
+        let index = obj[1].indexOf(pitch.toLowerCase());
+        if (index === -1 && pitch.toLowerCase() in FIXEDSOLFEGE1) {
+            index = obj[0].indexOf(FIXEDSOLFEGE1[pitch.toLowerCase()]);
+        }
+        const letter = index !== -1 ? obj[0][index] : null;
+        const net =
+            letter === null
+                ? null
+                : transposition + (letter.length > 1 ? (letter[1] === FLAT ? -1 : 1) : 0);
+        if (letter !== null && Math.abs(net) <= 2) {
+            // The tables list positions from C, so a key that spells position 11 as C♭
+            // (or 0 as B♯) means the letter of the next (or previous) octave.
+            const octaveShift = Math.round(
+                (index - PITCHES.indexOf("A") - pitchToNumber(letter, 0, "C major", "equal")) / 12
+            );
+            // One sign for the letter's accidental and the solfege's together (E♭ and ♭
+            // make E𝄫): the step tables only know single symbols.
+            const signs = { "-2": DOUBLEFLAT, "-1": FLAT, "0": "", "1": SHARP, "2": DOUBLESHARP };
+            return pitchToNumber(
+                letter[0] + signs[net],
+                octave + octaveShift,
+                keySignature,
+                temperament
+            );
+        }
+    }
+
     // For EDO > 12, use the EDO-specific name table for ALL pitches
     // (naturals and accidentals alike) so that the A reference is
     // consistent with the table's natural positions.
