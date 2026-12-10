@@ -2751,6 +2751,22 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(0);
     });
 
+    test("ties E♯4 to F4, which sound the same, without a warning", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+
+        seedNoteBlock(singer, "note1", "E♯", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+        seedNoteBlock(singer, "note2", "F", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+        expect(activityMock.errorMsg).not.toHaveBeenCalled();
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBe(0.5);
+    });
+
     test("pitch mismatch inside nested tie emits user warning and plays both notes without loss", () => {
         let outerCleanupListener;
         activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
@@ -3740,7 +3756,7 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         );
     });
 
-    const stageNotation = (pitch, keySignature, movable = false) => {
+    const stageNotation = (pitch, keySignature, movable = false, octave = 4) => {
         const originalGetNote = global.getNote;
         global.getNote = musicUtils.getNote;
 
@@ -3755,7 +3771,7 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         activityMock.logo.updateNotation = jest.fn();
 
         try {
-            Singer.processPitch(activityMock, pitch, 4, 0, 0, "pitchBlk");
+            Singer.processPitch(activityMock, pitch, octave, 0, 0, "pitchBlk");
             Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
         } finally {
             global.getNote = originalGetNote;
@@ -3770,7 +3786,13 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         ["runningMxml", "E♯", "F♯ major", "E♯4"],
         ["runningLilypond", "B♯", "C♯ major", "B♯4"],
         ["runningLilypond", "C♭", "G♭ major", "C♭4"],
-        ["runningAbc", "F𝄪", "C major", "F𝄪4"]
+        ["runningAbc", "F𝄪", "C major", "F𝄪4"],
+        ["runningLilypond", "F#", "G major", "F♯4"],
+        ["runningLilypond", "Bb", "F major", "B♭4"],
+        ["runningMxml", "fa#", "G major", "F♯4"],
+        ["runningAbc", "mi♯", "F♯ major", "E♯4"],
+        ["runningLilypond", "do♭", "G♭ major", "C♭4"],
+        ["runningMxml", "B♭♭", "F major", "B𝄫4"]
     ])("%s keeps %s as written in %s", (exporter, pitch, keySignature, expected) => {
         activityMock.logo[exporter] = true;
         expect(stageNotation(pitch, keySignature)).toEqual([expected]);
@@ -3781,6 +3803,46 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         exporter => {
             activityMock.logo[exporter] = true;
             expect(stageNotation("sol", "D major", true)).toEqual(["A4"]);
+        }
+    );
+
+    test("writes the octave that plays when the lowest octave is raised", () => {
+        activityMock.logo.runningLilypond = true;
+        expect(stageNotation("C♭", "G♭ major", false, 1)).toEqual(["B1"]);
+    });
+
+    test.each([
+        [0, "E♯4"],
+        [1, "F♯4"]
+    ])(
+        "a stand-alone pitch transposed by %i semitones is written as %s",
+        (transposition, expected) => {
+            const originalGetNote = global.getNote;
+            global.getNote = musicUtils.getNote;
+            const processNote = jest.spyOn(Singer, "processNote").mockImplementation(() => {});
+
+            const singer = turtleMock.singer;
+            singer.inNoteBlock = [];
+            singer.keySignature = "F♯ major";
+            singer.movable = false;
+            singer.transposition = transposition;
+            activityMock.logo.runningLilypond = true;
+            activityMock.logo.clearNoteParams = jest.fn((tur, blk) => {
+                tur.singer.notePitches[blk] = [];
+                tur.singer.noteOctaves[blk] = [];
+                tur.singer.noteCents[blk] = [];
+                tur.singer.noteHertz[blk] = [];
+                tur.singer.noteBeatValues[blk] = [];
+            });
+
+            try {
+                Singer.processPitch(activityMock, "E♯", 4, 0, 0, "pitchBlk");
+            } finally {
+                global.getNote = originalGetNote;
+                processNote.mockRestore();
+            }
+
+            expect(singer.notePitches.pitchBlk[0] + singer.noteOctaves.pitchBlk[0]).toBe(expected);
         }
     );
 });

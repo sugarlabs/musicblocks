@@ -68,11 +68,45 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
 // E♯ rather than the F it plays.
 const writingNotation = logo => logo.runningLilypond || logo.runningAbc || logo.runningMxml;
 
+const NOTATION_LETTERS = { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B" };
+const NOTATION_ACCIDENTALS = {
+    "": ["", 0],
+    "♯": ["♯", 1],
+    "#": ["♯", 1],
+    "𝄪": ["𝄪", 2],
+    "x": ["𝄪", 2],
+    "##": ["𝄪", 2],
+    "♯♯": ["𝄪", 2],
+    "♭": ["♭", -1],
+    "b": ["♭", -1],
+    "𝄫": ["𝄫", -2],
+    "bb": ["𝄫", -2],
+    "♭♭": ["𝄫", -2]
+};
+const LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// A note name as a letter with ♯, ♭, 𝄪 or 𝄫, and the semitone above C it sounds at;
+// null for anything else, such as a rest.
+const spellNote = note => {
+    const match = /^(do|re|mi|fa|sol|la|ti|[A-G])(.*)$/u.exec(String(note));
+    if (match === null || !(match[2] in NOTATION_ACCIDENTALS)) return null;
+    const letter = NOTATION_LETTERS[match[1]] ?? match[1];
+    const [accidental, alteration] = NOTATION_ACCIDENTALS[match[2]];
+    return [letter + accidental, LETTER_SEMITONES[letter] + alteration];
+};
+
 const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed) => {
     if (transformed) return [resolvedNote, resolvedOctave];
 
-    const solfegeIndex = SOLFEGENAMES1.indexOf(note);
-    return [solfegeIndex === -1 ? note : NOTENAMES1[solfegeIndex], octave];
+    // The spelling is kept only where it sounds as the pitch that plays, so a name
+    // the key or Movable Do moves, such as sol in D major, is written as it plays.
+    const written = spellNote(note);
+    const played = spellNote(resolvedNote);
+    if (played === null) return [note, octave];
+    if (written !== null && written[1] + 12 * octave === played[1] + 12 * resolvedOctave) {
+        return [written[0], octave];
+    }
+    return [resolvedNote, resolvedOctave];
 };
 
 /**
@@ -1622,10 +1656,7 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !writingNotation(activity.logo) ||
-                        tur.singer.movable ||
-                        pitchTransform !== 0 ||
-                        ratio !== 1
+                    !writingNotation(activity.logo) || pitchTransform !== 0 || ratio !== 1
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -1836,7 +1867,7 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !writingNotation(activity.logo) || tur.singer.movable || pitchTransform !== 0
+                    !writingNotation(activity.logo) || pitchTransform !== 0
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2232,9 +2263,17 @@ class Singer {
                     ) {
                         match = false;
                     } else {
-                        // Compare tied chords in an order-independent way (pitch, octave, cents)
+                        // Compare tied chords in an order-independent way, by the pitch each
+                        // note sounds, so E♯4 still ties to F4 when an export keeps the spelling.
                         const normalizeChord = chord =>
-                            chord.map(p => `${p[0]}:${p[1]}:${p[2]}`).sort();
+                            chord
+                                .map(p => {
+                                    const spelled = spellNote(p[0]);
+                                    return spelled === null
+                                        ? `${p[0]}:${p[1]}:${p[2]}`
+                                        : `${spelled[1] + 12 * p[1]}:${p[2]}`;
+                                })
+                                .sort();
 
                         const tiedChord = normalizeChord(tur.singer.tieNotePitches);
 
