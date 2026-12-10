@@ -2395,7 +2395,12 @@ class Logo {
         const tur = logo.turtles.ithTurtle(turtle);
 
         if (tur._inputRequest && tur._inputRequest.runTime === logo.time) {
-            tur._inputRequest.continuation = { blk, flow: isflow, arg: receivedArg };
+            if (tur._inputRequest.continuation) {
+                // Set mouse may dispatch another stack while Input is unanswered.
+                tur.queue.unshift(Queue.obtain(blk, 1, null, receivedArg));
+            } else {
+                tur._inputRequest.continuation = { blk, flow: isflow, arg: receivedArg };
+            }
             return;
         }
 

@@ -4370,6 +4370,36 @@ describe("Logo clearTurtleRun", () => {
         }
     });
 
+    test("keeps the Input continuation when Set mouse dispatches more work", () => {
+        jest.useFakeTimers();
+        try {
+            const executed = [];
+            logo.runFromBlockNow = Logo.prototype.runFromBlockNow.bind(logo);
+            logo.blockList = ["original", "dispatched", "second dispatch"].map(name => {
+                const block = makeFlowBlock(name);
+                block.protoblock.flow = jest.fn((args, logo, turtle, blk, receivedArg) => {
+                    executed.push([name, receivedArg]);
+                });
+                return block;
+            });
+            turtle0._inputRequest = { runTime: logo.time, continuation: null };
+            logo.runFromBlock(logo, 0, 0, 1, ["answer"]);
+            logo.runFromBlock(logo, 0, 1, 1, ["sent"]);
+            logo.runFromBlock(logo, 0, 2, 1, ["later"]);
+            jest.advanceTimersByTime(180000);
+            expect(executed).toEqual([]);
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(executed).toEqual([
+                ["original", ["answer"]],
+                ["dispatched", ["sent"]],
+                ["second dispatch", ["later"]]
+            ]);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test("cancels the managed timeout and resumes execution", () => {
         const clearTimeoutSpy = jest.spyOn(logo.timerManager, "clearTimeout").mockReturnValue(true);
         turtle0.delayTimeout = 123;

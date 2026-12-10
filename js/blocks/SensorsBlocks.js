@@ -124,10 +124,12 @@ function setupSensorsBlocks(activity) {
             const dismiss = () => {
                 inputElem.blur();
                 inputElem.style.display = "none";
+                inputElem.remove();
                 const index = queue.indexOf(request);
                 if (index < 0) return;
                 queue.splice(index, 1);
                 if (index !== 0) return;
+                if (inputQueues.get(logo) !== queue) return;
                 if (queue.length > 0) queue[0].show();
                 else docById("labelDiv")?.classList.remove("hasKeyboard");
             };

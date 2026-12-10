@@ -4122,6 +4122,12 @@ describe("Block Foundation", () => {
             expect(block.label).toBeNull();
             prompt.style.display = "none";
             block._changeLabel();
+            expect(prompt.isConnected).toBe(true);
+            expect(prompt.style.display).toBe("");
+            expect(document.activeElement).toBe(prompt);
+            expect(block.label).toBeNull();
+            prompt.remove();
+            block._changeLabel();
             expect(block.label.value).toBe("edit me");
         });
 

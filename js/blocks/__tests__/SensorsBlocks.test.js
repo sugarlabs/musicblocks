@@ -528,6 +528,26 @@ describe("setupSensorsBlocks", () => {
             expect(logo.clearTurtleRun.mock.calls).toEqual([[0], [1]]);
         });
 
+        it("does not let stale cancellations replace the current run's prompt", () => {
+            const block = DummyFlowBlock.createdBlocks.input;
+            activity.blocks.blockList.input = { connections: [null, null] };
+            logo.time = 1;
+            block.flow([], logo, 0, "input");
+            const cancel = activity.turtles.ithTurtle(0)._inputRequest.cancel;
+            block.flow([], logo, 1, "input");
+            logo.time = 2;
+            block.flow([], logo, 2, "input");
+            const label = docById("labelDiv");
+            const current = label.children[0];
+            label.replaceChildren.mockClear();
+            cancel();
+            expect(label.replaceChildren).not.toHaveBeenCalled();
+            expect(label.children[0]).toBe(current);
+            current.value = "current";
+            current.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.inputValues[2]).toBe("current");
+        });
+
         it("should set up the input form and wait for input", () => {
             const inputBlock = DummyFlowBlock.createdBlocks["input"];
             // Stub doWait on the turtle.
