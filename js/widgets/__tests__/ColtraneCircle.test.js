@@ -651,7 +651,8 @@ describe("ColtraneCircle widget", () => {
         expect(axesBtn.getAttribute("aria-pressed")).toBe("true");
         expect(win.buttons[0].title).toBe("Change the layout");
         expect(win.frame.classList.contains("coltrane-window-frame")).toBe(true);
-        expect(widget._defs.querySelectorAll("radialGradient")).toHaveLength(2);
+        expect(widget._webGroup.querySelectorAll("ellipse")).toHaveLength(12);
+        expect(widget._webGroup.querySelectorAll("line")).toHaveLength(39);
         expect(widget._webGroup.querySelectorAll("[stroke-dasharray]")).toHaveLength(2);
         expect(widget._webGroup.querySelectorAll(".coltrane-axis-stamp")).toHaveLength(3);
 
