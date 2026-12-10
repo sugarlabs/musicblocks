@@ -109,6 +109,349 @@ afterEach(() => {
 // Test 1 — Simple melody (single voice, G major, 4/4)
 // ---------------------------------------------------------------------------
 describe("Header tempo", () => {
+    test("does not change the parsed ABC data when sharing tempos across voices", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G A B c|"
+        )[0];
+        const original = JSON.stringify(tune);
+        const first = await parseAndCapture(tune);
+        const second = await parseAndCapture(tune);
+        expect(JSON.stringify(tune)).toBe(original);
+        expect(second).toEqual(first);
+    });
+
+    test("applies an inline tempo in one voice to the other voice", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C D [Q:1/4=60] E F|\n" +
+                "[V:2] G A B c|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.map(block => byId.get(block[4][1])[1][1].value)).toEqual([120, 60, 120, 60]);
+        const notes = blocksOfType(blocks, "newnote");
+        [tempos[1], tempos[3]].forEach((tempo, voice) => {
+            expect(byId.get(notes[voice * 4 + 1][4][3])[4][1]).toBe(tempo[0]);
+            expect(byId.get(tempo[4][3])[4][1]).toBe(notes[voice * 4 + 2][0]);
+        });
+    });
+
+    test("keeps conflicting explicit tempo markings in their own voices", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D |\n" +
+                "[V:2] G [Q:1/8=90] A |"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const tempos = blocksOfType(blocks, "setbpm3").map(block => {
+            const beat = blocks[block[4][2]];
+            return [blocks[block[4][1]][1][1].value, blocks[beat[4][2]][1][1].value];
+        });
+        expect(tempos).toEqual([
+            [120, 4],
+            [60, 4],
+            [120, 4],
+            [90, 8]
+        ]);
+    });
+
+    test("keeps a valid tempo marking after the final note", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\nC [Q:1/4=60]|")[0];
+        const blocks = await parseAndCapture(tune);
+        expect(blocksOfType(blocks, "setbpm3")).toHaveLength(1);
+    });
+
+    test("aligns a shared tempo change when voices have different note lengths", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C D [Q:1/4=60] E F|\n" +
+                "[V:2] G2 A2|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.map(block => byId.get(block[4][1])[1][1].value)).toEqual([120, 60, 120, 60]);
+        const notes = blocksOfType(blocks, "newnote");
+        expect(byId.get(notes[4][4][3])[4][1]).toBe(tempos[3][0]);
+        expect(byId.get(tempos[3][4][3])[4][1]).toBe(notes[5][0]);
+    });
+
+    test("propagates a shared tempo change within repeats in both voices", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] |: C [Q:1/4=60] D :|\n" +
+                "[V:2] |: G A :|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.filter(block => byId.get(block[4][1])[1][1].value === 60)).toHaveLength(2);
+        const repeats = blocksOfType(blocks, "repeat");
+        expect(repeats).toHaveLength(2);
+        repeats.forEach(repeat => {
+            const reset = byId.get(repeat[4][2]);
+            expect(reset[1]).toBe("setbpm3");
+            expect(byId.get(reset[4][1])[1][1].value).toBe(120);
+        });
+    });
+
+    test("preserves a sustained note across a tempo change in another voice", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G2 A2|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const ties = blocksOfType(blocks, "tie");
+        expect(ties).toHaveLength(1);
+        const first = byId.get(ties[0][4][1]);
+        expect(first[1][0]).toBe("newnote");
+        const tempo = byId.get(byId.get(first[4][3])[4][1]);
+        expect(tempo[1]).toBe("setbpm3");
+        expect(byId.get(tempo[4][1])[1][1].value).toBe(60);
+        const second = byId.get(byId.get(tempo[4][3])[4][1]);
+        expect(second[1][0]).toBe("newnote");
+        for (const note of [first, second]) {
+            const value = byId.get(note[4][1]);
+            expect(byId.get(value[4][1])[1][1].value).toBe(1);
+            expect(byId.get(value[4][2])[1][1].value).toBe(4);
+        }
+        for (const block of blocks) {
+            for (const connection of block[4]) {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            }
+        }
+    });
+
+    test("applies a tempo change during a rest in another voice", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] z2 A2|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const rests = blocksOfType(blocks, "rest2");
+        expect(rests).toHaveLength(2);
+        const firstNote = byId.get(byId.get(rests[0][4][0])[4][0]);
+        const tempo = byId.get(byId.get(firstNote[4][3])[4][1]);
+        expect(tempo[1]).toBe("setbpm3");
+        expect(byId.get(tempo[4][1])[1][1].value).toBe(60);
+        const secondNote = byId.get(byId.get(tempo[4][3])[4][1]);
+        expect(byId.get(byId.get(secondNote[4][2])[4][1])[1]).toBe("rest2");
+    });
+
+    test("places a shared tempo change inside a tuplet note at its sounding time", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D E F|\n" +
+                "[V:2] (3GAB|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tie = blocksOfType(blocks, "tie")[0];
+        expect(tie).toBeDefined();
+        const first = byId.get(tie[4][1]);
+        const tempo = byId.get(byId.get(first[4][3])[4][1]);
+        expect(tempo[1]).toBe("setbpm3");
+        expect(byId.get(tempo[4][1])[1][1].value).toBe(60);
+        const second = byId.get(byId.get(tempo[4][3])[4][1]);
+        const duration = note => {
+            const divide = byId.get(note[4][1]);
+            return byId.get(divide[4][1])[1][1].value / byId.get(divide[4][2])[1][1].value;
+        };
+        expect(duration(first)).toBeCloseTo(1 / 8);
+        expect(duration(second)).toBeCloseTo(1 / 24);
+    });
+
+    test("keeps multiple tempo changes inside one sustained note", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D [Q:1/4=90] E F|\n" +
+                "[V:2] G4|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tie = blocksOfType(blocks, "tie")[0];
+        expect(tie).toBeDefined();
+        const seen = new Set();
+        const tempos = [];
+        const notes = [];
+        let id = tie[4][1];
+        while (id !== null && !seen.has(id)) {
+            seen.add(id);
+            const block = byId.get(id);
+            if (block[1] === "setbpm3") tempos.push(byId.get(block[4][1])[1][1].value);
+            if (Array.isArray(block[1]) && block[1][0] === "newnote") notes.push(block);
+            id = block[4][block[4].length - 1];
+        }
+        expect(tempos).toEqual([60, 90]);
+        expect(notes).toHaveLength(3);
+        expect(notes.map(note => note[1][1].abcTempoContinuation === true)).toEqual([
+            false,
+            true,
+            false
+        ]);
+    });
+
+    test("keeps staccato around a sustained note split by another voice's tempo change", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] .G4|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const staccato = blocksOfType(blocks, "newstaccato")[0];
+        expect(staccato).toBeDefined();
+        const body = byId.get(staccato[4][2]);
+        expect(byId.get(body[4][1])[1]).toBe("tie");
+    });
+
+    test("places multiple tempo changes within a rest at their written positions", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D [Q:1/4=90] E F|\n" +
+                "[V:2] z4 A|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const rests = blocksOfType(blocks, "rest2");
+        expect(rests).toHaveLength(3);
+        const notes = rests.map(rest => byId.get(byId.get(rest[4][0])[4][0]));
+        const tempoAfter = note => byId.get(byId.get(note[4][3])[4][1]);
+        expect(
+            [tempoAfter(notes[0]), tempoAfter(notes[1])].map(
+                tempo => byId.get(tempo[4][1])[1][1].value
+            )
+        ).toEqual([60, 90]);
+        const durations = notes.map(note => {
+            const divide = byId.get(note[4][1]);
+            return byId.get(divide[4][1])[1][1].value / byId.get(divide[4][2])[1][1].value;
+        });
+        expect(durations).toEqual([1 / 4, 1 / 4, 1 / 2]);
+    });
+
+    test("imports a body tempo field at the start of a new line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nQ:1/4=120\nK:C\nC D |\nQ:1/4=60\nE F |\n")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.map(block => byId.get(block[4][1])[1][1].value)).toEqual([120, 60]);
+        const notes = blocksOfType(blocks, "newnote");
+        expect(byId.get(tempos[1][4][3])[4][1]).toBe(notes[2][0]);
+    });
+
+    test("imports inline tempo changes repeated in both voices", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] C D [Q:1/4=60] E F|\n" +
+                "[V:2] G A [Q:1/4=60] B c|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.map(block => byId.get(block[4][1])[1][1].value)).toEqual([120, 60, 120, 60]);
+        const notes = blocksOfType(blocks, "newnote");
+        [tempos[1], tempos[3]].forEach((tempo, voice) => {
+            const previous = byId.get(notes[voice * 4 + 1][4][3]);
+            const next = byId.get(tempo[4][3]);
+            expect(previous[4][1]).toBe(tempo[0]);
+            expect(next[4][1]).toBe(notes[voice * 4 + 2][0]);
+        });
+    });
+
+    test("imports an inline tempo change between its surrounding notes", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\nC D [Q:1/4=60] E F|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempos = blocksOfType(blocks, "setbpm3");
+        expect(tempos.map(block => byId.get(block[4][1])[1][1].value)).toEqual([120, 60]);
+        const notes = blocksOfType(blocks, "newnote");
+        const precedingHidden = byId.get(notes[1][4][3]);
+        const followingHidden = byId.get(tempos[1][4][3]);
+        expect(precedingHidden[4][1]).toBe(tempos[1][0]);
+        expect(followingHidden[4][1]).toBe(notes[2][0]);
+    });
+
+    test("preserves a changed tempo's beat unit inside a repeat", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\n|: C [Q:3/8=80] D :|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const tempo = blocksOfType(blocks, "setbpm3")[0];
+        const beat = byId.get(tempo[4][2]);
+        expect(byId.get(tempo[4][1])[1][1].value).toBe(80);
+        expect(byId.get(beat[4][1])[1][1].value).toBe(3);
+        expect(byId.get(beat[4][2])[1][1].value).toBe(8);
+        expect(blocksOfType(blocks, "repeat")).toHaveLength(1);
+    });
+
+    test("restores the repeat's starting tempo before each iteration", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nQ:1/4=120\nK:C\n|: C [Q:1/4=60] D :|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const reset = byId.get(repeat[4][2]);
+        expect(reset[1]).toBe("setbpm3");
+        expect(byId.get(reset[4][1])[1][1].value).toBe(120);
+        const hidden = byId.get(reset[4][3]);
+        expect(byId.get(hidden[4][1])[1][0]).toBe("nameddo");
+        expect(byId.get(hidden[4][1])[4][0]).toBe(hidden[0]);
+    });
+
+    test("captures the runtime tempo for a repeat without a header tempo", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n|: C [Q:1/4=60] D :|")[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const capture = byId.get(repeat[4][0]);
+        const reset = byId.get(repeat[4][2]);
+        const savedBpm = byId.get(reset[4][1]);
+
+        expect(capture[1][0]).toBe("storein2");
+        expect(byId.get(capture[4][1])[1]).toBe("bpmfactor");
+        expect(reset[1]).toBe("setbpm3");
+        expect(savedBpm[1]).toEqual(["namedbox", { value: capture[1][1].value }]);
+        expect(byId.get(reset[4][2])[1]).toBe("divide");
+    });
+
+    test("uses different tempo boxes for separate imports", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n|: C [Q:1/4=60] D :|")[0];
+        const first = await parseAndCapture(tune);
+        const second = await parseAndCapture(tune);
+        const name = blocks => blocksOfType(blocks, "storein2")[0][1][1].value;
+        expect(name(first)).not.toBe(name(second));
+    });
+
+    test("uses the tempo in effect at the start of each successive repeat", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nK:C\n" + "|: C [Q:1/4=80] D :| |: E [Q:1/4=60] F :|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const repeats = blocksOfType(blocks, "repeat");
+        expect(repeats).toHaveLength(2);
+        const resetValues = repeats.map(repeat => {
+            const reset = byId.get(repeat[4][2]);
+            expect(reset[1]).toBe("setbpm3");
+            return byId.get(reset[4][1])[1][1].value;
+        });
+        expect(resetValues).toEqual([120, 80]);
+    });
+
+    test("does not add a tempo reset to a repeat without a tempo change", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nQ:1/4=120\nK:C\n|: C D :|")[0];
+        const blocks = await parseAndCapture(tune);
+        const repeat = blocksOfType(blocks, "repeat")[0];
+        const first = blocks.find(block => block[0] === repeat[4][2]);
+        expect(first[1][0]).toBe("nameddo");
+        expect(blocksOfType(blocks, "setbpm3")).toHaveLength(1);
+    });
+
     test.each([
         ["1/4=120", 120, 1 / 4],
         ["3/8=60", 60, 3 / 8],
@@ -344,6 +687,24 @@ describe("Block positions for loadNewBlocks", () => {
     test("quarter-tone pitches retain valid connections", async () => {
         const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C\n[^/C E _/G] ^/D D | D|")[0];
         expectLoadable(await parseAndCapture(tune));
+    });
+
+    test("tempo changes and repeat resets in two voices", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                "[V:1] |: C [Q:1/4=60] D :|\n" +
+                "[V:2] |: G [Q:1/4=60] A :|\n"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        expectLoadable(blocks);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const repeats = blocksOfType(blocks, "repeat");
+        expect(repeats).toHaveLength(2);
+        repeats.forEach(repeat => {
+            const reset = byId.get(repeat[4][2]);
+            expect(reset[1]).toBe("setbpm3");
+            expect(byId.get(reset[4][1])[1][1].value).toBe(120);
+        });
     });
 
     test("a repeat in a voice before the last one", async () => {
@@ -1926,5 +2287,76 @@ describe("Staccato", () => {
 
         expect(blocksOfType(blocks, "newstaccato")).toHaveLength(0);
         expectLoadable(blocks);
+    });
+});
+
+describe("octave-transposing ABC clefs", () => {
+    const pitchesOf = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        return blocks
+            .filter(block => block[1] === "pitch")
+            .map(block => [byId.get(block[4][1])[1][1].value, byId.get(block[4][2])[1][1].value]);
+    };
+
+    test.each([
+        ["treble", 4],
+        ["bass", 4],
+        ["alto", 4],
+        ["treble-8", 3],
+        ["treble+8", 5],
+        ["bass-8", 3],
+        ["bass+8", 5]
+    ])("imports %s at sounding octave %i", async (clef, octave) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
+        const original = JSON.stringify(tune);
+        const blocks = await parseAndCapture(tune);
+        expect(pitchesOf(blocks)).toEqual(["C", "D", "E", "F"].map(name => [name, octave]));
+        expect(JSON.stringify(tune)).toBe(original);
+    });
+
+    test("applies inline changes and restores ordinary clef pitch", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C clef=treble-8\nC [K:C clef=treble+8] D [K:C clef=treble] E|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 3],
+            ["D", 5],
+            ["E", 4]
+        ]);
+    });
+
+    test("keeps each staff's clef through line breaks", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 3],
+            ["D", 3],
+            ["G", 3],
+            ["A", 3],
+            ["E", 5],
+            ["F", 5],
+            ["B", 5],
+            ["C", 6]
+        ]);
+    });
+
+    test("shifts every chord member while preserving accidentals and octave marks", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expect(pitchesOf(blocks)).toEqual([
+            ["C", 3],
+            ["E", 3],
+            ["G", 3],
+            ["F♯", 2],
+            ["C", 5]
+        ]);
+        expect(blocks.filter(block => block[1] === "rest2")).toHaveLength(1);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        for (const block of blocks) {
+            for (const connection of block[4]) {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            }
+        }
     });
 });
