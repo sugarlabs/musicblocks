@@ -13,7 +13,7 @@
    global
 
    _, ValueBlock, LeftBlock, FlowBlock, NOINPUTERRORMSG, NANERRORMSG,
-   toFixed2, Howl, last, calcOctave, pitchToFrequency, doStopVideoCam,
+   toFixed2, Howl, last, calcOctave, pitchToFrequency, getNote, doStopVideoCam,
    _THIS_IS_MUSIC_BLOCKS_
  */
 
@@ -864,6 +864,28 @@ function setupMediaBlocks(activity) {
                     note
                 )
             );
+            // The Hertz the note plays at: named as a Pitch block names it, in the key and
+            // temperament in use, then tuned by the synth, as Pitch in Hertz reports while
+            // it plays. pitchToFrequency alone always tuned it in 12 EDO from A4 = 440 Hz,
+            // so G4 read 392 in just intonation, where it plays at 396.
+            if (typeof note === "string" && logo.synth) {
+                const [name, noteOctave, cents] = getNote(
+                    note,
+                    octave,
+                    0,
+                    tur.singer.keySignature,
+                    tur.singer.movable,
+                    null,
+                    activity.errorMsg,
+                    logo.synth.inTemperament
+                );
+                const hertz =
+                    logo.synth._getFrequency(name + noteOctave, logo.synth.changeInTemperament) *
+                    Math.pow(2, (cents || 0) / 1200);
+                if (Number.isFinite(hertz) && hertz > 0) {
+                    return Math.round(hertz);
+                }
+            }
             return Math.round(pitchToFrequency(note, octave, 0, tur.singer.keySignature));
         }
     }

@@ -462,6 +462,74 @@ describe("setupMediaBlocks", () => {
             const result = toFrequencyBlock.arg(logo, turtleIndex, 440, null);
             expect(result).toEqual(440);
         });
+        it("reports the Hertz the synth plays the note at, in the temperament in use", () => {
+            activity.blocks.blockList[440] = { connections: [null, "c1", "c2"] };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? "sol" : 4));
+            const singer = activity.turtles.ithTurtle(turtleIndex).singer;
+            singer.keySignature = "D major";
+            singer.movable = true;
+            // The mock calcOctave adds this to the octave argument.
+            singer.currentOctave = 0;
+            logo.synth = {
+                inTemperament: "just intonation",
+                changeInTemperament: false,
+                _getFrequency: jest.fn(() => 440)
+            };
+            global.getNote = jest.fn(() => ["A", 4, 0]);
+            try {
+                const result = createdBlocks["tofrequency"].arg(logo, turtleIndex, 440, null);
+                // Named in the key, with movable Do, as a Pitch block names it.
+                expect(global.getNote).toHaveBeenCalledWith(
+                    "sol",
+                    4,
+                    0,
+                    "D major",
+                    true,
+                    null,
+                    activity.errorMsg,
+                    "just intonation"
+                );
+                expect(logo.synth._getFrequency).toHaveBeenCalledWith("A4", false);
+                expect(result).toBe(440);
+            } finally {
+                delete global.getNote;
+                delete singer.keySignature;
+                delete singer.movable;
+                delete singer.currentOctave;
+            }
+        });
+
+        it("rounds the synth's Hertz and adds a note's cents", () => {
+            activity.blocks.blockList[440] = { connections: [null, "c1", "c2"] };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? "G" : 4));
+            logo.synth = {
+                inTemperament: "equal19",
+                changeInTemperament: true,
+                _getFrequency: jest.fn(() => 394.39)
+            };
+            global.getNote = jest.fn(() => ["G", 4, 0]);
+            try {
+                expect(createdBlocks["tofrequency"].arg(logo, turtleIndex, 440, null)).toBe(394);
+                expect(logo.synth._getFrequency).toHaveBeenCalledWith("G4", true);
+                global.getNote = jest.fn(() => ["G", 4, 1200]);
+                expect(createdBlocks["tofrequency"].arg(logo, turtleIndex, 440, null)).toBe(789);
+            } finally {
+                delete global.getNote;
+            }
+        });
+
+        it("falls back to 12 EDO when the synth has no frequency for the note", () => {
+            activity.blocks.blockList[440] = { connections: [null, "c1", "c2"] };
+            logo.parseArg = jest.fn((l, t, c) => (c === "c1" ? "G" : 4));
+            logo.synth = { inTemperament: "equal", _getFrequency: jest.fn(() => undefined) };
+            global.getNote = jest.fn(() => ["G", 4, 0]);
+            try {
+                expect(createdBlocks["tofrequency"].arg(logo, turtleIndex, 440, null)).toBe(440);
+            } finally {
+                delete global.getNote;
+            }
+        });
+
         it("should call errorMsg if a connection is missing", () => {
             activity.blocks.blockList[440] = { connections: [null, null, "c2"] };
             const toFrequencyBlock = createdBlocks["tofrequency"];
