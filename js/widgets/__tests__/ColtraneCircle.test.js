@@ -27,30 +27,12 @@ const ColtraneCircle = require("../coltranecircle");
 const A4 = 440;
 const hz = pc => A4 * Math.pow(2, (pc - 9) / 12);
 
-function mockContext() {
-    const ctx = { calls: [] };
-    for (const name of [
-        "setTransform",
-        "clearRect",
-        "fillRect",
-        "beginPath",
-        "arc",
-        "stroke",
-        "fill",
-        "moveTo",
-        "lineTo",
-        "closePath"
-    ]) {
-        ctx[name] = jest.fn();
-    }
-    ctx.fillText = jest.fn((text, x, y) => ctx.calls.push({ text, x, y, fill: ctx.fillStyle }));
-    return ctx;
-}
-
 function mockWindow() {
+    const frame = document.createElement("div");
     const body = document.createElement("div");
     const buttons = [];
     return {
+        frame,
         buttons,
         clear: jest.fn(),
         show: jest.fn(),
@@ -61,6 +43,7 @@ function mockWindow() {
             buttons.push(button);
             return button;
         }),
+        getWidgetFrame: () => frame,
         getWidgetBody: () => body,
         isMaximized: () => false,
         destroy: jest.fn()
@@ -293,7 +276,6 @@ describe("ColtraneCircle.describe", () => {
 });
 
 describe("ColtraneCircle widget", () => {
-    let ctx;
     let win;
     let activity;
     let turtleList;
@@ -306,8 +288,6 @@ describe("ColtraneCircle widget", () => {
         jest.spyOn(Date, "now").mockImplementation(() => now);
         global.requestAnimationFrame = jest.fn(() => 7);
         global.cancelAnimationFrame = jest.fn();
-        ctx = mockContext();
-        HTMLCanvasElement.prototype.getContext = jest.fn(() => ctx);
         win = mockWindow();
         window.widgetWindows = { windowFor: jest.fn(() => win) };
         turtleList = [];
@@ -341,7 +321,7 @@ describe("ColtraneCircle widget", () => {
 
     const body = () => win.getWidgetBody();
     const noteButtons = () => [...body().querySelectorAll("button[data-pc]")];
-    const labels = () => ctx.calls.map(c => c.text);
+    const labels = () => [...widget._svg.querySelectorAll("text")].map(el => el.textContent);
 
     /** Plays a note on a mouse: schedules it, then lets time reach its start. */
     const play = (m, note, start, offset = 0) => {
@@ -353,7 +333,6 @@ describe("ColtraneCircle widget", () => {
         ];
     };
     const frame = () => {
-        ctx.calls = [];
         widget._draw();
     };
 
@@ -418,7 +397,7 @@ describe("ColtraneCircle widget", () => {
         ]);
         frame();
         expect(body().querySelector(".coltrane-info").textContent).toBe("Now playing: C, E, G");
-        expect(ctx.closePath).toHaveBeenCalled(); // the chord polygon
+        expect(widget._polyGroup.querySelectorAll("polygon")).toHaveLength(1);
     });
 
     it("names an equal division of the octave in the centre", () => {
@@ -426,8 +405,12 @@ describe("ColtraneCircle widget", () => {
             { notes: [hz(0), hz(6)], start: 1, startsAt: now, endsAt: now + 9 }
         ]);
         frame();
-        const centre = ctx.calls.find(c => c.text === "tritone");
-        expect(centre).toMatchObject({ x: widget._size / 2, y: widget._size / 2 });
+        const centre = [...widget._hubGroup.querySelectorAll("text")].find(
+            el => el.textContent === "tritone"
+        );
+        expect(centre).toBeDefined();
+        expect(Number(centre.getAttribute("x"))).toBeCloseTo(widget._size / 2);
+        expect(Number(centre.getAttribute("y"))).toBeCloseTo(widget._size / 2);
     });
 
     it("follows a melody, step by step, and gives the last interval", () => {
@@ -622,16 +605,16 @@ describe("ColtraneCircle widget", () => {
         expect(synth.trigger).toHaveBeenCalledWith(0, "C#4", 1 / 8, DEFAULTVOICE, null, null);
     });
 
-    it("plays the note clicked on the canvas", () => {
+    it("plays the note clicked on the SVG dial", () => {
         turtleList[0] = mouse([]);
-        widget._canvas.getBoundingClientRect = () => ({
+        widget._svg.getBoundingClientRect = () => ({
             left: 0,
             top: 0,
             width: widget._size,
             height: widget._size
         });
         const p = widget._point(10);
-        widget._canvas.dispatchEvent(new MouseEvent("click", { clientX: p.x, clientY: p.y }));
+        widget._svg.dispatchEvent(new MouseEvent("click", { clientX: p.x, clientY: p.y }));
         expect(activity.logo.synth.trigger).toHaveBeenCalledWith(
             0,
             "Bb4",
@@ -642,7 +625,7 @@ describe("ColtraneCircle widget", () => {
         );
     });
 
-    it("shows the focused note button on the canvas", () => {
+    it("shows the focused note button on the SVG dial", () => {
         const button = noteButtons()[0];
         button.dispatchEvent(new Event("focus"));
         expect(widget._focusPc).toBe(Number(button.dataset.pc));
@@ -661,25 +644,28 @@ describe("ColtraneCircle widget", () => {
         expect(jest.getTimerCount()).toBe(0);
     });
 
-    it("toggles geometric axis overlays, switches via layout pills, and draws curved mandala geometry", () => {
-        ctx.setLineDash = jest.fn();
-        ctx.quadraticCurveTo = jest.fn();
-        ctx.createRadialGradient = jest.fn(() => ({ addColorStop: jest.fn() }));
-
+    it("renders vector mandala layers, onset pulses, hover constellations, and layout tabs", () => {
         const fifthsPill = body().querySelector('.coltrane-layout-btn[data-layout="fifths"]');
         const axesBtn = body().querySelector("#coltraneAxesToggle");
         expect(fifthsPill).not.toBeNull();
         expect(axesBtn.getAttribute("aria-pressed")).toBe("true");
         expect(win.buttons[0].title).toBe("Change the layout");
+        expect(win.frame.classList.contains("coltrane-window-frame")).toBe(true);
+        expect(widget._defs.querySelectorAll("radialGradient")).toHaveLength(2);
+        expect(widget._webGroup.querySelectorAll("[stroke-dasharray]")).toHaveLength(2);
+        expect(widget._webGroup.querySelectorAll(".coltrane-axis-stamp")).toHaveLength(3);
 
         play(0, "C4", 1);
         frame();
+        expect(widget._pulsesGroup.querySelectorAll(".coltrane-ripple")).toHaveLength(1);
         now += 400;
         play(0, "E4", 2);
         frame();
-        expect(ctx.createRadialGradient).toHaveBeenCalled();
-        expect(ctx.setLineDash).toHaveBeenCalled();
-        expect(ctx.quadraticCurveTo).toHaveBeenCalled();
+        expect(
+            [...widget._trailsGroup.querySelectorAll("path")].some(p =>
+                p.getAttribute("d").includes(" Q ")
+            )
+        ).toBe(true);
 
         fifthsPill.click();
         expect(widget.layout).toBe("fifths");
@@ -688,13 +674,66 @@ describe("ColtraneCircle widget", () => {
         axesBtn.click();
         expect(widget.showAxes).toBe(false);
         expect(axesBtn.getAttribute("aria-pressed")).toBe("false");
-        ctx.quadraticCurveTo.mockClear();
-        ctx.setLineDash.mockClear();
+        expect(widget._webGroup.querySelectorAll("[stroke-dasharray]")).toHaveLength(0);
 
         widget.setLayout("chromatic");
         widget.toggleAxes(true);
-        expect(ctx.setLineDash).not.toHaveBeenCalled();
+        expect(widget._webGroup.querySelectorAll("polygon")).toHaveLength(2);
         expect(widget._isDarkColor("#1e1e1e")).toBe(true);
         expect(widget._isDarkColor("rgb(245, 245, 245)")).toBe(false);
+
+        turtleList[0].running = false;
+        now += 1000;
+        frame();
+        const nodeC = widget._nodesGroup.querySelector('.coltrane-node[data-pc="0"]');
+        nodeC.dispatchEvent(new Event("pointerenter"));
+        expect(widget._hoverGroup.querySelectorAll("polygon")).toHaveLength(1);
+        expect(body().querySelector(".coltrane-info").textContent).toContain("M3: C, E, A♭");
+        nodeC.dispatchEvent(new Event("pointerleave"));
+        expect(widget._hoverGroup.children).toHaveLength(0);
+
+        const axis2 = widget._webGroup.querySelector('.coltrane-axis-stamp[data-axis="4"]');
+        expect(axis2).toBeNull(); // axes only in coltrane layout
+        widget.setLayout("coltrane");
+        widget._webGroup
+            .querySelector('.coltrane-axis-stamp[data-axis="4"]')
+            .dispatchEvent(new Event("pointerenter"));
+        expect(body().querySelector(".coltrane-info").textContent).toContain("Axis [2]");
+        widget._setHover(null, null);
+    });
+
+    it("combines multiple sounding entries for one mouse into a single polygon", () => {
+        turtleList[0] = mouse([
+            { notes: ["C4"], start: 2, startsAt: now, endsAt: now + 500 },
+            { notes: ["E4", "G#4"], start: 2, startsAt: now, endsAt: now + 500 }
+        ]);
+        frame();
+        expect(widget._polyGroup.querySelectorAll("polygon")).toHaveLength(1);
+        expect(
+            widget._polyGroup.querySelector("polygon").getAttribute("points").split(" ")
+        ).toHaveLength(3);
+    });
+
+    it("preserves playback mix during run and restores idle gain after preview", () => {
+        turtleList[0] = mouse([]);
+        widget.playPitchClass(0);
+        expect(activity.logo.synth.setMasterVolume).not.toHaveBeenCalled();
+
+        turtleList[0].running = false;
+        global.Tone = { Destination: { volume: { value: -6, rampTo: jest.fn() } } };
+        global.instruments = [{ [DEFAULTVOICE]: { volume: { value: -10, rampTo: jest.fn() } } }];
+        try {
+            widget.playPitchClass(4);
+            expect(activity.logo.synth.setMasterVolume).toHaveBeenCalledWith(PREVIEWVOLUME);
+            jest.advanceTimersByTime(200);
+            expect(global.Tone.Destination.volume.rampTo).toHaveBeenCalledWith(-6, 0.02);
+            expect(global.instruments[0][DEFAULTVOICE].volume.rampTo).toHaveBeenCalledWith(
+                -10,
+                0.02
+            );
+        } finally {
+            delete global.Tone;
+            delete global.instruments;
+        }
     });
 });

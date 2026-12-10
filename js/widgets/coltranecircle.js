@@ -12,7 +12,7 @@
 /*
    global
 
-   _, ColtraneMath, FILLCOLORS, DEFAULTVOICE, PREVIEWVOLUME, announceToScreenReader
+   _, ColtraneMath, FILLCOLORS, DEFAULTVOICE, PREVIEWVOLUME, Tone, instruments, announceToScreenReader
  */
 /*
     Globals location
@@ -72,6 +72,10 @@ class ColtraneCircle {
 
     /** Colours for mice when the artwork palette is not loaded (tests). */
     static FALLBACK_COLORS = ["#ed001d", "#007ac9", "#00843c", "#fb5f00", "#b500e3"];
+
+    static SVG_NS = "http://www.w3.org/2000/svg";
+
+    static _nextUid = 0;
 
     /**
      * The name of a note as the project spells it, without the octave: "G#4"
@@ -257,10 +261,16 @@ class ColtraneCircle {
         this._lastStep = null;
         this._info = "";
         this._focusPc = null;
+        this._hoverPc = null;
+        this._hoverAxis = null;
+        this._prevLitPcs = new Set();
+        this._staticKey = "";
         this._legendKey = "";
+        this._svgUid = ++ColtraneCircle._nextUid;
         this._rafId = null;
         this._timeoutId = null;
         this._sampleId = null;
+        this._previewTimerId = null;
         // The block runs (and opens or clears this) a moment before the mice
         // start, so keep reading the notes for a while even if none is running yet.
         this._watchUntil = Date.now() + ColtraneCircle.IDLE_MS;
@@ -305,11 +315,98 @@ class ColtraneCircle {
         this._draw();
     }
 
+    /** @private Injects scoped styles for the Coltrane frame, SVG nodes, and onset ripples. */
+    _ensureStyles() {
+        if (typeof document === "undefined" || !document.head) return;
+        if (document.getElementById("coltrane-widget-styles")) return;
+        const style = document.createElement("style");
+        style.id = "coltrane-widget-styles";
+        style.textContent = [
+            "@keyframes coltrane-ripple {",
+            "  0% { opacity: 0.72; transform: scale(1); }",
+            "  100% { opacity: 0; transform: scale(1.9); }",
+            "}",
+            ".windowFrame.coltrane-window-frame {",
+            "  border: 1px solid #c5bba9 !important;",
+            "  background-color: #f1ebe0 !important;",
+            "  box-shadow: 0 14px 36px rgba(28, 25, 23, 0.16) !important;",
+            "}",
+            ".windowFrame.coltrane-window-frame > .wfTopBar {",
+            "  background-color: #e4dccb !important;",
+            "  border-bottom: 1px solid #c5bba9 !important;",
+            "}",
+            ".windowFrame.coltrane-window-frame > .wfTopBar .wftTitle {",
+            "  font-family: Georgia, 'Times New Roman', serif;",
+            "  letter-spacing: 0.08em;",
+            "  color: #292524 !important;",
+            "}",
+            ".windowFrame.coltrane-window-frame .wfbToolbar {",
+            "  background: transparent !important;",
+            "  gap: 4px;",
+            "  padding: 4px;",
+            "}",
+            ".windowFrame.coltrane-window-frame .wfbtItem {",
+            "  background-color: #e9e2d3 !important;",
+            "  border: 1px solid #c5bba9 !important;",
+            "  border-radius: 6px !important;",
+            "  transition: background-color 0.15s ease, border-color 0.15s ease;",
+            "}",
+            ".windowFrame.coltrane-window-frame .wfbtItem:hover {",
+            "  background-color: #dfd4be !important;",
+            "  border-color: #b45309 !important;",
+            "}",
+            "body.dark .windowFrame.coltrane-window-frame {",
+            "  border: 1px solid rgba(148, 163, 184, 0.28) !important;",
+            "  background-color: #0d1526 !important;",
+            "  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55) !important;",
+            "}",
+            "body.dark .windowFrame.coltrane-window-frame > .wfTopBar {",
+            "  background-color: #131d35 !important;",
+            "  border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;",
+            "}",
+            "body.dark .windowFrame.coltrane-window-frame > .wfTopBar .wftTitle {",
+            "  color: #e2e8f0 !important;",
+            "}",
+            "body.dark .windowFrame.coltrane-window-frame .wfbtItem {",
+            "  background-color: #17233d !important;",
+            "  border: 1px solid rgba(148, 163, 184, 0.28) !important;",
+            "}",
+            "body.dark .windowFrame.coltrane-window-frame .wfbtItem:hover {",
+            "  background-color: #1e293b !important;",
+            "  border-color: #38bdf8 !important;",
+            "}",
+            'body.dark .windowFrame.coltrane-window-frame .wfbtItem img[src*="circle.svg"] {',
+            "  filter: invert(0.88);",
+            "}",
+            ".coltrane-svg { display: block; width: 100%; height: 100%; user-select: none; }",
+            ".coltrane-node { cursor: pointer; }",
+            ".coltrane-node:hover .coltrane-node-rim { stroke-width: 2.2; }",
+            ".coltrane-axis-stamp { cursor: pointer; }",
+            ".coltrane-ripple { pointer-events: none; transform-box: fill-box; transform-origin: center; animation: coltrane-ripple 0.75s ease-out forwards; }"
+        ].join("\n");
+        document.head.appendChild(style);
+    }
+
+    /** @private Creates an SVG element cleanly with attributes. */
+    _svgEl(tag, attrs = {}, parent = null) {
+        const el = document.createElementNS(ColtraneCircle.SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+            if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+        }
+        if (parent) parent.appendChild(el);
+        return el;
+    }
+
     /**
      * @private
      * @param {HTMLElement} body
      */
     _buildBody(body) {
+        this._ensureStyles();
+        if (typeof this.widgetWindow.getWidgetFrame === "function") {
+            this.widgetWindow.getWidgetFrame()?.classList?.add("coltrane-window-frame");
+        }
+
         this._title = document.createElement("div");
         this._title.className = "coltrane-title";
         Object.assign(this._title.style, {
@@ -329,8 +426,18 @@ class ColtraneCircle {
             display: "flex",
             flexWrap: "wrap",
             justifyContent: "center",
-            gap: "5px",
+            alignItems: "center",
+            gap: "6px",
             padding: "2px 10px 7px"
+        });
+        const segGroup = document.createElement("div");
+        segGroup.className = "coltrane-seg-group";
+        Object.assign(segGroup.style, {
+            display: "inline-flex",
+            gap: "3px",
+            padding: "2px",
+            borderRadius: "8px",
+            border: "1px solid var(--color-border-primary, rgba(148, 163, 184, 0.35))"
         });
         this._layoutButtons = new Map();
         const layoutLabels = [
@@ -348,15 +455,17 @@ class ColtraneCircle {
                 fontSize: "11px",
                 fontWeight: "600",
                 letterSpacing: "0.02em",
-                padding: "3px 10px",
+                padding: "3px 9px",
                 borderRadius: "6px",
-                border: "1px solid var(--color-border-primary, #999)",
+                border: "1px solid transparent",
                 cursor: "pointer"
             });
             btn.addEventListener("click", () => this.setLayout(key));
             this._layoutButtons.set(key, btn);
-            this._toolbar.appendChild(btn);
+            segGroup.appendChild(btn);
         }
+        this._toolbar.appendChild(segGroup);
+
         this._axesToggle = document.createElement("button");
         this._axesToggle.type = "button";
         this._axesToggle.id = "coltraneAxesToggle";
@@ -367,8 +476,8 @@ class ColtraneCircle {
             fontSize: "11px",
             fontWeight: "600",
             letterSpacing: "0.02em",
-            padding: "3px 10px",
-            borderRadius: "6px",
+            padding: "4px 10px",
+            borderRadius: "7px",
             border: "1px solid var(--color-border-primary, #999)",
             cursor: "pointer"
         });
@@ -376,13 +485,23 @@ class ColtraneCircle {
         this._toolbar.appendChild(this._axesToggle);
         body.appendChild(this._toolbar);
 
-        this._canvas = document.createElement("canvas");
-        this._canvas.className = "coltrane-canvas";
-        Object.assign(this._canvas.style, { display: "block", cursor: "pointer" });
-        this._canvas.setAttribute("role", "img");
-        this._canvas.addEventListener("click", event => this._onCanvasClick(event));
-        // The app's style sheet makes every canvas fill its parent, so the size
-        // is given to this holder.
+        this._svg = this._svgEl("svg", {
+            class: "coltrane-svg",
+            role: "img",
+            viewBox: "0 0 " + this._size + " " + this._size
+        });
+        this._svg.addEventListener("click", event => this._onSvgClick(event));
+        this._defs = this._svgEl("defs", {}, this._svg);
+        this._backdropGroup = this._svgEl("g", { class: "coltrane-backdrop" }, this._svg);
+        this._webGroup = this._svgEl("g", { class: "coltrane-web" }, this._svg);
+        this._hoverGroup = this._svgEl("g", { class: "coltrane-hover" }, this._svg);
+        this._trailsGroup = this._svgEl("g", { class: "coltrane-trails" }, this._svg);
+        this._polyGroup = this._svgEl("g", { class: "coltrane-polygons" }, this._svg);
+        this._pulsesGroup = this._svgEl("g", { class: "coltrane-pulses" }, this._svg);
+        this._nodesGroup = this._svgEl("g", { class: "coltrane-nodes" }, this._svg);
+        this._hubGroup = this._svgEl("g", { class: "coltrane-hub" }, this._svg);
+
+        // The holder sets the responsive square bounding box for the SVG stage.
         this._canvasHolder = document.createElement("div");
         Object.assign(this._canvasHolder.style, {
             margin: "0 auto",
@@ -390,7 +509,7 @@ class ColtraneCircle {
             overflow: "hidden",
             border: "1px solid var(--color-border-primary, rgba(148, 163, 184, 0.35))"
         });
-        this._canvasHolder.appendChild(this._canvas);
+        this._canvasHolder.appendChild(this._svg);
         body.appendChild(this._canvasHolder);
 
         // One real button per note, for the keyboard and screen readers; the
@@ -464,7 +583,7 @@ class ColtraneCircle {
             chromatic: _("Chromatic circle")
         };
         this._title.textContent = titles[this.layout];
-        this._canvas.setAttribute("aria-label", titles[this.layout]);
+        this._svg.setAttribute("aria-label", titles[this.layout]);
         // Keep the note buttons in the order they are drawn, clockwise from the top.
         const order = ColtraneMath.ORDERS[this.layout];
         const buttons = [...this._noteButtons.children];
@@ -487,7 +606,7 @@ class ColtraneCircle {
         return this.showAxes;
     }
 
-    /** @private Syncs segmented layout pills and geometry toggle appearance. */
+    /** @private Syncs segmented layout tabs and geometry toggle appearance. */
     _syncToolbarState() {
         const pal = this._buildPalette();
         if (this._layoutButtons) {
@@ -496,7 +615,7 @@ class ColtraneCircle {
                 btn.setAttribute("aria-pressed", active ? "true" : "false");
                 btn.style.backgroundColor = active
                     ? pal.isDark
-                        ? "rgba(56, 189, 248, 0.18)"
+                        ? "rgba(56, 189, 248, 0.2)"
                         : pal.ink
                     : "transparent";
                 btn.style.color = active ? (pal.isDark ? pal.accentCool : pal.surface) : pal.text;
@@ -504,7 +623,7 @@ class ColtraneCircle {
                     ? pal.isDark
                         ? pal.accentCool
                         : pal.ink
-                    : pal.border;
+                    : "transparent";
             }
         }
         if (this._axesToggle) {
@@ -527,7 +646,9 @@ class ColtraneCircle {
         this._held.clear();
         this._pending = [];
         this._sounding = [];
+        this._prevLitPcs = new Set();
         this._lastStep = null;
+        this._pulsesGroup?.replaceChildren();
         this._setInfo("");
         if (!this.closed) {
             this._cancelFrame();
@@ -558,7 +679,8 @@ class ColtraneCircle {
     }
 
     /**
-     * Plays a pitch class in octave 4, as the pie menus preview a note.
+     * Plays a pitch class in octave 4, restoring prior volume if idle so active
+     * playback mix is never left at preview gain.
      * @param {number} pc
      */
     playPitchClass(pc) {
@@ -572,9 +694,42 @@ class ColtraneCircle {
                 synth.createDefaultSynth(0);
                 synth.loadSynth(0, DEFAULTVOICE);
             }
-            synth.setMasterVolume(PREVIEWVOLUME);
-            synth.setVolume(0, DEFAULTVOICE, PREVIEWVOLUME);
+            const playing = this._isRunning();
+            const prevMasterDb =
+                typeof Tone !== "undefined" ? Tone.Destination?.volume?.value : undefined;
+            const prevVoiceDb =
+                typeof instruments !== "undefined"
+                    ? instruments[0]?.[DEFAULTVOICE]?.volume?.value
+                    : undefined;
+            if (!playing) {
+                synth.setMasterVolume(PREVIEWVOLUME);
+                synth.setVolume(0, DEFAULTVOICE, PREVIEWVOLUME);
+            }
             synth.trigger(0, name + "4", 1 / 8, DEFAULTVOICE, null, null);
+            if (!playing && (prevMasterDb !== undefined || prevVoiceDb !== undefined)) {
+                if (this._previewTimerId !== null) clearTimeout(this._previewTimerId);
+                this._previewTimerId = setTimeout(() => {
+                    this._previewTimerId = null;
+                    if (
+                        prevMasterDb !== undefined &&
+                        typeof Tone !== "undefined" &&
+                        Tone.Destination?.volume
+                    ) {
+                        Tone.Destination.volume.rampTo(prevMasterDb, 0.02);
+                    }
+                    if (
+                        prevVoiceDb !== undefined &&
+                        typeof instruments !== "undefined" &&
+                        instruments[0]?.[DEFAULTVOICE]?.volume &&
+                        typeof Tone !== "undefined"
+                    ) {
+                        const voiceVol = instruments[0][DEFAULTVOICE].volume;
+                        if (typeof voiceVol.rampTo === "function")
+                            voiceVol.rampTo(prevVoiceDb, 0.02);
+                        else voiceVol.value = prevVoiceDb;
+                    }
+                }, 200);
+            }
         } catch (e) {
             // A preview that cannot play is not worth interrupting the user for.
         }
@@ -584,6 +739,10 @@ class ColtraneCircle {
     close() {
         this.closed = true;
         this._cancelFrame();
+        if (this._previewTimerId !== null) {
+            clearTimeout(this._previewTimerId);
+            this._previewTimerId = null;
+        }
         document.removeEventListener("visibilitychange", this._onVisibility);
         this.widgetWindow.destroy();
     }
@@ -770,7 +929,7 @@ class ColtraneCircle {
         return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
     }
 
-    /** @private Fits the canvas to the window. */
+    /** @private Fits the SVG dial cleanly inside the widget body. */
     _resize() {
         const body = this.widgetWindow.getWidgetBody();
         const maximized = this.widgetWindow.isMaximized && this.widgetWindow.isMaximized();
@@ -788,11 +947,10 @@ class ColtraneCircle {
             available = Math.min(body.clientWidth - 16, height);
         }
         this._size = Math.max(240, Math.floor(available || ColtraneCircle.SIZE));
-        const ratio = window.devicePixelRatio || 1;
         this._canvasHolder.style.width = this._size + "px";
         this._canvasHolder.style.height = this._size + "px";
-        this._canvas.width = Math.round(this._size * ratio);
-        this._canvas.height = Math.round(this._size * ratio);
+        this._svg?.setAttribute("viewBox", "0 0 " + this._size + " " + this._size);
+        this._staticKey = "";
         this._render();
     }
 
@@ -811,9 +969,10 @@ class ColtraneCircle {
         };
     }
 
-    /** @private */
-    _onCanvasClick(event) {
-        const rect = this._canvas.getBoundingClientRect();
+    /** @private Handles SVG click fallback when clicking within a node's hit radius. */
+    _onSvgClick(event) {
+        if (event.target?.closest?.(".coltrane-node")) return;
+        const rect = this._svg.getBoundingClientRect();
         const x = ((event.clientX - rect.left) * this._size) / (rect.width || this._size);
         const y = ((event.clientY - rect.top) * this._size) / (rect.height || this._size);
         for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
@@ -823,6 +982,33 @@ class ColtraneCircle {
                 return;
             }
         }
+    }
+
+    /** @private Updates hover highlight state and optional harmonic idle hint. */
+    _setHover(pc, axis = null) {
+        if (this._hoverPc === pc && this._hoverAxis === axis) return;
+        this._hoverPc = pc;
+        this._hoverAxis = axis;
+        if (!this._info) {
+            if (axis !== null) {
+                const axisLabel = axis === 0 ? "1" : axis === 4 ? "2" : "5";
+                const triad = [axis, ColtraneMath.mod12(axis + 4), ColtraneMath.mod12(axis + 8)]
+                    .map(n => ColtraneMath.NAMES[n])
+                    .join(", ");
+                this._infoLine.textContent = _("Axis") + " [" + axisLabel + "] — " + triad;
+            } else if (pc !== null) {
+                const m3 = [pc, ColtraneMath.mod12(pc + 4), ColtraneMath.mod12(pc + 8)]
+                    .map(n => ColtraneMath.NAMES[n])
+                    .join(", ");
+                const p4 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 5)];
+                const p5 = ColtraneMath.NAMES[ColtraneMath.mod12(pc + 7)];
+                this._infoLine.textContent =
+                    ColtraneMath.NAMES[pc] + " — M3: " + m3 + " · P5: " + p4 + " / " + p5;
+            } else {
+                this._infoLine.textContent = "";
+            }
+        }
+        this._renderHover(this._buildPalette());
     }
 
     /** @private Checks whether a CSS color string represents a dark background. */
@@ -871,264 +1057,422 @@ class ColtraneCircle {
         };
     }
 
-    /** @private Connects an array of pitch classes into a polygonal path. */
-    _strokePitchSequence(ctx, pcs, close = true) {
-        if (!pcs || pcs.length === 0) return;
-        ctx.beginPath();
-        pcs.forEach((pc, idx) => {
-            const pt = this._point(pc);
-            if (idx === 0) ctx.moveTo(pt.x, pt.y);
-            else ctx.lineTo(pt.x, pt.y);
-        });
-        if (close) ctx.closePath();
-        ctx.stroke();
+    /** @private Builds SVG polyline/polygon points string for an array of pitch classes. */
+    _pointsAttr(pcs) {
+        return pcs
+            .map(pc => {
+                const pt = this._point(pc);
+                return pt.x.toFixed(2) + "," + pt.y.toFixed(2);
+            })
+            .join(" ");
     }
 
-    /** @private Draws a centered square frame without relying on Canvas2D rect/strokeRect helpers. */
-    _pathSquare(ctx, cx, cy, halfSide) {
-        ctx.beginPath();
-        ctx.moveTo(cx - halfSide, cy - halfSide);
-        ctx.lineTo(cx + halfSide, cy - halfSide);
-        ctx.lineTo(cx + halfSide, cy + halfSide);
-        ctx.lineTo(cx - halfSide, cy + halfSide);
-        ctx.closePath();
-    }
+    /** @private Draws the radial manuscript gradients, compass ticks, dual orbital tracks, and axes. */
+    _renderStatic(half, pal) {
+        const key = [this.layout, this.showAxes, this._size, pal.isDark, pal.ink].join("|");
+        if (key === this._staticKey) return;
+        this._staticKey = key;
 
-    /** @private Draws the radial manuscript bezel, fine degree ticks, and center astrolabe rosette. */
-    _drawDialBackdrop(ctx, half, pal) {
+        this._defs.replaceChildren();
+        this._backdropGroup.replaceChildren();
+        this._webGroup.replaceChildren();
+
+        const paperId = "coltrane-paper-" + this._svgUid;
+        const glowId = "coltrane-glow-" + this._svgUid;
+        const paperGrad = this._svgEl(
+            "radialGradient",
+            { id: paperId, cx: "50%", cy: "50%", r: "60%" },
+            this._defs
+        );
+        this._svgEl("stop", { "offset": "0%", "stop-color": pal.surface }, paperGrad);
+        this._svgEl("stop", { "offset": "100%", "stop-color": pal.surfaceEdge }, paperGrad);
+
+        const glowGrad = this._svgEl(
+            "radialGradient",
+            { id: glowId, cx: "50%", cy: "50%", r: "50%" },
+            this._defs
+        );
+        this._svgEl("stop", { "offset": "0%", "stop-color": pal.dialTintInner }, glowGrad);
+        this._svgEl("stop", { "offset": "100%", "stop-color": pal.dialTintOuter }, glowGrad);
+
+        // Background manuscript/observatory plate & bezel.
         const bezelR = this._size * 0.46;
-        if (typeof ctx.createRadialGradient === "function") {
-            const paperGrad = ctx.createRadialGradient(half, half, 0, half, half, half * 1.15);
-            paperGrad.addColorStop(0, pal.surface);
-            paperGrad.addColorStop(1, pal.surfaceEdge);
-            ctx.fillStyle = paperGrad;
-            ctx.fillRect(0, 0, this._size, this._size);
-
-            const glowGrad = ctx.createRadialGradient(
-                half,
-                half,
-                this._size * 0.03,
-                half,
-                half,
-                bezelR
+        this._svgEl(
+            "rect",
+            { x: 0, y: 0, width: this._size, height: this._size, fill: "url(#" + paperId + ")" },
+            this._backdropGroup
+        );
+        this._svgEl(
+            "circle",
+            { cx: half, cy: half, r: bezelR, fill: "url(#" + glowId + ")" },
+            this._backdropGroup
+        );
+        for (const [rFactor, opacity, width] of [
+            [0.46, pal.isDark ? 0.38 : 0.34, 1],
+            [0.446, pal.isDark ? 0.2 : 0.18, 0.75],
+            [0.122, pal.isDark ? 0.24 : 0.22, 0.85],
+            [0.098, pal.isDark ? 0.18 : 0.16, 0.7]
+        ]) {
+            this._svgEl(
+                "circle",
+                {
+                    "cx": half,
+                    "cy": half,
+                    "r": this._size * rFactor,
+                    "fill": "none",
+                    "stroke": pal.border,
+                    "stroke-width": width,
+                    "stroke-opacity": opacity
+                },
+                this._backdropGroup
             );
-            glowGrad.addColorStop(0, pal.dialTintInner);
-            glowGrad.addColorStop(1, pal.dialTintOuter);
-            ctx.fillStyle = glowGrad;
-            ctx.beginPath();
-            ctx.arc(half, half, bezelR, 0, 2 * Math.PI);
-            ctx.fill();
-        } else {
-            ctx.fillStyle = pal.surface;
-            ctx.fillRect(0, 0, this._size, this._size);
         }
 
-        // Double engraved astrolabe bezel + center rosette.
-        ctx.strokeStyle = pal.border;
-        ctx.globalAlpha = pal.isDark ? 0.36 : 0.32;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(half, half, bezelR, 0, 2 * Math.PI);
-        ctx.stroke();
-
-        ctx.globalAlpha = pal.isDark ? 0.2 : 0.18;
-        ctx.lineWidth = 0.75;
-        ctx.beginPath();
-        ctx.arc(half, half, this._size * 0.446, 0, 2 * Math.PI);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(half, half, this._size * 0.118, 0, 2 * Math.PI);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(half, half, this._size * 0.098, 0, 2 * Math.PI);
-        ctx.stroke();
-
+        // 60-division graduated compass scale.
         for (let tick = 0; tick < 60; tick++) {
             const ang = (tick * 2 * Math.PI) / 60;
             const isMajor = tick % 5 === 0;
             const innerTick = bezelR - (isMajor ? this._size * 0.018 : this._size * 0.009);
-            ctx.globalAlpha = isMajor ? 0.5 : 0.22;
-            ctx.lineWidth = isMajor ? 1.15 : 0.7;
-            ctx.beginPath();
-            ctx.moveTo(half + innerTick * Math.sin(ang), half - innerTick * Math.cos(ang));
-            ctx.lineTo(half + bezelR * Math.sin(ang), half - bezelR * Math.cos(ang));
-            ctx.stroke();
+            this._svgEl(
+                "line",
+                {
+                    "x1": half + innerTick * Math.sin(ang),
+                    "y1": half - innerTick * Math.cos(ang),
+                    "x2": half + bezelR * Math.sin(ang),
+                    "y2": half - bezelR * Math.cos(ang),
+                    "stroke": pal.border,
+                    "stroke-width": isMajor ? 1.15 : 0.7,
+                    "stroke-opacity": isMajor ? 0.5 : 0.22
+                },
+                this._backdropGroup
+            );
         }
-        ctx.globalAlpha = 1;
-    }
 
-    /** @private Draws dual orbital tracks, starburst spokes, fifths web, and boxed [1]/[2]/[5] stamps. */
-    _drawGeometryWeb(ctx, half, pal) {
-        // Dual concentric orbital tracks framing each whole-tone or circle band.
+        // Dual concentric orbital tracks framing each ring.
         const bandOffsets = this.layout === "coltrane" ? [0.4, 0.26] : [0.4];
-        ctx.strokeStyle = pal.border;
         for (const r of bandOffsets) {
-            ctx.globalAlpha = pal.isDark ? 0.38 : 0.34;
-            ctx.lineWidth = 0.9;
-            ctx.beginPath();
-            ctx.arc(half, half, this._size * r, 0, 2 * Math.PI);
-            ctx.stroke();
-
-            ctx.globalAlpha = pal.isDark ? 0.16 : 0.14;
-            ctx.lineWidth = 0.65;
+            this._svgEl(
+                "circle",
+                {
+                    "cx": half,
+                    "cy": half,
+                    "r": this._size * r,
+                    "fill": "none",
+                    "stroke": pal.border,
+                    "stroke-width": 0.9,
+                    "stroke-opacity": pal.isDark ? 0.38 : 0.34
+                },
+                this._webGroup
+            );
             for (const rail of [-0.044, 0.044]) {
-                ctx.beginPath();
-                ctx.arc(half, half, this._size * (r + rail), 0, 2 * Math.PI);
-                ctx.stroke();
+                this._svgEl(
+                    "circle",
+                    {
+                        "cx": half,
+                        "cy": half,
+                        "r": this._size * (r + rail),
+                        "fill": "none",
+                        "stroke": pal.border,
+                        "stroke-width": 0.65,
+                        "stroke-opacity": pal.isDark ? 0.16 : 0.14
+                    },
+                    this._webGroup
+                );
             }
         }
 
-        if (!this.showAxes) {
-            ctx.globalAlpha = 1;
-            return;
-        }
+        if (!this.showAxes) return;
 
-        // Dense starburst compass: 12 radial spokes crossing the center + faint hub crosshairs.
+        // 12 tritone + half-step starburst diameters radiating through the hub.
         const order = ColtraneMath.ORDERS[this.layout] || ColtraneMath.ORDERS.coltrane;
         const outerR = this._size * 0.442;
-        ctx.strokeStyle = pal.border;
-        ctx.lineWidth = 0.8;
-        ctx.globalAlpha = pal.isDark ? 0.24 : 0.2;
         for (let i = 0; i < 6; i++) {
             const ang = (i * 2 * Math.PI) / ColtraneMath.PITCH_CLASSES;
-            ctx.beginPath();
-            ctx.moveTo(half - outerR * Math.sin(ang), half + outerR * Math.cos(ang));
-            ctx.lineTo(half + outerR * Math.sin(ang), half - outerR * Math.cos(ang));
-            ctx.stroke();
+            this._svgEl(
+                "line",
+                {
+                    "x1": half - outerR * Math.sin(ang),
+                    "y1": half + outerR * Math.cos(ang),
+                    "x2": half + outerR * Math.sin(ang),
+                    "y2": half - outerR * Math.cos(ang),
+                    "stroke": pal.border,
+                    "stroke-width": 0.8,
+                    "stroke-opacity": pal.isDark ? 0.24 : 0.2
+                },
+                this._webGroup
+            );
         }
-        // Offset minor-half-step harmonic spokes echoing Coltrane's radiating ink lines.
-        ctx.globalAlpha = pal.isDark ? 0.11 : 0.1;
-        ctx.lineWidth = 0.6;
         for (let i = 0; i < 12; i++) {
             const ang = ((i + 0.5) * Math.PI) / ColtraneMath.PITCH_CLASSES;
-            ctx.beginPath();
-            ctx.moveTo(half - outerR * Math.sin(ang), half + outerR * Math.cos(ang));
-            ctx.lineTo(half + outerR * Math.sin(ang), half - outerR * Math.cos(ang));
-            ctx.stroke();
+            this._svgEl(
+                "line",
+                {
+                    "x1": half - outerR * Math.sin(ang),
+                    "y1": half + outerR * Math.cos(ang),
+                    "x2": half + outerR * Math.sin(ang),
+                    "y2": half - outerR * Math.cos(ang),
+                    "stroke": pal.border,
+                    "stroke-width": 0.6,
+                    "stroke-opacity": pal.isDark ? 0.11 : 0.1
+                },
+                this._webGroup
+            );
         }
 
         if (this.layout === "coltrane") {
-            // Dashed whole-tone hexagons linking inner and outer scales.
-            if (typeof ctx.setLineDash === "function") ctx.setLineDash([3, 4]);
-            ctx.strokeStyle = pal.border;
-            ctx.lineWidth = 0.9;
-            ctx.globalAlpha = pal.isDark ? 0.28 : 0.24;
-            this._strokePitchSequence(ctx, [0, 2, 4, 6, 8, 10], true);
-            this._strokePitchSequence(ctx, [1, 3, 5, 7, 9, 11], true);
-            if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
-
-            // Interlocking helical fifths/fourths weave between the two rings.
-            ctx.strokeStyle = pal.webTeal;
-            ctx.lineWidth = 1.05;
-            ctx.globalAlpha = pal.isDark ? 0.34 : 0.28;
-            this._strokePitchSequence(ctx, order, true);
-
-            // Faint tritone/harmonic web chords crossing the inner space.
-            ctx.strokeStyle = pal.border;
-            ctx.lineWidth = 0.65;
-            ctx.globalAlpha = pal.isDark ? 0.14 : 0.12;
-            for (let k = 0; k < 6; k++) {
-                this._strokePitchSequence(ctx, [k, ColtraneMath.mod12(k + 5)], false);
+            // Dashed whole-tone hexagons + helical fifths weave + axis triangles.
+            for (const pcs of [
+                [0, 2, 4, 6, 8, 10],
+                [1, 3, 5, 7, 9, 11]
+            ]) {
+                this._svgEl(
+                    "polygon",
+                    {
+                        "points": this._pointsAttr(pcs),
+                        "fill": "none",
+                        "stroke": pal.border,
+                        "stroke-width": 0.9,
+                        "stroke-opacity": pal.isDark ? 0.28 : 0.24,
+                        "stroke-dasharray": "3 4"
+                    },
+                    this._webGroup
+                );
             }
-
-            // Coltrane Changes / Major-Thirds tonic axis triangles (C-E-Ab and B-G-Eb).
-            ctx.strokeStyle = pal.accentWarm;
-            ctx.lineWidth = 1.25;
-            ctx.globalAlpha = pal.isDark ? 0.42 : 0.35;
-            this._strokePitchSequence(ctx, [0, 4, 8], true);
-
-            ctx.strokeStyle = pal.accentCool;
-            ctx.lineWidth = 1.05;
-            ctx.globalAlpha = pal.isDark ? 0.3 : 0.24;
-            this._strokePitchSequence(ctx, [11, 7, 3], true);
-
-            // Etched harmonic scale numerals nested neatly between axes [1] and [2] (1..7).
-            const arcFont = Math.max(7, Math.round(this._size * 0.019));
-            ctx.font = arcFont + 'px Georgia, "Times New Roman", serif';
-            ctx.fillStyle = pal.ink;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.globalAlpha = pal.isDark ? 0.36 : 0.4;
-            const arcR = this._size * 0.205;
-            for (let step = 1; step <= 7; step++) {
-                const ang = ((step - 0.35) * Math.PI) / 11;
-                ctx.fillText(
-                    String(step),
-                    half + arcR * Math.sin(ang),
-                    half - arcR * Math.cos(ang)
+            this._svgEl(
+                "polygon",
+                {
+                    "points": this._pointsAttr(order),
+                    "fill": "none",
+                    "stroke": pal.webTeal,
+                    "stroke-width": 1.05,
+                    "stroke-opacity": pal.isDark ? 0.34 : 0.28
+                },
+                this._webGroup
+            );
+            for (let k = 0; k < 6; k++) {
+                const a = this._point(k);
+                const b = this._point(ColtraneMath.mod12(k + 5));
+                this._svgEl(
+                    "line",
+                    {
+                        "x1": a.x,
+                        "y1": a.y,
+                        "x2": b.x,
+                        "y2": b.y,
+                        "stroke": pal.border,
+                        "stroke-width": 0.65,
+                        "stroke-opacity": pal.isDark ? 0.14 : 0.12
+                    },
+                    this._webGroup
+                );
+            }
+            for (const [pcs, stroke, width, opacity] of [
+                [[0, 4, 8], pal.accentWarm, 1.25, pal.isDark ? 0.42 : 0.35],
+                [[11, 7, 3], pal.accentCool, 1.05, pal.isDark ? 0.3 : 0.24]
+            ]) {
+                this._svgEl(
+                    "polygon",
+                    {
+                        "points": this._pointsAttr(pcs),
+                        "fill": "none",
+                        stroke,
+                        "stroke-width": width,
+                        "stroke-opacity": opacity
+                    },
+                    this._webGroup
                 );
             }
 
-            // Iconic Giant Steps square-framed [1], [2], [5] axis stamps with inward leaders.
-            const axisMarkers = [
-                [0, "1"],
-                [4, "2"],
-                [8, "5"]
-            ];
+            // Inner-arc scale numerals (1..7) nested strictly between axes C and E.
+            const arcFont = Math.max(7, Math.round(this._size * 0.018));
+            const arcR = this._size * 0.182;
+            for (let step = 1; step <= 7; step++) {
+                const ang = 0.36 + ((step - 1) * (Math.PI * 0.42)) / 6;
+                const txt = this._svgEl(
+                    "text",
+                    {
+                        "x": half + arcR * Math.sin(ang),
+                        "y": half - arcR * Math.cos(ang),
+                        "fill": pal.ink,
+                        "fill-opacity": pal.isDark ? 0.38 : 0.42,
+                        "font-size": arcFont,
+                        "font-family": 'Georgia, "Times New Roman", serif',
+                        "text-anchor": "middle",
+                        "dominant-baseline": "central"
+                    },
+                    this._webGroup
+                );
+                txt.textContent = String(step);
+            }
+
+            // Interactive boxed Giant Steps [1], [2], [5] axis stamps with leader ticks.
             const numeralR = this._size * 0.472;
             const microFont = Math.max(8, Math.round(this._size * 0.023));
             const halfBox = microFont * 0.72;
-            ctx.font = "600 " + microFont + 'px Georgia, "Times New Roman", serif';
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            for (const [pc, marker] of axisMarkers) {
+            for (const [pc, marker] of [
+                [0, "1"],
+                [4, "2"],
+                [8, "5"]
+            ]) {
                 const { angle } = ColtraneMath.position(pc, this.layout);
                 const sin = Math.sin(angle);
                 const cos = Math.cos(angle);
                 const mx = half + numeralR * sin;
                 const my = half - numeralR * cos;
-
-                // Leader tick connecting square stamp to outer bezel.
-                ctx.globalAlpha = pal.isDark ? 0.65 : 0.7;
-                ctx.strokeStyle = pal.accentWarm;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(half + (numeralR - halfBox) * sin, half - (numeralR - halfBox) * cos);
-                ctx.lineTo(half + this._size * 0.445 * sin, half - this._size * 0.445 * cos);
-                ctx.stroke();
-
-                this._pathSquare(ctx, mx, my, halfBox);
-                ctx.globalAlpha = pal.isDark ? 0.92 : 0.96;
-                ctx.fillStyle = pal.surface;
-                ctx.fill();
-                ctx.globalAlpha = pal.isDark ? 0.75 : 0.8;
-                ctx.strokeStyle = pal.accentWarm;
-                ctx.lineWidth = 1;
-                ctx.stroke();
-
-                ctx.globalAlpha = pal.isDark ? 0.95 : 0.92;
-                ctx.fillStyle = pal.accentWarm;
-                ctx.fillText(marker, mx, my);
+                const stamp = this._svgEl(
+                    "g",
+                    { "class": "coltrane-axis-stamp", "data-axis": pc },
+                    this._webGroup
+                );
+                this._svgEl(
+                    "line",
+                    {
+                        "x1": half + (numeralR - halfBox) * sin,
+                        "y1": half - (numeralR - halfBox) * cos,
+                        "x2": half + this._size * 0.445 * sin,
+                        "y2": half - this._size * 0.445 * cos,
+                        "stroke": pal.accentWarm,
+                        "stroke-width": 1,
+                        "stroke-opacity": pal.isDark ? 0.65 : 0.7
+                    },
+                    stamp
+                );
+                this._svgEl(
+                    "rect",
+                    {
+                        "x": mx - halfBox,
+                        "y": my - halfBox,
+                        "width": halfBox * 2,
+                        "height": halfBox * 2,
+                        "rx": 2,
+                        "fill": pal.surface,
+                        "fill-opacity": 0.94,
+                        "stroke": pal.accentWarm,
+                        "stroke-width": 1,
+                        "stroke-opacity": pal.isDark ? 0.78 : 0.82
+                    },
+                    stamp
+                );
+                const label = this._svgEl(
+                    "text",
+                    {
+                        "x": mx,
+                        "y": my,
+                        "fill": pal.accentWarm,
+                        "font-size": microFont,
+                        "font-weight": "600",
+                        "font-family": 'Georgia, "Times New Roman", serif',
+                        "text-anchor": "middle",
+                        "dominant-baseline": "central"
+                    },
+                    stamp
+                );
+                label.textContent = marker;
+                stamp.addEventListener("pointerenter", () => this._setHover(pc, pc));
+                stamp.addEventListener("pointerleave", () => this._setHover(null, null));
+                stamp.addEventListener("click", e => {
+                    e.stopPropagation();
+                    this.playPitchClass(pc);
+                });
             }
         } else if (this.layout === "fifths") {
-            if (typeof ctx.setLineDash === "function") ctx.setLineDash([3, 4]);
-            ctx.strokeStyle = pal.webTeal;
-            ctx.lineWidth = 0.95;
-            ctx.globalAlpha = pal.isDark ? 0.3 : 0.25;
-            this._strokePitchSequence(ctx, [0, 2, 4, 6, 8, 10], true);
-            this._strokePitchSequence(ctx, [1, 3, 5, 7, 9, 11], true);
-            if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
-            ctx.strokeStyle = pal.accentWarm;
-            ctx.globalAlpha = pal.isDark ? 0.34 : 0.28;
-            this._strokePitchSequence(ctx, [0, 4, 8], true);
+            for (const pcs of [
+                [0, 2, 4, 6, 8, 10],
+                [1, 3, 5, 7, 9, 11]
+            ]) {
+                this._svgEl(
+                    "polygon",
+                    {
+                        "points": this._pointsAttr(pcs),
+                        "fill": "none",
+                        "stroke": pal.webTeal,
+                        "stroke-width": 0.95,
+                        "stroke-opacity": pal.isDark ? 0.3 : 0.25,
+                        "stroke-dasharray": "3 4"
+                    },
+                    this._webGroup
+                );
+            }
+            this._svgEl(
+                "polygon",
+                {
+                    "points": this._pointsAttr([0, 4, 8]),
+                    "fill": "none",
+                    "stroke": pal.accentWarm,
+                    "stroke-width": 1.15,
+                    "stroke-opacity": pal.isDark ? 0.36 : 0.3
+                },
+                this._webGroup
+            );
         } else {
-            // Chromatic 12-star fifths constellation + diminished axis guide.
-            ctx.strokeStyle = pal.webTeal;
-            ctx.lineWidth = 0.85;
-            ctx.globalAlpha = pal.isDark ? 0.26 : 0.22;
             const fifthsStar = Array.from({ length: 12 }, (_, k) => ColtraneMath.mod12(k * 7));
-            this._strokePitchSequence(ctx, fifthsStar, true);
-            ctx.strokeStyle = pal.accentCool;
-            ctx.globalAlpha = pal.isDark ? 0.26 : 0.22;
-            this._strokePitchSequence(ctx, [0, 3, 6, 9], true);
+            this._svgEl(
+                "polygon",
+                {
+                    "points": this._pointsAttr(fifthsStar),
+                    "fill": "none",
+                    "stroke": pal.webTeal,
+                    "stroke-width": 0.85,
+                    "stroke-opacity": pal.isDark ? 0.28 : 0.24
+                },
+                this._webGroup
+            );
+            this._svgEl(
+                "polygon",
+                {
+                    "points": this._pointsAttr([0, 3, 6, 9]),
+                    "fill": "none",
+                    "stroke": pal.accentCool,
+                    "stroke-width": 0.9,
+                    "stroke-opacity": pal.isDark ? 0.28 : 0.24
+                },
+                this._webGroup
+            );
         }
-        ctx.globalAlpha = 1;
     }
 
-    /** @private Draws smooth calligraphic Bézier melodic trails for each mouse. */
-    _drawTrails(ctx, half) {
-        const useCurves = typeof ctx.quadraticCurveTo === "function";
+    /** @private Illuminates the major-third triad and fifth neighbors for a hovered pitch/axis. */
+    _renderHover(pal) {
+        this._hoverGroup.replaceChildren();
+        const target = this._hoverAxis !== null ? this._hoverAxis : this._hoverPc;
+        if (target === null) return;
+
+        const m3 = [target, ColtraneMath.mod12(target + 4), ColtraneMath.mod12(target + 8)];
+        this._svgEl(
+            "polygon",
+            {
+                "points": this._pointsAttr(m3),
+                "fill": pal.accentWarm,
+                "fill-opacity": pal.isDark ? 0.08 : 0.06,
+                "stroke": pal.accentWarm,
+                "stroke-width": 1.8,
+                "stroke-opacity": 0.85
+            },
+            this._hoverGroup
+        );
+        const origin = this._point(target);
+        for (const offset of [5, 7]) {
+            const nb = this._point(ColtraneMath.mod12(target + offset));
+            this._svgEl(
+                "line",
+                {
+                    "x1": origin.x,
+                    "y1": origin.y,
+                    "x2": nb.x,
+                    "y2": nb.y,
+                    "stroke": pal.accentCool,
+                    "stroke-width": 1.35,
+                    "stroke-opacity": 0.72,
+                    "stroke-dasharray": "4 3"
+                },
+                this._hoverGroup
+            );
+        }
+    }
+
+    /** @private Draws smooth calligraphic Bézier melodic trails with directional chevron ticks. */
+    _renderTrails(half) {
+        this._trailsGroup.replaceChildren();
         for (const [mouse, trail] of this._trails) {
             const color = this._mouseColor(mouse);
             for (let i = 1; i < trail.length; i++) {
@@ -1140,166 +1484,282 @@ class ColtraneCircle {
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
                 const dist = Math.hypot(dx, dy) || 1;
-                // Pull control point inward toward hub with subtle bow for curved motion.
                 const cx = mx * 0.72 + half * 0.28 - (dy / dist) * (this._size * 0.032);
                 const cy = my * 0.72 + half * 0.28 + (dx / dist) * (this._size * 0.032);
-
+                const d =
+                    "M " +
+                    a.x.toFixed(2) +
+                    " " +
+                    a.y.toFixed(2) +
+                    " Q " +
+                    cx.toFixed(2) +
+                    " " +
+                    cy.toFixed(2) +
+                    " " +
+                    b.x.toFixed(2) +
+                    " " +
+                    b.y.toFixed(2);
                 for (const [width, weight] of [
                     [4.5, 0.14],
                     [1.8, 0.95]
                 ]) {
-                    ctx.globalAlpha = alpha * weight;
-                    ctx.strokeStyle = color;
-                    ctx.lineWidth = width;
-                    ctx.beginPath();
-                    ctx.moveTo(a.x, a.y);
-                    if (useCurves) ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-                    else ctx.lineTo(b.x, b.y);
-                    ctx.stroke();
+                    this._svgEl(
+                        "path",
+                        {
+                            d,
+                            "fill": "none",
+                            "stroke": color,
+                            "stroke-width": width,
+                            "stroke-opacity": (alpha * weight).toFixed(3),
+                            "stroke-linecap": "round"
+                        },
+                        this._trailsGroup
+                    );
                 }
             }
         }
-        ctx.globalAlpha = 1;
+    }
+
+    /** @private Groups sounding entries by mouse so multi-note chords form a single polygon. */
+    _groupSoundingByMouse() {
+        const byMouse = new Map();
+        for (const sound of this._sounding) {
+            let group = byMouse.get(sound.mouse);
+            if (!group) {
+                group = {
+                    mouse: sound.mouse,
+                    color: this._mouseColor(sound.mouse),
+                    muted: Boolean(sound.muted),
+                    pitchClasses: [],
+                    names: []
+                };
+                byMouse.set(sound.mouse, group);
+            } else {
+                group.muted = group.muted && Boolean(sound.muted);
+            }
+            sound.pitchClasses.forEach((pc, idx) => {
+                group.pitchClasses.push(pc);
+                group.names.push(sound.names?.[idx] || ColtraneMath.NAMES[pc]);
+            });
+        }
+        return byMouse;
+    }
+
+    /** @private Emits an expanding SVG ripple ring when a pitch class starts sounding. */
+    _spawnPulse(p, nodeR, color) {
+        if (!this._pulsesGroup) return;
+        while (this._pulsesGroup.childNodes.length >= 24) {
+            this._pulsesGroup.removeChild(this._pulsesGroup.firstChild);
+        }
+        const ripple = this._svgEl(
+            "circle",
+            {
+                "cx": p.x,
+                "cy": p.y,
+                "r": nodeR,
+                "fill": "none",
+                "stroke": color,
+                "stroke-width": 1.6,
+                "class": "coltrane-ripple"
+            },
+            this._pulsesGroup
+        );
+        ripple.addEventListener("animationend", () => ripple.remove());
     }
 
     /** @private */
     _render() {
-        const ctx = this._canvas?.getContext && this._canvas.getContext("2d");
-        if (!ctx) return;
-        const ratio = this._canvas.width / this._size || 1;
+        if (!this._svg) return;
         const pal = this._buildPalette();
         const { ink, surface, border } = pal;
         const half = this._size / 2;
 
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        ctx.clearRect(0, 0, this._size, this._size);
+        this._renderStatic(half, pal);
+        this._renderHover(pal);
+        this._renderTrails(half);
 
-        this._drawDialBackdrop(ctx, half, pal);
-        this._drawGeometryWeb(ctx, half, pal);
-        this._drawTrails(ctx, half);
-
-        // Notes sounding together form a luminous harmonic polygon, in drawing order.
+        // Polygons grouped per mouse so simultaneous records merge into one chord shape.
+        this._polyGroup.replaceChildren();
         const lit = new Map();
-        for (const sound of this._sounding) {
-            const color = this._mouseColor(sound.mouse);
-            const pcs = ColtraneMath.distinct(sound.pitchClasses).sort(
+        for (const group of this._groupSoundingByMouse().values()) {
+            const pcs = ColtraneMath.distinct(group.pitchClasses).sort(
                 (p, q) =>
                     ColtraneMath.position(p, this.layout).index -
                     ColtraneMath.position(q, this.layout).index
             );
             if (pcs.length >= 2) {
-                ctx.globalAlpha = sound.muted ? 0.1 : 0.18;
-                ctx.fillStyle = color;
-                ctx.beginPath();
-                pcs.forEach((pc, i) => {
-                    const p = this._point(pc);
-                    if (i === 0) ctx.moveTo(p.x, p.y);
-                    else ctx.lineTo(p.x, p.y);
-                });
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.globalAlpha = sound.muted ? 0.35 : 0.85;
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 1.75;
-                ctx.stroke();
-                ctx.globalAlpha = 1;
+                this._svgEl(
+                    "polygon",
+                    {
+                        "points": this._pointsAttr(pcs),
+                        "fill": group.color,
+                        "fill-opacity": group.muted ? 0.1 : 0.18,
+                        "stroke": group.color,
+                        "stroke-width": 1.75,
+                        "stroke-opacity": group.muted ? 0.35 : 0.85,
+                        "stroke-linejoin": "round"
+                    },
+                    this._polyGroup
+                );
             }
-            sound.pitchClasses.forEach((pc, i) => {
+            group.pitchClasses.forEach((pc, i) => {
                 if (!lit.has(pc)) {
                     lit.set(pc, {
-                        color,
-                        muted: sound.muted,
-                        name: sound.names?.[i] || ColtraneMath.NAMES[pc]
+                        color: group.color,
+                        muted: group.muted,
+                        name: group.names[i]
                     });
                 }
             });
         }
 
-        // The 12 pitch-class nodes rendered as double-ringed ink medallions.
+        // Pitch-class double-ring medallions + onset ripples.
+        this._nodesGroup.replaceChildren();
         const fontSize = Math.max(11, Math.round(this._size * 0.036));
-        ctx.font = "600 " + fontSize + 'px Georgia, "Times New Roman", serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        const nextLitPcs = new Set(lit.keys());
         for (let pc = 0; pc < ColtraneMath.PITCH_CLASSES; pc++) {
             const p = this._point(pc);
             const on = lit.get(pc);
             const nodeR = on ? p.r * 1.12 : p.r;
+            if (on && !on.muted && !this._prevLitPcs.has(pc)) {
+                this._spawnPulse(p, nodeR, on.color);
+            }
+
+            const nodeGroup = this._svgEl(
+                "g",
+                { "class": "coltrane-node", "data-pc": pc },
+                this._nodesGroup
+            );
             if (on) {
-                ctx.globalAlpha = on.muted ? 0.1 : 0.2;
-                ctx.fillStyle = on.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.r * 1.44, 0, 2 * Math.PI);
-                ctx.fill();
+                this._svgEl(
+                    "circle",
+                    {
+                        "cx": p.x,
+                        "cy": p.y,
+                        "r": p.r * 1.44,
+                        "fill": on.color,
+                        "fill-opacity": on.muted ? 0.1 : 0.2
+                    },
+                    nodeGroup
+                );
             }
-
-            // Opaque parchment/obsidian base so lines stop crisply at the stamp perimeter.
-            ctx.globalAlpha = on?.muted ? 0.65 : 0.94;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, nodeR, 0, 2 * Math.PI);
-            ctx.fillStyle = surface;
-            ctx.fill();
-
+            this._svgEl(
+                "circle",
+                {
+                    "cx": p.x,
+                    "cy": p.y,
+                    "r": nodeR,
+                    "fill": surface,
+                    "fill-opacity": on?.muted ? 0.65 : 0.94
+                },
+                nodeGroup
+            );
             if (on) {
-                // Translucent colored glaze + strong outer ring instead of flat opaque sticker.
-                ctx.globalAlpha = on.muted ? 0.14 : 0.24;
-                ctx.fillStyle = on.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, nodeR, 0, 2 * Math.PI);
-                ctx.fill();
+                this._svgEl(
+                    "circle",
+                    {
+                        "cx": p.x,
+                        "cy": p.y,
+                        "r": nodeR,
+                        "fill": on.color,
+                        "fill-opacity": on.muted ? 0.14 : 0.24
+                    },
+                    nodeGroup
+                );
             }
 
-            ctx.globalAlpha = on?.muted ? 0.55 : 1;
-            ctx.lineWidth = this._focusPc === pc ? 2.8 : on ? 2.2 : 1.15;
-            ctx.strokeStyle =
-                this._focusPc === pc
-                    ? ink
-                    : on
-                      ? on.color
-                      : this.showAxes && this.layout === "coltrane" && pc % 4 === 0
-                        ? pal.accentWarm
-                        : border;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, nodeR, 0, 2 * Math.PI);
-            ctx.stroke();
-
-            // Inner hairline stamp ring for active notes and tonic Giant Steps poles.
-            if (on || (this.showAxes && this.layout === "coltrane" && pc % 4 === 0)) {
-                ctx.globalAlpha = on ? 0.48 : 0.38;
-                ctx.lineWidth = 0.75;
-                ctx.strokeStyle = on ? on.color : pal.accentWarm;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, nodeR * 0.82, 0, 2 * Math.PI);
-                ctx.stroke();
+            const isPole = this.showAxes && this.layout === "coltrane" && pc % 4 === 0;
+            const rimStroke =
+                this._focusPc === pc ? ink : on ? on.color : isPole ? pal.accentWarm : border;
+            this._svgEl(
+                "circle",
+                {
+                    "cx": p.x,
+                    "cy": p.y,
+                    "r": nodeR,
+                    "fill": "none",
+                    "stroke": rimStroke,
+                    "stroke-width": this._focusPc === pc ? 2.8 : on ? 2.2 : 1.15,
+                    "stroke-opacity": on?.muted ? 0.55 : 1,
+                    "class": "coltrane-node-rim"
+                },
+                nodeGroup
+            );
+            if (on || isPole) {
+                this._svgEl(
+                    "circle",
+                    {
+                        "cx": p.x,
+                        "cy": p.y,
+                        "r": nodeR * 0.82,
+                        "fill": "none",
+                        "stroke": on ? on.color : pal.accentWarm,
+                        "stroke-width": 0.75,
+                        "stroke-opacity": on ? 0.48 : 0.38
+                    },
+                    nodeGroup
+                );
             }
+            const label = this._svgEl(
+                "text",
+                {
+                    "x": p.x,
+                    "y": p.y,
+                    "fill": ink,
+                    "fill-opacity": on?.muted ? 0.65 : 1,
+                    "font-size": fontSize,
+                    "font-weight": "600",
+                    "font-family": 'Georgia, "Times New Roman", serif',
+                    "text-anchor": "middle",
+                    "dominant-baseline": "central"
+                },
+                nodeGroup
+            );
+            label.textContent = on ? on.name : ColtraneMath.NAMES[pc];
 
-            ctx.globalAlpha = on?.muted ? 0.65 : 1;
-            ctx.fillStyle = ink;
-            ctx.fillText(on ? on.name : ColtraneMath.NAMES[pc], p.x, p.y);
+            nodeGroup.addEventListener("pointerenter", () => this._setHover(pc, null));
+            nodeGroup.addEventListener("pointerleave", () => this._setHover(null, null));
+            nodeGroup.addEventListener("click", () => this.playPitchClass(pc));
         }
+        this._prevLitPcs = nextLitPcs;
 
-        // The equal division of the octave the sounding notes make, if any.
+        // Center symmetric-set medallion inside the inner rosette.
+        this._hubGroup.replaceChildren();
         const shape = ColtraneMath.symmetricSet(this._sounding.flatMap(s => s.pitchClasses));
         if (shape) {
             const hubR = this._size * 0.122;
             const hubFont = Math.max(9, Math.round(fontSize * 0.8));
-            ctx.globalAlpha = pal.isDark ? 0.94 : 0.96;
-            ctx.fillStyle = surface;
-            ctx.beginPath();
-            ctx.arc(half, half, hubR, 0, 2 * Math.PI);
-            ctx.fill();
-
-            ctx.globalAlpha = pal.isDark ? 0.55 : 0.5;
-            ctx.strokeStyle = pal.accentWarm;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = ink;
-            ctx.font = "italic 600 " + hubFont + 'px Georgia, "Times New Roman", serif';
-            ctx.fillText(ColtraneCircle.label(shape.name), half, half);
+            this._svgEl(
+                "circle",
+                {
+                    "cx": half,
+                    "cy": half,
+                    "r": hubR,
+                    "fill": surface,
+                    "fill-opacity": pal.isDark ? 0.94 : 0.96,
+                    "stroke": pal.accentWarm,
+                    "stroke-width": 1,
+                    "stroke-opacity": pal.isDark ? 0.55 : 0.5
+                },
+                this._hubGroup
+            );
+            const hubText = this._svgEl(
+                "text",
+                {
+                    "x": half,
+                    "y": half,
+                    "fill": ink,
+                    "font-size": hubFont,
+                    "font-style": "italic",
+                    "font-weight": "600",
+                    "font-family": 'Georgia, "Times New Roman", serif',
+                    "text-anchor": "middle",
+                    "dominant-baseline": "central"
+                },
+                this._hubGroup
+            );
+            hubText.textContent = ColtraneCircle.label(shape.name);
         }
-        ctx.globalAlpha = 1;
     }
 }
 
