@@ -35,8 +35,10 @@ describe("musicutils-rhythm", () => {
     it("reduces decimal inputs cleanly without floating-point blowup", () => {
         expect(rhythm.reducedFraction(0.3, 1)).toBe("3<br>&mdash;<br>10<br><br>");
         expect(rhythm.reducedFraction(0.5, 1)).toContain("1<br>&mdash;<br>2<br>");
+        expect(rhythm.reducedFraction(1, 0.5)).toContain("2<br>&mdash;<br>1<br>");
         expect(rhythm.reducedFraction(1.5, 3)).toContain("1<br>&mdash;<br>2<br>");
         expect(rhythm.reducedFraction(-0.3, 1)).toBe("-3<br>&mdash;<br>10<br><br>");
+        expect(rhythm.reducedFraction(0.000001, 1)).toBe("1<br>&mdash;<br>1000000<br><br>");
     });
 
     it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
