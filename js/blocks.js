@@ -5882,6 +5882,11 @@ class Blocks {
             }
         };
 
+        /**
+         * Record the incomplete workspace so autosave can resume after a user edits it.
+         * @private
+         * @returns {void}
+         */
         this._recordFailedLoad = () => {
             this._lastLoadFailed = true;
             try {
