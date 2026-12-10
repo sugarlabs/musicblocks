@@ -565,6 +565,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash")).toBeTruthy();
             expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
             expect(saved).toBe(true);
+            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
+                { type: "MB_GIT_UPDATED", repoName: "my-repo" },
+                window.location.origin
+            );
         });
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
@@ -573,6 +577,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot 1");
 
             expect(global.fetch).not.toHaveBeenCalled();
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: "MB_OFFLINE_COMMIT",
@@ -625,6 +633,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Denied moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "You don't have permission to save this project.",
                 "error"
@@ -643,6 +655,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Broken moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "Could not save this moment — the server returned an error.",
                 "error"

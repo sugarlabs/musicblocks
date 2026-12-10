@@ -723,6 +723,12 @@ class GitDropdownUI {
             }
 
             this.onSaveLocally(projectId);
+            document
+                .getElementById("planet-iframe")
+                ?.contentWindow?.postMessage(
+                    { type: "MB_GIT_UPDATED", repoName },
+                    window.location.origin
+                );
             localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
             localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             this._prefetchCommits(); // Refresh cache after a new commit
