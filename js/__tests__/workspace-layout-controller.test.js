@@ -247,6 +247,40 @@ describe("WorkspaceLayoutController._findBlocks", () => {
         expect(groupRight).toBeLessThanOrEqual(1526);
     });
 
+    it("uses collapsed bitmap bounds for sizing while still moving inCollapsed descendants", () => {
+        setWindowWidth(1536);
+
+        const collapsedRoot = {
+            ...makeBlock("start", 500, 200, 900, 300, [null, 1]),
+            collapsed: true,
+            collapseBlockBitmap: {
+                getBounds: jest.fn(() => ({ x: 0, y: 0, width: 120, height: 42 }))
+            }
+        };
+        const collapsedChild = {
+            ...makeBlock("note", 540, 250, 800, 200, [0]),
+            inCollapsed: true
+        };
+        const secondRoot = makeBlock("number", 10, 10, 100, 42);
+        const blockList = [collapsedRoot, collapsedChild, secondRoot];
+
+        const activity = createMockActivity(blockList, 1536);
+        const controller = new WorkspaceLayoutController(activity);
+
+        controller.findBlocks();
+        controller.findBlocks();
+
+        // Collapsed root measures 120x42 (ignoring 800px inCollapsed child), so 4 columns remain
+        expect(collapsedRoot.container.x).toBe(100);
+        expect(collapsedRoot.container.y).toBe(90);
+        expect(secondRoot.container.x).toBe(456);
+        expect(secondRoot.container.y).toBe(90);
+
+        // inCollapsed child moves with its root so expanding later preserves connections/offsets
+        expect(collapsedChild.container.x - collapsedRoot.container.x).toBe(40);
+        expect(collapsedChild.container.y - collapsedRoot.container.y).toBe(50);
+    });
+
     it("clears stale resize session state so widening after Home does not snap blocks back", () => {
         setWindowWidth(1536);
 

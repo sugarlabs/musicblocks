@@ -470,7 +470,50 @@ class WorkspaceLayoutController {
     }
 
     /**
-     * Computes the bounding extent of a root block and its connected drag group.
+     * Returns the visible bounding box of a block, honoring collapsed artwork bounds when present.
+     * @param {object} block - The Block instance.
+     * @returns {{ left: number, top: number, right: number, bottom: number }}
+     */
+    _getVisibleBlockBounds(block) {
+        const blocks = this.activity.blocks;
+        if (typeof blocks._getHomeIndicatorBounds === "function") {
+            return blocks._getHomeIndicatorBounds(block);
+        }
+
+        const containerScaleX = Math.abs(block.container.scaleX || 1);
+        const containerScaleY = Math.abs(block.container.scaleY || 1);
+        const bitmap = block.collapsed && block.collapseBlockBitmap;
+        const bitmapBounds =
+            bitmap && typeof bitmap.getBounds === "function" ? bitmap.getBounds() : null;
+        if (bitmapBounds && bitmapBounds.width && bitmapBounds.height) {
+            const bitmapScaleX = Math.abs(bitmap.scaleX || bitmap.scale || 1);
+            const bitmapScaleY = Math.abs(bitmap.scaleY || bitmap.scale || 1);
+            const left =
+                block.container.x +
+                (bitmap.x || 0) * containerScaleX +
+                (bitmapBounds.x || 0) * containerScaleX * bitmapScaleX;
+            const top =
+                block.container.y +
+                (bitmap.y || 0) * containerScaleY +
+                (bitmapBounds.y || 0) * containerScaleY * bitmapScaleY;
+            return {
+                left,
+                top,
+                right: left + bitmapBounds.width * containerScaleX * bitmapScaleX,
+                bottom: top + bitmapBounds.height * containerScaleY * bitmapScaleY
+            };
+        }
+
+        return {
+            left: block.container.x,
+            top: block.container.y,
+            right: block.container.x + (block.width || 0) * containerScaleX,
+            bottom: block.container.y + (block.height || 0) * containerScaleY
+        };
+    }
+
+    /**
+     * Computes the visible bounding extent of a root block and its connected drag group.
      * @param {number|string} rootBlockId - Index of the root block.
      * @returns {{ groupIds: Array<number|string>, leftOffset: number, rightExtent: number, height: number }}
      */
@@ -483,29 +526,29 @@ class WorkspaceLayoutController {
                 ? [...blocks.dragGroup]
                 : [rootBlockId];
 
-        let minLeft = rootBlock.container.x;
-        let maxRight = rootBlock.container.x + (rootBlock.width || 0);
-        let minTop = rootBlock.container.y;
-        let maxBottom = rootBlock.container.y + (rootBlock.height || 0);
+        const rootBounds = this._getVisibleBlockBounds(rootBlock);
+        let minLeft = rootBounds.left;
+        let maxRight = rootBounds.right;
+        let minTop = rootBounds.top;
+        let maxBottom = rootBounds.bottom;
 
         for (let i = 0; i < groupIds.length; i++) {
             const member = blocks.blockList[groupIds[i]];
-            if (!member || !member.container) {
+            if (!member || !member.container || member.inCollapsed) {
                 continue;
             }
-            const left = member.container.x;
-            const top = member.container.y;
-            minLeft = Math.min(minLeft, left);
-            maxRight = Math.max(maxRight, left + (member.width || 0));
-            minTop = Math.min(minTop, top);
-            maxBottom = Math.max(maxBottom, top + (member.height || 0));
+            const bounds = this._getVisibleBlockBounds(member);
+            minLeft = Math.min(minLeft, bounds.left);
+            maxRight = Math.max(maxRight, bounds.right);
+            minTop = Math.min(minTop, bounds.top);
+            maxBottom = Math.max(maxBottom, bounds.bottom);
         }
 
         return {
             groupIds,
             leftOffset: Math.max(0, rootBlock.container.x - minLeft),
-            rightExtent: Math.max(rootBlock.width || 0, maxRight - rootBlock.container.x),
-            height: Math.max(rootBlock.height || 0, maxBottom - minTop)
+            rightExtent: Math.max(0, maxRight - rootBlock.container.x),
+            height: Math.max(0, maxBottom - minTop)
         };
     }
 
