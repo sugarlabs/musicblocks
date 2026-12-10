@@ -144,18 +144,78 @@ class MidiTranscriber {
                 ? Math.round(this.tempos[0].bpm)
                 : defaultTempo;
 
-        const defaultTimeSignature = [4, 4];
-        this.currentMidiTimeSignature = this.midi.header.timeSignatures;
-        if (this.currentMidiTimeSignature && this.currentMidiTimeSignature.length > 0) {
-            this.currentMidiTimeSignature = this.currentMidiTimeSignature[0].timeSignature;
-        } else {
-            this.currentMidiTimeSignature = defaultTimeSignature;
+        this.meterSegments = [{ start: 0, meter: [4, 4] }];
+        const signatures = (
+            Array.isArray(this.midi.header.timeSignatures) ? this.midi.header.timeSignatures : []
+        )
+            .filter(
+                signature =>
+                    signature &&
+                    Array.isArray(signature.timeSignature) &&
+                    signature.timeSignature.length === 2 &&
+                    signature.timeSignature.every(value => Number.isInteger(value) && value > 0) &&
+                    Number.isFinite(signature.ticks ?? 0) &&
+                    (signature.ticks ?? 0) >= 0
+            )
+            .slice()
+            .sort((a, b) => (a.ticks || 0) - (b.ticks || 0));
+        for (const signature of signatures) {
+            const ticks = signature.ticks || 0;
+            const start =
+                ticks === 0
+                    ? 0
+                    : Math.round(
+                          midiTicksToSeconds(ticks, this.tempos, this.midi.header.ppq) * 100
+                      ) / 100;
+            if (!Number.isFinite(start) || start < 0) continue;
+            const segment = { start, meter: signature.timeSignature };
+            if (this.meterSegments[this.meterSegments.length - 1].start === start) {
+                this.meterSegments[this.meterSegments.length - 1] = segment;
+            } else {
+                this.meterSegments.push(segment);
+            }
         }
+        this.meterSegments = this.meterSegments.filter(
+            (segment, i, segments) =>
+                i === 0 || segment.meter.some((value, j) => value !== segments[i - 1].meter[j])
+        );
+        this.currentMidiTimeSignature = this.meterSegments[0].meter;
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
         // file's starting tempo; see tempoSegmentIndexAt().
         this.tempoSegments = this.buildTempoSegments();
+    }
+
+    meterSegmentIndexAt(seconds) {
+        let index = 0;
+        for (let i = 1; i < this.meterSegments.length; i++) {
+            if (this.meterSegments[i].start > seconds + 1e-9) break;
+            index = i;
+        }
+        return index;
+    }
+
+    splitAtMeters(schedule) {
+        return schedule.flatMap(note => {
+            const boundaries = [
+                note.start,
+                ...this.meterSegments
+                    .map(segment => segment.start)
+                    .filter(start => start > note.start && start < note.end),
+                note.end
+            ];
+            const tied = note.notes[0].name !== "R" && boundaries.length > 2;
+            return boundaries.slice(1).map((end, i) => ({
+                ...note,
+                start: boundaries[i],
+                end,
+                required: i === 0 ? boundaries.length - 1 : 1,
+                tieStart: tied && i === 0,
+                tieEnd: tied && i === boundaries.length - 2,
+                tieContinues: tied && i < boundaries.length - 2
+            }));
+        });
     }
 
     buildTempoSegments() {
@@ -259,9 +319,12 @@ class MidiTranscriber {
         return [numerator / a, denominator / a];
     }
 
-    atNoteLimit() {
+    atNoteLimit(required = 1) {
         if (this.stopProcessing) return true;
-        if (this.totalnoteblockCount < this.maxNoteBlocks || this.maxNoteBlocks === undefined) {
+        if (
+            this.totalnoteblockCount + required <= this.maxNoteBlocks ||
+            this.maxNoteBlocks === undefined
+        ) {
             return false;
         }
         this.stopProcessing = true;
@@ -358,8 +421,10 @@ class MidiTranscriber {
     }
 
     processTrack(track, sched, trackName, preserveDuration) {
+        sched = this.splitAtMeters(sched);
+        preserveDuration = preserveDuration || this.meterSegments.length > 1;
         let k = 0;
-        if (!sched.length || this.atNoteLimit()) return;
+        if (!sched.length || this.atNoteLimit(sched[0].required)) return;
         this.noteblockCount = 0;
         this.trackNames[this.trackCount] = trackName;
         const r = this.jsONON.length;
@@ -411,6 +476,8 @@ class MidiTranscriber {
         // at 0: finalizeTracks() always writes one setbpm3 for the file's starting tempo,
         // shared by every track, before any of this runs.
         let appliedTempoIndex = 0;
+        let appliedMeterIndex = 0;
+        let tieBlock = null;
         // The volume this track's instrument and each of its drums play at so far: Music
         // Blocks' default until a set synth volume block for it.
         const appliedVolumes = new Map();
@@ -470,9 +537,10 @@ class MidiTranscriber {
             const duration = end - start;
             noteSum += duration;
             const isLastNoteInBlock =
-                noteSum >= 16 || (this.noteblockCount > 0 && this.noteblockCount % 24 === 0);
+                !sched[i].tieContinues &&
+                (noteSum >= 16 || (this.noteblockCount > 0 && this.noteblockCount % 24 === 0));
 
-            if (this.atNoteLimit()) break;
+            if (this.atNoteLimit(sched[i].required)) break;
 
             const isLastNoteInSched = i === sched.length - 1;
             const last = isLastNoteInBlock || isLastNoteInSched;
@@ -490,8 +558,25 @@ class MidiTranscriber {
             // renumbering of already-pushed blocks is needed.
             const segIndex = this.tempoSegmentIndexAt(start);
             let tempoVspaceEntry = null;
+            const meterIndex = this.meterSegmentIndexAt(start);
+            const meter = this.meterSegments[meterIndex].meter;
+            if (meterIndex !== appliedMeterIndex) {
+                currentActionBlock.push(
+                    [baseIdx, "meter", 0, 0, [prevForNote, baseIdx + 1, baseIdx + 2, baseIdx + 5]],
+                    [baseIdx + 1, ["number", { value: meter[0] }], 0, 0, [baseIdx]],
+                    [baseIdx + 2, "divide", 0, 0, [baseIdx, baseIdx + 3, baseIdx + 4]],
+                    [baseIdx + 3, ["number", { value: 1 }], 0, 0, [baseIdx + 2]],
+                    [baseIdx + 4, ["number", { value: meter[1] }], 0, 0, [baseIdx + 2]],
+                    [baseIdx + 5, "vspace", 0, 0, [baseIdx, null]]
+                );
+                tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
+                prevForNote = baseIdx + 5;
+                baseIdx += 6;
+                appliedMeterIndex = meterIndex;
+            }
             if (segIndex !== appliedTempoIndex) {
                 const tempoBase = baseIdx;
+                if (tempoVspaceEntry) tempoVspaceEntry[4][1] = tempoBase;
                 const tempoBpm = this.tempoSegments[segIndex].bpm;
                 currentActionBlock.push(
                     [
@@ -505,20 +590,14 @@ class MidiTranscriber {
                     // beats of the time signature's note value (see MeterActions.setBPM).
                     [
                         tempoBase + 1,
-                        ["number", { value: (tempoBpm * this.currentMidiTimeSignature[1]) / 4 }],
+                        ["number", { value: (tempoBpm * meter[1]) / 4 }],
                         0,
                         0,
                         [tempoBase]
                     ],
                     [tempoBase + 2, "divide", 0, 0, [tempoBase, tempoBase + 3, tempoBase + 4]],
                     [tempoBase + 3, ["number", { value: 1 }], 0, 0, [tempoBase + 2]],
-                    [
-                        tempoBase + 4,
-                        ["number", { value: this.currentMidiTimeSignature[1] }],
-                        0,
-                        0,
-                        [tempoBase + 2]
-                    ],
+                    [tempoBase + 4, ["number", { value: meter[1] }], 0, 0, [tempoBase + 2]],
                     [tempoBase + 5, "vspace", 0, 0, [tempoBase, null]]
                 );
                 tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
@@ -550,6 +629,15 @@ class MidiTranscriber {
                 );
                 tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
                 prevForNote = volumeBase + 3;
+            }
+
+            if (sched[i].tieStart) {
+                const tieIndex = this.jsONON.length + currentActionBlock.length + (k !== 0 ? 2 : 0);
+                if (tempoVspaceEntry) tempoVspaceEntry[4][1] = tieIndex;
+                tieBlock = [tieIndex, "tie", 0, 0, [prevForNote, tieIndex + 1, null]];
+                currentActionBlock.push(tieBlock);
+                prevForNote = tieIndex;
+                tempoVspaceEntry = null;
             }
 
             // currentActionBlock may have just grown by the chunks above, so this note's own
@@ -585,7 +673,24 @@ class MidiTranscriber {
 
             let newLen = this.jsONON.length + currentActionBlock.length;
             if (k !== 0) newLen = newLen + 2;
-            currentActionBlock.push([newLen, "hidden", 0, 0, [val, last ? null : newLen + 1]]);
+            currentActionBlock.push([
+                newLen,
+                "hidden",
+                0,
+                0,
+                [val, last || sched[i].tieEnd ? null : newLen + 1]
+            ]);
+            if (sched[i].tieEnd) {
+                tieBlock[4][2] = newLen + 1;
+                currentActionBlock.push([
+                    newLen + 1,
+                    "hidden",
+                    0,
+                    0,
+                    [tieBlock[0], last ? null : newLen + 2]
+                ]);
+                tieBlock = null;
+            }
             if (isLastNoteInBlock || isLastNoteInSched) {
                 addNewActionBlock(isLastNoteInSched);
             }
