@@ -18,13 +18,15 @@
 
 /*
    global _, Singer, rationalToFraction, TONEBPM, Queue, last, MusicBlocks, Mouse,
-   getMeasurePosition, getMeterAnchor
+   getMeasurePosition, getMeterAnchor, clampNumber
 */
 
 /*
    Global Locations
     js/utils/utils.js
         _, rationalToFraction, last
+    js/utils/utils-logic.js
+        clampNumber
     js/turtle-singer.js
         Singer
     js/utils/synthutils.js
@@ -62,6 +64,22 @@ function setupMeterActions(activity) {
         }
     }
 
+    function _showBpmLimitError(beatValue, limit, isMax, blk) {
+        const obj = rationalToFraction(beatValue);
+        const target = Math.round(((limit * 0.25) / beatValue) * 100) / 100;
+        if (isMax) {
+            activity.errorMsg(
+                `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, () => target)}`,
+                blk
+            );
+        } else {
+            activity.errorMsg(
+                `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, () => target)}`,
+                blk
+            );
+        }
+    }
+
     Singer.MeterActions = class {
         /**
          * @param {Number} beatCount
@@ -72,9 +90,20 @@ function setupMeterActions(activity) {
         static setMeter(beatCount, noteValue, turtle) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            const beatsPerMeasure = !Number.isFinite(beatCount) || beatCount <= 0 ? 4 : beatCount;
-            const noteValuePerBeat =
+            // The meter wheel caps the beat count at 16, and the Rhythm
+            // Ruler counts off one timeout per beat — an unbounded count
+            // (a power block can produce 1e308, which is finite) would
+            // hang the tab there. Counts outside 1..16 fall back to the
+            // default meter; in-range counts go through the shared
+            // clamp utility.
+            const beatsPerMeasure =
+                beatCount < 1 || beatCount > 16 ? 4 : clampNumber(beatCount, 1, 16, 4);
+            let noteValuePerBeat =
                 !Number.isFinite(noteValue) || noteValue <= 0 ? 4 : 1 / noteValue;
+            // 1 / noteValue overflows to Infinity for a denormal note
+            // value; a non-finite beat value would poison every
+            // measure-duration computation downstream.
+            if (!Number.isFinite(noteValuePerBeat)) noteValuePerBeat = 4;
             // Measures after a change are counted in the new meter from where it starts.
             if (
                 beatsPerMeasure !== tur.singer.beatsPerMeasure ||
@@ -143,23 +172,12 @@ function setupMeterActions(activity) {
             }
 
             let _bpm = (bpm * beatValue) / 0.25;
-            let obj, target;
 
             if (_bpm < 30) {
-                obj = rationalToFraction(beatValue);
-                target = (30 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 30, false, blk);
                 _bpm = 30;
             } else if (_bpm > 1000) {
-                obj = rationalToFraction(beatValue);
-                target = (1000 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 1000, true, blk);
                 _bpm = 1000;
             }
 
@@ -180,23 +198,12 @@ function setupMeterActions(activity) {
             }
 
             const _bpm = (bpm * beatValue) / 0.25;
-            let obj, target;
 
             if (_bpm < 30) {
-                obj = rationalToFraction(beatValue);
-                target = (30 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${obj[0]}/${obj[1]} ${_("beats per minute must be greater than %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 30, false, blk);
                 Singer.masterBPM = 30;
             } else if (_bpm > 1000) {
-                obj = rationalToFraction(beatValue);
-                target = (1000 * 0.25) / beatValue;
-                activity.errorMsg(
-                    `${_("maximum")} ${obj[0]}/${obj[1]} ${_("beats per minute is %s").replace(/%s/g, target)}`,
-                    blk
-                );
+                _showBpmLimitError(beatValue, 1000, true, blk);
                 Singer.masterBPM = 1000;
             } else {
                 Singer.masterBPM = _bpm;
@@ -336,7 +343,7 @@ function setupMeterActions(activity) {
 
             tur.singer.drift++;
 
-            const listenerName = "_drift_" + turtle;
+            const listenerName = "_drift_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {

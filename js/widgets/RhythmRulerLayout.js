@@ -188,12 +188,7 @@ class RhythmRulerLayout {
             if (event.key === "Enter") {
                 event.preventDefault();
                 event.stopPropagation();
-                const inputValue = parseInt(this._dissectNumber.value, 10);
-                if (!isNaN(inputValue) && inputValue > 0) {
-                    // Validate the input value - allow any number from 2 to 128
-                    const validatedValue = clampNumber(inputValue, 2, 128);
-                    this._dissectNumber.value = validatedValue;
-                }
+                this._getDissectNumber();
                 this._dissectNumber.blur();
             }
         });
@@ -393,7 +388,7 @@ class RhythmRulerLayout {
             rulerCellTable.id = "rulerCellTable" + i;
             rulerCell.appendChild(rulerCellTable);
 
-            rulerCellTable.style.textAlign = "center";
+            rulerCellTable.classList.add("mb-text-center");
             rulerCellTable.style.border = "0px";
             rulerCellTable.style.borderCollapse = "collapse";
             rulerCellTable.cellSpacing = "0px";

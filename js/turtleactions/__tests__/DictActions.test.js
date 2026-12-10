@@ -369,6 +369,36 @@ describe("setupDictActions", () => {
             });
             expect(serialized).toBe(expected);
         });
+
+        it("should keep coordinate keys canonical when in another language", () => {
+            const originalI18n = global._;
+            const translations = {
+                "color": "couleur",
+                "shade": "nuance",
+                "grey": "gris",
+                "pen size": "taille du stylo",
+                "font": "police",
+                "heading": "cap",
+                "x": "axe x",
+                "y": "axe y"
+            };
+            global._ = jest.fn(key => translations[key] || key);
+            try {
+                const serialized = JSON.parse(Turtle.DictActions.SerializeDict(0, turtle));
+                expect(serialized).toEqual({
+                    "couleur": "red",
+                    "nuance": 10,
+                    "gris": 0.5,
+                    "taille du stylo": 2,
+                    "police": "Arial",
+                    "cap": 90,
+                    "y": 200,
+                    "x": 100
+                });
+            } finally {
+                global._ = originalI18n;
+            }
+        });
     });
 
     describe("getDict", () => {
@@ -535,6 +565,32 @@ describe("setupDictActions", () => {
             global._ = originalI18n;
         });
 
+        it("should preserve regex tokens in dictionary names without corruption", () => {
+            activity.logo.turtleDicts[turtle] = {
+                "$&_dict": {},
+                "$$price": {},
+                "$1_group": {}
+            };
+
+            Turtle.DictActions.getValue("$&_dict", "missingKey", turtle, 101);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $&_dict",
+                101
+            );
+
+            Turtle.DictActions.getValue("$$price", "missingKey", turtle, 102);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $$price",
+                102
+            );
+
+            Turtle.DictActions.getValue("$1_group", "missingKey", turtle, 103);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Key with this name does not exist in $1_group",
+                103
+            );
+        });
+
         it("should initialize turtleDicts if it does not exist for the turtle", () => {
             delete activity.logo.turtleDicts[turtle];
             const result = Turtle.DictActions.getValue("testDict", "key", turtle, 123);
@@ -630,6 +686,37 @@ describe("setupDictActions", () => {
         it("should show an empty dictionary for an inherited property name", () => {
             activity.logo.turtleDicts[turtle] = {};
             expect(Turtle.DictActions.getDict("constructor", turtle)).toBe("{}");
+        });
+
+        it("should reject non-string reserved dictionary names such as ['__proto__']", () => {
+            activity.logo.turtleDicts[turtle] = {};
+            const initialProto = Object.getPrototypeOf(activity.logo.turtleDicts[turtle]);
+            Turtle.DictActions.setValue(["__proto__"], "polluted", 42, turtle);
+            expect({}.polluted).toBeUndefined();
+            expect(Object.getPrototypeOf(activity.logo.turtleDicts[turtle])).toBe(initialProto);
+            expect(activity.errorMsg).toHaveBeenCalledWith("The dictionary name is reserved.");
+        });
+
+        it("should reject non-string reserved keys such as ['__proto__']", () => {
+            activity.logo.turtleDicts[turtle] = {};
+            Turtle.DictActions.setValue("testDict", ["__proto__"], { polluted: 1 }, turtle);
+            expect({}.polluted).toBeUndefined();
+            expect(activity.logo.turtleDicts[turtle].testDict).toBeUndefined();
+            expect(activity.errorMsg).toHaveBeenCalledWith("The key name is reserved.");
+        });
+
+        it("should normalize numeric and non-string keys when getting and setting values", () => {
+            activity.logo.turtleDicts[turtle] = {};
+            Turtle.DictActions.setValue("testDict", 123, "numberKey", turtle);
+            expect(Turtle.DictActions.getValue("testDict", 123, turtle, 3)).toBe("numberKey");
+            expect(Turtle.DictActions.getValue("testDict", "123", turtle, 3)).toBe("numberKey");
+            expect(Turtle.DictActions.getDict("testDict", turtle)).toBe('{"123":"numberKey"}');
+        });
+
+        it("should route non-string turtle keys correctly to turtle status", () => {
+            Turtle.DictActions.setValue("target", ["heading"], 180, turtle);
+            expect(targetTurtle.painter.doSetHeading).toHaveBeenCalledWith(180);
+            expect(Turtle.DictActions.getValue("target", ["heading"], turtle, 3)).toBe(90);
         });
     });
 

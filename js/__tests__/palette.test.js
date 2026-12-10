@@ -30,6 +30,22 @@ global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAcce
 
 const REAL_CREATE_ELEMENT = global.document.createElement;
 
+const createClassListMock = () => {
+    const classes = new Set();
+    return {
+        add: jest.fn((...cls) => cls.forEach(c => classes.add(c))),
+        remove: jest.fn((...cls) => cls.forEach(c => classes.delete(c))),
+        contains: jest.fn(c => classes.has(c)),
+        toggle: jest.fn((c, force) => {
+            const has = classes.has(c);
+            const next = force !== undefined ? !!force : !has;
+            if (next) classes.add(c);
+            else classes.delete(c);
+            return next;
+        })
+    };
+};
+
 global.LEADING = 10;
 global.DEFAULTPALETTE = "default";
 
@@ -208,6 +224,89 @@ describe("Palettes Class", () => {
             expect(palettes._keyboardNavActive).toBe(false);
             expect(exitKeyboardNavigation).toHaveBeenCalled();
             window._focusCycleManager = previousFocusManager;
+        });
+    });
+
+    describe("search keyboard navigation", () => {
+        let searchInput;
+        let paletteElement;
+        let documentKeydown;
+
+        beforeEach(() => {
+            document.body.replaceChildren();
+            searchInput = document.createElement("input");
+            searchInput.id = "search";
+            searchInput.value = "pitch";
+            paletteElement = document.createElement("div");
+            paletteElement.id = "palette";
+            paletteElement.tabIndex = 0;
+            document.body.append(searchInput, paletteElement);
+            global.docById = jest.fn(id => document.getElementById(id));
+            documentKeydown = jest.fn();
+            document.addEventListener("keydown", documentKeydown);
+            palettes._setupSearchKeyboardNav();
+            searchInput.focus();
+        });
+
+        afterEach(() => {
+            document.removeEventListener("keydown", documentKeydown);
+            document.body.replaceChildren();
+        });
+
+        test.each(["ArrowLeft", "ArrowRight"])(
+            "leaves %s uncancelled without reaching document shortcuts",
+            key => {
+                const event = new KeyboardEvent("keydown", {
+                    key,
+                    bubbles: true,
+                    cancelable: true
+                });
+                searchInput.dispatchEvent(event);
+
+                expect(event.defaultPrevented).toBe(false);
+                expect(documentKeydown).not.toHaveBeenCalled();
+                expect(mockActivity.hideSearchWidget).not.toHaveBeenCalled();
+                expect(document.activeElement).toBe(searchInput);
+            }
+        );
+
+        test.each(["ArrowLeft", "ArrowRight"])(
+            "leaves %s uncancelled with the pitch slider open",
+            key => {
+                const { KeyboardController } = require("../activity/keyboard-controller");
+                const controller = new KeyboardController(mockActivity);
+                jest.spyOn(controller, "_isWidgetOpen").mockReturnValue(true);
+                try {
+                    const event = new KeyboardEvent("keydown", {
+                        key,
+                        keyCode: key === "ArrowLeft" ? 37 : 39,
+                        bubbles: true,
+                        cancelable: true
+                    });
+                    searchInput.dispatchEvent(event);
+
+                    expect(event.defaultPrevented).toBe(false);
+                    expect(mockActivity.hideSearchWidget).not.toHaveBeenCalled();
+                    expect(document.activeElement).toBe(searchInput);
+                } finally {
+                    controller.dispose();
+                }
+            }
+        );
+
+        test("consumes Escape, closes search, and returns focus to the palette", () => {
+            const event = new KeyboardEvent("keydown", {
+                key: "Escape",
+                bubbles: true,
+                cancelable: true
+            });
+            searchInput.dispatchEvent(event);
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(documentKeydown).not.toHaveBeenCalled();
+            expect(mockActivity.hideSearchWidget).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).toBe(paletteElement);
+            expect(palettes._navSection).toBe("search");
         });
     });
 
@@ -1509,7 +1608,7 @@ describe("Palettes Class", () => {
                     setAttribute: jest.fn(),
                     appendChild: jest.fn(),
                     children: [],
-                    classList: { add: jest.fn() }
+                    classList: createClassListMock()
                 };
             };
             global.document.createElement = jest.fn(elementFactory);
@@ -1534,6 +1633,7 @@ describe("Palettes Class", () => {
         test("showMenu sizes the scrollable body from its rendered top", () => {
             const paletteItems = {
                 style: {},
+                classList: createClassListMock(),
                 getBoundingClientRect: jest.fn(() => ({ top: 180 }))
             };
             const paletteBody = {
@@ -1565,6 +1665,7 @@ describe("Palettes Class", () => {
                 if (tag === "tbody") return paletteItems;
                 return {
                     style: {},
+                    classList: createClassListMock(),
                     children: [],
                     appendChild: jest.fn(),
                     removeAttribute: jest.fn(),
@@ -1624,6 +1725,7 @@ describe("Palettes Class", () => {
                     ? paletteBody
                     : {
                           style: {},
+                          classList: createClassListMock(),
                           children: [],
                           appendChild: jest.fn(),
                           removeAttribute: jest.fn(),

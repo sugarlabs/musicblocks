@@ -18,6 +18,7 @@
 
 const Blocks = require("../blocks");
 const ManagedTimer = require("../utils/ManagedTimer");
+const { WorkspaceLayoutController } = require("../activity/workspace-layout-controller");
 
 // blocks.js references these constants (MINIMUMDOCKDISTANCE, ALLOWED_CONNECTIONS, etc.) as
 // bare globals at runtime. In the browser they're provided by loader.js's RequireJS shim
@@ -182,6 +183,114 @@ describe("Viewport Culling", () => {
         expect(blocks.blockList[2]._viewportVisible).toBe(true);
     });
 
+    it("only checks blocks whose bounds overlap viewport grid cells", () => {
+        blocks.blockList = [
+            { trash: false, container: { x: 100, y: 100 }, width: 50, height: 30 },
+            { trash: false, container: { x: 2000, y: 2000 }, width: 50, height: 30 },
+            { trash: false, container: { x: 790, y: 100 }, width: 40, height: 30 }
+        ];
+        blocks._rebuildSpatialGrid();
+
+        const candidates = blocks._getViewportCandidates(0, 0, 800, 600);
+
+        expect([...candidates].sort()).toEqual([0, 2]);
+    });
+
+    it("culls initially visible blocks outside the viewport", () => {
+        blocks.blockList = [
+            { trash: false, container: { x: 2000, y: 2000 }, width: 50, height: 30 }
+        ];
+        blocks._rebuildSpatialGrid();
+
+        blocks._updateViewportCulling();
+
+        expect(blocks.blockList[0]._viewportVisible).toBe(false);
+    });
+
+    it("does not rescan all blocks on later culls when none are visible", () => {
+        let xReads = 0;
+        const block = {
+            container: {
+                get x() {
+                    xReads++;
+                    return 2000;
+                },
+                y: 2000
+            },
+            width: 50,
+            height: 30,
+            trash: false
+        };
+        blocks.blockList = [block];
+        blocks._rebuildSpatialGrid();
+        xReads = 0;
+
+        blocks._updateViewportCulling();
+        const firstPassReads = xReads;
+        blocks._updateViewportCulling();
+
+        expect(block._viewportVisible).toBe(false);
+        expect(firstPassReads).toBeGreaterThan(0);
+        expect(xReads).toBe(firstPassReads);
+    });
+
+    it("updates viewport grid membership when a block moves", () => {
+        blocks.blockList = [
+            { trash: false, container: { x: 100, y: 100 }, width: 50, height: 30, docks: [[0, 0]] }
+        ];
+        blocks._rebuildSpatialGrid();
+        blocks.blockList[0].container.x = 2000;
+        blocks._updateSpatialGrid(0);
+
+        expect(blocks._getViewportCandidates(0, 0, 800, 600).has(0)).toBe(false);
+        expect(blocks._getViewportCandidates(2000, 100, 2800, 700).has(0)).toBe(true);
+    });
+
+    it("keeps trashed blocks out of viewport candidates after updates and rebuilds", () => {
+        blocks.blockList = [{ trash: false, container: { x: 100, y: 100 }, width: 50, height: 30 }];
+        blocks._rebuildSpatialGrid();
+        blocks.blockList[0].trash = true;
+
+        blocks._updateSpatialGrid(0);
+        expect(blocks._getViewportCandidates(0, 0, 800, 600).has(0)).toBe(false);
+
+        blocks._rebuildSpatialGrid();
+        expect(blocks._getViewportCandidates(0, 0, 800, 600).has(0)).toBe(false);
+    });
+
+    it("falls back for block coordinates outside the safe integer range", () => {
+        blocks.blockList = [
+            {
+                trash: false,
+                container: { x: 1e18, y: 1e18 },
+                width: 50,
+                height: 30,
+                docks: [[0, 0]]
+            }
+        ];
+
+        expect(() => blocks._updateSpatialGrid(0)).not.toThrow();
+        expect(blocks._viewportFallback.has(0)).toBe(true);
+        expect(blocks._getViewportCandidates(0, 0, 800, 600).has(0)).toBe(true);
+    });
+
+    it("falls back when block bounds span too many grid cells", () => {
+        blocks.blockList = [
+            { trash: false, container: { x: 0, y: 0 }, width: 1e9, height: 30, docks: [[0, 0]] }
+        ];
+
+        blocks._updateSpatialGrid(0);
+
+        expect(blocks._viewportFallback.has(0)).toBe(true);
+    });
+
+    it("falls back to a block scan for a viewport outside the safe integer range", () => {
+        blocks.blockList = [{ trash: false, container: { x: 100, y: 100 }, width: 50, height: 30 }];
+        blocks._rebuildSpatialGrid();
+
+        expect([...blocks._getViewportCandidates(1e18, 0, 1e18 + 800, 600)]).toEqual([0]);
+    });
+
     it("should mark blocks outside the viewport as not visible", () => {
         blocks.blockList = [
             { trash: false, container: { x: -200, y: 100 }, width: 50, height: 30 },
@@ -215,6 +324,295 @@ describe("Viewport Culling", () => {
         expect(blocks.blockList[0]._viewportVisible).toBe(false);
         expect(blocks.blockList[1]._viewportVisible).toBe(true);
         expect(blocks.blockList[2]._viewportVisible).toBe(false);
+    });
+
+    it("should show directional Home indicators for off-screen blocks", () => {
+        const homeButton = document.createElement("div");
+        homeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        mockActivity.blocksContainer.x = -100;
+        mockActivity.blocksContainer.y = -50;
+        blocks.blockList = [
+            { trash: false, container: { x: 20, y: 100 }, width: 50, height: 30 },
+            { trash: false, container: { x: 910, y: 100 }, width: 50, height: 30 },
+            { trash: false, container: { x: 300, y: 700 }, width: 50, height: 30 },
+            { trash: false, container: { x: 300, y: -100 }, width: 50, height: 30 },
+            { trash: false, container: { x: 300, y: 100 }, width: 50, height: 30 }
+        ];
+
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(false);
+
+        const recreatedHomeButton = document.createElement("div");
+        recreatedHomeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = recreatedHomeButton;
+        mockActivity.workspaceLayoutController.refreshHomeIndicators();
+
+        expect(recreatedHomeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(
+            false
+        );
+        expect(recreatedHomeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(
+            false
+        );
+        expect(recreatedHomeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(
+            false
+        );
+        expect(recreatedHomeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(
+            false
+        );
+    });
+
+    it("should refresh home indicators safely before any block state is recorded", () => {
+        const homeButton = document.createElement("div");
+        homeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = homeButton;
+        const controller = new WorkspaceLayoutController(mockActivity);
+        controller._homeIndicatorState = null;
+
+        expect(() => controller.refreshHomeIndicators()).not.toThrow();
+        ["left", "right", "above", "below"].forEach(indicator => {
+            expect(homeButton.querySelector(`[data-home-indicator="${indicator}"]`).hidden).toBe(
+                true
+            );
+        });
+    });
+
+    it("should use collapsed artwork bounds and ignore collapsed descendants for Home indicators", () => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.boundary = { hide: jest.fn() };
+        const collapsedRoot = {
+            trash: false,
+            collapsed: true,
+            inCollapsed: false,
+            container: { x: 770, y: 100 },
+            width: 100,
+            height: 60,
+            collapseBlockBitmap: {
+                visible: true,
+                getBounds: jest.fn().mockReturnValue({ x: 0, y: 0, width: 20, height: 20 })
+            },
+            connections: [null],
+            offScreen: jest.fn().mockReturnValue(false)
+        };
+        const collapsedDescendant = {
+            trash: false,
+            inCollapsed: true,
+            container: { x: -100, y: 100 },
+            width: 50,
+            height: 30,
+            connections: [null],
+            offScreen: jest.fn().mockReturnValue(false)
+        };
+        blocks.blockList = [collapsedRoot, collapsedDescendant];
+
+        blocks._updateViewportCulling();
+        ["left", "right", "above", "below"].forEach(indicator => {
+            expect(homeButton.querySelector(`[data-home-indicator="${indicator}"]`).hidden).toBe(
+                true
+            );
+        });
+
+        blocks.checkBounds();
+        ["left", "right", "above", "below"].forEach(indicator => {
+            expect(homeButton.querySelector(`[data-home-indicator="${indicator}"]`).hidden).toBe(
+                true
+            );
+        });
+    });
+
+    it("should refresh Home bounds when a block collapses", () => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.blockList = [
+            {
+                trash: false,
+                collapsed: false,
+                inCollapsed: false,
+                container: { x: 770, y: 100 },
+                width: 100,
+                height: 60,
+                collapseBlockBitmap: {
+                    getBounds: jest.fn().mockReturnValue({ x: 0, y: 0, width: 20, height: 20 })
+                }
+            }
+        ];
+
+        blocks._updateViewportCulling();
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(false);
+
+        blocks.blockList[0].collapsed = true;
+        blocks._updateViewportGrid(0);
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(true);
+    });
+
+    it.each([
+        ["left", { x: -10, y: 100 }],
+        ["right", { x: 780, y: 100 }],
+        ["above", { x: 100, y: -10 }],
+        ["below", { x: 100, y: 580 }]
+    ])("should indicate a block partially crossing the %s edge", (direction, position) => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.blockList = [
+            {
+                trash: false,
+                container: { x: position.x, y: position.y },
+                width: 50,
+                height: 30
+            }
+        ];
+
+        blocks._updateViewportCulling();
+
+        ["left", "right", "above", "below"].forEach(indicator => {
+            expect(homeButton.querySelector(`[data-home-indicator="${indicator}"]`).hidden).toBe(
+                indicator !== direction
+            );
+        });
+    });
+
+    it("should show multiple indicators for blocks beyond different corners", () => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.blockList = [
+            { trash: false, container: { x: -60, y: -40 }, width: 50, height: 30 },
+            { trash: false, container: { x: 780, y: 580 }, width: 50, height: 30 }
+        ];
+
+        blocks._updateViewportCulling();
+
+        ["left", "right", "above", "below"].forEach(indicator => {
+            expect(homeButton.querySelector(`[data-home-indicator="${indicator}"]`).hidden).toBe(
+                false
+            );
+        });
+    });
+
+    it("should account for stage, workspace, and block scaling", () => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        mockActivity.stage = { scaleX: 2, scaleY: 2 };
+        mockActivity.blocksContainer.scaleX = 2;
+        mockActivity.blocksContainer.scaleY = 2;
+        blocks.blockList = [
+            {
+                trash: false,
+                container: { x: 185, y: 20, scaleX: 2, scaleY: 2 },
+                width: 10,
+                height: 10
+            }
+        ];
+
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(true);
+    });
+
+    it("should hide directional indicators when blocks return inside the viewport", () => {
+        const homeButton = document.createElement("div");
+        homeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.blockList = [
+            { trash: false, container: { x: -100, y: 10 }, width: 50, height: 30 },
+            { trash: false, container: { x: 900, y: 10 }, width: 50, height: 30 },
+            { trash: false, container: { x: 10, y: 700 }, width: 50, height: 30 }
+        ];
+
+        blocks._updateViewportCulling();
+        blocks.blockList.forEach(block => {
+            block.container.x = 100;
+            block.container.y = 100;
+        });
+        blocks.blockList.forEach((block, index) => {
+            blocks._updateSpatialGrid(index);
+        });
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(true);
+    });
+
+    it("should recalculate directional indicators when the viewport is resized", () => {
+        const homeButton = document.createElement("div");
+        homeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.blockList = [{ trash: false, container: { x: 850, y: 610 }, width: 50, height: 30 }];
+
+        blocks._updateViewportCulling();
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(false);
+
+        mockActivity.canvas.width = 1000;
+        mockActivity.canvas.height = 700;
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="below"]').hidden).toBe(true);
+    });
+
+    it("should update all four indicators when the workspace pans", () => {
+        const homeButton = document.createElement("div");
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        mockActivity.blocksContainer.x = -100;
+        mockActivity.blocksContainer.y = -100;
+        blocks.blockList = [{ trash: false, container: { x: 95, y: 95 }, width: 50, height: 30 }];
+
+        blocks._updateViewportCulling();
+        expect(homeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(false);
+        expect(homeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(false);
+
+        mockActivity.blocksContainer.x = 0;
+        mockActivity.blocksContainer.y = 0;
+        blocks._updateViewportCulling();
+
+        expect(homeButton.querySelector('[data-home-indicator="left"]').hidden).toBe(true);
+        expect(homeButton.querySelector('[data-home-indicator="above"]').hidden).toBe(true);
+    });
+
+    it("should refresh directional indicators when blocks move", () => {
+        const homeButton = document.createElement("div");
+        homeButton.appendChild(document.createElement("img"));
+        mockActivity.homeButtonContainer = homeButton;
+        mockActivity.workspaceLayoutController = new WorkspaceLayoutController(mockActivity);
+        blocks.boundary = { hide: jest.fn() };
+        const block = {
+            trash: false,
+            connections: [null],
+            container: { x: 850, y: 100 },
+            width: 50,
+            height: 30,
+            offScreen: jest.fn().mockReturnValue(false)
+        };
+        blocks.blockList = [block];
+
+        blocks.checkBounds();
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(false);
+
+        block.container.x = 100;
+        blocks.checkBounds();
+
+        expect(homeButton.querySelector('[data-home-indicator="right"]').hidden).toBe(true);
     });
 
     it("should refresh a stale highlight cache when a block re-enters the viewport", () => {
@@ -931,39 +1329,466 @@ describe("Blocks Foundation", () => {
     });
 
     describe("Undo/Redo System", () => {
-        it("should successfully undo and redo a block move", () => {
+        it("should successfully undo and redo a block move", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.moveBlock = jest.fn();
             blocks.blockMoved = jest.fn();
             blocks.activity.refreshCanvas = jest.fn();
+            blocks.blockList = [null, { trash: false, connections: [null] }];
 
-            // Push a fake move action
             blocks.actionHistory.push({
                 type: "move",
                 blockId: 1,
                 oldX: 10,
                 oldY: 20,
                 newX: 30,
-                newY: 40
+                newY: 40,
+                from: { parent: null, slot: null },
+                bottom: null,
+                to: { parent: null, slot: null }
             });
 
-            // Undo it
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(blocks.moveBlock).toHaveBeenCalledWith(1, 10, 20);
-            expect(blocks.blockMoved).toHaveBeenCalledWith(1);
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
             expect(blocks.activity.refreshCanvas).toHaveBeenCalled();
             expect(blocks.redoActionHistory.length).toBe(1);
             expect(blocks.actionHistory.length).toBe(0);
 
-            // Redo it
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.moveBlock).toHaveBeenCalledWith(1, 30, 40);
-            expect(blocks.blockMoved).toHaveBeenCalledWith(1); // 2nd time
             expect(blocks.actionHistory.length).toBe(1);
             expect(blocks.redoActionHistory.length).toBe(0);
         });
 
-        it("should successfully undo and redo a block trash", () => {
+        describe("restoring connections", () => {
+            const shape = (style = "flow") => ({
+                isArgClamp: () => style === "argclamp",
+                isTwoArgBlock: () => style === "twoarg",
+                isArgBlock: () => false,
+                isExpandableBlock: () => style !== "flow"
+            });
+            const flow = (x, y, connections) => ({
+                ...shape(),
+                name: "flow",
+                protoblock: { style: "basic", staticLabels: ["flow"] },
+                isArgumentLikeBlock: () => false,
+                isArgFlowClampBlock: () => false,
+                isLeftClampBlock: () => false,
+                isNoHitBlock: () => false,
+                isCollapsible: () => false,
+                isInlineCollapsible: () => false,
+                highlight: jest.fn(),
+                unhighlight: jest.fn(),
+                trash: false,
+                container: { x, y },
+                docks: [
+                    [0, 0, "out"],
+                    [0, 40, "in"]
+                ],
+                connections
+            });
+
+            let blocks;
+            // Dock blk onto the dock it was moved to, the way blockMoved does
+            const snap = blk => {
+                const me = blocks.blockList[blk];
+                blocks.blockList.forEach((b, parent) => {
+                    b.docks.forEach(([dx, dy], slot) => {
+                        if (
+                            slot > 0 &&
+                            b !== me &&
+                            b.container.x + dx - me.docks[0][0] === me.container.x &&
+                            b.container.y + dy - me.docks[0][1] === me.container.y
+                        ) {
+                            b.connections[slot] = blk;
+                            me.connections[0] = parent;
+                        }
+                    });
+                });
+            };
+
+            // Let undo and redo dock through the real drag controller
+            const dockForReal = () => {
+                blocks.blockMoved = blk => blocks.blockDragController.blockMoved(blk);
+                blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
+                blocks.activity.turtles = { running: () => false };
+            };
+
+            beforeEach(() => {
+                blocks = new Blocks(mockActivity);
+                blocks.moveBlock = jest.fn((blk, x, y) => {
+                    blocks.blockList[blk].container = { x, y };
+                });
+                blocks.blockMoved = jest.fn();
+                blocks.addDefaultBlock = jest.fn();
+                blocks.adjustDocks = jest.fn();
+                blocks.adjustExpandableClampBlock = jest.fn();
+                blocks.insideExpandableBlock = jest.fn(() => null);
+                blocks.findTopBlock = jest.fn(blk => blk);
+                blocks.activity.refreshCanvas = jest.fn();
+            });
+
+            it("gives a stack back the blocks that followed an insertion when it is undone", async () => {
+                // a -> b was dragged from under 0 and dropped between 2 and 5
+                blocks.blockList = [
+                    flow(100, 100, [null, null]),
+                    flow(400, 100, [null, 2]),
+                    flow(400, 140, [1, 3]),
+                    flow(400, 180, [2, 4]),
+                    flow(400, 220, [3, 5]),
+                    flow(400, 260, [4, null])
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 3,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 180,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 4,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.blockList[2].connections).toEqual([1, 5]);
+                expect(blocks.blockList[5].connections[0]).toBe(2);
+                expect(blocks.blockList[3].connections[0]).toBeNull();
+                expect(blocks.blockList[4].connections[1]).toBeNull();
+                expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+                expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 140);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+            });
+
+            it("resizes the clamp a stack left only once the stack is docked again", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, null]),
+                    flow(400, 100, [null, 2]),
+                    flow(400, 140, [1, 3]),
+                    flow(400, 180, [2, null])
+                ];
+                blocks.insideExpandableBlock = jest.fn(blk => (blk === 3 ? 1 : null));
+                let resizedBeforeDocking = null;
+                blocks.blockMoved = jest.fn(() => {
+                    resizedBeforeDocking = blocks.adjustExpandableClampBlock.mock.calls.length > 0;
+                });
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 3,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 180,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 3,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(resizedBeforeDocking).toBe(false);
+                expect(blocks.clampBlocksToCheck).toEqual([[1, 0]]);
+                expect(blocks.adjustExpandableClampBlock).toHaveBeenCalledTimes(1);
+            });
+
+            it("docks a block moved back up its own stack onto where its old parent is now", async () => {
+                // 3 was dragged from under 2 to under 0; undoing must follow 2 to y = 180
+                blocks.blockList = [
+                    flow(100, 100, [null, 3]),
+                    flow(100, 180, [3, 2]),
+                    flow(100, 220, [1, null]),
+                    flow(100, 140, [0, 1])
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 3,
+                    oldX: 100,
+                    oldY: 180,
+                    newX: 100,
+                    newY: 140,
+                    from: { parent: 2, slot: 1 },
+                    bottom: 3,
+                    to: { parent: 0, slot: 1 }
+                });
+                blocks.moveBlock = jest.fn((blk, x, y) => {
+                    blocks.blockList[blk].container = { x, y };
+                });
+                blocks.adjustDocks = jest.fn(() => {
+                    blocks.blockList[1].container.y = 140;
+                    blocks.blockList[2].container.y = 180;
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.blockList[0].connections).toEqual([null, 1]);
+                expect(blocks.blockList[1].connections[0]).toBe(0);
+                expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 220);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+            });
+
+            it.each([
+                ["twoarg", "_adjustExpandableTwoArgBlock"],
+                ["argclamp", "_adjustArgClampBlock"]
+            ])("resizes the %s block an undone argument leaves", async (style, resize) => {
+                const host = { ...shape(style), trash: false, connections: [null, 1, null] };
+                blocks.blockList = [host, { trash: false, connections: [0] }];
+                blocks._adjustExpandableTwoArgBlock = jest.fn();
+                blocks._adjustArgClampBlock = jest.fn();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(host.connections).toEqual([null, null, null]);
+                expect(blocks[resize]).toHaveBeenCalledWith([0]);
+            });
+
+            it("puts a replaced argument back into its slot in one undo", async () => {
+                const host = {
+                    ...shape(),
+                    trash: false,
+                    container: { x: 0, y: 0 },
+                    docks: [
+                        [0, 0, "numberout"],
+                        [20, 0, "numberin"]
+                    ],
+                    connections: [null, 1]
+                };
+                const dropped = { trash: false, connections: [0] };
+                const replaced = { trash: true, connections: [null] };
+                blocks.blockList = [host, dropped, replaced];
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    displaced: 2,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(2);
+                expect(host.connections).toEqual([null, 2]);
+                expect(replaced.connections[0]).toBe(0);
+                expect(dropped.connections[0]).toBeNull();
+                expect(blocks.moveBlock).toHaveBeenCalledWith(1, 300, 50);
+                expect(blocks.actionHistory).toEqual([]);
+            });
+
+            it("redocks a move onto where it was dropped when it is redone", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+                dockForReal();
+
+                await blocks.redoAction();
+
+                expect(blocks.blockList[0].connections).toEqual([null, null]);
+                expect(blocks.blockList[2].connections[1]).toBe(1);
+                expect(blocks.blockList[1].connections[0]).toBe(2);
+                expect(blocks.moveBlock).toHaveBeenCalledWith(1, 400, 140);
+            });
+
+            it("reconnects a stack restored by undoing its trash", async () => {
+                blocks.blockList = [flow(100, 100, [null, null]), flow(100, 300, [null, null])];
+                blocks.blockList[1].trash = true;
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                dockForReal();
+                blocks.actionHistory.push({
+                    type: "trash",
+                    blockId: 1,
+                    from: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(1);
+                expect(blocks.blockList[0].connections[1]).toBe(1);
+                expect(blocks.blockList[1].connections[0]).toBe(0);
+            });
+
+            it("leaves a stack loose when undoing its trash fails to restore it", async () => {
+                blocks.blockList = [flow(100, 100, [null, null]), flow(100, 300, [null, null])];
+                blocks.blockList[1].trash = true;
+                blocks.activity._restoreTrashById = jest.fn();
+                blocks.actionHistory.push({
+                    type: "trash",
+                    blockId: 1,
+                    from: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.moveBlock).not.toHaveBeenCalled();
+                expect(blocks.blockMoved).not.toHaveBeenCalled();
+            });
+
+            it("leaves a stack loose when its dock no longer exists on the parent", async () => {
+                blocks.blockList = [flow(100, 100, [null, null]), flow(300, 300, [null, null])];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 120,
+                    oldY: 400,
+                    newX: 300,
+                    newY: 300,
+                    from: { parent: 0, slot: 5 },
+                    bottom: 1,
+                    to: { parent: null, slot: null }
+                });
+
+                await blocks.undoAction();
+
+                expect(blocks.blockMoved).not.toHaveBeenCalled();
+                expect(blocks.moveBlock).toHaveBeenCalledWith(1, 120, 400);
+            });
+
+            it("clears the undo flag when a step fails and keeps running later steps", async () => {
+                blocks.blockList = [flow(100, 100, [null, null])];
+                blocks.actionHistory.push({ type: "trash", blockId: 0, from: { parent: null } });
+                blocks.actionHistory.push({ type: "move", blockId: 7, from: {}, to: {} });
+
+                await expect(blocks.undoAction()).rejects.toThrow();
+                expect(blocks.isUndoingOrRedoing).toBe(false);
+
+                blocks.activity._restoreTrashById = jest.fn();
+                await blocks.undoAction();
+                expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(0);
+                expect(blocks.isUndoingOrRedoing).toBe(false);
+            });
+
+            it("waits for a redo that is still docking before it undoes", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                const docking = [];
+                blocks.blockMoved = jest.fn(
+                    blk =>
+                        new Promise(resolve => {
+                            docking.push(() => {
+                                snap(blk);
+                                resolve();
+                            });
+                        })
+                );
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                const redo = blocks.redoAction();
+                const undo = blocks.undoAction();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+
+                docking.shift()();
+                await redo;
+                await new Promise(resolve => setTimeout(resolve, 0));
+
+                expect(blocks.blockMoved).toHaveBeenCalledTimes(2);
+                expect(blocks.blockList[2].connections[1]).toBeNull();
+                docking.shift()();
+                await undo;
+                expect(blocks.blockList[2].connections[1]).toBeNull();
+                expect(blocks.blockList[0].connections[1]).toBe(1);
+                expect(blocks.blockList[1].connections[0]).toBe(0);
+                expect(blocks.redoActionHistory.length).toBe(1);
+            });
+
+            it("renames the callers back when undo restores an action's old name", async () => {
+                const host = {
+                    ...shape(),
+                    name: "action",
+                    trash: false,
+                    container: { x: 0, y: 0 },
+                    docks: [
+                        [0, 0, "unavailable"],
+                        [20, 0, "anyin"]
+                    ],
+                    connections: [null, 1, null, null]
+                };
+                const chorus = { trash: false, value: "chorus", connections: [0] };
+                const verse = { trash: true, value: "verse", connections: [null] };
+                blocks.blockList = [host, chorus, verse];
+                const proto = { name: "nameddo", staticLabels: ["chorus"] };
+                const palette = { protoList: [proto], remove: jest.fn() };
+                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                blocks.protoBlockDict["myDo_chorus"] = {};
+                blocks.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+                blocks.newNameddoBlock = jest.fn();
+                blocks.renameNameddos = jest.fn();
+                blocks.renameDos = jest.fn();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    displaced: 2,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                expect(host.connections[1]).toBe(2);
+                expect(blocks.renameNameddos).toHaveBeenCalledWith("chorus", "verse");
+                expect(blocks.renameDos).toHaveBeenCalledWith("chorus", "verse");
+                expect(blocks.newNameddoBlock).toHaveBeenCalledWith("verse", false, false);
+                expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
+                expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
+            });
+        });
+
+        it("should successfully undo and redo a block trash", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity._restoreTrashById = jest.fn();
             blocks.sendStackToTrash = jest.fn();
@@ -974,19 +1799,19 @@ describe("Blocks Foundation", () => {
                 blockId: 2
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(2);
             expect(blocks.redoActionHistory[0].type).toBe("trash");
 
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.sendStackToTrash).toHaveBeenCalledWith(blocks.blockList[2]);
             expect(blocks.actionHistory[0].type).toBe("trash");
         });
 
-        it("should gracefully handle empty history stacks", () => {
+        it("should gracefully handle empty history stacks", async () => {
             const blocks = new Blocks(mockActivity);
-            blocks.undoAction();
-            blocks.redoAction();
+            await blocks.undoAction();
+            await blocks.redoAction();
             expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
         });
 
@@ -1010,7 +1835,44 @@ describe("Blocks Foundation", () => {
             document.getElementById = originalGetElementById;
         });
 
-        it("should undo and redo changing a number from 10 to 20", () => {
+        it("records where a trashed stack was docked, unless told to stay out of the history", () => {
+            const blocks = new Blocks(mockActivity);
+            const flowBlock = {
+                protoblock: { style: "basic" },
+                isTwoArgBlock: () => false,
+                isArgBlock: () => false,
+                isArgClamp: () => false
+            };
+            const parent = { ...flowBlock, name: "start", connections: [null, 1, null] };
+            const mockBlock = {
+                ...flowBlock,
+                name: "dummy",
+                blockIndex: 1,
+                connections: [0],
+                hide: jest.fn()
+            };
+            blocks.blockList = [parent, mockBlock];
+            blocks.turtles = { turtleList: [] };
+            blocks.insideExpandableBlock = jest.fn(() => null);
+            blocks.addDefaultBlock = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks.activity.trashcan = { stopHighlightAnimation: jest.fn() };
+            const originalGetElementById = document.getElementById;
+            document.getElementById = jest.fn().mockReturnValue({ click: jest.fn() });
+
+            blocks.sendStackToTrash(mockBlock);
+            expect(blocks.actionHistory).toEqual([
+                { type: "trash", blockId: 1, from: { parent: 0, slot: 1 } }
+            ]);
+            expect(parent.connections[1]).toBeNull();
+
+            blocks.sendStackToTrash(mockBlock, false);
+            expect(blocks.actionHistory.length).toBe(1);
+
+            document.getElementById = originalGetElementById;
+        });
+
+        it("should undo and redo changing a number from 10 to 20", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity.refreshCanvas = jest.fn();
             const mockBlock = {
@@ -1032,7 +1894,7 @@ describe("Blocks Foundation", () => {
             });
 
             // Undo value change
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(mockBlock.label.value).toBe(10);
             expect(mockBlock.value).toBe(10);
             expect(mockBlock.text.text).toBe("10");
@@ -1042,14 +1904,14 @@ describe("Blocks Foundation", () => {
             expect(blocks.redoActionHistory.length).toBe(1);
 
             // Redo value change
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(mockBlock.label.value).toBe(20);
             expect(mockBlock.value).toBe(20);
             expect(mockBlock.text.text).toBe("20");
             expect(mockBlock.actionHistory || blocks.actionHistory.length).toBeTruthy();
         });
 
-        it("reloads media artwork when undoing and redoing a media value", () => {
+        it("reloads media artwork when undoing and redoing a media value", async () => {
             const blocks = new Blocks(mockActivity);
             const mockBlock = {
                 name: "media",
@@ -1070,11 +1932,11 @@ describe("Blocks Foundation", () => {
                 newText: null
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(mockBlock.value).toBe("old-image");
             expect(mockBlock.loadThumbnail).toHaveBeenLastCalledWith(null);
 
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(mockBlock.value).toBe("new-image");
             expect(mockBlock.loadThumbnail).toHaveBeenLastCalledWith(null);
             expect(mockBlock.loadThumbnail).toHaveBeenCalledTimes(2);
@@ -1083,7 +1945,7 @@ describe("Blocks Foundation", () => {
 
         it.each(["audiofile", "loadFile"])(
             "refreshes the %s label when undoing and redoing its value",
-            name => {
+            async name => {
                 const blocks = new Blocks(mockActivity);
                 const mockBlock = {
                     name,
@@ -1110,16 +1972,16 @@ describe("Blocks Foundation", () => {
                     newText: null
                 });
 
-                blocks.undoAction();
+                await blocks.undoAction();
                 expect(mockBlock.text.text).toBe("old-file");
 
-                blocks.redoAction();
+                await blocks.redoAction();
                 expect(mockBlock.text.text).toBe("new-file");
                 expect(mockBlock._labelChanged).not.toHaveBeenCalled();
             }
         );
 
-        it("should undo a restore action (send newly created block to trash)", () => {
+        it("should undo a restore action (send newly created block to trash)", async () => {
             const blocks = new Blocks(mockActivity);
             const mockBlock = { trash: false };
             blocks.blockList = [null, null, null, mockBlock];
@@ -1130,12 +1992,12 @@ describe("Blocks Foundation", () => {
                 blockId: 3
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(blocks.sendStackToTrash).toHaveBeenCalledWith(mockBlock);
             expect(blocks.redoActionHistory[0].type).toBe("restore");
         });
 
-        it("should redo a restore action (restore from trash)", () => {
+        it("should redo a restore action (restore from trash)", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity._restoreTrashById = jest.fn();
 
@@ -1144,12 +2006,12 @@ describe("Blocks Foundation", () => {
                 blockId: 5
             });
 
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.activity._restoreTrashById).toHaveBeenCalledWith(5);
             expect(blocks.actionHistory[0].type).toBe("restore");
         });
 
-        it("should hide helpfulWheelDiv when undoing if it is visible", () => {
+        it("should hide helpfulWheelDiv when undoing if it is visible", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.moveBlock = jest.fn();
             blocks.blockMoved = jest.fn();
@@ -1159,6 +2021,7 @@ describe("Blocks Foundation", () => {
             const mockDiv = { style: { display: "block" } };
             const originalGetElementById = document.getElementById;
             document.getElementById = jest.fn().mockReturnValue(mockDiv);
+            blocks.blockList = [{ trash: false, connections: [null] }];
 
             blocks.actionHistory.push({
                 type: "move",
@@ -1169,37 +2032,37 @@ describe("Blocks Foundation", () => {
                 newY: 10
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(mockDiv.style.display).toBe("none");
             expect(blocks.activity.__tick).toHaveBeenCalled();
 
             document.getElementById = originalGetElementById;
         });
 
-        it("should set isUndoingOrRedoing to true during undo and reset after", () => {
+        it("should set isUndoingOrRedoing to true during undo and reset after", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity._restoreTrashById = jest.fn();
 
             blocks.actionHistory.push({ type: "trash", blockId: 1 });
 
             expect(blocks.isUndoingOrRedoing).toBe(false);
-            blocks.undoAction();
+            await blocks.undoAction();
             // After undoAction completes, isUndoingOrRedoing should be reset
             expect(blocks.isUndoingOrRedoing).toBe(false);
         });
 
-        it("should set isUndoingOrRedoing to true during redo and reset after", () => {
+        it("should set isUndoingOrRedoing to true during redo and reset after", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity._restoreTrashById = jest.fn();
 
             blocks.redoActionHistory.push({ type: "restore", blockId: 1 });
 
             expect(blocks.isUndoingOrRedoing).toBe(false);
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.isUndoingOrRedoing).toBe(false);
         });
 
-        it("should handle value_change undo when block has no label", () => {
+        it("should handle value_change undo when block has no label", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity.refreshCanvas = jest.fn();
             const mockBlock = {
@@ -1220,13 +2083,13 @@ describe("Blocks Foundation", () => {
                 newText: "4"
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             // Should create a label object if it didn't exist
             expect(mockBlock.label).toEqual({ value: 1, style: {} });
             expect(mockBlock._labelChanged).toHaveBeenCalledWith(true, true);
         });
 
-        it("should handle value_change with null oldText gracefully", () => {
+        it("should handle value_change with null oldText gracefully", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.activity.refreshCanvas = jest.fn();
             const mockBlock = {
@@ -1247,7 +2110,7 @@ describe("Blocks Foundation", () => {
                 newText: "x"
             });
 
-            blocks.undoAction();
+            await blocks.undoAction();
             // text.text should remain unchanged when oldText is null
             expect(mockBlock.text.text).toBe("x");
         });
@@ -1293,14 +2156,14 @@ describe("Blocks Foundation", () => {
             document.getElementById = originalGetElementById;
         });
 
-        it("should gracefully handle missing blocks during undo/redo", () => {
+        it("should gracefully handle missing blocks during undo/redo", async () => {
             const blocks = new Blocks(mockActivity);
             blocks.blockList = []; // Empty blocklist
             blocks.sendStackToTrash = jest.fn();
             blocks.activity._restoreTrashById = jest.fn();
 
             blocks.actionHistory.push({ type: "restore", blockId: 1 });
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
 
             blocks.actionHistory.push({
@@ -1309,16 +2172,16 @@ describe("Blocks Foundation", () => {
                 oldValue: 1,
                 newValue: 2
             });
-            blocks.undoAction();
+            await blocks.undoAction();
             expect(blocks.activity.refreshCanvas).not.toHaveBeenCalled();
 
             blocks.redoActionHistory.push({ type: "restore", blockId: 1 });
             // Should not throw or do anything
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.activity._restoreTrashById).toHaveBeenCalled();
 
             blocks.redoActionHistory.push({ type: "value_change", blockId: 1, newValue: 2 });
-            blocks.redoAction();
+            await blocks.redoAction();
             expect(blocks.activity.refreshCanvas).not.toHaveBeenCalled();
         });
     });
@@ -1340,7 +2203,7 @@ describe("Blocks Foundation", () => {
             ];
             blocks.selectedStack = 1;
 
-            const copiedBlocks = blocks._copyBlocksToObj(false);
+            const copiedBlocks = blocks._copyBlocksToObj();
 
             expect(copiedBlocks).toEqual([
                 [0, "forward", 75, 75, [null, 1]],
@@ -1366,11 +2229,11 @@ describe("Blocks Foundation", () => {
             ];
             blocks.selectedStack = 0;
 
-            const copiedBlocks = blocks._copyBlocksToObj(false);
+            const copiedBlocks = blocks._copyBlocksToObj();
             expect(copiedBlocks[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
 
             blocks.selectedStack = 1;
-            const copiedSolfege = blocks._copyBlocksToObj(false);
+            const copiedSolfege = blocks._copyBlocksToObj();
             expect(copiedSolfege[0][1]).toEqual(["solfege", { value: "Fa" }]);
         });
 
@@ -1396,7 +2259,7 @@ describe("Blocks Foundation", () => {
             ];
             blocks.selectedStack = 0;
 
-            expect(blocks._copyBlocksToObj(false)).toEqual([
+            expect(blocks._copyBlocksToObj()).toEqual([
                 [0, "eat", 75, 75, [null, 1, null]],
                 [1, ["apple", { value: 2 }], 0, 0, [0]]
             ]);
@@ -1427,7 +2290,7 @@ describe("Blocks Foundation", () => {
             ];
             blocks.selectedStack = 1;
 
-            expect(blocks._copyBlocksToObj(false)[0]).toEqual([
+            expect(blocks._copyBlocksToObj()[0]).toEqual([
                 0,
                 [
                     "pitchdrummatrix",
@@ -1442,6 +2305,147 @@ describe("Blocks Foundation", () => {
                 75,
                 [null, 1, null]
             ]);
+        });
+
+        describe("sound and image data", () => {
+            const sound = "data:audio/wav;base64,UklGRg==";
+            const image = "data:image/png;base64,iVBORw0KGgo=";
+            const makeBlock = (name, value, connections, isValue) => ({
+                name,
+                value,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(isValue)
+            });
+            const sampleStack = () => [
+                makeBlock("settimbre", null, [null, 1, null, 5], false),
+                makeBlock("customsample", ["mysound", sound, "do", 4, 25], [0, 2, 3, 4], false),
+                makeBlock("audiofile", ["mysound", sound], [1], true),
+                makeBlock("solfege", "do", [1], true),
+                makeBlock("number", 4, [1], true),
+                makeBlock("hidden", null, [0, null], false)
+            ];
+
+            let blocks;
+            beforeEach(() => {
+                blocks = new Blocks(mockActivity);
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+            });
+
+            it("copies a sampler instrument with its sound and tuning", () => {
+                blocks.blockList = sampleStack();
+                blocks.selectedStack = 0;
+
+                expect(blocks._copyBlocksToObj()).toEqual([
+                    [0, "settimbre", 75, 75, [null, 1, null, 5]],
+                    [
+                        1,
+                        ["customsample", { value: ["mysound", "", "do", 4, 25] }],
+                        0,
+                        0,
+                        [0, 2, 3, 4]
+                    ],
+                    [2, ["audiofile", { value: ["mysound", sound] }], 0, 0, [1]],
+                    [3, ["solfege", { value: "do" }], 0, 0, [1]],
+                    [4, ["number", { value: 4 }], 0, 0, [1]],
+                    [5, "hidden", 0, 0, [0, null]]
+                ]);
+            });
+
+            it("keeps the sound on a sample block with no file block", () => {
+                blocks.blockList = [
+                    makeBlock(
+                        "customsample",
+                        ["mysound", sound, "do", 4, 25],
+                        [null, null, null, null],
+                        false
+                    )
+                ];
+                blocks.selectedStack = 0;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "customsample",
+                    { value: ["mysound", sound, "do", 4, 25] }
+                ]);
+            });
+
+            it("keeps the sound on a sample block when its file block is empty", () => {
+                blocks.blockList = sampleStack();
+                blocks.blockList[2].value = null;
+                blocks.selectedStack = 0;
+
+                const copied = blocks._copyBlocksToObj();
+                expect(copied[1][1]).toEqual([
+                    "customsample",
+                    { value: ["mysound", sound, "do", 4, 25] }
+                ]);
+                expect(copied[2][1]).toEqual(["audiofile", { value: null }]);
+            });
+
+            it("does not change the copied sample block", () => {
+                blocks.blockList = sampleStack();
+                blocks.selectedStack = 0;
+
+                blocks._copyBlocksToObj();
+
+                expect(blocks.blockList[1].value).toEqual(["mysound", sound, "do", 4, 25]);
+            });
+
+            it("copies an image with its picture", () => {
+                blocks.blockList = [
+                    makeBlock("show", null, [null, 1, 2, null], false),
+                    makeBlock("number", 24, [0], true),
+                    makeBlock("media", image, [0], true)
+                ];
+                blocks.selectedStack = 0;
+
+                expect(blocks._copyBlocksToObj()[2]).toEqual([
+                    2,
+                    ["media", { value: image }],
+                    0,
+                    0,
+                    [0]
+                ]);
+            });
+
+            it("pastes a duplicated sampler instrument with its sound", () => {
+                global.deepClone = require("../utils/utils-logic").deepClone;
+                global.docById = jest.fn(() => ({ style: { display: "none" } }));
+                blocks.blockList = sampleStack();
+                blocks.activeBlock = 0;
+                blocks.loadNewBlocks = jest.fn();
+
+                blocks.prepareStackForCopy();
+                blocks.blockList[2].value = null;
+                blocks.pasteStack();
+
+                const pasted = blocks.loadNewBlocks.mock.calls[0][0];
+                expect(pasted[1][1]).toEqual([
+                    "customsample",
+                    { value: ["mysound", "", "do", 4, 25] }
+                ]);
+                expect(pasted[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
+            });
+
+            it("saves a sampler instrument to My Blocks with its sound and tuning", () => {
+                global.MathUtility = { doRandom: jest.fn(() => 7) };
+                global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.addToMyPalette = jest.fn();
+                blocks.storage = {};
+                blocks.blockList = sampleStack();
+                blocks.selectedStack = 0;
+
+                blocks.saveStack();
+
+                const macro = JSON.parse(blocks.storage.macros)["customsample-7"];
+                expect(macro[1][1]).toEqual([
+                    "customsample",
+                    { value: ["mysound", "", "do", 4, 25] }
+                ]);
+                expect(macro[2][1]).toEqual(["audiofile", { value: ["mysound", sound] }]);
+                expect(blocks.addToMyPalette).toHaveBeenCalledWith("customsample-7");
+            });
         });
     });
 
@@ -1938,7 +2942,7 @@ describe("Blocks Foundation", () => {
 
             expect(mockActivity._suppressRefresh).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                "Something went wrong reading JSON-encoded project data."
+                "Cannot load project: circular block connection detected."
             );
         });
 
@@ -1956,7 +2960,7 @@ describe("Blocks Foundation", () => {
             blocks.loadNewBlocks(twoBlockCycle);
             expect(mockActivity._suppressRefresh).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                "Something went wrong reading JSON-encoded project data."
+                "Cannot load project: circular block connection detected."
             );
 
             // Three-block cycle: 0 -> 1 -> 2 -> 0
@@ -1971,7 +2975,7 @@ describe("Blocks Foundation", () => {
             blocks.loadNewBlocks(threeBlockCycle);
             expect(mockActivity._suppressRefresh).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                "Something went wrong reading JSON-encoded project data."
+                "Cannot load project: circular block connection detected."
             );
         });
 
@@ -1995,7 +2999,7 @@ describe("Blocks Foundation", () => {
                 expect(() => blocks.loadNewBlocks(truncated)).not.toThrow();
                 expect(mockActivity._suppressRefresh).toBe(false);
                 expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                    "Something went wrong reading JSON-encoded project data."
+                    "Cannot load project: malformed block structure detected."
                 );
                 // The load is abandoned before any block is built.
                 expect(blocks._makeNewBlockWithConnections).not.toHaveBeenCalled();
@@ -2017,7 +3021,7 @@ describe("Blocks Foundation", () => {
             expect(() => blocks.loadNewBlocks(danglingNext)).not.toThrow();
             expect(mockActivity._suppressRefresh).toBe(false);
             expect(mockActivity.errorMsg).toHaveBeenCalledWith(
-                "Something went wrong reading JSON-encoded project data."
+                "Cannot load project: invalid block connection detected."
             );
         });
 
@@ -2102,6 +3106,27 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).toEqual(["tuned", "", "la", 4, 50]);
             // The block gets its own copy, so running it can't change the project data.
             expect(blocks.blockList[0].value).not.toBe(value);
+        });
+
+        it("restores imported sustained-note continuation", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn(
+                (name, offset, conns, postProcess, args) => {
+                    blocks.blockList[args[0]] = {
+                        name,
+                        connections: conns,
+                        container: { x: 0, y: 0 }
+                    };
+                    postProcess(args);
+                }
+            );
+            blocks.loadNewBlocks([
+                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
+            ]);
+            expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
         });
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
@@ -2215,6 +3240,59 @@ describe("Blocks Foundation", () => {
                 [3, 4, 0],
                 [3, 4, 1]
             ]);
+        });
+
+        describe("custom temperament octave space", () => {
+            const loadTemperament = value => {
+                const blocks = new Blocks(mockActivity);
+                mockActivity.palettes.updatePalettes = jest.fn();
+                blocks.protoBlockDict = {
+                    temperament1: { hasCapability: () => false, dockTypes: [] },
+                    custompitch: { hidden: true }
+                };
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._updateSpatialGrid = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn(
+                    (name, offset, conns, postProcess, args) => {
+                        blocks.blockList[args[0]] = {
+                            name,
+                            connections: [null, null, null, null],
+                            container: { x: 0, y: 0 }
+                        };
+                        postProcess(args);
+                    }
+                );
+                blocks.loadNewBlocks([
+                    [0, ["temperament1", value], 0, 0, [null, null, null, null]]
+                ]);
+            };
+
+            it("gives the temperament the octave space saved beside its notes", () => {
+                const customTemperamentNotes = { pitchNumber: 1, 0: [1, "C", 4] };
+                loadTemperament({ customName: "tritave", customTemperamentNotes, octaveSpace: 3 });
+
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith("tritave", {
+                    pitchNumber: 1,
+                    0: [1, "C", 4],
+                    octaveRatio: 3
+                });
+                expect(customTemperamentNotes).not.toHaveProperty("octaveRatio");
+                expect(global.setOctaveRatio).not.toHaveBeenCalled();
+            });
+
+            it("keeps the octave ratio the notes already carry", () => {
+                loadTemperament({
+                    customName: "tritave",
+                    customTemperamentNotes: { pitchNumber: 1, octaveRatio: 3, 0: [1, "C", 4] },
+                    octaveSpace: 2
+                });
+
+                expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
+                    "tritave",
+                    expect.objectContaining({ octaveRatio: 3 })
+                );
+                expect(global.setOctaveRatio).not.toHaveBeenCalled();
+            });
         });
 
         // SwitchBlock.flow hooks its case onto the block after the switch
@@ -2479,6 +3557,354 @@ describe("Blocks Foundation", () => {
                 merge(project);
 
                 expect(project[6][1][1]).toEqual({ value: "action" });
+            });
+        });
+
+        // A custom mode is saved in the browser of whoever made it, so a
+        // project carries its definition on the mode name block. Opening the
+        // project must bring the mode back, or it plays in major.
+        describe("custom modes carried by a project", () => {
+            const zelda = { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 12, temperamentKey: "equal" };
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "setkey2", "notename", "modename"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const setKey = (mode, customMode) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "setkey2", 0, 0, [0, 2, 3, null]],
+                [2, ["notename", { value: "C" }], 0, 0, [1]],
+                [3, ["modename", { value: mode, customMode }], 0, 0, [1]]
+            ];
+
+            const savedModes = () => JSON.parse(localStorage.getItem("customModes") || "[]");
+
+            beforeEach(() => {
+                global.MUSICALMODES = { major: [2, 2, 1, 2, 2, 2, 1], custom: [1] };
+                global.getSavedCustomModes =
+                    require("../utils/musicutils-modewheel").getSavedCustomModes;
+                global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                ({
+                    PITCH_COLLECTIONS: global.PITCH_COLLECTIONS,
+                    PITCH_COLLECTION_ALIASES: global.PITCH_COLLECTION_ALIASES
+                } = require("../utils/musicutils-constants"));
+                localStorage.clear();
+            });
+
+            afterEach(() => {
+                delete global.MUSICALMODES;
+                delete global.getSavedCustomModes;
+                delete global.isUnsafeObjectKey;
+                delete global.PITCH_COLLECTIONS;
+                delete global.PITCH_COLLECTION_ALIASES;
+                localStorage.clear();
+            });
+
+            it("registers the mode before the project runs and keeps it saved", () => {
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("plays the project's mode over a saved mode of the same name", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "Zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("keeps the other saved modes", () => {
+                const other = { name: "Mine", pattern: [6, 6], edo: 12 };
+                localStorage.setItem("customModes", JSON.stringify([other]));
+
+                open(setKey("Zelda", zelda));
+
+                expect(savedModes()).toEqual([other, { name: "Zelda", ...zelda }]);
+            });
+
+            it("replaces a saved mode whose name differs only in case", () => {
+                localStorage.setItem(
+                    "customModes",
+                    JSON.stringify([{ name: "zelda", pattern: [2, 2, 1, 2, 2, 2, 1], edo: 12 }])
+                );
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+                expect(savedModes()).toEqual([{ name: "Zelda", ...zelda }]);
+            });
+
+            it("drops the old pattern kept under another letter case", () => {
+                MUSICALMODES.Zelda = [2, 2, 1, 2, 2, 2, 1];
+
+                open(setKey("zelda", zelda));
+
+                expect(Object.keys(MUSICALMODES)).toEqual(["major", "custom", "zelda"]);
+                expect(MUSICALMODES.zelda).toEqual(zelda.pattern);
+            });
+
+            it("tells the user when storage is full but still plays the mode", () => {
+                const setItem = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                    throw new Error("QuotaExceededError");
+                });
+
+                open(setKey("Zelda", zelda));
+
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Could not save the custom mode. Local storage is full or unavailable."
+                );
+                setItem.mockRestore();
+            });
+
+            it("does not write storage again when the mode is already saved", () => {
+                localStorage.setItem("customModes", JSON.stringify([{ name: "Zelda", ...zelda }]));
+                const setItem = jest.spyOn(Storage.prototype, "setItem");
+
+                open(setKey("Zelda", zelda));
+
+                expect(setItem).not.toHaveBeenCalled();
+                expect(MUSICALMODES.Zelda).toEqual(zelda.pattern);
+                setItem.mockRestore();
+            });
+
+            it("never replaces a built-in mode", () => {
+                open(setKey("Major", { pattern: [6, 6], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("never replaces a built-in mode found in storage", () => {
+                const stored = [{ name: "major", pattern: [6, 6], edo: 12 }];
+                localStorage.setItem("customModes", JSON.stringify(stored));
+
+                open(setKey("Major", { pattern: [3, 4, 5], edo: 12 }));
+                open(setKey("Ionian", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.major).toEqual([2, 2, 1, 2, 2, 2, 1]);
+                expect(MUSICALMODES.Major).toBeUndefined();
+                expect(MUSICALMODES.ionian).toBeUndefined();
+                expect(savedModes()).toEqual(stored);
+            });
+
+            it("restores a mode named custom", () => {
+                open(setKey("custom", { pattern: [3, 4, 5], edo: 12 }));
+
+                expect(MUSICALMODES.custom).toEqual([3, 4, 5]);
+            });
+
+            it("ignores a definition that does not fit its EDO", () => {
+                open(setKey("Zelda", { pattern: [1, 3, 1, 2, 1, 2, 2], edo: 19 }));
+                open(setKey("Odd", { pattern: [1.5, 10.5] }));
+                open(setKey("__proto__", { pattern: [12] }));
+                open(setKey("Huge", { pattern: [1000000], edo: 1000000 }));
+                open(setKey("Tiny", { pattern: [1, 1, 1], edo: 3 }));
+
+                expect(MUSICALMODES.Zelda).toBeUndefined();
+                expect(MUSICALMODES.Odd).toBeUndefined();
+                expect(MUSICALMODES.Huge).toBeUndefined();
+                expect(MUSICALMODES.Tiny).toBeUndefined();
+                expect(Object.getPrototypeOf(MUSICALMODES)).toBe(Object.prototype);
+                expect(savedModes()).toEqual([]);
+            });
+
+            it("accepts an EDO from 5 to 55 only", () => {
+                open(setKey("Empty", { pattern: [] }));
+                open(setKey("Four", { pattern: [1, 3], edo: 4 }));
+                open(setKey("Five", { pattern: [2, 3], edo: 5 }));
+                open(setKey("Fiftyfive", { pattern: [27, 28], edo: 55 }));
+                open(setKey("Fiftysix", { pattern: [28, 28], edo: 56 }));
+
+                expect(Object.keys(MUSICALMODES)).toEqual([
+                    "major",
+                    "custom",
+                    "Five",
+                    "five",
+                    "Fiftyfive",
+                    "fiftyfive"
+                ]);
+                expect(MUSICALMODES.five).toEqual([2, 3]);
+                expect(MUSICALMODES.fiftyfive).toEqual([27, 28]);
+                expect(savedModes()).toEqual([
+                    { name: "Five", pattern: [2, 3], edo: 5 },
+                    { name: "Fiftyfive", pattern: [27, 28], edo: 55 }
+                ]);
+            });
+
+            it("leaves a mode name without a definition alone", () => {
+                open(setKey("major"));
+
+                expect(MUSICALMODES).toEqual({ major: [2, 2, 1, 2, 2, 2, 1], custom: [1] });
+                expect(localStorage.getItem("customModes")).toBeNull();
+            });
+        });
+
+        // The Arpeggio widget keeps its custom chord in memory, so a project
+        // carries it on the "custom" chord name block. Opening the project
+        // must bring the chord back, or the arpeggio plays a major triad.
+        describe("custom chord carried by a project", () => {
+            const minor7 = [
+                [0, 0],
+                [1, 1],
+                [4, 0],
+                [5, 1]
+            ];
+
+            const open = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "arpeggio", "chordname"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                blocks.loadNewBlocks(project);
+            };
+
+            const arpeggio = (value, customChord) => [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, "arpeggio", 0, 0, [0, 2, null, null]],
+                [2, ["chordname", { value, customChord }], 0, 0, [1]]
+            ];
+
+            beforeEach(() => {
+                global.setCustomChord = jest.fn();
+            });
+
+            afterEach(() => {
+                delete global.setCustomChord;
+            });
+
+            it("restores the custom chord before the project runs", () => {
+                open(arpeggio("custom", minor7));
+
+                expect(setCustomChord).toHaveBeenCalledWith(minor7);
+            });
+
+            it("restores a chord with rests", () => {
+                const withRest = [
+                    [0, 0],
+                    ["-", "-"],
+                    [2, 0]
+                ];
+                open(arpeggio("custom", withRest));
+
+                expect(setCustomChord).toHaveBeenCalledWith(withRest);
+            });
+
+            it("leaves a built-in chord alone", () => {
+                open(arpeggio("seventh", minor7));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("leaves a custom chord block without a definition alone", () => {
+                open(arpeggio("custom"));
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores a definition that is not a list of steps", () => {
+                for (const bad of [[], "0,0", [[0]], [[0, "x"]], [[0.5, 0]], [null]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("ignores steps too big to play safely", () => {
+                for (const bad of [[[1e308, 0]], [[0, 101]], [[-101, 0]], [[2 ** 40, 0]]]) {
+                    open(arpeggio("custom", bad));
+                }
+
+                expect(setCustomChord).not.toHaveBeenCalled();
+            });
+
+            it("accepts the largest allowed steps", () => {
+                const edges = [
+                    [100, 0],
+                    [-100, 100]
+                ];
+                open(arpeggio("custom", edges));
+
+                expect(setCustomChord).toHaveBeenCalledWith(edges);
+            });
+
+            describe("when the load fails", () => {
+                const before = [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ];
+
+                beforeEach(() => {
+                    global.CHORDVALUES = [[[0, 0]], before];
+                    global.setCustomChord = jest.fn(chord => {
+                        CHORDVALUES[CHORDVALUES.length - 1] = chord;
+                    });
+                });
+
+                afterEach(() => {
+                    delete global.CHORDVALUES;
+                });
+
+                const openBroken = project => {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    blocks.protoBlockDict = {};
+                    for (const name of ["start", "arpeggio", "chordname"]) {
+                        blocks.protoBlockDict[name] = {
+                            hasCapability: () => false,
+                            dockTypes: []
+                        };
+                    }
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._makeNewBlockWithConnections = jest.fn(() => {
+                        throw new Error("broken block");
+                    });
+                    mockActivity._suppressRefresh = true;
+                    expect(() => blocks.loadNewBlocks(project)).toThrow("broken block");
+                    return blocks;
+                };
+
+                it("puts back the chord that was in use before", () => {
+                    openBroken(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(before);
+                });
+
+                it("keeps the loaded chord when the load succeeds", () => {
+                    open(arpeggio("custom", minor7));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
+
+                it("does not carry the old chord over to a later failed load", () => {
+                    open(arpeggio("custom", minor7));
+                    openBroken(arpeggio("seventh"));
+
+                    expect(CHORDVALUES[1]).toEqual(minor7);
+                });
             });
         });
 
@@ -2749,6 +4175,234 @@ describe("Blocks Foundation", () => {
         });
     });
 
+    describe("validation feedback on project load (#10256)", () => {
+        const { PubSub } = require("../pubsub");
+        let loadContainer;
+
+        function makeActivity() {
+            return {
+                storage: {},
+                trashcan: {},
+                turtles: { getTurtleCount: jest.fn(() => 0), addTurtle: jest.fn() },
+                boundary: {},
+                macroDict: {},
+                palettes: {
+                    dict: {},
+                    show: jest.fn(),
+                    updatePalettes: jest.fn(),
+                    showPalette: jest.fn()
+                },
+                logo: {
+                    synth: {
+                        loadSynth: jest.fn(),
+                        preloadProjectSamples: jest.fn()
+                    },
+                    customTemperamentDefined: false
+                },
+                blocksContainer: { x: 0, y: 0, addChild: jest.fn(), children: [] },
+                canvas: { width: 800, height: 600 },
+                refreshCanvas: jest.fn(),
+                errorMsg: jest.fn(),
+                setSelectionMode: jest.fn(),
+                stopLoadAnimation: jest.fn(),
+                setHomeContainers: jest.fn(),
+                __tick: jest.fn(),
+                _suppressRefresh: false
+            };
+        }
+
+        function makeBlocks(activity, protoNames) {
+            const b = new Blocks(activity);
+            b.blockList = [];
+            b.protoBlockDict = {};
+            for (const name of protoNames || []) {
+                b.protoBlockDict[name] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            for (const nop of [
+                "nopValueBlock",
+                "nopZeroArgBlock",
+                "nopOneArgBlock",
+                "nopTwoArgBlock",
+                "nopThreeArgBlock"
+            ]) {
+                b.protoBlockDict[nop] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            b.setActionProtoVisibility = jest.fn();
+            b.customTemperamentDefined = true;
+            b._findDrumURLs = jest.fn();
+            b.updateBlockPositions = jest.fn();
+            b._rebuildSpatialGrid = jest.fn();
+            b._cleanupStacks = jest.fn();
+            b.newNameddoBlock = jest.fn(() => false);
+            b.newStorein2Block = jest.fn();
+            b.newNamedboxBlock = jest.fn();
+            b.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+            b._updateSpatialGrid = jest.fn();
+            b._makeNewBlockWithConnections = jest.fn((name, offset, conns, post, arg) => {
+                b.blockList.push({
+                    name,
+                    connections: conns || [],
+                    container: { x: 0, y: 0 },
+                    privateData: null,
+                    unknownBlock: null
+                });
+                if (typeof post === "function") {
+                    post(arg !== undefined ? arg : b.blockList.length - 1);
+                }
+                b.cleanupAfterLoad(b._activeLoadGeneration);
+            });
+            return b;
+        }
+
+        beforeEach(() => {
+            global.pubsub = new PubSub();
+            loadContainer = document.createElement("div");
+            loadContainer.id = "load-container";
+            document.body.appendChild(loadContainer);
+        });
+
+        afterEach(() => {
+            loadContainer.remove();
+            delete global.pubsub;
+        });
+
+        it("notifies user when an unsupported block is substituted with a placeholder", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, 1]],
+                [1, "unsupportedCustomBlock", 100, 120, [0, null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.blockList.length).toBe(2);
+            expect(blocks.blockList[1].name).toBe("nopOneArgMathBlock");
+            expect(blocks.blockList[1].privateData).toBe("unsupportedCustomBlock");
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Some blocks in this project are unsupported and were replaced with placeholders: unsupportedCustomBlock"
+            );
+        });
+
+        it("lists multiple distinct unsupported blocks in the notification", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, 1]],
+                [1, "customSynthBlock", 100, 120, [0, 2]],
+                [2, "customFilterBlock", 100, 140, [1, 3]],
+                [3, "customSynthBlock", 100, 160, [2, null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Some blocks in this project are unsupported and were replaced with placeholders: customSynthBlock, customFilterBlock"
+            );
+        });
+
+        it("displays unsupported block names containing special replacement patterns literally", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, 1]],
+                [1, "custom$&block", 100, 120, [0, 2]],
+                [2, "custom$$block", 100, 140, [1, 3]],
+                [3, "custom$1block", 100, 160, [2, null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Some blocks in this project are unsupported and were replaced with placeholders: custom$&block, custom$$block, custom$1block"
+            );
+        });
+
+        it("does not emit an error notification when all blocks are supported", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward", "back"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, 1]],
+                [1, "back", 100, 120, [0, null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.blockList.length).toBe(2);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        it("aborts cleanly with actionable message when blockObjs is not an array", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+
+            expect(() => blocks.loadNewBlocks({ invalid: "data" })).not.toThrow();
+            expect(blocks._loadInProgress).toBe(false);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid project structure."
+            );
+        });
+
+        it("aborts with actionable message when block has out-of-range connection", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [[0, "forward", 100, 100, [null, 999]]];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.blockList.length).toBe(0);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid block connection detected."
+            );
+        });
+
+        it("aborts cleanly with actionable message when blockObjs contains a null entry", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, null]],
+                null,
+                [2, "forward", 100, 150, [null, null]]
+            ];
+
+            expect(() => blocks.loadNewBlocks(blockObjs)).not.toThrow();
+            expect(blocks._loadInProgress).toBe(false);
+            expect(activity._suppressRefresh).toBe(false);
+            expect(activity.stopLoadAnimation).toHaveBeenCalled();
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList.length).toBe(0);
+        });
+
+        it("aborts cleanly with actionable message when blockObjs contains a non-array entry", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["forward"]);
+            const blockObjs = [
+                [0, "forward", 100, 100, [null, null]],
+                { invalid: "blockObject" },
+                [2, "forward", 100, 150, [null, null]]
+            ];
+
+            expect(() => blocks.loadNewBlocks(blockObjs)).not.toThrow();
+            expect(blocks._loadInProgress).toBe(false);
+            expect(activity._suppressRefresh).toBe(false);
+            expect(activity.stopLoadAnimation).toHaveBeenCalled();
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList.length).toBe(0);
+        });
+    });
+
     describe("loadNewBlocks re-entrancy (#8392)", () => {
         const { PubSub } = require("../pubsub");
         let mockActivity;
@@ -2760,6 +4414,11 @@ describe("Blocks Foundation", () => {
         // 0..N-1 in blockList/_adjustTheseStacks.
         const makeBatch = n =>
             Array.from({ length: n }, (_, i) => [i, "forward", 0, 0, [null, null, null]]);
+
+        // Subscribe before starting a load so even synchronous events are captured.
+        // Jest's test timeout bounds the wait if the expected event never arrives.
+        const nextLoadEvent = eventName =>
+            new Promise(resolve => global.pubsub.once(eventName, resolve));
 
         // Stands in for the real path: block.js calls cleanupAfterLoad()
         // once a block's own artwork generation finishes, asynchronously,
@@ -3146,6 +4805,232 @@ describe("Blocks Foundation", () => {
             }
         });
 
+        it.each([
+            ["an object", { name: "equal", pitchNumber: 12 }],
+            ["null", null],
+            ["undefined", undefined]
+        ])(
+            "rejects %s cleanly via abortLoad without throwing or leaving a load in progress",
+            async (_label, notBlocks) => {
+                const loadFailedPromise = nextLoadEvent("loadFailed");
+                let loadToken;
+
+                expect(() => {
+                    loadToken = blocks.loadNewBlocks(notBlocks);
+                }).not.toThrow();
+                expect(blocks.isLoading()).toBe(false);
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project: invalid project structure."
+                );
+                expect(mockActivity.stopLoadAnimation).toHaveBeenCalled();
+                expect(blocks._lastLoadFailed).toBe(true);
+
+                const failedPayload = await loadFailedPromise;
+                expect(failedPayload.token).toBe(loadToken);
+                expect(failedPayload.error.message).toContain("Invalid block data");
+            }
+        );
+
+        it("queues non-array data behind a running load and aborts cleanly when its turn runs", async () => {
+            const nextLoadFailed = nextLoadEvent("loadFailed");
+            blocks.loadNewBlocks(makeBatch(1));
+
+            let queuedToken;
+            expect(() => {
+                queuedToken = blocks.loadNewBlocks({});
+            }).not.toThrow();
+            expect(blocks.isLoading()).toBe(true);
+            expect(blocks._loadQueue).toHaveLength(1);
+
+            const failedPayload = await nextLoadFailed;
+            expect(failedPayload.token).toBe(queuedToken);
+            expect(failedPayload.error.message).toContain("Invalid block data");
+            expect(blocks._loadQueue).toHaveLength(0);
+            expect(blocks.isLoading()).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid project structure."
+            );
+        });
+
+        it("session recovery: runAfterLoad callbacks are cleared when non-array input aborts", () => {
+            const staleCallback = jest.fn();
+            blocks._afterLoadCallbacks.add(staleCallback);
+
+            expect(() => blocks.loadNewBlocks({ bad: "data" })).not.toThrow();
+
+            expect(blocks.isLoading()).toBe(false);
+            expect(staleCallback).not.toHaveBeenCalled();
+            expect(blocks._afterLoadCallbacks.size).toBe(0);
+            expect(mockActivity.stopLoadAnimation).toHaveBeenCalled();
+        });
+
+        it("does not allow stale deferred queue advancement from failed load A to clear newer load B", async () => {
+            const nextLoadFailed = nextLoadEvent("loadFailed");
+            const tokenA = blocks.loadNewBlocks({});
+            expect(blocks.isLoading()).toBe(false);
+
+            // Start load B immediately before A's failure timeout fires
+            const callbackB = jest.fn();
+            const tokenB = blocks.loadNewBlocks(makeBatch(25));
+            blocks.runAfterLoad(callbackB);
+            expect(blocks.isLoading()).toBe(true);
+
+            // A's deferred failure fires
+            const failedPayload = await nextLoadFailed;
+            expect(failedPayload.token).toBe(tokenA);
+
+            // Verify load B remains in progress and its callback has not fired prematurely
+            expect(blocks.isLoading()).toBe(true);
+            expect(callbackB).not.toHaveBeenCalled();
+
+            // Allow load B to finish
+            await nextLoadEvent("finishedLoading");
+            expect(blocks.isLoading()).toBe(false);
+            expect(callbackB).toHaveBeenCalled();
+        });
+
+        it("autosave guard: _lastLoadFailed stays true after abortLoad until a valid load clears it", async () => {
+            blocks.loadNewBlocks({ bad: "data" });
+            expect(blocks._lastLoadFailed).toBe(true);
+            expect(blocks.isLoading()).toBe(false);
+
+            const finished = nextLoadEvent("finishedLoading");
+            blocks.loadNewBlocks(makeBatch(1));
+            expect(blocks._lastLoadFailed).toBe(false);
+
+            await finished;
+            expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: valid → invalid → valid loads run in order without race", async () => {
+            const startedOrder = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                startedOrder.push(loadToken);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const events = [];
+            const allThreeDone = new Promise(resolve => {
+                const onEvent = (type, payload) => {
+                    events.push({ type, token: payload.token });
+                    if (events.length === 3) {
+                        resolve();
+                    }
+                };
+                global.pubsub.on("finishedLoading", p => onEvent("ok", p));
+                global.pubsub.on("loadFailed", p => onEvent("fail", p));
+            });
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            await allThreeDone;
+
+            expect(startedOrder).toEqual([t1, t2, t3]);
+            expect(events).toEqual(
+                expect.arrayContaining([
+                    { type: "ok", token: t1 },
+                    { type: "fail", token: t2 },
+                    { type: "ok", token: t3 }
+                ])
+            );
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._lastLoadFailed).toBe(false);
+        });
+
+        it("queue ordering: loadFailed fires before queued successor starts and runAfterLoad waits until successor finishes", async () => {
+            const timeline = [];
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                timeline.push(`start:${loadToken}`);
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const firstFinished = nextLoadEvent("finishedLoading");
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+
+            await firstFinished;
+            expect(blocks.isLoading()).toBe(true);
+            const afterCallback = jest.fn(() => timeline.push("afterLoad"));
+            blocks.runAfterLoad(afterCallback);
+            expect(afterCallback).not.toHaveBeenCalled();
+
+            const allDone = new Promise(resolve => {
+                global.pubsub.on("loadFailed", p => {
+                    if (p.token === t2) {
+                        timeline.push(`loadFailed:${t2}`);
+                    }
+                });
+                global.pubsub.on("finishedLoading", p => {
+                    if (p.token === t3) {
+                        timeline.push(`finished:${t3}`);
+                        setTimeout(resolve, 0);
+                    }
+                });
+            });
+
+            await allDone;
+
+            expect(afterCallback).toHaveBeenCalledTimes(1);
+            expect(timeline).toEqual([
+                `start:${t1}`,
+                `start:${t2}`,
+                `loadFailed:${t2}`,
+                `start:${t3}`,
+                `finished:${t3}`,
+                "afterLoad"
+            ]);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("queue ordering: synchronous dispatch error in queued successor does not suppress predecessor loadFailed", async () => {
+            const events = [];
+            global.pubsub.on("loadFailed", p => events.push(`fail:${p.token}`));
+            global.pubsub.on("finishedLoading", p => events.push(`ok:${p.token}`));
+
+            const origLoadNow = blocks._loadNewBlocksNow;
+            let throwOnToken = null;
+            blocks._loadNewBlocksNow = (blockObjs, loadToken) => {
+                if (loadToken === throwOnToken) {
+                    blocks._advanceLoadQueue();
+                    throw new Error("successor dispatch failure");
+                }
+                return origLoadNow(blockObjs, loadToken);
+            };
+
+            const t1 = blocks.loadNewBlocks(makeBatch(1));
+            const t2 = blocks.loadNewBlocks({ bad: "data" });
+            const t3 = blocks.loadNewBlocks(makeBatch(1));
+            throwOnToken = t3;
+            const t4 = blocks.loadNewBlocks(makeBatch(1));
+
+            const suppressConsoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const onWindowError = event => event.preventDefault();
+            window.addEventListener("error", onWindowError);
+
+            try {
+                await new Promise(resolve => {
+                    global.pubsub.on("finishedLoading", p => {
+                        if (p.token === t4) resolve();
+                    });
+                });
+            } finally {
+                window.removeEventListener("error", onWindowError);
+                suppressConsoleError.mockRestore();
+            }
+
+            expect(events).toEqual([`ok:${t1}`, `fail:${t2}`, `ok:${t4}`]);
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
+        });
+
         it("runAfterLoad runs the callback right away when nothing is loading", () => {
             const callback = jest.fn();
 
@@ -3197,20 +5082,26 @@ describe("Blocks Foundation", () => {
             const callback = jest.fn();
 
             try {
-                blocks.loadNewBlocks(makeBatch(25));
+                const loadFailed = nextLoadEvent("loadFailed");
+                const failedToken = blocks.loadNewBlocks(makeBatch(25));
                 blocks.runAfterLoad(callback);
-                await new Promise(r => setTimeout(r, 50));
+                expect(callback).not.toHaveBeenCalled();
+                expect((await loadFailed).token).toBe(failedToken);
             } finally {
                 window.removeEventListener("error", onWindowError);
             }
 
             expect(blocks._lastLoadFailed).toBe(true);
+            expect(blocks.isLoading()).toBe(false);
             expect(callback).not.toHaveBeenCalled();
 
             blocks._processOneBlock = stubProcessOneBlock();
-            blocks.loadNewBlocks(makeBatch(2));
-            await new Promise(r => setTimeout(r, 50));
+            const recovered = nextLoadEvent("finishedLoading");
+            const recoveryToken = blocks.loadNewBlocks(makeBatch(2));
+            expect((await recovered).token).toBe(recoveryToken);
 
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._lastLoadFailed).toBe(false);
             expect(callback).not.toHaveBeenCalled();
         });
 
@@ -3229,16 +5120,21 @@ describe("Blocks Foundation", () => {
             const callback = jest.fn();
 
             try {
-                blocks.loadNewBlocks(makeBatch(25));
-                blocks.loadNewBlocks(makeBatch(2));
+                const loadFailed = nextLoadEvent("loadFailed");
+                const queuedLoadFinished = nextLoadEvent("finishedLoading");
+                const failedToken = blocks.loadNewBlocks(makeBatch(25));
+                const queuedToken = blocks.loadNewBlocks(makeBatch(2));
                 blocks.runAfterLoad(callback);
-                await new Promise(r => setTimeout(r, 50));
+                expect(callback).not.toHaveBeenCalled();
+                expect((await loadFailed).token).toBe(failedToken);
+                expect((await queuedLoadFinished).token).toBe(queuedToken);
             } finally {
                 window.removeEventListener("error", onWindowError);
             }
 
             expect(blocks._lastLoadFailed).toBe(false);
             expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
             expect(callback).not.toHaveBeenCalled();
         });
 
@@ -3246,14 +5142,55 @@ describe("Blocks Foundation", () => {
             const callback = jest.fn();
             const circularBatch = [[0, "forward", 0, 0, [0, null, null]]];
 
-            blocks.loadNewBlocks(makeBatch(25));
+            const firstLoadFinished = nextLoadEvent("finishedLoading");
+            const firstToken = blocks.loadNewBlocks(makeBatch(25));
             blocks.loadNewBlocks(circularBatch);
             blocks.runAfterLoad(callback);
-            await new Promise(r => setTimeout(r, 50));
+            expect(callback).not.toHaveBeenCalled();
+            expect((await firstLoadFinished).token).toBe(firstToken);
 
             expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
             expect(mockActivity.errorMsg).toHaveBeenCalled();
             expect(callback).not.toHaveBeenCalled();
+        });
+
+        it("runAfterLoad registered between abort and queue advance does not fire prematurely", async () => {
+            // Scenario: A runs async; B (invalid) and C (valid) are both queued behind it.
+            // When A finishes, _advanceLoadQueue dequeues B. B aborts synchronously.
+            // At that point C is still in _loadQueue. Without the fix, abortLoad would set
+            // _loadInProgress = false even though C is pending, causing runAfterLoad to
+            // fire before C starts. With the fix, _loadInProgress stays true until
+            // _advanceLoadQueue dequeues C and C finishes.
+            const prematureCallback = jest.fn();
+
+            const firstLoadDone = nextLoadEvent("finishedLoading"); // A's event
+            blocks.loadNewBlocks(makeBatch(25)); // A: runs immediately (async)
+            blocks.loadNewBlocks([null]); // B: queued behind A (invalid block entry → will abort)
+            blocks.loadNewBlocks(makeBatch(3)); // C: queued behind B (valid → will finish)
+            expect(blocks._loadQueue).toHaveLength(2);
+
+            blocks.runAfterLoad(prematureCallback);
+            expect(prematureCallback).not.toHaveBeenCalled();
+
+            // A finishes; _advanceLoadQueue dequeues B; B aborts synchronously;
+            // C is still in _loadQueue. With the fix _loadInProgress must stay true.
+            await firstLoadDone;
+
+            // B aborted synchronously (malformed block check), cleared _afterLoadCallbacks.
+            // The prematureCallback was cleared by abortLoad. Even so, _loadInProgress
+            // must NOT have been false in the gap between B's abort and C starting.
+            // The deferred _advanceLoadQueue for B now fires and dequeues C.
+            const cDone = nextLoadEvent("finishedLoading"); // C's event
+            await nextLoadEvent("loadFailed"); // B's deferred failure
+            await cDone;
+
+            // Once C finishes the queue is fully drained.
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._loadQueue).toHaveLength(0);
+            // The callback was cleared by B's abortLoad — it must not have been
+            // invoked prematurely or at all.
+            expect(prematureCallback).not.toHaveBeenCalled();
         });
     });
 
@@ -3306,7 +5243,7 @@ describe("Blocks Foundation", () => {
             global.base64Encode = jest.fn(x => x);
             global.debugLog = jest.fn();
             global.getTemperament = jest.fn(() => [440]);
-            global.getOctaveRatio = jest.fn(() => 2);
+            global.getEffectiveOctaveRatio = jest.fn(() => 2);
             global.transcribeMidi = jest.fn();
             global.amdRequire = jest.fn((deps, cb) => cb && cb());
             global.DATAOBJS = makeBatch(1);
@@ -6082,6 +8019,105 @@ describe("sendStackToTrash – turtle container guard", () => {
 
         it("treats the last connection of a flow block as downstream flow rather than inside the block", () => {
             expect(blocksInstance.insideExpandableBlock(4)).toBeNull();
+        });
+    });
+
+    describe("sendStackToTrash position preservation", () => {
+        let blocksInstance;
+
+        beforeEach(() => {
+            blocksInstance = new Blocks(mockActivity);
+            blocksInstance.captureStackPreview = jest.fn(() => "data:image/png;base64,abc");
+            blocksInstance.findDragGroup = jest.fn(blkId => {
+                blocksInstance.dragGroup = [blkId, blkId + 1];
+            });
+            blocksInstance.blockList = [
+                {
+                    blockIndex: 0,
+                    name: "forward",
+                    connections: [null, 1],
+                    trash: false,
+                    container: { x: 450, y: 520, uncache: jest.fn() },
+                    hide: jest.fn(),
+                    protoblock: {}
+                },
+                {
+                    blockIndex: 1,
+                    name: "right",
+                    connections: [0, null],
+                    trash: false,
+                    container: { x: 450, y: 560, uncache: jest.fn() },
+                    hide: jest.fn(),
+                    protoblock: {}
+                }
+            ];
+        });
+
+        it("saves pre-drag positions in trashPositions when trashed via drag-and-drop", () => {
+            blocksInstance.dragStartX = 120;
+            blocksInstance.dragStartY = 180;
+
+            blocksInstance.sendStackToTrash(blocksInstance.blockList[0]);
+
+            expect(blocksInstance.trashPositions[0]).toEqual({ x: 120, y: 180 });
+            expect(blocksInstance.trashPositions[1]).toEqual({ x: 120, y: 220 });
+            expect(blocksInstance.dragStartX).toBeUndefined();
+            expect(blocksInstance.dragStartY).toBeUndefined();
+        });
+
+        it("saves current container positions in trashPositions when trashed without drag", () => {
+            blocksInstance.dragStartX = undefined;
+            blocksInstance.dragStartY = undefined;
+
+            blocksInstance.sendStackToTrash(blocksInstance.blockList[0]);
+
+            expect(blocksInstance.trashPositions[0]).toEqual({ x: 450, y: 520 });
+            expect(blocksInstance.trashPositions[1]).toEqual({ x: 450, y: 560 });
+        });
+
+        it("saves pre-drag positions when dragStart coordinates are zero", () => {
+            blocksInstance.dragStartX = 0;
+            blocksInstance.dragStartY = 0;
+
+            blocksInstance.sendStackToTrash(blocksInstance.blockList[0]);
+
+            expect(blocksInstance.trashPositions[0]).toEqual({ x: 0, y: 0 });
+            expect(blocksInstance.trashPositions[1]).toEqual({ x: 0, y: 40 });
+            expect(blocksInstance.dragStartX).toBeUndefined();
+            expect(blocksInstance.dragStartY).toBeUndefined();
+        });
+
+        it("falls back to current container positions when only one dragStart coordinate is set", () => {
+            blocksInstance.dragStartX = 120;
+            blocksInstance.dragStartY = undefined;
+
+            blocksInstance.sendStackToTrash(blocksInstance.blockList[0]);
+
+            expect(blocksInstance.trashPositions[0]).toEqual({ x: 450, y: 520 });
+            expect(blocksInstance.trashPositions[1]).toEqual({ x: 450, y: 560 });
+            expect(blocksInstance.dragStartX).toBeUndefined();
+            expect(blocksInstance.dragStartY).toBeUndefined();
+        });
+
+        it("skips drag-group members with nonnumeric container coordinates", () => {
+            blocksInstance.dragStartX = 120;
+            blocksInstance.dragStartY = 180;
+            blocksInstance.blockList[1].container.x = "invalid";
+
+            blocksInstance.sendStackToTrash(blocksInstance.blockList[0]);
+
+            expect(blocksInstance.trashPositions[0]).toEqual({ x: 120, y: 180 });
+            expect(blocksInstance.trashPositions[1]).toBeUndefined();
+            expect(blocksInstance.dragStartX).toBeUndefined();
+            expect(blocksInstance.dragStartY).toBeUndefined();
+        });
+
+        it("cleans up trashPositions when a block is disposed", () => {
+            blocksInstance.trashPositions[0] = { x: 120, y: 180 };
+
+            blocksInstance.disposeBlock(0);
+
+            expect(blocksInstance.trashPositions[0]).toBeUndefined();
         });
     });
 });

@@ -238,6 +238,7 @@ describe("setupEnsembleBlocks", () => {
             }),
             runFromBlock: jest.fn(),
             doBreak: jest.fn(),
+            stopTurtleRun: jest.fn(),
             initTurtle: jest.fn(),
             synth: {
                 inTemperament: "equal"
@@ -387,6 +388,7 @@ describe("setupEnsembleBlocks", () => {
             logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(null);
             const result = turtleHeapBlock.arg(logo, 0, blk, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+            expect(result).toBe(0);
         });
 
         it("should return value at valid index", () => {
@@ -427,6 +429,16 @@ describe("setupEnsembleBlocks", () => {
             logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce("not a number");
             const result = turtleHeapBlock.arg(logo, 0, blk, null);
             expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+            expect(result).toBe(0);
+        });
+
+        it("should return error if index is NaN", () => {
+            logo.turtleHeaps[0] = [10, 20, 30];
+            logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(NaN);
+            const result = turtleHeapBlock.arg(logo, 0, blk, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+            expect(result).toBe(0);
+            expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
         });
     });
 
@@ -457,7 +469,19 @@ describe("setupEnsembleBlocks", () => {
             expect(tur.parentFlowQueue).toEqual([]);
             expect(tur.unhighlightQueue).toEqual([]);
             expect(tur.parameterQueue).toEqual([]);
+            expect(tur.running).toBe(false);
             expect(logo.doBreak).toHaveBeenCalledWith(tur);
+            expect(logo.stopTurtleRun).not.toHaveBeenCalled();
+        });
+
+        it("should stop another turtle and keep the caller running", () => {
+            const caller = turtles.ithTurtle(1);
+            caller.running = true;
+            stopTurtleBlock.flow(["Yertle"], logo, 1, 10);
+            expect(logo.stopTurtleRun).toHaveBeenCalledWith("0");
+            expect(caller.running).toBe(true);
+            expect(caller.queue).toEqual([1, 2, 3]);
+            expect(logo.doBreak).not.toHaveBeenCalled();
         });
     });
 

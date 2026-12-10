@@ -30,6 +30,43 @@ describe("musicutils-solfege", () => {
         expect(solfege.noteIsSolfege("C")).toBe(false);
     });
 
+    it("does not take E sharp or F flat for solfege", () => {
+        // Like B♯ and C♭, these are letter names, in Unicode or ASCII spelling.
+        for (const note of ["E♯", "F♭", "E#", "Fb", "B♯", "C♭"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+    });
+
+    it("does not take a note with double or stacked accidentals for solfege", () => {
+        // 12-EDO scales spell B𝄫 and C𝄪; the EDO name tables stack accidentals (E♭♭, D♯♯).
+        for (const note of ["B𝄫", "C𝄪", "Bbb", "Cx", "C##", "E♭♭", "D♯♯", "G♭♭♭♭", "A♯♯♯"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(false);
+        }
+        for (const note of ["do", "sol♯", "ti♭", "la𝄫", "fa𝄪", "Fa", "La"]) {
+            expect(solfege.noteIsSolfege(note)).toBe(true);
+        }
+        // Only accidentals may follow the letter: these are not note names.
+        for (const note of ["C#z", "Cq", ""]) {
+            expect(solfege.noteIsSolfege(note)).toBe(true);
+        }
+        // Mixed accidentals are still accidentals.
+        expect(solfege.noteIsSolfege("C#♭")).toBe(false);
+    });
+
+    it("gives E sharp and F flat their fixed solfege names", () => {
+        expect(musicutils.getSolfege("E♯")).toBe("mi♯");
+        expect(musicutils.getSolfege("F♭")).toBe("fa♭");
+        expect(musicutils.getSolfege("E#")).toBe("mi♯");
+        expect(musicutils.getSolfege("Fb")).toBe("fa♭");
+        expect(musicutils.getSolfege("B♯")).toBe("ti♯");
+    });
+
+    it("finds E sharp in C sharp major with movable do", () => {
+        // C♯ major is C♯ D♯ E♯ F♯ G♯ A♯ B♯, so E♯ is its third degree.
+        expect(musicutils.getSolfege("E♯", "C♯ major", true)).toBe("mi");
+        expect(musicutils.getSolfege("F♭", "C♭ major", true)).toBe("fa");
+    });
+
     it("splits a solfege note into its name and octave", () => {
         expect(solfege.splitSolfege("sol4")).toEqual(["sol", "4"]);
         expect(solfege.splitI18nSolfege("sol4")).toEqual(["sol", "4"]);

@@ -377,7 +377,7 @@ describe("setupRhythmActions", () => {
         expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([2]);
     });
 
-    it("pushes to neighborArgBeat but leaves neighborArgCurrentBeat unset when nextBeat is invalid", () => {
+    it("keeps the neighbor beat arrays in sync when nextBeat is invalid", () => {
         targetTurtle.singer.inNeighbor = [1];
         targetTurtle.singer.neighborNoteValue = [1];
         targetTurtle.singer.beatFactor = 1;
@@ -392,7 +392,7 @@ describe("setupRhythmActions", () => {
             1
         );
         expect(targetTurtle.singer.neighborArgBeat).toEqual([1]);
-        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([]);
+        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([null]);
     });
 
     it("divides (not multiplies) by noteBeatValue when computing nextBeat", () => {
@@ -420,7 +420,7 @@ describe("setupRhythmActions", () => {
         listener();
 
         expect(activity.errorMsg).toHaveBeenCalled();
-        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([]);
+        expect(targetTurtle.singer.neighborArgCurrentBeat).toEqual([null]);
     });
 
     it("skips the neighbor block and processNote when inNoteBlock is unwound before the listener fires", () => {
@@ -1274,6 +1274,180 @@ describe("setupRhythmActions", () => {
         });
     });
 
+    it("rejects a denormal factor that would make beatFactor Infinity", () => {
+        activity.errorMsg = jest.fn();
+
+        // 1 / 5e-324 overflows to Infinity, and the clamp-exit listener
+        // could then never restore beatFactor (Infinity * 5e-324 is
+        // still Infinity), poisoning the turtle clock permanently.
+        Singer.RhythmActions.multiplyNoteValue(5e-324, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a tiny factor that would overflow ordinary note values", () => {
+        activity.errorMsg = jest.fn();
+
+        // 1 / 1e-308 leaves beatFactor at 1e308, where an ordinary
+        // quarter note overflows (4 * 1e308 === Infinity) so its note
+        // value reaches processNote as Infinity and the clock stalls.
+        Singer.RhythmActions.multiplyNoteValue(1e-308, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(1);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+
+        // A quarter note played after the refused clamp still has a
+        // finite note value and reaches processNote finite.
+        Singer.RhythmActions.playNote(4, "note", 0, 1);
+        expect(targetTurtle.singer.noteValue[1]).toBe(0.25);
+        const callsBefore = global.Singer.processNote.mock.calls.length;
+        const listener = activity.logo.setTurtleListener.mock.calls[0][2];
+        listener();
+        expect(global.Singer.processNote.mock.calls).toHaveLength(callsBefore + 1);
+        expect(global.Singer.processNote.mock.calls[callsBefore][1]).toBe(4);
+    });
+
+    it("still accepts a factor that leaves headroom for ordinary note values", () => {
+        activity.errorMsg = jest.fn();
+
+        Singer.RhythmActions.multiplyNoteValue(1e-300, 0, 1);
+
+        expect(Number.isFinite(targetTurtle.singer.beatFactor)).toBe(true);
+        expect(targetTurtle.singer.beatFactor).toBeGreaterThan(9.9e299);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+    });
+
+    it("accepts a factor whose resulting beatFactor equals the cutoff exactly", () => {
+        activity.errorMsg = jest.fn();
+
+        // (MAX_VALUE / 512) / 2 is exactly Number.MAX_VALUE / 1024 (both
+        // divisions are by powers of two, so nothing rounds): the guard
+        // rejects only results strictly above the cutoff.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 512;
+        Singer.RhythmActions.multiplyNoteValue(2, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 1024);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([2]);
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects a factor whose resulting beatFactor is just above the cutoff", () => {
+        activity.errorMsg = jest.fn();
+
+        // The factor just below 2 pushes the result one step past
+        // Number.MAX_VALUE / 1024, so the clamp is refused outright.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 512;
+        Singer.RhythmActions.multiplyNoteValue(2 - Number.EPSILON, 0, 1);
+
+        expect(targetTurtle.singer.beatFactor).toBe(Number.MAX_VALUE / 512);
+        expect(targetTurtle.singer.beatFactorValues).toEqual([]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "The number in the Multiply note value block is too small. Try a bigger number.",
+            1
+        );
+        expect(activity.logo.setDispatchBlock).not.toHaveBeenCalled();
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a millisecond note whose scaled value overflows at a huge beatFactor", () => {
+        activity.errorMsg = jest.fn();
+
+        // A beatFactor the multiply guard accepts (below its cutoff) can
+        // still overflow a long millisecond note: 2000 * 1.5e305 is
+        // Infinity, which would store a note value of 1 / Infinity === 0
+        // and hand processNote a zero beat duration.
+        targetTurtle.singer.beatFactor = 1.5e305;
+        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+
+        // The same note at an ordinary beatFactor is stored finite.
+        targetTurtle.singer.beatFactor = 1;
+        expect(Singer.RhythmActions.playNote(2000, "osctime", 0, 1)).toBe(true);
+        expect(targetTurtle.singer.noteValue[1]).toBe(1 / 2000);
+        expect(activity.logo.setTurtleListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("dispatches no beat actions for a note the scaled-value guard rejects", () => {
+        activity.errorMsg = jest.fn();
+
+        // Same overflowing note as above, but with an everybeat stack
+        // registered: validation runs before the beat dispatch, so a
+        // rejected note triggers no beat actions and leaves the beat
+        // position untouched.
+        targetTurtle.singer.beatList = ["everybeat"];
+        targetTurtle.singer.beatFactor = 1.5e305;
+        Singer.RhythmActions.playNote(2000, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(activity.stage.dispatchEvent).not.toHaveBeenCalled();
+        expect(activity.logo.clearNoteParams).not.toHaveBeenCalled();
+        expect(targetTurtle.singer.currentBeat).toBeNull();
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+    });
+
+    it("rejects a note whose stored reciprocal overflows when handed off", () => {
+        activity.errorMsg = jest.fn();
+
+        // 2048 * (MAX_VALUE / 2048) is exactly Number.MAX_VALUE: finite,
+        // so a finiteness check alone accepts it. But the stored
+        // reciprocal 1 / MAX_VALUE is subnormal, and reciprocating it
+        // when the note is handed to processNote gives Infinity, which
+        // converts back to a zero beat duration.
+        targetTurtle.singer.beatFactor = Number.MAX_VALUE / 2048;
+        Singer.RhythmActions.playNote(2048, "osctime", 0, 1);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("rejects a note whose stored value is Infinity from a subnormal scaled value", () => {
+        activity.errorMsg = jest.fn();
+
+        // multiplyNoteValue accepts 1e308 (beatFactor becomes 1e-308,
+        // inside the cap). A new note of value 4 then scales to
+        // 0.25 * 1e-308 = 2.5e-309, subnormal, so the stored reciprocal
+        // 1 / 2.5e-309 is Infinity. The reciprocal check alone misses
+        // this: 1 / Infinity is 0, which is finite.
+        Singer.RhythmActions.multiplyNoteValue(1e308, 0, 1);
+        expect(targetTurtle.singer.beatFactor).toBe(1e-308);
+        activity.logo.setTurtleListener.mockClear();
+        expect(Singer.RhythmActions.playNote(4, "newnote", 0, 1)).toBe(false);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "This note is too long to play. Try a shorter note, or use a bigger number in the Multiply note value block.",
+            1
+        );
+        expect(targetTurtle.singer.inNoteBlock).toEqual([]);
+        expect(targetTurtle.singer.noteValue).toEqual({});
+        expect(activity.logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
     it("adds swing when not suppressed", () => {
         targetTurtle.singer.suppressOutput = false;
         targetTurtle.singer.swing = [];
@@ -1623,7 +1797,7 @@ describe("setupRhythmActions", () => {
         });
 
         it("sets dispatch block when blk is in blockList", () => {
-            Singer.RhythmActions.doTie(0, 1);
+            expect(Singer.RhythmActions.doTie(0, 1)).toBe(true);
 
             expect(activity.logo.setDispatchBlock).toHaveBeenCalledWith(1, 0, "_tie_0");
             expect(activity.logo.setTurtleListener).toHaveBeenCalledWith(
@@ -1999,8 +2173,8 @@ describe("setupRhythmActions", () => {
             targetTurtle.singer.tieNoteExtras = [5, ["sine"], 1, [1], [], undefined, false, 4];
             targetTurtle.singer.tieFirstDrums = ["snare"];
 
-            // Re-entrant inner Tie enters (block 20)
-            Singer.RhythmActions.doTie(0, 20);
+            // Re-entrant inner Tie enters (block 20) and sets up no listener of its own
+            expect(Singer.RhythmActions.doTie(0, 20)).toBe(false);
 
             // Outer state must NOT be reset by inner doTie entry
             expect(targetTurtle.singer.tie).toBe(true);

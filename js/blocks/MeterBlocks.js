@@ -783,7 +783,7 @@ function setupMeterBlocks(activity) {
          * @param {boolean} isflow - Indicates if the block is part of a flow.
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onWeakBeatDo(args[0], isflow, receivedArg, turtle, blk);
@@ -838,7 +838,7 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
             if (args.length === 2) {
-                if (!(args[1] in logo.actions)) {
+                if (!Object.prototype.hasOwnProperty.call(logo.actions, args[1])) {
                     activity.errorMsg(NOACTIONERRORMSG, blk, args[1]);
                 } else {
                     Singer.MeterActions.onStrongBeatDo(
@@ -907,7 +907,7 @@ function setupMeterBlocks(activity) {
          * @param {boolean} isflow - Indicates if the block is part of a flow.
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onEveryBeatDo(args[0], isflow, receivedArg, turtle, blk);
@@ -961,7 +961,7 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow) {
             // Set up a listener for every beat for this turtle.
-            if (!(args[0] in logo.actions)) {
+            if (!Object.prototype.hasOwnProperty.call(logo.actions, args[0])) {
                 activity.errorMsg(NOACTIONERRORMSG, blk, args[0]);
             } else {
                 Singer.MeterActions.onEveryNoteDo(args[0], isflow, receivedArg, turtle, blk);
@@ -1274,7 +1274,7 @@ function setupMeterBlocks(activity) {
                 logo.notation.notationTempo(turtle, (bpm * 0.25) / args[1], args[1]);
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle;
+                const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
@@ -1348,7 +1348,7 @@ function setupMeterBlocks(activity) {
 
                 tur.singer.bpm.push(bpm);
 
-                const listenerName = "_bpm_" + turtle;
+                const listenerName = "_bpm_" + turtle + "_" + blk;
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => {
@@ -1417,8 +1417,12 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const arg0 = args[0];
-            if (args.length !== 1 || typeof args[0] !== "number" || arg0 < 0) {
+            if (args.length !== 1 || typeof args[0] !== "number") {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
+                return;
+            }
+            if (arg0 < 0) {
+                activity.errorMsg(_("Pickup value cannot be negative."), blk);
                 return;
             }
 

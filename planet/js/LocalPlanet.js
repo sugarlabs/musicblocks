@@ -12,7 +12,7 @@
 /*
    global
 
-   jQuery, LocalCard, Publisher
+   jQuery, LocalCard, Publisher, _
 */
 /*
    exported
@@ -30,6 +30,7 @@ class LocalPlanet {
         this.Publisher = null;
         this.currentProjectImage = null;
         this.currentProjectID = null;
+        this.searchString = "";
     }
 
     updateProjects() {
@@ -37,10 +38,12 @@ class LocalPlanet {
         this.refreshProjectArray();
         this.initCards();
         this.renderAllProjects();
+        this.filterProjects(this.searchString);
     }
 
     setCurrentProjectImage(image) {
-        this.currentProjectImage = image;
+        this.currentProjectImage =
+            typeof image === "string" && image.trim().length > 0 ? image : null;
         this.currentProjectID = this.Planet.ProjectStorage.getCurrentProjectID();
     }
 
@@ -77,14 +80,55 @@ class LocalPlanet {
             if (this.projects[i][0] === this.currentProjectID) index = i;
         }
 
-        if (index !== -1) {
-            const id = `local-project-image-${this.projects[index][0]}`;
+        if (index !== -1 && this.currentProjectImage) {
+            const projectId = this.projects[index][0];
+            const existingPersisted = this.ProjectTable?.[projectId]?.ProjectImage;
+            const hasPersistedImage =
+                typeof existingPersisted === "string" && existingPersisted.trim().length > 0;
 
-            const cardimg = document.getElementById(id);
-            cardimg.src = this.currentProjectImage;
+            if (!hasPersistedImage) {
+                const id = `local-project-image-${projectId}`;
+
+                const cardimg = document.getElementById(id);
+                if (cardimg) {
+                    cardimg.src = this.currentProjectImage;
+                }
+            }
         }
 
         jQuery(".tooltipped").tooltip({ delay: 50 });
+    }
+
+    filterProjects(query) {
+        this.searchString = query.trim().toLowerCase();
+
+        let matchCount = 0;
+
+        for (let i = 0; i < this.projects.length; i++) {
+            const id = this.projects[i][0];
+
+            const projectName = String(this.ProjectTable[id]?.ProjectName || "").toLowerCase();
+
+            const input = document.getElementById(`local-project-input-${id}`);
+
+            if (!input) continue;
+
+            const card = input.closest(".col");
+
+            if (!card) continue;
+
+            const matches = projectName.includes(this.searchString);
+
+            card.style.display = matches ? "" : "none";
+
+            if (matches) matchCount++;
+        }
+
+        const emptyState = document.getElementById("local-search-empty");
+
+        if (emptyState) {
+            emptyState.hidden = this.searchString === "" || matchCount > 0;
+        }
     }
 
     initDeleteModal() {
@@ -109,9 +153,32 @@ class LocalPlanet {
         jQuery("#deleter").modal("open");
     }
 
-    openProject(id) {
+    async openProject(id) {
+        this.currentProjectImage = null;
         const Planet = this.Planet;
-        Planet.ProjectStorage.setCurrentProjectID(id);
+
+        try {
+            await Planet.ProjectStorage.setCurrentProjectID(id);
+        } catch (e) {
+            // Best-effort: if the selection cannot be persisted (e.g. storage is
+            // full), keep it in memory so edits still target `id` and open the
+            // project anyway. Only the persisted pointer stays stale.
+            console.error("[LocalPlanet] Failed to persist the current project selection:", e);
+            if (Planet.SaveInterface && Planet.SaveInterface.showToast) {
+                Planet.SaveInterface.showToast(
+                    _("Project opened, but the current selection could not be saved."),
+                    true
+                );
+            }
+        }
+
+        // Guard against overlapping opens: if a newer selection changed the
+        // current project while this open was awaiting its save, this open is
+        // stale. Loading here would show one project's data while
+        // CurrentProject points at another, and later edits (saved via
+        // saveLocally without an explicit id) would be written to the wrong project.
+        if (Planet.ProjectStorage.getCurrentProjectID() !== id) return;
+
         // Notify the parent window of the new project's git state so that
         // the "My Project" toolbar menu (gitDropdownUI) shows Time Travel
         // when the opened project has a GitHub save spot.
@@ -139,6 +206,14 @@ class LocalPlanet {
         this.initDeleteModal();
         this.Publisher = new Publisher(Planet);
         this.Publisher.init();
+
+        const localSearch = document.getElementById("local-search");
+
+        if (localSearch) {
+            localSearch.addEventListener("input", evt => {
+                this.filterProjects(evt.target.value);
+            });
+        }
     }
 }
 

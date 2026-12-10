@@ -1028,6 +1028,10 @@ body.highcontrast #aux-toolbar .aux-nav-container {
     line-height: normal !important;
 }
 
+#aux-toolbar .aux-nav-container .inspection-group {
+    margin-left: auto !important;
+}
+
 #aux-toolbar .aux-group {
     display: inline-flex !important;
     align-items: center !important;
@@ -2510,6 +2514,35 @@ input.timbreName {
     background: #8cc6ff;
     border: 1px solid black;
     text-align: center;
+}
+
+/* ==========================================================================
+   Shared Token-Backed Utility Classes
+   Replace static inline .style assignments in widget/UI scripts.
+   ========================================================================== */
+
+.mb-text-center {
+    text-align: center;
+}
+
+.mb-w-full {
+    width: 100%;
+}
+
+.mb-bg-primary {
+    background-color: var(--color-bg-primary);
+}
+
+.mb-bg-tertiary {
+    background-color: var(--color-bg-tertiary);
+}
+
+.mb-bg-warning {
+    background-color: var(--color-warning-bg);
+}
+
+.mb-bg-label {
+    background-color: var(--color-label-bg);
 }
 
 /* ==========================================================================
