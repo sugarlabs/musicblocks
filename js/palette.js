@@ -2427,19 +2427,29 @@ class Palette {
             });
         };
         // A macro asked for while another load is running is only queued, so the stack found right
-        // after the call is some other one. Wait for this load to finish, then find its own root.
-        const placeMacroForKeyboard = (queued, loadToken, topBlk) => {
+        // after the call is some other one. Wait for this load to finish, then find its own root,
+        // and use that one root for everything done with the new stack.
+        const withMacroRoot = (queued, loadToken, run) => {
+            const blocks = this.activity.blocks;
+            const rootNow = () => blocks.findTopBlock(blocks.blockList.length - 1);
             if (!queued) {
-                placeForKeyboard(topBlk);
+                run(rootNow());
                 return;
             }
+            const stopWaiting = () => {
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+            };
             const onFinished = data => {
                 if (!data || data.token !== loadToken) return;
-                pubsub.off("finishedLoading", onFinished);
-                const blocks = this.activity.blocks;
-                placeForKeyboard(blocks.findTopBlock(blocks.blockList.length - 1));
+                stopWaiting();
+                run(rootNow());
+            };
+            const onFailed = data => {
+                if (data && data.token === loadToken) stopWaiting();
             };
             pubsub.on("finishedLoading", onFinished);
+            pubsub.on("loadFailed", onFailed);
         };
         const initializeStatusMatrix = topBlk => {
             if (blkname !== "status") {
@@ -2556,38 +2566,38 @@ class Palette {
             if (macroExpansion !== null) {
                 const queued = Boolean(this.activity.blocks._loadInProgress);
                 const loadToken = this.activity.blocks.loadNewBlocks(macroExpansion);
-                const thisBlock = this.activity.blocks.blockList.length - 1;
-                const topBlk = this.activity.blocks.findTopBlock(thisBlock);
-                // Ensure that the newly created block is not under
-                // the palette.
-                if (
-                    !placeByKeyboard &&
-                    this.activity.blocks.blockList[topBlk].container.x <
-                        this.activity.palettes.paletteWidth * 2
-                ) {
-                    this.activity.blocks.moveBlock(
-                        topBlk,
-                        this.activity.palettes.paletteWidth * 2,
-                        this.activity.blocks.blockList[topBlk].container.y
-                    );
-                }
-                if (placeByKeyboard) {
-                    placeMacroForKeyboard(queued, loadToken, topBlk);
-                }
+                withMacroRoot(queued, loadToken, topBlk => {
+                    // Ensure that the newly created block is not under
+                    // the palette.
+                    if (
+                        !placeByKeyboard &&
+                        this.activity.blocks.blockList[topBlk].container.x <
+                            this.activity.palettes.paletteWidth * 2
+                    ) {
+                        this.activity.blocks.moveBlock(
+                            topBlk,
+                            this.activity.palettes.paletteWidth * 2,
+                            this.activity.blocks.blockList[topBlk].container.y
+                        );
+                    }
+                    if (placeByKeyboard) {
+                        placeForKeyboard(topBlk);
+                    }
 
-                initializeStatusMatrix(topBlk);
+                    initializeStatusMatrix(topBlk);
 
-                // Add block creation to the undo history
-                if (
-                    this.activity.blocks.actionHistory &&
-                    !this.activity.blocks.isUndoingOrRedoing
-                ) {
-                    this.activity.blocks.actionHistory.push({
-                        type: "restore",
-                        blockId: topBlk
-                    });
-                    this.activity.blocks.redoActionHistory = [];
-                }
+                    // Add block creation to the undo history
+                    if (
+                        this.activity.blocks.actionHistory &&
+                        !this.activity.blocks.isUndoingOrRedoing
+                    ) {
+                        this.activity.blocks.actionHistory.push({
+                            type: "restore",
+                            blockId: topBlk
+                        });
+                        this.activity.blocks.redoActionHistory = [];
+                    }
+                });
             } else if (this.name === "myblocks") {
                 // If we are on the myblocks palette, it is a macro.
                 const macroName = blkname.replace("macro_", "");
@@ -2636,40 +2646,40 @@ class Palette {
                 const queued = Boolean(this.activity.blocks._loadInProgress);
                 const loadToken = this.activity.blocks.loadNewBlocks(obj);
 
-                const thisBlock = this.activity.blocks.blockList.length - 1;
-                const topBlk = this.activity.blocks.findTopBlock(thisBlock);
-                // Ensure that the newly created block is not under
-                // the palette.
-                if (
-                    !placeByKeyboard &&
-                    this.activity.blocks.blockList[topBlk].container.x <
-                        this.activity.palettes.paletteWidth * 2
-                ) {
-                    this.activity.blocks.moveBlock(
-                        topBlk,
-                        this.activity.palettes.paletteWidth * 2,
-                        this.activity.blocks.blockList[topBlk].container.y
-                    );
-                }
-                if (placeByKeyboard) {
-                    placeMacroForKeyboard(queued, loadToken, topBlk);
-                }
-                // Ensure collapse state of new stack is set properly.
-                setTimeout(() => {
-                    this.activity.blocks.blockList[topBlk].collapseToggle();
-                }, 500);
+                withMacroRoot(queued, loadToken, topBlk => {
+                    // Ensure that the newly created block is not under
+                    // the palette.
+                    if (
+                        !placeByKeyboard &&
+                        this.activity.blocks.blockList[topBlk].container.x <
+                            this.activity.palettes.paletteWidth * 2
+                    ) {
+                        this.activity.blocks.moveBlock(
+                            topBlk,
+                            this.activity.palettes.paletteWidth * 2,
+                            this.activity.blocks.blockList[topBlk].container.y
+                        );
+                    }
+                    if (placeByKeyboard) {
+                        placeForKeyboard(topBlk);
+                    }
+                    // Ensure collapse state of new stack is set properly.
+                    setTimeout(() => {
+                        this.activity.blocks.blockList[topBlk].collapseToggle();
+                    }, 500);
 
-                // Add block creation to the undo history
-                if (
-                    this.activity.blocks.actionHistory &&
-                    !this.activity.blocks.isUndoingOrRedoing
-                ) {
-                    this.activity.blocks.actionHistory.push({
-                        type: "restore",
-                        blockId: topBlk
-                    });
-                    this.activity.blocks.redoActionHistory = [];
-                }
+                    // Add block creation to the undo history
+                    if (
+                        this.activity.blocks.actionHistory &&
+                        !this.activity.blocks.isUndoingOrRedoing
+                    ) {
+                        this.activity.blocks.actionHistory.push({
+                            type: "restore",
+                            blockId: topBlk
+                        });
+                        this.activity.blocks.redoActionHistory = [];
+                    }
+                });
             } else {
                 newBlock = this._makeBlockFromPalette(protoblk, blkname, __myCallback);
                 // Ensure that the newly created block is not under

@@ -3705,6 +3705,108 @@ describe("Palettes edge cases", () => {
                 );
             });
 
+            describe("two macros queued behind a running load", () => {
+                let listeners;
+                let placed;
+                let stackA;
+                let palette;
+                const emit = (name, data) =>
+                    (listeners[name] || []).slice().forEach(fn => fn(data));
+                const makeStack = () => ({
+                    ...makeBlock("macro", 300, 300),
+                    collapseToggle: jest.fn()
+                });
+
+                beforeEach(() => {
+                    jest.useFakeTimers();
+                    listeners = {};
+                    global.pubsub = {
+                        on: jest.fn((name, fn) => {
+                            (listeners[name] = listeners[name] || []).push(fn);
+                        }),
+                        off: jest.fn((name, fn) => {
+                            listeners[name] = (listeners[name] || []).filter(f => f !== fn);
+                        })
+                    };
+                    stackA = { ...makeBlock("earlier", 300, 100), collapseToggle: jest.fn() };
+                    blocks.blockList = [stackA];
+                    blocks._loadInProgress = true;
+                    let token = 6;
+                    blocks.loadNewBlocks = jest.fn(() => ++token);
+                    blocks.findTopBlock = jest.fn(i => i);
+                    blocks.moveBlock = jest.fn();
+                    blocks.checkBounds = jest.fn();
+                    blocks.actionHistory = [];
+                    blocks.redoActionHistory = [];
+                    blocks.isUndoingOrRedoing = false;
+                    mockActivity.macroDict = { m: [[0, "raw", 0, 0, [null]]] };
+                    global.blockIsMacro = jest.fn(() => false);
+                    global.getMacroExpansion = jest.fn(() => null);
+                    palettes.pluginMacros = {};
+                    placed = [];
+                    palettes._placeBlockForKeyboard = jest.fn(async blk => {
+                        placed.push(blk);
+                    });
+                    palettes.add("myblocks");
+                    palette = palettes.dict.myblocks;
+                    palette.name = "myblocks";
+                    palette.activity = mockActivity;
+                    palettes.activity = mockActivity;
+                });
+
+                afterEach(() => {
+                    jest.useRealTimers();
+                });
+
+                const addMacro = () => {
+                    palettes._keyboardPlaceRequested = true;
+                    palette._makeBlockFromProtoblock(
+                        { name: "macro_m" },
+                        true,
+                        "macro_m",
+                        null,
+                        10,
+                        20
+                    );
+                };
+
+                test("each one is placed, collapsed and undone as its own stack", () => {
+                    addMacro();
+                    addMacro();
+                    // Neither has any blocks yet, and nothing may act on the earlier stack.
+                    expect(placed).toEqual([]);
+                    expect(blocks.actionHistory).toEqual([]);
+
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7 });
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 8 });
+
+                    expect(placed).toEqual([1, 2]);
+                    expect(blocks.actionHistory).toEqual([
+                        { type: "restore", blockId: 1 },
+                        { type: "restore", blockId: 2 }
+                    ]);
+                    jest.advanceTimersByTime(500);
+                    expect(blocks.blockList[1].collapseToggle).toHaveBeenCalledTimes(1);
+                    expect(blocks.blockList[2].collapseToggle).toHaveBeenCalledTimes(1);
+                    expect(stackA.collapseToggle).not.toHaveBeenCalled();
+                    expect(listeners.finishedLoading).toEqual([]);
+                    expect(listeners.loadFailed).toEqual([]);
+                });
+
+                test("a load that fails leaves nothing behind", () => {
+                    addMacro();
+                    emit("loadFailed", { token: 7 });
+                    emit("finishedLoading", { token: 7 });
+
+                    expect(placed).toEqual([]);
+                    expect(blocks.actionHistory).toEqual([]);
+                    expect(listeners.finishedLoading).toEqual([]);
+                    expect(listeners.loadFailed).toEqual([]);
+                });
+            });
+
             test("is placed at once when nothing else is loading", () => {
                 setup(false);
                 expect(global.pubsub.on).not.toHaveBeenCalled();
