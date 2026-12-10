@@ -608,6 +608,8 @@ Turtle.TurtleModel = class {
         // Don't dispatch these signals (when exiting note counter or
         // interval measure).
         this.butNotThese = {};
+        // Calculate blocks running their action inside this turtle's flow
+        this.calculating = 0;
 
         // Used to halt runtime during input
         this.delayTimeout = null;

@@ -2775,6 +2775,145 @@ describe("Utility Functions (logic-only)", () => {
                 Synth.activity = undefined;
             }
         });
+
+        it("should dispose in-flight effect and filter nodes when stop cancels cleanup timer", async () => {
+            const ManagedTimer = require("../ManagedTimer");
+            const timerManager = new ManagedTimer();
+            const originalTimerManager = Synth._timerManager;
+            const originalActivity = Synth.activity;
+
+            const filterDispose = jest.fn();
+            const tremoloDispose = jest.fn();
+            const origFilter = global.Tone.Filter;
+            const origTremolo = global.Tone.Tremolo;
+            global.Tone.Filter = jest.fn(() => ({ dispose: filterDispose }));
+            global.Tone.Tremolo = jest.fn(() => ({
+                start: jest.fn().mockReturnThis(),
+                dispose: tremoloDispose
+            }));
+
+            Synth._timerManager = timerManager;
+            Synth.activity = { logo: { stopTurtle: false } };
+            Synth.inTemperament = "equal";
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    2,
+                    { doTremolo: true, tremoloFrequency: 5, tremoloDepth: 0.5 },
+                    [{ filterFrequency: 800, filterType: "lowpass", filterRolloff: -12 }],
+                    false,
+                    0
+                );
+
+                Synth.activity.logo.stopTurtle = true;
+                timerManager.clearAll();
+                Synth.disposeAllInstruments();
+
+                expect(filterDispose).toHaveBeenCalledTimes(1);
+                expect(tremoloDispose).toHaveBeenCalledTimes(1);
+            } finally {
+                global.Tone.Filter = origFilter;
+                global.Tone.Tremolo = origTremolo;
+                Synth._timerManager = originalTimerManager;
+                Synth.activity = originalActivity;
+            }
+        });
+
+        it("should not double-dispose transient nodes or reconnect disposed synth when cleanup fires after disposeAllInstruments", async () => {
+            jest.useFakeTimers();
+            const originalTimerManager = Synth._timerManager;
+            Synth._timerManager = undefined;
+
+            const vibratoDispose = jest.fn();
+            const origVibrato = global.Tone.Vibrato;
+            global.Tone.Vibrato = jest.fn(() => ({ dispose: vibratoDispose }));
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn().mockReturnThis()
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "C4",
+                    2,
+                    { doVibrato: true, vibratoFrequency: 5, vibratoIntensity: 0.5 },
+                    null,
+                    false,
+                    0
+                );
+
+                Synth.disposeAllInstruments();
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+
+                mockSynth.disconnect.mockClear();
+                mockSynth.connect.mockClear();
+                jest.advanceTimersByTime(3000);
+
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+                Synth._timerManager = originalTimerManager;
+                jest.useRealTimers();
+            }
+        });
+
+        it("should dispose transient nodes and skip setNote if epoch changes during graph construction", async () => {
+            const origVibrato = global.Tone.Vibrato;
+            const vibratoDispose = jest.fn();
+            global.Tone.Vibrato = jest.fn(() => ({ dispose: vibratoDispose }));
+
+            const mockSynth = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                setNote: jest.fn(),
+                oscillator: {},
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                chain: jest.fn(() => {
+                    Synth.disposeAllInstruments();
+                    return mockSynth;
+                })
+            };
+            Synth.inTemperament = "equal";
+
+            try {
+                await _performNotes.call(
+                    Synth,
+                    mockSynth,
+                    "D4",
+                    0.5,
+                    { doVibrato: true, vibratoFrequency: 5, vibratoIntensity: 0.5 },
+                    null,
+                    true,
+                    0
+                );
+
+                expect(mockSynth.setNote).not.toHaveBeenCalled();
+                expect(vibratoDispose).toHaveBeenCalledTimes(1);
+                expect(mockSynth.connect).not.toHaveBeenCalled();
+            } finally {
+                global.Tone.Vibrato = origVibrato;
+            }
+        });
     });
 
     describe("instrument output routing", () => {
@@ -4244,6 +4383,49 @@ describe("Utility Functions (logic-only)", () => {
             setup();
             // Browsers can't record WAV, and { type } isn't a MediaRecorder option.
             expect(global.MediaRecorder.mock.calls[0]).toHaveLength(1);
+        });
+
+        it("connects Tone.Destination to the recorder dest so audio is not silence", () => {
+            setup();
+            expect(global.Tone.Destination.connect).toHaveBeenCalled();
+        });
+
+        it("disconnects Tone.Destination from the recorder dest when recording stops", async () => {
+            setup();
+            Synth.recorder.ondataavailable({ data: { size: 12 } });
+            window.prompt = jest.fn(() => "recording");
+            captureDownloads();
+            await Synth.recorder.onstop();
+            await flush();
+            await flush();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+        });
+
+        it("abortRecorder disconnects Tone.Destination and skips onstop", () => {
+            setup();
+            Synth.abortRecorder();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+            expect(Synth.recorder.onstop).toBeNull();
+        });
+
+        it("abortRecorder disconnects Tone.Destination even if recorder is null", () => {
+            setup();
+            Synth.recorder = null;
+            global.Tone.Destination.disconnect.mockClear();
+            Synth.abortRecorder();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
+            expect(Synth.recorderDest).toBeNull();
+        });
+
+        it("setupRecorder aborts an active WAV recording before starting a new one", () => {
+            setup();
+            const firstStop = jest.fn();
+            Synth.recorder.stop = firstStop;
+            Synth.recorder.state = "recording";
+            global.Tone.Destination.disconnect.mockClear();
+            Synth.setupRecorder();
+            expect(firstStop).toHaveBeenCalled();
+            expect(global.Tone.Destination.disconnect).toHaveBeenCalled();
         });
 
         it("ignores data events with no payload", async () => {

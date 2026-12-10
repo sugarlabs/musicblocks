@@ -26,6 +26,7 @@
    getTemperament,
    getEffectiveOctaveRatio,
    getSavedCustomModes,
+   CHORDVALUES,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -1006,6 +1007,17 @@ class ProjectManager {
                                 };
                             }
                         }
+                        // The custom chord lives in memory only, so it is
+                        // saved with the chord name block that plays it.
+                        if (
+                            myBlock.name === "chordname" &&
+                            myBlock.value === "custom" &&
+                            typeof CHORDVALUES !== "undefined"
+                        ) {
+                            args.customChord = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                                ...step
+                            ]);
+                        }
                 }
             } else {
                 switch (myBlock.name) {
@@ -1063,8 +1075,13 @@ class ProjectManager {
                             };
                         }
                         break;
-                    case "interval":
                     case "newnote":
+                        args = { collapsed: myBlock.collapsed };
+                        if (myBlock.abcTempoContinuation === true) {
+                            args.abcTempoContinuation = true;
+                        }
+                        break;
+                    case "interval":
                     case "action":
                     case "timbre":
                     case "pitchstaircase":
@@ -1191,6 +1208,11 @@ class ProjectManager {
 
     saveLocally(options = {}) {
         const activity = this.activity;
+
+        // The blocks are created later in init(), so there is nothing to save yet.
+        if (!activity.blocks) {
+            return;
+        }
 
         // Don't replace the saved session with a partly loaded project.
         if (activity.blocks.isLoading()) {

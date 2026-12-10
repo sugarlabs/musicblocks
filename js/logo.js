@@ -1179,6 +1179,37 @@ class Logo {
     }
 
     /**
+     * Runs the action of a Calculate block inside the caller's flow, leaving
+     * the caller's clamps and action boundaries alone.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - First block of the action.
+     * @param {Array} actionArgs - Arguments passed to the action.
+     * @returns {*} The value given by the action's Return block.
+     */
+    runCalculation(turtle, blk, actionArgs) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const { actionBoundaries, butNotThese } = tur;
+
+        tur.actionBoundaries = [];
+        tur.butNotThese = {};
+        for (const b in tur.endOfClampSignals) {
+            tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
+        }
+
+        tur.calculating++;
+        try {
+            this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
+        } finally {
+            tur.calculating--;
+            tur.actionBoundaries = actionBoundaries;
+            tur.butNotThese = butNotThese;
+        }
+
+        return this.returns[turtle].pop();
+    }
+
+    /**
      * Dispatches the end-of-clamp signals a finished flow never reached,
      * except the ones listed by index in butNotThese.
      *
@@ -1762,10 +1793,11 @@ class Logo {
             this.safePluginExecute(this.evalOnStopList[arg], this);
         }
 
-        // Recorder stop is Stop-only — natural completion must not
-        // interrupt an in-progress WAV recording.
-        if (this.synth.recorder && this.synth.recorder.state === "recording")
+        if (this.synth.recorder && this.synth.recorder.state === "recording") {
             this.synth.recorder.stop();
+        }
+        this.recording = false;
+        document.body.style.cursor = "default";
 
         // Stop Sampler microphone recording if active or starting on explicit stop
         if (
@@ -2190,10 +2222,18 @@ class Logo {
         (2) Execute the stack. (A bit complicated due to lots of corner cases.)
         ===========================================================================
         */
-        if (this.turtles.turtleCount() === 0) {
-            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
-            Logo._resetNotationExportFlags(this);
+        const cleanupRecording = () => {
             document.body.style.cursor = "default";
+            if (this.synth.recorder && this.synth.recorder.state === "recording") {
+                this.synth.abortRecorder();
+            }
+            this.recording = false;
+        };
+
+        if (this.turtles.turtleCount() === 0) {
+            Logo._resetNotationExportFlags(this);
+            cleanupRecording();
+            this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
             // If a block to start from was passed, find its associated
@@ -2290,7 +2330,11 @@ class Logo {
             );
         } else {
             Logo._resetNotationExportFlags(this);
-            document.body.style.cursor = "default";
+            const wasRecording = this.recording;
+            cleanupRecording();
+            if (wasRecording) {
+                this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            }
         }
 
         this.deps.refreshCanvas();
@@ -2894,8 +2938,9 @@ class Logo {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
+                    // A calculated action must finish before its Calculate returns.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS) {
+                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(
@@ -2933,9 +2978,10 @@ class Logo {
                     }
                     return;
                 }
-            } else if (tur.singer.justCounting.length > 0) {
-                // A note counter's silent run ends here, but the turtle is still
-                // running its program, so only flush the counted flow's signals.
+            } else if (tur.singer.justCounting.length > 0 || tur.calculating > 0) {
+                // A note counter's silent run or a calculated action ends here,
+                // but the turtle is still running its program, so only flush
+                // the nested flow's signals.
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }
@@ -3143,6 +3189,15 @@ class Logo {
                     }
                     if (tur && tur.singer && tur.singer.suppressOutput && logo.recording) {
                         tur.singer.suppressOutput = false;
+                    }
+                    if (
+                        logo.recording &&
+                        logo.synth.recorder &&
+                        logo.synth.recorder.state === "recording"
+                    ) {
+                        logo.synth.recorder.stop();
+                        logo.recording = false;
+                        document.body.style.cursor = "default";
                     }
                     logo._cleanupAfterCompletion();
                 }, 1000);

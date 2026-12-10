@@ -328,6 +328,7 @@ class ReflectionMatrix {
 
         const widgetWindow = window.widgetWindows.windowFor(this, "reflection", "reflection");
         this.widgetWindow = widgetWindow;
+        widgetWindow._ownsInputLock = true;
         widgetWindow.clear();
         widgetWindow.show();
         announceToScreenReader(_("Reflection opened"));
