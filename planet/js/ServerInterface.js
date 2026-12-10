@@ -1086,9 +1086,16 @@ class ServerInterface {
         if (!offline) {
             // ── Online path ──────────────────────────────────────────────
             try {
-                const result = await new Promise(resolve => {
-                    this.editProject(repoName, hashedKey, projectData, commitMessage, resolve);
-                });
+                const save = () =>
+                    new Promise(resolve => {
+                        this.editProject(repoName, hashedKey, projectData, commitMessage, resolve);
+                    });
+                const result = await this.offlineManager.commitAfterPending(
+                    projectId,
+                    repoName,
+                    hashedKey,
+                    save
+                );
 
                 if (result && result.success) {
                     // Keep local cache fresh after a successful commit

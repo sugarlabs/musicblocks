@@ -45,6 +45,7 @@ class OfflineCommitManager {
 
         // Per-project sync lock map — prevents concurrent syncPending for the same project
         this._syncingProjects = {};
+        this._projectOperations = new Map();
 
         // Auto-trigger on reconnect
         this._monitor = new NetworkMonitor(() => this._onOnline(), null);
@@ -438,7 +439,49 @@ class OfflineCommitManager {
      * @param {string}   hashedKey   ownership key
      * @returns {Promise<{ success: boolean, synced: number, error?: string }>}
      */
+    async _queueProjectOperation(projectId, operation) {
+        const previous = this._projectOperations.get(projectId) || Promise.resolve();
+        const current = previous.catch(() => {}).then(operation);
+        this._projectOperations.set(projectId, current);
+        try {
+            return await current;
+        } finally {
+            if (this._projectOperations.get(projectId) === current) {
+                this._projectOperations.delete(projectId);
+            }
+        }
+    }
+
+    _pendingDraftIds(projectId) {
+        return new Set(
+            (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
+                .filter(draft => draft.status === "pending")
+                .map(draft => draft.id)
+        );
+    }
+
+    // Capture the older drafts when the save is requested. Drafts made later
+    // must stay after this snapshot, rather than being overtaken by it.
+    async commitAfterPending(projectId, repoName, hashedKey, commit) {
+        const pending = this._pendingDraftIds(projectId);
+        return this._queueProjectOperation(projectId, async () => {
+            if (pending.size > 0) {
+                const result = await this._syncPending(projectId, repoName, hashedKey, pending);
+                if (!result.success)
+                    throw new Error(result.error || "Pending saves could not sync");
+            }
+            return commit();
+        });
+    }
+
     async syncPending(projectId, repoName, hashedKey) {
+        const pending = this._pendingDraftIds(projectId);
+        return this._queueProjectOperation(projectId, () =>
+            this._syncPending(projectId, repoName, hashedKey, pending)
+        );
+    }
+
+    async _syncPending(projectId, repoName, hashedKey, pending) {
         if (this._syncingProjects[projectId]) {
             console.debug(
                 `[OfflineCommitManager] Sync already in progress for project ${projectId}, skipping.`
@@ -467,7 +510,7 @@ class OfflineCommitManager {
 
         try {
             const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
-                .filter(d => d.status === "pending")
+                .filter(d => d.status === "pending" && pending.has(d.id))
                 .sort((a, b) => a.timestamp - b.timestamp); // oldest first
 
             for (const draft of drafts) {

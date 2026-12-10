@@ -36,6 +36,7 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
 
         mockOfflineManager = {
             isOnline: true,
+            commitAfterPending: jest.fn((id, repo, key, commit) => commit()),
             saveDraft: jest.fn().mockResolvedValue({ saved: true }),
             refreshCache: jest.fn().mockResolvedValue(true)
         };

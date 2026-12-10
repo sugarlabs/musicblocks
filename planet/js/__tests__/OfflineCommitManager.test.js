@@ -211,6 +211,91 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Syncing Pending Commits", () => {
+        test("keeps a newer online save behind an in-progress offline sync", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" },
+                { id: "a2", data: "A2", timestamp: 2, status: "pending" }
+            ];
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            let entered, release;
+            const paused = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            storage.updateDraftStatus.mockImplementation(async (id, draftId) => {
+                storage.data.Projects[id].commitDrafts.find(draft => draft.id === draftId).status =
+                    "synced";
+                if (draftId === "a1") {
+                    entered();
+                    await paused;
+                }
+            });
+            const syncing = manager.syncPending("p1", "repo", "key");
+            await started;
+            const saving = manager.commitAfterPending("p1", "repo", "key", () => {
+                writes.push("B");
+            });
+            await Promise.resolve();
+            expect(writes).toEqual(["A1"]);
+            release();
+            await Promise.all([syncing, saving]);
+            expect(writes).toEqual(["A1", "A2", "B"]);
+            expect(manager._projectOperations.size).toBe(0);
+        });
+
+        test("does not send a new snapshot when pending drafts fail, and permits retry", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" }
+            ];
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                callback({ success: false, error: "unavailable" });
+            });
+            const save = jest.fn();
+            await expect(manager.commitAfterPending("p1", "repo", "key", save)).rejects.toThrow(
+                "unavailable"
+            );
+            expect(save).not.toHaveBeenCalled();
+            server.editProject.mockImplementation((repo, key, data, message, callback) =>
+                callback({ success: true })
+            );
+            await manager.commitAfterPending("p1", "repo", "key", save);
+            expect(save).toHaveBeenCalledTimes(1);
+        });
+
+        test("keeps drafts made after an online save behind that save", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" }
+            ];
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockImplementation(async () => {
+                if (writes.length === 1)
+                    storage.data.Projects.p1.commitDrafts.push({
+                        id: "a2",
+                        data: "A2",
+                        timestamp: 2,
+                        status: "pending"
+                    });
+            });
+            await manager.commitAfterPending("p1", "repo", "key", () => {
+                writes.push("B");
+            });
+            expect(writes).toEqual(["A1", "B"]);
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A1", "B", "A2"]);
+        });
+
         test("syncPending pushes all pending drafts sequentially oldest-first", async () => {
             const draft1 = {
                 id: "d1",

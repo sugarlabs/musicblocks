@@ -688,77 +688,94 @@ class GitDropdownUI {
             );
         }
 
-        // ── Step 2: attempt the commit, abort instantly if network drops ──────
-        // Wire an AbortController to the browser "offline" event so that if
-        // the network disappears *while* the PUT /edit is in-flight, the fetch
-        // is cancelled immediately — no "network unreachable" toast, just a
-        // silent fallback to an offline draft.
-        // If express is slow but alive the offline event never fires and we
-        // simply wait for the response as usual.
-        const controller = new AbortController();
-        const abortOnOffline = () => controller.abort("offline");
-        window.addEventListener("offline", abortOnOffline, { once: true });
+        const save = async () => {
+            // ── Step 2: attempt the commit, abort instantly if network drops ──────
+            // Wire an AbortController to the browser "offline" event so that if
+            // the network disappears *while* the PUT /edit is in-flight, the fetch
+            // is cancelled immediately — no "network unreachable" toast, just a
+            // silent fallback to an offline draft.
+            // If express is slow but alive the offline event never fires and we
+            // simply wait for the response as usual.
+            const controller = new AbortController();
+            const abortOnOffline = () => controller.abort("offline");
+            window.addEventListener("offline", abortOnOffline, { once: true });
 
-        const body = { repoName, key: hashedKey, projectData, thumbnail, commitMessage };
+            const body = { repoName, key: hashedKey, projectData, thumbnail, commitMessage };
 
-        try {
-            this._showToast(_("Saving this moment…"), "info");
-            const res = await fetch(`${this._BASE_URL}/edit`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-                signal: controller.signal
-            });
+            try {
+                this._showToast(_("Saving this moment…"), "info");
+                const res = await fetch(`${this._BASE_URL}/edit`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body),
+                    signal: controller.signal
+                });
 
-            // Fetch succeeded — clean up the offline listener
-            window.removeEventListener("offline", abortOnOffline);
+                // Fetch succeeded — clean up the offline listener
+                window.removeEventListener("offline", abortOnOffline);
 
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                if (res.status === 401 || res.status === 403) {
-                    this._showToast(_("You don't have permission to save this project."), "error");
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    if (res.status === 401 || res.status === 403) {
+                        this._showToast(
+                            _("You don't have permission to save this project."),
+                            "error"
+                        );
+                        return false;
+                    }
+                    throw new Error(err.message || `HTTP ${res.status}`);
+                }
+
+                this.onSaveLocally(projectId);
+                localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+                localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+                this._prefetchCommits(); // Refresh cache after a new commit
+                this._showToast(_("Moment saved!") + " ✔", "success");
+                return true;
+            } catch (e) {
+                window.removeEventListener("offline", abortOnOffline);
+
+                // ── Network error or mid-commit disconnect → silent offline draft ─
+                // AbortError  = we aborted because the offline event fired
+                // TypeError   = browser-level network failure ("Failed to fetch")
+                // !onLine     = network dropped just before the check reached catch
+                const isNetworkFailure =
+                    e.name === "AbortError" || e instanceof TypeError || this._isOffline();
+
+                if (isNetworkFailure) {
+                    console.warn(
+                        "[GitDropdownUI] Network lost during commit — saving offline draft.",
+                        e
+                    );
+                    return this._saveOfflineDraft(
+                        repoName,
+                        hashedKey,
+                        projectData,
+                        commitMessage,
+                        projectId
+                    );
+                } else {
+                    // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
+                    console.error("[GitDropdownUI] commit server error:", e);
+                    this._showToast(
+                        _("Could not save this moment — the server returned an error."),
+                        "error"
+                    );
                     return false;
                 }
-                throw new Error(err.message || `HTTP ${res.status}`);
             }
-
-            this.onSaveLocally(projectId);
-            localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
-            this._prefetchCommits(); // Refresh cache after a new commit
-            this._showToast(_("Moment saved!") + " ✔", "success");
-            return true;
-        } catch (e) {
-            window.removeEventListener("offline", abortOnOffline);
-
-            // ── Network error or mid-commit disconnect → silent offline draft ─
-            // AbortError  = we aborted because the offline event fired
-            // TypeError   = browser-level network failure ("Failed to fetch")
-            // !onLine     = network dropped just before the check reached catch
-            const isNetworkFailure =
-                e.name === "AbortError" || e instanceof TypeError || this._isOffline();
-
-            if (isNetworkFailure) {
-                console.warn(
-                    "[GitDropdownUI] Network lost during commit — saving offline draft.",
-                    e
-                );
-                return this._saveOfflineDraft(
-                    repoName,
-                    hashedKey,
-                    projectData,
-                    commitMessage,
-                    projectId
-                );
-            } else {
-                // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
-                console.error("[GitDropdownUI] commit server error:", e);
-                this._showToast(
-                    _("Could not save this moment — the server returned an error."),
-                    "error"
-                );
-                return false;
-            }
+        };
+        const offlineManager = this.activity?.planet?.planet?.OfflineCommitManager;
+        if (!offlineManager) return save();
+        try {
+            return await offlineManager.commitAfterPending(projectId, repoName, hashedKey, save);
+        } catch (error) {
+            console.error("[GitDropdownUI] Pending saves could not sync:", error);
+            this._showToast(
+                _("Could not save this moment — the server returned an error."),
+                "error"
+            );
+            return false;
         }
     }
 

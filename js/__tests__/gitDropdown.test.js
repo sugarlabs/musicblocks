@@ -539,6 +539,44 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     describe("Save a Moment (_doCommit)", () => {
+        test("waits for Planet's save queue and retains the captured project snapshot", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            jest.spyOn(gitDropdown, "_getProjectGitData").mockReturnValue({ projectId: "p1" });
+            let resume;
+            const pending = new Promise(resolve => {
+                resume = resolve;
+            });
+            const commitAfterPending = jest.fn(async (id, repo, key, save) => {
+                await pending;
+                return save();
+            });
+            mockActivity.planet.planet = { OfflineCommitManager: { commitAfterPending } };
+            const saving = gitDropdown._doCommit("my-repo", "my-key", "New save");
+            expect(global.fetch).not.toHaveBeenCalled();
+            mockActivity.prepareExport.mockReturnValue("different project data");
+            resume();
+            expect(await saving).toBe(true);
+            expect(commitAfterPending).toHaveBeenCalledWith(
+                "p1",
+                "my-repo",
+                "my-key",
+                expect.any(Function)
+            );
+            const request = global.fetch.mock.calls.find(call => call[1]?.method === "PUT");
+            expect(JSON.parse(request[1].body).projectData).toEqual({ blocks: ["note1"] });
+        });
+
+        test("does not bypass a failed pending sync with an online write", async () => {
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            mockActivity.planet.planet = {
+                OfflineCommitManager: {
+                    commitAfterPending: jest.fn().mockRejectedValue(new Error("sync failed"))
+                }
+            };
+            expect(await gitDropdown._doCommit("my-repo", "my-key", "New save")).toBe(false);
+            expect(global.fetch).not.toHaveBeenCalled();
+        });
+
         test("commits to backend online and updates session hashes", async () => {
             jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
 
