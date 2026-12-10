@@ -262,6 +262,7 @@ class Logo {
         this.receivedArg = null;
 
         this.inputValues = {};
+        this.inputRequests = [];
         this.boxes = {};
         this.actions = {};
         this.returns = {};
@@ -1488,6 +1489,16 @@ class Logo {
 
     // ========================================================================
 
+    /** Cancels every queued Input, or only those belonging to one turtle. */
+    cancelInputRequests(turtle) {
+        for (const request of this.inputRequests.slice()) {
+            if (turtle !== undefined && request.turtle !== turtle) continue;
+            request.cancel();
+            const tur = this.turtles.ithTurtle(request.turtle);
+            if (tur._inputRequest === request) tur._inputRequest = null;
+        }
+    }
+
     /**
      * Clears the delay timeout after a successful input, and runs from
      * next block.
@@ -1603,6 +1614,7 @@ class Logo {
      * @returns {void}
      */
     stopTurtleRun(turtle) {
+        this.cancelInputRequests(turtle);
         const tur = this.turtles.ithTurtle(turtle);
 
         tur.queue = [];
@@ -1764,6 +1776,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this.cancelInputRequests();
         this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
@@ -2050,6 +2063,7 @@ class Logo {
         this._exportNotationFinished = false;
         this._startBlocksPending = false;
 
+        this.cancelInputRequests();
         for (const turtle of this.turtles.turtleList) {
             turtle._inputRequest?.cancel?.();
             turtle._inputRequest = null;

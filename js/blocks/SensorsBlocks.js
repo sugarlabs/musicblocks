@@ -20,7 +20,6 @@
 /* exported setupSensorsBlocks */
 
 function setupSensorsBlocks(activity) {
-    const inputQueues = new WeakMap();
     /**
      * Represents a block that prompts for keyboard input in the logo programming language.
      * @extends {FlowBlock}
@@ -78,12 +77,13 @@ function setupSensorsBlocks(activity) {
 
             // Pause the flow while waiting for input
             tur.doWait(0);
-            tur._inputRequest = { runTime: logo.time, continuation: null };
 
-            let queue = inputQueues.get(logo);
+            let queue = logo.inputRequests;
             if (!queue || queue[0]?.runTime !== logo.time) {
+                const stale = queue || [];
                 queue = [];
-                inputQueues.set(logo, queue);
+                logo.inputRequests = queue;
+                for (const request of stale.slice()) request.cancel();
             }
 
             // Display the input form.
@@ -109,6 +109,8 @@ function setupSensorsBlocks(activity) {
             }
             const request = {
                 runTime: logo.time,
+                continuation: null,
+                turtle,
                 show() {
                     if (labelDiv) {
                         labelDiv.replaceChildren(inputElem);
@@ -117,6 +119,7 @@ function setupSensorsBlocks(activity) {
                     inputElem.focus();
                 }
             };
+            tur._inputRequest = request;
             queue.push(request);
             if (queue.length === 1 || labelDiv?.querySelector?.("input.input") === null) {
                 queue[0].show();
@@ -129,17 +132,17 @@ function setupSensorsBlocks(activity) {
                 if (index < 0) return;
                 queue.splice(index, 1);
                 if (index !== 0) return;
-                if (inputQueues.get(logo) !== queue) return;
+                if (logo.inputRequests !== queue) return;
                 if (queue.length > 0) queue[0].show();
                 else docById("labelDiv")?.classList.remove("hasKeyboard");
             };
-            tur._inputRequest.cancel = dismiss;
+            request.cancel = dismiss;
 
             // Add a handler to continue the flow after the input.
             function __keyPressed(event) {
                 if (
                     event.key === "Enter" &&
-                    inputQueues.get(logo) === queue &&
+                    logo.inputRequests === queue &&
                     request.runTime === logo.time &&
                     queue[0] === request
                 ) {
@@ -151,7 +154,7 @@ function setupSensorsBlocks(activity) {
                         logo.inputValues[turtle] = parseFloat(value);
                     }
                     dismiss();
-                    logo.clearTurtleRun(turtle);
+                    if (tur._inputRequest === request) logo.clearTurtleRun(turtle);
                 }
             }
 

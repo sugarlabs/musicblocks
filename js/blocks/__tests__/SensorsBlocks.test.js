@@ -21,6 +21,7 @@
  */
 
 const { setupSensorsBlocks } = require("../SensorsBlocks");
+const { Logo } = require("../../logo.js");
 
 // --- Dummy Base Classes ---
 
@@ -486,6 +487,56 @@ describe("setupSensorsBlocks", () => {
     });
 
     describe("InputBlock", () => {
+        it.each([undefined, 0])("cancels every queued request for the same turtle (%s)", target => {
+            const originalLookup = global.docById;
+            const label = document.createElement("div");
+            document.body.appendChild(label);
+            global.docById = id => (id === "labelDiv" ? label : originalLookup(id));
+            try {
+                logo.turtles = activity.turtles;
+                activity.blocks.blockList.input = { connections: [null, null] };
+                const block = DummyFlowBlock.createdBlocks.input;
+                block.flow([], logo, 0, "input");
+                const first = label.firstChild;
+                block.flow([], logo, 0, "input");
+                expect(logo.inputRequests).toHaveLength(2);
+                if (target === 0) block.flow([], logo, 1, "input");
+                Logo.prototype.cancelInputRequests.call(logo, target);
+                if (target === 0) {
+                    expect(logo.inputRequests.map(request => request.turtle)).toEqual([1]);
+                    label.firstChild.value = "other turtle";
+                    label.firstChild.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+                    expect(logo.inputValues[1]).toBe("other turtle");
+                    logo.clearTurtleRun.mockClear();
+                }
+                expect(logo.inputRequests).toHaveLength(0);
+                expect(label.querySelector("input")).toBeNull();
+                expect(label.classList.contains("hasKeyboard")).toBe(false);
+                first.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+                expect(logo.clearTurtleRun).not.toHaveBeenCalled();
+                block.flow([], logo, 0, "input");
+                label.firstChild.value = "new";
+                label.firstChild.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+                expect(logo.inputValues[0]).toBe("new");
+            } finally {
+                global.docById = originalLookup;
+                label.remove();
+            }
+        });
+
+        it("does not resume a later request when an earlier request from the same turtle is answered", () => {
+            const block = DummyFlowBlock.createdBlocks.input;
+            activity.blocks.blockList.input = { connections: [null, null] };
+            block.flow([], logo, 0, "input");
+            const first = docById("labelDiv").children[0];
+            block.flow([], logo, 0, "input");
+            first.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.clearTurtleRun).not.toHaveBeenCalled();
+            const second = docById("labelDiv").children[0];
+            second.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.clearTurtleRun).toHaveBeenCalledTimes(1);
+        });
+
         it("discards prompts from an earlier run", () => {
             const block = DummyFlowBlock.createdBlocks.input;
             activity.blocks.blockList.input = { connections: [null, null] };
