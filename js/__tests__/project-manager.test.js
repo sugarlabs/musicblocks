@@ -3402,6 +3402,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         handlers.change();
         jest.advanceTimersByTime(200);
 
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([], true);
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(global.ErrorHandler.capture).toHaveBeenCalledWith(loadError, {
             operation: "loadProjectFromFile"

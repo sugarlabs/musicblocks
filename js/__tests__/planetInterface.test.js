@@ -385,7 +385,7 @@ describe("PlanetInterface", () => {
         expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
         expect(mockActivity.textMsg).toHaveBeenCalledWith("foo");
         expect(mockActivity.loading).toBe(false);
-        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 });
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, false);
         expect(document.body.style.cursor).toBe("default");
     });
 
@@ -410,6 +410,15 @@ describe("PlanetInterface", () => {
 
         expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
         expect(mockActivity.blocks.trashStacks).toEqual(["3"]);
+    });
+
+    test("loadProjectFromData tells the loader it is merging", () => {
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.loadNewBlocks.mockClear();
+
+        planetInterface.loadProjectFromData(JSON.stringify({ whatever: 1 }), true);
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, true);
     });
 
     test("loadProjectFromFile focuses, clicks, scrolls", () => {

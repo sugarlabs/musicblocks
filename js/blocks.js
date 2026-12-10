@@ -5756,20 +5756,21 @@ class Blocks {
          * keep this token rather than assuming whatever is currently active
          * when the request eventually runs is still this one (issue #8855).
          * @param {*} blockObjs - Block Objects
+         * @param {boolean} [merge=false] - Whether the blocks are merged into the current project
          * @public
          * @returns {number} this request's load token
          */
-        this.loadNewBlocks = blockObjs => {
+        this.loadNewBlocks = (blockObjs, merge = false) => {
             const loadToken = ++this._nextLoadToken;
 
             if (this._loadInProgress) {
-                this._loadQueue.push({ blockObjs, loadToken });
+                this._loadQueue.push({ blockObjs, loadToken, merge });
                 return loadToken;
             }
 
             this._loadInProgress = true;
             this._activeLoadToken = loadToken;
-            this._loadNewBlocksNow(blockObjs, loadToken);
+            this._loadNewBlocksNow(blockObjs, loadToken, merge);
             return loadToken;
         };
 
@@ -5804,7 +5805,7 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken);
+                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge);
                 return;
             }
 
@@ -5856,7 +5857,7 @@ class Blocks {
          *   _activeLoadGeneration)
          * @returns {void}
          */
-        this._loadNewBlocksNow = (blockObjs, loadToken) => {
+        this._loadNewBlocksNow = (blockObjs, loadToken, merge) => {
             /** Suppress intermediate canvas redraws during block loading. */
             this.activity._suppressRefresh = true;
             // Optimistically clear the previous attempt's failure flag; the
@@ -6105,7 +6106,7 @@ class Blocks {
                     }
                 }
 
-                if (this.blockList.some(blk => blk && !blk.trash)) {
+                if (merge || this.blockList.some(blk => blk && !blk.trash)) {
                     currentTemperamentNames.push(...getTemperamentKeys());
                 }
 
@@ -6192,10 +6193,7 @@ class Blocks {
                             }
                             break;
                         case "temperament1":
-                            if (
-                                blkData[1][1]?.customTemperamentNotes &&
-                                Array.isArray(blockObjs[blkData[4][1]]?.[1])
-                            ) {
+                            if (blkData[1][1]?.customTemperamentNotes) {
                                 temperamentNames[b] = blkData[4][1];
                             }
                             break;
@@ -6340,8 +6338,8 @@ class Blocks {
                  */
                 const renamedTemperaments = new Map(); /** old name: new name */
                 for (const b in temperamentNames) {
-                    const label = blockObjs[temperamentNames[b]][1];
-                    const oldName = typeof label[1] === "object" ? label[1].value : label[1];
+                    const value = blockObjs[b][1][1];
+                    const oldName = value.customName ?? "custom";
                     if (!renamedTemperaments.has(oldName)) {
                         name = oldName;
                         for (let i = 1; currentTemperamentNames.includes(name); i++) {
@@ -6354,8 +6352,11 @@ class Blocks {
 
                     name = renamedTemperaments.get(oldName);
                     if (name !== oldName) {
-                        label[1] = { value: name };
-                        blockObjs[b][1][1].customName = name;
+                        value.customName = name;
+                        const label = blockObjs[temperamentNames[b]]?.[1];
+                        if (Array.isArray(label)) {
+                            label[1] = { value: name };
+                        }
                     }
                 }
 
@@ -6367,20 +6368,44 @@ class Blocks {
                         }
                     };
 
+                    const blockName = blkData =>
+                        typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
+                    const isSelector = blkData =>
+                        ["settemperament", "temperament"].includes(blockName(blkData));
+                    const renameText = blkData => {
+                        const arg = blockObjs[blkData[4][1]]?.[1];
+                        if (Array.isArray(arg) && ["text", "string"].includes(arg[0])) {
+                            renameLiteral(arg);
+                        }
+                    };
+
+                    /** Boxes whose value an imported selector reads */
+                    const selectedBoxes = new Set();
                     for (const blkData of blockObjs) {
-                        name = typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
+                        const arg = blockObjs[blkData[4][1]]?.[1];
+                        if (isSelector(blkData) && arg?.[0] === "namedbox") {
+                            selectedBoxes.add(arg[1]?.value);
+                        }
+                    }
+
+                    for (const blkData of blockObjs) {
+                        name = blockName(blkData);
                         if (name === "modename") {
                             const mode = blkData[1][1]?.customMode;
                             if (renamedTemperaments.has(mode?.temperamentKey)) {
                                 mode.temperamentKey = renamedTemperaments.get(mode.temperamentKey);
                             }
-                        } else if (name === "temperamentname" && Array.isArray(blkData[1])) {
+                        } else if (
+                            name === "temperamentname" &&
+                            Array.isArray(blkData[1]) &&
+                            !(blkData[4][0] in temperamentNames)
+                        ) {
                             renameLiteral(blkData[1]);
-                        } else if (["settemperament", "temperament"].includes(name)) {
-                            const arg = blockObjs[blkData[4][1]]?.[1];
-                            if (Array.isArray(arg) && ["text", "string"].includes(arg[0])) {
-                                renameLiteral(arg);
-                            }
+                        } else if (
+                            isSelector(blkData) ||
+                            (name === "storein2" && selectedBoxes.has(blkData[1][1]?.value))
+                        ) {
+                            renameText(blkData);
                         }
                     }
                 }

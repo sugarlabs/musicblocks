@@ -1611,7 +1611,7 @@ class ProjectManager {
                                     );
                                 } else {
                                     that.merging = false;
-                                    that.blocks.loadNewBlocks(obj);
+                                    that.blocks.loadNewBlocks(obj, true);
                                     that.loading = false;
                                     that.refreshCanvas();
                                 }
