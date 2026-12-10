@@ -2309,6 +2309,42 @@ describe("MusicKeyboard core logic", () => {
     });
 
     describe("saving notes in bounded action groups", () => {
+        test.each([
+            [0.25, 0.5],
+            [0.125, 0.25, 0.5]
+        ])("saves unequal chord durations %p as nested voices", (...durations) => {
+            global.DEFAULTVOICE = "electronic synth";
+            const loadNewBlocks = jest.fn();
+            const activity = { blocks: { blockList: [], loadNewBlocks }, textMsg: jest.fn() };
+            const keyboard = new MusicKeyboard(activity);
+            keyboard._notesPlayed = durations.map((duration, index) => ({
+                startTime: 1000,
+                noteOctave: 440 + index,
+                objId: null,
+                duration,
+                voice: "piano",
+                blockNumber: index
+            }));
+            keyboard._save();
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const notes = stack.filter(block => block[1] === "newnote");
+            expect(notes).toHaveLength(durations.length);
+            const values = notes.map(note => {
+                const divide = stack[note[4][1]];
+                return stack[divide[4][1]][1][1].value / stack[divide[4][2]][1][1].value;
+            });
+            expect(values).toEqual([...durations].sort((a, b) => b - a));
+            for (const block of stack) {
+                expect(block[0]).toBe(stack.indexOf(block));
+                if (block[4][0] !== null) {
+                    expect(stack[block[4][0]][4]).toContain(block[0]);
+                }
+                for (const connection of block[4]) {
+                    if (connection !== null) expect(stack[connection]).toBeDefined();
+                }
+            }
+        });
+
         const saveNotes = count => {
             const loadNewBlocks = jest.fn();
             const activity = {

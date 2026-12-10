@@ -420,6 +420,34 @@ describe("MusicKeyboardInput", () => {
             ]);
         });
 
+        test.each([
+            [99, true],
+            [100, false]
+        ])("groups key presses separated by %i ms: %s", (delay, grouped) => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(delay);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 83 });
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
+                grouped ? start : start + delay,
+                start
+            ]);
+            expect(keyboard._notesPlayed[0].duration).toBeCloseTo(0.25);
+            expect(keyboard._notesPlayed[1].duration).toBe(0.3125);
+        });
+
+        test("ignores key-up without a matching key-down", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed).toEqual([]);
+        });
+
         test("records how long a key was held as a note value at the tempo", () => {
             const keyboard = makeKeyboard();
             // A 6/8 meter does not change how long a note is.

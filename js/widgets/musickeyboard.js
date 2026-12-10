@@ -1346,6 +1346,7 @@ function MusicKeyboard(activity) {
                     ans += 7; // drum note uses 7
                 } else {
                     ans += 5 + 3 * note.noteOctave.length; // notes with pitches
+                    ans += 5 * (new Set(note.duration).size - 1);
                 }
             }
             return ans;
@@ -1474,6 +1475,7 @@ function MusicKeyboard(activity) {
                             [thisBlock]
                         ]);
                     } else {
+                        const pitchHeads = [];
                         for (let j = 0; j < note.noteOctave.length; j++) {
                             if (j > 0) {
                                 if (typeof note.noteOctave[j - 1] === "string") {
@@ -1484,6 +1486,7 @@ function MusicKeyboard(activity) {
                                 const n = newStack[previousBlock][4].length;
                                 newStack[previousBlock][4][n - 1] = thisBlock;
                             }
+                            pitchHeads.push(thisBlock);
                             if (typeof note.noteOctave[j] === "string") {
                                 newStack.push([
                                     thisBlock,
@@ -1566,6 +1569,33 @@ function MusicKeyboard(activity) {
                                 ]);
                             }
                             previousBlock = thisBlock;
+                        }
+                        const durations = [...new Set(note.duration)].sort((a, b) => b - a);
+                        // Nested notes share an onset; the longest outer note advances time.
+                        let space = idx + 1;
+                        for (const duration of durations) {
+                            const heads = pitchHeads.filter(
+                                (head, j) => note.duration[j] === duration
+                            );
+                            for (let j = 0; j < heads.length; j++) {
+                                const pitch = newStack[heads[j]];
+                                pitch[4][0] = j === 0 ? space : heads[j - 1];
+                                pitch[4][pitch[4].length - 1] = heads[j + 1] ?? null;
+                            }
+                            newStack[space][4][1] = heads[0];
+                            if (duration === durations[durations.length - 1]) break;
+                            const child = newStack.length;
+                            const fraction = toFraction(durations[durations.indexOf(duration) + 1]);
+                            newStack.push(
+                                [child, "newnote", 0, 0, [space, child + 2, child + 1, heads[0]]],
+                                [child + 1, "vspace", 0, 0, [child, null]],
+                                [child + 2, "divide", 0, 0, [child, child + 3, child + 4]],
+                                [child + 3, ["number", { value: fraction[0] }], 0, 0, [child + 2]],
+                                [child + 4, ["number", { value: fraction[1] }], 0, 0, [child + 2]]
+                            );
+                            newStack[heads[0]][4][0] = child;
+                            newStack[space][4][1] = child;
+                            space = child + 1;
                         }
                     }
                 }

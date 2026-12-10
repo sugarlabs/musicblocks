@@ -5501,6 +5501,41 @@ describe("processNote — drum mode parent block traversal null and cycle safety
             expect(singer.pitchStatus).toBeNull();
         });
 
+        it("plays three nested chord voices at the same onset with independent lengths", () => {
+            singer.bpm = [60];
+            activityMock.blocks.blockList = {};
+            const voices = [
+                ["outer", "C", 2],
+                ["middle", "E", 4],
+                ["inner", "G", 8]
+            ];
+            for (const [blk, pitch] of voices) {
+                singer.notePitches[blk] = [pitch];
+                singer.noteOctaves[blk] = [4];
+                singer.noteCents[blk] = [0];
+                singer.noteHertz[blk] = [0];
+                singer.oscList[blk] = false;
+                singer.noteBeat[blk] = 1;
+                singer.noteBeatValues[blk] = 1;
+                singer.noteDrums[blk] = [];
+                singer.embeddedGraphics[blk] = [];
+                activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
+            }
+            jest.spyOn(Date, "now").mockReturnValue(5000);
+            for (let i = voices.length - 1; i >= 0; i--) {
+                const [blk, pitch, value] = voices[i];
+                singer.inNoteBlock = voices.slice(0, i + 1).map(voice => voice[0]);
+                global.getNote.mockImplementationOnce(() => [pitch, 4]);
+                Singer.processNote(activityMock, value, false, blk, 0, jest.fn());
+            }
+            expect(singer.pitchStatus.map(note => [note.notes, note.start, note.endsAt])).toEqual([
+                [["G4"], 0, 5125],
+                [["E4"], 0, 5250],
+                [["C4"], 0, 5500]
+            ]);
+            expect(singer.turtleTime).toBeCloseTo(0.5);
+        });
+
         it("keeps a note nested in another note, which starts at the same time", () => {
             const setUpNote = (blk, pitch) => {
                 singer.notePitches[blk] = [pitch];
