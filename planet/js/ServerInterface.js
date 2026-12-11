@@ -1098,7 +1098,14 @@ class ServerInterface {
                             resolve,
                             true,
                             saveOrder
-                        );
+                        ).catch(error => {
+                            console.error("[ServerInterface] Offline fallback failed:", error);
+                            resolve({
+                                success: false,
+                                offline: true,
+                                error: "OFFLINE_DRAFT_SAVE_FAILED"
+                            });
+                        });
                     });
                 const save = async () => {
                     try {
@@ -1124,6 +1131,11 @@ class ServerInterface {
                     saveOrder,
                     fallback
                 );
+
+                if (result?.offline) {
+                    callback(result);
+                    return;
+                }
 
                 if (result && result.success) {
                     // Keep local cache fresh after a successful commit
