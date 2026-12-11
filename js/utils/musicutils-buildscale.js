@@ -292,10 +292,6 @@ var buildScale = (keySignature, edo) => {
 
     let obj = keySignatureToMode(keySignature);
     let myKeySignature = obj[0];
-    if (currentEDO === 12 && myKeySignature === "C" + FLAT) {
-        obj = keySignatureToMode("B " + obj[1]);
-        myKeySignature = obj[0];
-    }
 
     // For non-12 EDO: convert 12-EDO semitone intervals to EDO step counts
     // using cumulative positions to preserve the total interval sum.
@@ -474,6 +470,19 @@ var buildScale = (keySignature, edo) => {
             }
         }
 
+        // A five-note mode has no major/minor row in the preference tables, so its
+        // accidentals came from the tonic alone: D chinese was D G♭ A♭ A D♭.
+        const fiveNoteDegrees = {
+            "major pentatonic": [0, 1, 2, 4, 5],
+            "minor pentatonic": [0, 2, 3, 4, 6],
+            "minyo": [0, 2, 3, 4, 6],
+            "chinese": [0, 2, 3, 4, 6],
+            "egyptian": [0, 1, 3, 4, 6],
+            "hirajoshi": [0, 1, 3, 4, 6],
+            "in": [0, 1, 3, 4, 5],
+            "alt pentatonic": [0, 1, 3, 4, 5]
+        };
+
         // A scale that needs both sharps and flats (harmonic or melodic minor,
         // for example) can still repeat a letter here: A harmonic minor came
         // out as A B C D E F A♭. Spell such a scale with one letter per degree.
@@ -493,6 +502,8 @@ var buildScale = (keySignature, edo) => {
         } else if (obj[1] === "prometheus" && halfSteps.length === 6) {
             // C D E F♯ A B♭: no fifth, so the sixth note takes the A.
             letterDegrees = [0, 1, 2, 3, 5, 6];
+        } else if (halfSteps.length === 5 && Array.isArray(fiveNoteDegrees[obj[1]])) {
+            letterDegrees = fiveNoteDegrees[obj[1]];
         }
         if (letterDegrees !== null) {
             const letters = "CDEFGAB";
