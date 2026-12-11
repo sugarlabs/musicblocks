@@ -97,6 +97,7 @@ class Queue {
         this.count = count;
         this.parentBlk = parentBlk;
         this.args = args;
+        this._clampSignals = undefined;
     }
 
     /**
@@ -116,6 +117,7 @@ class Queue {
             item.count = count;
             item.parentBlk = parentBlk;
             item.args = args;
+            item._clampSignals = undefined;
             return item;
         }
         return new Queue(blk, count, parentBlk, args);
@@ -129,6 +131,7 @@ class Queue {
     static recycle(item) {
         if (item && item instanceof Queue && Queue._pool.length < 512) {
             item.args = null;
+            item._clampSignals = undefined;
             Queue._pool.push(item);
         }
     }
@@ -1131,6 +1134,9 @@ class Logo {
                     if (preservePersistent && listener && listener.persistent) {
                         continue;
                     }
+                    if (listener && typeof listener._onCancel === "function") {
+                        listener._onCancel();
+                    }
                     this.stage.removeEventListener(listenerName, listener, false);
                     delete turtle.listeners[listenerName];
                 }
@@ -1501,12 +1507,14 @@ class Logo {
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
             tur.delayTimeout = null;
-            this.runFromBlockNow(
+            this._invokeRunFromBlockNow(
                 this,
                 turtle,
                 tur.delayParameters["blk"],
                 tur.delayParameters["flow"],
-                tur.delayParameters["arg"]
+                tur.delayParameters["arg"],
+                undefined,
+                tur.delayParameters["clampSignals"]
             );
             tur.delayParameters = null;
         } else if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
@@ -1514,12 +1522,14 @@ class Logo {
             tur._transportEventId = null;
             if (tur.delayParameters) {
                 tur._transportTime = this.synth.transport.seconds;
-                this.runFromBlockNow(
+                this._invokeRunFromBlockNow(
                     this,
                     turtle,
                     tur.delayParameters["blk"],
                     tur.delayParameters["flow"],
-                    tur.delayParameters["arg"]
+                    tur.delayParameters["arg"],
+                    undefined,
+                    tur.delayParameters["clampSignals"]
                 );
                 tur.delayParameters = null;
             }
@@ -1862,7 +1872,7 @@ class Logo {
         this.blocks.bringToTop();
 
         this._alreadyRunning = false;
-        this.stepQueue = {};
+        Logo._clearStepQueue(this);
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
             if (turtle.singer) {
@@ -1889,6 +1899,28 @@ class Logo {
         }
 
         this.deps.config.showBlocksAfterRun = false;
+    }
+
+    /**
+     * Clears and recycles all queued step-mode continuations for `logo`.
+     *
+     * @param {Logo} logo - The Logo instance (or bound mock context).
+     * @returns {void}
+     * @private
+     */
+    static _clearStepQueue(logo) {
+        if (logo.stepQueue) {
+            for (const turtle in logo.stepQueue) {
+                const queue = logo.stepQueue[turtle];
+                if (Array.isArray(queue)) {
+                    for (let i = 0; i < queue.length; i++) {
+                        Logo._recycleStepItem(queue[i]);
+                    }
+                }
+            }
+        }
+        logo.stepQueue = {};
+        logo._unhighlightStepQueue = {};
     }
 
     /**
@@ -1922,8 +1954,20 @@ class Logo {
                         typeof stepItem === "object" && stepItem !== null
                             ? (stepItem.receivedArg ?? null)
                             : null;
+                    const clampSignals =
+                        typeof stepItem === "object" && stepItem !== null
+                            ? stepItem.clampSignals
+                            : undefined;
                     if (blk !== null && blk !== undefined) {
-                        this.runFromBlockNow(this, turtle, blk, isflow, receivedArg);
+                        this._invokeRunFromBlockNow(
+                            this,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            undefined,
+                            clampSignals
+                        );
                     }
                     Logo._recycleStepItem(stepItem);
                 }
@@ -2135,6 +2179,8 @@ class Logo {
 
         // Remove any listeners that might be still active.
         this.clearTurtleListeners();
+        // Discard any paused step-mode items so a fresh run or export can finish.
+        Logo._clearStepQueue(this);
 
         // Init the graphic state.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
@@ -2365,6 +2411,69 @@ class Logo {
     }
 
     /**
+     * Dispatches end-of-clamp signals owned by the current continuation, or
+     * drains all remaining signals on `blk` when no explicit ownership list is
+     * attached (direct `runFromBlockNow` / legacy `Queue` entries).
+     *
+     * @private
+     */
+    _dispatchContinuationSignals(logo, tur, blk, ownedSignals) {
+        if (!(blk in tur.endOfClampSignals)) {
+            return;
+        }
+        const signals = tur.endOfClampSignals[blk];
+        if (Array.isArray(ownedSignals)) {
+            for (let i = ownedSignals.length - 1; i >= 0; i--) {
+                const idx = signals.lastIndexOf(ownedSignals[i]);
+                if (idx !== -1) {
+                    const [signal] = signals.splice(idx, 1);
+                    logo.stage.dispatchEvent(signal);
+                }
+            }
+            return;
+        }
+        while (signals.length > 0) {
+            const signal = signals.pop();
+            // eslint-disable-next-line eqeqeq
+            if (signal != null) {
+                logo.stage.dispatchEvent(signal);
+            }
+        }
+    }
+
+    /**
+     * Forwards optional queueStart/clamp-signal arguments to runFromBlockNow only
+     * when present, preserving the 5-argument signature for standard invocations.
+     *
+     * @private
+     */
+    _invokeRunFromBlockNow(
+        logo,
+        turtle,
+        blk,
+        isflow,
+        receivedArg,
+        queueStart,
+        expectedClampSignals
+    ) {
+        if (Array.isArray(expectedClampSignals)) {
+            logo.runFromBlockNow(
+                logo,
+                turtle,
+                blk,
+                isflow,
+                receivedArg,
+                queueStart,
+                expectedClampSignals
+            );
+        } else if (queueStart !== undefined) {
+            logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart);
+        } else {
+            logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+        }
+    }
+
+    /**
      * Schedules execution of block `blk` after the turtle's current delay.
      *
      * In step mode (`turtleDelay === TURTLESTEP`), the block is pushed onto
@@ -2381,9 +2490,11 @@ class Logo {
      *     evaluation.
      * @param {*} receivedArg - Argument passed down from an enclosing action
      *     call; forwarded unchanged to `runFromBlockNow`.
+     * @param {string[]} [expectedClampSignals] - End-of-clamp signal names
+     *     owned by this scheduled continuation, if any.
      * @returns {void}
      */
-    runFromBlock(logo, turtle, blk, isflow, receivedArg) {
+    runFromBlock(logo, turtle, blk, isflow, receivedArg, expectedClampSignals) {
         this._runningBlock = blk;
         // eslint-disable-next-line eqeqeq
         if (blk == null) return;
@@ -2398,12 +2509,29 @@ class Logo {
                 logo._syncCounter = 0;
                 const generation = tur.runGeneration;
                 logo._timerManager.setGuardedTimeout(
-                    () => logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg),
+                    () =>
+                        logo._invokeRunFromBlockNow(
+                            logo,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            undefined,
+                            expectedClampSignals
+                        ),
                     0,
                     () => logo.stopTurtle || tur.runGeneration !== generation
                 );
             } else {
-                logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                logo._invokeRunFromBlockNow(
+                    logo,
+                    turtle,
+                    blk,
+                    isflow,
+                    receivedArg,
+                    undefined,
+                    expectedClampSignals
+                );
             }
             return;
         }
@@ -2425,7 +2553,9 @@ class Logo {
                 if (!(turtle in logo.stepQueue)) {
                     logo.stepQueue[turtle] = [];
                 }
-                logo.stepQueue[turtle].push(Logo._obtainStepItem(blk, isflow, receivedArg));
+                logo.stepQueue[turtle].push(
+                    Logo._obtainStepItem(blk, isflow, receivedArg, expectedClampSignals)
+                );
             } else if (
                 logo.turtleDelay === 0 &&
                 delay > 0 &&
@@ -2437,18 +2567,36 @@ class Logo {
                     tur._transportTime + delay / 1000,
                     logo.synth.transport.seconds
                 );
-                tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
+                tur.delayParameters = {
+                    blk: blk,
+                    flow: isflow,
+                    arg: receivedArg,
+                    clampSignals: expectedClampSignals
+                };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
                     if (!logo.stopTurtle) {
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                        logo._invokeRunFromBlockNow(
+                            logo,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            undefined,
+                            expectedClampSignals
+                        );
                     }
                 }, transportTime);
             } else {
-                tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
+                tur.delayParameters = {
+                    blk: blk,
+                    flow: isflow,
+                    arg: receivedArg,
+                    clampSignals: expectedClampSignals
+                };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
                         if (logo.synth.transport.isAvailable) {
@@ -2457,7 +2605,15 @@ class Logo {
                         }
                         tur.delayTimeout = null;
                         tur.delayParameters = null;
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
+                        logo._invokeRunFromBlockNow(
+                            logo,
+                            turtle,
+                            blk,
+                            isflow,
+                            receivedArg,
+                            undefined,
+                            expectedClampSignals
+                        );
                     },
                     delay,
                     () => logo.stopTurtle
@@ -2495,7 +2651,7 @@ class Logo {
      *     this index are processed, allowing partial-queue execution.
      * @returns {void}
      */
-    runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+    runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart, expectedClampSignals) {
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -2585,6 +2741,7 @@ class Logo {
         */
 
             let nextFlow = null;
+            let pushedContinuation = null;
             if (!currentBlock.isValueBlock()) {
                 // nextFlow remains null for value blocks.
 
@@ -2636,7 +2793,8 @@ class Logo {
                 }
 
                 if (nextFlow !== null && nextFlow !== undefined) {
-                    tur.queue.push(Queue.obtain(nextFlow, 1, blk, receivedArg));
+                    pushedContinuation = Queue.obtain(nextFlow, 1, blk, receivedArg);
+                    tur.queue.push(pushedContinuation);
                 }
             }
 
@@ -2674,6 +2832,10 @@ class Logo {
                 (!(currentBlock.name in logo.evalFlowDict) && typeof proto.flow !== "function");
 
             if (!returnsValue) {
+                const prevContinuationSignals =
+                    pushedContinuation && nextFlow in tur.endOfClampSignals
+                        ? tur.endOfClampSignals[nextFlow].length
+                        : 0;
                 let res = null;
                 // Is it a plugin?
                 if (currentBlock.name in logo.evalFlowDict) {
@@ -2693,6 +2855,12 @@ class Logo {
                 } else {
                     res = proto.flow(args, logo, turtle, blk, receivedArg, actionArgs, isflow);
                 }
+                if (pushedContinuation) {
+                    pushedContinuation._clampSignals =
+                        nextFlow in tur.endOfClampSignals
+                            ? tur.endOfClampSignals[nextFlow].slice(prevContinuationSignals)
+                            : [];
+                }
 
                 if (res) {
                     const [cf, cfc, ret] = res;
@@ -2706,14 +2874,12 @@ class Logo {
                                     : queueStart;
                             while (tur.queue.length > boundary) {
                                 const popped = tur.queue.pop();
-                                if (popped && popped.blk in tur.endOfClampSignals) {
-                                    while (tur.endOfClampSignals[popped.blk].length > 0) {
-                                        const signal = tur.endOfClampSignals[popped.blk].pop();
-                                        if (signal !== null && signal !== undefined) {
-                                            logo.stage.dispatchEvent(signal);
-                                        }
-                                    }
-                                }
+                                logo._dispatchContinuationSignals(
+                                    logo,
+                                    tur,
+                                    popped.blk,
+                                    popped._clampSignals
+                                );
                                 Queue.recycle(popped);
                             }
                         } else {
@@ -2781,16 +2947,10 @@ class Logo {
         ===========================================================================
         */
             // Is the block in a queued clamp?
+            const activeClampSignals = expectedClampSignals;
+            expectedClampSignals = undefined;
             if (blk !== logo._ignoringBlock) {
-                if (blk in tur.endOfClampSignals) {
-                    while (tur.endOfClampSignals[blk].length > 0) {
-                        const signal = tur.endOfClampSignals[blk].pop();
-                        // eslint-disable-next-line eqeqeq
-                        if (signal != null) {
-                            logo.stage.dispatchEvent(signal);
-                        }
-                    }
-                }
+                logo._dispatchContinuationSignals(logo, tur, blk, activeClampSignals);
             }
 
             if (logo.statusMatrix && logo.statusMatrix.isOpen && !logo.inStatusMatrix) {
@@ -2825,6 +2985,7 @@ class Logo {
             let nextBlock = null;
             let parentBlk = null;
             let passArg = null;
+            let nextClampSignals;
 
             if (
                 tur.actionBoundaries &&
@@ -2843,6 +3004,7 @@ class Logo {
                 passArg = lastQueue.args;
 
                 if (lastQueue.count === 1) {
+                    nextClampSignals = lastQueue._clampSignals;
                     tur.queue.pop();
                     Queue.recycle(lastQueue);
                 } else {
@@ -2956,13 +3118,14 @@ class Logo {
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(
                             () =>
-                                logo.runFromBlockNow(
+                                logo._invokeRunFromBlockNow(
                                     logo,
                                     turtle,
                                     nextBlock,
                                     isflow,
                                     passArg,
-                                    queueStart
+                                    queueStart,
+                                    nextClampSignals
                                 ),
                             0,
                             () => logo.stopTurtle || tur.runGeneration !== generation
@@ -2979,10 +3142,11 @@ class Logo {
                         }
                         blk = nextBlock;
                         receivedArg = passArg;
+                        expectedClampSignals = nextClampSignals;
                         continue;
                     }
                 } else {
-                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg);
+                    logo.runFromBlock(logo, turtle, nextBlock, isflow, passArg, nextClampSignals);
                     if (profilingEnabled) {
                         Logo._recordBlockTiming(logo, blk, profilingStart);
                         tracker.exitBlock();
@@ -2996,7 +3160,7 @@ class Logo {
                 if (!logo._prematureRestart) {
                     logo.dispatchUnissuedSignals(tur);
                 }
-            } else {
+            } else if (!logo._hasPendingSteps(turtle)) {
                 logo._finishTurtle(logo, turtle, queueStart);
             }
 
@@ -3006,6 +3170,25 @@ class Logo {
             }
             break;
         }
+    }
+
+    /**
+     * Returns whether `turtle` still has pending step-mode continuations.
+     *
+     * @private
+     */
+    _hasPendingSteps(turtle) {
+        const queue = this.stepQueue[turtle];
+        return Boolean(queue && queue.length > 0);
+    }
+
+    /**
+     * Returns whether any turtle still has pending step-mode continuations.
+     *
+     * @private
+     */
+    _hasAnyPendingSteps() {
+        return Object.values(this.stepQueue).some(queue => queue.length > 0);
     }
 
     /**
@@ -3072,6 +3255,7 @@ class Logo {
 
             if (
                 !logo.turtles.running() &&
+                !logo._hasAnyPendingSteps() &&
                 queueStart === 0 &&
                 tur.singer.justCounting.length === 0
             ) {
@@ -3179,7 +3363,10 @@ class Logo {
                 }
                 logo._lastNoteTimeout = logo._timerManager.setTimeout(() => {
                     logo._lastNoteTimeout = null;
-                    if (logo.turtles && logo.turtles.running && logo.turtles.running()) {
+                    if (
+                        (logo.turtles && logo.turtles.running && logo.turtles.running()) ||
+                        logo._hasAnyPendingSteps()
+                    ) {
                         return;
                     }
                     if (logo.turtles && logo.turtles.turtleList) {
@@ -3346,20 +3533,22 @@ class Logo {
 
 Logo._stepItemPool = [];
 
-Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg) {
+Logo._obtainStepItem = function _obtainStepItem(blk, isflow, receivedArg, clampSignals) {
     if (Logo._stepItemPool.length > 0) {
         const item = Logo._stepItemPool.pop();
         item.blk = blk;
         item.isflow = isflow;
         item.receivedArg = receivedArg;
+        item.clampSignals = clampSignals;
         return item;
     }
-    return { blk, isflow, receivedArg };
+    return { blk, isflow, receivedArg, clampSignals };
 };
 
 Logo._recycleStepItem = function _recycleStepItem(item) {
     if (item && typeof item === "object" && Logo._stepItemPool.length < 128) {
         item.receivedArg = null;
+        item.clampSignals = undefined;
         Logo._stepItemPool.push(item);
     }
 };
