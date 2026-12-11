@@ -249,7 +249,9 @@ class Publisher {
                 image = Planet.IsMusicBlocks ? this.PlaceholderMBImage : this.PlaceholderTBImage;
             }
 
-            document.getElementById("publish-image").src = image;
+            const publishImage = document.getElementById("publish-image");
+            publishImage.src = image;
+            publishImage.alt = _("Project thumbnail");
             document.getElementById("publisher-error").textContent = "";
             document.getElementById("publisher-error").style.display = "none";
             Materialize.updateTextFields();
