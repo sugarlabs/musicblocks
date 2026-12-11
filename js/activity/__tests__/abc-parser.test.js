@@ -2353,6 +2353,23 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("keeps source clefs scoped to their own voices", async () => {
+        const abc =
+            "X:1\nM:4/4\nL:1/4\nV:1 clef=treble-16\nV:2 clef=treble+16\nK:C\n" +
+            "[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 2],
+            ["D", 2],
+            ["G", 2],
+            ["A", 2],
+            ["E", 6],
+            ["F", 6],
+            ["B", 6],
+            ["C", 7]
+        ]);
+    });
+
     test("shifts every chord member while preserving accidentals and octave marks", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
         const blocks = await parseAndCapture(tune);
@@ -2372,13 +2389,35 @@ describe("octave-transposing ABC clefs", () => {
         }
     });
 
+    test("ignores clef declarations inside comments", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\n% clef=treble-16\nK:C\nC|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([["C", 4]]);
+    });
+
+    test("does not leak source clefs across tunes in a multi-tune file", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C clef=treble-16\nC|\n\nX:2\nM:4/4\nL:1/4\nK:C\nD|\n";
+        const tunes = ABCJS.parseOnly(abc);
+        expect(pitchesOf(await parseAndCapture(tunes[0], abc))).toEqual([["C", 2]]);
+        expect(pitchesOf(await parseAndCapture(tunes[1], abc))).toEqual([["D", 4]]);
+    });
+
+    test("updates octave shift on inline clef changes with source", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C\nC [K:C clef=treble+16] D|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 4],
+            ["D", 6]
+        ]);
+    });
+
     test("preserves a double-octave shift across a tempo split", async () => {
-        const tune = ABCJS.parseOnly(
+        const abc =
             "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-16\nK:C\n" +
-                "[V:1] C [Q:1/4=60] D E F|\n" +
-                "[V:2] G2 A2|"
-        )[0];
-        const splitPitches = pitchesOf(await parseAndCapture(tune)).filter(
+            "[V:1] C [Q:1/4=60] D E F|\n" +
+            "[V:2] G2 A2|";
+        const tune = ABCJS.parseOnly(abc)[0];
+        const splitPitches = pitchesOf(await parseAndCapture(tune, abc)).filter(
             ([name]) => name === "G"
         );
         expect(splitPitches).toEqual([

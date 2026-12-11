@@ -398,14 +398,54 @@ function _tempoOf(tempo) {
 }
 
 // abcjs may normalize treble+16 to treble, so recover the source clef at the
-// element position when the original ABC text is available.
-function _sourceClefAt(source, position) {
+// element position when the original ABC text is available. Comments are
+// blanked while preserving offsets because abcjs reports positions in the
+// original source string.
+function _sourceWithoutComments(source) {
+    return source.replace(/%[^\r\n]*/g, comment => " ".repeat(comment.length));
+}
+
+function _tuneStartAt(source, position) {
+    const tunePattern = /^[ \t]*X\s*:/gm;
+    let match;
+    let tuneStart = 0;
+    while ((match = tunePattern.exec(source)) && match.index <= position) {
+        tuneStart = match.index;
+    }
+    return tuneStart;
+}
+
+function _sourceVoiceAt(source, position, start = 0) {
+    const voicePattern = /\[?V\s*:\s*([^\s\]]+)/g;
+    voicePattern.lastIndex = start;
+    let match;
+    let voice = null;
+    while ((match = voicePattern.exec(source)) && match.index < position) {
+        voice = match[1];
+    }
+    return voice;
+}
+
+function _sourceClefAt(source, position, voice) {
     if (!source || !Number.isInteger(position)) return null;
+    const sourceWithoutComments = _sourceWithoutComments(source);
+    const tuneStart = _tuneStartAt(sourceWithoutComments, position);
     const clefPattern = /clef\s*=\s*([A-Za-z]+(?:[+-](?:8|16))?)/g;
+    clefPattern.lastIndex = tuneStart;
     let match;
     let sourceClef = null;
-    while ((match = clefPattern.exec(source)) && match.index < position) {
-        sourceClef = match[1];
+    while ((match = clefPattern.exec(sourceWithoutComments)) && match.index < position) {
+        const lineStart = sourceWithoutComments.lastIndexOf("\n", match.index) + 1;
+        const linePrefix = sourceWithoutComments.slice(lineStart, match.index);
+        // A standalone K: header applies globally. Inline K: changes are
+        // scoped to the voice active at their source position.
+        const isGlobalKey = /^\s*K\s*:/.test(linePrefix);
+        const declarationVoice = isGlobalKey
+            ? null
+            : _sourceVoiceAt(sourceWithoutComments, match.index, tuneStart);
+        if (declarationVoice === null || declarationVoice === voice) {
+            sourceClef = match[1];
+        }
     }
     return sourceClef;
 }
@@ -617,7 +657,16 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         return { "-8": -1, "+8": 1, "-16": -2, "+16": 2 }[suffix] ?? 0;
     };
     const firstElement = voice.find(element => Number.isInteger(element.startChar));
-    let octaveShift = clefShift(staff.clef, _sourceClefAt(source, firstElement?.startChar));
+    const sourceWithoutComments = source ? _sourceWithoutComments(source) : "";
+    const tuneStart =
+        firstElement && Number.isInteger(firstElement.startChar)
+            ? _tuneStartAt(sourceWithoutComments, firstElement.startChar)
+            : 0;
+    const sourceVoice = _sourceVoiceAt(sourceWithoutComments, firstElement?.startChar, tuneStart);
+    let octaveShift = clefShift(
+        staff.clef,
+        _sourceClefAt(source, firstElement?.startChar, sourceVoice)
+    );
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run
     // across staff lines, so the state lives on the staff record per voice.
@@ -737,7 +786,10 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 _handleRepeatBar(element.type, staffRecord);
             }
         } else if (element.el_type === "clef") {
-            octaveShift = clefShift(element, _sourceClefAt(source, element.startChar));
+            octaveShift = clefShift(
+                element,
+                _sourceClefAt(source, element.endChar ?? element.startChar, sourceVoice)
+            );
         } else if (element.el_type === "key") {
             blockId += _createKeyBlocks(element, blockId, actionBlock, staffRecord);
         } else if (element.el_type === "meter") {
