@@ -2836,6 +2836,16 @@ describe("buildScale keeps the tonic named as the key", () => {
             }
         }
     });
+
+    // Naming the octave E♯ after the letters were checked left E E♯ (and B B♯) at the end.
+    test.each([
+        ["E♯ chinese", ["E♯", "A", "B", "C", "D𝄪", "E♯"]],
+        ["E♯ enigmatic", ["E♯", "F♯", "A", "B", "C♯", "D♯", "D𝄪", "E♯"]],
+        ["B♯ chinese", ["B♯", "E", "F♯", "G", "A𝄪", "B♯"]],
+        ["B♯ enigmatic", ["B♯", "C♯", "E", "F♯", "G♯", "A♯", "A𝄪", "B♯"]]
+    ])("%s does not repeat the tonic's letter just before the octave", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
+    });
 });
 
 describe("getSolfege for notes spelled with double accidentals", () => {
