@@ -244,6 +244,7 @@ const MusicKeyboardRendering = {
                     const target = (event && event.currentTarget) || cell;
                     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                         if (typeof event.preventDefault === "function") event.preventDefault();
+                        if (typeof event.stopPropagation === "function") event.stopPropagation();
                         const dir = event.key === "ArrowRight" ? 1 : -1;
                         const next = rowNote.cells[i + dir];
                         if (next) focusRoving(next);
