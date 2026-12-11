@@ -723,6 +723,32 @@ a {
     text-align: center;
 }
 
+.local-sort-field {
+    grid-column: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.local-sort-field label {
+    font-size: 0.9rem;
+    color: #4a4f55;
+    white-space: nowrap;
+}
+
+.local-sort-select {
+    width: auto;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #d0d7de;
+    border-radius: 18px;
+    background-color: #fff;
+    color: #202124;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
 .project-search-preview {
     --project-search-expanded-width: min(230px, 45vw);
 
@@ -883,6 +909,12 @@ a {
         --project-search-expanded-width: min(190px, 45vw);
 
         grid-column: 2;
+    }
+
+    .local-sort-field {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: start;
     }
 }
 

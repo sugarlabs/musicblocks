@@ -244,14 +244,91 @@ class LocalCard {
 
         // set input modify listener
 
-        frag.getElementById(`local-project-input-${this.id}`).addEventListener("input", evt => {
+        const cardEl = frag.querySelector(".card");
+        const projectInput = frag.getElementById(`local-project-input-${this.id}`);
+        let pendingReorder = false;
+        let reorderTimer = null;
+
+        const isProjectNameInputFocused = () => {
+            const active = document.activeElement;
+            return Boolean(
+                active &&
+                typeof active.id === "string" &&
+                active.id.startsWith("local-project-input-")
+            );
+        };
+
+        const scheduleReorder = () => {
+            clearTimeout(reorderTimer);
+            reorderTimer = setTimeout(() => {
+                reorderTimer = null;
+                if (isProjectNameInputFocused()) {
+                    const activeInput = document.activeElement;
+                    if (activeInput && typeof activeInput.addEventListener === "function") {
+                        activeInput.addEventListener("blur", () => scheduleReorder(), {
+                            once: true
+                        });
+                    }
+                    return;
+                }
+                if (Planet.LocalPlanet && Planet.LocalPlanet._pointerDown) {
+                    window.addEventListener("mouseup", () => scheduleReorder(), { once: true });
+                    return;
+                }
+                if (Planet.LocalPlanet && typeof Planet.LocalPlanet.updateProjects === "function") {
+                    Planet.LocalPlanet.updateProjects();
+                }
+            }, 0);
+        };
+
+        if (cardEl) {
+            cardEl.addEventListener("mousedown", () => {
+                if (Planet.LocalPlanet) {
+                    Planet.LocalPlanet._pointerDown = true;
+                }
+                window.addEventListener(
+                    "mouseup",
+                    () => {
+                        if (Planet.LocalPlanet) {
+                            Planet.LocalPlanet._pointerDown = false;
+                        }
+                    },
+                    { once: true }
+                );
+            });
+        }
+
+        projectInput.addEventListener("input", evt => {
             const projectId = this.id;
             const newName = evt.target.value;
+            pendingReorder = true;
             clearTimeout(this._renameTimers[projectId]);
             this._renameTimers[projectId] = setTimeout(() => {
                 Planet.ProjectStorage.renameProject(projectId, newName);
                 delete this._renameTimers[projectId];
             }, 400);
+        });
+
+        projectInput.addEventListener("blur", evt => {
+            if (!pendingReorder && !this._renameTimers[this.id]) {
+                return;
+            }
+            const projectId = this.id;
+            const newName = evt.target.value;
+            pendingReorder = false;
+            if (this._renameTimers[projectId]) {
+                clearTimeout(this._renameTimers[projectId]);
+                delete this._renameTimers[projectId];
+                if (this.ProjectData) {
+                    this.ProjectData.ProjectName = newName;
+                }
+                Planet.ProjectStorage.renameProject(projectId, newName);
+            }
+            if (Planet.LocalPlanet && Planet.LocalPlanet._pointerDown) {
+                window.addEventListener("mouseup", () => scheduleReorder(), { once: true });
+            } else {
+                scheduleReorder();
+            }
         });
 
         // set delete button listener
