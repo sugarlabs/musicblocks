@@ -43,7 +43,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -79,7 +79,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Set up Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22.x"
                   cache: "npm"
@@ -154,7 +154,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Use Node.js ${{ matrix.node-version }}
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: ${{ matrix.node-version }}
                   cache: "npm"
@@ -205,7 +205,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -253,7 +253,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -284,7 +284,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22"
                   cache: "npm"
@@ -335,7 +335,7 @@ jobs:
                   ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
             - name: Setup Node.js
-              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
                   node-version: "22"
 
