@@ -2560,6 +2560,59 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(4);
     });
 
+    test.each(["non-note boundary", "oscillator", "pitch mismatch"])(
+        "handles MIDI meter continuation with %s",
+        scenario => {
+            Singer.RhythmActions.doTie(0, "outerTie");
+            const pitches = scenario === "pitch mismatch" ? ["C", "C", "D", "D"] : ["C", "C"];
+            pitches.forEach((pitch, i) => {
+                const blk = `edge${i}`;
+                seedNoteBlock(singer, blk, pitch, 4, 4);
+                activityMock.blocks.blockList[blk] = {
+                    name: "newnote",
+                    midiMeterContinuation: i === 1,
+                    connections: [null, null, null, `edgeMeter${i}`]
+                };
+                activityMock.blocks.blockList[`edgeMeter${i}`] = {
+                    name: "meter",
+                    connections: [
+                        blk,
+                        null,
+                        null,
+                        i === 1 && scenario === "non-note boundary" ? "edgePrint" : `edge${i + 1}`
+                    ]
+                };
+                activityMock.blocks.blockList.edgePrint = { name: "print", connections: [] };
+                if (i === 1 && scenario !== "non-note boundary") {
+                    activityMock.blocks.blockList.edge2 = { name: "newnote" };
+                }
+                singer.inNoteBlock = [blk];
+                Singer.processNote(
+                    activityMock,
+                    4,
+                    i === 1 && scenario === "oscillator",
+                    blk,
+                    0,
+                    jest.fn()
+                );
+            });
+            const events = getScheduledEvents();
+            if (scenario === "pitch mismatch") {
+                expect(events.map(event => event.note)).toEqual(["C4", "D4"]);
+                expect(events.map(event => event.beatValue)).toEqual([0.5, 0.5]);
+                expect(activityMock.errorMsg).toHaveBeenCalledWith(
+                    "You can only tie notes of the same pitch. Did you mean to use slur?",
+                    "edge2"
+                );
+            } else {
+                expect(events).toHaveLength(1);
+                expect(events[0].note).toBe("C4");
+                expect(events[0].beatValue).toBeCloseTo(scenario === "oscillator" ? 0.254 : 0.5);
+            }
+            expect(singer.tieCarryOver).toBe(0);
+        }
+    );
+
     test("ordinary ties separated by tempo blocks retain pairwise playback", () => {
         Singer.RhythmActions.doTie(0, "outerTie");
         for (const blk of ["note1", "note2", "note3", "note4"]) {
