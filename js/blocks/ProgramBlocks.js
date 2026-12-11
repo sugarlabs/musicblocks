@@ -1252,30 +1252,132 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            // Make sure there is not another block already connected.
-            const c = activity.blocks.blockList[args[0]].connections[args[1]];
-            if (c !== null) {
-                if (activity.blocks.blockList[c].name === "hidden") {
-                    // Dock to the hidden block.
-                    args[0] = c;
-                    args[1] = 1;
-                } else {
-                    // Or disconnect the old connection.
-                    for (let i = 0; i < activity.blocks.blockList[c].connections.length; i++) {
-                        if (activity.blocks.blockList[c].connections[i] === args[0]) {
-                            activity.blocks.blockList[c].connections[i] = null;
-                            return;
-                        }
+            const hasDescendantTarget = (rootIdx, targets) => {
+                const stack = [rootIdx];
+                const visited = new Set();
+                while (stack.length > 0) {
+                    const currentIdx = stack.pop();
+                    if (visited.has(currentIdx)) {
+                        continue;
                     }
-
-                    activity.blocks.blockList[args[0]].connections[args[1]] = null;
+                    visited.add(currentIdx);
+                    const current = activity.blocks.blockList[currentIdx];
+                    if (!current || !Array.isArray(current.connections)) {
+                        continue;
+                    }
+                    // Scan child docks only (index >= 1); index 0 is the parent back-pointer.
+                    for (let i = 1; i < current.connections.length; i++) {
+                        const childIdx = current.connections[i];
+                        if (!Number.isInteger(childIdx)) {
+                            continue;
+                        }
+                        if (targets.has(childIdx)) {
+                            return true;
+                        }
+                        stack.push(childIdx);
+                    }
                 }
+                return false;
+            };
+
+            const clearConnection = (ownerIdx, targetIdx) => {
+                const owner = activity.blocks.blockList[ownerIdx];
+                if (!owner || !Array.isArray(owner.connections)) {
+                    return;
+                }
+                for (let i = 0; i < owner.connections.length; i++) {
+                    if (owner.connections[i] === targetIdx) {
+                        owner.connections[i] = null;
+                        break;
+                    }
+                }
+            };
+
+            // Reject replacing with an ancestor (or the target itself after hidden-block lookup).
+            const c = activity.blocks.blockList[args[0]].connections[args[1]];
+            const targets = new Set([args[0]]);
+            const hasHiddenTarget =
+                c !== null &&
+                activity.blocks.blockList[c] &&
+                activity.blocks.blockList[c].name === "hidden";
+            if (hasHiddenTarget) {
+                targets.add(c);
+            }
+            if (targets.has(args[2]) || hasDescendantTarget(args[2], targets)) {
+                activity.errorMsg(_("Cannot connect a block to its own ancestor."), blk);
+                return;
+            }
+
+            // Redirect to the hidden block first so any block already after it is disconnected.
+            if (hasHiddenTarget) {
+                args[0] = c;
+                args[1] = 1;
+            }
+
+            const occupant = activity.blocks.blockList[args[0]].connections[args[1]];
+            if (Number.isInteger(occupant)) {
+                clearConnection(occupant, args[0]);
+                activity.blocks.blockList[args[0]].connections[args[1]] = null;
+            }
+
+            // Disconnect the incoming block from its previous parent and record any enclosing clamp.
+            const prevParent = activity.blocks.blockList[args[2]].connections[0];
+            const hasClampHelpers =
+                typeof activity.blocks.insideExpandableBlock === "function" &&
+                Array.isArray(activity.blocks.clampBlocksToCheck) &&
+                typeof activity.blocks.adjustExpandableClampBlock === "function";
+            const prevClamp =
+                Number.isInteger(prevParent) && hasClampHelpers
+                    ? activity.blocks.insideExpandableBlock(args[2])
+                    : null;
+            if (Number.isInteger(prevParent)) {
+                clearConnection(prevParent, args[2]);
             }
 
             activity.blocks.blockList[args[0]].connections[args[1]] = args[2];
             activity.blocks.blockList[args[2]].connections[0] = args[0];
 
-            activity.blocks.adjustDocks(args[0], true);
+            const targetClamp = hasClampHelpers
+                ? activity.blocks.insideExpandableBlock(args[2])
+                : null;
+            if (Number.isInteger(prevClamp) || Number.isInteger(targetClamp)) {
+                const queuedClamps = new Set();
+                const queueEnclosingClamps = startClamp => {
+                    for (
+                        let clamp = startClamp;
+                        Number.isInteger(clamp);
+                        clamp = activity.blocks.insideExpandableBlock(clamp)
+                    ) {
+                        if (queuedClamps.has(clamp)) {
+                            continue;
+                        }
+                        queuedClamps.add(clamp);
+                        activity.blocks.clampBlocksToCheck.push([clamp, 0]);
+                        const clampBlock = activity.blocks.blockList[clamp];
+                        if (clampBlock && clampBlock.name === "ifthenelse") {
+                            activity.blocks.clampBlocksToCheck.push([clamp, 1]);
+                        }
+                    }
+                };
+
+                queueEnclosingClamps(prevClamp);
+                queueEnclosingClamps(targetClamp);
+                activity.blocks.adjustExpandableClampBlock();
+            }
+
+            const resolveDockRoot = blockIdx => {
+                if (typeof activity.blocks.findTopBlock !== "function") {
+                    return blockIdx;
+                }
+                const topIdx = activity.blocks.findTopBlock(blockIdx);
+                return Number.isInteger(topIdx) ? topIdx : blockIdx;
+            };
+
+            if (Number.isInteger(prevParent) && prevParent !== args[0]) {
+                activity.blocks.adjustDocks(resolveDockRoot(prevParent), true);
+            }
+
+            activity.blocks.adjustDocks(resolveDockRoot(args[0]), true);
         }
     }
 
