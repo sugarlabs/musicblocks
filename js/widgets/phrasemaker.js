@@ -1634,8 +1634,28 @@ class PhraseMaker {
         argBlock.updateCache();
     }
 
+    /**
+     * Resolves a block index and its block object from either an explicit block
+     * id or `this.columnBlocksMap[blockIndex][0]`, returning null if missing.
+     * @param {number} blockIndex - Row index in the matrix.
+     * @param {number|null} blk - Optional explicit block id.
+     * @returns {{ thisBlock: (number|null), block: (Object|null) }}
+     */
+    _resolveBlock(blockIndex, blk) {
+        const rowBlocks = this.columnBlocksMap && this.columnBlocksMap[blockIndex];
+        const thisBlock = blk !== null && blk !== undefined ? blk : rowBlocks && rowBlocks[0];
+        if (thisBlock === null || thisBlock === undefined) {
+            return { thisBlock: null, block: null };
+        }
+        const block = this.activity.blocks.blockList[thisBlock] || null;
+        return { thisBlock, block };
+    }
+
     _createMatrixGraphics2PieSubmenu(blockIndex, blk) {
         // A wheel for modifying 2-arg graphics blocks
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         const arcRadiusLabel = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
@@ -1699,13 +1719,6 @@ class PhraseMaker {
         this._blockLabelsWheel.titleRotateAngle = 90;
         this._blockLabelsWheel.animatetime = 0;
         this._blockLabelsWheel.createWheel(_blockLabels);
-
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-        const block = this.activity.blocks.blockList[thisBlock];
-        if (!block) return;
 
         const labelRect = this._labelcols[blockIndex].getBoundingClientRect();
         const x = labelRect.x;
@@ -1873,6 +1886,9 @@ class PhraseMaker {
      */
     _createMatrixGraphicsPieSubmenu(blockIndex, condition, blk) {
         // A wheel for modifying 1-arg blocks (graphics and hertz)
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         let valueLabel,
@@ -1971,13 +1987,6 @@ class PhraseMaker {
             this._blockLabelsWheel.titleRotateAngle = 90;
             this._blockLabelsWheel.animatetime = 0;
         }
-
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-        const block = this.activity.blocks.blockList[thisBlock];
-        if (!block) return;
 
         const labelRect = this._labelcols[blockIndex].getBoundingClientRect();
         const x = labelRect.x;
@@ -2850,7 +2859,7 @@ class PhraseMaker {
             }
 
             this.rowLabels.push(obj[1]);
-            this.rowArgs.push(Number(obj[2]));
+            this.rowArgs.push(Array.isArray(obj[2]) ? obj[2] : Number(obj[2]));
         }
 
         this._matrixHasTuplets = false; // Force regeneration of tuplet rows.
