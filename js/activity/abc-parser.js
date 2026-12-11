@@ -110,9 +110,35 @@ function _abcToStandardValue(pitchValue) {
     return octave;
 }
 
+// The abc prefix keeps this apart from mxml-parser's DOM-based _lyricTexts:
+// both files load as browser scripts, so their top-level helpers share a scope.
+//
+// A note's w: syllables. ABCJS gives element.lyric one entry per verse, each
+// { syllable, divider }. A "-" divider means the word continues on the next
+// note, which Music Blocks' lyric convention writes as a trailing hyphen, the
+// same shape the MusicXML importer uses. An empty syllable is a melisma or a
+// skipped verse slot and adds no line rather than a blank print.
+function _abcLyricTexts(element) {
+    if (!Array.isArray(element?.lyric)) {
+        return [];
+    }
+
+    const texts = [];
+    for (const verse of element.lyric) {
+        const syllable = typeof verse?.syllable === "string" ? verse.syllable : "";
+        if (syllable === "") {
+            continue;
+        }
+        texts.push(verse.divider === "-" && !syllable.endsWith("-") ? syllable + "-" : syllable);
+    }
+    return texts;
+}
+
 // Creates the newnote block for one ABC note, rest or chord: a pitch block
 // (pitch, notename, octave) for each note of the chord, chained inside the
-// newnote's clamp, or a rest2 when there are none.
+// newnote's clamp, or a rest2 when there are none. Lyrics are print blocks
+// nested between the note's vspace and its content, one per verse, which is
+// how Music Blocks writes and reads a lyric (see issue #948).
 function _createPitchBlocks(
     chord,
     blockId,
@@ -120,10 +146,13 @@ function _createPitchBlocks(
     keySignature,
     actionBlock,
     inlineAccidentals,
-    octaveShift = 0
+    octaveShift = 0,
+    lyrics = []
 ) {
     const duration = toFraction(pitchDuration);
-    const hiddenBlockId = blockId + 5 + (chord.length ? 3 * chord.length : 1);
+    const contentStartId = blockId + 5 + lyrics.length * 2;
+    const contentPrevId = lyrics.length === 0 ? blockId + 4 : contentStartId - 2;
+    const hiddenBlockId = contentStartId + (chord.length ? 3 * chord.length : 1);
     const hasQuarterTone = inlineAccidentals.some(
         accidental => _ABC_QUARTER_TONE_CENTS[accidental] !== undefined
     );
@@ -139,11 +168,21 @@ function _createPitchBlocks(
         [blockId + 1, "divide", 0, 0, [blockId, blockId + 2, blockId + 3]],
         [blockId + 2, ["number", { value: duration[0] }], 0, 0, [blockId + 1]],
         [blockId + 3, ["number", { value: duration[1] }], 0, 0, [blockId + 1]],
-        [blockId + 4, "vspace", 0, 0, [blockId, blockId + 5]]
+        [blockId + 4, "vspace", 0, 0, [blockId, lyrics.length === 0 ? contentStartId : blockId + 5]]
     ];
 
+    lyrics.forEach((text, index) => {
+        const printId = blockId + 5 + index * 2;
+        const previous = index === 0 ? blockId + 4 : printId - 2;
+        const next = index === lyrics.length - 1 ? contentStartId : printId + 2;
+        noteBlocks.push(
+            [printId, "print", 0, 0, [previous, printId + 1, next]],
+            [printId + 1, ["text", { value: text }], 0, 0, [printId]]
+        );
+    });
+
     chord.forEach((pitch, i) => {
-        const id = blockId + 5 + 3 * i;
+        const id = contentStartId + 3 * i;
         const adjustedNote = _adjustPitch(
             pitch.name,
             keySignature,
@@ -157,7 +196,7 @@ function _createPitchBlocks(
                 0,
                 0,
                 [
-                    i === 0 ? blockId + 4 : id - 3,
+                    i === 0 ? contentPrevId : id - 3,
                     id + 1,
                     id + 2,
                     i === chord.length - 1 ? null : id + 3
@@ -185,7 +224,7 @@ function _createPitchBlocks(
         );
     });
     if (chord.length === 0) {
-        noteBlocks.push([blockId + 5, "rest2", 0, 0, [blockId + 4, null]]);
+        noteBlocks.push([contentStartId, "rest2", 0, 0, [contentPrevId, null]]);
     }
 
     noteBlocks.push([hiddenBlockId, "hidden", 0, 0, [blockId, hiddenBlockId + 1]]);
@@ -650,7 +689,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                             (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift,
+                        _abcLyricTexts(element)
                     );
                 }
                 let nextId = noteId;
@@ -669,7 +710,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         change.duration - elapsed,
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift,
+                        elapsed === 0 ? _abcLyricTexts(element) : undefined
                     );
                     if (tie && elapsed > 0) {
                         actionBlock[noteStart][1][1].abcTempoContinuation = true;
