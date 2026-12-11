@@ -249,6 +249,93 @@ class BlockDragController {
     }
 
     /**
+     * Returns whether a candidate target block can receive a docked block.
+     * @param {object} targetBlock - Candidate target Block instance.
+     * @private
+     * @returns {boolean}
+     */
+    _isUsableTargetBlock(targetBlock) {
+        if (
+            !targetBlock ||
+            targetBlock.trash ||
+            targetBlock.inCollapsed ||
+            !targetBlock.container
+        ) {
+            return false;
+        }
+
+        if (typeof targetBlock.isCollapsible === "function" && targetBlock.isCollapsible()) {
+            if (
+                typeof targetBlock.isInlineCollapsible === "function" &&
+                !targetBlock.isInlineCollapsible()
+            ) {
+                if (targetBlock.collapsed) {
+                    return false;
+                }
+            }
+        }
+
+        return Boolean(targetBlock.connections && targetBlock.docks);
+    }
+
+    /**
+     * Returns the first connection slot index inspected on a candidate target block.
+     * @param {object} targetBlock - Candidate target Block instance.
+     * @private
+     * @returns {number}
+     */
+    _getDockStartIndex(targetBlock) {
+        if (
+            typeof targetBlock.isInlineCollapsible === "function" &&
+            targetBlock.isInlineCollapsible() &&
+            targetBlock.collapsed
+        ) {
+            return targetBlock.connections.length - 1;
+        }
+        return 1;
+    }
+
+    /**
+     * Returns whether slot `i` on `targetBlock` can accept a dock of type `blkType`.
+     * @param {object} targetBlock - Candidate target Block instance.
+     * @param {number} i - Connection/dock index on `targetBlock`.
+     * @param {string} blkType - Dock type of the moving block's top dock (`docks[0][2]`).
+     * @private
+     * @returns {boolean}
+     */
+    _isUsableTargetDock(targetBlock, i, blkType) {
+        const blocks = this.blocks;
+        if (
+            i === targetBlock.connections.length - 1 &&
+            targetBlock.connections[i] !== null &&
+            blocks.blockList[targetBlock.connections[i]] &&
+            blocks.blockList[targetBlock.connections[i]].isNoHitBlock()
+        ) {
+            return false;
+        }
+        if (
+            ["backward", "status"].includes(targetBlock.name) &&
+            i === 1 &&
+            targetBlock.connections[1] !== null &&
+            blocks.blockList[targetBlock.connections[1]] &&
+            blocks.blockList[targetBlock.connections[1]].isNoHitBlock()
+        ) {
+            return false;
+        }
+        if (
+            targetBlock.name === "action" &&
+            i === 2 &&
+            targetBlock.connections[2] !== null &&
+            blocks.blockList[targetBlock.connections[2]] &&
+            blocks.blockList[targetBlock.connections[2]].isNoHitBlock()
+        ) {
+            return false;
+        }
+
+        return blocks._testConnectionType(blkType, targetBlock.docks[i][2]);
+    }
+
+    /**
      * Find candidate block and connection to snap to while dragging thisBlock.
      * Returns candidate details or null if no compatible dock is in range.
      * @param {number} thisBlock - index of dragged block
@@ -288,64 +375,16 @@ class BlockDragController {
             if (b === thisBlock) continue;
 
             const targetBlock = blocks.blockList[b];
-            if (
-                !targetBlock ||
-                targetBlock.trash ||
-                targetBlock.inCollapsed ||
-                !targetBlock.container
-            ) {
+            if (!this._isUsableTargetBlock(targetBlock)) {
                 continue;
             }
 
-            if (typeof targetBlock.isCollapsible === "function" && targetBlock.isCollapsible()) {
-                if (
-                    typeof targetBlock.isInlineCollapsible === "function" &&
-                    !targetBlock.isInlineCollapsible()
-                ) {
-                    if (targetBlock.collapsed) continue;
-                }
-            }
-
-            if (!targetBlock.connections || !targetBlock.docks) continue;
-
-            let start = 1;
-            if (
-                typeof targetBlock.isInlineCollapsible === "function" &&
-                targetBlock.isInlineCollapsible() &&
-                targetBlock.collapsed
-            ) {
-                start = targetBlock.connections.length - 1;
-            }
+            const start = this._getDockStartIndex(targetBlock);
 
             for (let i = start; i < targetBlock.connections.length; i++) {
                 if (i >= targetBlock.docks.length) break;
 
-                if (
-                    i === targetBlock.connections.length - 1 &&
-                    targetBlock.connections[i] !== null &&
-                    blocks.blockList[targetBlock.connections[i]] &&
-                    blocks.blockList[targetBlock.connections[i]].isNoHitBlock()
-                ) {
-                    continue;
-                } else if (
-                    ["backward", "status"].includes(targetBlock.name) &&
-                    i === 1 &&
-                    targetBlock.connections[1] !== null &&
-                    blocks.blockList[targetBlock.connections[1]] &&
-                    blocks.blockList[targetBlock.connections[1]].isNoHitBlock()
-                ) {
-                    continue;
-                } else if (
-                    targetBlock.name === "action" &&
-                    i === 2 &&
-                    targetBlock.connections[2] !== null &&
-                    blocks.blockList[targetBlock.connections[2]] &&
-                    blocks.blockList[targetBlock.connections[2]].isNoHitBlock()
-                ) {
-                    continue;
-                }
-
-                if (blocks._testConnectionType(blkType, targetBlock.docks[i][2])) {
+                if (this._isUsableTargetDock(targetBlock, i, blkType)) {
                     const x2 = targetBlock.container.x + targetBlock.docks[i][0];
                     const y2 = targetBlock.container.y + targetBlock.docks[i][1];
                     const dist = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
@@ -366,12 +405,413 @@ class BlockDragController {
     }
 
     /**
+     * Whether block `blk` may not be dragged out of its note: a Silence block, the vspace
+     * attached to one, or any block above one in its stack. This is the rule the pointer
+     * applies when a block is picked up, so keyboard moves honour it too.
+     * @param {number} blk - Block index.
+     * @public
+     * @returns {boolean}
+     */
+    isSilenceProtected(blk) {
+        const blockList = this.blocks.blockList;
+        const block = blockList && blockList[blk];
+        if (!block) {
+            return false;
+        }
+        if (block.name === "rest2") {
+            return true;
+        }
+        let check = this._stackSuccessor(block);
+        for (let guard = 0; check && guard < blockList.length; guard++) {
+            if (check.name === "rest2") {
+                return true;
+            }
+            check = this._stackSuccessor(check);
+        }
+        return false;
+    }
+
+    /**
+     * The block that follows `b` in its stack. A flow block's successor is the connection
+     * behind its closing flow dock; everything before that is an argument or clamp body, and a
+     * value block has only its parent. Some flow blocks (vspace, case) use their own dock
+     * types for the same two ends.
+     * @param {Object} b - A block.
+     * @private
+     * @returns {Object|null}
+     */
+    _stackSuccessor(b) {
+        const flowTop = ["out", "vspaceout", "caseout"];
+        const flowBottom = ["in", "vspacein", "casein"];
+        if (!b || !b.connections || !b.docks || !b.docks[0] || !flowTop.includes(b.docks[0][2])) {
+            return null;
+        }
+        const last = Math.min(b.connections.length, b.docks.length) - 1;
+        if (last < 1 || !flowBottom.includes(b.docks[last][2])) {
+            return null;
+        }
+        return this.blocks.blockList[b.connections[last]] || null;
+    }
+
+    /**
+     * Count the blocks that follow `blk` in its own stack, not counting its arguments or the
+     * contents of its clamps.
+     * @param {number} blk - Block index.
+     * @public
+     * @returns {number}
+     */
+    countBlocksBelow(blk) {
+        const blockList = this.blocks.blockList;
+        let count = 0;
+        let check = this._stackSuccessor(blockList && blockList[blk]);
+        for (let guard = 0; check && guard < blockList.length; guard++) {
+            count += 1;
+            check = this._stackSuccessor(check);
+        }
+        return count;
+    }
+
+    /**
+     * Find all legal keyboard drop targets across the workspace for block `blk`.
+     * Ignores distance, excludes `blk`'s own drag group, orders stacks in reading
+     * order (with the current dock first if connected). An attached block gets a final
+     * `{ ownStack: true }`; a block that is already a stack of its own gets a first
+     * `{ stay: true }`. Returns no targets for a block that may not be moved.
+     * @param {number} blk - Block index to move.
+     * @public
+     * @returns {Array<{ targetBlock: number, connectionIndex: number, dockX: number, dockY: number } | { ownStack: true }>}
+     */
+    findKeyboardDropTargets(blk) {
+        const blocks = this.blocks;
+        if (blk === null || blk === undefined || !blocks.blockList || !blocks.blockList[blk]) {
+            return [];
+        }
+
+        const myBlock = blocks.blockList[blk];
+        if (
+            !myBlock.docks ||
+            myBlock.docks.length === 0 ||
+            !myBlock.docks[0] ||
+            !myBlock.container
+        ) {
+            return [];
+        }
+        // Hat blocks (Start, Action, ...) have no top dock, so they cannot be placed anywhere.
+        if (myBlock.docks[0][2] === "unavailable" || this.isSilenceProtected(blk)) {
+            return [];
+        }
+
+        this.findDragGroup(blk);
+        const excluded = new Set(blocks.dragGroup);
+        excluded.add(blk);
+
+        const blkType = myBlock.docks[0][2];
+        const targets = [];
+
+        for (let b = 0; b < blocks.blockList.length; b++) {
+            if (excluded.has(b)) continue;
+
+            const targetBlock = blocks.blockList[b];
+            if (!this._isUsableTargetBlock(targetBlock)) continue;
+
+            const start = this._getDockStartIndex(targetBlock);
+            for (let i = start; i < targetBlock.connections.length; i++) {
+                if (i >= targetBlock.docks.length) break;
+
+                if (this._isUsableTargetDock(targetBlock, i, blkType)) {
+                    targets.push({
+                        targetBlock: b,
+                        connectionIndex: i,
+                        dockX: targetBlock.container.x + targetBlock.docks[i][0],
+                        dockY: targetBlock.container.y + targetBlock.docks[i][1]
+                    });
+                }
+            }
+        }
+
+        const isConnected =
+            myBlock.connections &&
+            myBlock.connections[0] !== null &&
+            myBlock.connections[0] !== undefined;
+        const currentParent = isConnected ? myBlock.connections[0] : null;
+        const isCurrentTarget = t =>
+            isConnected &&
+            t.targetBlock === currentParent &&
+            blocks.blockList[currentParent] &&
+            blocks.blockList[currentParent].connections &&
+            blocks.blockList[currentParent].connections[t.connectionIndex] === blk;
+
+        const topByBlock = new Map();
+        const getTopInfo = blockIdx => {
+            if (!topByBlock.has(blockIdx)) {
+                const topIdx =
+                    typeof blocks.findTopBlock === "function"
+                        ? blocks.findTopBlock(blockIdx)
+                        : blockIdx;
+                const resolvedIdx =
+                    topIdx !== null && topIdx !== undefined && blocks.blockList[topIdx]?.container
+                        ? topIdx
+                        : blockIdx;
+                topByBlock.set(blockIdx, {
+                    idx: resolvedIdx,
+                    container: blocks.blockList[resolvedIdx].container
+                });
+            }
+            return topByBlock.get(blockIdx);
+        };
+        for (let t = 0; t < targets.length; t++) {
+            getTopInfo(targets[t].targetBlock);
+        }
+
+        targets.sort((a, b) => {
+            const aCurrent = isCurrentTarget(a);
+            const bCurrent = isCurrentTarget(b);
+            if (aCurrent !== bCurrent) {
+                return aCurrent ? -1 : 1;
+            }
+            const topA = topByBlock.get(a.targetBlock);
+            const topB = topByBlock.get(b.targetBlock);
+            if (topA.container.y !== topB.container.y) {
+                return topA.container.y - topB.container.y;
+            }
+            if (topA.container.x !== topB.container.x) {
+                return topA.container.x - topB.container.x;
+            }
+            if (topA.idx !== topB.idx) {
+                return topA.idx - topB.idx;
+            }
+            if (a.dockY !== b.dockY) {
+                return a.dockY - b.dockY;
+            }
+            if (a.dockX !== b.dockX) {
+                return a.dockX - b.dockX;
+            }
+            if (a.targetBlock !== b.targetBlock) {
+                return a.targetBlock - b.targetBlock;
+            }
+            return a.connectionIndex - b.connectionIndex;
+        });
+
+        if (isConnected) {
+            targets.push({ ownStack: true });
+        } else {
+            // A block that is already a stack of its own starts at "where it is now", so
+            // picking it up and dropping it straight away changes nothing.
+            targets.unshift({ stay: true });
+            if (targets.length === 1) {
+                return [];
+            }
+        }
+
+        return targets;
+    }
+
+    /**
+     * Find where to put block `blk` and its group when it is detached into a stack of its own:
+     * the closest free space beside where it is now that is also on screen. Falls back to the
+     * right of every block in the workspace when no such space is found.
+     * @param {number} blk - Block index (its drag group must already be computed).
+     * @private
+     * @returns {{ dx: number, dy: number }}
+     */
+    _findFreeOffset(blk) {
+        const blocks = this.blocks;
+        const myBlock = blocks.blockList[blk];
+        const group = new Set(blocks.dragGroup);
+        group.add(blk);
+        const boxOf = block => {
+            const scaleX = Math.abs(block.container.scaleX || 1);
+            const scaleY = Math.abs(block.container.scaleY || 1);
+            const width = typeof block.width === "number" ? block.width * scaleX : 0;
+            const height = typeof block.height === "number" ? block.height * scaleY : 0;
+            return {
+                left: block.container.x,
+                top: block.container.y,
+                right: block.container.x + width,
+                bottom: block.container.y + height
+            };
+        };
+        let mine = null;
+        const others = [];
+        let maxRight = myBlock.container.x + myBlock.docks[0][0];
+        for (let b = 0; b < blocks.blockList.length; b++) {
+            const block = blocks.blockList[b];
+            if (!block || block.trash || !block.container) continue;
+            const box = boxOf(block);
+            if (group.has(b)) {
+                mine = mine
+                    ? {
+                          left: Math.min(mine.left, box.left),
+                          top: Math.min(mine.top, box.top),
+                          right: Math.max(mine.right, box.right),
+                          bottom: Math.max(mine.bottom, box.bottom)
+                      }
+                    : box;
+                continue;
+            }
+            others.push(box);
+            maxRight = Math.max(maxRight, box.right);
+            if (Array.isArray(block.docks)) {
+                for (let d = 0; d < block.docks.length; d++) {
+                    if (block.docks[d]) {
+                        maxRight = Math.max(maxRight, block.container.x + block.docks[d][0]);
+                    }
+                }
+            }
+        }
+
+        const minDistSq =
+            (MINIMUMDOCKDISTANCE / DEFAULTBLOCKSCALE) * (blocks.blockScale || DEFAULTBLOCKSCALE);
+        const margin = Math.max(80, Math.ceil(Math.sqrt(Math.max(0, minDistSq))) + 40);
+
+        if (mine) {
+            const width = mine.right - mine.left;
+            const height = mine.bottom - mine.top;
+            const view =
+                typeof blocks._getWorkspaceViewport === "function"
+                    ? blocks._getWorkspaceViewport()
+                    : null;
+            // Keep a margin around every other block so the dropped group cannot land within
+            // snapping range of one of their docks and attach itself by accident.
+            const isFree = (left, top) =>
+                !others.some(
+                    o =>
+                        left < o.right + margin &&
+                        left + width > o.left - margin &&
+                        top < o.bottom + margin &&
+                        top + height > o.top - margin
+                );
+            const isVisible = (left, top) =>
+                !view ||
+                (left >= view.left &&
+                    top >= view.top &&
+                    left + width <= view.right &&
+                    top + height <= view.bottom);
+            // Beside it first, then in the same column further up or down.
+            const lefts = [mine.right + margin, mine.left - width - margin, mine.left];
+            for (let row = 0; row <= 20; row++) {
+                const tops =
+                    row === 0 ? [mine.top] : [mine.top + row * margin, mine.top - row * margin];
+                for (const top of tops) {
+                    for (const left of lefts) {
+                        if (row === 0 && left === mine.left) continue;
+                        if (isFree(left, top) && isVisible(left, top)) {
+                            return { dx: left - mine.left, dy: top - mine.top };
+                        }
+                    }
+                }
+            }
+        }
+        return { dx: maxRight + margin - (myBlock.container.x + myBlock.docks[0][0]), dy: 0 };
+    }
+
+    /**
+     * Drop block `blk` (and its attached group) onto a chosen keyboard target,
+     * recomputing coordinates from live workspace positions and settling docks
+     * like a mouse drop. Returns `false` if the target is no longer valid.
+     * @param {number} blk - Block index to drop.
+     * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean }} target
+     * @public
+     * @returns {Promise<boolean>}
+     */
+    async dropBlockAtTarget(blk, target) {
+        const blocks = this.blocks;
+        if (!target || blk === null || blk === undefined || !blocks.blockList) {
+            if (typeof blocks?.hideSnapIndicator === "function") {
+                blocks.hideSnapIndicator();
+            }
+            return false;
+        }
+        const myBlock = blocks.blockList[blk];
+        if (
+            !myBlock ||
+            myBlock.trash ||
+            !myBlock.container ||
+            !myBlock.docks ||
+            myBlock.docks.length === 0 ||
+            !myBlock.docks[0] ||
+            this.isSilenceProtected(blk)
+        ) {
+            if (typeof blocks.hideSnapIndicator === "function") {
+                blocks.hideSnapIndicator();
+            }
+            return false;
+        }
+
+        let dx = 0;
+        let dy = 0;
+
+        if (target.stay) {
+            // Already a stack of its own: nothing moves and nothing is added to the undo history.
+            if (typeof blocks.hideSnapIndicator === "function") {
+                blocks.hideSnapIndicator();
+            }
+            return true;
+        }
+
+        if (target.ownStack) {
+            this.findDragGroup(blk);
+            const offset = this._findFreeOffset(blk);
+            dx = offset.dx;
+            dy = offset.dy;
+        } else {
+            this.findDragGroup(blk);
+            const excluded = new Set(blocks.dragGroup);
+            excluded.add(blk);
+
+            const targetBlock = blocks.blockList[target.targetBlock];
+            const slot = target.connectionIndex;
+            const dockUsable =
+                !excluded.has(target.targetBlock) &&
+                this._isUsableTargetBlock(targetBlock) &&
+                Number.isInteger(slot) &&
+                slot >= this._getDockStartIndex(targetBlock) &&
+                slot < targetBlock.connections.length &&
+                slot < targetBlock.docks.length &&
+                this._isUsableTargetDock(targetBlock, slot, myBlock.docks[0][2]);
+
+            if (!dockUsable) {
+                if (typeof blocks.hideSnapIndicator === "function") {
+                    blocks.hideSnapIndicator();
+                }
+                return false;
+            }
+
+            const dockX = targetBlock.container.x + targetBlock.docks[slot][0];
+            const dockY = targetBlock.container.y + targetBlock.docks[slot][1];
+            dx = dockX - (myBlock.container.x + myBlock.docks[0][0]);
+            dy = dockY - (myBlock.container.y + myBlock.docks[0][1]);
+        }
+
+        blocks.dragStartX = myBlock.container.x;
+        blocks.dragStartY = myBlock.container.y;
+        blocks.moveStackRelative(blk, dx, dy);
+
+        const result = blocks.blockMoved(blk, true, target.ownStack ? null : target);
+        if (result && typeof result.then === "function") {
+            await result;
+        }
+        const topBlock = typeof blocks.findTopBlock === "function" ? blocks.findTopBlock(blk) : blk;
+        blocks.adjustDocks(topBlock ?? blk, true);
+        if (typeof blocks.hideSnapIndicator === "function") {
+            blocks.hideSnapIndicator();
+        }
+        return true;
+    }
+
+    /**
      * Handle connections when blocks are moved.
      * @param - thisBlock -new variable
+     * @param {boolean} [recordDockChange] - Also record the move in the undo history when the
+     *   block ends up docked somewhere else without having moved on the canvas, as happens
+     *   when a keyboard drop lands on a dock at the block's own position.
+     * @param {{ targetBlock: number, connectionIndex: number } | null} [preferredTarget] - The dock
+     *   a keyboard drop chose. When several docks sit at the same spot it wins the tie, instead
+     *   of the first one found; pointer drops leave it unset and keep nearest-dock selection.
      * @public
      * @returns {void}
      */
-    async blockMoved(thisBlock) {
+    async blockMoved(thisBlock, recordDockChange = false, preferredTarget = null) {
         const blocks = this.blocks;
         if (typeof blocks.hideSnapIndicator === "function") {
             blocks.hideSnapIndicator();
@@ -383,6 +823,7 @@ class BlockDragController {
             const myBlock = blocks.blockList[thisBlock];
             if (myBlock && myBlock.container) {
                 if (
+                    recordDockChange ||
                     myBlock.container.x !== blocks.dragStartX ||
                     myBlock.container.y !== blocks.dragStartY
                 ) {
@@ -671,7 +1112,11 @@ class BlockDragController {
                     const x2 = blocks.blockList[b].container.x + blocks.blockList[b].docks[i][0];
                     const y2 = blocks.blockList[b].container.y + blocks.blockList[b].docks[i][1];
                     const dist = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
-                    if (dist < min) {
+                    const isPreferred =
+                        preferredTarget !== null &&
+                        preferredTarget.targetBlock === b &&
+                        preferredTarget.connectionIndex === i;
+                    if (dist < min || (isPreferred && dist === min)) {
                         newBlock = b;
                         newConnection = i;
                         min = dist;
@@ -1193,8 +1638,11 @@ class BlockDragController {
         blocks.activity.refreshCanvas();
         if (move) {
             move.to = blocks.dockOf(myBlock);
-            blocks.actionHistory.push(move);
-            blocks.redoActionHistory = [];
+            const sameDock = move.to.parent === move.from.parent && move.to.slot === move.from.slot;
+            if (move.oldX !== move.newX || move.oldY !== move.newY || !sameDock) {
+                blocks.actionHistory.push(move);
+                blocks.redoActionHistory = [];
+            }
         }
 
         if (blocks.activity.turtles.running()) {
@@ -1224,6 +1672,10 @@ const setupBlockDragController = blocks => {
     blocks.moveBlockRelativeBatched = (...args) => controller.moveBlockRelativeBatched(...args);
     blocks.moveStackRelative = (...args) => controller.moveStackRelative(...args);
     blocks.findDockCandidate = (...args) => controller.findDockCandidate(...args);
+    blocks.findKeyboardDropTargets = (...args) => controller.findKeyboardDropTargets(...args);
+    blocks.dropBlockAtTarget = (...args) => controller.dropBlockAtTarget(...args);
+    blocks.isSilenceProtected = (...args) => controller.isSilenceProtected(...args);
+    blocks.countBlocksBelow = (...args) => controller.countBlocksBelow(...args);
 
     return controller;
 };

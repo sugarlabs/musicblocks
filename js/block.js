@@ -17,10 +17,10 @@
    createjs, DEFAULTACCIDENTAL, DEFAULTDRUM, DEFAULTEFFECT,
    DEFAULTFILTERTYPE, DEFAULTINTERVAL, DEFAULTINVERT, DEFAULTMODE,
    DEFAULTNOISE, DEFAULTOSCILLATORTYPE, DEFAULTTEMPERAMENT,
-   DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
+   announceToScreenReader, DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
    DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR, docById, DOUBLEFLAT,
    DOUBLESHARP, DRUMNAMES, EASTINDIANSOLFNOTES, EFFECTSNAMES,
-    EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
+    ErrorHandler, EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
    getModeNumbers, getNoiseName, getTemperament, getTemperamentKeys,
     getTemperamentsList, getTextWidth, hideDOMLabel, HIGHLIGHTSTROKECOLORS,
     i18nSolfege, INVERTMODES, isCustomTemperament, isEquallyTempered, last, MEDIASAFEAREA,
@@ -93,6 +93,24 @@ const STRINGLEN = 9;
  * @type {number}
  */
 const LONGPRESSTIME = 1500;
+
+/**
+ * Vertical flow dock types (including the switch/case docks), as opposed to argument docks.
+ * @type {Set<string>}
+ */
+const FLOW_DOCK_TYPES = new Set(["in", "out", "vspacein", "vspaceout", "casein", "caseout"]);
+
+/**
+ * Formats a localized template containing `%s` placeholders sequentially.
+ * @param {string} template - Translated string template.
+ * @param {...string} args - Replacement values.
+ * @returns {string}
+ * @private
+ */
+const _formatMessage = (template, ...args) => {
+    let idx = 0;
+    return template.replace(/%s/g, () => (idx < args.length ? args[idx++] : "%s"));
+};
 
 /**
  * Async function to create bitmap from SVG data.
@@ -5591,6 +5609,299 @@ class Block {
     }
 
     /**
+     * Announces a message to screen readers when the announcer helper is available.
+     * @param {string} msg - Message to announce.
+     * @param {{interrupt?: boolean}} [options] - Passed to announceToScreenReader.
+     * @private
+     * @returns {void}
+     */
+    _announceScreenReader(msg, options = { interrupt: false }) {
+        if (typeof announceToScreenReader === "function") {
+            announceToScreenReader(msg, options);
+        }
+    }
+
+    /**
+     * Formats a keyboard drop target into a whole-sentence screen-reader label.
+     * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean }} target
+     * @private
+     * @returns {string}
+     */
+    _formatKeyboardDropTarget(target) {
+        if (!target) {
+            return "";
+        }
+        if (target.stay) {
+            return _("where it is now");
+        }
+        if (target.ownStack) {
+            return _("on its own, as a new stack");
+        }
+        const blockList = this.blocks && this.blocks.blockList;
+        const targetBlock = blockList ? blockList[target.targetBlock] : null;
+        if (!targetBlock) {
+            return "";
+        }
+        const labelOf = block =>
+            typeof block.getAccessibleLabel === "function"
+                ? block.getAccessibleLabel()
+                : block.name || "block";
+        // A hidden connector has no artwork and no accessible element, and a spacer (vspace)
+        // has no readable name, so name the block it hangs from, which is what the listener
+        // can find in the workspace.
+        let labelBlock = targetBlock;
+        // The slot of labelBlock that the connector we walked up from hangs in.
+        let slotIndex = target.connectionIndex;
+        let walked = false;
+        for (
+            let guard = 0;
+            guard < 10 &&
+            labelBlock &&
+            ["hidden", "hiddennoflow", "vspace"].includes(labelBlock.name) &&
+            labelBlock.connections &&
+            blockList[labelBlock.connections[0]];
+            guard++
+        ) {
+            const parent = blockList[labelBlock.connections[0]];
+            const slot = parent.connections
+                ? parent.connections.indexOf(blockList.indexOf(labelBlock))
+                : -1;
+            slotIndex = slot === -1 ? slotIndex : slot;
+            walked = true;
+            labelBlock = parent;
+        }
+        const targetLabel = labelOf(labelBlock);
+        const dock = targetBlock.docks && targetBlock.docks[target.connectionIndex];
+        const dockType = dock ? dock[2] : "";
+
+        if (FLOW_DOCK_TYPES.has(dockType)) {
+            // A connector that opens a clamp body is announced as inside that clamp, not after
+            // it: the slot it hangs in on the block we named is what tells them apart.
+            const owner = walked ? labelBlock : targetBlock;
+            const ownerSlot = walked ? slotIndex : target.connectionIndex;
+            const ownerDock = owner.docks && owner.docks[ownerSlot];
+            if (
+                ownerSlot === owner.connections.length - 1 ||
+                !ownerDock ||
+                !FLOW_DOCK_TYPES.has(ownerDock[2])
+            ) {
+                return _formatMessage(_("after %s"), targetLabel);
+            }
+            let bodyCount = 0;
+            let bodyIndex = 0;
+            for (let i = 1; i < owner.connections.length - 1; i++) {
+                const candidateDock = owner.docks && owner.docks[i];
+                if (candidateDock && FLOW_DOCK_TYPES.has(candidateDock[2])) {
+                    bodyCount += 1;
+                    if (i === ownerSlot) {
+                        bodyIndex = bodyCount;
+                    }
+                }
+            }
+            if (bodyCount > 1) {
+                return _formatMessage(
+                    _("inside %s, section %s, at the start"),
+                    targetLabel,
+                    String(bodyIndex)
+                );
+            }
+            return _formatMessage(_("inside %s, at the start"), targetLabel);
+        }
+
+        let argNum = 0;
+        for (let i = 1; i <= target.connectionIndex; i++) {
+            const candidateDock = targetBlock.docks && targetBlock.docks[i];
+            if (!candidateDock || !FLOW_DOCK_TYPES.has(candidateDock[2])) {
+                argNum += 1;
+            }
+        }
+        const occupantIdx = targetBlock.connections
+            ? targetBlock.connections[target.connectionIndex]
+            : null;
+        const occupant =
+            occupantIdx !== null &&
+            occupantIdx !== undefined &&
+            occupantIdx !== this.blockIndex &&
+            blockList
+                ? blockList[occupantIdx]
+                : null;
+        if (occupant) {
+            const occupantLabel =
+                typeof occupant.getAccessibleLabel === "function"
+                    ? occupant.getAccessibleLabel()
+                    : occupant.name || "block";
+            // An argument clamp keeps the occupant and puts the new block in the slot below it;
+            // only its name slot (connection 1) is a true replacement.
+            const insertsBelow =
+                typeof targetBlock.isArgClamp === "function" &&
+                targetBlock.isArgClamp() &&
+                !(
+                    typeof targetBlock.isArgumentLikeBlock === "function" &&
+                    targetBlock.isArgumentLikeBlock() &&
+                    target.connectionIndex === 1
+                );
+            if (insertsBelow) {
+                return _formatMessage(
+                    _("argument %s of %s, below %s"),
+                    String(argNum + 1),
+                    targetLabel,
+                    occupantLabel
+                );
+            }
+            return _formatMessage(
+                _("argument %s of %s, replacing %s"),
+                String(argNum),
+                targetLabel,
+                occupantLabel
+            );
+        }
+        return _formatMessage(_("argument %s of %s"), String(argNum), targetLabel);
+    }
+
+    /**
+     * Updates the canvas snap indicator for the currently selected keyboard drop target.
+     * @param {{ targetBlock?: number, connectionIndex?: number, ownStack?: boolean } | null} target
+     * @private
+     * @returns {void}
+     */
+    _updateKeyboardMoveIndicator(target) {
+        if (!this.blocks) {
+            return;
+        }
+        if (!target || target.ownStack) {
+            if (typeof this.blocks.hideSnapIndicator === "function") {
+                this.blocks.hideSnapIndicator();
+            }
+        } else if (typeof this.blocks.showSnapIndicator === "function") {
+            this.blocks.showSnapIndicator(target);
+        }
+        // The indicator moves without anything else asking for a frame.
+        if (this.activity && typeof this.activity.refreshCanvas === "function") {
+            this.activity.refreshCanvas();
+        }
+    }
+
+    /**
+     * Enters keyboard carrying mode for this block if valid drop targets exist.
+     * @private
+     * @returns {void}
+     */
+    _startKeyboardMove() {
+        if (!this.blocks || typeof this.blocks.findKeyboardDropTargets !== "function") {
+            return;
+        }
+        // A drop can still be settling its connections; moving again now could leave a block
+        // linked to two parents.
+        if (this.blocks._keyboardDropPending) {
+            return;
+        }
+        const targets = this.blocks.findKeyboardDropTargets(this.blockIndex);
+        if (!targets || targets.length === 0) {
+            this._announceScreenReader(_("Nowhere to move this block."), { interrupt: true });
+            return;
+        }
+
+        this.blocks._keyboardMove = { blk: this.blockIndex, targets, index: 0 };
+        const firstTarget = targets[0];
+        this._updateKeyboardMoveIndicator(firstTarget);
+
+        const label = this.getAccessibleLabel();
+        // Only the blocks that follow in the stack count, not this block's own arguments.
+        const belowCount =
+            typeof this.blocks.countBlocksBelow === "function"
+                ? this.blocks.countBlocksBelow(this.blockIndex)
+                : 0;
+        let pickupMsg;
+        if (belowCount === 0) {
+            pickupMsg = _formatMessage(
+                _(
+                    "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label
+            );
+        } else if (belowCount === 1) {
+            pickupMsg = _formatMessage(
+                _(
+                    "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label
+            );
+        } else {
+            pickupMsg = _formatMessage(
+                _(
+                    "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
+                ),
+                label,
+                String(belowCount)
+            );
+        }
+        this._announceScreenReader(pickupMsg, { interrupt: true });
+        this._announceScreenReader(this._formatKeyboardDropTarget(firstTarget));
+    }
+
+    /**
+     * Cancels keyboard carrying mode without moving any blocks.
+     * @private
+     * @returns {void}
+     */
+    _cancelKeyboardMove() {
+        if (!this.blocks || !this.blocks._keyboardMove) {
+            return;
+        }
+        this.blocks._keyboardMove = null;
+        this._updateKeyboardMoveIndicator(null);
+        this._announceScreenReader(_("Move cancelled."), { interrupt: true });
+    }
+
+    /**
+     * Drops the carried block at the selected target and restores focus to its element.
+     * @param {{ blk: number, targets: Array, index: number }} moveState
+     * @private
+     * @returns {Promise<void>}
+     */
+    async _confirmKeyboardDrop(moveState) {
+        const { blk, targets, index } = moveState;
+        const target = targets[index];
+        this.blocks._keyboardMove = null;
+        // Describe the target now: once the block is dropped the structure around it changes.
+        const targetLabel = this._formatKeyboardDropTarget(target);
+        const focusBefore = typeof document !== "undefined" ? document.activeElement : null;
+        let dropped = true;
+        if (typeof this.blocks.dropBlockAtTarget === "function") {
+            this.blocks._keyboardDropPending = true;
+            try {
+                dropped = await this.blocks.dropBlockAtTarget(blk, target);
+            } finally {
+                this.blocks._keyboardDropPending = false;
+            }
+        }
+        // The result replaces any choice or connection message still waiting to be read.
+        if (dropped === false) {
+            this._announceScreenReader(_("That place is no longer available. Move cancelled."), {
+                interrupt: true
+            });
+        } else if (target && target.stay) {
+            this._announceScreenReader(_("Left where it was."), { interrupt: true });
+        } else if (target && target.ownStack) {
+            this._announceScreenReader(_("Moved to its own stack."), { interrupt: true });
+        } else if (targetLabel) {
+            this._announceScreenReader(
+                _formatMessage(_("Dropped %s: %s."), this.getAccessibleLabel(), targetLabel),
+                { interrupt: true }
+            );
+        }
+        // Give focus back to the moved block unless the user has already moved on.
+        if (typeof document !== "undefined" && document.getElementById) {
+            const active = document.activeElement;
+            const stillHere = !active || active === document.body || active === focusBefore;
+            const updatedEl = document.getElementById("accessible-block-" + blk);
+            if (stillHere && updatedEl && typeof updatedEl.focus === "function") {
+                updatedEl.focus();
+            }
+        }
+    }
+
+    /**
      * Set up an off-screen accessible mirror element for this block.
      * @private
      * @returns {HTMLElement|null}
@@ -5628,6 +5939,67 @@ class Block {
         el.addEventListener("focus", () => this._updateAccessibleElement());
 
         el.addEventListener("keydown", event => {
+            // A drop is still settling; Enter or Space now would activate the block instead.
+            if (this.blocks && this.blocks._keyboardDropPending && event.key !== "Tab") {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
+            const moveState = this.blocks ? this.blocks._keyboardMove : null;
+            if (moveState && moveState.blk === this.blockIndex) {
+                if (event.key === "Tab") {
+                    this._cancelKeyboardMove();
+                    return;
+                }
+                const isConfirmKey =
+                    event.key === "Enter" || event.key === " " || event.key === "Spacebar";
+                if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveState.index = (moveState.index + 1) % moveState.targets.length;
+                    const nextTarget = moveState.targets[moveState.index];
+                    this._updateKeyboardMoveIndicator(nextTarget);
+                    this._announceScreenReader(this._formatKeyboardDropTarget(nextTarget), {
+                        interrupt: true
+                    });
+                } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveState.index =
+                        (moveState.index - 1 + moveState.targets.length) % moveState.targets.length;
+                    const prevTarget = moveState.targets[moveState.index];
+                    this._updateKeyboardMoveIndicator(prevTarget);
+                    this._announceScreenReader(this._formatKeyboardDropTarget(prevTarget), {
+                        interrupt: true
+                    });
+                } else if (isConfirmKey) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    // A failure here would otherwise be an unhandled rejection the user never hears.
+                    Promise.resolve(this._confirmKeyboardDrop(moveState)).catch(error => {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(error, { operation: "keyboardBlockMove" });
+                        }
+                        this._announceScreenReader(_("Could not move the block."), {
+                            interrupt: true
+                        });
+                    });
+                } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this._cancelKeyboardMove();
+                } else if (
+                    (event.key === "m" || event.key === "M") &&
+                    !event.ctrlKey &&
+                    !event.altKey &&
+                    !event.metaKey
+                ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
+
             const isActivateKey =
                 event.key === "Enter" || event.key === " " || event.key === "Spacebar";
             if (isActivateKey && event.shiftKey && this.isCollapsible()) {
@@ -5640,6 +6012,15 @@ class Block {
                 event.preventDefault();
                 event.stopPropagation();
                 this.activate();
+            } else if (
+                (event.key === "m" || event.key === "M") &&
+                !event.ctrlKey &&
+                !event.altKey &&
+                !event.metaKey
+            ) {
+                event.preventDefault();
+                event.stopPropagation();
+                this._startKeyboardMove();
             } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
                 event.preventDefault();
                 const next = el.nextElementSibling;
@@ -5655,6 +6036,16 @@ class Block {
             }
         });
 
+        el.addEventListener("blur", () => {
+            if (
+                this.blocks &&
+                this.blocks._keyboardMove &&
+                this.blocks._keyboardMove.blk === this.blockIndex
+            ) {
+                this._cancelKeyboardMove();
+            }
+        });
+
         container.appendChild(el);
         this.accessibleElement = el;
         return el;
@@ -5666,6 +6057,13 @@ class Block {
      * @returns {void}
      */
     _removeAccessibleElement() {
+        if (
+            this.blocks &&
+            this.blocks._keyboardMove &&
+            this.blocks._keyboardMove.blk === this.blockIndex
+        ) {
+            this._cancelKeyboardMove();
+        }
         if (this.accessibleElement) {
             if (this.accessibleElement.parentNode) {
                 this.accessibleElement.parentNode.removeChild(this.accessibleElement);
