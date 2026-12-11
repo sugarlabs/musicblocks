@@ -965,17 +965,14 @@ const saveLilypondOutput = function (activity) {
                 // name. If the name is not unique, we keep adding
                 // letters.
                 if (instrumentName.length === 1) {
-                    shortInstrumentName = instrumentName;
-                    occupiedShortNames.add(shortInstrumentName);
+                    if (!occupiedShortNames.has(instrumentName)) {
+                        shortInstrumentName = instrumentName;
+                        occupiedShortNames.add(shortInstrumentName);
+                    }
                 } else if (n === -1) {
                     // no space in instrument name
-                    for (let p = 2; p < instrumentName.length; p++) {
-                        if (p === 2) {
-                            final = instrumentName.slice(0, 2);
-                        } else {
-                            final = final + instrumentName.charAt(p - 1);
-                        }
-
+                    for (let p = 2; p <= instrumentName.length; p++) {
+                        final = instrumentName.slice(0, p);
                         if (!occupiedShortNames.has(final)) {
                             // not found in array so unique shortname
                             shortInstrumentName = final;
@@ -1018,6 +1015,18 @@ const saveLilypondOutput = function (activity) {
                             }
                         }
                     }
+                }
+
+                if (shortInstrumentName === "") {
+                    const fallbackBase = instrumentName || "voice";
+                    let fallback = fallbackBase;
+                    let suffix = 1;
+                    while (occupiedShortNames.has(fallback)) {
+                        fallback = fallbackBase + suffix;
+                        suffix += 1;
+                    }
+                    shortInstrumentName = fallback;
+                    occupiedShortNames.add(shortInstrumentName);
                 }
             }
 
