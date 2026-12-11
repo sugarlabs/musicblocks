@@ -545,6 +545,50 @@ class ASTUtils {
     }
 
     /**
+     * Resolves an increment/decrement box target into either a valid local JS
+     * identifier or an expression AST for `mouse.incrementBox(nameAst, delta)`.
+     *
+     * @static
+     * @param {*} target - First argument from `increment` / `incrementOne` / `decrementOne`
+     * @returns {{ identifier: ?String, nameAst: ?Object }} resolved target
+     */
+    static _getIncrementTargetAST(target) {
+        if (Array.isArray(target)) {
+            if (target[0] === "box") {
+                const boxArg =
+                    Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
+                if (boxArg !== undefined && boxArg !== null) {
+                    const nameAst = ASTUtils._getArgsAST([boxArg])[0];
+                    if (
+                        nameAst &&
+                        nameAst.type === "Literal" &&
+                        typeof nameAst.value === "string" &&
+                        ASTUtils._isValidIdentifier(nameAst.value)
+                    ) {
+                        return { identifier: nameAst.value, nameAst: null };
+                    }
+                    return { identifier: null, nameAst };
+                }
+                return { identifier: null, nameAst: { type: "Literal", value: "" } };
+            }
+            return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
+        }
+
+        const identifier =
+            typeof target === "string" && target.startsWith("box_") ? target.slice(4) : target;
+        if (ASTUtils._isValidIdentifier(identifier)) {
+            return { identifier, nameAst: null };
+        }
+        return {
+            identifier: null,
+            nameAst: {
+                type: "Literal",
+                value: identifier
+            }
+        };
+    }
+
+    /**
      * Returns the Abstract Syntax Tree for an increment assignment statement.
      *
      * @static
@@ -553,11 +597,10 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
-        const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+        const { identifier, nameAst } = ASTUtils._getIncrementTargetAST(args[0]);
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
-        if (!ASTUtils._isValidIdentifier(identifier)) {
+        if (!identifier) {
             const deltaAst = isIncrement
                 ? arg
                 : {
@@ -570,13 +613,7 @@ class ASTUtils {
                 type: "ExpressionStatement",
                 expression: {
                     type: "AwaitExpression",
-                    argument: ASTUtils._getMouseCallExpression("incrementBox", [
-                        {
-                            type: "Literal",
-                            value: identifier
-                        },
-                        deltaAst
-                    ])
+                    argument: ASTUtils._getMouseCallExpression("incrementBox", [nameAst, deltaAst])
                 }
             };
         }

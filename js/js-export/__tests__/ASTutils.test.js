@@ -390,6 +390,42 @@ describe("ASTUtils", () => {
                 }
             });
         });
+
+        it("should assign directly when incrementing a valid identifier inside a box block", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["score"]], 1], true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "score" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "score" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it("should pass resolved name literal to incrementBox for non-identifier box block names", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["my score"]], 2], false);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Literal",
+                value: "my score"
+            });
+        });
+
+        it("should pass resolved dynamic expression to incrementBox for indirect box blocks", () => {
+            const result = ASTUtils._getIncrementStmntAST([["box", ["box_target"]], 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments[0]).toEqual({
+                type: "Identifier",
+                name: "target"
+            });
+        });
     });
 
     describe("_getMethodDefAST", () => {
