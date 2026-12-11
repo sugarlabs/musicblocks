@@ -1426,6 +1426,72 @@ describe("setupPitchBlocks", () => {
             );
         });
 
+        it("keeps a scale degree in the octave of the letter it is written with", () => {
+            const block = createdBlocks["pitch"];
+            const tur = turtles.ithTurtle(0);
+            const origKey = tur.singer.keySignature;
+            activity.blocks.blockList[10].connections[1] = 20;
+
+            try {
+                // 1♭ in A major is A♭4, a semitone below the tonic, not A♭5.
+                tur.singer.keySignature = "A major";
+                global.keySignatureToMode.mockImplementationOnce(() => ["A", "major"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("A");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "1b" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Ab",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // 7♯ in C major is B♯4 (the pitch of C5), not B♯5.
+                tur.singer.keySignature = "C major";
+                global.scaleDegreeToPitchMapping.mockReturnValue("B");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // Degree 3 of C♯ major is E♯4, not E♯5.
+                tur.singer.keySignature = "C#";
+                global.scaleDegreeToPitchMapping.mockReturnValue("E#");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "3" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "E#",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // A letter before the tonic's still moves up: 4♭ in G major is C♭5.
+                tur.singer.keySignature = "G major";
+                global.keySignatureToMode.mockImplementationOnce(() => ["G", "major"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "4b" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Cb",
+                    5,
+                    0,
+                    0,
+                    10
+                );
+            } finally {
+                tur.singer.keySignature = origKey;
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+            }
+        });
+
         it("treats a computed number with an accidental as a scale degree", () => {
             const block = createdBlocks["pitch"];
             activity.blocks.blockList[10].connections[1] = 20;

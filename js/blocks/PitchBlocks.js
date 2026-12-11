@@ -2145,12 +2145,6 @@ function setupPitchBlocks(activity) {
                     }
                     scaledegree = Math.abs(scaledegree);
 
-                    let ref = NOTESTEP[obj[0].slice(0, 1)] - 1;
-                    if (obj[0].slice(1) === FLAT) {
-                        ref--;
-                    } else if (obj[0].slice(1) === SHARP) {
-                        ref++;
-                    }
                     note = scaleDegreeToPitchMapping(
                         tur.singer.keySignature,
                         sd,
@@ -2176,23 +2170,26 @@ function setupPitchBlocks(activity) {
                         }
                     }
 
-                    let semitones = ref;
-
-                    semitones += NOTESFLAT.includes(note)
-                        ? NOTESFLAT.indexOf(note) - ref
-                        : NOTESSHARP.indexOf(note) - ref;
-
                     /** calculates changes in reference octave which occur a semitone before the reference key */
                     const deltaOctave = isNegativeArg
                         ? Math.floor((scaledegree + 1) / 7)
                         : Math.floor((scaledegree - 1) / 7);
 
+                    // The octave number changes between B and C, so it follows the
+                    // letter of the note as written, not the pitch it sounds at:
+                    // 1♭ in A major is A♭4 (below A4) and 7♯ in C major is B♯4 (the
+                    // pitch of C5). Comparing semitones instead moved A♭ up an octave,
+                    // and E♯, B♯, C♭, F♭ and double accidentals, which are not in
+                    // NOTESSHARP or NOTESFLAT, were all counted as crossing B.
+                    const refLetter = NOTENAMES.indexOf(obj[0].charAt(0).toUpperCase());
+                    const noteLetter = NOTENAMES.indexOf(note.charAt(0).toUpperCase());
+
                     /** calculates changes in octave when crossing B */
                     const deltaSemi = isNegativeArg
-                        ? semitones > ref
+                        ? noteLetter > refLetter
                             ? 1
                             : 0
-                        : semitones < ref
+                        : noteLetter < refLetter
                           ? 1
                           : 0;
 
