@@ -247,12 +247,13 @@ const MusicKeyboardInput = {
                     this._createTable();
                     this._updateWidgetWindowSize();
                     this.endTime = noteEndTime;
+                    const wasInCurrentGroup = chordStartTime[id] === lastStartTime;
                     delete startTime[id];
                     delete chordStartTime[id];
                     if (Object.keys(chordStartTime).length === 0) {
                         lastStartTime = null;
                         chordReleasedIds.clear();
-                    } else if (id !== "rest") {
+                    } else if (id !== "rest" && wasInCurrentGroup) {
                         chordReleasedIds.add(id);
                     }
                     delete temp1[id];

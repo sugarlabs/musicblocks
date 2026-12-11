@@ -544,5 +544,28 @@ describe("MusicKeyboardInput", () => {
             expect(c4Notes).toHaveLength(2);
             expect(c4Notes[0].startTime).not.toBe(c4Notes[1].startTime);
         });
+
+        test("releasing a note from an earlier group does not block joining a newer chord group", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            // C4 at 0 ms, E4 at 120 ms (new group); release earlier C4 at 150 ms, press C4 at 180 ms.
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(120);
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 68 });
+
+            const c4Notes = keyboard._notesPlayed.filter(note => note.noteOctave === "C4");
+            const e4Note = keyboard._notesPlayed.find(note => note.noteOctave === "E4");
+            expect(c4Notes).toHaveLength(2);
+            expect(c4Notes[0].startTime).not.toBe(e4Note.startTime);
+            expect(c4Notes[1].startTime).toBe(e4Note.startTime);
+        });
     });
 });
