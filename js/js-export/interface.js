@@ -81,6 +81,8 @@ class JSInterface {
         "getDict",
         "getDict2",
         "dictionary",
+        "heapContains",
+        "heapIndexOf",
         "elapsednotes2",
         "number2pitch",
         "number2octave",
@@ -219,6 +221,9 @@ class JSInterface {
         // Heap blocks
         emptyHeap: "emptyHeap",
         reverseHeap: "reverseHeap",
+        sortHeap: "sortHeap",
+        heapContains: "heapContains",
+        heapIndexOf: "heapIndexOf",
         setHeapEntry: "setHeapEntry",
         push: "push",
         // Number blocks

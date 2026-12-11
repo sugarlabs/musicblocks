@@ -551,6 +551,33 @@ class MusicBlocks {
         globalActivity.logo.turtleHeaps[this.turIndex] = heap.reverse();
     }
 
+    sortHeap() {
+        const heap = this._ensureHeap();
+        heap.sort((a, b) => {
+            const numA = typeof a === "number" && Number.isFinite(a);
+            const numB = typeof b === "number" && Number.isFinite(b);
+            if (numA && numB) return a - b;
+            if (numA) return -1;
+            if (numB) return 1;
+            return String(a).localeCompare(String(b));
+        });
+    }
+
+    heapContains(value) {
+        if (value === null || value === undefined) {
+            return false;
+        }
+        return this._ensureHeap().includes(value);
+    }
+
+    heapIndexOf(value) {
+        if (value === null || value === undefined) {
+            return -1;
+        }
+        const idx = this._ensureHeap().indexOf(value);
+        return idx === -1 ? -1 : idx + 1;
+    }
+
     setHeapEntry(index, value) {
         if (index === null || index === undefined || value === null || value === undefined) {
             JSEditor.logConsole("Missing heap index or value.", "maroon");
