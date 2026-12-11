@@ -1290,6 +1290,7 @@ function getNote(
     if (typeof noteArg === "number") {
         noteArg = noteArg.toString();
     }
+    const asWritten = [noteArg, octave, transposition, keySignature, movable, direction];
     if (temperament === undefined) {
         temperament = "equal";
     }
@@ -1827,6 +1828,21 @@ function getNote(
             }
             note = note1[0];
             octave = note1[1];
+        }
+    }
+
+    // A 12-step custom temperament names its black keys as flats, but there a
+    // sharp is the same step and plays it (Synth.getCustomFrequency), so spell
+    // the note as 12 EDO does: F♯ a step above E in G major, not G♭.
+    if (
+        octaveLength === 12 &&
+        isCustomTemperament(temperament) &&
+        typeof note === "string" &&
+        note in EQUIVALENTSHARPS
+    ) {
+        const spelled = getNote(...asWritten, null);
+        if (spelled[0] === EQUIVALENTSHARPS[note] && spelled[1] === octave) {
+            note = spelled[0];
         }
     }
 
