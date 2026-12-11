@@ -587,7 +587,7 @@ describe("rubrics.js test suite", () => {
                 logo: {
                     notation: {
                         notationStaging: {
-                            0: [[["R"], 4], null, [{ bad: true }, 4], [[42, "C4"], 4]]
+                            0: [[["R"], 4], null, [{ bad: true }, 4], [[NaN, -5, {}, "C4"], 4]]
                         }
                     },
                     synth: {
@@ -603,6 +603,31 @@ describe("rubrics.js test suite", () => {
             expect(stats.lowestNote).toBeUndefined();
             expect(stats.highestNote).toBeUndefined();
             expect(stats.numberOfNotes).toBe(2);
+        });
+
+        it("processes finite positive numeric frequency notes and advances numberOfNotes and noteId", () => {
+            const activity = {
+                logo: {
+                    notation: {
+                        notationStaging: {
+                            0: [[[42, "C4"], 4]]
+                        }
+                    },
+                    synth: {
+                        inTemperament: false,
+                        _getFrequency: jest.fn(note => (note === "C4" ? 261.63 : NaN))
+                    }
+                },
+                blocks: { blockList: [] }
+            };
+
+            const stats = getStatsFromNotation(activity);
+
+            expect(stats.numberOfNotes).toBe(2);
+            expect(stats.pitches).toEqual([42, 261.63]);
+            expect(stats.pitchNames.has("42")).toBe(true);
+            expect(stats.lowestNote).toEqual([42, 0, 42]);
+            expect(stats.highestNote).toEqual(["C4", 1, 261.63]);
         });
 
         it("handles blocks without protoblock or palette metadata and missing notationStaging cleanly", () => {

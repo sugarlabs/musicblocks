@@ -815,44 +815,57 @@ const getStatsFromNotation = activity => {
                 item[0].length
             ) {
                 for (let note of item[0]) {
-                    if (typeof note !== "string") {
+                    const isNumericNote =
+                        typeof note === "number" && Number.isFinite(note) && note > 0;
+                    if (!isNumericNote && typeof note !== "string") {
                         continue;
                     }
                     let freq;
-                    if (isCustomTemperament(activity.logo.synth.inTemperament)) {
-                        freq = activity.logo.synth.getCustomFrequency(
-                            note,
-                            activity.logo.synth.inTemperament
-                        );
-                        const temperament = getTemperament(activity.logo.synth.inTemperament);
-                        if (temperament) {
-                            const pitchName = note.slice(0, note.length - 1);
-                            const cleanPitchName = pitchName.replace(/\(.*?\)/g, "");
-                            for (const key in temperament) {
-                                const ele = temperament[key];
-                                if (!Array.isArray(ele)) continue;
-                                const ele1 = ele[1];
-                                const ele3 = ele[3];
-                                const cleanEle1 =
-                                    typeof ele1 === "string" ? ele1.replace(/\(.*?\)/g, "") : ele1;
-                                const cleanEle3 =
-                                    typeof ele3 === "string" ? ele3.replace(/\(.*?\)/g, "") : ele3;
-                                if (
-                                    (ele.length > 3 &&
-                                        (ele3 === pitchName || cleanEle3 === cleanPitchName)) ||
-                                    ele1 === pitchName ||
-                                    cleanEle1 === cleanPitchName
-                                ) {
-                                    note = ele[1] + note[note.length - 1];
-                                    break;
+                    let pitchLabel;
+                    let isRest = false;
+                    if (isNumericNote) {
+                        freq = note;
+                        pitchLabel = String(note);
+                    } else {
+                        if (isCustomTemperament(activity.logo.synth.inTemperament)) {
+                            freq = activity.logo.synth.getCustomFrequency(
+                                note,
+                                activity.logo.synth.inTemperament
+                            );
+                            const temperament = getTemperament(activity.logo.synth.inTemperament);
+                            if (temperament) {
+                                const pitchName = note.slice(0, note.length - 1);
+                                const cleanPitchName = pitchName.replace(/\(.*?\)/g, "");
+                                for (const key in temperament) {
+                                    const ele = temperament[key];
+                                    if (!Array.isArray(ele)) continue;
+                                    const ele1 = ele[1];
+                                    const ele3 = ele[3];
+                                    const cleanEle1 =
+                                        typeof ele1 === "string"
+                                            ? ele1.replace(/\(.*?\)/g, "")
+                                            : ele1;
+                                    const cleanEle3 =
+                                        typeof ele3 === "string"
+                                            ? ele3.replace(/\(.*?\)/g, "")
+                                            : ele3;
+                                    if (
+                                        (ele.length > 3 &&
+                                            (ele3 === pitchName || cleanEle3 === cleanPitchName)) ||
+                                        ele1 === pitchName ||
+                                        cleanEle1 === cleanPitchName
+                                    ) {
+                                        note = ele[1] + note[note.length - 1];
+                                        break;
+                                    }
                                 }
                             }
+                        } else {
+                            freq = activity.logo.synth._getFrequency(note);
                         }
-                    } else {
-                        freq = activity.logo.synth._getFrequency(note);
+                        pitchLabel = note.slice(0, note.length - 1);
+                        isRest = pitchLabel === "" || /^R\d*$/.test(note);
                     }
-                    const pitchLabel = note.slice(0, note.length - 1);
-                    const isRest = pitchLabel === "" || /^R\d*$/.test(note);
                     if (pitchLabel === "") {
                         projectStats["pitchNames"].add("R");
                     } else {
