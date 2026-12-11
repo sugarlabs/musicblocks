@@ -628,7 +628,7 @@ const analyzeProject = activity => {
 
     for (let b = 0; b < blockList.length; b++) {
         if (blockList[b] in TACAT) {
-            if (!(TACAT[blockList[b]] in cats)) {
+            if (!cats.includes(TACAT[blockList[b]])) {
                 cats.push(TACAT[blockList[b]]);
             }
         } else {
@@ -637,7 +637,7 @@ const analyzeProject = activity => {
     }
     for (let c = 0; c < cats.length; c++) {
         if (cats[c] in TAPAL) {
-            if (!(TAPAL[cats[c]] in pals)) {
+            if (!pals.includes(TAPAL[cats[c]])) {
                 pals.push(TAPAL[cats[c]]);
             }
         }
