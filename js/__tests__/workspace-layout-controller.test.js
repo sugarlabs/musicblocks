@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-("use strict");
+"use strict";
 
 global.hideDOMLabel = jest.fn();
 global.changeImage = jest.fn();
@@ -281,6 +281,44 @@ describe("WorkspaceLayoutController._findBlocks", () => {
         expect(collapsedChild.container.y - collapsedRoot.container.y).toBe(50);
     });
 
+    const makeBoundsBitmap = bounds => ({ getBounds: jest.fn(() => bounds) });
+
+    it.each([
+        ["absent collapseBlockBitmap", undefined],
+        ["null bitmap bounds", makeBoundsBitmap(null)],
+        ["zero-width bitmap bounds", makeBoundsBitmap({ x: 0, y: 0, width: 0, height: 42 })],
+        ["zero-height bitmap bounds", makeBoundsBitmap({ x: 0, y: 0, width: 120, height: 0 })]
+    ])("falls back to expanded dimensions when %s", (_label, collapseBlockBitmap) => {
+        setWindowWidth(1536);
+
+        const collapsedRoot = {
+            ...makeBlock("start", 500, 200, 900, 300, [null, 1]),
+            collapsed: true,
+            collapseBlockBitmap
+        };
+        const collapsedChild = {
+            ...makeBlock("note", 540, 250, 800, 200, [0]),
+            inCollapsed: true
+        };
+        const secondRoot = makeBlock("number", 10, 10, 100, 42);
+        const blockList = [collapsedRoot, collapsedChild, secondRoot];
+
+        const activity = createMockActivity(blockList, 1536);
+        const controller = new WorkspaceLayoutController(activity);
+
+        controller.findBlocks();
+        controller.findBlocks();
+
+        // Expanded 900x300 bounds yield 1 column (x=100) with secondRoot stacked below y=90+300+24
+        expect(collapsedRoot.container.x).toBe(100);
+        expect(collapsedRoot.container.y).toBe(90);
+        expect(secondRoot.container.x).toBe(100);
+        expect(secondRoot.container.y).toBe(414);
+
+        expect(collapsedChild.container.x - collapsedRoot.container.x).toBe(40);
+        expect(collapsedChild.container.y - collapsedRoot.container.y).toBe(50);
+    });
+
     it("clears stale resize session state so widening after Home does not snap blocks back", () => {
         setWindowWidth(1536);
 
@@ -309,5 +347,49 @@ describe("WorkspaceLayoutController._findBlocks", () => {
         controller.repositionBlocks();
 
         expect(blockList[0].container.x).toBe(homeX);
+    });
+
+    it("uses collapsed visible width in repositionBlocks without premature shifting", () => {
+        setWindowWidth(1200);
+
+        const collapsedRoot = {
+            ...makeBlock("start", 500, 200, 900, 300, [null, 1]),
+            collapsed: true,
+            collapseBlockBitmap: makeBoundsBitmap({ x: 0, y: 0, width: 120, height: 42 })
+        };
+        const collapsedChild = {
+            ...makeBlock("note", 540, 250, 800, 200, [0]),
+            inCollapsed: true
+        };
+        const blockList = [collapsedRoot, collapsedChild];
+        const activity = createMockActivity(blockList, 1200);
+        const controller = new WorkspaceLayoutController(activity);
+
+        controller.repositionBlocks();
+
+        // Shrink to 900px: uncollapsed child ends at 1340, but visible collapsed stack ends at 620 <= 890
+        setWindowWidth(900);
+        activity.canvas.width = 900;
+        controller.repositionBlocks();
+
+        expect(collapsedRoot.container.x).toBe(500);
+        expect(collapsedChild.container.x).toBe(540);
+
+        // Shrink to 560px (rightLimit = 550): visible stack shifts left by 70px with all members
+        setWindowWidth(560);
+        activity.canvas.width = 560;
+        controller.repositionBlocks();
+
+        expect(collapsedRoot.container.x).toBe(430);
+        expect(collapsedChild.container.x).toBe(470);
+        expect(collapsedChild.container.x - collapsedRoot.container.x).toBe(40);
+
+        // Restore to 1200px: both root and inCollapsed child return to their original positions
+        setWindowWidth(1200);
+        activity.canvas.width = 1200;
+        controller.repositionBlocks();
+
+        expect(collapsedRoot.container.x).toBe(500);
+        expect(collapsedChild.container.x).toBe(540);
     });
 });

@@ -116,9 +116,8 @@ class WorkspaceLayoutController {
             const positions = new Map();
 
             dragGroups.forEach(group => {
-                const left = Math.min(
-                    ...group.map(id => activity.blocks.blockList[id].container.x)
-                );
+                const referenceBlock = activity.blocks.blockList[group[0]];
+                const { left } = this._getGroupVisibleBounds(group, referenceBlock);
 
                 positions.set(group[0], left);
             });
@@ -182,16 +181,9 @@ class WorkspaceLayoutController {
 
             // Keep groups inside the right boundary and restore them toward
             // their pre-resize positions whenever space becomes available.
-            let currentLeftmostX = Math.min(
-                ...group.map(id => activity.blocks.blockList[id].container.x)
-            );
-
-            let currentRightmostX = Math.max(
-                ...group.map(
-                    id =>
-                        activity.blocks.blockList[id].container.x +
-                        activity.blocks.blockList[id].width
-                )
+            let { left: currentLeftmostX, right: currentRightmostX } = this._getGroupVisibleBounds(
+                group,
+                referenceBlock
             );
 
             const groupWidth = currentRightmostX - currentLeftmostX;
@@ -222,9 +214,7 @@ class WorkspaceLayoutController {
             }
 
             // Ensures that blocks do not go hide behind the search for blocks div
-            const leftmostX = Math.min(
-                ...group.map(id => activity.blocks.blockList[id].container.x)
-            );
+            const { left: leftmostX } = this._getGroupVisibleBounds(group, referenceBlock);
             if (leftmostX < 0) {
                 const shiftX = 100 - leftmostX;
 
@@ -241,27 +231,17 @@ class WorkspaceLayoutController {
 
             const groupLayouts = dragGroups
                 .map(group => {
-                    const left = Math.min(
-                        ...group.map(id => activity.blocks.blockList[id].container.x)
-                    );
-
-                    const right = Math.max(
-                        ...group.map(
-                            id =>
-                                activity.blocks.blockList[id].container.x +
-                                activity.blocks.blockList[id].width
-                        )
-                    );
-
                     const referenceBlock = activity.blocks.blockList[group[0]];
+                    const { left, right } = this._getGroupVisibleBounds(group, referenceBlock);
+                    const anchorBounds = this._getVisibleBlockBounds(referenceBlock);
 
                     return {
                         group,
                         left,
                         right,
-                        anchorLeft: referenceBlock.container.x,
-                        anchorRight: referenceBlock.container.x + referenceBlock.width,
-                        anchorY: referenceBlock.container.y
+                        anchorLeft: anchorBounds.left,
+                        anchorRight: anchorBounds.right,
+                        anchorY: anchorBounds.top
                     };
                 })
 
@@ -418,9 +398,8 @@ class WorkspaceLayoutController {
         const LEFT_BOUNDARY = 100;
 
         dragGroups.forEach(group => {
-            const leftmostX = Math.min(
-                ...group.map(id => activity.blocks.blockList[id].container.x)
-            );
+            const referenceBlock = activity.blocks.blockList[group[0]];
+            const { left: leftmostX } = this._getGroupVisibleBounds(group, referenceBlock);
 
             if (leftmostX < LEFT_BOUNDARY) {
                 const shiftX = LEFT_BOUNDARY - leftmostX;
@@ -441,9 +420,8 @@ class WorkspaceLayoutController {
                     return;
                 }
 
-                const currentLeft = Math.min(
-                    ...group.map(id => activity.blocks.blockList[id].container.x)
-                );
+                const referenceBlock = activity.blocks.blockList[group[0]];
+                const { left: currentLeft } = this._getGroupVisibleBounds(group, referenceBlock);
 
                 const shiftX = savedLeft - currentLeft;
 
@@ -513,24 +491,18 @@ class WorkspaceLayoutController {
     }
 
     /**
-     * Computes the visible bounding extent of a root block and its connected drag group.
-     * @param {number|string} rootBlockId - Index of the root block.
-     * @returns {{ groupIds: Array<number|string>, leftOffset: number, rightExtent: number, height: number }}
+     * Computes the visible bounding box across non-collapsed members of a drag group.
+     * @param {Array<number|string>} groupIds - Block indices in the drag group.
+     * @param {object} fallbackBlock - Root or reference block used if all members are hidden.
+     * @returns {{ left: number, right: number, top: number, bottom: number }}
      */
-    _getGroupMetrics(rootBlockId) {
+    _getGroupVisibleBounds(groupIds, fallbackBlock) {
         const blocks = this.activity.blocks;
-        const rootBlock = blocks.blockList[rootBlockId];
-        blocks.findDragGroup(rootBlockId);
-        const groupIds =
-            Array.isArray(blocks.dragGroup) && blocks.dragGroup.length > 0
-                ? [...blocks.dragGroup]
-                : [rootBlockId];
-
-        const rootBounds = this._getVisibleBlockBounds(rootBlock);
-        let minLeft = rootBounds.left;
-        let maxRight = rootBounds.right;
-        let minTop = rootBounds.top;
-        let maxBottom = rootBounds.bottom;
+        const fallbackBounds = this._getVisibleBlockBounds(fallbackBlock);
+        let minLeft = fallbackBounds.left;
+        let maxRight = fallbackBounds.right;
+        let minTop = fallbackBounds.top;
+        let maxBottom = fallbackBounds.bottom;
 
         for (let i = 0; i < groupIds.length; i++) {
             const member = blocks.blockList[groupIds[i]];
@@ -545,10 +517,34 @@ class WorkspaceLayoutController {
         }
 
         return {
+            left: minLeft,
+            right: maxRight,
+            top: minTop,
+            bottom: maxBottom
+        };
+    }
+
+    /**
+     * Computes the visible bounding extent of a root block and its connected drag group.
+     * @param {number|string} rootBlockId - Index of the root block.
+     * @returns {{ groupIds: Array<number|string>, leftOffset: number, rightExtent: number, height: number }}
+     */
+    _getGroupMetrics(rootBlockId) {
+        const blocks = this.activity.blocks;
+        const rootBlock = blocks.blockList[rootBlockId];
+        blocks.findDragGroup(rootBlockId);
+        const groupIds =
+            Array.isArray(blocks.dragGroup) && blocks.dragGroup.length > 0
+                ? [...blocks.dragGroup]
+                : [rootBlockId];
+
+        const bounds = this._getGroupVisibleBounds(groupIds, rootBlock);
+
+        return {
             groupIds,
-            leftOffset: Math.max(0, rootBlock.container.x - minLeft),
-            rightExtent: Math.max(0, maxRight - rootBlock.container.x),
-            height: Math.max(0, maxBottom - minTop)
+            leftOffset: Math.max(0, rootBlock.container.x - bounds.left),
+            rightExtent: Math.max(0, bounds.right - rootBlock.container.x),
+            height: Math.max(0, bounds.bottom - bounds.top)
         };
     }
 
