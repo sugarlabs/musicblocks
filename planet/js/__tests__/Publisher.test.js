@@ -91,7 +91,9 @@ describe("Publisher", () => {
                 encodeTB: jest.fn(data => "encoded:" + data),
                 getDefaultCreatorName: jest.fn().mockReturnValue("Test User"),
                 addPublishedData: jest.fn(),
-                renameProject: jest.fn()
+                renameProject: jest.fn(),
+                setPendingPublication: jest.fn().mockResolvedValue(undefined),
+                clearPendingPublication: jest.fn().mockResolvedValue(undefined)
             },
             ServerInterface: {
                 addProject: jest.fn()
@@ -517,6 +519,101 @@ describe("Publisher", () => {
     });
 
     describe("publishProject validation", () => {
+        it("queues publication for the selected project while offline", async () => {
+            document.getElementById("publish-id").value = "proj-1";
+            document.getElementById("publish-title").value = "Queued song";
+            document.getElementById("publish-description").value = "My description";
+            publisher.getTags = jest.fn(() => ["music"]);
+            publisher.close = jest.fn();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet._postGitState = jest.fn();
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
+            mockPlanet.ServerInterface.offlineManager = { isOnline: false };
+            mockPlanet.ServerInterface.addProject.mockImplementation((payload, callback) => {
+                callback({ success: true, offline: true, repository: "queued-song" });
+            });
+            mockPlanet.ServerInterface.publishProject = jest.fn((repo, key, callback) => {
+                callback({ success: true, offline: true });
+            });
+
+            publisher.publishProject();
+            await Promise.resolve();
+
+            expect(mockPlanet.ProjectStorage.setPendingPublication).toHaveBeenCalledWith("proj-1", {
+                repoName: "queued-song",
+                projectName: "Queued song",
+                description: "My description",
+                tags: ["music"],
+                thumbnail: "song.png"
+            });
+            expect(mockPlanet.ServerInterface.publishProject).not.toHaveBeenCalled();
+            expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
+            expect(publisher.close).toHaveBeenCalled();
+        });
+
+        it("does not publish without a key if connection returns while queuing", async () => {
+            document.getElementById("publish-id").value = "proj-1";
+            document.getElementById("publish-title").value = "Queued song";
+            document.getElementById("publish-description").value = "My description";
+            publisher.getTags = jest.fn(() => ["music"]);
+            publisher.close = jest.fn();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet._postGitState = jest.fn();
+            mockPlanet.ProjectStorage.addGitRepoData = jest.fn().mockResolvedValue();
+            mockPlanet.ServerInterface.offlineManager = { isOnline: false };
+            mockPlanet.ServerInterface.addProject.mockImplementation((payload, callback) => {
+                callback({ success: true, offline: true, repository: "queued-song" });
+            });
+            mockPlanet.ServerInterface.publishProject = jest.fn();
+            let finishSave;
+            mockPlanet.ProjectStorage.setPendingPublication.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        finishSave = resolve;
+                    })
+            );
+
+            publisher.publishProject();
+            mockPlanet.ServerInterface.offlineManager.isOnline = true;
+            expect(mockPlanet.ServerInterface.publishProject).not.toHaveBeenCalled();
+            expect(publisher.close).not.toHaveBeenCalled();
+            finishSave();
+            await Promise.resolve();
+
+            expect(mockPlanet.ServerInterface.publishProject).not.toHaveBeenCalled();
+            expect(publisher.close).toHaveBeenCalled();
+        });
+
+        it("queues publication of an existing repository without creating another", () => {
+            document.getElementById("publish-id").value = "proj-1";
+            document.getElementById("publish-title").value = "Queued song";
+            document.getElementById("publish-description").value = "My description";
+            mockPlanet.LocalPlanet.ProjectTable["proj-1"].GitRepoData = {
+                repoName: "existing-repo"
+            };
+            mockPlanet.ServerInterface.getKey = jest.fn(() => "owner-key");
+            mockPlanet.ServerInterface.offlineManager = { isOnline: false };
+            mockPlanet.ServerInterface.publishProject = jest.fn((repo, key, callback) => {
+                callback({ success: true, offline: true });
+            });
+            publisher.getTags = jest.fn(() => ["music"]);
+            publisher.close = jest.fn();
+
+            publisher.publishProject();
+
+            expect(mockPlanet.ServerInterface.addProject).not.toHaveBeenCalled();
+            expect(mockPlanet.ServerInterface.publishProject).toHaveBeenCalledWith(
+                "existing-repo",
+                "owner-key",
+                expect.any(Function),
+                "Queued song",
+                "My description",
+                ["music"],
+                "song.png",
+                "proj-1"
+            );
+        });
+
         it("should show error when title is empty", () => {
             document.getElementById("publish-title").value = "";
             document.getElementById("publish-description").value = "A description";
@@ -573,6 +670,23 @@ describe("Publisher", () => {
     });
 
     describe("afterPublishProject", () => {
+        it("keeps an offline publication pending without marking it published", () => {
+            publisher.close = jest.fn();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+
+            publisher.afterPublishProject(
+                { success: true, offline: true },
+                "proj-1",
+                "My Song",
+                {}
+            );
+
+            expect(mockPlanet.ProjectStorage.addPublishedData).not.toHaveBeenCalled();
+            expect(mockPlanet.LocalPlanet.updateProjects).not.toHaveBeenCalled();
+            expect(publisher.close).toHaveBeenCalled();
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalled();
+        });
+
         it("should update storage and refresh on success", () => {
             publisher.close = jest.fn();
             publisher.afterPublishProject({ success: true }, "proj-1", "New Name", {
@@ -591,6 +705,19 @@ describe("Publisher", () => {
             expect(publisher.close).toHaveBeenCalled();
             expect(mockPlanet.LocalPlanet.updateProjects).toHaveBeenCalled();
             expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalled();
+        });
+
+        it("clears only the queued intent superseded by an online publication", () => {
+            const pending = { projectName: "Old title" };
+            mockPlanet.LocalPlanet.ProjectTable["proj-1"].pendingPublication = pending;
+            publisher.close = jest.fn();
+
+            publisher.afterPublishProject({ success: true }, "proj-1", "New title", {}, pending);
+
+            expect(mockPlanet.ProjectStorage.clearPendingPublication).toHaveBeenCalledWith(
+                "proj-1",
+                pending
+            );
         });
 
         it("should show error on failure", () => {
