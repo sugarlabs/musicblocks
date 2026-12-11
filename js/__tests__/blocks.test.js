@@ -123,6 +123,7 @@ global.getDrumSynthName = jest.fn();
 global.getNoiseName = jest.fn();
 global.getNoiseSynthName = jest.fn();
 global.getTemperamentKeys = jest.fn(() => []);
+global.normalizeBoxName = require("../blocks/BoxesBlocks").normalizeBoxName;
 global.getTemperamentsList = jest.fn(() => []);
 global.getVoiceSynthName = jest.fn();
 global.i18nSolfege = jest.fn();
@@ -3944,6 +3945,7 @@ describe("Blocks Foundation", () => {
         // "custom", so merging two such projects must not let one tuning
         // overwrite the other in the TEMPERAMENT dictionary.
         describe("custom temperament renames when merging", () => {
+            let blocks;
             const merge = (
                 workspaceName,
                 project,
@@ -3952,7 +3954,7 @@ describe("Blocks Foundation", () => {
                 merging = false
             ) => {
                 global.getTemperamentKeys.mockReturnValue(registered);
-                const blocks = new Blocks(mockActivity);
+                blocks = new Blocks(mockActivity);
                 mockActivity.palettes.updatePalettes = jest.fn();
                 blocks.blockList = workspaceName
                     ? [
@@ -3971,7 +3973,10 @@ describe("Blocks Foundation", () => {
                     "temperament",
                     "modename",
                     "storein2",
+                    "storein",
                     "namedbox",
+                    "box",
+                    "print",
                     "notename",
                     "number",
                     "hidden"
@@ -3980,9 +3985,12 @@ describe("Blocks Foundation", () => {
                 }
                 blocks.setActionProtoVisibility = jest.fn();
                 blocks._updateSpatialGrid = jest.fn();
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
                 blocks._makeNewBlockWithConnections = jest.fn(
                     (name, offset, conns, postProcess, args) => {
                         if (name === "temperament1") {
+                            blocks.blockList[args[0]] = { name, connections: [], container: {} };
                             postProcess(args);
                         }
                     }
@@ -4172,6 +4180,7 @@ describe("Blocks Foundation", () => {
                 ]);
 
                 expect(project[0][1][1].customName).toBe("custom1");
+                expect(blocks.blockList[2].privateData).toBe("custom1");
                 expect(global.addTemperamentToDictionary).toHaveBeenCalledWith(
                     "custom1",
                     expect.any(Object)
@@ -4215,6 +4224,48 @@ describe("Blocks Foundation", () => {
                 expect(project[4][1][1]).toEqual({ value: "custom1" });
                 expect(project[6][1][1]).toEqual({ value: "tuning" });
                 expect(project[8][1][1]).toEqual({ value: "custom" });
+            });
+
+            it.each([
+                [
+                    "a storein block",
+                    [
+                        [3, "storein", 0, 0, [null, 4, 5, 6]],
+                        [4, ["text", { value: "tuning" }], 0, 0, [3]],
+                        [5, ["text", { value: "custom" }], 0, 0, [3]],
+                        [6, "settemperament", 0, 0, [3, 7, null]],
+                        [7, ["namedbox", { value: "tuning" }], 0, 0, [6]]
+                    ],
+                    5
+                ],
+                [
+                    "a box name with spaces around it",
+                    [
+                        [3, ["storein2", { value: " tuning " }], 0, 0, [null, 4, 5]],
+                        [4, ["text", { value: "custom" }], 0, 0, [3]],
+                        [5, "settemperament", 0, 0, [3, 6, null]],
+                        [6, ["namedbox", { value: "tuning" }], 0, 0, [5]]
+                    ],
+                    4
+                ]
+            ])("renames a text name stored through %s", (_, stack, stored) => {
+                const project = merge("custom", [...definition(0, "custom"), ...stack]);
+
+                expect(project[stored][1][1]).toEqual({ value: "custom1" });
+            });
+
+            it("leaves a stored text name alone when something else reads the box", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, ["storein2", { value: "tuning" }], 0, 0, [null, 4, 5]],
+                    [4, ["text", { value: "custom" }], 0, 0, [3]],
+                    [5, "settemperament", 0, 0, [3, 6, 7]],
+                    [6, ["namedbox", { value: "tuning" }], 0, 0, [5]],
+                    [7, "print", 0, 0, [5, 8, null]],
+                    [8, ["namedbox", { value: "tuning" }], 0, 0, [7]]
+                ]);
+
+                expect(project[4][1][1]).toEqual({ value: "custom" });
             });
 
             it("renames a temperament name stored in a box", () => {

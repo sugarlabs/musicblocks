@@ -1,10 +1,17 @@
-/* global cy, describe, it, before, expect */
+/* global cy, describe, it, before, expect, Cypress */
 
-const loadFixture = (fixture, merge = false) => {
+const loadFixture = (file, merge = false) => {
     cy.get(merge ? "#mergeWithCurrentIcon" : "#load").click({ force: true });
-    cy.get("#myOpenFile").selectFile(`cypress/fixtures/${fixture}`, { force: true });
+    cy.get("#myOpenFile").selectFile(typeof file === "string" ? `cypress/fixtures/${file}` : file, {
+        force: true
+    });
     cy.get("#load-container", { timeout: 30000 }).should("not.be.visible");
 };
+
+const savedTunings = project =>
+    project
+        .filter(b => Array.isArray(b[1]) && b[1][0] === "temperament1")
+        .map(b => [b[1][1].customName, b[1][1].customTemperamentNotes.pitchNumber]);
 
 const waitForTemperaments = count => {
     cy.window({ timeout: 30000 }).should(win => {
@@ -54,10 +61,7 @@ describe("Merging projects with custom temperaments", () => {
             expect(win.getTemperament("custom").pitchNumber).to.equal(6);
             expect(win.getTemperament("custom1").pitchNumber).to.equal(10);
 
-            const saved = JSON.parse(activity.prepareExport())
-                .filter(b => Array.isArray(b[1]) && b[1][0] === "temperament1")
-                .map(b => [b[1][1].customName, b[1][1].customTemperamentNotes.pitchNumber]);
-            expect(saved).to.deep.equal([
+            expect(savedTunings(JSON.parse(activity.prepareExport()))).to.deep.equal([
                 ["custom", 6],
                 ["custom1", 10]
             ]);
@@ -71,5 +75,33 @@ describe("Merging projects with custom temperaments", () => {
             expect(spy.returnValues[0]).to.be.closeTo(329.63, 0.01);
         });
         cy.get("#stop").click({ force: true });
+    });
+
+    it("keeps both tunings after saving and reopening a merged definition without a label", () => {
+        cy.window().then(win => win.deleteTemperamentFromList("custom1"));
+        loadFixture("temperament-merge-a.tb");
+        waitForTemperaments(1);
+        loadFixture("temperament-merge-c.tb", true);
+        waitForTemperaments(2);
+
+        cy.window().then(win => {
+            const saved = JSON.parse(win.ActivityContext.getActivity().prepareExport());
+            expect(savedTunings(saved)).to.deep.equal([
+                ["custom", 6],
+                ["custom1", 10]
+            ]);
+
+            win.deleteTemperamentFromList("custom");
+            win.deleteTemperamentFromList("custom1");
+            loadFixture({
+                contents: Cypress.Buffer.from(JSON.stringify(saved)),
+                fileName: "saved.tb"
+            });
+        });
+
+        cy.window({ timeout: 30000 }).should(win => {
+            expect(win.getTemperament("custom")?.pitchNumber).to.equal(6);
+            expect(win.getTemperament("custom1")?.pitchNumber).to.equal(10);
+        });
     });
 });

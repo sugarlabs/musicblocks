@@ -1060,7 +1060,7 @@ class ProjectManager {
                     }
                     case "temperament1":
                         if (activity.blocks.customTemperamentDefined) {
-                            let customName = "custom";
+                            let customName = myBlock.privateData ?? "custom";
                             if (myBlock.connections[1] !== null) {
                                 customName =
                                     activity.blocks.blockList[myBlock.connections[1]].value;

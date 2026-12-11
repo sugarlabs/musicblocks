@@ -2457,6 +2457,26 @@ describe("prepareExport additional block types", () => {
         });
     });
 
+    it("exports temperament1 without a name block under the name it was registered as", () => {
+        const activity = makeActivity();
+        activity.blocks.customTemperamentDefined = true;
+        activity.blocks.blockList = [
+            {
+                name: "temperament1",
+                trash: false,
+                value: null,
+                privateData: "custom1",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null, null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1].customName).toBe("custom1");
+    });
+
     it("exports temperament1 with connected name block", () => {
         const activity = makeActivity();
         activity.blocks.customTemperamentDefined = true;

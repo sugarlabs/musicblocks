@@ -30,7 +30,7 @@
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
     announceToScreenReader, MUSICALMODES, getSavedCustomModes,
     isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES,
-    setCustomChord, CHORDVALUES
+    setCustomChord, CHORDVALUES, normalizeBoxName
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -67,6 +67,8 @@
         PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
    - js/utils/utils-logic.js
         isUnsafeObjectKey
+   - js/blocks/BoxesBlocks.js
+        normalizeBoxName
 */
 // Constants moved to js/block-constants.js
 
@@ -6361,10 +6363,10 @@ class Blocks {
                 }
 
                 if (renamedTemperaments.size > 0) {
-                    const renameLiteral = literal => {
-                        const value = literal[1]?.value ?? literal[1];
-                        if (renamedTemperaments.has(value)) {
-                            literal[1] = { value: renamedTemperaments.get(value) };
+                    const literal = arg => (Array.isArray(arg) ? (arg[1]?.value ?? arg[1]) : null);
+                    const renameLiteral = arg => {
+                        if (renamedTemperaments.has(literal(arg))) {
+                            arg[1] = { value: renamedTemperaments.get(literal(arg)) };
                         }
                     };
 
@@ -6372,21 +6374,39 @@ class Blocks {
                         typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
                     const isSelector = blkData =>
                         ["settemperament", "temperament"].includes(blockName(blkData));
-                    const renameText = blkData => {
-                        const arg = blockObjs[blkData[4][1]]?.[1];
-                        if (Array.isArray(arg) && ["text", "string"].includes(arg[0])) {
-                            renameLiteral(arg);
+                    const textAt = i => {
+                        const arg = blockObjs[i]?.[1];
+                        return Array.isArray(arg) && ["text", "string"].includes(arg[0])
+                            ? arg
+                            : null;
+                    };
+                    const renameText = i => {
+                        if (textAt(i)) {
+                            renameLiteral(textAt(i));
                         }
                     };
+                    const boxOf = blkData =>
+                        normalizeBoxName(
+                            ["namedbox", "storein2"].includes(blockName(blkData))
+                                ? literal(blkData[1])
+                                : literal(textAt(blkData[4][1]))
+                        );
 
-                    /** Boxes whose value an imported selector reads */
-                    const selectedBoxes = new Set();
-                    for (const blkData of blockObjs) {
-                        const arg = blockObjs[blkData[4][1]]?.[1];
-                        if (isSelector(blkData) && arg?.[0] === "namedbox") {
-                            selectedBoxes.add(arg[1]?.value);
+                    /** box name: whether only tuning selections read it */
+                    const tuningBoxes = new Map();
+                    blockObjs.forEach((blkData, i) => {
+                        if (["namedbox", "box"].includes(blockName(blkData))) {
+                            const box = boxOf(blkData);
+                            const parent = blockObjs[blkData[4][0]];
+                            tuningBoxes.set(
+                                box,
+                                tuningBoxes.get(box) !== false &&
+                                    parent !== undefined &&
+                                    isSelector(parent) &&
+                                    parent[4][1] === i
+                            );
                         }
-                    }
+                    });
 
                     for (const blkData of blockObjs) {
                         name = blockName(blkData);
@@ -6401,11 +6421,13 @@ class Blocks {
                             !(blkData[4][0] in temperamentNames)
                         ) {
                             renameLiteral(blkData[1]);
+                        } else if (isSelector(blkData)) {
+                            renameText(blkData[4][1]);
                         } else if (
-                            isSelector(blkData) ||
-                            (name === "storein2" && selectedBoxes.has(blkData[1][1]?.value))
+                            ["storein2", "storein"].includes(name) &&
+                            tuningBoxes.get(boxOf(blkData))
                         ) {
-                            renameText(blkData);
+                            renameText(blkData[4][name === "storein" ? 2 : 1]);
                         }
                     }
                 }
@@ -7000,6 +7022,7 @@ class Blocks {
                             if (value.customName !== undefined) {
                                 customName = value.customName;
                             }
+                            that.blockList[args[0]].privateData = customName;
                             if (value.customTemperamentNotes !== undefined) {
                                 const notes = {
                                     octaveRatio: value.octaveSpace,
