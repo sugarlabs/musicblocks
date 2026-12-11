@@ -2334,6 +2334,24 @@ describe("MusicKeyboard core logic", () => {
                 return stack[divide[4][1]][1][1].value / stack[divide[4][2]][1][1].value;
             });
             expect(values).toEqual([...durations].sort((a, b) => b - a));
+            const pitchDurations = stack
+                .filter(block => block[1] === "hertz")
+                .map(block => {
+                    const pitch = stack[block[4][1]][1][1].value;
+                    let child = block;
+                    let parent = stack[child[4][0]];
+                    while (parent && (parent[1] !== "newnote" || parent[4][3] === child[0])) {
+                        child = parent;
+                        parent = stack[parent[4][0]];
+                    }
+                    const divide = stack[parent[4][1]];
+                    const duration =
+                        stack[divide[4][1]][1][1].value / stack[divide[4][2]][1][1].value;
+                    return [pitch, duration];
+                });
+            expect(pitchDurations).toEqual(
+                durations.map((duration, index) => [440 + index, duration])
+            );
             for (const block of stack) {
                 expect(block[0]).toBe(stack.indexOf(block));
                 if (block[4][0] !== null) {

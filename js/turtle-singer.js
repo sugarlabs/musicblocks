@@ -2495,7 +2495,7 @@ class Singer {
                     future = 0;
                     const delayedNotes = tur.singer.delayedNotes;
                     for (let i = 0, len = delayedNotes.length; i < len; i++) {
-                        if (i > 0) {
+                        if (i > 0 && !tur.singer.inNoteBlock.includes(delayedNotes[i - 1][0])) {
                             future += bpmFactor * delayedNotes[i - 1][1];
                         }
                         if (delayedNotes[i][0] === blk) {

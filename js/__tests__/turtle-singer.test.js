@@ -5522,6 +5522,10 @@ describe("processNote — drum mode parent block traversal null and cycle safety
                 activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
             }
             jest.spyOn(Date, "now").mockReturnValue(5000);
+            singer.delayedNotes = [
+                ["middle", 1 / 4],
+                ["inner", 1 / 8]
+            ];
             for (let i = voices.length - 1; i >= 0; i--) {
                 const [blk, pitch, value] = voices[i];
                 singer.inNoteBlock = voices.slice(0, i + 1).map(voice => voice[0]);
@@ -5575,6 +5579,37 @@ describe("processNote — drum mode parent block traversal null and cycle safety
             expect(singer.pitchStatus).toEqual([
                 { notes: ["C4"], start: 0.5, startsAt: 5000, endsAt: 5500 }
             ]);
+        });
+
+        it("keeps sequential nested notes staggered", () => {
+            singer.bpm = [60];
+            for (const [blk, pitch] of [
+                ["first", "C"],
+                ["second", "E"]
+            ]) {
+                singer.notePitches[blk] = [pitch];
+                singer.noteOctaves[blk] = [4];
+                singer.noteCents[blk] = [0];
+                singer.noteHertz[blk] = [0];
+                singer.oscList[blk] = false;
+                singer.noteBeat[blk] = 1;
+                singer.noteBeatValues[blk] = 1;
+                singer.noteDrums[blk] = [];
+                singer.embeddedGraphics[blk] = [];
+            }
+            activityMock.blocks.blockList = {
+                first: { name: "newnote" },
+                second: { name: "newnote" }
+            };
+            singer.delayedNotes = [
+                ["first", 1 / 4],
+                ["second", 1 / 4]
+            ];
+            singer.inNoteBlock = ["outer", "second"];
+            jest.spyOn(Date, "now").mockReturnValue(5000);
+            global.getNote.mockImplementationOnce(() => ["E", 4]);
+            Singer.processNote(activityMock, 4, false, "second", 0, jest.fn());
+            expect(singer.pitchStatus[0].startsAt).toBe(5250);
         });
     });
 });
