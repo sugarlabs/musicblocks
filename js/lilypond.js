@@ -15,7 +15,7 @@
    _, toFraction, last, SHARP, FLAT, frequencyToPitch, NATURAL,
    DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps, NOTATIONTUPLETVALUE,
    NOTATIONNOTE, NOTATIONDURATION, NOTATIONROUNDDOWN, NOTATIONSTACCATO,
-   NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets
+   NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets, NOTESSHARP
  */
 
 /*
@@ -96,6 +96,83 @@ const lilypondBeat = beat => {
     return tokens.length === 1
         ? { duration: tokens[0], beats: 1 }
         : { duration: String(denominator), beats: numerator };
+};
+
+// The steps of a custom mode for Lilypond, spelled with noteNames, or null when
+// the spelling repeats a letter or a step has no name. A mode saved in a larger
+// EDO can reach past the octave in 12-EDO, where there is no name to spell.
+// freygish = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL)
+// (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,FLAT))
+const customModeSteps = (noteNames, solfege) => {
+    let steps = "";
+    let prevNote = "";
+    let n,
+        nn = -1;
+    for (let ii = 0; ii < solfege.length; ii++) {
+        if (solfege[ii] !== "") {
+            if (noteNames[ii] === undefined) {
+                return null;
+            }
+
+            // Are we repeating notes, e.g., Db and D?
+            if (noteNames[ii].slice(0, 1) === prevNote) {
+                return null;
+            }
+            prevNote = noteNames[ii].slice(0, 1);
+
+            n = ["C", "D", "E", "F", "G", "A", "B"].indexOf(noteNames[ii].slice(0, 1));
+
+            // Did we skip any notes?
+            if (n > nn) {
+                for (let j = nn + 1; j < n; j++) {
+                    steps += "(" + j + " . ,NATURAL) ";
+                }
+
+                nn = n;
+
+                if (noteNames[ii].length === 1) {
+                    steps += "(" + n + " . ,NATURAL) ";
+                } else if (noteNames[ii].slice(1, 2) === FLAT) {
+                    steps += "(" + n + " . ,FLAT) ";
+                } else {
+                    steps += "(" + n + " . ,SHARP) ";
+                }
+            }
+        }
+    }
+
+    if (n < 6) {
+        for (let j = n + 1; j < 7; j++) {
+            steps += "(" + j + " . ,NATURAL) ";
+        }
+    }
+
+    return steps;
+};
+
+// A seven-note mode spelled with one letter a step, e.g. hungarian on C is
+// C D E♭ F♯ G A♭ B, or null when a step is more than a semitone from its letter
+// or past the octave.
+const sevenLetterNames = solfege => {
+    const names = [];
+    let step = 0;
+    for (let ii = 0; ii < solfege.length; ii++) {
+        if (solfege[ii] === "") {
+            names.push("");
+            continue;
+        }
+
+        const letter = ["C", "D", "E", "F", "G", "A", "B"][step];
+        const alteration = ii - [0, 2, 4, 5, 7, 9, 11][step];
+        if (letter === undefined || ii > 11 || Math.abs(alteration) > 1) {
+            return null;
+        }
+
+        names.push(letter + (alteration === 1 ? SHARP : alteration === -1 ? FLAT : ""));
+        step++;
+    }
+
+    return step === 7 ? names : null;
 };
 
 const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.notationStaging) => {
@@ -194,7 +271,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
-    let keySignature;
     let key;
     let mode;
     let note;
@@ -397,7 +473,6 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     logo.notationNotes[turtle] += "~";
                     break;
                 case "key":
-                    keySignature = staging[turtle][i + 1] + " " + staging[turtle][i + 2];
                     key = staging[turtle][i + 1]
                         .toLowerCase()
                         .replace(FLAT, "es")
@@ -431,61 +506,19 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 currentEDO +
                                 "-EDO\n";
                         } else {
-                            obj = getScaleAndHalfSteps(keySignature);
-                            // Check to see if it is possible to construct the mode.
-                            // freygish = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL)
-                            // (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,FLAT))
-                            let modeDef = "\n" + mode.replace(/ /g, "_") + " = #`(";
-                            let prevNote = "";
-                            let n,
-                                nn = -1;
-                            for (let ii = 0; ii < obj[1].length; ii++) {
-                                if (obj[1][ii] !== "") {
-                                    // Are we repeating notes, e.g., Db and D?
-                                    if (obj[0][ii].slice(0, 1) === prevNote) {
-                                        modeDef = "";
-                                        break;
-                                    } else {
-                                        prevNote = obj[0][ii].slice(0, 1);
-                                    }
-
-                                    n = ["C", "D", "E", "F", "G", "A", "B"].indexOf(
-                                        obj[0][ii].slice(0, 1)
-                                    );
-
-                                    // Did we skip any notes?
-                                    if (n > nn) {
-                                        if (n - nn > 1) {
-                                            for (let j = nn + 1; j < n; j++) {
-                                                modeDef += "(" + j + " . ,NATURAL) ";
-                                            }
-                                        }
-
-                                        nn = n;
-
-                                        if (obj[0][ii].length === 1) {
-                                            modeDef += "(" + n + " . ,NATURAL) ";
-                                        } else {
-                                            if (obj[0][ii].slice(1, 2) === FLAT) {
-                                                modeDef += "(" + n + " . ,FLAT) ";
-                                            } else {
-                                                modeDef += "(" + n + " . ,SHARP) ";
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (modeDef !== "") {
-                                if (n < 6) {
-                                    for (let j = n + 1; j < 7; j++) {
-                                        modeDef += "(" + j + " . ,NATURAL) ";
-                                    }
-                                }
-
-                                modeDef += ")\n";
-
-                                lilypond.freygish += modeDef;
+                            // Lilypond reads a custom mode as a scale on C and moves it
+                            // to the key, so spell the mode on C whatever the key is: with
+                            // flats, or with sharps where flats repeat a letter, or with
+                            // one letter a step where both do.
+                            const scaleOnC = getScaleAndHalfSteps("C " + mode);
+                            const lettered = sevenLetterNames(scaleOnC[1]);
+                            const steps =
+                                customModeSteps(scaleOnC[0], scaleOnC[1]) ??
+                                customModeSteps(NOTESSHARP, scaleOnC[1]) ??
+                                (lettered && customModeSteps(lettered, scaleOnC[1]));
+                            if (steps !== null) {
+                                lilypond.freygish +=
+                                    "\n" + mode.replace(/ /g, "_") + " = #`(" + steps + ")\n";
                                 logo.notationNotes[turtle] +=
                                     " \\key " + key + " \\" + mode.replace(/ /g, "_") + "\n";
                             }
