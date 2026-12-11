@@ -1,5 +1,6 @@
 const ManagedTimer = require("../../utils/ManagedTimer");
 global.ManagedTimer = ManagedTimer;
+const MusicUtilsTemperament = require("../../utils/musicutils-temperament");
 const TemperamentUI = require("../TemperamentUI");
 global.TemperamentUI = TemperamentUI;
 const TemperamentWidget = require("../temperament");
@@ -1087,6 +1088,299 @@ describe("TemperamentWidget basic tests", () => {
             ];
 
             expect(() => widget._visualizerView()).not.toThrow();
+        });
+
+        test("12-EDO full-octave edit is recognized as equal temperament", () => {
+            const realCheckTemperament = widget.checkTemperament;
+
+            const originalGlobals = {
+                getTemperamentKeys: global.getTemperamentKeys,
+                getTemperament: global.getTemperament,
+                getTemperamentRatio: global.getTemperamentRatio,
+                isCustomTemperament: global.isCustomTemperament
+            };
+
+            try {
+                seedEqualEdit(12);
+
+                // Restore the real classification method after seeding.
+                widget.checkTemperament = realCheckTemperament;
+
+                // Use actual predefined temperament data.
+                global.getTemperamentKeys = MusicUtilsTemperament.getTemperamentKeys;
+                global.getTemperament = MusicUtilsTemperament.getTemperament;
+                global.getTemperamentRatio = MusicUtilsTemperament.getTemperamentRatio;
+                global.isCustomTemperament = MusicUtilsTemperament.isCustomTemperament;
+
+                // Start from the state that exposed the bug.
+                widget.inTemperament = "custom";
+                widget.typeOfEdit = "nonequal";
+
+                TemperamentUI.equalEdit(widget);
+                widget.performEqualEdit({ target: { textContent: "done" } });
+
+                expect(widget.inTemperament).toBe("equal");
+                expect(widget.typeOfEdit).toBe("equal");
+            } finally {
+                widget.checkTemperament = realCheckTemperament;
+                Object.assign(global, originalGlobals);
+            }
+        });
+
+        const runJustIntonationPreviewTest = ({ withSave = false }, callback) => {
+            const realCheckTemperament = widget.checkTemperament;
+            const originalActivity = widget.activity;
+            const originalLogo = widget._logo;
+            const originalFindUniqueTemperamentName =
+                widget.activity?.blocks?.findUniqueTemperamentName;
+            const originalClearCache = global.Singer.clearPitchToFrequencyCache;
+            const originalGlobals = {
+                docById: global.docById,
+                getTemperamentKeys: global.getTemperamentKeys,
+                getTemperament: global.getTemperament,
+                getTemperamentRatio: global.getTemperamentRatio,
+                isCustomTemperament: global.isCustomTemperament,
+                rationalToFraction: global.rationalToFraction,
+                setOctaveRatio: global.setOctaveRatio,
+                deleteTemperamentFromList: global.deleteTemperamentFromList,
+                addTemperamentToDictionary: global.addTemperamentToDictionary,
+                updateTemperaments: global.updateTemperaments
+            };
+
+            if (withSave) jest.useFakeTimers();
+            try {
+                if (withSave) {
+                    setupSaveMocks();
+                    global.rationalToFraction = jest.fn(r =>
+                        Math.abs(r - 16 / 15) < 1e-6 ? [16, 15] : [r, 1]
+                    );
+                    global.Singer.clearPitchToFrequencyCache = jest.fn();
+                    widget.activity.blocks.findUniqueTemperamentName = jest.fn(name => name);
+                }
+
+                global.docById = id => document.getElementById(id);
+                global.getTemperamentKeys = MusicUtilsTemperament.getTemperamentKeys;
+                global.getTemperament = MusicUtilsTemperament.getTemperament;
+                global.getTemperamentRatio = MusicUtilsTemperament.getTemperamentRatio;
+                global.isCustomTemperament = MusicUtilsTemperament.isCustomTemperament;
+
+                const ji = MusicUtilsTemperament.getTemperament("just intonation");
+                const jiRatios = ji.interval
+                    .slice(0, ji.pitchNumber)
+                    .map(iv => MusicUtilsTemperament.getTemperamentRatio(ji[iv]));
+
+                widget.checkTemperament = realCheckTemperament;
+                widget.inTemperament = "just intonation";
+                widget.typeOfEdit = "nonequal";
+                widget.divisions = undefined;
+                widget.powerBase = 2;
+                widget.pitchNumber = ji.pitchNumber;
+                widget.ratios = jiRatios.slice();
+                widget.frequencies = jiRatios.map(r => (261.63 * r).toFixed(2));
+                widget.cents = jiRatios.map(r => widget.ratioToCents(r, 2));
+                widget.notes = Array.from({ length: ji.pitchNumber }, () => ["C", 4]);
+                widget.ratiosNotesPair = jiRatios.map((r, i) => [r, widget.notes[i]]);
+
+                TemperamentUI.equalEdit(widget);
+                document.getElementById("octaveIn").value = "0";
+                document.getElementById("octaveOut").value = "0";
+                document.getElementById("divisions").value = "12";
+
+                callback();
+            } finally {
+                if (withSave) jest.useRealTimers();
+                widget.activity = originalActivity;
+                widget._logo = originalLogo;
+                if (widget.activity?.blocks) {
+                    widget.activity.blocks.findUniqueTemperamentName =
+                        originalFindUniqueTemperamentName;
+                }
+                widget.checkTemperament = realCheckTemperament;
+                global.Singer.clearPitchToFrequencyCache = originalClearCache;
+                Object.assign(global, originalGlobals);
+            }
+        };
+
+        test("previewing 12-EDO then clicking Back keeps Just Intonation committed on Save", () => {
+            runJustIntonationPreviewTest({ withSave: true }, () => {
+                // Preview 12 divisions: must not overwrite committed classification.
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+                expect(widget.inTemperament).toBe("just intonation");
+                expect(widget.typeOfEdit).toBe("nonequal");
+                expect(widget.divisions).toBeUndefined();
+                expect(widget.ratios[1]).toBeCloseTo(16 / 15, 10);
+
+                // Click Back from preview.
+                document.getElementById("preview").onclick();
+                expect(widget.inTemperament).toBe("just intonation");
+                expect(widget.typeOfEdit).toBe("nonequal");
+                expect(widget.divisions).toBeUndefined();
+                expect(widget.eqTempPitchNumber).toBeNull();
+                expect(widget.eqTempHzs).toEqual([]);
+
+                // Save must emit explicit Just Intonation ratio blocks, not power formulas.
+                widget._save();
+                jest.advanceTimersByTime(500);
+
+                const savedStack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+                const hasPowerBlock = savedStack.some(
+                    b => b[1] === "power" || (Array.isArray(b[1]) && b[1][0] === "power")
+                );
+                expect(hasPowerBlock).toBe(false);
+                expect(global.rationalToFraction).toHaveBeenCalledWith(16 / 15);
+                expect(savedStack).toEqual(
+                    expect.arrayContaining([
+                        expect.arrayContaining([["number", { value: 16 }]]),
+                        expect.arrayContaining([["number", { value: 15 }]])
+                    ])
+                );
+            });
+        });
+
+        test("saving directly during 12-EDO preview keeps Just Intonation committed", () => {
+            runJustIntonationPreviewTest({ withSave: true }, () => {
+                // Preview 12 divisions without clicking Back or Done.
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+                expect(widget.eqTempPitchNumber).toBe(12);
+                expect(widget.eqTempHzs).toHaveLength(12);
+                expect(widget.inTemperament).toBe("just intonation");
+                expect(widget.typeOfEdit).toBe("nonequal");
+                expect(widget.divisions).toBeUndefined();
+                expect(widget.ratios[1]).toBeCloseTo(16 / 15, 10);
+
+                // Invoke Save while the preview screen is still visible.
+                widget._save();
+                jest.advanceTimersByTime(500);
+
+                const setTemperamentStack = widget.activity.blocks.loadNewBlocks.mock.calls[0][0];
+                const savedStack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+                const hasPowerBlock = savedStack.some(
+                    b => b[1] === "power" || (Array.isArray(b[1]) && b[1][0] === "power")
+                );
+                expect(setTemperamentStack[1][1]).toEqual([
+                    "temperamentname",
+                    { value: "just intonation" }
+                ]);
+                expect(hasPowerBlock).toBe(false);
+                expect(global.rationalToFraction).toHaveBeenCalledWith(16 / 15);
+                expect(savedStack).toEqual(
+                    expect.arrayContaining([
+                        expect.arrayContaining([["number", { value: 16 }]]),
+                        expect.arrayContaining([["number", { value: 15 }]])
+                    ])
+                );
+            });
+        });
+
+        test("previewing 12-EDO then clicking Done commits and recognizes equal temperament", () => {
+            runJustIntonationPreviewTest({ withSave: false }, () => {
+                // Preview alone must leave committed state unchanged.
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+                expect(widget.inTemperament).toBe("just intonation");
+                expect(widget.typeOfEdit).toBe("nonequal");
+
+                // Clicking Done on the preview screen commits and classifies as equal.
+                document.getElementById("done_").onclick();
+                expect(widget.inTemperament).toBe("equal");
+                expect(widget.typeOfEdit).toBe("equal");
+                expect(widget.divisions).toBe(12);
+                expect(widget.pitchNumber).toBe(12);
+                expect(widget.ratios.length).toBe(12);
+                expect(widget.ratios[1]).toBeCloseTo(Math.pow(2, 1 / 12), 10);
+            });
+        });
+
+        test("editing 12-EDO to 19-EDO via Done classifies before computing note identities", () => {
+            const musicutils = require("../../utils/musicutils");
+            const realCheckTemperament = widget.checkTemperament;
+            const originalActivity = widget.activity;
+            const originalLogo = widget._logo;
+            const originalFindUniqueTemperamentName =
+                widget.activity?.blocks?.findUniqueTemperamentName;
+            const originalClearCache = global.Singer.clearPitchToFrequencyCache;
+            const originalGlobals = {
+                docById: global.docById,
+                frequencyToPitch: global.frequencyToPitch,
+                getTemperamentKeys: global.getTemperamentKeys,
+                getTemperament: global.getTemperament,
+                getTemperamentRatio: global.getTemperamentRatio,
+                isCustomTemperament: global.isCustomTemperament,
+                rationalToFraction: global.rationalToFraction,
+                setOctaveRatio: global.setOctaveRatio,
+                deleteTemperamentFromList: global.deleteTemperamentFromList,
+                addTemperamentToDictionary: global.addTemperamentToDictionary,
+                updateTemperaments: global.updateTemperaments
+            };
+
+            jest.useFakeTimers();
+            try {
+                setupSaveMocks();
+                global.docById = id => document.getElementById(id);
+                global.frequencyToPitch = musicutils.frequencyToPitch;
+                global.getTemperamentKeys = MusicUtilsTemperament.getTemperamentKeys;
+                global.getTemperament = MusicUtilsTemperament.getTemperament;
+                global.getTemperamentRatio = MusicUtilsTemperament.getTemperamentRatio;
+                global.isCustomTemperament = MusicUtilsTemperament.isCustomTemperament;
+                global.rationalToFraction = jest.fn(r => [r, 1]);
+                global.Singer.clearPitchToFrequencyCache = jest.fn();
+                widget.activity.blocks.findUniqueTemperamentName = jest.fn(name => name);
+                widget._logo.synth.startingPitch = "A4";
+
+                const ratios12 = Array.from({ length: 12 }, (_, i) => Math.pow(2, i / 12));
+                widget.checkTemperament = realCheckTemperament;
+                widget.inTemperament = "equal";
+                widget.typeOfEdit = "equal";
+                widget.divisions = 12;
+                widget.powerBase = 2;
+                widget.pitchNumber = 12;
+                widget.ratios = ratios12.slice();
+                widget.frequencies = ratios12.map(r => (440 * r).toFixed(2));
+                widget.cents = ratios12.map(r => widget.ratioToCents(r, 2));
+                widget.notes = ratios12.map(r =>
+                    musicutils.frequencyToPitch(440 * r, "equal").slice(0, 2)
+                );
+                widget.intervals = Array(12).fill("");
+                widget.ratiosNotesPair = ratios12.map((r, i) => [r, widget.notes[i]]);
+
+                TemperamentUI.equalEdit(widget);
+                document.getElementById("octaveIn").value = "0";
+                document.getElementById("octaveOut").value = "0";
+                document.getElementById("divisions").value = "19";
+
+                widget.performEqualEdit({ target: { textContent: "done" } });
+
+                expect(widget.inTemperament).toBe("equal19");
+                expect(widget.typeOfEdit).toBe("equal");
+                expect(widget.notes[0]).toEqual(["A", 4]);
+                expect(widget.notes[1]).toEqual(["A♯", 4]);
+                expect(widget.notes[2]).toEqual(["B♭", 4]);
+                expect(widget.notes[1]).not.toEqual(widget.notes[2]);
+                expect(widget.ratiosNotesPair[1][0]).toBeCloseTo(Math.pow(2, 1 / 19), 10);
+                expect(widget.ratiosNotesPair[1][1]).toEqual(["A♯", 4]);
+                expect(widget.ratiosNotesPair[2][0]).toBeCloseTo(Math.pow(2, 2 / 19), 10);
+                expect(widget.ratiosNotesPair[2][1]).toEqual(["B♭", 4]);
+
+                // Verify Save preserves the distinct 19-EDO note identities from ratiosNotesPair.
+                widget._save();
+                jest.advanceTimersByTime(500);
+
+                const savedStack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+                const savedNotenames = savedStack
+                    .filter(b => Array.isArray(b[1]) && b[1][0] === "notename")
+                    .map(b => b[1][1].value);
+                expect(savedNotenames.slice(0, 3)).toEqual(["A", "A♯", "B♭"]);
+            } finally {
+                jest.useRealTimers();
+                widget.activity = originalActivity;
+                widget._logo = originalLogo;
+                if (widget.activity?.blocks) {
+                    widget.activity.blocks.findUniqueTemperamentName =
+                        originalFindUniqueTemperamentName;
+                }
+                widget.checkTemperament = realCheckTemperament;
+                global.Singer.clearPitchToFrequencyCache = originalClearCache;
+                Object.assign(global, originalGlobals);
+            }
         });
 
         test("15 divisions produce 15 pitches end to end (off-by-one regression)", () => {
