@@ -1164,5 +1164,19 @@ describe("PitchSlider Widget", () => {
             const result = slider._stepFrequency("440", 1, semitone, 220, 880);
             expect(result).toBeCloseTo(220 * Math.pow(semitone, 13), 2);
         });
+
+        test("preserves fractional starting frequencies when initializing the slider", () => {
+            slider.frequencies = [466.16];
+            slider.init(activityMock);
+
+            expect(slider.initialFrequencies).toEqual([466.16]);
+            expect(slider.widgetWindow.addRangeSlider).toHaveBeenCalledWith(
+                466.16,
+                expect.anything(),
+                233.08,
+                932.32,
+                "pitchSlider"
+            );
+        });
     });
 });

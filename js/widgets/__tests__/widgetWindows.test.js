@@ -2460,13 +2460,22 @@ describe("widgetWindows", () => {
 
         test("addRangeSlider creates configured range input element", () => {
             const win = createTestWindow();
-            const slider = win.addRangeSlider(50, null, 0, 100, "custom-slider");
+            const slider = win.addRangeSlider(466.16, null, 220, 880, "custom-slider");
 
             expect(slider.type).toBe("range");
-            expect(slider.value).toBe("50");
-            expect(slider.min).toBe("0");
-            expect(slider.max).toBe("100");
+            expect(slider.step).toBe("any");
+            expect(slider.min).toBe("220");
+            expect(slider.max).toBe("880");
+            expect(slider.value).toBe("466.16");
             expect(slider.className).toBe("custom-slider");
+        });
+
+        test("addRangeSlider honors explicit step parameter", () => {
+            const win = createTestWindow();
+            const slider = win.addRangeSlider(50, null, 0, 100, "stepped-slider", 5);
+
+            expect(slider.step).toBe("5");
+            expect(slider.value).toBe("50");
         });
 
         test("rollup button click toggles rollup and unroll state", () => {
