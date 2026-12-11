@@ -1069,6 +1069,54 @@ describe("setupIntervalsBlocks", () => {
             expect(logo.connectionStoreLock).toBe(false);
         });
 
+        it.each(["sequential", "first exits first", "second exits first"])(
+            "queues the shared arpeggio body for both turtles (%s)",
+            order => {
+                activity.blocks.blockList = {
+                    blkArp: { name: "arpeggio", connections: [null] },
+                    child1: { name: "note", connections: ["blkArp", null, "child2"] },
+                    child2: { name: "note", connections: ["child1", null, null] }
+                };
+                activity.blocks.findBottomBlock.mockReturnValue("child2");
+                logo.connectionStore[1] = {};
+                const secondTurtle = {
+                    ...turtleState,
+                    singer: { ...turtleState.singer },
+                    queue: [],
+                    parentFlowQueue: []
+                };
+                activity.turtles.ithTurtle = id => (id === 0 ? turtleState : secondTurtle);
+
+                const enter = turtle => {
+                    global.Queue.mockClear();
+                    createdBlocks.arpeggio.flow(["major", "child1"], logo, turtle, "blkArp", "arg");
+                    expect(global.Queue.mock.calls).toEqual([
+                        ["child2", 2, "blkArp", "arg"],
+                        ["child1", 2, "blkArp", "arg"]
+                    ]);
+                    return logo.setTurtleListener.mock.lastCall[2];
+                };
+
+                const finishFirst = enter(0);
+                if (order === "sequential") {
+                    finishFirst();
+                    enter(1)();
+                } else {
+                    const finishSecond = enter(1);
+                    const secondExitsFirst = order === "second exits first";
+                    (secondExitsFirst ? finishSecond : finishFirst)();
+                    expect(activity.blocks.blockList.child1.connections[2]).toBeNull();
+                    const remaining = secondExitsFirst ? 0 : 1;
+                    expect(logo.connectionStore[remaining].blkArp).toHaveLength(2);
+                    (secondExitsFirst ? finishFirst : finishSecond)();
+                }
+
+                expect(activity.blocks.blockList.child1.connections[2]).toBe("child2");
+                expect(activity.blocks.blockList.child2.connections[0]).toBe("child1");
+                expect(logo.connectionStore).toEqual({ 0: {}, 1: {} });
+            }
+        );
+
         it("listener releases lock when restoration throws", () => {
             activity.blocks.blockList.blkArp = { name: "arpeggio", connections: [null] };
             activity.blocks.blockList.child1 = {

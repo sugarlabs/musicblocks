@@ -883,9 +883,8 @@ function setupIntervalsBlocks(activity) {
                                 activity.blocks.blockList[obj[2]].connections[0] = obj[0];
                             }
                         }
-                    } else {
-                        delete logo.connectionStore[turtle][blk];
                     }
+                    delete logo.connectionStore[turtle][blk];
                 } finally {
                     logo.connectionStoreLock = false;
                 }
