@@ -432,6 +432,13 @@ class GlobalPlanet {
             });
         }
 
+        const renderedIds = new Set(this.cards.map(card => card.id));
+        data = data.filter(([repoName]) => {
+            if (renderedIds.has(repoName)) return false;
+            renderedIds.add(repoName);
+            return true;
+        });
+
         if (data.length === 0) {
             if (hasMore) {
                 const requestId = this._requestId;

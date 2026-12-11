@@ -30,7 +30,9 @@ global.GlobalTag = jest.fn().mockImplementation(() => ({
     id: null
 }));
 global.GlobalCard = jest.fn().mockImplementation(() => ({
-    init: jest.fn(),
+    init: jest.fn(function (id) {
+        this.id = id;
+    }),
     render: jest.fn(),
     cleanup: jest.fn()
 }));
@@ -232,6 +234,66 @@ describe("GlobalPlanet", () => {
     });
 
     describe("render", () => {
+        it("keeps backend order and removes duplicates within and across pages", () => {
+            gp.cache = { older: {}, newer: {}, third: {} };
+            gp.render([
+                ["older", 3],
+                ["older", 3],
+                ["newer", 2]
+            ]);
+            gp.render([
+                ["newer", 2],
+                ["third", 1]
+            ]);
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer", "third"]);
+            expect(global.GlobalCard).toHaveBeenCalledTimes(3);
+        });
+
+        it("advances past a duplicate-only page without clearing existing cards", () => {
+            gp.cache = { repo: {} };
+            gp.render([["repo", 1]]);
+            const loadMore = jest.spyOn(gp, "loadMoreProjects").mockImplementation(() => {});
+            gp.render([["repo", 1]], true);
+            expect(gp.cards.map(card => card.id)).toEqual(["repo"]);
+            expect(gp.index).toBe(gp.page * 2);
+            expect(loadMore).toHaveBeenCalledTimes(1);
+        });
+
+        it("resets loaded pages and ignores an old page when an edited project moves first", () => {
+            gp.sortBy = "RECENT";
+            gp.searchMode = '["music"]';
+            gp.cache = { older: { ProjectLastUpdated: 1 }, newer: { ProjectLastUpdated: 2 } };
+            gp.render([
+                ["newer", 2],
+                ["older", 1]
+            ]);
+            const oldCards = [...gp.cards];
+            gp.loadMoreProjects();
+            const staleResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4];
+            gp.refreshProjects();
+            expect(gp.index).toBe(0);
+            expect(gp.cards).toEqual([]);
+            oldCards.forEach(card => expect(card.cleanup).toHaveBeenCalledTimes(1));
+            expect(mockPlanet.ServerInterface.downloadProjectList).toHaveBeenLastCalledWith(
+                '["music"]',
+                "RECENT",
+                0,
+                gp.page + 1,
+                expect.any(Function)
+            );
+            gp.cache.older.ProjectLastUpdated = 3;
+            const freshResponse = mockPlanet.ServerInterface.downloadProjectList.mock.calls[1][4];
+            freshResponse({
+                success: true,
+                data: [
+                    ["older", 3],
+                    ["newer", 2]
+                ]
+            });
+            staleResponse({ success: true, data: [["older", 1]] });
+            expect(gp.cards.map(card => card.id)).toEqual(["older", "newer"]);
+        });
+
         it("should not initialize document-wide tooltips", () => {
             gp.cache.project1 = { ProjectName: "Project 1" };
             jest.spyOn(gp, "afterAddProjects").mockImplementation(() => {});

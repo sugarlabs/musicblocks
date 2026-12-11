@@ -459,7 +459,7 @@ describe("ServerInterface", () => {
             await server.downloadProjectList(["tag"], "recent", 0, 10, callback);
 
             expect(server._get).toHaveBeenCalledWith(
-                expect.stringContaining("/allRepos?page=1&limit=10&sort=createdAt&topic=tag")
+                expect.stringContaining("/allRepos?page=1&limit=10&sort=updatedAt&topic=tag")
             );
             expect(callback).toHaveBeenCalled();
         });
@@ -471,7 +471,7 @@ describe("ServerInterface", () => {
 
             expect(server._get).toHaveBeenCalledWith(
                 expect.stringContaining(
-                    "/allRepos?page=1&limit=10&sort=createdAt&topic=music,math,art"
+                    "/allRepos?page=1&limit=10&sort=updatedAt&topic=music,math,art"
                 )
             );
             expect(callback).toHaveBeenCalled();
@@ -489,7 +489,7 @@ describe("ServerInterface", () => {
             );
 
             expect(server._get).toHaveBeenCalledWith(
-                expect.stringContaining("/allRepos?page=1&limit=10&sort=createdAt&topic=music,math")
+                expect.stringContaining("/allRepos?page=1&limit=10&sort=updatedAt&topic=music,math")
             );
             expect(callback).toHaveBeenCalled();
         });
@@ -500,7 +500,7 @@ describe("ServerInterface", () => {
             await server.downloadProjectList("music,math", "recent", 0, 10, callback);
 
             expect(server._get).toHaveBeenCalledWith(
-                expect.stringContaining("/allRepos?page=1&limit=10&sort=createdAt&topic=music,math")
+                expect.stringContaining("/allRepos?page=1&limit=10&sort=updatedAt&topic=music,math")
             );
             expect(callback).toHaveBeenCalled();
         });
@@ -511,7 +511,7 @@ describe("ServerInterface", () => {
             await server.downloadProjectList("ALL_PROJECTS", "recent", 0, 10, callback);
 
             expect(server._get).toHaveBeenCalledWith(
-                expect.stringContaining("/allRepos?page=1&limit=10&sort=createdAt")
+                expect.stringContaining("/allRepos?page=1&limit=10&sort=updatedAt")
             );
             expect(server._get).not.toHaveBeenCalledWith(expect.stringContaining("&topic="));
             expect(callback).toHaveBeenCalled();
@@ -650,6 +650,107 @@ describe("ServerInterface", () => {
             const devServer = new ServerInterface(mockPlanet);
             await devServer.init();
             expect(devServer.disablePlanetCache).toBe(true);
+        });
+    });
+
+    describe("updated gallery", () => {
+        it.each([
+            ["RECENT", "updatedAt"],
+            ["LIKED", "likes"],
+            ["DOWNLOADED", "downloads"],
+            ["ALPHABETICAL", "projectName"]
+        ])("preserves the %s sort and topic filter", async (sort, field) => {
+            jest.spyOn(server, "_get").mockResolvedValue({ data: [] });
+            await server.downloadProjectList(["music"], sort, 0, 25, jest.fn());
+            expect(server._get).toHaveBeenCalledWith(
+                `/allRepos?page=1&limit=25&sort=${field}&topic=music`
+            );
+        });
+
+        it("preserves backend order, repository identity and engagement stats", async () => {
+            const rows = [
+                { repoName: "older", createdAt: "2020", updatedAt: "2026", likes: 7, downloads: 9 },
+                { repoName: "newer", createdAt: "2025", updatedAt: "2025", likes: 2, downloads: 3 }
+            ];
+            mockPlanet.GlobalPlanet = { cache: {} };
+            jest.spyOn(server, "_get").mockResolvedValue({
+                data: rows,
+                meta: { page: 1, limit: 25, total: 2, totalPages: 1 }
+            });
+            const callback = jest.fn();
+            await server.downloadProjectList("ALL_PROJECTS", "RECENT", 0, 25, callback);
+            expect(callback).toHaveBeenCalledWith({
+                success: true,
+                data: [
+                    ["older", "2026"],
+                    ["newer", "2025"]
+                ]
+            });
+            expect(mockPlanet.GlobalPlanet.cache.older).toMatchObject({
+                repoName: "older",
+                ProjectLikes: 7,
+                ProjectDownloads: 9
+            });
+        });
+
+        it.each(["list", "search"])("ignores stale %s responses before caching", async kind => {
+            const fresh = { ProjectLastUpdated: "new" };
+            mockPlanet.GlobalPlanet = { _requestId: 1, cache: { repo: fresh } };
+            let resolve;
+            jest.spyOn(server, "_get").mockReturnValue(
+                new Promise(done => {
+                    resolve = done;
+                })
+            );
+            const callback = jest.fn();
+            const pending =
+                kind === "list"
+                    ? server.downloadProjectList("ALL_PROJECTS", "RECENT", 0, 25, callback)
+                    : server.searchProjects("song", "RECENT", 0, 25, callback);
+            mockPlanet.GlobalPlanet._requestId++;
+            resolve({ data: [{ repoName: "repo", updatedAt: "old" }] });
+            await pending;
+            expect(callback).not.toHaveBeenCalled();
+            expect(mockPlanet.GlobalPlanet.cache.repo).toBe(fresh);
+        });
+
+        it("versions thumbnails by updatedAt and handles missing versions", () => {
+            mockPlanet.GlobalPlanet = {
+                cache: { repo: { ProjectLastUpdated: "2026-12-10T12:00:00Z" } }
+            };
+            const first = server.getThumbnailUrl("repo");
+            expect(first).toBe(`${server.BaseURL}/thumbnail/repo?v=2026-12-10T12%3A00%3A00Z`);
+            mockPlanet.GlobalPlanet.cache.repo.ProjectLastUpdated = "next";
+            expect(server.getThumbnailUrl("repo")).toBe(`${server.BaseURL}/thumbnail/repo?v=next`);
+            expect(server.getThumbnailUrl("missing/repo")).toBe(
+                `${server.BaseURL}/thumbnail/missing%2Frepo`
+            );
+            mockPlanet.GlobalPlanet.cache.repo.ProjectLastUpdated = null;
+            expect(server.getThumbnailUrl("repo")).toBe(`${server.BaseURL}/thumbnail/repo`);
+        });
+
+        it.each([true, false])("refreshes only after a successful edit (%s)", async success => {
+            const cached = { ProjectLastUpdated: "old" };
+            mockPlanet.GlobalPlanet = { cache: { repo: cached }, refreshProjects: jest.fn() };
+            jest.spyOn(server, "_post").mockResolvedValue(
+                success ? { success: true } : { error: "DENIED" }
+            );
+            const callback = jest.fn();
+            await server.editProject("repo", "key", [], "Update", callback);
+            expect(server._post).toHaveBeenCalledWith(
+                "/edit",
+                { repoName: "repo", key: "key", projectData: [], commitMessage: "Update" },
+                "PUT"
+            );
+            expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success }));
+            if (success) {
+                expect(mockPlanet.GlobalPlanet.cache.repo).toBeUndefined();
+                expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+                expect(mockCacheManager.cacheProject).toHaveBeenCalledWith("repo", null);
+            } else {
+                expect(mockPlanet.GlobalPlanet.cache.repo).toBe(cached);
+                expect(mockPlanet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
+            }
         });
     });
 
