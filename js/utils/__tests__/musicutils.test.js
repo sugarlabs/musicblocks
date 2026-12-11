@@ -1534,7 +1534,7 @@ describe("keySignatureToMode", () => {
 
     it("starts the steps of a non-seven-note E♯ scale from F", () => {
         // E♯ is in neither note list, so the steps started from C (E♯ D E G A).
-        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "F"]);
+        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "E♯"]);
     });
 
     it("plays a tonic with a double accidental as the key it sounds as", () => {
@@ -2813,6 +2813,26 @@ describe("buildScale keeps the tonic named as the key", () => {
         for (const key of ["C♯", "D♯", "F♯", "G♯", "A♯"]) {
             for (const mode of Object.keys(MUSICALMODES)) {
                 expect(buildScale(`${key} ${mode}`)[0][0]).toBe(key);
+            }
+        }
+    });
+
+    // modeMapper maps these modes to D major, so they were spelled from the sharp names and
+    // the octave came back as F♯ and C♯.
+    test.each([
+        ["G♭ phrygian", ["G♭", "A𝄫", "B𝄫", "C♭", "D♭", "E𝄫", "F♭", "G♭"]],
+        ["D♭ locrian", ["D♭", "E𝄫", "F♭", "G♭", "A𝄫", "B𝄫", "C♭", "D♭"]]
+    ])("%s ends on the key's own name", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
+    });
+
+    test("every key ends every mode on the note it starts on", () => {
+        // E♯ and B♯ are in neither note list, so their octave came back as F and C.
+        const keys = "C D E F G A B C♯ D♯ E♯ F♯ G♯ A♯ B♯ C♭ D♭ E♭ F♭ G♭ A♭ B♭".split(" ");
+        for (const key of keys) {
+            for (const mode of Object.keys(MUSICALMODES)) {
+                const scale = buildScale(`${key} ${mode}`)[0];
+                expect(scale[scale.length - 1]).toBe(scale[0]);
             }
         }
     });

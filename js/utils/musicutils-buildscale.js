@@ -522,6 +522,12 @@ var buildScale = (keySignature, edo) => {
             }
         }
     }
+
+    // The octave was looked up in thisScale, which need not hold the tonic: G♭ phrygian is
+    // spelled from NOTESSHARP (modeMapper maps it to D major) and ended on F♯; E♯ ended on F.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
     return [scale, halfSteps];
 };
 
