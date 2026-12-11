@@ -1536,12 +1536,158 @@ function _applyRepeats(
 }
 
 /**
- * Walks one <part>'s <measure> elements in document order, building a
- * note/rest/drum block chain. Stops processing a measure at the first
- * <backup> (a second voice sharing the part): multi-voice parts are a
- * follow-up PR, and taking only the first voice is the safe reading rather
- * than misinterpreting the backed-up time as forward motion. <chord/>-marked
- * notes (chord members after the first) join the note they sound with, one
+ * Separates a part with <backup> into one timed stream per voice. Each stream
+ * keeps the original measure attributes and barlines; gaps become <forward>
+ * elements so _processPart can make rests without changing its note builder.
+ * @param {Element} partEl - a MusicXML <part> element
+ * @returns {Element[]} one part per voice, or the original part if unsplit
+ */
+function _splitPartVoices(partEl) {
+    const measures = [...partEl.querySelectorAll(":scope > measure")];
+    if (!measures.some(measure => measure.querySelector(":scope > backup"))) return [partEl];
+
+    const appendForward = (measure, duration) => {
+        if (duration <= 0) return;
+        const forward = measure.ownerDocument.createElementNS(measure.namespaceURI, "forward");
+        const length = measure.ownerDocument.createElementNS(measure.namespaceURI, "duration");
+        length.textContent = String(duration);
+        forward.appendChild(length);
+        measure.appendChild(forward);
+    };
+
+    const voices = new Set();
+    let divisions = 1;
+    const timelines = measures.map(measure => {
+        const events = new Map();
+        const attributes = [];
+        const sectionVoices = [];
+        let sectionIndex = 0;
+        for (const child of measure.children) {
+            if (child.tagName === "backup") {
+                sectionIndex++;
+            } else if (child.tagName === "note" && !sectionVoices[sectionIndex]) {
+                sectionVoices[sectionIndex] =
+                    _text(child, "voice")?.trim() || String(sectionIndex + 1);
+            }
+        }
+        let cursor = 0;
+        let measureLength = 0;
+        let implicitVoice = 1;
+        let lastNoteStart = 0;
+
+        let order = 0;
+        for (const child of measure.children) {
+            const eventOrder = order++;
+            if (child.tagName === "backup") {
+                cursor -= Number(_text(child, "duration")) || 0;
+                implicitVoice++;
+                lastNoteStart = cursor;
+            } else if (child.tagName === "attributes") {
+                const divisionsText = _text(child, "divisions");
+                if (divisionsText !== null) divisions = Number(divisionsText);
+                attributes.push({ note: child, position: cursor, order: eventOrder });
+            } else if (child.tagName === "forward") {
+                cursor += Number(_text(child, "duration")) || 0;
+                measureLength = Math.max(measureLength, cursor);
+            } else if (child.tagName === "direction") {
+                const voice =
+                    _text(child, "voice")?.trim() ||
+                    sectionVoices[implicitVoice - 1] ||
+                    String(implicitVoice);
+                if (!events.has(voice)) events.set(voice, []);
+                events.get(voice).push({
+                    note: child,
+                    position: cursor,
+                    duration: 0,
+                    chord: false,
+                    order: eventOrder
+                });
+            } else if (child.tagName === "note") {
+                const voice =
+                    _text(child, "voice")?.trim() ||
+                    sectionVoices[implicitVoice - 1] ||
+                    String(implicitVoice);
+                const chord = child.querySelector(":scope > chord") !== null;
+                const grace = child.querySelector(":scope > grace") !== null;
+                const position = chord ? lastNoteStart : cursor;
+                const durationText = _text(child, "duration");
+                const fraction = _noteDuration(child, divisions);
+                const writtenDuration = durationText?.trim()
+                    ? Number(durationText)
+                    : (fraction[0] / fraction[1]) * divisions * 4;
+                const fallbackDuration = (fraction[0] / fraction[1]) * divisions * 4;
+                const duration = grace
+                    ? 0
+                    : Number.isFinite(writtenDuration) && writtenDuration > 0
+                      ? writtenDuration
+                      : fallbackDuration;
+                voices.add(voice);
+                if (!events.has(voice)) events.set(voice, []);
+                events
+                    .get(voice)
+                    .push({ note: child, position, duration, chord, order: eventOrder });
+                if (!chord) {
+                    lastNoteStart = position;
+                    cursor += duration;
+                    measureLength = Math.max(measureLength, cursor);
+                }
+            }
+        }
+
+        return { measure, events, attributes, measureLength };
+    });
+
+    if (voices.size === 0) return [partEl];
+
+    return [...voices].map(voice => {
+        const part = partEl.cloneNode(false);
+        for (const { measure, events, attributes, measureLength } of timelines) {
+            const voiceMeasure = measure.cloneNode(false);
+
+            const barlines = [...measure.querySelectorAll(":scope > barline")];
+            for (const barline of barlines) {
+                if (
+                    barline.getAttribute("location") === "left" ||
+                    barline.querySelector(':scope > repeat[direction="forward"]')
+                ) {
+                    voiceMeasure.appendChild(barline.cloneNode(true));
+                }
+            }
+
+            let position = 0;
+            const voiceEvents = [...attributes, ...(events.get(voice) || [])].sort(
+                (a, b) => a.position - b.position || a.order - b.order
+            );
+            for (const event of voiceEvents) {
+                if (event.position > position) {
+                    appendForward(voiceMeasure, event.position - position);
+                    position = event.position;
+                }
+                voiceMeasure.appendChild(event.note.cloneNode(true));
+                if (event.note.tagName === "note" && !event.chord) {
+                    position = Math.max(position, event.position + event.duration);
+                }
+            }
+            appendForward(voiceMeasure, measureLength - position);
+
+            for (const barline of barlines) {
+                if (
+                    barline.getAttribute("location") !== "left" &&
+                    !barline.querySelector(':scope > repeat[direction="forward"]')
+                ) {
+                    voiceMeasure.appendChild(barline.cloneNode(true));
+                }
+            }
+            part.appendChild(voiceMeasure);
+        }
+        return part;
+    });
+}
+
+/**
+ * Walks one voice's <measure> elements in document order, building a
+ * note/rest/drum block chain. <chord/>-marked notes join the note they sound
+ * with, one
  * pitch or playdrum block each inside its clamp, the same shape js/midi.js and
  * the ABC importer give a chord. A grace note (<grace/>, a <type> but no
  * <duration>) is skipped outright: it doesn't take up measure time, and
@@ -2142,18 +2288,21 @@ const setupActivityMxmlParser = activityInstance => {
 
         let blockId = 0;
         const allBlocks = [];
-        partEls.forEach((partEl, index) => {
-            const { blocks, nextBlockId } = _buildPartBlocks(
-                partEl,
-                blockId,
-                title,
-                `Voice ${index + 1}`,
-                tempoBpm,
-                tempoChanges,
-                instrumentMap
-            );
-            allBlocks.push(...blocks);
-            blockId = nextBlockId;
+        let voiceIndex = 0;
+        partEls.forEach(partEl => {
+            for (const voicePart of _splitPartVoices(partEl)) {
+                const { blocks, nextBlockId } = _buildPartBlocks(
+                    voicePart,
+                    blockId,
+                    title,
+                    `Voice ${++voiceIndex}`,
+                    tempoBpm,
+                    tempoChanges,
+                    instrumentMap
+                );
+                allBlocks.push(...blocks);
+                blockId = nextBlockId;
+            }
         });
 
         // Blocks.loadNewBlocks() resolves every connection by adding it to the
