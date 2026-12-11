@@ -1157,6 +1157,13 @@ function setupActionBlocks(activity) {
             // Dispatch an event.
             if (args.length !== 1) return;
 
+            if (args[0] === null) {
+                // An empty argument slot halts execution gracefully.
+                // parseArg has already surfaced the missing argument error.
+                logo.stopTurtle = true;
+                return;
+            }
+
             // If the event is not in the event list, add it.
             if (!Object.prototype.hasOwnProperty.call(logo.eventList, args[0])) {
                 const event = new Event(args[0]);
