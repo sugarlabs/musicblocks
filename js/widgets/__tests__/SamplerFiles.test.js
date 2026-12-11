@@ -189,6 +189,17 @@ describe("SamplerFiles", () => {
             ["invalid byte rate", bytes => bytes.writeUInt32LE(8000, 28)],
             ["padded incomplete PCM frame", bytes => bytes.writeUInt32LE(1, 40)],
             [
+                "duplicate format after incomplete PCM data",
+                bytes => {
+                    bytes.writeUInt32LE(1, 40);
+                    const secondFormat = Buffer.from(bytes.subarray(12, 36));
+                    secondFormat.writeUInt16LE(6, 8);
+                    const result = Buffer.concat([bytes, secondFormat]);
+                    result.writeUInt32LE(result.length - 8, 4);
+                    return result;
+                }
+            ],
+            [
                 "incomplete stereo frame",
                 bytes => {
                     bytes.writeUInt16LE(2, 22);

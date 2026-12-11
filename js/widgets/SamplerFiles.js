@@ -49,7 +49,7 @@ function hasWaveContents(dataURL) {
             if (next > end) return false;
             const type = bytes.slice(offset, offset + 4);
             if (type === "fmt ") {
-                if (size < 16) return false;
+                if (format || size < 16) return false;
                 const encoding = uint16(offset + 8);
                 const channels = uint16(offset + 10);
                 const sampleRate = uint32(offset + 12);
