@@ -35,7 +35,8 @@
    REVERSE_DRUM_MIDI_MAP, DEFAULTINVERT, DEFAULTINTERVAL, DEFAULTVOICE,
    DEFAULTNOISE, DEFAULTDRUM, DEFAULTEFFECT, DEFAULTMODE, DEFAULTTEMPERAMENT,
    DEFAULTFILTERTYPE, DEFAULTOSCILLATORTYPE, DEFAULTACCIDENTAL, SOLFMAPPER,
-   ACCIDENTAL_SEMITONE_MAP, MusicUtilsConstants
+   ACCIDENTAL_SEMITONE_MAP, MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS, MIDI_MINOR_MODES,
+   MusicUtilsConstants
  */
 
 // var, not const: a hoisted var in musicutils.js cannot redeclare a top-level const.
@@ -1252,6 +1253,57 @@ var REVERSE_DRUM_MIDI_MAP = {
     88: ["raindrop"]
 };
 
+// Sharps in the key signature of each major key, flats as negative numbers. The last four are
+// no one's major key but are the tonics of ordinary modes, such as G♯ minor.
+var MIDI_MAJOR_KEY_SHARPS = new Map([
+    ["C", 0],
+    ["G", 1],
+    ["D", 2],
+    ["A", 3],
+    ["E", 4],
+    ["B", 5],
+    ["F#", 6],
+    ["C#", 7],
+    ["F", -1],
+    ["Bb", -2],
+    ["Eb", -3],
+    ["Ab", -4],
+    ["Db", -5],
+    ["Gb", -6],
+    ["Cb", -7],
+    ["G#", 8],
+    ["D#", 9],
+    ["A#", 10],
+    ["Fb", -8]
+]);
+
+// How far the key signature of each mode that has one sits from the major key on its tonic.
+var MIDI_MODE_SHARPS = new Map([
+    ["major", 0],
+    ["ionian", 0],
+    ["lydian", 1],
+    ["mixolydian", -1],
+    ["dorian", -2],
+    ["minor", -3],
+    ["natural minor", -3],
+    ["aeolian", -3],
+    ["harmonic minor", -3],
+    ["melodic minor", -3],
+    ["jazz minor", -3],
+    ["phrygian", -4],
+    ["locrian", -5]
+]);
+
+// MIDI marks a key signature only as major or minor.
+var MIDI_MINOR_MODES = new Set([
+    "minor",
+    "natural minor",
+    "aeolian",
+    "harmonic minor",
+    "melodic minor",
+    "jazz minor"
+]);
+
 /**
  * Default invert mode.
  * @constant {string}
@@ -1433,6 +1485,9 @@ var MusicUtilsConstants = {
     MIDI_INSTRUMENTS,
     DRUM_MIDI_MAP,
     REVERSE_DRUM_MIDI_MAP,
+    MIDI_MAJOR_KEY_SHARPS,
+    MIDI_MODE_SHARPS,
+    MIDI_MINOR_MODES,
     DEFAULTINVERT,
     DEFAULTINTERVAL,
     DEFAULTVOICE,

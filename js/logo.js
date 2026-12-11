@@ -1468,9 +1468,10 @@ class Logo {
      *     [beats per measure, note value per beat].
      * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
      *     the note's pitches play at, and each of its drums.
+     * @param {string} [key] - The key at the time of the note, e.g. "F major".
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
@@ -1482,7 +1483,8 @@ class Logo {
             instrument,
             drum: drums,
             meter,
-            volume
+            volume,
+            key
         });
     }
 
