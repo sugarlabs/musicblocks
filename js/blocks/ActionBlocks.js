@@ -91,6 +91,7 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle) {
             if (args.length === 1) {
                 logo.returns[turtle].push(args[0]);
+                logo.returned[turtle] = true;
             }
             return [null, null, true];
         }

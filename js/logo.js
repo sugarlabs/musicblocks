@@ -265,6 +265,8 @@ class Logo {
         this.boxes = {};
         this.actions = {};
         this.returns = {};
+        // Set by the Return block, read by runCalculation
+        this.returned = {};
         this.turtleHeaps = {};
         this.turtleDicts = {};
 
@@ -1197,26 +1199,32 @@ class Logo {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
         }
 
-        // A Return in an action run with Do leaves its value on the stack.
-        // Only a value pushed while this action runs belongs to this Calculate.
+        // A Return in an action run with Do leaves its value on the stack, so
+        // the stack alone can't tell whether this action reached a Return.
+        // The action may also pop an old value with returnValue before it
+        // returns, so the net stack length can't tell either.
         const returns = this.returns[turtle];
         const returnsLength = returns.length;
+        const returnedBefore = this.returned[turtle];
+        let returned;
 
+        this.returned[turtle] = false;
         tur.calculating++;
         try {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
         } finally {
+            returned = this.returned[turtle] === true;
+            this.returned[turtle] = returnedBefore;
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
             tur.butNotThese = butNotThese;
         }
 
-        if (returns.length <= returnsLength) {
-            return undefined;
+        const value = returned ? returns.pop() : undefined;
+        // Drop any extra values pushed during the run.
+        if (returns.length > returnsLength) {
+            returns.length = returnsLength;
         }
-
-        const value = returns.pop();
-        returns.length = returnsLength;
         return value;
     }
 
@@ -1669,6 +1677,7 @@ class Logo {
         this.switchCases[turtle] = {};
         this.switchBlocks[turtle] = [];
         this.returns[turtle] = [];
+        this.returned[turtle] = false;
 
         this.notation.notationStaging[turtle] = [];
         this.notation.notationDrumStaging[turtle] = [];
