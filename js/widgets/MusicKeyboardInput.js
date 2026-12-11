@@ -66,6 +66,7 @@ const MusicKeyboardInput = {
             const current = new Set();
             const CHORDWINDOW = 100;
             let lastStartTime = null;
+            const chordReleasedIds = new Set();
 
             const isTextEntryActive = () => {
                 const activeElement = document.activeElement;
@@ -130,11 +131,17 @@ const MusicKeyboardInput = {
                     }
 
                     const now = startTime[id];
-                    chordStartTime[id] =
-                        lastStartTime !== null && now - lastStartTime < CHORDWINDOW
-                            ? lastStartTime
-                            : now;
-                    lastStartTime = chordStartTime[id];
+                    if (
+                        lastStartTime !== null &&
+                        now - lastStartTime < CHORDWINDOW &&
+                        !chordReleasedIds.has(id)
+                    ) {
+                        chordStartTime[id] = lastStartTime;
+                    } else {
+                        chordStartTime[id] = now;
+                        lastStartTime = now;
+                        chordReleasedIds.clear();
+                    }
 
                     this.activity.logo.synth.trigger(
                         0,
@@ -244,6 +251,9 @@ const MusicKeyboardInput = {
                     delete chordStartTime[id];
                     if (Object.keys(chordStartTime).length === 0) {
                         lastStartTime = null;
+                        chordReleasedIds.clear();
+                    } else if (id !== "rest") {
+                        chordReleasedIds.add(id);
                     }
                     delete temp1[id];
                     delete temp2[id];
@@ -329,6 +339,7 @@ const MusicKeyboardInput = {
             // is recorded as one, as it is from the computer keyboard.
             const CHORDWINDOW = 100;
             let lastStartTime = null;
+            const chordReleasedIds = new Set();
 
             this._refreshNoteToKeyMap();
 

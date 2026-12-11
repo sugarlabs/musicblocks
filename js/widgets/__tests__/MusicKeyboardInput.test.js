@@ -523,5 +523,26 @@ describe("MusicKeyboardInput", () => {
             expect(keyboard._notesPlayed).toHaveLength(2);
             expect(keyboard._notesPlayed[0].startTime).not.toBe(keyboard._notesPlayed[1].startTime);
         });
+
+        test("does not merge a repeated note into an earlier chord while another key stays held", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            // C4 at 0 ms, E4 at 10 ms; release C4 at 40 ms, press C4 again at 60 ms while E4 stays held.
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(10);
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(20);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 68 });
+
+            const c4Notes = keyboard._notesPlayed.filter(note => note.noteOctave === "C4");
+            expect(c4Notes).toHaveLength(2);
+            expect(c4Notes[0].startTime).not.toBe(c4Notes[1].startTime);
+        });
     });
 });
