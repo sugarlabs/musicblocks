@@ -456,4 +456,26 @@ describe("EmbeddedGraphicsScheduler", () => {
         await freshCall;
         expect(turtle0.embeddedGraphicsPending).toBe(0);
     });
+
+    test.each([null, undefined])("print in a note ignores %s without throwing", async value => {
+        mockLogo.blockList = [null, { name: "print", connections: [null, null] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        mockLogo.parseArg = jest.fn(() => value);
+
+        await expect(scheduler.schedule(0, 0.5, 3, 0)).resolves.toBeUndefined();
+        expect(mockLogo.deps.textMsg).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        [0, "0"],
+        [false, "false"],
+        ["", ""]
+    ])("print in a note still prints falsy value %p", async (value, expected) => {
+        mockLogo.blockList = [null, { name: "print", connections: [null, 7] }];
+        turtle0.singer.embeddedGraphics = { 3: [1] };
+        mockLogo.parseArg = jest.fn(() => value);
+
+        await scheduler.schedule(0, 0.5, 3, 0);
+        expect(mockLogo.deps.textMsg).toHaveBeenCalledWith(expected);
+    });
 });
