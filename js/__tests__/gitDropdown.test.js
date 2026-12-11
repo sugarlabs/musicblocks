@@ -550,7 +550,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 await pending;
                 return save();
             });
-            mockActivity.planet.planet = { OfflineCommitManager: { commitAfterPending } };
+            mockActivity.planet.planet = {
+                OfflineCommitManager: { commitAfterPending, reserveSave: () => 42 }
+            };
             const saving = gitDropdown._doCommit("my-repo", "my-key", "New save");
             const originalHash = gitDropdown._simpleHash(mockActivity.prepareExport());
             expect(global.fetch).not.toHaveBeenCalled();
@@ -562,7 +564,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "my-repo",
                 "my-key",
                 expect.any(Function),
-                undefined
+                42
             );
             const request = global.fetch.mock.calls.find(call => call[1]?.method === "PUT");
             expect(JSON.parse(request[1].body).projectData).toEqual({ blocks: ["note1"] });
@@ -586,6 +588,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const fallback = jest.spyOn(gitDropdown, "_saveOfflineDraft").mockResolvedValue(true);
             mockActivity.planet.planet = {
                 OfflineCommitManager: {
+                    reserveSave: () => 43,
                     commitAfterPending: jest
                         .fn()
                         .mockRejectedValue(new Error("ERROR_CONNECTION_FAILURE"))
@@ -600,7 +603,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "save",
                 undefined,
                 expect.any(String),
-                undefined
+                43
             );
         });
 

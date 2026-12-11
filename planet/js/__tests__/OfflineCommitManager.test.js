@@ -24,6 +24,7 @@ global.NetworkMonitor = MockNetworkMonitor;
 
 const OfflineCommitManager = require("../OfflineCommitManager");
 const ProjectStorage = require("../ProjectStorage");
+const ServerInterface = require("../ServerInterface");
 
 describe("OfflineCommitManager", () => {
     let storage;
@@ -294,6 +295,84 @@ describe("OfflineCommitManager", () => {
             expect(writes).toEqual(["A1", "B"]);
             await manager.syncPending("p1", "repo", "key");
             expect(writes).toEqual(["A1", "B", "A2"]);
+        });
+
+        test.each(["edit", "sync"])(
+            "serializes commitProject fallback after a %s failure",
+            async failure => {
+                const api = Object.create(ServerInterface.prototype);
+                api.Planet = { ProjectStorage: storage };
+                api.offlineManager = manager;
+                const writes = [];
+                let failFirst;
+                api.editProject = jest.fn((repo, key, data, message, callback) => {
+                    if (!failFirst) {
+                        failFirst = () =>
+                            callback({ success: false, error: "ERROR_CONNECTION_FAILURE" });
+                    } else {
+                        writes.push(data);
+                        callback({ success: true });
+                    }
+                });
+                manager.server = api;
+                jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                if (failure === "sync") await manager.saveDraft("p1", "restored", "old");
+                const first = api.commitProject("p1", "repo", "key", "A", "first", jest.fn());
+                while (!failFirst) await Promise.resolve();
+                const second = api.commitProject("p1", "repo", "key", "B", "second", jest.fn());
+                failFirst();
+                await Promise.all([first, second]);
+                expect(writes).toEqual(failure === "sync" ? ["restored", "A", "B"] : ["A", "B"]);
+            }
+        );
+
+        test("orders a late fallback before a newer draft even when B fails", async () => {
+            let release, entered;
+            const pause = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            const order = manager.reserveSave();
+            const a = manager.commitAfterPending(
+                "p1",
+                "repo",
+                "key",
+                async () => {
+                    entered();
+                    await pause;
+                    await manager.saveDraft("p1", "A", "first", order);
+                },
+                order
+            );
+            await started;
+            await manager.saveDraft("p1", "C", "newer");
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            const b = manager.commitAfterPending("p1", "repo", "key", () => false);
+            release();
+            await Promise.all([a, b]);
+            expect(writes).toEqual(["A", "C"]);
+        });
+
+        test("retains request order in restored late fallback drafts", async () => {
+            const order = manager.reserveSave();
+            await manager.saveDraft("p1", "C", "newer");
+            await manager.saveDraft("p1", "A", "older", order);
+            manager._draftOrders.clear(); // A restored manager has only persisted timestamps.
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "C"]);
         });
 
         test("syncs an earlier queued save's fallback before B while leaving newer drafts after B", async () => {

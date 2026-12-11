@@ -417,7 +417,7 @@ class OfflineCommitManager {
             id: this._uuid(),
             message: message || "Offline save",
             data: data,
-            timestamp: Date.now(),
+            timestamp: order,
             status: "pending",
             sha: null
         };
@@ -457,7 +457,8 @@ class OfflineCommitManager {
 
     // The request order survives an asynchronous online-to-offline fallback.
     reserveSave() {
-        return ++this._saveSequence;
+        this._saveSequence = Math.max(Date.now(), this._saveSequence + 1);
+        return this._saveSequence;
     }
 
     _pendingDraftIds(projectId) {
@@ -470,14 +471,27 @@ class OfflineCommitManager {
 
     // Capture the older drafts when the save is requested. Drafts made later
     // must stay after this snapshot, rather than being overtaken by it.
-    async commitAfterPending(projectId, repoName, hashedKey, commit, order = this.reserveSave()) {
+    async commitAfterPending(
+        projectId,
+        repoName,
+        hashedKey,
+        commit,
+        order = this.reserveSave(),
+        fallback
+    ) {
         const pending = this._pendingDraftIds(projectId);
         return this._queueProjectOperation(projectId, async () => {
             for (const id of this._pendingDraftIds(projectId)) {
                 if (this._draftOrders.has(id) && this._draftOrders.get(id) < order) pending.add(id);
             }
             if (pending.size > 0) {
-                const result = await this._syncPending(projectId, repoName, hashedKey, pending);
+                let result;
+                try {
+                    result = await this._syncPending(projectId, repoName, hashedKey, pending);
+                } catch (error) {
+                    if (fallback) return fallback(error);
+                    throw error;
+                }
                 if (result.synced > 0) {
                     try {
                         window.parent?.postMessage(
@@ -488,8 +502,11 @@ class OfflineCommitManager {
                         /* cross-origin guard */
                     }
                 }
-                if (!result.success)
-                    throw new Error(result.error || "Pending saves could not sync");
+                if (!result.success) {
+                    const error = new Error(result.error || "Pending saves could not sync");
+                    if (fallback) return fallback(error);
+                    throw error;
+                }
             }
             return commit();
         });
@@ -532,7 +549,16 @@ class OfflineCommitManager {
         try {
             const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
                 .filter(d => d.status === "pending" && pending.has(d.id))
-                .sort((a, b) => a.timestamp - b.timestamp); // oldest first
+                .sort((a, b) => {
+                    const aOrder = this._draftOrders.get(a.id);
+                    const bOrder = this._draftOrders.get(b.id);
+                    // Restored drafts precede this session's requests and retain timestamp order.
+                    if (aOrder === undefined && bOrder === undefined)
+                        return a.timestamp - b.timestamp;
+                    if (aOrder === undefined) return -1;
+                    if (bOrder === undefined) return 1;
+                    return aOrder - bOrder;
+                });
 
             for (const draft of drafts) {
                 const result = await new Promise(resolve => {

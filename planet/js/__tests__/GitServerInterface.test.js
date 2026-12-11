@@ -35,6 +35,7 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
         };
 
         mockOfflineManager = {
+            reserveSave: () => 42,
             isOnline: true,
             commitAfterPending: jest.fn((id, repo, key, commit) => commit()),
             saveDraft: jest.fn().mockResolvedValue({ saved: true }),
@@ -223,7 +224,7 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
                 "p1",
                 { blocks: [4] },
                 "Offline snapshot",
-                undefined
+                42
             );
         });
     });

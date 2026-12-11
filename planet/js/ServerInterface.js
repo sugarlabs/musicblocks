@@ -1087,21 +1087,47 @@ class ServerInterface {
         if (!offline) {
             // ── Online path ──────────────────────────────────────────────
             try {
-                const save = () =>
+                const fallback = () =>
                     new Promise(resolve => {
-                        this.editProject(repoName, hashedKey, projectData, commitMessage, resolve);
+                        this.commitProject(
+                            projectId,
+                            repoName,
+                            hashedKey,
+                            projectData,
+                            commitMessage,
+                            resolve,
+                            true,
+                            saveOrder
+                        );
                     });
+                const save = async () => {
+                    try {
+                        const result = await new Promise(resolve => {
+                            this.editProject(
+                                repoName,
+                                hashedKey,
+                                projectData,
+                                commitMessage,
+                                resolve
+                            );
+                        });
+                        return result?.success ? result : fallback();
+                    } catch (_) {
+                        return fallback();
+                    }
+                };
                 const result = await this.offlineManager.commitAfterPending(
                     projectId,
                     repoName,
                     hashedKey,
                     save,
-                    saveOrder
+                    saveOrder,
+                    fallback
                 );
 
                 if (result && result.success) {
                     // Keep local cache fresh after a successful commit
-                    if (this.offlineManager) {
+                    if (this.offlineManager && !result.offline) {
                         await this.offlineManager.refreshCache(projectId, repoName);
                     }
                     callback(result);
