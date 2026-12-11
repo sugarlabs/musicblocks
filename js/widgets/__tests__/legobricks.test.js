@@ -3214,3 +3214,93 @@ describe("LegoWidget — a module that fails to load", () => {
         expect(typeof widget._startWebcam).toBe("function");
     });
 });
+
+describe("LegoWidget — show, init, and DOM helpers", () => {
+    let legoWidget;
+    let mockWindow;
+    let originalWidgetWindows;
+
+    beforeEach(() => {
+        global._ = val => val;
+        global.platformColor = {
+            background: "#ffffff",
+            strokeColor: "#333333",
+            selectorSelected: "#0066FF",
+            textColor: "#000000",
+            selectorBackgroundHOFF: "#f8f8f8"
+        };
+        global.Synth = jest.fn().mockImplementation(() => ({
+            loadSamples: jest.fn(),
+            createSynth: jest.fn(),
+            trigger: jest.fn(),
+            stopSound: jest.fn()
+        }));
+
+        mockWindow = {
+            clear: jest.fn(),
+            show: jest.fn(),
+            addButton: jest.fn(() => document.createElement("button")),
+            getWidgetBody: jest.fn(() => document.createElement("div")),
+            sendToCenter: jest.fn(),
+            destroy: jest.fn(),
+            onclose: null,
+            onmaximize: null
+        };
+        originalWidgetWindows = window.widgetWindows;
+        window.widgetWindows = {
+            windowFor: jest.fn(() => mockWindow)
+        };
+
+        legoWidget = new LegoWidget();
+        legoWidget._initAudio = jest.fn();
+        legoWidget.createMainContainer = jest.fn();
+        legoWidget._generateRowsFromPitchBlocks = jest.fn();
+        legoWidget._initializeRowHeaders = jest.fn();
+        legoWidget._scale = jest.fn();
+    });
+
+    afterEach(() => {
+        window.widgetWindows = originalWidgetWindows;
+        delete global._;
+        delete global.platformColor;
+        delete global.Synth;
+        jest.restoreAllMocks();
+    });
+
+    it("show() delegates to widgetWindow.show() and is a no-op when widgetWindow is null", () => {
+        legoWidget.widgetWindow = null;
+        expect(() => legoWidget.show()).not.toThrow();
+
+        legoWidget.widgetWindow = mockWindow;
+        legoWidget.show();
+        expect(mockWindow.show).toHaveBeenCalledTimes(1);
+    });
+
+    it("init() centers the window, scales, and announces the pitch row count", () => {
+        const textMsg = jest.fn();
+        legoWidget.rowLabels = ["C", "E", "G"];
+
+        legoWidget.init({ textMsg });
+
+        expect(mockWindow.sendToCenter).toHaveBeenCalledTimes(1);
+        expect(legoWidget._scale).toHaveBeenCalledTimes(1);
+        expect(textMsg).toHaveBeenCalledWith(
+            "LEGO Bricks - Phrase Maker with 3 pitch rows (sorted by frequency, Instrument)"
+        );
+    });
+
+    it("createControlSeparator and createImageWrapper return styled DOM elements", () => {
+        const separator = LegoWidget.createControlSeparator();
+        expect(separator.tagName).toBe("SPAN");
+        expect(separator.textContent).toBe("|");
+        expect(separator.style.margin).toBe("0px 8px");
+
+        const wrapper = LegoWidget.createImageWrapper();
+        expect(wrapper.tagName).toBe("DIV");
+        expect(wrapper.style.position).toBe("absolute");
+        expect(wrapper.style.left).toBe("0px");
+        expect(wrapper.style.top).toBe("0px");
+        expect(wrapper.style.transformOrigin).toBe("top left");
+        expect(wrapper.style.cursor).toBe("grab");
+    });
+});
