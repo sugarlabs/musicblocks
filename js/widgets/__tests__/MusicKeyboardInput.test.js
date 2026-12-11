@@ -386,6 +386,50 @@ describe("MusicKeyboardInput", () => {
     });
 
     describe("computer keyboard", () => {
+        test.each([false, true])(
+            "a repeated key gets a new onset with another key held: %s",
+            held => {
+                const keyboard = makeKeyboard();
+                keyboard.addKeyboardShortcuts();
+                const start = Date.now();
+                keyboard._boundKeyDown({ keyCode: 65 });
+                if (held) keyboard._boundKeyDown({ keyCode: 83 });
+                jest.advanceTimersByTime(40);
+                keyboard._boundKeyUp({ keyCode: 65 });
+                jest.advanceTimersByTime(20);
+                keyboard._boundKeyDown({ keyCode: 65 });
+                jest.advanceTimersByTime(500);
+                keyboard._boundKeyUp({ keyCode: 65 });
+                if (held) keyboard._boundKeyUp({ keyCode: 83 });
+                expect(
+                    keyboard._notesPlayed
+                        .filter(note => note.noteOctave === "C4")
+                        .map(note => note.startTime)
+                ).toEqual([start, start + 60]);
+            }
+        );
+
+        test("a released key from an older group can join a newer chord", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(120);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
+                start,
+                start + 120,
+                start + 120
+            ]);
+        });
+
         test("records each chord key until its own release", () => {
             const keyboard = makeKeyboard();
             keyboard.addKeyboardShortcuts();

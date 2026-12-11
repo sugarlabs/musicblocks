@@ -73,6 +73,21 @@ const drawKeys = count => {
 };
 
 describe("MusicKeyboardPlayback", () => {
+    test.each([
+        [[0.5], 0.5],
+        [[0.5, null], 0.5],
+        [[0.5, 0], 0]
+    ])("preserves duration fallback and zero for %p", (durations, second) => {
+        const keyboard = makeKeyboard();
+        keyboard._playChord(["C4", "E4"], durations, ["piano", "piano"]);
+        jest.advanceTimersByTime(1);
+        expect(
+            keyboard.activity.logo.synth.trigger.mock.calls.map(call => [call[1], call[2]])
+        ).toEqual([
+            ["C4", 0.5],
+            ["E4", second]
+        ]);
+    });
     beforeEach(() => {
         jest.useFakeTimers();
         drawKeys(3);

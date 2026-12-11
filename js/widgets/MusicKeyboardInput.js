@@ -64,6 +64,7 @@ const MusicKeyboardInput = {
             const temp2 = {};
             const current = new Set();
             const chordStartTimes = {};
+            const chordKeys = new Set();
             let chordStart = null;
 
             const isTextEntryActive = () => {
@@ -129,12 +130,15 @@ const MusicKeyboardInput = {
                     }
 
                     if (
-                        current.size === 0 ||
+                        Object.keys(chordStartTimes).length === 0 ||
                         chordStart === null ||
-                        startTime[id] - chordStart >= 100
+                        startTime[id] - chordStart >= 100 ||
+                        chordKeys.has(id)
                     ) {
                         chordStart = startTime[id];
+                        chordKeys.clear();
                     }
+                    chordKeys.add(id);
                     chordStartTimes[id] = chordStart;
 
                     this.activity.logo.synth.trigger(
