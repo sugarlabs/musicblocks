@@ -22,7 +22,7 @@
 /*
    global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
    getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
-   pitchToNumber
+   pitchToNumber, isUnsafeObjectKey
 */
 
 /*
@@ -39,6 +39,8 @@
         Singer
     js/js-export/export.js
         MusicBlocks, Mouse
+    js/utils/utils-logic.js
+        isUnsafeObjectKey
  */
 
 /* exported setupIntervalsActions*/
@@ -411,8 +413,6 @@ function setupIntervalsActions(activity) {
         static defineMode(name, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.inDefineMode = true;
-            tur.singer.defineMode = [];
             let modeName;
             if (name === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
@@ -420,6 +420,21 @@ function setupIntervalsActions(activity) {
             } else {
                 modeName = name.toLowerCase();
             }
+
+            // Assigning an unsafe name would re-point MUSICALMODES'
+            // prototype instead of registering a mode, and the step
+            // values would then leak into every mode-name lookup as
+            // phantom modes. Reject it, as the mode widget save already
+            // does. This must run before inDefineMode is set: while
+            // that flag is set, played pitch numbers are swallowed into
+            // defineMode instead of sounding.
+            if (isUnsafeObjectKey(modeName)) {
+                activity.errorMsg(_("Invalid mode name."), blk);
+                return;
+            }
+
+            tur.singer.inDefineMode = true;
+            tur.singer.defineMode = [];
 
             const listenerName = "_definemode_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
