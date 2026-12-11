@@ -60,12 +60,13 @@ const MusicKeyboardInput = {
         this.addKeyboardShortcuts = function () {
             let duration = 0;
             const startTime = {};
+            const chordStartTime = {};
             const temp1 = {};
             const temp2 = {};
             const current = new Set();
-            let chordBuffer = {};
-            let extraNoteCount = 0;
-            let startTimeNotes = 0;
+            const CHORDWINDOW = 100;
+            let lastStartTime = null;
+            const chordReleasedIds = new Set();
 
             const isTextEntryActive = () => {
                 const activeElement = document.activeElement;
@@ -129,16 +130,17 @@ const MusicKeyboardInput = {
                         return;
                     }
 
-                    // Check if it is a chord
-                    if (Object.keys(chordBuffer).length === 0) {
-                        chordBuffer[id] = temp2[id];
-                        startTimeNotes = Math.floor(startTime[id] / 100);
-                    } else if (startTimeNotes === Math.floor(startTime[id] / 100)) {
-                        chordBuffer[id] = temp2[id];
-                        extraNoteCount++;
+                    const now = startTime[id];
+                    if (
+                        lastStartTime !== null &&
+                        now - lastStartTime < CHORDWINDOW &&
+                        !chordReleasedIds.has(id)
+                    ) {
+                        chordStartTime[id] = lastStartTime;
                     } else {
-                        extraNoteCount = 0;
-                        chordBuffer = {};
+                        chordStartTime[id] = now;
+                        lastStartTime = now;
+                        chordReleasedIds.clear();
                     }
 
                     this.activity.logo.synth.trigger(
@@ -231,41 +233,29 @@ const MusicKeyboardInput = {
                         });
                     } else {
                         this.activity.logo.synth.stopSound(0, this.instrumentMapper[id], temp2[id]);
-                        // Handle Chord
-                        if (id in chordBuffer) {
-                            Object.entries(chordBuffer).forEach(([id, noteOctave]) => {
-                                this._notesPlayed.push({
-                                    startTime: startTimeNotes * 100,
-                                    noteOctave: noteOctave,
-                                    objId: id,
-                                    duration: processedDuration,
-                                    voice: this.instrumentMapper[id],
-                                    blockNumber: this.blockNumberMapper[id]
-                                });
-                                delete chordBuffer[id];
-                            });
-                        } else if (extraNoteCount > 0) {
-                            extraNoteCount--;
-                        }
-                        // Handle Single Notes
-                        else {
-                            this._notesPlayed.push({
-                                startTime: startTime[id],
-                                noteOctave: temp2[id],
-                                objId: id,
-                                duration: processedDuration,
-                                voice: this.instrumentMapper[id],
-                                blockNumber: this.blockNumberMapper[id]
-                            });
-                            chordBuffer = {};
-                        }
+
+                        this._notesPlayed.push({
+                            startTime: chordStartTime[id],
+                            noteOctave: temp2[id],
+                            objId: id,
+                            duration: processedDuration,
+                            voice: this.instrumentMapper[id],
+                            blockNumber: this.blockNumberMapper[id]
+                        });
                     }
 
                     this._createTable();
                     this._updateWidgetWindowSize();
                     this.endTime = noteEndTime;
-                    startTimeNotes = 0;
+                    const wasInCurrentGroup = chordStartTime[id] === lastStartTime;
                     delete startTime[id];
+                    delete chordStartTime[id];
+                    if (Object.keys(chordStartTime).length === 0) {
+                        lastStartTime = null;
+                        chordReleasedIds.clear();
+                    } else if (id !== "rest" && wasInCurrentGroup) {
+                        chordReleasedIds.add(id);
+                    }
                     delete temp1[id];
                     delete temp2[id];
                 }
@@ -350,6 +340,7 @@ const MusicKeyboardInput = {
             // is recorded as one, as it is from the computer keyboard.
             const CHORDWINDOW = 100;
             let lastStartTime = null;
+            const chordReleasedIds = new Set();
 
             this._refreshNoteToKeyMap();
 
