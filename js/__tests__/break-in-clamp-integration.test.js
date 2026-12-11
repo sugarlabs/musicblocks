@@ -157,6 +157,21 @@ describe("break inside a clamp within a loop", () => {
         expect(restore).toHaveBeenCalledTimes(1);
         expect(turtle.endOfClampSignals[5]).toEqual([]);
     });
+
+    test("every pending end-of-clamp signal on a skipped block fires, past null slots", () => {
+        const volume = jest.fn();
+        const transposition = jest.fn();
+        turtle.listeners.volume = volume;
+        turtle.listeners.transposition = transposition;
+        // Two clamps wait on the same block; the null is a slot already dispatched.
+        turtle.endOfClampSignals[5] = ["volume", null, "transposition"];
+
+        run(repeatWithIf(stop(2)));
+
+        expect(volume).toHaveBeenCalledTimes(1);
+        expect(transposition).toHaveBeenCalledTimes(1);
+        expect(turtle.endOfClampSignals[5]).toEqual([]);
+    });
     test("a break on the final iteration of a count-one repeat skips the block after the if", () => {
         // repeat 1 { if { break } ; probe "after-if" }
         run([
@@ -336,6 +351,9 @@ describe("loop frames after a broken while or a calculation", () => {
             queue.push(new window.Queue(self, 1, parent));
             return [body, 1];
         });
+    // "until false" requeues itself the same way.
+    const untilFalse = (self, parent, body, next) =>
+        Object.assign(whileTrue(self, parent, body, next), { name: "until" });
     const run = blocks => {
         logo.blockList = blocks;
         logo.activity.blocks.blockList = blocks;
@@ -393,6 +411,50 @@ describe("loop frames after a broken while or a calculation", () => {
 
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(log).toEqual(["done"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    test("a Stop in a while that starts an action lets the caller's next block run", () => {
+        // action A { action B ; probe "A-print" }
+        // action B { while true { Stop } ; return ; probe "B-after-return" }
+        // The while's retry entry sits at B's boundary, so B's return must pop only B.
+        run([
+            flowBlock("do", [null, null], () => [1, 1]),
+            flowBlock("do", [0, null, 2], () => [3, 1]),
+            probe("A-print", 1),
+            whileTrue(3, null, 4, 5),
+            stop(3),
+            flowBlock("return", [3, 6], () => [null, 0, true]),
+            probe("B-after-return", 5)
+        ]);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(log).toEqual(["A-print"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    // until false { if { Stop } ; probe "in-body" } ; probe "after"
+    const breakInLoop = loop => [
+        loop,
+        flowBlock("if", [0, 2, 3], () => [2, 1]),
+        stop(1),
+        probe("in-body", 1),
+        probe("after", 0)
+    ];
+
+    test("a Stop inside an if ends an until loop and runs the block below it", () => {
+        run(breakInLoop(untilFalse(0, null, 1, 4)));
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(log).toEqual(["after"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    test("a Stop inside an if ends a forever loop and runs the block below it", () => {
+        run(breakInLoop(flowBlock("forever", [null, 1, 4], () => [1, -1])));
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(log).toEqual(["after"]);
         expect(turtle.queue).toHaveLength(0);
     });
 
