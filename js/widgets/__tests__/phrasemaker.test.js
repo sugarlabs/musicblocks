@@ -2438,6 +2438,46 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker.activity.errorMsg).not.toHaveBeenCalled();
             expect(exportDocumentMock.close).toHaveBeenCalled();
         });
+
+        test("translates the export page title, heading and download link", () => {
+            const makeCell = () => ({ style: {}, appendChild: jest.fn(), setAttribute: jest.fn() });
+            const makeRow = () => ({ insertCell: jest.fn(makeCell) });
+            const exportTableMock = {
+                createTHead: jest.fn(() => ({ insertRow: jest.fn(makeRow) }))
+            };
+            const exportDocumentMock = {
+                createElement: jest.fn(tagName => ({
+                    tagName,
+                    style: {},
+                    appendChild: jest.fn(),
+                    setAttribute: jest.fn()
+                })),
+                getElementById: jest.fn(id =>
+                    id === "exportTable" ? exportTableMock : { download: "", href: "" }
+                ),
+                head: { appendChild: jest.fn() },
+                body: { appendChild: jest.fn() },
+                documentElement: { outerHTML: "<html></html>" },
+                close: jest.fn()
+            };
+            global.window.open = jest.fn().mockReturnValue({ document: exportDocumentMock });
+            phraseMaker.activity = { errorMsg: jest.fn() };
+            phraseMaker._noteValueRow = { cells: [] };
+            phraseMaker._generateDataURI = jest.fn(() => "data:text/html;base64,mock");
+            phraseMaker._ = jest.fn(s => "translated:" + s);
+
+            phraseMaker._export();
+
+            const headChildren = exportDocumentMock.head.appendChild.mock.calls.map(c => c[0]);
+            const bodyChildren = exportDocumentMock.body.appendChild.mock.calls.map(c => c[0]);
+            const title = headChildren.find(el => el.tagName === "title");
+            const heading = bodyChildren.find(el => el.tagName === "H3");
+            const link = bodyChildren.find(el => el.tagName === "a");
+
+            expect(title.textContent).toBe("translated:Music Matrix");
+            expect(heading.textContent).toBe("translated:Music Matrix");
+            expect(link.textContent).toBe("translated:Download Matrix");
+        });
     });
 
     describe("refreshRowForBlock", () => {
