@@ -476,6 +476,31 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 }
                             }
 
+                            if (modeDef === "") {
+                                const semitones = obj[1]
+                                    .map((step, ii) => (step === "" ? null : ii))
+                                    .filter(step => step !== null);
+                                const alterations = semitones.map(
+                                    (step, ii) => step - [0, 2, 4, 5, 7, 9, 11][ii]
+                                );
+                                if (
+                                    semitones.length === 7 &&
+                                    alterations.every(alteration => Math.abs(alteration) <= 1)
+                                ) {
+                                    modeDef = "\n" + mode.replace(/ /g, "_") + " = #`(";
+                                    alterations.forEach((alteration, ii) => {
+                                        const name =
+                                            alteration < 0
+                                                ? "FLAT"
+                                                : alteration > 0
+                                                  ? "SHARP"
+                                                  : "NATURAL";
+                                        modeDef += "(" + ii + " . ," + name + ") ";
+                                    });
+                                    n = 6;
+                                }
+                            }
+
                             if (modeDef !== "") {
                                 if (n < 6) {
                                     for (let j = n + 1; j < 7; j++) {
