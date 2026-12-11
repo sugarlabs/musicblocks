@@ -572,6 +572,32 @@ describe("Test 1: Simple melody", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tune title - keep the case the ABC file uses
+// ---------------------------------------------------------------------------
+describe("Tune title", () => {
+    const titleOf = blocks => {
+        const titlePrint = blocksOfType(blocks, "print")[0];
+        return blocks.find(block => block[0] === titlePrint[4][1])[1][1].value;
+    };
+
+    test("keeps the capitalization from the ABC header", async () => {
+        const tune = ABCJS.parseOnly("X:1\nT:Moonlight Sonata\nM:4/4\nL:1/4\nK:C\nCDEF|\n")[0];
+        expect(titleOf(await parseAndCapture(tune))).toBe("Moonlight Sonata");
+    });
+
+    test("preserves an empty T: line rather than the default title", async () => {
+        const tune = ABCJS.parseOnly("X:1\nT:\nM:4/4\nL:1/4\nK:C\nCDEF|\n")[0];
+        expect(titleOf(await parseAndCapture(tune))).toBe("");
+    });
+
+    test("falls back to the default title when the tune has none", async () => {
+        const tune = makeTune();
+        delete tune.metaText.title;
+        expect(titleOf(await parseAndCapture(tune))).toBe("title");
+    });
+});
+
+// ---------------------------------------------------------------------------
 // Test 2 — Multiple voices (two staves → two Start stacks)
 // ---------------------------------------------------------------------------
 describe("Test 2: Multiple voices", () => {
