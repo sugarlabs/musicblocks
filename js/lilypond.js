@@ -1032,7 +1032,7 @@ const saveLilypondOutput = function (activity) {
             if (tNumber > startDrums - 1) {
                 activity.logo.notationOutput +=
                     '   shortInstrumentName = "' + "d" + drumStaves + '"\n';
-                activity.logo.notationOutput += '   midiInstrument = "snare drum"\n';
+                activity.logo.notationOutput += '   midiInstrument = "drums"\n';
             } else {
                 activity.logo.notationOutput +=
                     '   shortInstrumentName = "' + shortInstrumentName + '"\n';
