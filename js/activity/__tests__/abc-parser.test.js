@@ -227,6 +227,22 @@ describe("Header tempo", () => {
         }
     });
 
+    test("applies an octave-transposing clef to every segment of a tempo-split note", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C clef=treble-8\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G2 A2|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        const gOctaves = blocks
+            .filter(block => block[1] === "pitch")
+            .filter(block => byId.get(block[4][1])[1][1].value === "G")
+            .map(block => byId.get(block[4][2])[1][1].value);
+
+        expect(gOctaves).toEqual([3, 3]);
+    });
+
     test("applies a tempo change during a rest in another voice", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +

@@ -78,6 +78,7 @@ global.keySignatureToMode = musicUtils.keySignatureToMode;
 global.getSavedCustomModes = musicUtils.getSavedCustomModes;
 global.SOLFEGENAMES1 = musicUtils.SOLFEGENAMES1;
 global.NOTENAMES1 = musicUtils.NOTENAMES1;
+global.FIXEDSOLFEGE1 = musicUtils.FIXEDSOLFEGE1;
 global.getInterval = musicUtils.getInterval;
 global.noteIsSolfege = musicUtils.noteIsSolfege;
 global.getSolfege = musicUtils.getSolfege;
@@ -3739,6 +3740,162 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             []
         );
     });
+
+    test.each([
+        ["runningLilypond", "E♯", "E♯4"],
+        ["runningLilypond", "B♯", "B♯4"],
+        ["runningLilypond", "C♭", "C♭4"],
+        ["runningLilypond", "F#", "F♯4"],
+        ["runningLilypond", "F♯", "F♯4"],
+        ["runningAbc", "E♯", "E♯4"],
+        ["runningAbc", "B♯", "B♯4"],
+        ["runningAbc", "C♭", "C♭4"],
+        ["runningMxml", "E♯", "E♯4"],
+        ["runningMxml", "B♯", "B♯4"],
+        ["runningMxml", "C♭", "C♭4"]
+    ])("%s preserves the written spelling of %s", (exportFlag, pitch, expected) => {
+        const originalGetNote = global.getNote;
+        global.getNote = musicUtils.getNote;
+
+        turtleMock.singer.notePitches.mockBlk = [];
+        turtleMock.singer.noteOctaves.mockBlk = [];
+        turtleMock.singer.noteCents.mockBlk = [];
+        turtleMock.singer.noteHertz.mockBlk = [];
+        turtleMock.singer.noteBeatValues.mockBlk = [];
+        turtleMock.singer.keySignature = "C major";
+        activityMock.logo[exportFlag] = true;
+        activityMock.logo.notationMIDI = jest.fn();
+        activityMock.logo.updateNotation = jest.fn();
+
+        try {
+            Singer.processPitch(activityMock, pitch, 4, 0, 0, "pitchBlk");
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
+
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+            [expected],
+            expect.any(Number),
+            0,
+            -1,
+            []
+        );
+    });
+
+    test.each([
+        ["runningLilypond", "do", "C4"],
+        ["runningLilypond", "do𝄪", "C𝄪4"],
+        ["runningLilypond", "do♭", "C♭4"],
+        ["runningLilypond", "fa♭", "F♭4"],
+        ["runningLilypond", "mi♯", "E♯4"],
+        ["runningLilypond", "ti♯", "B♯4"],
+        ["runningAbc", "do", "C4"],
+        ["runningAbc", "do𝄪", "C𝄪4"],
+        ["runningAbc", "do♭", "C♭4"],
+        ["runningAbc", "fa♭", "F♭4"],
+        ["runningAbc", "mi♯", "E♯4"],
+        ["runningAbc", "ti♯", "B♯4"],
+        ["runningMxml", "do", "C4"],
+        ["runningMxml", "do𝄪", "C𝄪4"],
+        ["runningMxml", "do♭", "C♭4"],
+        ["runningMxml", "fa♭", "F♭4"],
+        ["runningMxml", "mi♯", "E♯4"],
+        ["runningMxml", "ti♯", "B♯4"]
+    ])("%s preserves fixed-Do spelling for %s", (exportFlag, pitch, expected) => {
+        const originalGetNote = global.getNote;
+        global.getNote = musicUtils.getNote;
+
+        turtleMock.singer.notePitches.mockBlk = [];
+        turtleMock.singer.noteOctaves.mockBlk = [];
+        turtleMock.singer.noteCents.mockBlk = [];
+        turtleMock.singer.noteHertz.mockBlk = [];
+        turtleMock.singer.noteBeatValues.mockBlk = [];
+        turtleMock.singer.keySignature = "C major";
+        turtleMock.singer.movable = false;
+        activityMock.logo[exportFlag] = true;
+        activityMock.logo.notationMIDI = jest.fn();
+        activityMock.logo.updateNotation = jest.fn();
+
+        try {
+            Singer.processPitch(activityMock, pitch, 4, 0, 0, "pitchBlk");
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
+
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+            [expected],
+            expect.any(Number),
+            0,
+            -1,
+            []
+        );
+    });
+
+    test.each([0, "0"])("uses the resolved pitch for numeric notation input %s", pitch => {
+        const originalGetNote = global.getNote;
+        global.getNote = musicUtils.getNote;
+
+        turtleMock.singer.notePitches.mockBlk = [];
+        turtleMock.singer.noteOctaves.mockBlk = [];
+        turtleMock.singer.noteCents.mockBlk = [];
+        turtleMock.singer.noteHertz.mockBlk = [];
+        turtleMock.singer.noteBeatValues.mockBlk = [];
+        turtleMock.singer.keySignature = "C major";
+        activityMock.logo.runningMxml = true;
+        activityMock.logo.notationMIDI = jest.fn();
+        activityMock.logo.updateNotation = jest.fn();
+
+        try {
+            Singer.processPitch(activityMock, pitch, 4, 0, 0, "pitchBlk");
+            Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+        } finally {
+            global.getNote = originalGetNote;
+        }
+
+        expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+            ["C4"],
+            expect.any(Number),
+            0,
+            -1,
+            []
+        );
+    });
+
+    test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+        "%s resolves movable Do to the pitch it plays",
+        exportFlag => {
+            const originalGetNote = global.getNote;
+            global.getNote = musicUtils.getNote;
+
+            turtleMock.singer.notePitches.mockBlk = [];
+            turtleMock.singer.noteOctaves.mockBlk = [];
+            turtleMock.singer.noteCents.mockBlk = [];
+            turtleMock.singer.noteHertz.mockBlk = [];
+            turtleMock.singer.noteBeatValues.mockBlk = [];
+            turtleMock.singer.keySignature = "D major";
+            turtleMock.singer.movable = true;
+            activityMock.logo[exportFlag] = true;
+            activityMock.logo.notationMIDI = jest.fn();
+            activityMock.logo.updateNotation = jest.fn();
+
+            try {
+                Singer.processPitch(activityMock, "sol", 4, 0, 0, "pitchBlk");
+                Singer.processNote(activityMock, 4, false, "mockBlk", 0, jest.fn());
+            } finally {
+                global.getNote = originalGetNote;
+            }
+
+            expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(
+                ["A4"],
+                expect.any(Number),
+                0,
+                -1,
+                []
+            );
+        }
+    );
 });
 
 describe("record notation while playing", () => {
