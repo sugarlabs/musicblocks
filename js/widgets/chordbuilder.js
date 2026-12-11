@@ -943,9 +943,10 @@ class ChordBuilderWidget {
             card.style.flexDirection = "column";
             card.style.alignItems = "center";
             card.style.padding = "8px 6px";
-            card.style.border = "1px solid rgba(0, 0, 0, 0.15)";
+            card.style.border = "1px solid var(--color-border-primary, rgba(0, 0, 0, 0.15))";
             card.style.borderRadius = "6px";
-            card.style.background = "rgba(255, 255, 255, 0.95)";
+            card.style.background = "var(--color-bg-primary, rgba(255, 255, 255, 0.95))";
+            card.style.color = "var(--color-text-primary, #1f2937)";
             card.style.cursor = "pointer";
             card.style.transition = "transform 0.1s, box-shadow 0.1s, background-color 0.15s";
             card.style.position = "relative";
@@ -954,16 +955,17 @@ class ChordBuilderWidget {
             const romanSpan = document.createElement("span");
             romanSpan.style.fontSize = "16px";
             romanSpan.style.fontWeight = "bold";
+            romanSpan.style.color = "var(--color-text-primary, #1f2937)";
             romanSpan.textContent = chord.roman;
 
             const nameSpan = document.createElement("span");
             nameSpan.style.fontSize = "13px";
-            nameSpan.style.color = "#444";
+            nameSpan.style.color = "var(--color-text-secondary, #444)";
             nameSpan.textContent = chord.name;
 
             const notesSpan = document.createElement("span");
             notesSpan.style.fontSize = "10px";
-            notesSpan.style.color = "#777";
+            notesSpan.style.color = "var(--color-text-secondary, #4b5563)";
             notesSpan.textContent = chord.notes.join(" ");
 
             const addBtn = document.createElement("button");
@@ -975,9 +977,9 @@ class ChordBuilderWidget {
             addBtn.style.fontSize = "12px";
             addBtn.style.fontWeight = "bold";
             addBtn.style.borderRadius = "10px";
-            addBtn.style.border = "1px solid #4a90e2";
-            addBtn.style.background = "#eef4fd";
-            addBtn.style.color = "#2a62a7";
+            addBtn.style.border = "1px solid var(--color-brand-primary, #4a90e2)";
+            addBtn.style.background = "var(--color-info-bg, #eef4fd)";
+            addBtn.style.color = "var(--color-text-secondary, #1f2937)";
             addBtn.style.cursor = "pointer";
             addBtn.onclick = e => {
                 e.stopPropagation();
@@ -992,9 +994,11 @@ class ChordBuilderWidget {
             // Clicking card auditions chord without adding
             card.onclick = () => {
                 this.auditionChord(chord);
-                card.style.background = "#eef7ff";
+                card.style.background = "var(--color-info-bg, #eef7ff)";
+                card.style.outline = "2px solid var(--color-brand-primary, #3b82f6)";
                 setTimeout(() => {
-                    card.style.background = "rgba(255, 255, 255, 0.95)";
+                    card.style.background = "var(--color-bg-primary, rgba(255, 255, 255, 0.95))";
+                    card.style.outline = "";
                 }, 200);
             };
 
