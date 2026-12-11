@@ -436,6 +436,19 @@ function _tempoOf(tempo) {
     return { bpm: tempo.bpm, duration: toFraction(beatValue) };
 }
 
+// abcjs may normalize treble+16 to treble, so recover the source clef at the
+// element position when the original ABC text is available.
+function _sourceClefAt(source, position) {
+    if (!source || !Number.isInteger(position)) return null;
+    const clefPattern = /clef\s*=\s*([A-Za-z]+(?:[+-](?:8|16))?)/g;
+    let match;
+    let sourceClef = null;
+    while ((match = clefPattern.exec(source)) && match.index < position) {
+        sourceClef = match[1];
+    }
+    return sourceClef;
+}
+
 // An abcjs key as the root notename and modename a setkey2 block takes.
 function _keyNamesOf(key) {
     // K:none has no key signature, which reads the same as C major.
@@ -633,12 +646,17 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
  * @param {number} voiceIdx - The voice's index within the staff.
  * @returns {number} newBlockId
  */
-function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
+function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx, source) {
     const tuplets = staffRecord.tuplets;
     // abcjs keeps octave-transposing clefs separate from the written pitches.
-    const clefShift = clef =>
-        clef?.type?.endsWith("-8") ? -1 : clef?.type?.endsWith("+8") ? 1 : 0;
-    let octaveShift = clefShift(staff.clef);
+    // A retained -16/+16 suffix represents a two-octave transposition.
+    const clefShift = (clef, sourceClef) => {
+        const clefType = sourceClef ?? clef?.type;
+        const suffix = clefType?.match(/([+-](?:8|16))$/)?.[1];
+        return { "-8": -1, "+8": 1, "-16": -2, "+16": 2 }[suffix] ?? 0;
+    };
+    const firstElement = voice.find(element => Number.isInteger(element.startChar));
+    let octaveShift = clefShift(staff.clef, _sourceClefAt(source, firstElement?.startChar));
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run
     // across staff lines, so the state lives on the staff record per voice.
@@ -760,7 +778,7 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                 _handleRepeatBar(element.type, staffRecord);
             }
         } else if (element.el_type === "clef") {
-            octaveShift = clefShift(element);
+            octaveShift = clefShift(element, _sourceClefAt(source, element.startChar));
         } else if (element.el_type === "key") {
             blockId += _createKeyBlocks(element, blockId, actionBlock, staffRecord);
         } else if (element.el_type === "meter") {
@@ -890,7 +908,7 @@ function _finalizeStaffBlocks(staffRecord, blockId, finalBlock, importId) {
  */
 let abcImportId = 0;
 const setupActivityAbcParser = activityInstance => {
-    activityInstance.parseABC = async function (tune) {
+    activityInstance.parseABC = async function (tune, source = "") {
         const importId = `${Date.now()}-${Math.random().toString(36).slice(2)}-${++abcImportId}`;
         const voiceBlocks = [];
         let blockId = 0;
@@ -945,7 +963,8 @@ const setupActivityAbcParser = activityInstance => {
                         staff,
                         voiceRecord.voiceNumber,
                         voiceRecord,
-                        voiceIdx
+                        voiceIdx,
+                        source
                     );
                 });
             });

@@ -1668,7 +1668,7 @@ class ProjectManager {
                             return;
                         }
 
-                        await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                        await Promise.all(playableTunes.map(tune => that.parseABC(tune, abcData)));
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -1856,7 +1856,7 @@ class ProjectManager {
                         return;
                     }
 
-                    await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
+                    await Promise.all(playableTunes.map(tune => that.parseABC(tune, abcData)));
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });
