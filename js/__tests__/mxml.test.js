@@ -852,6 +852,7 @@ describe("saveMxmlOutput", () => {
         ["C*4", "C", "2", "4"],
         ["Bbb3", "B", "-2", "3"],
         ["C♮4", "C", null, "4"],
+        ["C4♮", "C", null, "4"],
         ["C", "C", null, "4"]
     ])("should preserve %s accidentals and octave in MusicXML", (note, step, alter, octave) => {
         const output = saveMxmlOutput({
@@ -869,6 +870,29 @@ describe("saveMxmlOutput", () => {
         } else {
             expect(output).toContain(`<alter>${alter}</alter>`);
         }
+    });
+
+    it("should write the courtesy natural a chord stages after the octave", () => {
+        // A chord of F and F♯ in one octave is staged with the natural after the octave.
+        const output = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: [[["F4♮", "F♯4"], 2, 1, null, null, -1, false, null]]
+                }
+            }
+        });
+
+        expect(output.match(/<octave>[^<]*<\/octave>/g)).toEqual([
+            "<octave>4</octave>",
+            "<octave>4</octave>"
+        ]);
+        const [natural, sharp] = output.match(/<note>[\s\S]*?<\/note>/g);
+        expect(natural).not.toContain("<alter>");
+        // An accidental comes after the dots, in the order MusicXML requires.
+        expect(natural).toMatch(/<dot\/>\s*<accidental>natural<\/accidental>/);
+        expect(sharp).toContain("<chord/>");
+        expect(sharp).toContain("<alter>1</alter>");
+        expect(sharp).not.toContain("<accidental>");
     });
 });
 

@@ -206,8 +206,10 @@ const _resolveDivisionsPerWholeNote = notes => {
     return perWholeNote * scaleFactor;
 };
 
+// A chord holding a natural and a sharp or flat of the same letter stages the
+// natural after the octave ("F4♮"), so the note is written with its natural sign.
 const _musicXmlPitch = note => {
-    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?$/u.exec(note);
+    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?(♮?)$/u.exec(note);
     if (!match) return null;
 
     let alter = 0;
@@ -219,7 +221,7 @@ const _musicXmlPitch = note => {
         else if (accidental === "♮") alter = 0;
     }
 
-    return { step: match[1], alter, octave: match[3] ?? "4" };
+    return { step: match[1], alter, octave: match[3] ?? "4", courtesy: match[4] !== "" };
 };
 
 // Sharps in the signature of each major key, going round the circle of fifths.
@@ -921,6 +923,7 @@ class MusicXMLExporter {
                                 for (let d = 0; d < obj[2]; d++) this.add("<dot/>");
                             }
                         }
+                        if (pitch.courtesy) this.add("<accidental>natural</accidental>");
                         if (timeModification) {
                             this.add("<time-modification>");
                             this.indent++;
