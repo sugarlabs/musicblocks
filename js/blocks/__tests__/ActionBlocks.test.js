@@ -226,6 +226,15 @@ describe("ActionBlocks", () => {
             expect(logo.returned[0]).toBe(true);
         });
 
+        test("does not mark a Return reached inside a Do's action", () => {
+            activity.turtles.ithTurtle.mockReturnValueOnce({ actionBoundaries: [0] });
+            const block = getBlock("return");
+            block.flow([3], logo, 0);
+
+            expect(logo.returns[0]).toContain(3);
+            expect(logo.returned[0]).toBe(false);
+        });
+
         test("handles string return value", () => {
             const block = getBlock("return");
             block.flow(["test"], logo, 0);
