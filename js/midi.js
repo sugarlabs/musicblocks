@@ -211,14 +211,78 @@ class MidiTranscriber {
             : [note.time, note.time + note.duration];
     }
 
+    pedalEventsFor(track) {
+        if (track.instrument.percussion) return [];
+        return this.midi.tracks
+            .filter(part => part.channel === track.channel && !part.instrument.percussion)
+            .flatMap(part => part.controlChanges?.[64] ?? []);
+    }
+
     buildSchedules(track) {
+        const pedal = this.pedalEventsFor(track);
+        const pedalEvents = pedal
+            .map(event => ({
+                time: Number.isFinite(event.ticks)
+                    ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
+                    : event.time,
+                down: event.value >= 0.5
+            }))
+            .filter(event => Number.isFinite(event.time))
+            .sort((a, b) => a.time - b.time);
+        // An unreleased pedal is bounded by the file's last note or pedal event.
+        let fileEnd = 0;
+        if (pedalEvents.length) {
+            for (const part of this.midi.tracks) {
+                for (const note of part.notes) {
+                    const end = this.noteSeconds(note)[1];
+                    if (Number.isFinite(end)) fileEnd = Math.max(fileEnd, end);
+                }
+                for (const event of part.controlChanges?.[64] ?? []) {
+                    const time = Number.isFinite(event.ticks)
+                        ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
+                        : event.time;
+                    if (Number.isFinite(time)) fileEnd = Math.max(fileEnd, time);
+                }
+            }
+            fileEnd = Math.max(fileEnd, pedalEvents[pedalEvents.length - 1].time);
+        }
+        const releases = new Array(pedalEvents.length);
+        let release = fileEnd;
+        for (let i = pedalEvents.length - 1; i >= 0; i--) {
+            if (!pedalEvents[i].down) release = pedalEvents[i].time;
+            releases[i] = release;
+        }
+        const nextAttack = new Map();
+        const ends = new Map();
+        const orderedNotes = pedalEvents.length
+            ? this.midi.tracks
+                  .filter(part => part.channel === track.channel && !part.instrument.percussion)
+                  .flatMap(part => part.notes)
+                  .sort((a, b) => this.noteSeconds(b)[0] - this.noteSeconds(a)[0])
+            : [];
+        for (const note of orderedNotes) {
+            const [start, end] = this.noteSeconds(note);
+            const previous = nextAttack.get(note.midi);
+            const next = previous?.start === start ? previous.next : previous?.start;
+            let low = 0;
+            let high = pedalEvents.length;
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+                if (pedalEvents[middle].time <= end) low = middle + 1;
+                else high = middle;
+            }
+            if (low > 0 && pedalEvents[low - 1].down) {
+                ends.set(note, Math.max(end, Math.min(releases[low - 1], next ?? fileEnd)));
+            }
+            nextAttack.set(note.midi, { start, next });
+        }
         // Only notes with the same onset AND release form a chord. Slicing at every
         // other note's boundary would turn a held pitch into several new attacks.
         const chords = new Map();
         for (const note of track.notes) {
             const [noteStart, noteEnd] = this.noteSeconds(note);
             const start = Math.round(noteStart * 100) / 100;
-            const end = Math.round(noteEnd * 100) / 100;
+            const end = Math.round((ends.get(note) ?? noteEnd) * 100) / 100;
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
                 continue;
             }
@@ -833,7 +897,12 @@ class MidiTranscriber {
                 const name = uniqueName(
                     baseName + (schedules.length > 1 ? ` voice ${voiceIndex + 1}` : "")
                 );
-                this.processTrack(track, schedule, name, schedules.length > 1);
+                this.processTrack(
+                    track,
+                    schedule,
+                    name,
+                    schedules.length > 1 || this.pedalEventsFor(track).length > 0
+                );
             });
         });
 

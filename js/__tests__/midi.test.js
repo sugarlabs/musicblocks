@@ -1095,6 +1095,184 @@ describe("transcribeMidi", () => {
         const { Midi } = require("@tonejs/midi");
         const PPQ = 480;
 
+        it.each([
+            [
+                "held pedal",
+                [
+                    [0, 1],
+                    [1920, 0]
+                ],
+                false,
+                ["1/1", "1/4"]
+            ],
+            [
+                "released pedal",
+                [
+                    [0, 1],
+                    [240, 0]
+                ],
+                false,
+                ["1/4", "3/4", "1/4"]
+            ],
+            [
+                "pedal pressed after note-off",
+                [
+                    [960, 1],
+                    [1920, 0]
+                ],
+                false,
+                ["1/4", "3/4", "1/4"]
+            ],
+            [
+                "pedal released at note-off",
+                [
+                    [0, 1],
+                    [480, 0]
+                ],
+                false,
+                ["1/4", "3/4", "1/4"]
+            ],
+            [
+                "pedal off value 63",
+                [
+                    [0, 63 / 127],
+                    [1920, 0]
+                ],
+                false,
+                ["1/4", "3/4", "1/4"]
+            ],
+            [
+                "pedal on value 64",
+                [
+                    [0, 64 / 127],
+                    [1920, 0]
+                ],
+                false,
+                ["1/1", "1/4"]
+            ],
+            [
+                "percussion",
+                [
+                    [0, 1],
+                    [1920, 0]
+                ],
+                true,
+                ["1/4", "3/4", "1/4"]
+            ]
+        ])("imports %s without changing source notes", async (_, events, percussion, expected) => {
+            const midi = new Midi();
+            midi.header.tempos = [{ ticks: 0, bpm: 120 }];
+            midi.header.update();
+            const track = midi.addTrack();
+            track.channel = percussion ? 9 : 0;
+            track.addNote({ midi: percussion ? 36 : 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: percussion ? 38 : 64, ticks: 1920, durationTicks: 480 });
+            events.forEach(([ticks, value]) => track.addCC({ number: 64, ticks, value }));
+            const file = new Midi(midi.toArray());
+            const source = JSON.stringify(file.toJSON());
+            const blocks = await importBlocks(file);
+            expect(noteValues(blocks)).toEqual(expected);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            expect(JSON.stringify(file.toJSON())).toBe(source);
+        });
+
+        it("ends sustained notes at a repeated pitch and bounds an unreleased pedal", async () => {
+            const midi = new Midi();
+            midi.header.tempos = [{ ticks: 0, bpm: 120 }];
+            midi.header.update();
+            const track = midi.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 60, ticks: 960, durationTicks: 480 });
+            track.addNote({ midi: 64, ticks: 1920, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/2", "3/4", "1/1", "1/4"]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("applies pedal events to another track on the same channel only", async () => {
+            const midi = new Midi();
+            const controller = midi.addTrack();
+            controller.channel = 0;
+            controller.addCC({ number: 64, ticks: 0, value: 1 });
+            controller.addCC({ number: 64, ticks: 1920, value: 0 });
+            const notes = midi.addTrack();
+            notes.channel = 0;
+            notes.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            const other = midi.addTrack();
+            other.channel = 1;
+            other.addNote({ midi: 64, ticks: 0, durationTicks: 480 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1", "1/4"]);
+        });
+
+        it("keeps equal-onset notes until the next later attack", async () => {
+            const midi = new Midi();
+            const track = midi.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 60, ticks: 1920, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            track.addCC({ number: 64, ticks: 2880, value: 0 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1", "1/2"]);
+        });
+
+        it.each([0, 1])(
+            "limits sustained notes by same-pitch attacks on channel %i",
+            async channel => {
+                const midi = new Midi();
+                const first = midi.addTrack();
+                first.channel = 0;
+                first.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+                first.addCC({ number: 64, ticks: 0, value: 1 });
+                first.addCC({ number: 64, ticks: 2880, value: 0 });
+                const second = midi.addTrack();
+                second.channel = channel;
+                second.addNote({ midi: 60, ticks: 960, durationTicks: 480 });
+                const blocks = await importBlocks(new Midi(midi.toArray()));
+                const values = noteValues(blocks);
+                expect(values[0]).toBe(channel === 0 ? "1/2" : "3/2");
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            }
+        );
+
+        it("uses another track's final pedal event for an unreleased pedal", async () => {
+            const midi = new Midi();
+            const track = midi.addTrack();
+            track.channel = 0;
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            const other = midi.addTrack();
+            other.channel = 1;
+            other.addCC({ number: 64, ticks: 1920, value: 0 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual(["1/1"]);
+        });
+
+        it.each([
+            [
+                [
+                    [0, 120],
+                    [480, 60]
+                ],
+                "5/4"
+            ],
+            [[[480, 60]], "5/4"]
+        ])("times pedal release across tempo changes %j", async (tempos, expected) => {
+            const midi = new Midi();
+            midi.header.tempos = tempos.map(([ticks, bpm]) => ({ ticks, bpm }));
+            midi.header.update();
+            const track = midi.addTrack();
+            track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+            track.addNote({ midi: 64, ticks: 1440, durationTicks: 480 });
+            track.addCC({ number: 64, ticks: 0, value: 1 });
+            track.addCC({ number: 64, ticks: 1440, value: 0 });
+            const blocks = await importBlocks(new Midi(midi.toArray()));
+            expect(noteValues(blocks)).toEqual([expected, "1/4"]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
         // Writes a real MIDI file with @tonejs/midi and reads it back, so every note carries
         // the time in seconds the library derives from the file's tempo map.
         // lengths are in quarter notes; a negative length is a rest.
