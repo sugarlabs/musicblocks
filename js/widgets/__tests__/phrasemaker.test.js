@@ -3533,6 +3533,98 @@ describe("PhraseMaker Widget", () => {
 
             expect(phraseMaker.docById).toHaveBeenCalled();
         });
+
+        test("_createMatrixGraphicsPieSubmenu handles detached argument without crashing", () => {
+            const cell = { ...phraseMaker._labelcols[0], appendChild: jest.fn() };
+            phraseMaker._labelcols = [cell];
+            phraseMaker._headcols = [cell];
+            phraseMaker.activity.blocks.blockList[0].name = "forward";
+            phraseMaker.activity.blocks.blockList[0].connections = [null, null];
+            phraseMaker.rowArgs = [100];
+            phraseMaker.rowLabels = ["forward"];
+
+            expect(() => {
+                phraseMaker._createMatrixGraphicsPieSubmenu(0, "graphicsblocks", 0);
+            }).not.toThrow();
+            expect(phraseMaker.blockValue).toBe("100");
+            expect(phraseMaker._pitchWheel.createWheel).toHaveBeenCalled();
+
+            phraseMaker._blockLabelsWheel.selectedNavItemIndex = 0;
+            phraseMaker._blockLabelsWheel.navItems[0].title = "forward";
+            phraseMaker._pitchWheel.selectedNavItemIndex = 0;
+            phraseMaker._pitchWheel.navItems[0].title = "25";
+            expect(() => {
+                phraseMaker._pitchWheel.navItems[0].navigateFunction();
+            }).not.toThrow();
+            expect(phraseMaker.rowArgs[0]).toBe(25);
+        });
+
+        test("_createMatrixGraphics2PieSubmenu handles detached arguments without crashing", () => {
+            const cell = { ...phraseMaker._labelcols[0], appendChild: jest.fn() };
+            phraseMaker._labelcols = [cell];
+            phraseMaker._headcols = [cell];
+            phraseMaker.activity.blocks.blockList[0].name = "arc";
+            phraseMaker.activity.blocks.blockList[0].connections = [null, null, null];
+            phraseMaker.rowArgs = [[90, 50]];
+            phraseMaker.rowLabels = ["arc"];
+
+            expect(() => {
+                phraseMaker._createMatrixGraphics2PieSubmenu(0, 0);
+            }).not.toThrow();
+            expect(phraseMaker.xblockValue).toEqual(["90", "x"]);
+            expect(phraseMaker.yblockValue).toEqual(["50", "y"]);
+            expect(phraseMaker._blockLabelsWheel2.createWheel).toHaveBeenCalled();
+            expect(phraseMaker._pitchWheel.createWheel).toHaveBeenCalled();
+
+            phraseMaker._blockLabelsWheel.selectedNavItemIndex = 0;
+            phraseMaker._blockLabelsWheel2.selectedNavItemIndex = 0;
+            phraseMaker._blockLabelsWheel2.navItems[0].title = "30";
+            phraseMaker._pitchWheel.selectedNavItemIndex = 0;
+            phraseMaker._pitchWheel.navItems[0].title = "60";
+            expect(() => {
+                phraseMaker._blockLabelsWheel2.navItems[0].navigateFunction();
+                phraseMaker._pitchWheel.navItems[0].navigateFunction();
+            }).not.toThrow();
+            expect(phraseMaker.rowArgs[0]).toEqual([30, 60]);
+        });
+
+        test("graphics pie submenus fall back cleanly for non-array rowArgs and undefined arg value", () => {
+            phraseMaker.activity.blocks.blockList[0].name = "arc";
+            phraseMaker.activity.blocks.blockList[0].connections = [null, 1, null];
+            phraseMaker.activity.blocks.blockList[1].value = undefined;
+            phraseMaker.rowArgs = [42];
+
+            phraseMaker._createMatrixGraphics2PieSubmenu(0, 0);
+            expect(phraseMaker.xblockValue).toEqual(["0", "x"]);
+            expect(phraseMaker.yblockValue).toEqual(["0", "y"]);
+
+            phraseMaker.activity.blocks.blockList[0].name = "forward";
+            phraseMaker.activity.blocks.blockList[0].connections = [null, 1];
+            phraseMaker.rowArgs = [75];
+            phraseMaker._createMatrixGraphicsPieSubmenu(0, "graphicsblocks", 0);
+            expect(phraseMaker.blockValue).toBe("75");
+        });
+
+        test("graphics pie submenus do not open blank wheelDiv when parent block or mapping is missing", () => {
+            const wheelDiv = phraseMaker.docById("wheelDivptm");
+            wheelDiv.style.display = "none";
+            wheelDiv.textContent = "untouched";
+            phraseMaker._blockLabelsWheel = { createWheel: jest.fn() };
+            phraseMaker.activity.blocks.blockList = [];
+            const setupSpy = jest.spyOn(phraseMaker, "_setupWheelDiv");
+
+            phraseMaker._createMatrixGraphicsPieSubmenu(0, "graphicsblocks", 0);
+            phraseMaker._createMatrixGraphics2PieSubmenu(0, 0);
+
+            phraseMaker.columnBlocksMap = [];
+            phraseMaker._createMatrixGraphics2PieSubmenu(0, null);
+            phraseMaker._createMatrixGraphicsPieSubmenu(0, "graphicsblocks", null);
+
+            expect(setupSpy).not.toHaveBeenCalled();
+            expect(wheelDiv.style.display).toBe("none");
+            expect(wheelDiv.textContent).toBe("untouched");
+            expect(phraseMaker._blockLabelsWheel.createWheel).not.toHaveBeenCalled();
+        });
     });
 
     describe("PhraseMaker - Dynamic Pitch Addition and Replacement", () => {
@@ -3673,6 +3765,20 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker.columnBlocksMap).toEqual([[2], [1], [3]]);
             expect(phraseMaker._markedColsInRow).toEqual([[0], [], [0]]);
             expect(blockList).toEqual(originalBlocks);
+        });
+
+        test("_sort preserves array rowArgs for 2-arg graphics rows while converting scalar args", () => {
+            phraseMaker.rowLabels = ["arc", "forward"];
+            phraseMaker.rowArgs = [[90, 50], "100"];
+            phraseMaker._noteStored = ["arc: 90: 50", "forward: 100"];
+            phraseMaker.columnBlocksMap = [
+                [0, "arc"],
+                [1, "forward"]
+            ];
+
+            phraseMaker._sort();
+
+            expect(phraseMaker.rowArgs).toEqual([100, [90, 50]]);
         });
     });
 
