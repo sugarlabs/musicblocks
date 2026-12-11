@@ -208,10 +208,11 @@ function setupFlowBlocks(activity) {
                     logo.connectionStoreLock = true;
                     try {
                         // The last turtle should restore the broken connections
-                        if (__lookForOtherTurtles(blk, turtle) === null) {
-                            const n = logo.connectionStore[turtle][blk].length;
+                        const connections = logo.connectionStore[turtle][blk];
+                        if (connections && __lookForOtherTurtles(blk, turtle) === null) {
+                            const n = connections.length;
                             for (let i = 0; i < n; i++) {
-                                const obj = logo.connectionStore[turtle][blk].pop();
+                                const obj = connections.pop();
                                 activity.blocks.blockList[obj[0]].connections[obj[1]] = obj[2];
                                 if (obj[2] !== null && obj[2] !== undefined) {
                                     activity.blocks.blockList[obj[2]].connections[0] = obj[0];

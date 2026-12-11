@@ -1117,6 +1117,31 @@ describe("setupIntervalsBlocks", () => {
             }
         );
 
+        test("Arpeggio handles two completion signals after recursive entry", () => {
+            activity.blocks.blockList = {
+                0: { name: "arpeggio", connections: [null, null, 1, 2] },
+                1: { name: "if", connections: [0, null, null, null] },
+                2: { name: "hidden", connections: [0, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(1);
+
+            // A recursive Action re-enters the same clamp on the same turtle.
+            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+            expect(turtleState.singer.duplicateFactor).toBe(4);
+
+            // Both signals have the same name and dispatch the most recent listener.
+            const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
+            expect(outerSignal).toBe(innerSignal);
+            const finish = logo.setTurtleListener.mock.lastCall[2];
+            finish();
+            expect(logo.connectionStore[0]).toEqual({});
+            finish();
+            expect(turtleState.singer.duplicateFactor).toBe(1);
+            expect(turtleState.singer.inDuplicate).toBe(false);
+            expect(logo.connectionStoreLock).toBe(false);
+        });
+
         it("listener releases lock when restoration throws", () => {
             activity.blocks.blockList.blkArp = { name: "arpeggio", connections: [null] };
             activity.blocks.blockList.child1 = {
