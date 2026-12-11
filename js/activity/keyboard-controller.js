@@ -297,9 +297,26 @@ class KeyboardController {
                     (event.keyCode !== 90 && event.keyCode !== 89 && event.keyCode !== V))) ||
             (event.metaKey &&
                 !disableKeys &&
-                (event.keyCode === 90 || event.keyCode === 89 || event.keyCode === V))
+                (event.keyCode === 90 ||
+                    event.keyCode === 89 ||
+                    event.keyCode === V ||
+                    (event.keyCode === 75 && event.shiftKey)))
         ) {
             switch (event.keyCode) {
+                case 75: // 'K'
+                    if (
+                        event.shiftKey &&
+                        !disableKeys &&
+                        typeof activity.showProjectChecker === "function"
+                    ) {
+                        event.preventDefault();
+                        Promise.resolve(activity.showProjectChecker()).catch(() => {
+                            if (typeof activity.errorMsg === "function") {
+                                activity.errorMsg(_("Unable to open Check My Project."));
+                            }
+                        });
+                    }
+                    break;
                 case 90: // 'Z'
                     event.preventDefault();
                     if (event.shiftKey) {

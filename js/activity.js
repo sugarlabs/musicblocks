@@ -110,6 +110,7 @@ let MYDEFINES = [
     "utils/camera-utils",
     "utils/plugin-utils",
     "utils/macro-utils",
+    "utils/project-validator",
     "utils/retryWithBackoff",
     "utils/error-handler",
     "utils/debugLog",
@@ -235,9 +236,14 @@ function lazyLoad(modulePaths) {
     }
 
     // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
         require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
             resolve();
+        }, function (err) {
+            if (typeof require.undef === "function" && err && Array.isArray(err.requireModules)) {
+                err.requireModules.forEach(mod => require.undef(mod));
+            }
+            reject(err);
         });
     });
 }
@@ -2858,7 +2864,9 @@ class Activity {
 
             // Show help on startup if first-time user.
             if (this.firstTimeUser) {
-                this.showHelp();
+                Promise.resolve(this.showHelp()).catch(err => {
+                    ErrorHandler.recoverable(err, { operation: "showInitialHelp" });
+                });
             }
 
             try {
@@ -2901,11 +2909,21 @@ class Activity {
             }
             this.toolbar.renderMenuIcon(this.showHideAuxMenu);
 
-            this.toolbar.renderHelpIcon(this.showHelp, this.showKeyboardShortcuts);
+            const openWithErrorHandling = (fn, errText) => () =>
+                Promise.resolve(fn()).catch(err => {
+                    ErrorHandler.capture(err, { operation: "openLazyWidget" });
+                    if (typeof this.errorMsg === "function") {
+                        this.errorMsg(errText);
+                    }
+                });
+            this.toolbar.renderHelpIcon(
+                openWithErrorHandling(this.showHelp, _("Unable to open Help.")),
+                this.showKeyboardShortcuts
+            );
             this.toolbar.renderModeSelectIcon(
                 doSwitchMode,
                 () => doRecordButton(this),
-                this.doAnalytics,
+                openWithErrorHandling(this.doAnalytics, _("Unable to open Statistics.")),
                 doOpenPlugin,
                 deletePlugin,
                 setScroller
@@ -2918,7 +2936,15 @@ class Activity {
             if (_THIS_IS_MUSIC_BLOCKS_) {
                 this.toolbar.renderChooseKeyIcon(chooseKeyMenu);
             }
-            this.toolbar.renderJavaScriptIcon(this.toggleJSWindow);
+            this.toolbar.renderCheckProjectIcon(
+                openWithErrorHandling(
+                    this.showProjectChecker,
+                    _("Unable to open Check My Project.")
+                )
+            );
+            this.toolbar.renderJavaScriptIcon(
+                openWithErrorHandling(this.toggleJSWindow, _("Unable to open JavaScript Editor."))
+            );
             this.toolbar.renderLanguageSelectIcon(this.languageBox);
             this.toolbar.renderWrapIcon();
             this._perfMark("activity.init.ui_ready");

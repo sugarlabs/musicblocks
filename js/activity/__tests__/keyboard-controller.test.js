@@ -949,5 +949,17 @@ describe("KeyboardController", () => {
                 controller.__keyPressed(makeEvent({ keyCode: KEYCODE.UP }));
             }).not.toThrow();
         });
+
+        it("opens Check My Project on Ctrl+Shift+K when shortcuts are enabled", () => {
+            const activity = makeActivity();
+            activity.showProjectChecker = jest.fn().mockResolvedValue();
+            const controller = createController(activity);
+            const ev = makeEvent({ keyCode: 75, ctrlKey: true, shiftKey: true });
+
+            controller.__keyPressed(ev);
+
+            expect(ev.preventDefault).toHaveBeenCalled();
+            expect(activity.showProjectChecker).toHaveBeenCalledTimes(1);
+        });
     });
 });
