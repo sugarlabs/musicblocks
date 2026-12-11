@@ -386,7 +386,11 @@ function _meterOf(staff) {
     const named = _ABC_NAMED_METERS[meter?.type];
     if (named !== undefined) return named;
     const value = meter?.value?.[0];
-    return { num: Number(value?.num) || 4, den: Number(value?.den) || 4 };
+    // An additive meter such as M:2+3/8 keeps its numerator as the text "2+3".
+    const num = String(value?.num)
+        .split("+")
+        .reduce((total, part) => total + Number(part), 0);
+    return { num: num || 4, den: Number(value?.den) || 4 };
 }
 
 function _tempoOf(tempo) {
