@@ -2404,6 +2404,23 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("preserves whitespace-separated octave suffixes on bare clefs", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C treble -8\nC|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([["C", 3]]);
+    });
+
+    test("does not derive voice identity from a shared time-zero tempo element", async () => {
+        const abc =
+            "X:1\nM:4/4\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n" +
+            "[V:1] [Q:1/4=60] C|\n[V:2] D|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 3],
+            ["D", 5]
+        ]);
+    });
+
     test("does not leak source clefs across tunes in a multi-tune file", async () => {
         const abc = "X:1\nM:4/4\nL:1/4\nK:C clef=treble-16\nC|\n\nX:2\nM:4/4\nL:1/4\nK:C\nD|\n";
         const tunes = ABCJS.parseOnly(abc);

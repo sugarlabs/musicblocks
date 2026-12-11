@@ -429,11 +429,11 @@ function _sourceVoiceAt(source, position, start = 0) {
 function _clefInFieldBody(body) {
     const withoutQuotes = body.replace(/"[^"]*"/g, quote => " ".repeat(quote.length));
     const clefPattern =
-        /\bclef\s*=\s*([A-Za-z]+(?:[+-](?:8|16))?)|(?:^|\s)((?:treble|alto|tenor|bass|baritone|mezzosoprano|soprano|subbass|perc)(?:[+-](?:8|16))?)(?=\s|$)/gi;
+        /\bclef\s*=\s*([A-Za-z]+(?:\s*[+-]\s*(?:8|16))?)|(?:^|\s)((?:treble|alto|tenor|bass|baritone|mezzosoprano|soprano|subbass|perc)(?:\s*[+-]\s*(?:8|16))?)(?=\s|$)/gi;
     let match;
     let clef = null;
     while ((match = clefPattern.exec(withoutQuotes))) {
-        clef = match[1] || match[2];
+        clef = (match[1] || match[2]).replace(/\s+/g, "");
     }
     return clef;
 }
@@ -675,7 +675,9 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
         const suffix = clefType?.match(/([+-](?:8|16))$/)?.[1];
         return { "-8": -1, "+8": 1, "-16": -2, "+16": 2 }[suffix] ?? 0;
     };
-    const firstElement = voice.find(element => Number.isInteger(element.startChar));
+    const firstElement =
+        voice.find(element => element.el_type !== "tempo" && Number.isInteger(element.startChar)) ??
+        voice.find(element => Number.isInteger(element.startChar));
     const sourceWithoutComments = source ? _sourceWithoutComments(source) : "";
     const tuneStart =
         firstElement && Number.isInteger(firstElement.startChar)
