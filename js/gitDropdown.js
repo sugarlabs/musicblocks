@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, ProjectPreview */
 /* exported GitDropdownUI */
 
 class GitDropdownUI {
@@ -1187,6 +1187,69 @@ class GitDropdownUI {
             }
 
             // Date sits in the button row — opacity 0 until hovered, no layout shift
+            const previewBtn = document.createElement("button");
+
+            previewBtn.className = "git-tt-preview-btn";
+            previewBtn.textContent = _("Preview");
+
+            previewBtn.addEventListener("click", async () => {
+                previewBtn.disabled = true;
+
+                try {
+                    const projectData = await this._getHistoricalProjectData(
+                        commit,
+                        commit.message
+                    );
+
+                    if (!previewBtn.isConnected) return;
+
+                    const dialog = this._buildSystemDialog(_("Project Preview"));
+
+                    dialog.frame.style.width = "850px";
+                    dialog.frame.style.maxWidth = "92vw";
+                    dialog.frame.style.backgroundColor = "var(--bg, #ffffff)";
+                    dialog.frame.style.backgroundImage = "none";
+
+                    const label = document.createElement("p");
+                    label.textContent = commit.message;
+
+                    const viewport = document.createElement("div");
+
+                    viewport.style.cssText =
+                        "position:relative;height:55vh;overflow:auto;" +
+                        "background:var(--bg, #ffffff);" +
+                        "border:1px solid var(--border, #cccccc);";
+
+                    dialog.widget.appendChild(label);
+                    dialog.widget.appendChild(viewport);
+
+                    const closePreview = document.createElement("button");
+                    closePreview.className = "cancel-button";
+                    closePreview.textContent = _("Close Preview");
+
+                    closePreview.addEventListener("click", dialog.cleanup);
+
+                    dialog.widget.appendChild(closePreview);
+
+                    try {
+                        const renderer = new ProjectPreview(this.activity.blocks.protoBlockDict);
+
+                        renderer.render(projectData, viewport);
+                    } catch (error) {
+                        dialog.cleanup();
+                        throw error;
+                    }
+
+                    this._centerFrame(dialog.frame);
+                } catch (error) {
+                    console.error("Preview failed:", error);
+                    this._showToast(_("Could not load preview."), "error");
+                } finally {
+                    previewBtn.disabled = false;
+                }
+            });
+
+            btnRow.appendChild(previewBtn);
             btnRow.appendChild(dateSpan);
 
             text.appendChild(msgEl);
@@ -1595,6 +1658,65 @@ class GitDropdownUI {
         actions.appendChild(btnCancel);
         widget.appendChild(msgEl);
         widget.appendChild(actions);
+    }
+
+    async _getHistoricalProjectData(commitTarget, commitMessage) {
+        const repoName = this._getRepoName();
+
+        const isCommitObject = typeof commitTarget === "object" && commitTarget !== null;
+
+        const sha = isCommitObject ? commitTarget.sha : commitTarget;
+
+        const message = isCommitObject ? commitTarget.message || commitMessage : commitMessage;
+
+        let projectData = isCommitObject ? commitTarget.projectData : null;
+
+        if (!projectData && sha && !this._isOffline()) {
+            try {
+                const res = await fetch(
+                    `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(sha)}`
+                );
+
+                if (res.ok) {
+                    projectData = await res.json();
+                }
+            } catch (error) {
+                console.warn("Online history unavailable. Trying local history.", error);
+            }
+        }
+
+        if (!projectData) {
+            const planetIframe = document.getElementById("planet-iframe");
+
+            if (planetIframe && planetIframe.contentWindow) {
+                const response = this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
+
+                planetIframe.contentWindow.postMessage(
+                    { type: "MB_GET_LOCAL_HISTORY" },
+                    window.location.origin
+                );
+
+                const result = await response;
+
+                const match = (result.data || []).find(c =>
+                    sha
+                        ? c.sha === sha
+                        : commitTarget?.draftId
+                          ? c.draftId === commitTarget.draftId
+                          : c.message === message
+                );
+
+                if (match) {
+                    projectData = match.projectData;
+                }
+            }
+        }
+
+        if (!projectData) {
+            throw new Error("Historical project data unavailable.");
+        }
+
+        return typeof projectData === "string" ? JSON.parse(projectData) : projectData;
     }
 
     async _restoreCommit(commitTarget, commitMessage) {
