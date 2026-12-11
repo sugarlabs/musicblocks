@@ -222,7 +222,8 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
             expect(mockOfflineManager.saveDraft).toHaveBeenCalledWith(
                 "p1",
                 { blocks: [4] },
-                "Offline snapshot"
+                "Offline snapshot",
+                undefined
             );
         });
     });

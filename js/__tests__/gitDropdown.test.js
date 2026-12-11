@@ -561,7 +561,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 "p1",
                 "my-repo",
                 "my-key",
-                expect.any(Function)
+                expect.any(Function),
+                undefined
             );
             const request = global.fetch.mock.calls.find(call => call[1]?.method === "PUT");
             expect(JSON.parse(request[1].body).projectData).toEqual({ blocks: ["note1"] });
@@ -598,7 +599,8 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 snapshot,
                 "save",
                 undefined,
-                expect.any(String)
+                expect.any(String),
+                undefined
             );
         });
 

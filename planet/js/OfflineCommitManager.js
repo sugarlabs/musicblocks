@@ -46,6 +46,8 @@ class OfflineCommitManager {
         // Per-project sync lock map — prevents concurrent syncPending for the same project
         this._syncingProjects = {};
         this._projectOperations = new Map();
+        this._saveSequence = 0;
+        this._draftOrders = new Map();
 
         // Auto-trigger on reconnect
         this._monitor = new NetworkMonitor(() => this._onOnline(), null);
@@ -410,7 +412,7 @@ class OfflineCommitManager {
      * @param {string} message       commit message written by the student
      * @returns {Promise<{ saved: boolean, reason?: string }>}
      */
-    async saveDraft(projectId, data, message) {
+    async saveDraft(projectId, data, message, order = this.reserveSave()) {
         const draft = {
             id: this._uuid(),
             message: message || "Offline save",
@@ -425,6 +427,7 @@ class OfflineCommitManager {
         if (!saved) {
             return { saved: false, reason: "cap" };
         }
+        this._draftOrders.set(draft.id, order);
 
         console.debug(`[OfflineCommitManager] Draft saved for project ${projectId}:`, draft.id);
         return { saved: true };
@@ -452,6 +455,11 @@ class OfflineCommitManager {
         }
     }
 
+    // The request order survives an asynchronous online-to-offline fallback.
+    reserveSave() {
+        return ++this._saveSequence;
+    }
+
     _pendingDraftIds(projectId) {
         return new Set(
             (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
@@ -462,9 +470,12 @@ class OfflineCommitManager {
 
     // Capture the older drafts when the save is requested. Drafts made later
     // must stay after this snapshot, rather than being overtaken by it.
-    async commitAfterPending(projectId, repoName, hashedKey, commit) {
+    async commitAfterPending(projectId, repoName, hashedKey, commit, order = this.reserveSave()) {
         const pending = this._pendingDraftIds(projectId);
         return this._queueProjectOperation(projectId, async () => {
+            for (const id of this._pendingDraftIds(projectId)) {
+                if (this._draftOrders.has(id) && this._draftOrders.get(id) < order) pending.add(id);
+            }
             if (pending.size > 0) {
                 const result = await this._syncPending(projectId, repoName, hashedKey, pending);
                 if (result.synced > 0) {
@@ -547,6 +558,7 @@ class OfflineCommitManager {
                     result.sha || null
                 );
                 syncedCount++;
+                this._draftOrders.delete(draft.id);
                 console.debug(
                     `[OfflineCommitManager] Synced draft ${draft.id} (${syncedCount}/${drafts.length})`
                 );

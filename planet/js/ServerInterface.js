@@ -1079,7 +1079,8 @@ class ServerInterface {
         projectData,
         commitMessage,
         callback,
-        forceOffline = false
+        forceOffline = false,
+        saveOrder = this.offlineManager?.reserveSave?.()
     ) {
         const offline = forceOffline || !this.offlineManager?.isOnline;
 
@@ -1094,7 +1095,8 @@ class ServerInterface {
                     projectId,
                     repoName,
                     hashedKey,
-                    save
+                    save,
+                    saveOrder
                 );
 
                 if (result && result.success) {
@@ -1139,7 +1141,12 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        const result = await this.offlineManager.saveDraft(
+            projectId,
+            projectData,
+            commitMessage,
+            saveOrder
+        );
 
         if (result.saved) {
             callback({ success: true, offline: true });

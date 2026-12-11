@@ -296,6 +296,42 @@ describe("OfflineCommitManager", () => {
             expect(writes).toEqual(["A1", "B", "A2"]);
         });
 
+        test("syncs an earlier queued save's fallback before B while leaving newer drafts after B", async () => {
+            const writes = [];
+            let release, entered;
+            const paused = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            const orderA = manager.reserveSave();
+            const savingA = manager.commitAfterPending(
+                "p1",
+                "repo",
+                "key",
+                async () => {
+                    entered();
+                    await paused;
+                    return manager.saveDraft("p1", "A", "older", orderA);
+                },
+                orderA
+            );
+            await started;
+            const savingB = manager.commitAfterPending("p1", "repo", "key", () => writes.push("B"));
+            await manager.saveDraft("p1", "C", "newer");
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            release();
+            await Promise.all([savingA, savingB]);
+            expect(writes).toEqual(["A", "B"]);
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "B", "C"]);
+        });
+
         test("syncPending pushes all pending drafts sequentially oldest-first", async () => {
             const draft1 = {
                 id: "d1",

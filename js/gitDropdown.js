@@ -670,6 +670,8 @@ class GitDropdownUI {
     }
 
     async _doCommit(repoName, hashedKey, commitMessage) {
+        const offlineManager = this.activity?.planet?.planet?.OfflineCommitManager;
+        const saveOrder = offlineManager?.reserveSave?.();
         const projectData = this._getProjectData();
         let savedHash;
         try {
@@ -692,7 +694,8 @@ class GitDropdownUI {
                 projectData,
                 commitMessage,
                 projectId,
-                savedHash
+                savedHash,
+                saveOrder
             );
         }
 
@@ -761,7 +764,8 @@ class GitDropdownUI {
                         projectData,
                         commitMessage,
                         projectId,
-                        savedHash
+                        savedHash,
+                        saveOrder
                     );
                 } else {
                     // Server-side error (4xx/5xx that wasn't caught above, or unexpected)
@@ -774,10 +778,15 @@ class GitDropdownUI {
                 }
             }
         };
-        const offlineManager = this.activity?.planet?.planet?.OfflineCommitManager;
         if (!offlineManager) return save();
         try {
-            return await offlineManager.commitAfterPending(projectId, repoName, hashedKey, save);
+            return await offlineManager.commitAfterPending(
+                projectId,
+                repoName,
+                hashedKey,
+                save,
+                saveOrder
+            );
         } catch (error) {
             if (error.message === "ERROR_CONNECTION_FAILURE" || this._isOffline()) {
                 return this._saveOfflineDraft(
@@ -786,7 +795,8 @@ class GitDropdownUI {
                     projectData,
                     commitMessage,
                     projectId,
-                    savedHash
+                    savedHash,
+                    saveOrder
                 );
             }
             console.error("[GitDropdownUI] Pending saves could not sync:", error);
@@ -809,7 +819,15 @@ class GitDropdownUI {
      * @param {string} commitMessage
      * @param {string} [projectId] - The project the commit was started in
      */
-    async _saveOfflineDraft(repoName, hashedKey, projectData, commitMessage, projectId, savedHash) {
+    async _saveOfflineDraft(
+        repoName,
+        hashedKey,
+        projectData,
+        commitMessage,
+        projectId,
+        savedHash,
+        saveOrder
+    ) {
         this._showToast(_("Saving offline draft…"), "info");
 
         const planetIframe = document.getElementById("planet-iframe");
@@ -828,7 +846,8 @@ class GitDropdownUI {
                 repoName,
                 hashedKey,
                 projectData,
-                commitMessage
+                commitMessage,
+                saveOrder
             },
             "*"
         );
