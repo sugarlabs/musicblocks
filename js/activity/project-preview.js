@@ -6,7 +6,17 @@ class ProjectPreview {
     }
 
     render(projectData, container) {
-        if (!Array.isArray(projectData)) {
+        if (
+            !Array.isArray(projectData) ||
+            projectData.some(
+                entry =>
+                    !Array.isArray(entry) ||
+                    entry.length < 5 ||
+                    !Number.isFinite(entry[2]) ||
+                    !Number.isFinite(entry[3]) ||
+                    !Array.isArray(entry[4])
+            )
+        ) {
             throw new Error("Invalid historical project data");
         }
 
@@ -18,7 +28,7 @@ class ProjectPreview {
             .filter(entry => {
                 const name = Array.isArray(entry[1]) ? entry[1][0] : entry[1];
 
-                return name !== "hidden";
+                return name !== "hidden" && name !== "hiddennoflow";
             })
             .map(entry => this.generateArtwork(entry))
             .filter(Boolean);
@@ -32,7 +42,7 @@ class ProjectPreview {
 
         const preview = document.createElement("div");
 
-        preview.style.cssText = "position:relative;min-width:100%;min-height:100%;";
+        preview.style.cssText = "position:relative;transform-origin:top left;";
 
         for (const block of blocks) {
             const img = document.createElement("img");
@@ -53,18 +63,100 @@ class ProjectPreview {
             preview.appendChild(img);
         }
 
-        preview.style.width =
-            Math.max(...blocks.map(block => block.x - minX + block.width + 40)) + "px";
+        const width = Math.max(...blocks.map(block => block.x - minX + block.width + 40));
 
-        preview.style.height =
-            Math.max(...blocks.map(block => block.y - minY + block.height + 40)) + "px";
+        const height = Math.max(...blocks.map(block => block.y - minY + block.height + 40));
 
-        container.replaceChildren(preview);
-        const sortedY = blocks.map(block => block.y).sort((a, b) => a - b);
+        preview.style.width = `${width}px`;
+        preview.style.height = `${height}px`;
 
-        const medianY = sortedY[Math.floor(sortedY.length / 2)];
+        const wrapper = document.createElement("div");
+        wrapper.style.cssText = "position:relative;overflow:hidden;";
+        wrapper.appendChild(preview);
 
-        container.scrollTop = Math.max(0, medianY - minY - container.clientHeight / 2);
+        container.replaceChildren(wrapper);
+
+        let zoom = 1;
+
+        const setZoom = value => {
+            zoom = Math.min(2, Math.max(0.001, value));
+
+            wrapper.style.width = `${width * zoom}px`;
+            wrapper.style.height = `${height * zoom}px`;
+
+            preview.style.transform = `scale(${zoom})`;
+
+            container.scrollTop = 0;
+            container.scrollLeft = 0;
+
+            return zoom;
+        };
+
+        setZoom(1);
+
+        return {
+            zoomIn: () => setZoom(zoom * 1.25),
+            zoomOut: () => setZoom(zoom / 1.25),
+            fit: () =>
+                setZoom(Math.min(1, container.clientWidth / width, container.clientHeight / height))
+        };
+    }
+
+    getArgumentSlots(proto, connections, visited = new Set()) {
+        if (proto?.args !== 2 || !proto.expandable || !["twoarg", "arg"].includes(proto.style)) {
+            return [];
+        }
+
+        return [1, 2].map(index => {
+            const id = connections[index];
+
+            if (id === null || id === undefined || visited.has(id)) {
+                return 1;
+            }
+
+            const entry = this.blockMap.get(id);
+
+            if (!entry) return 1;
+
+            visited.add(id);
+
+            const block = entry[1];
+            const name = Array.isArray(block) ? block[0] : block;
+            const childProto = this.protoBlockDict[name];
+
+            let size = childProto?.size ?? 1;
+
+            const slots = this.getArgumentSlots(childProto, entry[4], visited);
+
+            for (const slot of slots) {
+                size += slot - 1;
+            }
+
+            visited.delete(id);
+
+            return Math.max(1, size);
+        });
+    }
+
+    getClampSlots(proto, connections, visited = new Set()) {
+        const sizeOf = id => Math.max(1, this.getStackSize(id, visited));
+
+        switch (proto?.style) {
+            case "doubleclamp":
+                return [
+                    sizeOf(connections[connections.length - 2]),
+                    sizeOf(connections[connections.length - 3])
+                ];
+
+            case "argflowclamp":
+                return [sizeOf(connections[1])];
+
+            case "clamp":
+                return [sizeOf(connections[proto.isLeftClamp ? 1 : connections.length - 2])];
+
+            default:
+                return [];
+        }
     }
 
     getStackSize(id, visited = new Set()) {
@@ -84,32 +176,24 @@ class ProjectPreview {
 
         const block = entry[1];
         const connections = entry[4] || [];
-
         const name = Array.isArray(block) ? block[0] : block;
-
         const proto = this.protoBlockDict[name];
 
         let size = proto?.size ?? 1;
 
-        if (proto?.style === "clamp") {
-            const childId = connections[connections.length - 2];
-
-            size += Math.max(1, this.getStackSize(childId, visited));
-
-            if (name === "ifthenelse") {
-                size += Math.max(
-                    1,
-                    this.getStackSize(connections[connections.length - 3], visited)
-                );
-            }
+        for (const slot of this.getArgumentSlots(proto, connections, visited)) {
+            size += slot - 1;
         }
 
-        if (connections.length > 1) {
+        for (const slots of this.getClampSlots(proto, connections, visited)) {
+            size += slots;
+        }
+
+        if (connections.length > 1 && proto?.style !== "argflowclamp") {
             size += this.getStackSize(connections[connections.length - 1], visited);
         }
 
         visited.delete(id);
-
         this.stackSizeCache.set(id, size);
 
         return size;
@@ -127,16 +211,13 @@ class ProjectPreview {
             return null;
         }
 
-        let slots = 1;
+        const clampSlots = this.getClampSlots(proto, connections || []);
 
-        if (proto.style === "clamp") {
-            const childId = connections[connections.length - 2];
+        const slots = clampSlots.length
+            ? clampSlots
+            : this.getArgumentSlots(proto, connections || []);
 
-            slots = Math.max(1, this.getStackSize(childId));
-        }
-
-        const [artwork, docks, width, height] =
-            proto.style === "clamp" ? proto.generator(slots) : proto.generator();
+        const [artwork, docks, width, height] = proto.generator(...slots);
 
         const label = data?.value ?? proto.staticLabels?.[0] ?? name;
         const palette = proto.palette?.name;

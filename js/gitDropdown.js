@@ -1193,7 +1193,11 @@ class GitDropdownUI {
             previewBtn.textContent = _("Preview");
 
             previewBtn.addEventListener("click", async () => {
+                if (this._previewLoading) return;
+
+                this._previewLoading = true;
                 previewBtn.disabled = true;
+                previewBtn.textContent = _("Loading...");
 
                 try {
                     const projectData = await this._getHistoricalProjectData(
@@ -1206,12 +1210,21 @@ class GitDropdownUI {
                     const dialog = this._buildSystemDialog(_("Project Preview"));
 
                     dialog.frame.style.width = "850px";
-                    dialog.frame.style.maxWidth = "92vw";
+                    dialog.frame.style.minWidth = "0";
                     dialog.frame.style.backgroundColor = "var(--bg, #ffffff)";
                     dialog.frame.style.backgroundImage = "none";
 
                     const label = document.createElement("p");
                     label.textContent = commit.message;
+                    label.style.cssText = "font-size:18px;font-weight:600;margin:0;";
+
+                    const description = document.createElement("p");
+
+                    description.textContent = _(
+                        "Read-only preview. Your current project is unchanged."
+                    );
+
+                    description.style.cssText = "font-size:13px;opacity:0.8;margin:0;";
 
                     const viewport = document.createElement("div");
 
@@ -1221,6 +1234,7 @@ class GitDropdownUI {
                         "border:1px solid var(--border, #cccccc);";
 
                     dialog.widget.appendChild(label);
+                    dialog.widget.appendChild(description);
                     dialog.widget.appendChild(viewport);
 
                     const closePreview = document.createElement("button");
@@ -1234,7 +1248,45 @@ class GitDropdownUI {
                     try {
                         const renderer = new ProjectPreview(this.activity.blocks.protoBlockDict);
 
-                        renderer.render(projectData, viewport);
+                        const controls = renderer.render(projectData, viewport);
+
+                        const toolbar = document.createElement("div");
+
+                        toolbar.style.cssText =
+                            "display:flex;align-items:center;" +
+                            "justify-content:center;gap:10px;flex-wrap:wrap;";
+
+                        const zoomLabel = document.createElement("span");
+                        zoomLabel.textContent = "100%";
+                        zoomLabel.setAttribute("aria-live", "polite");
+
+                        const makeButton = (text, description, action) => {
+                            const button = document.createElement("button");
+
+                            button.type = "button";
+                            button.className = "cancel-button";
+                            button.style.width = "auto";
+                            button.textContent = text;
+                            button.setAttribute("aria-label", description);
+
+                            button.addEventListener("click", () => {
+                                const zoom = action();
+                                zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+                            });
+
+                            return button;
+                        };
+
+                        toolbar.append(
+                            makeButton("−", _("Zoom out"), controls.zoomOut),
+                            zoomLabel,
+                            makeButton("+", _("Zoom in"), controls.zoomIn),
+                            makeButton(_("Fit All"), _("Fit All"), controls.fit)
+                        );
+
+                        dialog.widget.insertBefore(toolbar, viewport);
+
+                        zoomLabel.textContent = `${Math.round(controls.fit() * 100)}%`;
                     } catch (error) {
                         dialog.cleanup();
                         throw error;
@@ -1245,7 +1297,9 @@ class GitDropdownUI {
                     console.error("Preview failed:", error);
                     this._showToast(_("Could not load preview."), "error");
                 } finally {
+                    this._previewLoading = false;
                     previewBtn.disabled = false;
+                    previewBtn.textContent = _("Preview");
                 }
             });
 
