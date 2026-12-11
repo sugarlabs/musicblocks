@@ -258,4 +258,57 @@ describe("GitTutorial translations", () => {
             "¡Guarda tu proyecto!"
         );
     });
+
+    test("renders DOM safely without invoking innerHTML setter and treats markup in translations as text", () => {
+        const headingPayload = '<img src=x onerror="alert(1)"><script>evil()</script>';
+        const templatePayload = "<svg onload=1>%s</svg><b>not-bold</b>";
+        const boldPayload = "<script>bold()</script>";
+        const zeroPlaceholderTemplate = "Plain text <img src=x> without placeholder";
+        const repeatedPlaceholderTemplate = "First %s then %s";
+
+        const translations = {
+            "Save your project!": headingPayload,
+            "Click %s in the Git menu to save your project.": templatePayload,
+            "Track my project": boldPayload,
+            "Think of it like a %s that remembers everything you do.": zeroPlaceholderTemplate,
+            "Click %s to see every moment you have saved, from most recent to oldest.":
+                repeatedPlaceholderTemplate
+        };
+        global._ = text => translations[text] || text;
+
+        const innerHTMLSpy = jest.spyOn(Element.prototype, "innerHTML", "set");
+        try {
+            GitTutorial.open({});
+
+            expect(innerHTMLSpy).not.toHaveBeenCalled();
+
+            const heading = document.querySelector("#gt-step-0 .gt-heading");
+            expect(heading.textContent).toBe(headingPayload);
+            expect(heading.querySelector("img, script")).toBeNull();
+
+            const step0Body = document.querySelector("#gt-step-0 .gt-body-text");
+            expect(step0Body.querySelector("img, script, svg, b")).toBeNull();
+            const step0Strongs = [...step0Body.querySelectorAll("strong")].map(
+                el => el.textContent
+            );
+            expect(step0Strongs).toEqual([boldPayload]);
+            expect(step0Body.textContent).toContain(
+                `<svg onload=1>${boldPayload}</svg><b>not-bold</b>`
+            );
+            expect(step0Body.textContent).toContain(zeroPlaceholderTemplate);
+
+            const step2Body = document.querySelector("#gt-step-2 .gt-body-text");
+            const step2Strongs = [...step2Body.querySelectorAll("strong")].map(
+                el => el.textContent
+            );
+            expect(step2Strongs).toEqual(["Time travel", "Time travel", "Go back to this version"]);
+            expect(step2Body.textContent).toContain("First Time travel then Time travel");
+
+            const bulbIcon = document.querySelector("#gt-bulb svg");
+            expect(bulbIcon).not.toBeNull();
+            expect(bulbIcon.getAttribute("viewBox")).toBe("0 0 256 256");
+        } finally {
+            innerHTMLSpy.mockRestore();
+        }
+    });
 });
