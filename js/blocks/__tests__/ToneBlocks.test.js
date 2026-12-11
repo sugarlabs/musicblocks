@@ -406,6 +406,22 @@ describe("setupToneBlocks", () => {
             ).toEqual(0.7);
             expect(ret).toEqual([99, 1]);
         });
+
+        it("should not update timbre tremolo state when effect is rejected", () => {
+            const tremolo = getBlock("tremolo");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doTremolo.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = tremolo.flow([0, 50, 99], logo, turtle, "tremoloBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].tremoloActive
+            ).toBeUndefined();
+            expect(logo.timbre.tremoloEffect).toEqual([]);
+            expect(logo.timbre.tremoloParams).toEqual([]);
+            expect(ret).toEqual([99, 1]);
+        });
     });
 
     describe("PhaserBlock", () => {
@@ -433,6 +449,22 @@ describe("setupToneBlocks", () => {
             expect(logo.timbre.phaserParams).toContain(0.5);
             expect(logo.timbre.phaserParams).toContain(3);
             expect(logo.timbre.phaserParams).toContain(392);
+            expect(ret).toEqual([88, 1]);
+        });
+
+        it("should not update timbre phaser state when effect is rejected", () => {
+            const phaser = getBlock("phaser");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doPhaser.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = phaser.flow([0, 3, 392, 88], logo, turtle, "phaserBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].phaserActive
+            ).toBeUndefined();
+            expect(logo.timbre.phaserEffect).toEqual([]);
+            expect(logo.timbre.phaserParams).toEqual([]);
             expect(ret).toEqual([88, 1]);
         });
     });
@@ -465,6 +497,22 @@ describe("setupToneBlocks", () => {
             expect(
                 global.instrumentsEffects[turtle][logo.timbre.instrumentName].chorusDepth
             ).toEqual(0.7);
+            expect(ret).toEqual([77, 1]);
+        });
+
+        it("should not update timbre chorus state when effect is rejected", () => {
+            const chorus = getBlock("chorus");
+            const turtle = 0;
+            logo.inTimbre = true;
+            Singer.ToneActions.doChorus.mockImplementationOnce(() => {
+                logo.stopTurtle = true;
+            });
+            const ret = chorus.flow([0, 3.5, 70, 77], logo, turtle, "chorusBlk");
+            expect(
+                global.instrumentsEffects[turtle][logo.timbre.instrumentName].chorusActive
+            ).toBeUndefined();
+            expect(logo.timbre.chorusEffect).toEqual([]);
+            expect(logo.timbre.chorusParams).toEqual([]);
             expect(ret).toEqual([77, 1]);
         });
     });
