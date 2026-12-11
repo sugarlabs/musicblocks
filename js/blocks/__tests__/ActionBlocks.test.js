@@ -159,6 +159,7 @@ describe("ActionBlocks", () => {
 
         logo = {
             returns: { 0: [] },
+            returned: { 0: false },
             runFromBlock: jest.fn(),
             runFromBlockNow: jest.fn(),
             runCalculation: jest.fn(),
@@ -222,6 +223,16 @@ describe("ActionBlocks", () => {
             block.flow([42], logo, 0);
 
             expect(logo.returns[0]).toContain(42);
+            expect(logo.returned[0]).toBe(true);
+        });
+
+        test("does not mark a Return reached inside a Do's action", () => {
+            activity.turtles.ithTurtle.mockReturnValueOnce({ actionBoundaries: [0] });
+            const block = getBlock("return");
+            block.flow([3], logo, 0);
+
+            expect(logo.returns[0]).toContain(3);
+            expect(logo.returned[0]).toBe(false);
         });
 
         test("handles string return value", () => {
@@ -237,6 +248,7 @@ describe("ActionBlocks", () => {
             block.flow([], logo, 0);
 
             expect(logo.returns[0]).toHaveLength(0);
+            expect(logo.returned[0]).toBe(false);
         });
     });
 
