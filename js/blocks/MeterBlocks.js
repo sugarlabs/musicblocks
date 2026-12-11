@@ -13,7 +13,7 @@
    global
 
    _, ValueBlock, LeftBlock, FlowBlock, NOINPUTERRORMSG, Singer,
-   NOACTIONERRORMSG, TONEBPM, FlowClampBlock
+   NOACTIONERRORMSG, TONEBPM, FlowClampBlock, clampNumber
  */
 
 /* exported setupMeterBlocks */
@@ -1199,6 +1199,15 @@ function setupMeterBlocks(activity) {
         }
     }
 
+    function pushScopedBpm(tur, logo, turtle, blk, bpm) {
+        tur.singer.bpm.push(bpm);
+        const listenerName = "_bpm_" + turtle + "_" + blk;
+        logo.setDispatchBlock(blk, turtle, listenerName);
+        logo.setTurtleListener(turtle, listenerName, () => {
+            tur.singer.bpm.pop();
+        });
+    }
+
     /**
      * Represents a block that sets the beats per minute with flow clamp.
      * @class
@@ -1248,43 +1257,54 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
+            const childFlow = args[2] !== undefined ? args[2] : null;
+            const rawBpm = args[0];
+            const rawBeatValue = args[1];
 
-            if (args.length === 3 && typeof args[0] === "number" && typeof args[1] === "number") {
-                // Same guard as Singer.MeterActions.setBPM: zero would make the
-                // notated tempo Infinity, and negatives give a nonsense tempo.
-                if (!Number.isFinite(args[0]) || args[0] <= 0) {
-                    activity.errorMsg(_("BPM must be a positive number."), blk);
-                    return [args[2], 1];
+            if (
+                rawBpm === null ||
+                typeof rawBpm !== "number" ||
+                rawBeatValue === null ||
+                typeof rawBeatValue !== "number"
+            ) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                if (childFlow !== null) {
+                    const defaultBpm = clampNumber(undefined, 30, 1000, 90);
+                    const beatVal =
+                        typeof rawBeatValue === "number" &&
+                        Number.isFinite(rawBeatValue) &&
+                        rawBeatValue > 0
+                            ? rawBeatValue
+                            : 0.25;
+                    logo.notation.notationTempo(turtle, (defaultBpm * 0.25) / beatVal, beatVal);
+                    pushScopedBpm(tur, logo, turtle, blk, defaultBpm);
+                    return [childFlow, 1];
                 }
-
-                if (!Number.isFinite(args[1]) || args[1] <= 0) {
-                    activity.errorMsg(_("Beat value must be a positive number."), blk);
-                    return [args[2], 1];
-                }
-
-                let bpm = (args[0] * args[1]) / 0.25;
-                if (bpm < 30) {
-                    activity.errorMsg(_("Beats per minute must be > 30."));
-                    bpm = 30;
-                } else if (bpm > 1000) {
-                    activity.errorMsg(_("Maximum beats per minute is 1000."));
-                    bpm = 1000;
-                }
-
-                logo.notation.notationTempo(turtle, (bpm * 0.25) / args[1], args[1]);
-                tur.singer.bpm.push(bpm);
-
-                const listenerName = "_bpm_" + turtle + "_" + blk;
-                logo.setDispatchBlock(blk, turtle, listenerName);
-
-                const __listener = event => {
-                    tur.singer.bpm.pop();
-                };
-
-                logo.setTurtleListener(turtle, listenerName, __listener);
-
-                return [args[2], 1];
+                return;
             }
+
+            // Same guard as Singer.MeterActions.setBPM: zero would make the
+            // notated tempo Infinity, and negatives give a nonsense tempo.
+            if (!Number.isFinite(rawBpm) || rawBpm <= 0) {
+                activity.errorMsg(_("BPM must be a positive number."), blk);
+                return [childFlow, 1];
+            }
+
+            if (!Number.isFinite(rawBeatValue) || rawBeatValue <= 0) {
+                activity.errorMsg(_("Beat value must be a positive number."), blk);
+                return [childFlow, 1];
+            }
+
+            const rawQuarterBpm = (rawBpm * rawBeatValue) / 0.25;
+            const bpm = clampNumber(rawQuarterBpm, 30, 1000, 90);
+            if (bpm !== rawQuarterBpm) {
+                activity.errorMsg(_("BPM must be between 30 and 1000."), blk);
+            }
+
+            logo.notation.notationTempo(turtle, (bpm * 0.25) / rawBeatValue, rawBeatValue);
+            pushScopedBpm(tur, logo, turtle, blk, bpm);
+
+            return [childFlow, 1];
         }
     }
 
@@ -1333,32 +1353,32 @@ function setupMeterBlocks(activity) {
          */
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
+            const childFlow = args[1] !== undefined ? args[1] : null;
+            const rawBpm = args[0];
 
-            if (args.length === 2 && typeof args[0] === "number") {
-                let bpm;
-                if (args[0] < 30) {
-                    activity.errorMsg(_("Beats per minute must be > 30."), blk);
-                    bpm = 30;
-                } else if (args[0] > 1000) {
-                    activity.errorMsg(_("Maximum beats per minute is 1000."), blk);
-                    bpm = 1000;
-                } else {
-                    bpm = args[0];
+            if (rawBpm === null || typeof rawBpm !== "number") {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                if (childFlow !== null) {
+                    const defaultBpm = clampNumber(undefined, 30, 1000, 90);
+                    pushScopedBpm(tur, logo, turtle, blk, defaultBpm);
+                    return [childFlow, 1];
                 }
-
-                tur.singer.bpm.push(bpm);
-
-                const listenerName = "_bpm_" + turtle + "_" + blk;
-                logo.setDispatchBlock(blk, turtle, listenerName);
-
-                const __listener = event => {
-                    tur.singer.bpm.pop();
-                };
-
-                logo.setTurtleListener(turtle, listenerName, __listener);
-
-                return [args[1], 1];
+                return;
             }
+
+            if (!Number.isFinite(rawBpm) || rawBpm <= 0) {
+                activity.errorMsg(_("BPM must be a positive number."), blk);
+                return [childFlow, 1];
+            }
+
+            const bpm = clampNumber(rawBpm, 30, 1000, 90);
+            if (bpm !== rawBpm) {
+                activity.errorMsg(_("BPM must be between 30 and 1000."), blk);
+            }
+
+            pushScopedBpm(tur, logo, turtle, blk, bpm);
+
+            return [childFlow, 1];
         }
     }
 

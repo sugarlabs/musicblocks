@@ -141,6 +141,7 @@ describe("MeterBlocks setup", () => {
         };
 
         global.Singer = Singer;
+        global.clampNumber = require("../../utils/utils-logic").clampNumber;
     };
 
     const setupActivityAndLogo = () => {
@@ -656,12 +657,12 @@ describe("MeterBlocks setup", () => {
         });
 
         let response = block.flow([20, 0.25, "next"], logo, 0, "flow");
-        expect(activity.errorMsg).toHaveBeenCalledWith("Beats per minute must be > 30.");
+        expect(activity.errorMsg).toHaveBeenCalledWith("BPM must be between 30 and 1000.", "flow");
         expect(turtle.singer.bpm).toEqual([30]);
         expect(response).toEqual(["next", 1]);
 
         response = block.flow([2000, 0.25, "next"], logo, 0, "flow");
-        expect(activity.errorMsg).toHaveBeenCalledWith("Maximum beats per minute is 1000.");
+        expect(activity.errorMsg).toHaveBeenCalledWith("BPM must be between 30 and 1000.", "flow");
         expect(turtle.singer.bpm[turtle.singer.bpm.length - 1]).toBe(1000);
         expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 1000, 0.25);
 
@@ -688,13 +689,13 @@ describe("MeterBlocks setup", () => {
         // raw bpm (40) is within 30-1000, but with beat value 0.125 the
         // computed tempo is 20, which is below the minimum and must clamp
         block.flow([40, 0.125, "next"], logo, 0, "flow");
-        expect(activity.errorMsg).toHaveBeenCalledWith("Beats per minute must be > 30.");
+        expect(activity.errorMsg).toHaveBeenCalledWith("BPM must be between 30 and 1000.", "flow");
         expect(turtle.singer.bpm[turtle.singer.bpm.length - 1]).toBe(30);
 
         // raw bpm (900) is within 30-1000, but with beat value 2 the
         // computed tempo is 7200, which is above the maximum and must clamp
         block.flow([900, 2, "next"], logo, 0, "flow");
-        expect(activity.errorMsg).toHaveBeenCalledWith("Maximum beats per minute is 1000.");
+        expect(activity.errorMsg).toHaveBeenCalledWith("BPM must be between 30 and 1000.", "flow");
         expect(turtle.singer.bpm[turtle.singer.bpm.length - 1]).toBe(1000);
     });
 
@@ -721,9 +722,58 @@ describe("MeterBlocks setup", () => {
             );
         });
 
+        const block1 = getBlock("setbpm");
+        [0, -90, NaN, Infinity].forEach(bpm => {
+            activity.errorMsg.mockClear();
+            expect(block1.flow([bpm, "next"], logo, 0, "legacyBpm")).toEqual(["next", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "BPM must be a positive number.",
+                "legacyBpm"
+            );
+        });
+
         expect(logo.notation.notationTempo).not.toHaveBeenCalled();
         expect(turtle.singer.bpm).toEqual([]);
         expect(logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    it("reports missing argument error for null and non-numeric inputs in setbpm2 and setbpm but runs child flow", () => {
+        const block2 = getBlock("setbpm2");
+        const turtle = { singer: { bpm: [] } };
+        const listeners = [];
+        activity.turtles.ithTurtle.mockReturnValue(turtle);
+        logo.setTurtleListener.mockImplementation((_t, _n, handler) =>
+            listeners.push(handler)
+        );
+
+        [
+            [null, 0.25, "childBlock"],
+            [90, null, "childBlock"],
+            ["not-a-number", 0.25, "childBlock"],
+            [90, "not-a-number", "childBlock"],
+            [undefined, undefined, "childBlock"]
+        ].forEach(args => {
+            activity.errorMsg.mockClear();
+            expect(block2.flow(args, logo, 0, "flow")).toEqual(["childBlock", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flow");
+            expect(turtle.singer.bpm).toEqual([90]);
+            listeners.pop()();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
+
+        const block1 = getBlock("setbpm");
+        [
+            [null, "childBlock"],
+            ["not-a-number", "childBlock"],
+            [undefined, "childBlock"]
+        ].forEach(args => {
+            activity.errorMsg.mockClear();
+            expect(block1.flow(args, logo, 0, "legacyBpm")).toEqual(["childBlock", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "legacyBpm");
+            expect(turtle.singer.bpm).toEqual([90]);
+            listeners.pop()();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
     });
 
     it("pushes and pops BPM values with the older setbpm block", () => {
@@ -738,14 +788,14 @@ describe("MeterBlocks setup", () => {
 
         block.flow([20, "next"], logo, 0, "legacyBpm");
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Beats per minute must be > 30.",
+            "BPM must be between 30 and 1000.",
             "legacyBpm"
         );
         expect(turtle.singer.bpm).toEqual([30]);
 
         block.flow([5000, "next"], logo, 0, "legacyBpm");
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Maximum beats per minute is 1000.",
+            "BPM must be between 30 and 1000.",
             "legacyBpm"
         );
 
