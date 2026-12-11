@@ -4227,6 +4227,7 @@ describe("Logo runCalculation", () => {
         block.connections = [null, null, next];
         block.protoblock.flow = jest.fn(() => {
             logo.returns[0].push(value);
+            logo.returned[0] = true;
             return [null, null, true];
         });
         return block;
@@ -4239,6 +4240,7 @@ describe("Logo runCalculation", () => {
         logo = new Logo(mockActivity);
         mockActivity.logo = logo;
         logo.returns = { 0: [] };
+        logo.returned = { 0: false };
         logo.onStopTurtle = jest.fn();
     });
 
@@ -4272,10 +4274,46 @@ describe("Logo runCalculation", () => {
     test("drops extra values pushed while the action runs", () => {
         jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
             logo.returns[0].push(4, 5);
+            logo.returned[0] = true;
         });
 
         expect(logo.runCalculation(0, 0, [])).toBe(5);
         expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("returns its value when the action reads an old value with returnValue first", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // returnValue pops the 7, then Return pushes 3: [7] -> [] -> [3]
+            logo.returns[0].pop();
+            logo.returns[0].push(3);
+            logo.returned[0] = true;
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBe(3);
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("does not count a Return reached by a nested Calculate", () => {
+        logo.blockList = [makeFlowBlock("print"), returnBlock(3)];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation((_, turtle, blk) => {
+            if (blk === 0) {
+                expect(logo.runCalculation(turtle, 1, [])).toBe(3);
+            } else {
+                logo.blockList[blk].protoblock.flow();
+            }
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
+    test("restores the Return flag after it runs", () => {
+        logo.returned[0] = true;
+        logo.blockList = [returnBlock(3)];
+
+        logo.runCalculation(0, 0, []);
+        expect(logo.returned[0]).toBe(true);
     });
 
     test("passes the action args to the action", () => {
