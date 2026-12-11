@@ -38,6 +38,23 @@
  */
 
 const SamplerUI = {
+    _formatRecordedSampleName(url) {
+        if (
+            typeof SamplerBlocks !== "undefined" &&
+            typeof SamplerBlocks.formatRecordedSampleName === "function"
+        ) {
+            return SamplerBlocks.formatRecordedSampleName(url);
+        }
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
@@ -625,15 +642,21 @@ const SamplerUI = {
                     }
                     try {
                         const url = await this.activity.logo.synth.stopRecording();
-                        if (url) {
-                            this.recordingURL = url;
+                        const recordedURL =
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo.synth &&
+                                this.activity.logo.synth.audioDataURL) ||
+                            url;
+                        if (recordedURL) {
+                            this.recordingURL = recordedURL;
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
-                                this.sampleData = url;
-                                this.sampleName = `Recorded Audio ${url}`;
+                                this.sampleData = recordedURL;
+                                this.sampleName = SamplerUI._formatRecordedSampleName(recordedURL);
                                 this._isRecordedSample = true;
                             }
                             if (this._playbackBtn && this._playbackBtn.classList) {
@@ -663,17 +686,14 @@ const SamplerUI = {
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
-                    if (
-                        this.activity &&
-                        this.activity.logo &&
-                        this.activity.logo.synth &&
-                        this.activity.logo.synth.audioURL
-                    ) {
-                        this.recordingURL = this.activity.logo.synth.audioURL;
+                    const synth = this.activity && this.activity.logo && this.activity.logo.synth;
+                    const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                    if (recordedURL) {
+                        this.recordingURL = recordedURL;
                     }
                     if (this.recordingURL) {
                         this.sampleData = this.recordingURL;
-                        this.sampleName = `Recorded Audio ${this.recordingURL}`;
+                        this.sampleName = SamplerUI._formatRecordedSampleName(this.recordingURL);
                         this._isRecordedSample = true;
                         // Selecting a recording invalidates any file read still in flight.
                         this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;

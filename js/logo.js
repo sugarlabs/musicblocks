@@ -1820,8 +1820,9 @@ class Logo {
             const stopPromise = this.synth.stopRecording();
             if (this.sample && stopPromise && typeof stopPromise.then === "function") {
                 stopPromise.then(url => {
-                    if (url && this.sample) {
-                        this.sample.recordingURL = url;
+                    const recordedURL = (this.synth && this.synth.audioDataURL) || url;
+                    if (recordedURL && this.sample) {
+                        this.sample.recordingURL = recordedURL;
                         if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
                             this.sample._playbackBtn.classList.remove("disabled");
                         }

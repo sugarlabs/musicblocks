@@ -32,6 +32,17 @@
  */
 
 const SamplerBlocks = {
+    formatRecordedSampleName(url) {
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @returns {void}
@@ -124,16 +135,12 @@ const SamplerBlocks = {
                     !that.sampleData ||
                     that.sampleData === that.recordingURL ||
                     Boolean(that._isRecordedSample);
-                if (
-                    that.activity &&
-                    that.activity.logo &&
-                    that.activity.logo.synth &&
-                    that.activity.logo.synth.audioURL &&
-                    isRecorded
-                ) {
-                    that.recordingURL = that.activity.logo.synth.audioURL;
+                const synth = that.activity && that.activity.logo && that.activity.logo.synth;
+                const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                if (recordedURL && isRecorded) {
+                    that.recordingURL = recordedURL;
                     that.sampleData = that.recordingURL;
-                    that.sampleName = `Recorded Audio ${that.recordingURL}`;
+                    that.sampleName = SamplerBlocks.formatRecordedSampleName(that.recordingURL);
                     that._isRecordedSample = true;
                 }
                 that._addSample();
