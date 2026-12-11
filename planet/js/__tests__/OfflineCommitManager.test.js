@@ -24,6 +24,7 @@ global.NetworkMonitor = MockNetworkMonitor;
 
 const OfflineCommitManager = require("../OfflineCommitManager");
 const ProjectStorage = require("../ProjectStorage");
+const ServerInterface = require("../ServerInterface");
 
 describe("OfflineCommitManager", () => {
     let storage;
@@ -211,6 +212,279 @@ describe("OfflineCommitManager", () => {
     });
 
     describe("Syncing Pending Commits", () => {
+        test("keeps a newer online save behind an in-progress offline sync", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" },
+                { id: "a2", data: "A2", timestamp: 2, status: "pending" }
+            ];
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            let entered, release;
+            const paused = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            storage.updateDraftStatus.mockImplementation(async (id, draftId) => {
+                storage.data.Projects[id].commitDrafts.find(draft => draft.id === draftId).status =
+                    "synced";
+                if (draftId === "a1") {
+                    entered();
+                    await paused;
+                }
+            });
+            const syncing = manager.syncPending("p1", "repo", "key");
+            await started;
+            const saving = manager.commitAfterPending("p1", "repo", "key", () => {
+                writes.push("B");
+            });
+            await Promise.resolve();
+            expect(writes).toEqual(["A1"]);
+            release();
+            await Promise.all([syncing, saving]);
+            expect(writes).toEqual(["A1", "A2", "B"]);
+            expect(manager._projectOperations.size).toBe(0);
+        });
+
+        test("does not send a new snapshot when pending drafts fail, and permits retry", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" }
+            ];
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                callback({ success: false, error: "unavailable" });
+            });
+            const save = jest.fn();
+            await expect(manager.commitAfterPending("p1", "repo", "key", save)).rejects.toThrow(
+                "unavailable"
+            );
+            expect(save).not.toHaveBeenCalled();
+            server.editProject.mockImplementation((repo, key, data, message, callback) =>
+                callback({ success: true })
+            );
+            await manager.commitAfterPending("p1", "repo", "key", save);
+            expect(save).toHaveBeenCalledTimes(1);
+        });
+
+        test("keeps drafts made after an online save behind that save", async () => {
+            storage.data.Projects.p1.commitDrafts = [
+                { id: "a1", data: "A1", timestamp: 1, status: "pending" }
+            ];
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockImplementation(async () => {
+                if (writes.length === 1)
+                    storage.data.Projects.p1.commitDrafts.push({
+                        id: "a2",
+                        data: "A2",
+                        timestamp: 2,
+                        status: "pending"
+                    });
+            });
+            await manager.commitAfterPending("p1", "repo", "key", () => {
+                writes.push("B");
+            });
+            expect(writes).toEqual(["A1", "B"]);
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A1", "B", "A2"]);
+        });
+
+        test.each(["edit", "sync"])(
+            "serializes commitProject fallback after a %s failure",
+            async failure => {
+                const api = Object.create(ServerInterface.prototype);
+                api.Planet = { ProjectStorage: storage };
+                api.offlineManager = manager;
+                const writes = [];
+                let failFirst;
+                api.editProject = jest.fn((repo, key, data, message, callback) => {
+                    if (!failFirst) {
+                        failFirst = () =>
+                            callback({ success: false, error: "ERROR_CONNECTION_FAILURE" });
+                    } else {
+                        writes.push(data);
+                        callback({ success: true });
+                    }
+                });
+                manager.server = api;
+                jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                if (failure === "sync") await manager.saveDraft("p1", "restored", "old");
+                const first = api.commitProject("p1", "repo", "key", "A", "first", jest.fn());
+                while (!failFirst) await Promise.resolve();
+                const second = api.commitProject("p1", "repo", "key", "B", "second", jest.fn());
+                failFirst();
+                await Promise.all([first, second]);
+                expect(writes).toEqual(failure === "sync" ? ["restored", "A", "B"] : ["A", "B"]);
+            }
+        );
+
+        test("orders a late fallback before a newer draft even when B fails", async () => {
+            let release, entered;
+            const pause = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            const order = manager.reserveSave();
+            const a = manager.commitAfterPending(
+                "p1",
+                "repo",
+                "key",
+                async () => {
+                    entered();
+                    await pause;
+                    await manager.saveDraft("p1", "A", "first", order);
+                },
+                order
+            );
+            await started;
+            await manager.saveDraft("p1", "C", "newer");
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            const b = manager.commitAfterPending("p1", "repo", "key", () => false);
+            release();
+            await Promise.all([a, b]);
+            expect(writes).toEqual(["A", "C"]);
+        });
+
+        test.each([false, true])(
+            "a rejected fallback releases the queue after insertion: %s",
+            async inserted => {
+                const api = Object.create(ServerInterface.prototype);
+                api.Planet = { ProjectStorage: storage };
+                api.offlineManager = manager;
+                api.editProject = jest.fn((repo, key, data, message, callback) => {
+                    callback(
+                        api.editProject.mock.calls.length === 1
+                            ? { success: false }
+                            : { success: true }
+                    );
+                });
+                manager.server = api;
+                storage.addCommitDraft.mockImplementationOnce(async (id, draft) => {
+                    if (inserted) storage.data.Projects[id].commitDrafts.push(draft);
+                    throw new Error("storage unavailable");
+                });
+                jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                const firstResult = jest.fn();
+                const secondResult = jest.fn();
+                await Promise.all([
+                    api.commitProject("p1", "repo", "key", "A", "first", firstResult),
+                    api.commitProject("p1", "repo", "key", "B", "second", secondResult)
+                ]);
+                expect(firstResult).toHaveBeenCalledTimes(1);
+                expect(firstResult).toHaveBeenCalledWith({
+                    success: false,
+                    offline: true,
+                    error: "OFFLINE_DRAFT_SAVE_FAILED"
+                });
+                expect(secondResult).toHaveBeenCalledWith({ success: true });
+                expect(storage.addCommitDraft).toHaveBeenCalledTimes(1);
+                await expect(manager.syncPending("p1", "repo", "key")).resolves.toMatchObject({
+                    success: true
+                });
+                expect(manager._projectOperations.size).toBe(0);
+                expect(manager._draftOrders.size).toBe(0);
+                expect(api.editProject.mock.calls.map(call => call[2])).toEqual(
+                    inserted ? ["A", "A", "B"] : ["A", "B"]
+                );
+            }
+        );
+
+        test("retains request order in restored late fallback drafts", async () => {
+            const order = manager.reserveSave();
+            await manager.saveDraft("p1", "C", "newer");
+            await manager.saveDraft("p1", "A", "older", order);
+            manager._draftOrders.clear(); // A restored manager has only persisted timestamps.
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "C"]);
+        });
+
+        test("reconnect preserves order while a newer draft is still persisting", async () => {
+            await manager.saveDraft("p1", "A", "older");
+            let release, exposed;
+            const pause = new Promise(resolve => {
+                release = resolve;
+            });
+            const visible = new Promise(resolve => {
+                exposed = resolve;
+            });
+            storage.addCommitDraft.mockImplementationOnce(async (id, draft) => {
+                storage.data.Projects[id].commitDrafts.push(draft);
+                exposed();
+                await pause;
+                return true;
+            });
+            const saving = manager.saveDraft("p1", "C", "newer");
+            await visible;
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "C"]);
+            release();
+            await saving;
+            expect(manager._draftOrders.size).toBe(0);
+        });
+
+        test("syncs an earlier queued save's fallback before B while leaving newer drafts after B", async () => {
+            const writes = [];
+            let release, entered;
+            const paused = new Promise(resolve => {
+                release = resolve;
+            });
+            const started = new Promise(resolve => {
+                entered = resolve;
+            });
+            const orderA = manager.reserveSave();
+            const savingA = manager.commitAfterPending(
+                "p1",
+                "repo",
+                "key",
+                async () => {
+                    entered();
+                    await paused;
+                    return manager.saveDraft("p1", "A", "older", orderA);
+                },
+                orderA
+            );
+            await started;
+            const savingB = manager.commitAfterPending("p1", "repo", "key", () => writes.push("B"));
+            await manager.saveDraft("p1", "C", "newer");
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            release();
+            await Promise.all([savingA, savingB]);
+            expect(writes).toEqual(["A", "B"]);
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "B", "C"]);
+        });
+
         test("syncPending pushes all pending drafts sequentially oldest-first", async () => {
             const draft1 = {
                 id: "d1",

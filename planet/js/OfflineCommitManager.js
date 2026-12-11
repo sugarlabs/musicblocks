@@ -45,6 +45,9 @@ class OfflineCommitManager {
 
         // Per-project sync lock map — prevents concurrent syncPending for the same project
         this._syncingProjects = {};
+        this._projectOperations = new Map();
+        this._saveSequence = 0;
+        this._draftOrders = new Map();
 
         // Auto-trigger on reconnect
         this._monitor = new NetworkMonitor(() => this._onOnline(), null);
@@ -409,19 +412,27 @@ class OfflineCommitManager {
      * @param {string} message       commit message written by the student
      * @returns {Promise<{ saved: boolean, reason?: string }>}
      */
-    async saveDraft(projectId, data, message) {
+    async saveDraft(projectId, data, message, order = this.reserveSave()) {
         const draft = {
             id: this._uuid(),
             message: message || "Offline save",
             data: data,
-            timestamp: Date.now(),
+            timestamp: order,
             status: "pending",
             sha: null
         };
 
-        const saved = await this.storage.addCommitDraft(projectId, draft);
+        this._draftOrders.set(draft.id, order);
+        let saved;
+        try {
+            saved = await this.storage.addCommitDraft(projectId, draft);
+        } catch (error) {
+            if (!this._pendingDraftIds(projectId).has(draft.id)) this._draftOrders.delete(draft.id);
+            throw error;
+        }
 
         if (!saved) {
+            this._draftOrders.delete(draft.id);
             return { saved: false, reason: "cap" };
         }
 
@@ -438,7 +449,84 @@ class OfflineCommitManager {
      * @param {string}   hashedKey   ownership key
      * @returns {Promise<{ success: boolean, synced: number, error?: string }>}
      */
+    async _queueProjectOperation(projectId, operation) {
+        const previous = this._projectOperations.get(projectId) || Promise.resolve();
+        const current = previous.catch(() => {}).then(operation);
+        this._projectOperations.set(projectId, current);
+        try {
+            return await current;
+        } finally {
+            if (this._projectOperations.get(projectId) === current) {
+                this._projectOperations.delete(projectId);
+            }
+        }
+    }
+
+    // The request order survives an asynchronous online-to-offline fallback.
+    reserveSave() {
+        this._saveSequence = Math.max(Date.now(), this._saveSequence + 1);
+        return this._saveSequence;
+    }
+
+    _pendingDraftIds(projectId) {
+        return new Set(
+            (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
+                .filter(draft => draft.status === "pending")
+                .map(draft => draft.id)
+        );
+    }
+
+    // Capture the older drafts when the save is requested. Drafts made later
+    // must stay after this snapshot, rather than being overtaken by it.
+    async commitAfterPending(
+        projectId,
+        repoName,
+        hashedKey,
+        commit,
+        order = this.reserveSave(),
+        fallback
+    ) {
+        const pending = this._pendingDraftIds(projectId);
+        return this._queueProjectOperation(projectId, async () => {
+            for (const id of this._pendingDraftIds(projectId)) {
+                if (this._draftOrders.has(id) && this._draftOrders.get(id) < order) pending.add(id);
+            }
+            if (pending.size > 0) {
+                let result;
+                try {
+                    result = await this._syncPending(projectId, repoName, hashedKey, pending);
+                } catch (error) {
+                    if (fallback) return fallback(error);
+                    throw error;
+                }
+                if (result.synced > 0) {
+                    try {
+                        window.parent?.postMessage(
+                            { type: "MB_SYNC_COMPLETE", synced: result.synced },
+                            "*"
+                        );
+                    } catch (_) {
+                        /* cross-origin guard */
+                    }
+                }
+                if (!result.success) {
+                    const error = new Error(result.error || "Pending saves could not sync");
+                    if (fallback) return fallback(error);
+                    throw error;
+                }
+            }
+            return commit();
+        });
+    }
+
     async syncPending(projectId, repoName, hashedKey) {
+        const pending = this._pendingDraftIds(projectId);
+        return this._queueProjectOperation(projectId, () =>
+            this._syncPending(projectId, repoName, hashedKey, pending)
+        );
+    }
+
+    async _syncPending(projectId, repoName, hashedKey, pending) {
         if (this._syncingProjects[projectId]) {
             console.debug(
                 `[OfflineCommitManager] Sync already in progress for project ${projectId}, skipping.`
@@ -467,8 +555,17 @@ class OfflineCommitManager {
 
         try {
             const drafts = (this.storage.data?.Projects?.[projectId]?.commitDrafts || [])
-                .filter(d => d.status === "pending")
-                .sort((a, b) => a.timestamp - b.timestamp); // oldest first
+                .filter(d => d.status === "pending" && pending.has(d.id))
+                .sort((a, b) => {
+                    const aOrder = this._draftOrders.get(a.id);
+                    const bOrder = this._draftOrders.get(b.id);
+                    // Restored drafts precede this session's requests and retain timestamp order.
+                    if (aOrder === undefined && bOrder === undefined)
+                        return a.timestamp - b.timestamp;
+                    if (aOrder === undefined) return -1;
+                    if (bOrder === undefined) return 1;
+                    return aOrder - bOrder;
+                });
 
             for (const draft of drafts) {
                 const result = await new Promise(resolve => {
@@ -494,6 +591,7 @@ class OfflineCommitManager {
                     result.sha || null
                 );
                 syncedCount++;
+                this._draftOrders.delete(draft.id);
                 console.debug(
                     `[OfflineCommitManager] Synced draft ${draft.id} (${syncedCount}/${drafts.length})`
                 );

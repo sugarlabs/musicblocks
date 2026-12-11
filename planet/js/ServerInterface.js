@@ -249,9 +249,10 @@ class ServerInterface {
      * @param {Object}         body
      * @param {"POST"|"PUT"}   method
      * @param {boolean}        [withTimeout=false] Apply the request deadline.
+     * @param {boolean}        [connectionErrors=false] Preserve connection failures for offline fallback.
      * @returns {Promise<any|null>}
      */
-    async _post(path, body, method = "POST", withTimeout = false) {
+    async _post(path, body, method = "POST", withTimeout = false, connectionErrors = false) {
         const controller = withTimeout ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
         try {
@@ -276,6 +277,9 @@ class ServerInterface {
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
+            if (connectionErrors && (err instanceof TypeError || err.name === "AbortError")) {
+                return this.ConnectionFailureData;
+            }
             return null;
         } finally {
             if (timer) clearTimeout(timer);
@@ -885,7 +889,9 @@ class ServerInterface {
             const response = await this._post(
                 "/edit",
                 { repoName, key, projectData, commitMessage },
-                "PUT"
+                "PUT",
+                false,
+                true
             );
 
             if (!response || response.error) {
@@ -1079,20 +1085,67 @@ class ServerInterface {
         projectData,
         commitMessage,
         callback,
-        forceOffline = false
+        forceOffline = false,
+        saveOrder = this.offlineManager?.reserveSave?.()
     ) {
         const offline = forceOffline || !this.offlineManager?.isOnline;
 
         if (!offline) {
             // ── Online path ──────────────────────────────────────────────
             try {
-                const result = await new Promise(resolve => {
-                    this.editProject(repoName, hashedKey, projectData, commitMessage, resolve);
-                });
+                const fallback = () =>
+                    new Promise(resolve => {
+                        this.commitProject(
+                            projectId,
+                            repoName,
+                            hashedKey,
+                            projectData,
+                            commitMessage,
+                            resolve,
+                            true,
+                            saveOrder
+                        ).catch(error => {
+                            console.error("[ServerInterface] Offline fallback failed:", error);
+                            resolve({
+                                success: false,
+                                offline: true,
+                                error: "OFFLINE_DRAFT_SAVE_FAILED"
+                            });
+                        });
+                    });
+                const save = async () => {
+                    try {
+                        const result = await new Promise(resolve => {
+                            this.editProject(
+                                repoName,
+                                hashedKey,
+                                projectData,
+                                commitMessage,
+                                resolve
+                            );
+                        });
+                        return result?.success ? result : fallback();
+                    } catch (_) {
+                        return fallback();
+                    }
+                };
+                const result = await this.offlineManager.commitAfterPending(
+                    projectId,
+                    repoName,
+                    hashedKey,
+                    save,
+                    saveOrder,
+                    fallback
+                );
+
+                if (result?.offline) {
+                    callback(result);
+                    return;
+                }
 
                 if (result && result.success) {
                     // Keep local cache fresh after a successful commit
-                    if (this.offlineManager) {
+                    if (this.offlineManager && !result.offline) {
                         await this.offlineManager.refreshCache(projectId, repoName);
                     }
                     callback(result);
@@ -1132,7 +1185,12 @@ class ServerInterface {
             return;
         }
 
-        const result = await this.offlineManager.saveDraft(projectId, projectData, commitMessage);
+        const result = await this.offlineManager.saveDraft(
+            projectId,
+            projectData,
+            commitMessage,
+            saveOrder
+        );
 
         if (result.saved) {
             callback({ success: true, offline: true });
