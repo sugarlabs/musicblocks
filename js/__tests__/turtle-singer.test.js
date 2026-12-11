@@ -1246,6 +1246,28 @@ describe("killAllVoices lifecycle safety", () => {
     });
 });
 
+const NOTE_HISTORY_CASES = [
+    ["both notes set", ["G4", 4], ["F4", 4]],
+    ["no notes played yet", null, null],
+    ["only a last note", ["G4", 4], null]
+];
+
+// Counted flows: one that plays notes, one that plays nothing, and one that
+// reports an error part way through and then returns normally.
+const countedFlows = (singer, errorMsg) => ({
+    "steps up to B4": () => {
+        singer.lastNotePlayed = ["B4", 4];
+        singer.previousNotePlayed = ["A4", 4];
+    },
+    "plays nothing": () => {},
+    "reports an error and returns": () => {
+        singer.lastNotePlayed = ["A4", 4];
+        errorMsg("counting failed");
+    }
+});
+
+const NOTE_HISTORY_FLOWS = ["steps up to B4", "plays nothing", "reports an error and returns"];
+
 describe("numberOfNotes — state restoration and tally logic", () => {
     let turtleMock;
     let activityMock;
@@ -1310,6 +1332,53 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         expect(turtleMock.painter.doSetXY).toHaveBeenCalledWith(10, 20);
         expect(turtleMock.painter.doSetHeading).toHaveBeenCalledWith(90);
         expect(turtleMock.painter.penState).toBe(true);
+    });
+
+    describe.each(NOTE_HISTORY_CASES)("note history with %s", (_label, last, previous) => {
+        test.each(NOTE_HISTORY_FLOWS)(
+            "should restore lastNotePlayed and previousNotePlayed when the counted flow %s",
+            flow => {
+                turtleMock.singer.lastNotePlayed = last;
+                turtleMock.singer.previousNotePlayed = previous;
+                const errorMsg = jest.fn();
+                logoMock.runFromBlockNow = jest.fn(countedFlows(turtleMock.singer, errorMsg)[flow]);
+
+                Singer.numberOfNotes(logoMock, 0, 123);
+
+                expect(logoMock.runFromBlockNow).toHaveBeenCalled();
+                expect(turtleMock.singer.lastNotePlayed).toEqual(last);
+                expect(turtleMock.singer.previousNotePlayed).toEqual(previous);
+            }
+        );
+    });
+
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        turtleMock.singer.lastNotePlayed = ["G4", 4];
+        turtleMock.singer.lastNoteTransposition = 0;
+        turtleMock.singer.lastNoteScalarTransposition = 0;
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.lastNotePlayed = ["G4", 4];
+            turtleMock.singer.lastNoteTransposition = 2;
+            turtleMock.singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(turtleMock.singer.lastNoteTransposition).toBe(0);
+        expect(turtleMock.singer.lastNoteScalarTransposition).toBe(0);
+    });
+
+    test("should leave the note history alone for an empty clamp", () => {
+        turtleMock.singer.lastNotePlayed = ["G4", 4];
+        turtleMock.singer.previousNotePlayed = null;
+        logoMock.runFromBlockNow = jest.fn();
+
+        expect(Singer.numberOfNotes(logoMock, 0, null)).toBe(0);
+
+        expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
+        expect(turtleMock.singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(turtleMock.singer.previousNotePlayed).toBeNull();
     });
 
     test("should restore pen state when pen starts down and keep pen up during position restore", () => {
@@ -1880,6 +1949,53 @@ describe("noteCounter regression behavior", () => {
         expect(singer.suppressOutput).toBe(originalSuppress);
         expect(singer.turtleTime).toBe(originalTime);
         expect(singer.previousTurtleTime).toBe(originalPrevTime);
+    });
+
+    describe.each(NOTE_HISTORY_CASES)("note history with %s", (_label, last, previous) => {
+        test.each(NOTE_HISTORY_FLOWS)(
+            "should restore lastNotePlayed and previousNotePlayed when the counted flow %s",
+            flow => {
+                singer.lastNotePlayed = last;
+                singer.previousNotePlayed = previous;
+                const errorMsg = jest.fn();
+                activityMock.logo.runFromBlockNow = jest.fn(countedFlows(singer, errorMsg)[flow]);
+
+                Singer.noteCounter(logoMock, 0, 1);
+
+                expect(activityMock.logo.runFromBlockNow).toHaveBeenCalled();
+                expect(singer.lastNotePlayed).toEqual(last);
+                expect(singer.previousNotePlayed).toEqual(previous);
+            }
+        );
+    });
+
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        singer.lastNotePlayed = ["G4", 4];
+        singer.lastNoteTransposition = 0;
+        singer.lastNoteScalarTransposition = 0;
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.lastNotePlayed = ["G4", 4];
+            singer.lastNoteTransposition = 2;
+            singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(singer.lastNoteTransposition).toBe(0);
+        expect(singer.lastNoteScalarTransposition).toBe(0);
+    });
+
+    test("should leave the note history alone for an empty clamp", () => {
+        singer.lastNotePlayed = ["G4", 4];
+        singer.previousNotePlayed = null;
+        activityMock.logo.runFromBlockNow = jest.fn();
+
+        expect(Singer.noteCounter(logoMock, 0, null)).toBe(0);
+
+        expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+        expect(singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(singer.previousNotePlayed).toBeNull();
     });
 
     test("should push and pop justCounting correctly", () => {
