@@ -182,6 +182,59 @@ describe("PitchStaircaseSteps", () => {
             expect(psc.Stairs[0].slice(3)).toEqual([2, 3, 220, 220]);
             expect(psc._history).toEqual([]);
         });
+
+        test("reduces repeated unity ratios (1e16 / 1e16 at 441 Hz) without overflowing to Infinity", () => {
+            psc.Stairs = [];
+            psc.addStair("A", 4, 441, 1);
+            psc._musicRatio1.value = "10000000000000000";
+            psc._musicRatio2.value = "10000000000000000";
+
+            for (let k = 0; k < 20; k++) {
+                psc._dissectStair(clickOn(441));
+            }
+
+            expect(psc.Stairs).toHaveLength(1);
+            expect(psc.Stairs[0][2]).toBe(441);
+            expect(psc.Stairs[0][3]).toBe(1);
+            expect(psc.Stairs[0][4]).toBe(1);
+            expect(Number.isFinite(psc.Stairs[0][3])).toBe(true);
+            expect(Number.isFinite(psc.Stairs[0][4])).toBe(true);
+        });
+
+        test("cross-cancels reciprocal steps (3/2 followed by 2/3) back to 1/1", () => {
+            psc.Stairs = [];
+            psc.addStair("A", 3, 220, 1);
+            psc._musicRatio1.value = "3";
+            psc._musicRatio2.value = "2";
+            psc._dissectStair(clickOn(220));
+            expect(psc.Stairs[0].slice(3, 5)).toEqual([2, 3]);
+
+            psc._musicRatio1.value = "2";
+            psc._musicRatio2.value = "3";
+            psc._dissectStair(clickOn(330));
+            expect(psc.Stairs[1].slice(3, 5)).toEqual([1, 1]);
+        });
+
+        test("preserves last valid stair and explains limit when exact reduced ratio exceeds MAX_SAFE_INTEGER", () => {
+            psc.Stairs = [];
+            psc.addStair("A", 4, 441, 1);
+            psc._musicRatio1.value = "100000007";
+            psc._musicRatio2.value = "100003333";
+            psc._dissectStair(clickOn(441));
+            expect(psc.Stairs).toHaveLength(2);
+
+            const prevFreq = psc.Stairs[1][2];
+            const snapshot = psc.Stairs.map(s => s.slice());
+            psc._musicRatio1.value = "100000037";
+            psc._musicRatio2.value = "100003369";
+            psc._dissectStair(clickOn(prevFreq));
+
+            expect(psc.Stairs).toEqual(snapshot);
+            expect(psc.activity.textMsg).toHaveBeenCalledWith(
+                "Ratio exceeds maximum supported precision.",
+                3000
+            );
+        });
     });
 
     describe("_undo", () => {
