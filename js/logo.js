@@ -1214,9 +1214,11 @@ class Logo {
      */
     runCalculation(turtle, blk, actionArgs) {
         const tur = this.turtles.ithTurtle(turtle);
-        const { actionBoundaries, butNotThese } = tur;
+        const { actionBoundaries, butNotThese, loopFrames } = tur;
 
         tur.actionBoundaries = [];
+        // The calculation runs on the caller's queue, so it must not prune the caller's frames.
+        tur.loopFrames = [];
         tur.butNotThese = {};
         for (const b in tur.endOfClampSignals) {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
@@ -1228,6 +1230,7 @@ class Logo {
         } finally {
             tur.calculating--;
             tur.actionBoundaries = actionBoundaries;
+            tur.loopFrames = loopFrames;
             tur.butNotThese = butNotThese;
         }
 
@@ -1645,6 +1648,11 @@ class Logo {
             turtle.actionBoundaries.pop();
         }
 
+        // The broken loop is over, so a later break belongs to an outer loop.
+        if (frame && loopFrames) {
+            loopFrames.pop();
+        }
+
         // For while and until, we need to add any childflow from the parent to the queue
         if (parentLoopBlock.name === "while" || parentLoopBlock.name === "until") {
             const childFlow = this.deps.utils.last(parentLoopBlock.connections);
@@ -1655,15 +1663,7 @@ class Logo {
                 // unlightlight the parent block after the child flow completes
                 turtle.parentFlowQueue.push(loopBlkIdx);
                 queue.push(queueBlock);
-                if (frame) {
-                    // The requeued body replaces the one just flushed.
-                    frame.bodyEntry = queueBlock;
-                    frame.selfEntry = null;
-                    frame.floor = cut;
-                }
             }
-        } else if (frame && loopFrames) {
-            loopFrames.pop();
         }
     }
 

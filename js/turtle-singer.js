@@ -848,6 +848,9 @@ class Singer {
 
         const previousButNotThese = tur.butNotThese;
         tur.butNotThese = deepClone(tur.butNotThese);
+        // The counting run shares the caller's queue: keep it off the caller's loop frames.
+        const previousLoopFrames = tur.loopFrames;
+        tur.loopFrames = [];
 
         tur.singer.suppressOutput = true;
         tur.singer.justCounting.push(true);
@@ -909,6 +912,7 @@ class Singer {
         tur.singer.suppressOutput = saveSuppressStatus;
 
         tur.butNotThese = previousButNotThese;
+        tur.loopFrames = previousLoopFrames;
 
         return returnValue[0] / returnValue[1];
     }
@@ -955,6 +959,9 @@ class Singer {
 
         const previousButNotThese = tur.butNotThese;
         tur.butNotThese = deepClone(tur.butNotThese);
+        // The counting run shares the caller's queue: keep it off the caller's loop frames.
+        const previousLoopFrames = tur.loopFrames;
+        tur.loopFrames = [];
 
         tur.singer.suppressOutput = true;
         tur.singer.justCounting.push(true);
@@ -1006,6 +1013,7 @@ class Singer {
 
         tur.singer.justCounting.pop();
         tur.butNotThese = previousButNotThese;
+        tur.loopFrames = previousLoopFrames;
 
         return returnValue;
     }

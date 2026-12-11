@@ -312,3 +312,121 @@ describe("break in a loop whose body entry is already gone", () => {
         expect(turtle.queue).toHaveLength(0);
     });
 });
+
+describe("loop frames after a broken while or a calculation", () => {
+    let logo;
+    let turtle;
+    let log;
+    let activity;
+
+    const probe = (label, parent) =>
+        flowBlock("probe", [parent, null], () => {
+            log.push(label);
+            return null;
+        });
+    const stop = parent => flowBlock("break", [parent, null], () => logo.doBreak(turtle));
+    // "while true": like WhileBlock.flow, swap the queued outflow for the while itself.
+    const whileTrue = (self, parent, body, next) =>
+        flowBlock("while", [parent, null, body, next], () => {
+            const queue = turtle.queue;
+            if (queue.length > 0 && queue[queue.length - 1].parentBlk === self) {
+                queue.pop();
+            }
+            turtle.parentFlowQueue.push(parent);
+            queue.push(new window.Queue(self, 1, parent));
+            return [body, 1];
+        });
+    const run = blocks => {
+        logo.blockList = blocks;
+        logo.activity.blocks.blockList = blocks;
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+    };
+
+    beforeEach(() => {
+        turtle = createTurtle();
+        turtle.calculating = 0;
+        log = [];
+        activity = {
+            blocks: { blockList: [], sameGeneration: jest.fn(() => false) },
+            turtles: {
+                turtleList: [turtle],
+                ithTurtle: jest.fn(() => turtle),
+                getTurtle: jest.fn(() => turtle),
+                running: jest.fn(() => false)
+            },
+            stage: {
+                addEventListener: jest.fn(),
+                removeEventListener: jest.fn(),
+                dispatchEvent: jest.fn(name => turtle.listeners[name]?.())
+            },
+            errorMsg: jest.fn(),
+            onStopTurtle: jest.fn()
+        };
+        logo = new Logo(activity);
+        activity.logo = logo;
+        // A stale frame makes the program loop; stop it quickly instead of after a million steps.
+        logo._iterationBudget = 1000;
+    });
+
+    test("a broken while runs the block below it once per outer pass", () => {
+        // repeat 2 { while true { Stop } ; probe "after-while" }
+        run([
+            flowBlock("repeat", [null, 1, null], () => [1, 2]),
+            whileTrue(1, 0, 2, 3),
+            stop(1),
+            probe("after-while", 1)
+        ]);
+
+        expect(log).toEqual(["after-while", "after-while"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    test("a second Stop below a broken while ends the outer repeat", () => {
+        // repeat 2 { while true { Stop } ; Stop } ; probe "done"
+        run([
+            flowBlock("repeat", [null, 1, 4], () => [1, 2]),
+            whileTrue(1, 0, 2, 3),
+            stop(1),
+            stop(1),
+            probe("done", 0)
+        ]);
+
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(log).toEqual(["done"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    test("a Calculate in a count-one repeat keeps that repeat's frame", () => {
+        // repeat 2 { repeat 1 { print Calculate(C) ; Stop } ; probe "outside" }, C returns 7
+        const print = flowBlock("print", [1, 3, 4], args => {
+            log.push("print " + args[0]);
+            return null;
+        });
+        print.protoblock.args = 1;
+        const calculate = {
+            name: "calculate",
+            connections: [2],
+            protoblock: { args: 0, dockTypes: [], arg: () => logo.runCalculation(0, 5, []) },
+            isValueBlock: () => false,
+            isArgBlock: () => true
+        };
+        const giveSeven = flowBlock("return", [null, null], () => {
+            logo.returns[0] = logo.returns[0] || [];
+            logo.returns[0].push(7);
+            return null;
+        });
+
+        run([
+            flowBlock("repeat", [null, 1, null], () => [1, 2]),
+            flowBlock("repeat", [0, 2, 6], () => [2, 1]),
+            print,
+            calculate,
+            stop(2),
+            giveSeven,
+            probe("outside", 1)
+        ]);
+
+        expect(log).toEqual(["print 7", "outside", "print 7", "outside"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+});
