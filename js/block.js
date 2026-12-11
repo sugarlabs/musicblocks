@@ -17,7 +17,7 @@
    createjs, DEFAULTACCIDENTAL, DEFAULTDRUM, DEFAULTEFFECT,
    DEFAULTFILTERTYPE, DEFAULTINTERVAL, DEFAULTINVERT, DEFAULTMODE,
    DEFAULTNOISE, DEFAULTOSCILLATORTYPE, DEFAULTTEMPERAMENT,
-   DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
+   announceToScreenReader, DEFAULTVOICE, DEGREES, delayExecution, deleteTemperamentFromList,
    DISABLEDFILLCOLOR, DISABLEDSTROKECOLOR, docById, DOUBLEFLAT,
    DOUBLESHARP, DRUMNAMES, EASTINDIANSOLFNOTES, EFFECTSNAMES,
     ErrorHandler, EXPANDBUTTON, FILTERTYPES, FLAT, getDrumName, getDrumSynthName,
@@ -5645,6 +5645,9 @@ class Block {
         // has no readable name, so name the block it hangs from, which is what the listener
         // can find in the workspace.
         let labelBlock = targetBlock;
+        // The slot of labelBlock that the connector we walked up from hangs in.
+        let slotIndex = target.connectionIndex;
+        let walked = false;
         for (
             let guard = 0;
             guard < 10 &&
@@ -5654,23 +5657,38 @@ class Block {
             blockList[labelBlock.connections[0]];
             guard++
         ) {
-            labelBlock = blockList[labelBlock.connections[0]];
+            const parent = blockList[labelBlock.connections[0]];
+            const slot = parent.connections
+                ? parent.connections.indexOf(blockList.indexOf(labelBlock))
+                : -1;
+            slotIndex = slot === -1 ? slotIndex : slot;
+            walked = true;
+            labelBlock = parent;
         }
         const targetLabel = labelOf(labelBlock);
         const dock = targetBlock.docks && targetBlock.docks[target.connectionIndex];
         const dockType = dock ? dock[2] : "";
 
         if (FLOW_DOCK_TYPES.has(dockType)) {
-            if (target.connectionIndex === targetBlock.connections.length - 1) {
+            // A connector that opens a clamp body is announced as inside that clamp, not after
+            // it: the slot it hangs in on the block we named is what tells them apart.
+            const owner = walked ? labelBlock : targetBlock;
+            const ownerSlot = walked ? slotIndex : target.connectionIndex;
+            const ownerDock = owner.docks && owner.docks[ownerSlot];
+            if (
+                ownerSlot === owner.connections.length - 1 ||
+                !ownerDock ||
+                !FLOW_DOCK_TYPES.has(ownerDock[2])
+            ) {
                 return _formatMessage(_("after %s"), targetLabel);
             }
             let bodyCount = 0;
             let bodyIndex = 0;
-            for (let i = 1; i < targetBlock.connections.length - 1; i++) {
-                const candidateDock = targetBlock.docks && targetBlock.docks[i];
+            for (let i = 1; i < owner.connections.length - 1; i++) {
+                const candidateDock = owner.docks && owner.docks[i];
                 if (candidateDock && FLOW_DOCK_TYPES.has(candidateDock[2])) {
                     bodyCount += 1;
-                    if (i === target.connectionIndex) {
+                    if (i === ownerSlot) {
                         bodyIndex = bodyCount;
                     }
                 }
@@ -5827,7 +5845,7 @@ class Block {
         }
         this.blocks._keyboardMove = null;
         this._updateKeyboardMoveIndicator(null);
-        this._announceScreenReader(_("Move cancelled"), { interrupt: true });
+        this._announceScreenReader(_("Move cancelled."), { interrupt: true });
     }
 
     /**
@@ -5860,10 +5878,10 @@ class Block {
         } else if (target && target.stay) {
             this._announceScreenReader(_("Left where it was."), { interrupt: true });
         } else if (target && target.ownStack) {
-            this._announceScreenReader(_("moved to its own stack"), { interrupt: true });
+            this._announceScreenReader(_("Moved to its own stack."), { interrupt: true });
         } else if (targetLabel) {
             this._announceScreenReader(
-                _formatMessage(_("Dropped %s: %s"), this.getAccessibleLabel(), targetLabel),
+                _formatMessage(_("Dropped %s: %s."), this.getAccessibleLabel(), targetLabel),
                 { interrupt: true }
             );
         }
@@ -5916,6 +5934,12 @@ class Block {
         el.addEventListener("focus", () => this._updateAccessibleElement());
 
         el.addEventListener("keydown", event => {
+            // A drop is still settling; Enter or Space now would activate the block instead.
+            if (this.blocks && this.blocks._keyboardDropPending && event.key !== "Tab") {
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
             const moveState = this.blocks ? this.blocks._keyboardMove : null;
             if (moveState && moveState.blk === this.blockIndex) {
                 if (event.key === "Tab") {

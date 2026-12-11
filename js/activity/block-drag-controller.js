@@ -421,11 +421,7 @@ class BlockDragController {
         if (block.name === "rest2") {
             return true;
         }
-        const next = this._stackSuccessor(block);
-        if (block.name === "vspace" && next && next.name === "rest2") {
-            return true;
-        }
-        let check = next;
+        let check = this._stackSuccessor(block);
         for (let guard = 0; check && guard < blockList.length; guard++) {
             if (check.name === "rest2") {
                 return true;

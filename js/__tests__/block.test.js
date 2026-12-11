@@ -3929,6 +3929,71 @@ describe("Block Foundation", () => {
                 );
             });
 
+            it.each(["hidden", "vspace"])(
+                "announces a %s connector that opens a clamp body as inside the clamp",
+                name => {
+                    const clamp = makeTargetBlock(1, {
+                        name: "repeat",
+                        docks: [
+                            [0, 0, "out"],
+                            [40, 10, "numberin"],
+                            [20, 30, "in"],
+                            [0, 80, "in"]
+                        ],
+                        connections: [null, null, 2, null]
+                    });
+                    const connector = makeTargetBlock(2, {
+                        name,
+                        docks: [
+                            [0, 0, "out"],
+                            [0, 20, "in"]
+                        ],
+                        connections: [1, null]
+                    });
+                    testBlocks.blockList = [block, clamp, connector];
+                    testBlocks.findKeyboardDropTargets.mockReturnValue([
+                        { targetBlock: 2, connectionIndex: 1, dockX: 0, dockY: 20 }
+                    ]);
+
+                    press(block._setupAccessibleElement(), "m");
+
+                    expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                        "inside repeat block, at the start",
+                        { interrupt: false }
+                    );
+                }
+            );
+
+            it("ignores keys except Tab while a keyboard drop is still settling", () => {
+                block.activate = jest.fn();
+                testBlocks._keyboardDropPending = true;
+                const el = block._setupAccessibleElement();
+                const enter = new KeyboardEvent("keydown", {
+                    key: "Enter",
+                    bubbles: true,
+                    cancelable: true
+                });
+
+                el.dispatchEvent(enter);
+
+                expect(enter.defaultPrevented).toBe(true);
+                expect(block.activate).not.toHaveBeenCalled();
+
+                const tab = new KeyboardEvent("keydown", {
+                    key: "Tab",
+                    bubbles: true,
+                    cancelable: true
+                });
+                el.dispatchEvent(tab);
+                expect(tab.defaultPrevented).toBe(false);
+
+                testBlocks._keyboardDropPending = false;
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+                );
+                expect(block.activate).toHaveBeenCalledTimes(1);
+            });
+
             it("arrow announcements interrupt each other so no backlog builds", () => {
                 const a = makeTargetBlock(1, {
                     name: "repeat",
@@ -4123,7 +4188,7 @@ describe("Block Foundation", () => {
                     await new Promise(resolve => setTimeout(resolve, 0));
 
                     expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
-                        "Dropped forward block: after right block",
+                        "Dropped forward block: after right block.",
                         { interrupt: true }
                     );
                 });
@@ -4177,7 +4242,7 @@ describe("Block Foundation", () => {
                 expect(testBlocks._keyboardMove).toBeNull();
                 expect(testBlocks.hideSnapIndicator).toHaveBeenCalled();
                 expect(testBlocks.dropBlockAtTarget).not.toHaveBeenCalled();
-                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Move cancelled", {
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("Move cancelled.", {
                     interrupt: true
                 });
             });
@@ -4214,7 +4279,7 @@ describe("Block Foundation", () => {
 
                 await Promise.resolve();
                 expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
-                    "moved to its own stack",
+                    "Moved to its own stack.",
                     { interrupt: true }
                 );
                 expect(document.activeElement).toBe(recreatedEl);
