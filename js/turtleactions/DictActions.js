@@ -424,6 +424,145 @@ function setupDictActions(activity) {
 
             return activity.logo.turtleDicts[turtle][dictName][keyName];
         }
+
+        /**
+         * Checks whether a key exists in a dictionary (or turtle dictionary).
+         *
+         * @static
+         * @param {String|Number} dict - dictionary name or turtle name
+         * @param {String|Number} key - key to check
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {Boolean}
+         */
+        static hasKey(dict, key, turtle) {
+            if (!(turtle in activity.logo.turtleDicts)) {
+                activity.logo.turtleDicts[turtle] = {};
+            }
+
+            const keyName = String(key);
+            const target = getTargetTurtle(activity.turtles, dict);
+            if (target !== null) {
+                if (Turtle.DictActions.IsTurtleKey(keyName)) {
+                    return true;
+                }
+                const turtleDict = activity.logo.turtleDicts[turtle][target];
+                return (
+                    turtleDict !== undefined &&
+                    Object.prototype.hasOwnProperty.call(turtleDict, keyName)
+                );
+            }
+
+            const dictName = String(dict);
+            const dicts = activity.logo.turtleDicts[turtle];
+            return (
+                Object.prototype.hasOwnProperty.call(dicts, dictName) &&
+                Object.prototype.hasOwnProperty.call(dicts[dictName], keyName)
+            );
+        }
+
+        /**
+         * Deletes a key from a dictionary. Read-only built-in turtle keys cannot be deleted.
+         *
+         * @static
+         * @param {String|Number} dict - dictionary name or turtle name
+         * @param {String|Number} key - key to delete
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @param {Number?} blk - block index in blocks.blockList
+         * @returns {Boolean} True if a key was deleted.
+         */
+        static deleteKey(dict, key, turtle, blk) {
+            if (!(turtle in activity.logo.turtleDicts)) {
+                activity.logo.turtleDicts[turtle] = {};
+            }
+
+            const keyName = String(key);
+            if (isUnsafeObjectKey(keyName)) {
+                activity.errorMsg(_("The key name is reserved."), blk);
+                return false;
+            }
+
+            const target = getTargetTurtle(activity.turtles, dict);
+            if (target !== null) {
+                if (Turtle.DictActions.IsTurtleKey(keyName)) {
+                    activity.errorMsg(
+                        _("Cannot delete read-only key: %s").replace(/%s/g, () => keyName),
+                        blk
+                    );
+                    return false;
+                }
+                const turtleDict = activity.logo.turtleDicts[turtle][target];
+                if (
+                    turtleDict !== undefined &&
+                    Object.prototype.hasOwnProperty.call(turtleDict, keyName)
+                ) {
+                    delete turtleDict[keyName];
+                    return true;
+                }
+                return false;
+            }
+
+            const dictName = String(dict);
+            if (isUnsafeObjectKey(dictName)) {
+                activity.errorMsg(_("The dictionary name is reserved."), blk);
+                return false;
+            }
+
+            const dicts = activity.logo.turtleDicts[turtle];
+            if (
+                Object.prototype.hasOwnProperty.call(dicts, dictName) &&
+                Object.prototype.hasOwnProperty.call(dicts[dictName], keyName)
+            ) {
+                delete dicts[dictName][keyName];
+                return true;
+            }
+            return false;
+        }
+
+        /**
+         * Returns the list of keys in a dictionary (or turtle dictionary).
+         *
+         * @static
+         * @param {String|Number} dict - dictionary name or turtle name
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {String[]}
+         */
+        static getKeys(dict, turtle) {
+            if (!(turtle in activity.logo.turtleDicts)) {
+                activity.logo.turtleDicts[turtle] = {};
+            }
+
+            const target = getTargetTurtle(activity.turtles, dict);
+            if (target !== null) {
+                const keys = TURTLEKEYS.slice();
+                const turtleDict = activity.logo.turtleDicts[turtle][target];
+                if (turtleDict !== undefined) {
+                    for (const k of Object.keys(turtleDict)) {
+                        if (!keys.includes(k)) {
+                            keys.push(k);
+                        }
+                    }
+                }
+                return keys;
+            }
+
+            const dictName = String(dict);
+            const dicts = activity.logo.turtleDicts[turtle];
+            return Object.prototype.hasOwnProperty.call(dicts, dictName)
+                ? Object.keys(dicts[dictName])
+                : [];
+        }
+
+        /**
+         * Returns the number of keys in a dictionary (or turtle dictionary).
+         *
+         * @static
+         * @param {String|Number} dict - dictionary name or turtle name
+         * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @returns {Number}
+         */
+        static getSize(dict, turtle) {
+            return Turtle.DictActions.getKeys(dict, turtle).length;
+        }
     };
 }
 if (typeof module !== "undefined" && module.exports) {
