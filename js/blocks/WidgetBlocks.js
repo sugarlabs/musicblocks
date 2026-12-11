@@ -19,7 +19,8 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs,
+   ColtraneCircle
  */
 
 /*
@@ -916,6 +917,93 @@ function setupWidgetBlocks(activity) {
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
+
+            if (args.length === 1) return [args[0], 1];
+        }
+    }
+
+    /**
+     * Represents a block that opens the Coltrane circle, which draws the notes
+     * the mice play on a circle of pitch classes while the project runs.
+     * @extends StackClampBlock
+     */
+    class ColtraneCircleBlock extends StackClampBlock {
+        /**
+         * Creates a ColtraneCircleBlock instance.
+         */
+        constructor() {
+            super("coltranecircle");
+            this.setPalette("widgets", activity);
+            this.setHelpString([
+                _(
+                    "The Coltrane circle block opens a tool that draws the notes being played on a circle, so intervals and chords become shapes."
+                ),
+                "documentation",
+                null,
+                "coltranecircle"
+            ]);
+            this.formBlock({ name: _("coltrane circle"), canCollapse: true });
+            this.makeMacro((x, y) => [
+                [0, "coltranecircle", x, y, [null, null, 1]],
+                [1, "hiddennoflow", 0, 0, [0, null]]
+            ]);
+        }
+
+        /**
+         * Opens the widget when the project starts, or clears it for the new run
+         * if it is already open. Nothing in the clamp is needed first, so unlike
+         * the oscilloscope it does not wait for the clamp to finish.
+         * @param {any[]} args - The arguments passed to the block.
+         * @param {object} logo - The logo object.
+         * @returns {number[]} - The processed arguments.
+         */
+        flow(args, logo) {
+            const open = logo.coltraneCircle;
+            if (open === "loading" && this._loadingRun === logo.runGeneration) {
+                // Another Coltrane circle block in the same run is already opening the widget.
+            } else if (open instanceof Object && !open.closed) {
+                open.reset();
+            } else {
+                // The first time, the widget takes a moment to load while the mice
+                // start to play, so keep the notes they play meanwhile for it.
+                const loadingRun = logo.runGeneration;
+                this._loadingRun = loadingRun;
+                const early = new Map();
+                const record = setInterval(() => {
+                    if (
+                        logo.stopTurtle ||
+                        logo.coltraneCircle !== "loading" ||
+                        this._loadingRun !== loadingRun
+                    ) {
+                        clearInterval(record);
+                        return;
+                    }
+                    (activity.turtles.turtleList || []).forEach((tur, mouse) => {
+                        for (const sound of tur?.singer?.pitchStatus || []) {
+                            if (!early.has(sound)) early.set(sound, mouse);
+                        }
+                    });
+                }, 20);
+                logo.coltraneCircle = "loading";
+                _lazyLoadWidget(
+                    logo,
+                    "coltraneCircle",
+                    _getWidgetDependencies(
+                        typeof ColtraneCircle !== "undefined" ? ColtraneCircle : null,
+                        ["widgets/ColtraneMath", "widgets/coltranecircle"]
+                    ),
+                    () => {
+                        clearInterval(record);
+                        if (this._loadingRun === loadingRun) this._loadingRun = null;
+                        return new ColtraneCircle(activity, early);
+                    },
+                    null,
+                    () => {
+                        clearInterval(record);
+                        if (this._loadingRun === loadingRun) this._loadingRun = null;
+                    }
+                );
+            }
 
             if (args.length === 1) return [args[0], 1];
         }
@@ -2611,6 +2699,7 @@ function setupWidgetBlocks(activity) {
         new TempoBlock().setup(activity);
         new SamplerBlock().setup(activity);
         new OscilloscopeWidgetBlock().setup(activity);
+        new ColtraneCircleBlock().setup(activity);
         new PitchDrumMatrixBlock().setup(activity);
         new ArpeggioMatrixBlock().setup(activity);
         new PitchStaircaseBlock().setup(activity);
