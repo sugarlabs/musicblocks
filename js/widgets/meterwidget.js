@@ -287,9 +287,10 @@ class MeterWidget {
 
         // Grab the number of beats and beat value from the meter block.
         const meter = this._readMeterBlock();
-        this._piemenuMeter(meter.beats !== undefined ? meter.beats : 4, this._beatValue);
+        const beats = meter.beats !== undefined ? meter.beats : 4;
+        this._piemenuMeter(beats, this._beatValue);
 
-        this._makeInputs(meter);
+        this._makeInputs(meter.beats !== undefined ? meter : { ...meter, beats });
 
         //TRANS.: Reset the widget layout
         widgetWindow.addButton("reload.svg", MeterWidget.ICONSIZE, _("Reset")).onclick = () => {
