@@ -233,6 +233,79 @@ describe("download", () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-svg");
     });
 
+    it.each(["", "   ", ".", "..", "...", " . ", ".html", "  .HTML  "])(
+        "cancels download and revokes Blob URL when prompt receives blank, dot-only, or extension-only filename %j (#10051)",
+        async blankName => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
+            const showToastSpy = jest.spyOn(instance, "showToast");
+            let promptPromise;
+            window.MBDialog = {
+                prompt: jest.fn(() => (promptPromise = Promise.resolve(blankName)))
+            };
+
+            instance.download("html", "blob:mock-html", null, onSuccess);
+            await promptPromise;
+
+            expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-html");
+            expect(showToastSpy).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
+        }
+    );
+
+    it("preserves numeric and valid direct defaultfilenames (#10051)", () => {
+        global.URL.revokeObjectURL = jest.fn();
+        const onSuccess = jest.fn();
+
+        instance.download("json", "blob:num", 123, onSuccess);
+        expect(mockDownloadURL).toHaveBeenCalledWith("123.json", "blob:num");
+
+        instance.download("json", "blob:heap", "heap", onSuccess);
+        expect(mockDownloadURL).toHaveBeenCalledWith("heap.json", "blob:heap");
+        expect(onSuccess).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([".json", " .JSON ", ".", "   "])(
+        "cancels download and revokes Blob URL once for invalid direct defaultfilename %j (#10051)",
+        invalid => {
+            global.URL.revokeObjectURL = jest.fn();
+            const onSuccess = jest.fn();
+
+            instance.download("json", "blob:bad", invalid, onSuccess);
+
+            expect(mockDownloadURL).not.toHaveBeenCalled();
+            expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);
+            expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:bad");
+            expect(onSuccess).not.toHaveBeenCalled();
+        }
+    );
+
+    it("cancels download cleanly when native prompt returns empty or whitespace string (#10051)", () => {
+        global.URL.revokeObjectURL = jest.fn();
+        const onSuccess = jest.fn();
+        window.prompt = jest.fn(() => "   ");
+
+        instance.download("abc", "blob:mock-abc", null, onSuccess);
+
+        expect(mockDownloadURL).not.toHaveBeenCalled();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-abc");
+        expect(onSuccess).not.toHaveBeenCalled();
+    });
+
+    it("falls back to 'My Project' when planet project name is only whitespace (#10051)", () => {
+        const other = new SaveInterface({
+            PlanetInterface: { getCurrentProjectName: () => "   " }
+        });
+        window.prompt = jest.fn((_msg, def) => def);
+        const spy = jest.spyOn(other, "downloadURL");
+
+        other.download("html", "data", null);
+
+        expect(window.prompt).toHaveBeenCalledWith("Filename:", "My Project.html");
+        expect(spy).toHaveBeenCalledWith("My Project.html", "data");
+    });
+
     it("should handle empty extension gracefully", () => {
         const other = new SaveInterface({
             PlanetInterface: { getCurrentProjectName: () => "Test" }
