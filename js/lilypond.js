@@ -612,7 +612,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         // Break up tuplet on POW2 values
                         incompleteTuplet = j;
                         break;
-                    } else if (staging[turtle][i + j][NOTATIONTUPLETVALUE] === null) {
+                    } else if (
+                        !Array.isArray(staging[turtle][i + j]) ||
+                        staging[turtle][i + j][NOTATIONTUPLETVALUE] === null
+                    ) {
                         incompleteTuplet = j;
                         break;
                     } else if (
