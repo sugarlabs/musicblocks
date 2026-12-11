@@ -1830,8 +1830,8 @@ function getNote(
         }
     }
 
-    if (octave < 1) {
-        return [note, 1, transpositionCents];
+    if (octave < 0) {
+        return [note, 0, transpositionCents];
     } else if (octave > 10) {
         return [note, 10, transpositionCents];
     } else {
