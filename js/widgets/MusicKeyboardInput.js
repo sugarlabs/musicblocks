@@ -60,6 +60,7 @@ const MusicKeyboardInput = {
         this.addKeyboardShortcuts = function () {
             let duration = 0;
             const startTime = {};
+            const chordStartTime = {};
             const temp1 = {};
             const temp2 = {};
             const current = new Set();
@@ -129,11 +130,11 @@ const MusicKeyboardInput = {
                     }
 
                     const now = startTime[id];
-                    startTime[id] =
+                    chordStartTime[id] =
                         lastStartTime !== null && now - lastStartTime < CHORDWINDOW
                             ? lastStartTime
                             : now;
-                    lastStartTime = startTime[id];
+                    lastStartTime = chordStartTime[id];
 
                     this.activity.logo.synth.trigger(
                         0,
@@ -227,7 +228,7 @@ const MusicKeyboardInput = {
                         this.activity.logo.synth.stopSound(0, this.instrumentMapper[id], temp2[id]);
 
                         this._notesPlayed.push({
-                            startTime: startTime[id],
+                            startTime: chordStartTime[id],
                             noteOctave: temp2[id],
                             objId: id,
                             duration: processedDuration,
@@ -240,6 +241,10 @@ const MusicKeyboardInput = {
                     this._updateWidgetWindowSize();
                     this.endTime = noteEndTime;
                     delete startTime[id];
+                    delete chordStartTime[id];
+                    if (Object.keys(chordStartTime).length === 0) {
+                        lastStartTime = null;
+                    }
                     delete temp1[id];
                     delete temp2[id];
                 }

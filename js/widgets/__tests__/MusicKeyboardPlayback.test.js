@@ -216,6 +216,25 @@ describe("MusicKeyboardPlayback", () => {
         ]);
     });
 
+    test("_playChord falls back to the first duration only when a note duration is nullish", () => {
+        const keyboard = makeKeyboard();
+        const { trigger } = keyboard.activity.logo.synth;
+
+        keyboard._playChord(["C4", "E4"], [0.5], ["piano", "piano"]);
+        keyboard._playChord(["C4", "E4"], [0.5, null], ["piano", "piano"]);
+        keyboard._playChord(["C4", "E4"], [0.5, 0], ["piano", "piano"]);
+        jest.advanceTimersByTime(1);
+
+        expect(trigger.mock.calls.map(call => [call[1], call[2]])).toEqual([
+            ["C4", 0.5],
+            ["E4", 0.5],
+            ["C4", 0.5],
+            ["E4", 0.5],
+            ["C4", 0.5],
+            ["E4", 0]
+        ]);
+    });
+
     test("_playChord writes sharps and flats the way the synth reads them", () => {
         const selectedNotes = [column(["C♯4", "E♭4"], 1 / 4)];
         const keyboard = makeKeyboard(() => selectedNotes);

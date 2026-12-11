@@ -486,5 +486,42 @@ describe("MusicKeyboardInput", () => {
 
             expect(keyboard._notesPlayed).toEqual([]);
         });
+
+        test("measures staggered chord durations from each key's physical keydown", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            // C4 at 0 ms, E4 at 90 ms; E4 held for 500 ms (0.25), C4 held for 1000 ms (0.5).
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(90);
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 68 });
+            jest.advanceTimersByTime(410);
+            keyboard._boundKeyUp({ keyCode: 65 });
+
+            expect(keyboard._notesPlayed.map(note => [note.noteOctave, note.duration])).toEqual([
+                ["E4", 0.25],
+                ["C4", 0.5]
+            ]);
+            expect(keyboard._notesPlayed[0].startTime).toBe(keyboard._notesPlayed[1].startTime);
+        });
+
+        test("ends the chord window once all held musical keys are released", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            // Press C4, release after 40 ms, then press C4 again 20 ms later (60 ms after first onset).
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(40);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(20);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+
+            expect(keyboard._notesPlayed).toHaveLength(2);
+            expect(keyboard._notesPlayed[0].startTime).not.toBe(keyboard._notesPlayed[1].startTime);
+        });
     });
 });
