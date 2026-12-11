@@ -1427,4 +1427,18 @@ describe("processLilypondNotes - custom modes in any key", () => {
             }
         }
     });
+
+    it("leaves out the key of a saved mode that reaches past the octave in 12-EDO", () => {
+        // A 24-EDO mode, as a saved project loads it: in 12-EDO its last note
+        // lands one step past B, where there is no note name.
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["quarter tone"] = [6, 2, 2, 4, 4, 4, 1, 1];
+        try {
+            const { notes, modes } = exportKey("C", "quarter tone");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["quarter tone"];
+        }
+    });
 });

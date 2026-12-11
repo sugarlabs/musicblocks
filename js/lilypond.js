@@ -99,7 +99,8 @@ const lilypondBeat = beat => {
 };
 
 // The steps of a custom mode for Lilypond, spelled with noteNames, or null when
-// the spelling repeats a letter.
+// the spelling repeats a letter or a step has no name. A mode saved in a larger
+// EDO can reach past the octave in 12-EDO, where there is no name to spell.
 // freygish = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL)
 // (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,FLAT))
 const customModeSteps = (noteNames, solfege) => {
@@ -109,6 +110,10 @@ const customModeSteps = (noteNames, solfege) => {
         nn = -1;
     for (let ii = 0; ii < solfege.length; ii++) {
         if (solfege[ii] !== "") {
+            if (noteNames[ii] === undefined) {
+                return null;
+            }
+
             // Are we repeating notes, e.g., Db and D?
             if (noteNames[ii].slice(0, 1) === prevNote) {
                 return null;
