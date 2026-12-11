@@ -1750,6 +1750,57 @@ describe("Turtle.TurtleView", () => {
             expect(view._media).toHaveLength(1);
             expect(view._media[0].source).toBe(secondImage);
         });
+
+        it("does not fall back to static image when stopAll() cancels an in-flight GIF load", async () => {
+            const view = withImageMembers(makeView());
+            let resolveCreate;
+            const gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            const pending = view.doShowImage(64, "dance.gif");
+            gifAnimator.generation += 1;
+            resolveCreate(null);
+            await pending;
+
+            expect(images).toHaveLength(0);
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+        });
+
+        it("ignores a pending static image when stopAll() increments generation, while allowing later loads", async () => {
+            const view = withImageMembers(makeView());
+            const gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => false),
+                createAnimation: jest.fn(),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            await view.doShowImage(55, "first.png");
+            gifAnimator.generation += 1;
+            images[0].onload();
+
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+
+            await view.doShowImage(55, "second.png");
+            images[1].onload();
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[1]);
+        });
     });
 
     describe("makeTurtleBitmap", () => {

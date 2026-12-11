@@ -698,6 +698,7 @@ Turtle.TurtleView = class {
         }
 
         const gifAnimator = this.activity.gifAnimator;
+        const animatorGeneration = gifAnimator ? gifAnimator.generation : undefined;
         const requestId = ++this._imageRequestId;
 
         // HARD CLEANUP: kill previous GIF before loading a new one
@@ -740,6 +741,10 @@ Turtle.TurtleView = class {
                     this.orientation
                 );
 
+                if (gifAnimator.generation !== animatorGeneration) {
+                    return;
+                }
+
                 // If animation was created successfully
                 if (gifId !== null) {
                     // A newer doShowImage call already ran while we were
@@ -775,7 +780,10 @@ Turtle.TurtleView = class {
         image.onload = () => {
             // Same overlap guard as the GIF path above: don't add a stale
             // static image on top of whatever a newer request set up.
-            if (requestId !== this._imageRequestId) {
+            if (
+                requestId !== this._imageRequestId ||
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
+            ) {
                 return;
             }
 
