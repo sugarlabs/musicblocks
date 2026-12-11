@@ -12,7 +12,7 @@
 /*
    global
 
-   _
+   _, createCardFragment, jQuery
 */
 /*
    exported
@@ -194,9 +194,11 @@ class LocalCard {
 
     render() {
         const Planet = this.Planet;
-
-        const html = this.renderData.replace(new RegExp("{ID}", "g"), this.id);
-        const frag = document.createRange().createContextualFragment(html);
+        const renderCardFragment =
+            typeof createCardFragment === "function"
+                ? createCardFragment
+                : require("./helper").createCardFragment;
+        const frag = renderCardFragment(this.renderData, this.id);
 
         // set image
         let imageSrc;

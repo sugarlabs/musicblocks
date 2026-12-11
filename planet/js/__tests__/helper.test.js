@@ -56,6 +56,7 @@ const {
     toggleExpandable,
     hideOnClickOutside,
     updateCheckboxes,
+    createCardFragment,
     setupBackToTopButton
 } = require("../helper");
 
@@ -371,6 +372,26 @@ describe("helper.js", () => {
             expect(urlInput.value).toBe("https://example.com&a=True&b=True&c=True");
         });
     });
+
+    describe("createCardFragment", () => {
+        it("escapes untrusted IDs to prevent attribute breakout and DOM XSS", () => {
+            const xssId = 'test-id" onfocus="alert(1)"><img src="x" onerror="alert(1)"><div x="';
+            const frag = createCardFragment(
+                '<div id="card-{ID}"><span id="label-{ID}">ok</span></div>',
+                xssId
+            );
+
+            expect(frag.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(frag.querySelectorAll("[onfocus], [onerror]")).toHaveLength(0);
+            expect(frag.getElementById(`label-${xssId}`).textContent).toBe("ok");
+        });
+
+        it("preserves $ replacement tokens literally in rendered IDs", () => {
+            const dollarId = "proj$&1";
+            const frag = createCardFragment('<div id="card-{ID}"></div>', dollarId);
+
+            expect(frag.getElementById(`card-${dollarId}`)).not.toBeNull();
+        });
     describe("responsive Planet search", () => {
         let originalRequestAnimationFrame;
         let localTitleTop;

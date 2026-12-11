@@ -12,7 +12,7 @@
 /*
    global
 
-   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery
+   _, hideOnClickOutside, toggleExpandable, updateCheckboxes, ClipboardJS, jQuery, createCardFragment
 */
 /*
    exported
@@ -156,8 +156,11 @@ class GlobalCard {
 
     render() {
         const Planet = this.Planet;
-        const html = this.renderData.replace(new RegExp("{ID}", "g"), this.id);
-        const frag = document.createRange().createContextualFragment(html);
+        const renderCardFragment =
+            typeof createCardFragment === "function"
+                ? createCardFragment
+                : require("./helper").createCardFragment;
+        const frag = renderCardFragment(this.renderData, this.id);
 
         // ── Thumbnail (lazy) ─────────────────────────────────────────────
         // Cards render immediately with a shimmer placeholder.
@@ -375,6 +378,7 @@ class GlobalCard {
         });
 
         this._tooltipped = frag.querySelectorAll(".tooltipped");
+        const copyButton = frag.querySelector(".copyshareurl");
         document.getElementById("global-projects").appendChild(frag);
         jQuery(this._tooltipped).tooltip({ delay: 50 });
         updateCheckboxes(`global-sharebox-${this.id}`);
@@ -383,7 +387,7 @@ class GlobalCard {
             this.clipboard.destroy();
         }
 
-        this.clipboard = new ClipboardJS(`.copyshareurl[data-clipboard-text*="${this.id}"]`);
+        this.clipboard = copyButton ? new ClipboardJS(copyButton) : null;
 
         this.clipboard.on("success", e => {
             console.info("Copied:", e.text);

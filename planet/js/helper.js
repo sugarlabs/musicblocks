@@ -18,13 +18,13 @@
 /*
    global
 
-   _, $
+   _, $, escapeHTML
 */
 /*
    exported
 
    debounce, getCookie, setCookie, hideOnClickOutside,
-   updateCheckboxes
+   updateCheckboxes, createCardFragment
 */
 
 function debounce(func, wait, immediate) {
@@ -162,6 +162,50 @@ function bindSearchClearButton(inputId, clearId) {
     });
 }
 
+/**
+ * Renders a card HTML template into a DocumentFragment with `{ID}` placeholders
+ * HTML-escaped so untrusted project IDs cannot break out of attributes or inject markup.
+ *
+ * @param {string} template - Card HTML template containing `{ID}` placeholders.
+ * @param {string|number} id - Project identifier.
+ * @returns {DocumentFragment}
+ */
+function createCardFragment(template, id) {
+    const escape =
+        typeof escapeHTML === "function"
+            ? escapeHTML
+            : require("../../js/utils/utils-logic").escapeHTML;
+    const safeId = escape(id);
+    const html = template.replace(/\{ID\}/g, () => safeId);
+    return document.createRange().createContextualFragment(html);
+}
+
+/* if (typeof $ === "function") {
+    $(document).ready(() => {
+        $("#publisher").modal();
+        $("#deleter").modal();
+        $("#unpublisher").modal();
+        $("#projectviewer").modal();
+
+        bindSearchClearButton("global-search", "search-close");
+        bindSearchClearButton("global-search-2", "search-close-2");
+
+        document.getElementById("local-tab").addEventListener("click", evt => {
+            toggleSearch(false);
+        });
+
+        document.getElementById("global-tab").addEventListener("click", evt => {
+            toggleSearch(true);
+        });
+
+        document.getElementById("view-more-chips").addEventListener("click", evt => {
+            const showAll = _("Show all tags") + " ▼";
+            const showLess = _("Show fewer tags") + " ▲";
+            toggleExpandable("morechips", "flexchips");
+            toggleText("view-more-chips", showAll, showLess);
+        });
+    });
+} */
 function setupBackToTopButton() {
     const backToTopBtn = document.getElementById("backToTopBtn");
 
@@ -192,7 +236,7 @@ function setupBackToTopButton() {
     handleScroll();
 }
 
-$(document).ready(() => {
+if (typeof $ === "function") { $(document).ready(() => {
     $("#publisher").modal();
     $("#deleter").modal();
     $("#unpublisher").modal();
@@ -352,7 +396,7 @@ $(document).ready(() => {
     document.getElementById("global-tab")?.addEventListener("click", scheduleAfterTabChange);
 
     scheduleSearchDocking();
-});
+}); }
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
@@ -363,6 +407,7 @@ if (typeof module !== "undefined" && module.exports) {
         toggleExpandable,
         hideOnClickOutside,
         updateCheckboxes,
+        createCardFragment,
         setupBackToTopButton
     };
 }
