@@ -1534,7 +1534,7 @@ describe("keySignatureToMode", () => {
 
     it("starts the steps of a non-seven-note E♯ scale from F", () => {
         // E♯ is in neither note list, so the steps started from C (E♯ D E G A).
-        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "F"]);
+        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "E♯"]);
     });
 
     it("plays a tonic with a double accidental as the key it sounds as", () => {
@@ -2815,6 +2815,36 @@ describe("buildScale keeps the tonic named as the key", () => {
                 expect(buildScale(`${key} ${mode}`)[0][0]).toBe(key);
             }
         }
+    });
+
+    // modeMapper maps these modes to D major, so they were spelled from the sharp names and
+    // the octave came back as F♯ and C♯.
+    test.each([
+        ["G♭ phrygian", ["G♭", "A𝄫", "B𝄫", "C♭", "D♭", "E𝄫", "F♭", "G♭"]],
+        ["D♭ locrian", ["D♭", "E𝄫", "F♭", "G♭", "A𝄫", "B𝄫", "C♭", "D♭"]]
+    ])("%s ends on the key's own name", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
+    });
+
+    test("every key ends every mode on the note it starts on", () => {
+        // E♯ and B♯ are in neither note list, so their octave came back as F and C.
+        const keys = "C D E F G A B C♯ D♯ E♯ F♯ G♯ A♯ B♯ C♭ D♭ E♭ F♭ G♭ A♭ B♭".split(" ");
+        for (const key of keys) {
+            for (const mode of Object.keys(MUSICALMODES)) {
+                const scale = buildScale(`${key} ${mode}`)[0];
+                expect(scale[scale.length - 1]).toBe(scale[0]);
+            }
+        }
+    });
+
+    // Naming the octave E♯ after the letters were checked left E E♯ (and B B♯) at the end.
+    test.each([
+        ["E♯ chinese", ["E♯", "A", "B", "C", "D𝄪", "E♯"]],
+        ["E♯ enigmatic", ["E♯", "F♯", "A", "B", "C♯", "D♯", "D𝄪", "E♯"]],
+        ["B♯ chinese", ["B♯", "E", "F♯", "G", "A𝄪", "B♯"]],
+        ["B♯ enigmatic", ["B♯", "C♯", "E", "F♯", "G♯", "A♯", "A𝄪", "B♯"]]
+    ])("%s does not repeat the tonic's letter just before the octave", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
     });
 });
 
