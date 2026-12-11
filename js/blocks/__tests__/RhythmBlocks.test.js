@@ -349,6 +349,35 @@ describe("RhythmBlocks", () => {
 
             expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
         });
+
+        test.each([0, -0, 5e-324])("falls back to 1/4 for zero or subnormal value %p", invalid => {
+            const block = getBlock("osctime");
+            block.flow([invalid, true], logo, 0, 5, null);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                1 / 4,
+                "osctime",
+                0,
+                5
+            );
+        });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "reports NANERRORMSG and falls back to 1/4 for non-finite value %p",
+            nonFinite => {
+                const block = getBlock("osctime");
+                block.flow([nonFinite, true], logo, 0, 5, null);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 5);
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                    1 / 4,
+                    "osctime",
+                    0,
+                    5
+                );
+            }
+        );
     });
 
     describe("SwingBlock", () => {
@@ -421,6 +450,38 @@ describe("RhythmBlocks", () => {
                 10
             );
             expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                1 / 24,
+                1 / 8,
+                0,
+                10
+            );
+        });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "reports NANERRORMSG and falls back for non-finite swing value %p",
+            nonFinite => {
+                const block = getBlock("newswing2");
+                block.flow([nonFinite, 1 / 8, true], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                    1 / 24,
+                    1 / 8,
+                    0,
+                    10
+                );
+            }
+        );
+
+        test("rejects subnormal swing and note values whose reciprocals overflow to Infinity", () => {
+            const block = getBlock("newswing2");
+            block.flow([5e-324, 5e-324, true], logo, 0, 10);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Swing value must be greater than 0.",
+                10
+            );
             expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
                 1 / 24,
                 1 / 8,
@@ -913,6 +974,48 @@ describe("RhythmBlocks", () => {
             block.flow([0.5, 1], logo, 0, 5, null);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "newnote", 0, 5);
         });
+
+        test.each([0, 5e-324])(
+            "falls back to 1/4 instead of forwarding zero or subnormal duration %p",
+            invalid => {
+                turtle.singer.inNoteBlock = [];
+                logo.inMatrix = true;
+                logo.tupletRhythms = [];
+                const block = getBlock("newnote");
+                block.flow([invalid, 1], logo, 0, 5, null);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    5
+                );
+                expect(logo.tupletRhythms).toEqual([["individual", 1, 4]]);
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                    1 / 4,
+                    "newnote",
+                    0,
+                    5
+                );
+            }
+        );
+
+        test.each([NaN, Infinity, -Infinity])(
+            "reports NANERRORMSG and falls back to 1/4 for non-finite duration %p",
+            nonFinite => {
+                turtle.singer.inNoteBlock = [1];
+                turtle.singer.delayedNotes = [];
+                const block = getBlock("newnote");
+                block.flow([nonFinite, 1], logo, 0, 5, null);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 5);
+                expect(turtle.singer.delayedNotes).toContainEqual([5, 1 / 4]);
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                    1 / 4,
+                    "newnote",
+                    0,
+                    5
+                );
+            }
+        );
 
         test("flow queues no child flow when playNote rejects the note", () => {
             global.Singer.RhythmActions.playNote.mockReturnValue(false);
