@@ -1496,7 +1496,6 @@ describe("setupPitchBlocks", () => {
 
         it("CustomPitchBlock passes parsed cents to playPitch", () => {
             const cpBlock = createdBlocks["custompitch"];
-            if (cpBlock instanceof DummyFlowBlock) return;
             cpBlock.flow(["D(+25" + CENTSSYMBOL + ")", 2], logo, 0, 10);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 2, 25, 0, 10);
 
@@ -1505,6 +1504,27 @@ describe("setupPitchBlocks", () => {
 
             cpBlock.flow(["^B(+0" + CENTSSYMBOL + ")", 4], logo, 0, 12);
             expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("^B", 4, 0, 0, 12);
+        });
+
+        it("PitchBlock with custom note string passes parsed cents to playPitch", () => {
+            const pitchBlock = createdBlocks["pitch"];
+            pitchBlock.flow(["D(+25" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 25, 0, 10);
+        });
+
+        it("CustomPitchBlock consistently parses decimal, spaced, solfege, and custom-name cents", () => {
+            const cpBlock = createdBlocks["custompitch"];
+            cpBlock.flow(["D(+14.5" + CENTSSYMBOL + ")", 4], logo, 0, 10);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D", 4, 14.5, 0, 10);
+
+            cpBlock.flow(["D#(+12 c)", 3], logo, 0, 11);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("D#", 3, 12, 0, 11);
+
+            cpBlock.flow(["sol(-14" + CENTSSYMBOL + ")", 4], logo, 0, 12);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("sol", 4, -14, 0, 12);
+
+            cpBlock.flow(["M3(+20" + CENTSSYMBOL + ")", 4], logo, 0, 13);
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenCalledWith("M3", 4, 20, 0, 13);
         });
 
         it("pitch numbers >12 are scale degrees (not Hz) when EDO >12", () => {

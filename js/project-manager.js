@@ -1018,6 +1018,9 @@ class ProjectManager {
                                 ...step
                             ]);
                         }
+                        if (myBlock.customID !== undefined && myBlock.customID !== null) {
+                            args.customID = myBlock.customID;
+                        }
                 }
             } else {
                 switch (myBlock.name) {

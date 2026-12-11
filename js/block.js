@@ -2503,7 +2503,16 @@ class Block {
      * @param {string|null} oldText - Displayed text before the edit.
      * @param {string|null} newText - Displayed text after the edit.
      */
-    _recordValueChange(oldValue, newValue, oldText = null, newText = null) {
+    _recordValueChange(
+        oldValue,
+        newValue,
+        oldText = null,
+        newText = null,
+        oldCustomID = undefined,
+        newCustomID = undefined,
+        oldOctave = undefined,
+        newOctave = undefined
+    ) {
         const valuesMatch =
             oldValue === newValue ||
             (Array.isArray(oldValue) &&
@@ -2511,8 +2520,13 @@ class Block {
                 oldValue.length === newValue.length &&
                 oldValue.every((value, index) => value === newValue[index]));
 
+        const customIDChanged =
+            oldCustomID !== undefined && newCustomID !== undefined && oldCustomID !== newCustomID;
+        const octaveChanged =
+            oldOctave !== undefined && newOctave !== undefined && oldOctave !== newOctave;
+
         if (
-            valuesMatch ||
+            (valuesMatch && !customIDChanged && !octaveChanged) ||
             !this.blocks.actionHistory ||
             this.blocks.isUndoingOrRedoing ||
             this.blockIndex < 0
@@ -2520,14 +2534,26 @@ class Block {
             return;
         }
 
-        this.blocks.actionHistory.push({
+        const action = {
             type: "value_change",
             blockId: this.blockIndex,
             oldValue,
             newValue,
             oldText,
             newText
-        });
+        };
+        if (
+            this.name === "customNote" &&
+            (oldCustomID !== undefined || newCustomID !== undefined)
+        ) {
+            action.oldCustomID = oldCustomID;
+            action.newCustomID = newCustomID;
+        }
+        if (this.name === "customNote" && octaveChanged) {
+            action.oldOctave = oldOctave;
+            action.newOctave = newOctave;
+        }
+        this.blocks.actionHistory.push(action);
         this.blocks.redoActionHistory = [];
     }
 
@@ -3425,6 +3451,7 @@ class Block {
 
         let haveClick = false;
         let moved = false;
+        let suppressClickAfterDrag = false;
         let locked = false;
         let getInput = window.hasMouse;
 
@@ -3456,6 +3483,10 @@ class Block {
                 }
             };
             // We might be able to check which button was clicked.
+            if (suppressClickAfterDrag) {
+                suppressClickAfterDrag = false;
+                return;
+            }
             if (that._triggerLongPress) {
                 that._triggerLongPress = false;
                 if (
@@ -3525,7 +3556,7 @@ class Block {
             const dx = event.stageX / that.activity.getStageScale() - that.container.x;
             if (!moved && that.isCollapsible() && dx < 30 / that.activity.getStageScale()) {
                 that.collapseToggle();
-            } else if ((!window.hasMouse && getInput) || (window.hasMouse && !moved)) {
+            } else if (!moved && (window.hasMouse || getInput)) {
                 if (["media", "audiofile", "loadFile"].includes(that.name)) {
                     that._doOpenMedia(thisBlock);
                 } else if (that.hasValueDrivenLabel()) {
@@ -3648,6 +3679,10 @@ class Block {
             }
 
             moved = false;
+            suppressClickAfterDrag = false;
+            getInput =
+                window.hasMouse ||
+                (typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel());
             that.original = {
                 x: event.stageX / that.activity.getStageScale(),
                 y: event.stageY / that.activity.getStageScale()
@@ -3723,15 +3758,29 @@ class Block {
                 return;
             }
 
+            // Do not move blocks while a pie menu is visible.
+            const wheelDiv = typeof docById === "function" ? docById("wheelDiv") : null;
+            if (wheelDiv && wheelDiv.style && wheelDiv.style.display !== "none") {
+                return;
+            }
+
+            const stageScale = that.activity.getStageScale();
+            const movedDx = Math.abs(event.stageX / stageScale - that.original.x);
+            const movedDy = Math.abs(event.stageY / stageScale - that.original.y);
+            if (movedDx > 0 || movedDy > 0) {
+                that._clearLongPress();
+            }
+            const hasValueLabel =
+                typeof that.hasValueDrivenLabel === "function" && that.hasValueDrivenLabel();
+            const dragDistance = hasValueLabel ? Math.hypot(movedDx, movedDy) : 0;
+
             if (window.hasMouse) {
-                const movedDx = Math.abs(
-                    event.stageX / that.activity.getStageScale() - that.original.x
-                );
-                const movedDy = Math.abs(
-                    event.stageY / that.activity.getStageScale() - that.original.y
-                );
-                if (movedDx + movedDy > 5) {
+                const hitThreshold = hasValueLabel ? dragDistance > 8 : movedDx + movedDy > 5;
+                if (hitThreshold) {
                     moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
                     // Announce block drag to screen readers (screen reader only, no visual message)
                     if (!that._announced) {
                         that._announced = true;
@@ -3740,17 +3789,32 @@ class Block {
                             that.name;
                         announceToScreenReader(_("picked up") + " " + blockLabel);
                     }
+                } else if (hasValueLabel && !moved) {
+                    return;
                 }
             } else {
+                // Keep small click jitter on value-driven pie-menu blocks from moving the block.
+                if (hasValueLabel && dragDistance <= 8 && !moved) {
+                    return;
+                }
+
+                // On touch, mark moved & suppress input as soon as the gesture crosses the
+                // checkMoved/drag threshold so flicks under 200 ms cannot trigger click or
+                // pressup input simulation upon release.
+                if (movedDx + movedDy > 20 || (hasValueLabel && dragDistance > 8)) {
+                    getInput = false;
+                    moved = true;
+                    if (hasValueLabel) {
+                        suppressClickAfterDrag = true;
+                    }
+                }
+
                 // Make it easier to select text on mobile.
                 const checkMoved = () => {
-                    moved =
-                        Math.abs(event.stageX / that.activity.getStageScale() - that.original.x) +
-                            Math.abs(
-                                event.stageY / that.activity.getStageScale() - that.original.y
-                            ) >
-                            20 && !window.hasMouse;
-                    getInput = !moved;
+                    if (!that._dragPointerDown || moved) {
+                        return;
+                    }
+                    getInput = true;
                 };
                 if (that.blocks && typeof that.blocks.setTimeout === "function") {
                     that.blocks.setTimeout(checkMoved, 200);
@@ -3796,15 +3860,7 @@ class Block {
                 }
             }
 
-            if (that.blocks.longPressTimeout !== null) {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
-            }
+            that._clearLongPress(true);
 
             if (!moved && that.label !== null) {
                 that.label.style.display = "none";
@@ -3891,16 +3947,7 @@ class Block {
         this.container.on("mouseout", event => {
             // Ignore transient mouseout while actively dragging.
             if (that._dragPointerDown) {
-                // eslint-disable-next-line eqeqeq
-                if (that.blocks.longPressTimeout != null) {
-                    if (typeof that.blocks.clearTimeout === "function") {
-                        that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                    } else {
-                        clearTimeout(that.blocks.longPressTimeout);
-                    }
-                    that.blocks.longPressTimeout = null;
-                }
-                that.blocks.clearLongPress();
+                that._clearLongPress();
                 return;
             }
 
@@ -3909,15 +3956,9 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, false);
+                that._mouseoutCallback(event, moved, haveClick, false, false, false, getInput);
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
             if (!that.blocks.selectionModeOn) {
                 that.blocks.unhighlight(thisBlock, true);
@@ -3948,15 +3989,17 @@ class Block {
             }
 
             if (!that.blocks.getLongPressStatus()) {
-                that._mouseoutCallback(event, moved, haveClick, false, true, _dragSpatialGridDirty);
+                that._mouseoutCallback(
+                    event,
+                    moved,
+                    haveClick,
+                    false,
+                    true,
+                    _dragSpatialGridDirty,
+                    getInput
+                );
             } else {
-                if (typeof that.blocks.clearTimeout === "function") {
-                    that.blocks.clearTimeout(that.blocks.longPressTimeout);
-                } else {
-                    clearTimeout(that.blocks.longPressTimeout);
-                }
-                that.blocks.longPressTimeout = null;
-                that.blocks.clearLongPress();
+                that._clearLongPress();
             }
 
             that.blocks.unhighlight(thisBlock, true);
@@ -3974,6 +4017,34 @@ class Block {
     }
 
     /**
+     * Cancels any pending long-press timer and resets long-press state.
+     * @private
+     * @param {boolean} [onlyWhenActive=false] - Skip clearLongPress when no timer was pending.
+     * @returns {void}
+     */
+    _clearLongPress(onlyWhenActive = false) {
+        if (!this.blocks) {
+            return;
+        }
+        // eslint-disable-next-line eqeqeq
+        const hasPendingTimeout = this.blocks.longPressTimeout != null;
+        if (hasPendingTimeout) {
+            if (typeof this.blocks.clearTimeout === "function") {
+                this.blocks.clearTimeout(this.blocks.longPressTimeout);
+            } else {
+                clearTimeout(this.blocks.longPressTimeout);
+            }
+            this.blocks.longPressTimeout = null;
+        }
+        if (
+            (!onlyWhenActive || hasPendingTimeout) &&
+            typeof this.blocks.clearLongPress === "function"
+        ) {
+            this.blocks.clearLongPress();
+        }
+    }
+
+    /**
      * Handles mouseout events and processes related actions.
      * @private
      * @param {Event} event - The mouse event.
@@ -3982,6 +4053,7 @@ class Block {
      * @param {boolean} hideDOM - Indicates whether to hide DOM elements.
      * @param {boolean} dragEnded - Indicates whether this callback is from drag release.
      * @param {boolean} spatialGridDirty - Indicates whether grid reconciliation was deferred.
+     * @param {boolean} allowTouchInput - Whether touch input simulation is allowed on release.
      * Sets cursor style to default.
      * @returns {void}
      */
@@ -3991,7 +4063,8 @@ class Block {
         haveClick,
         hideDOM,
         dragEnded = false,
-        spatialGridDirty = false
+        spatialGridDirty = false,
+        allowTouchInput = true
     ) {
         const thisBlock = this.blockIndex;
         if (!this.activity.logo.runningLilypond) {
@@ -4013,15 +4086,7 @@ class Block {
             this.activity.trashcan.hide();
         }
 
-        if (this.blocks.longPressTimeout !== null) {
-            if (typeof this.blocks.clearTimeout === "function") {
-                this.blocks.clearTimeout(this.blocks.longPressTimeout);
-            } else {
-                clearTimeout(this.blocks.longPressTimeout);
-            }
-            this.blocks.longPressTimeout = null;
-            this.blocks.clearLongPress();
-        }
+        this._clearLongPress(true);
 
         if (moved && dragEnded) {
             // Check if block is in the trash.
@@ -4059,7 +4124,8 @@ class Block {
                 }
             }
         } else if (this.hasValueDrivenLabel() || ["media", "loadFile"].includes(this.name)) {
-            if (!haveClick) {
+            const canOpenTouchInput = ["media", "loadFile"].includes(this.name) || allowTouchInput;
+            if (!haveClick && !window.hasMouse && canOpenTouchInput) {
                 // Simulate click on Android.
                 if (new Date().getTime() - this.blocks.mouseDownTime < 500) {
                     if (!this.trash) {
@@ -4389,8 +4455,15 @@ class Block {
                 }
             }
             let selectedCustom;
+            const activeTemperament =
+                this.activity &&
+                this.activity.logo &&
+                this.activity.logo.synth &&
+                this.activity.logo.synth.inTemperament;
             if (this.customID !== null && customLabels.includes(this.customID)) {
                 selectedCustom = this.customID;
+            } else if (activeTemperament && customLabels.includes(activeTemperament)) {
+                selectedCustom = activeTemperament;
             } else {
                 selectedCustom = customLabels[0];
             }
