@@ -5501,44 +5501,55 @@ describe("processNote — drum mode parent block traversal null and cycle safety
             expect(singer.pitchStatus).toBeNull();
         });
 
-        it("plays three nested chord voices at the same onset with independent lengths", () => {
-            singer.bpm = [60];
-            activityMock.blocks.blockList = {};
-            const voices = [
-                ["outer", "C", 2],
-                ["middle", "E", 4],
-                ["inner", "G", 8]
-            ];
-            for (const [blk, pitch] of voices) {
-                singer.notePitches[blk] = [pitch];
-                singer.noteOctaves[blk] = [4];
-                singer.noteCents[blk] = [0];
-                singer.noteHertz[blk] = [0];
-                singer.oscList[blk] = false;
-                singer.noteBeat[blk] = 1;
-                singer.noteBeatValues[blk] = 1;
-                singer.noteDrums[blk] = [];
-                singer.embeddedGraphics[blk] = [];
-                activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
+        it.each([0, 0.1])(
+            "plays nested chord voices with shared clock correction %s",
+            correction => {
+                singer.bpm = [60];
+                activityMock.blocks.blockList = {};
+                const voices = [
+                    ["outer", "C", 2],
+                    ["middle", "E", 4],
+                    ["inner", "G", 8]
+                ];
+                for (const [blk, pitch] of voices) {
+                    singer.notePitches[blk] = [pitch];
+                    singer.noteOctaves[blk] = [4];
+                    singer.noteCents[blk] = [0];
+                    singer.noteHertz[blk] = [0];
+                    singer.oscList[blk] = false;
+                    singer.noteBeat[blk] = 1;
+                    singer.noteBeatValues[blk] = 1;
+                    singer.noteDrums[blk] = [];
+                    singer.embeddedGraphics[blk] = [];
+                    activityMock.blocks.blockList[blk] = { name: "newnote", connections: [null] };
+                }
+                jest.spyOn(Date, "now").mockReturnValue(5000);
+                const originalTone = global.Tone;
+                global.Tone = { now: () => 1 };
+                activityMock.logo.firstNoteAudioTime = 1;
+                singer.turtleTime = correction;
+                singer.delayedNotes = [
+                    ["middle", 1 / 4, "outer"],
+                    ["inner", 1 / 8, "middle"]
+                ];
+                for (let i = voices.length - 1; i >= 0; i--) {
+                    const [blk, pitch, value] = voices[i];
+                    singer.inNoteBlock = voices.slice(0, i + 1).map(voice => voice[0]);
+                    global.getNote.mockImplementationOnce(() => [pitch, 4]);
+                    Singer.processNote(activityMock, value, false, blk, 0, jest.fn());
+                }
+                expect(
+                    singer.pitchStatus.map(note => [note.notes, note.start, note.endsAt])
+                ).toEqual([
+                    [["G4"], correction, 5125 + correction * 1000],
+                    [["E4"], correction, 5250 + correction * 1000],
+                    [["C4"], correction, 5500 + correction * 1000]
+                ]);
+                expect(singer.turtleTime).toBeCloseTo(0.5 + correction);
+                expect(singer.noteGroupTiming).toBeNull();
+                global.Tone = originalTone;
             }
-            jest.spyOn(Date, "now").mockReturnValue(5000);
-            singer.delayedNotes = [
-                ["middle", 1 / 4],
-                ["inner", 1 / 8]
-            ];
-            for (let i = voices.length - 1; i >= 0; i--) {
-                const [blk, pitch, value] = voices[i];
-                singer.inNoteBlock = voices.slice(0, i + 1).map(voice => voice[0]);
-                global.getNote.mockImplementationOnce(() => [pitch, 4]);
-                Singer.processNote(activityMock, value, false, blk, 0, jest.fn());
-            }
-            expect(singer.pitchStatus.map(note => [note.notes, note.start, note.endsAt])).toEqual([
-                [["G4"], 0, 5125],
-                [["E4"], 0, 5250],
-                [["C4"], 0, 5500]
-            ]);
-            expect(singer.turtleTime).toBeCloseTo(0.5);
-        });
+        );
 
         it("keeps a note nested in another note, which starts at the same time", () => {
             const setUpNote = (blk, pitch) => {
@@ -5602,8 +5613,9 @@ describe("processNote — drum mode parent block traversal null and cycle safety
                 second: { name: "newnote" }
             };
             singer.delayedNotes = [
-                ["first", 1 / 4],
-                ["second", 1 / 4]
+                ["first", 1 / 4, "outer"],
+                ["completedChild", 1 / 8, "first"],
+                ["second", 1 / 4, "outer"]
             ];
             singer.inNoteBlock = ["outer", "second"];
             jest.spyOn(Date, "now").mockReturnValue(5000);

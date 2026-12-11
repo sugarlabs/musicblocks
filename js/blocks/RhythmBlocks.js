@@ -1215,7 +1215,7 @@ function setupRhythmBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
             if (tur.singer.inNoteBlock.length > 0) {
-                tur.singer.delayedNotes.push([blk, value]);
+                tur.singer.delayedNotes.push([blk, value, last(tur.singer.inNoteBlock)]);
             }
             // If we are in the phrasemaker, we need to push a rhythm entry.
             if (logo.inMatrix && value > 0) {
