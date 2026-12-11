@@ -429,4 +429,35 @@ describe("loop frames after a broken while or a calculation", () => {
         expect(log).toEqual(["print 7", "outside", "print 7", "outside"]);
         expect(turtle.queue).toHaveLength(0);
     });
+
+    test("a counted run finishes before it returns, even at the yield threshold", () => {
+        jest.useFakeTimers();
+        // Like Singer.noteCounter: run the counted stack silently on the caller's queue,
+        // with the caller's loop frames set aside, and read the result when it returns.
+        const counter = flowBlock("counter", [null, null], () => {
+            const callerFrames = turtle.loopFrames;
+            turtle.loopFrames = [];
+            turtle.singer.justCounting.push(true);
+            logo.runFromBlockNow(logo, 0, 1, true, [], turtle.queue.length);
+            turtle.singer.justCounting.pop();
+            turtle.loopFrames = callerFrames;
+            log.push("counted");
+            return null;
+        });
+        // The next block step reaches the threshold inside the counted stack.
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+
+        try {
+            run([
+                counter,
+                flowBlock("probe", [null, 2], () => log.push("note 1") && null),
+                flowBlock("probe", [1, null], () => log.push("note 2") && null)
+            ]);
+            jest.runOnlyPendingTimers();
+        } finally {
+            jest.useRealTimers();
+        }
+
+        expect(log).toEqual(["note 1", "note 2", "counted"]);
+    });
 });
