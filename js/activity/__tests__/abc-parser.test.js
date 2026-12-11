@@ -36,9 +36,9 @@ function makeActivity() {
  * Returns the flat block array passed to loadNewBlocks after calling parseABC.
  * Asserts that loadNewBlocks was called exactly once.
  */
-async function parseAndCapture(tune) {
+async function parseAndCapture(tune, source) {
     const activity = makeActivity();
-    await activity.parseABC(tune);
+    await activity.parseABC(tune, source);
     expect(activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
     return activity.blocks.loadNewBlocks.mock.calls[0][0];
 }
@@ -2305,13 +2305,25 @@ describe("octave-transposing ABC clefs", () => {
         ["treble-8", 3],
         ["treble+8", 5],
         ["bass-8", 3],
-        ["bass+8", 5]
+        ["bass+8", 5],
+        ["treble-16", 2]
     ])("imports %s at sounding octave %i", async (clef, octave) => {
         const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
         const original = JSON.stringify(tune);
         const blocks = await parseAndCapture(tune);
         expect(pitchesOf(blocks)).toEqual(["C", "D", "E", "F"].map(name => [name, octave]));
         expect(JSON.stringify(tune)).toBe(original);
+    });
+
+    test("preserves a double-octave upward clef from the ABC source", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C clef=treble+16\nC D E F|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 6],
+            ["D", 6],
+            ["E", 6],
+            ["F", 6]
+        ]);
     });
 
     test("applies inline changes and restores ordinary clef pitch", async () => {
@@ -2358,5 +2370,31 @@ describe("octave-transposing ABC clefs", () => {
                 if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
             }
         }
+    });
+
+    test("preserves a double-octave shift across a tempo split", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-16\nK:C\n" +
+                "[V:1] C [Q:1/4=60] D E F|\n" +
+                "[V:2] G2 A2|"
+        )[0];
+        const splitPitches = pitchesOf(await parseAndCapture(tune)).filter(
+            ([name]) => name === "G"
+        );
+        expect(splitPitches).toEqual([
+            ["G", 2],
+            ["G", 2]
+        ]);
+    });
+
+    test("shifts every chord member for a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-16\n[CEG] F, c'|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["E", 2],
+            ["G", 2],
+            ["F♯", 1],
+            ["C", 4]
+        ]);
     });
 });

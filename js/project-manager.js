@@ -1655,7 +1655,7 @@ class ProjectManager {
                         const tunebook = new ABCJS.parseOnly(abcData);
 
                         debugLog(tunebook);
-                        await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                        await Promise.all(tunebook.map(tune => that.parseABC(tune, abcData)));
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -1851,7 +1851,7 @@ class ProjectManager {
                     const tunebook = new ABCJS.parseOnly(abcData);
 
                     debugLog(tunebook);
-                    await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                    await Promise.all(tunebook.map(tune => that.parseABC(tune, abcData)));
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });
