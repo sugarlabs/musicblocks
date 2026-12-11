@@ -449,6 +449,32 @@ describe("setupMediaBlocks", () => {
             const result = toneBlock.flow();
             expect(result).toBeUndefined();
         });
+
+        it("should preserve palette formBlock config and register macro via makeMacro", () => {
+            const toneBlock = createdBlocks["tone"];
+            expect(toneBlock.config).toEqual({
+                args: 2,
+                defaults: [392, 1000 / 3],
+                argLabels: ["frequency", "duration (MS)"]
+            });
+            expect(typeof toneBlock.macro).toBe("function");
+
+            const expansion = toneBlock.macro(120, 240);
+            expect(expansion[0]).toEqual([0, "drift", 120, 240, [null, 1, 8]]);
+            expect(expansion[1]).toEqual([1, "osctime", 0, 0, [0, 3, 2, 9]]);
+            expect(expansion[6]).toEqual([6, "hertz", 0, 0, [2, 7, null]]);
+            expect(expansion[8]).toEqual([8, "hidden", 0, 0, [0, null]]);
+            expect(expansion[9]).toEqual([9, "hidden", 0, 0, [1, null]]);
+
+            const byId = new Map(expansion.map(blk => [blk[0], blk]));
+            for (const [id, , , , connections] of expansion) {
+                for (const other of connections) {
+                    if (other === null) continue;
+                    expect(byId.has(other)).toBe(true);
+                    expect(byId.get(other)[4]).toContain(id);
+                }
+            }
+        });
     });
 
     describe("ToFrequencyBlock", () => {
