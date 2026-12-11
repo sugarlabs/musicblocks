@@ -13,7 +13,7 @@
 /*
    global
 
-   _, docById, instruments, platformColor, resolveBackendURL, announceToScreenReader
+   _, docById, instruments, platformColor, resolveBackendURL, announceToScreenReader, MultisampleEditor
 */
 /*
     Globals location
@@ -246,6 +246,58 @@ const SamplerUI = {
                     this.tunerSegments = [];
                 }
             };
+
+            const resetRecordingPlayback = () => {
+                this.playback = false;
+                const img = this._playbackBtn.getElementsByTagName("img")[0];
+                if (img) {
+                    img.src = "header-icons/playback.svg";
+                    img.title = _("Playback");
+                    img.alt = _("Playback");
+                }
+                this._playbackBtn.setAttribute("aria-label", _("Playback"));
+            };
+
+            this.pauseForMultisample = () => {
+                this._multisamplePauseGeneration = (this._multisamplePauseGeneration || 0) + 1;
+                this._recordingStartToken = (this._recordingStartToken || 0) + 1;
+                this.pause();
+                this._clearWidgetTimeout(this._restartPitchTimeout);
+                this._restartPitchTimeout = null;
+                stopTuner();
+                this.tuner.stopTuner();
+                this.stopPitchDetection();
+                if (this.audioPreview) this.audioPreview.pause();
+                if (this.is_recording || this.is_recording_starting) {
+                    activity.logo.synth.stopRecording();
+                    this.is_recording = false;
+                    this.is_recording_starting = false;
+                    const img = this._recordBtn.getElementsByTagName("img")[0];
+                    if (img) img.src = "header-icons/mic.svg";
+                    if (this.drawVisualIDs[0]) {
+                        cancelAnimationFrame(this.drawVisualIDs[0]);
+                        this.drawVisualIDs[0] = null;
+                    }
+                }
+                if (this.playback) {
+                    activity.logo.synth.stopPlayBackRecording();
+                    resetRecordingPlayback();
+                }
+                for (const name of [
+                    "electronic synth",
+                    "customsample_" + this.originalSampleName
+                ]) {
+                    const voice = instruments[0]?.[name];
+                    if (voice?.releaseAll) voice.releaseAll();
+                    else voice?.triggerRelease?.();
+                }
+                widgetWindow.getWidgetFrame().inert = true;
+            };
+            const newInstrument = document.createElement("button");
+            newInstrument.type = "button";
+            newInstrument.textContent = _("New multisample instrument…");
+            newInstrument.onclick = () => MultisampleEditor.open(activity, null, newInstrument);
+            widgetWindow._toolbar.append(newInstrument);
 
             this.playBtn = widgetWindow.addButton("play-button.svg", ICONSIZE, _("Play"));
             this.playBtn.onclick = () => {
@@ -660,6 +712,7 @@ const SamplerUI = {
             };
 
             this._playbackBtn.onclick = () => {
+                const generation = this._multisamplePauseGeneration || 0;
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
@@ -687,24 +740,13 @@ const SamplerUI = {
                     }
                     this._playbackBtn.setAttribute("aria-label", _("Stop"));
                     this.playback = true;
-                    this.activity.logo.synth.playRecording(() => {
-                        this.playback = false;
-                        if (img) {
-                            img.src = "header-icons/playback.svg";
-                            img.title = _("Playback");
-                            img.alt = _("Playback");
-                        }
-                        this._playbackBtn.setAttribute("aria-label", _("Playback"));
-                    });
+                    this.activity.logo.synth.playRecording(
+                        resetRecordingPlayback,
+                        () => generation === (this._multisamplePauseGeneration || 0)
+                    );
                 } else {
                     this.activity.logo.synth.stopPlayBackRecording();
-                    this.playback = false;
-                    if (img) {
-                        img.src = "header-icons/playback.svg";
-                        img.title = _("Playback");
-                        img.alt = _("Playback");
-                    }
-                    this._playbackBtn.setAttribute("aria-label", _("Playback"));
+                    resetRecordingPlayback();
                 }
             };
 
