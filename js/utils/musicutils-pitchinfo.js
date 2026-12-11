@@ -47,7 +47,8 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getCurrentEDO, generateNoteNames } = MusicUtilsTemperament;
+    var { getCurrentEDO, generateNoteNames, getTemperament, isTrueEDO, isCustomTemperament } =
+        MusicUtilsTemperament;
     var MusicUtilsPitch =
         (typeof window !== "undefined" && window.MusicUtilsPitch) ||
         (typeof require !== "undefined" ? require("./musicutils-pitch") : {});
@@ -164,7 +165,12 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
     }
     // Remap double sharps/double flats. B𝄪 and C𝄫 cross the B/C boundary, so the octave
     // moves with the name (B𝄪4 is C♯5, C𝄫4 is B♭3).
-    if (pitch.includes(DOUBLESHARP)) {
+    if (getCurrentEDO(temperament) !== 12) {
+        // Outside 12 EDO a double sharp is a step of its own (31 EDO has C♯♯ between C♯
+        // and D♭♭), which the name tables write as two signs. The 12-EDO enharmonic
+        // turned C♯♯ into D.
+        pitch = pitch.replace(DOUBLESHARP, SHARP + SHARP).replace(DOUBLEFLAT, FLAT + FLAT);
+    } else if (pitch.includes(DOUBLESHARP)) {
         pitch = pitch.replace(DOUBLESHARP, "");
         if (pitch === "B") {
             pitch = "C" + SHARP;
@@ -195,6 +201,32 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
             }
         }
     }
+
+    // A temperament with a table of notes (just intonation, the meantones) plays pitch
+    // number n as the nth note of its table above the starting pitch, whatever the offset
+    // (numberToPitch), so its pitch numbers and pitch classes count along that table.
+    const table = (() => {
+        const t = getTemperament(temperament);
+        if (!t || !t.noteLabels || isTrueEDO(temperament) || isCustomTemperament(temperament)) {
+            return null;
+        }
+        const written = name => name.charAt(0) + name.slice(1).replace(/#/g, SHARP);
+        const labels = t.noteLabels.map(written);
+        const index = labels.indexOf(pitch);
+        if (index === -1) {
+            return null;
+        }
+        const start = String(activity?.logo?.synth?.startingPitch || "C4");
+        const startOctave = start.match(/(-?\d+)$/);
+        const startName = startOctave ? start.slice(0, -startOctave[1].length) : start;
+        return {
+            steps: labels.length,
+            index,
+            c: Math.max(labels.indexOf("C"), 0),
+            start: Math.max(labels.indexOf(written(startName).replace(/b/g, FLAT)), 0),
+            startOctave: startOctave ? Number(startOctave[1]) : 4
+        };
+    })();
 
     try {
         switch (type) {
@@ -258,11 +290,17 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                 }
                 return syllable;
             }
-            case "pitch class":
-                return (
-                    (pitchToNumber(pitch, octave, tur.singer.keySignature) - 3) %
-                    getCurrentEDO(temperament)
-                );
+            case "pitch class": {
+                // Steps above the C of the note's octave, counted in the temperament the
+                // note plays in. Measuring in 12-EDO and reducing by the temperament's
+                // step count mixed the two: in 19 EDO, C was 17 and E was 2.
+                const steps = table ? table.steps : getCurrentEDO(temperament);
+                const fromC = table
+                    ? table.index - table.c
+                    : pitchToNumber(pitch, octave, tur.singer.keySignature, temperament) -
+                      pitchToNumber("C", octave, "C major", temperament);
+                return ((fromC % steps) + steps) % steps;
+            }
             case "scalar class":
                 return scaleDegreeToPitchMapping(
                     tur.singer.keySignature,
@@ -298,11 +336,18 @@ var getPitchInfo = function (activity, type, currentNote, tur) {
                 );
             }
             case "pitch number":
-                return _calculate_pitch_number(
-                    pitch,
-                    octave,
-                    tur?.singer?.pitchNumberOffset || 0,
-                    temperament
+                // The number Pitch Number plays this note at, so that the two agree: C4 is
+                // 0 with the default offset. _calculate_pitch_number counts C4 as 60, which
+                // made it 21 here.
+                if (table) {
+                    return (
+                        (Number(octave) - table.startOctave) * table.steps +
+                        ((((table.index - table.start) % table.steps) + table.steps) % table.steps)
+                    );
+                }
+                return (
+                    pitchToNumber(pitch, octave, tur.singer.keySignature, temperament) -
+                    (tur?.singer?.pitchNumberOffset || 0)
                 );
             case "pitch in hertz":
                 // This function ignores cents.
