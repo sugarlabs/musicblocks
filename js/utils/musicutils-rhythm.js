@@ -71,8 +71,13 @@ var reducedFraction = (a, b) => {
                 return Math.max(0, fracLen - exp);
             };
             const scale = Math.pow(10, Math.max(decimalPlaces(a), decimalPlaces(b)));
-            a = Math.round(a * scale);
-            b = Math.round(b * scale);
+            const scaledA = Math.round(a * scale);
+            const scaledB = Math.round(b * scale);
+            if (!Number.isFinite(scale) || !Number.isFinite(scaledA) || !Number.isFinite(scaledB)) {
+                return "0<br>&mdash;<br>1<br><br>";
+            }
+            a = scaledA;
+            b = scaledB;
         }
     }
     const greatestCommonMultiple = (a, b) => {

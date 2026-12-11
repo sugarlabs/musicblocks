@@ -39,6 +39,13 @@ describe("musicutils-rhythm", () => {
         expect(rhythm.reducedFraction(1.5, 3)).toContain("1<br>&mdash;<br>2<br>");
         expect(rhythm.reducedFraction(-0.3, 1)).toBe("-3<br>&mdash;<br>10<br><br>");
         expect(rhythm.reducedFraction(0.000001, 1)).toBe("1<br>&mdash;<br>1000000<br><br>");
+        // Subnormal / extreme exponents whose scaling overflows to Infinity fall back safely.
+        expect(() => rhythm.reducedFraction(1e-309, 1)).not.toThrow();
+        expect(rhythm.reducedFraction(1e-309, 1)).toBe("0<br>&mdash;<br>1<br><br>");
+        expect(() => rhythm.reducedFraction(1, 1e-310)).not.toThrow();
+        expect(rhythm.reducedFraction(1, 1e-310)).toBe("0<br>&mdash;<br>1<br><br>");
+        // Ratios within 1e-7 of a simpler fraction intentionally snap for rhythm display.
+        expect(rhythm.reducedFraction(1.00000001, 1)).toContain("1<br>&mdash;<br>1<br>");
     });
 
     it("falls back instead of crashing on a non-finite or zero note-value pair", () => {
