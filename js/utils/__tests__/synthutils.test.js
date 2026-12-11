@@ -3125,16 +3125,6 @@ describe("Utility Functions (logic-only)", () => {
     });
 
     describe("microphone analyser and recording player lifecycle", () => {
-        let previousDebugLog;
-
-        beforeEach(() => {
-            previousDebugLog = global.debugLog;
-            global.debugLog = jest.fn();
-        });
-
-        afterEach(() => {
-            global.debugLog = previousDebugLog;
-        });
         let savedPlayer, savedTimeout, savedAnalyser, savedMic;
 
         beforeEach(() => {
@@ -4117,7 +4107,8 @@ describe("Utility Functions (logic-only)", () => {
 
         it("safely catches and logs errors when disposing session resources during teardown", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = global.debugLog;
+            const debugSpy = jest.fn();
+            global.debugLog = debugSpy;
 
             const throwingAnalyser = {
                 dispose: jest.fn(() => {
@@ -4166,6 +4157,8 @@ describe("Utility Functions (logic-only)", () => {
                 "Error disposing sampler recorder:",
                 expect.any(Error)
             );
+
+            delete global.debugLog;
         });
 
         it("returns null if an in-flight stop promise rejects", async () => {
@@ -4181,7 +4174,8 @@ describe("Utility Functions (logic-only)", () => {
 
         it("returns null and logs debug without throwing if URL.createObjectURL fails", async () => {
             const Synth = new synthutilsModule.Synth();
-            const debugSpy = global.debugLog;
+            const debugSpy = jest.fn();
+            global.debugLog = debugSpy;
             const origCreate = global.URL.createObjectURL;
             global.URL.createObjectURL = jest.fn(() => {
                 throw new Error("createObjectURL failed");
@@ -4202,6 +4196,7 @@ describe("Utility Functions (logic-only)", () => {
                 );
             } finally {
                 global.URL.createObjectURL = origCreate;
+                delete global.debugLog;
             }
         });
 
@@ -6004,6 +5999,193 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             synth.stopPlayBackRecording();
             expect(synth.player).toBeNull();
         });
+    });
+});
+
+describe("Chord playback", () => {
+    const turtle = "chord-test";
+    let synth;
+    let tone;
+    let sourceTypes;
+    let isCustomTemperament;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        tone = global.Tone;
+        isCustomTemperament = global.isCustomTemperament;
+        global.isCustomTemperament = require("../musicutils").isCustomTemperament;
+        sourceTypes = {
+            "piano": synthInstrumentsSource.piano,
+            "square": synthInstrumentsSource.square,
+            "chord-test-lead": synthInstrumentsSource["chord-test-lead"]
+        };
+        synth = new SynthClass();
+        synth.startAudio = jest.fn().mockResolvedValue();
+        synthInstruments[turtle] = {};
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        global.Tone = tone;
+        global.isCustomTemperament = isCustomTemperament;
+        delete synthInstruments[turtle];
+        for (const [name, source] of Object.entries(sourceTypes)) {
+            if (source) synthInstrumentsSource[name] = source;
+            else delete synthInstrumentsSource[name];
+        }
+    });
+
+    test.each(["square", "chord-test-lead"])(
+        "plays every pitch for %s and keeps the voice for the full duration",
+        async name => {
+            const voice = {
+                toDestination: jest.fn().mockReturnThis(),
+                triggerAttackRelease: jest.fn(),
+                dispose: jest.fn()
+            };
+            global.Tone = { ...tone, PolySynth: jest.fn(() => voice) };
+            const oscillator = new tone.Synth({});
+            oscillator.get = () => ({ oscillator: { type: "square" }, envelope: { sustain: 0.5 } });
+            oscillator.volume = { value: -10 };
+            if (name !== "square") {
+                synthInstrumentsSource[name] = [3, "square"];
+            }
+            synthInstruments[turtle][name] = oscillator;
+
+            synth.playChordOnce(turtle, ["C4", "E4", "G4"], 0.25, name);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(voice.triggerAttackRelease).toHaveBeenCalledWith(["C4", "E4", "G4"], 0.25);
+            await jest.advanceTimersByTimeAsync(249);
+            expect(voice.dispose).not.toHaveBeenCalled();
+            await jest.advanceTimersByTimeAsync(600);
+            expect(voice.dispose).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    test("ignores empty chords without starting audio or triggering notes", () => {
+        const onError = jest.fn();
+        jest.spyOn(synth, "trigger");
+        synth.playChordOnce(turtle, [], 0.25, "piano");
+        synth.sustainChord(turtle, [], "piano", onError)();
+        expect(synth.trigger).not.toHaveBeenCalled();
+        expect(synth.startAudio).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    test("holds sampled pitches on one-cycle loops and releases and disposes every source", async () => {
+        const sampleRate = 48000;
+        const midiToHz = midi => 440 * 2 ** ((midi - 69) / 12);
+        const period = Math.round(sampleRate / midiToHz(60));
+        const wave = Float32Array.from({ length: sampleRate }, (_, i) =>
+            i < sampleRate / 4 ? 0 : Math.sin((2 * Math.PI * i) / period)
+        );
+        const decoded = {
+            get: () => ({
+                sampleRate,
+                length: wave.length,
+                numberOfChannels: 1,
+                getChannelData: () => wave
+            }),
+            dispose: jest.fn()
+        };
+        const output = { toDestination: jest.fn().mockReturnThis(), dispose: jest.fn() };
+        const voices = [];
+        global.Tone = {
+            ...tone,
+            ToneAudioBuffer: { fromUrl: jest.fn().mockResolvedValue(decoded) },
+            Frequency: (value, unit) => {
+                const midi = unit === "midi" ? value : { C4: 60, E4: 64 }[value];
+                return { toMidi: () => midi, toFrequency: () => midiToHz(midi) };
+            },
+            getContext: () => ({
+                rawContext: {
+                    createBuffer: (_, size) => ({ getChannelData: () => new Float32Array(size) })
+                }
+            }),
+            Volume: jest.fn(() => output),
+            ToneBufferSource: jest.fn(options => {
+                const voice = {
+                    options,
+                    connect: jest.fn().mockReturnThis(),
+                    start: jest.fn(),
+                    stop: jest.fn(),
+                    dispose: jest.fn()
+                };
+                voices.push(voice);
+                return voice;
+            })
+        };
+        synth.loadSamples();
+        synth.samples.voice.piano = "piano-sample";
+        synthInstruments[turtle].piano = synth._createSampleSynth(turtle, "piano", "piano");
+        const onError = jest.fn();
+
+        const fromUrl = Tone.ToneAudioBuffer.fromUrl;
+        fromUrl.mockRejectedValueOnce(new Error("Sample decode failed"));
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(Tone.Volume).not.toHaveBeenCalled();
+        expect(voices).toHaveLength(0);
+        onError.mockClear();
+
+        const release = synth.sustainChord(turtle, ["C4", "E4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).not.toHaveBeenCalled();
+        expect(fromUrl).toHaveBeenCalledTimes(2);
+        expect(decoded.dispose).toHaveBeenCalledTimes(1);
+        expect(voices).toHaveLength(2);
+        for (const voice of voices) {
+            const { loop, loopEnd, loopStart } = voice.options;
+            expect(loop).toBe(true);
+            expect(loopStart).toBeGreaterThan(0.24);
+            expect(Math.abs((loopEnd - loopStart) * sampleRate - period)).toBeLessThan(3);
+            expect(voice.start).toHaveBeenCalledTimes(1);
+        }
+        const [cRate, eRate] = voices.map(voice => voice.options.playbackRate);
+        const { loopStart, loopEnd } = voices[0].options;
+        expect(cRate).toBeCloseTo(midiToHz(60) * (loopEnd - loopStart), 6);
+        expect(eRate).toBeCloseTo(midiToHz(64) * (loopEnd - loopStart), 6);
+        expect(eRate / cRate).toBeCloseTo(2 ** (4 / 12), 6);
+
+        release();
+        release();
+        await jest.advanceTimersByTimeAsync(300);
+        expect(output.dispose).toHaveBeenCalledTimes(1);
+        for (const voice of voices) {
+            expect(voice.stop).toHaveBeenCalledTimes(1);
+            expect(voice.dispose).toHaveBeenCalledTimes(1);
+        }
+        wave.fill(0);
+        synthInstruments[turtle].piano = synth._createSampleSynth(turtle, "piano", "piano");
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledTimes(1);
+        expect(voices).toHaveLength(2);
+    });
+
+    test("notifies the panel when instrument disposal cancels sustain setup", async () => {
+        const onError = jest.fn();
+        synth.sustainChord(turtle, ["C4"], "piano", onError);
+        synth.disposeAllInstruments();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(onError).toHaveBeenCalledWith(true);
+    });
+
+    test("cancels a sustain requested before audio is ready", async () => {
+        let ready;
+        synth.startAudio.mockReturnValue(
+            new Promise(resolve => {
+                ready = resolve;
+            })
+        );
+        const onError = jest.fn();
+        const release = synth.sustainChord(turtle, ["C4"], "piano", onError);
+        release();
+        ready();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(synthInstruments[turtle]).toEqual({});
+        expect(onError).not.toHaveBeenCalled();
     });
 });
 

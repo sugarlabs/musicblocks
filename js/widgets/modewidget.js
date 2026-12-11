@@ -1580,22 +1580,54 @@ class ModeWidget {
             candidates.unshift(this._activeEDO);
         }
 
+        const matches = [];
         for (const edo of candidates) {
             const step = 1200 / edo;
             const steps = [];
             let prevStepCount = 0;
-            for (const pitch of pitches) {
-                const stepCount = Math.round(pitch.cents / step);
-                const deviation = Math.abs(pitch.cents - stepCount * step);
-                if (deviation > 0.5 || stepCount <= prevStepCount) break;
+            let maxDeviation = 0;
+            let valid = true;
+            for (let i = 0; i < pitches.length; i++) {
+                const stepCount = Math.round(pitches[i].cents / step);
+                const deviation = Math.abs(pitches[i].cents - stepCount * step);
+                if (deviation > 0.5) {
+                    valid = false;
+                    break;
+                }
+                maxDeviation = Math.max(maxDeviation, deviation);
+                if (stepCount <= prevStepCount) {
+                    valid = false;
+                    break;
+                }
                 steps.push(stepCount - prevStepCount);
                 prevStepCount = stepCount;
             }
-            if (steps.length === pitches.length && prevStepCount === edo) {
-                return { edo, pattern: steps };
+            if (valid && steps.length === pitches.length && prevStepCount === edo) {
+                matches.push({ edo, pattern: steps, maxDeviation });
             }
         }
-        return null;
+
+        if (matches.length === 0) return null;
+
+        const currentMatch = matches.find(match => match.edo === this._activeEDO);
+        if (currentMatch && currentMatch.maxDeviation < 0.5 - 1e-9) {
+            return { edo: currentMatch.edo, pattern: currentMatch.pattern };
+        }
+        if (currentMatch) {
+            // At the tolerance boundary, preserve the finer compatible division
+            // instead of rounding an ambiguous pitch down to the current EDO.
+            const finestMatch = matches.reduce(
+                (best, match) => (match.edo > best.edo ? match : best),
+                matches[0]
+            );
+            return { edo: finestMatch.edo, pattern: finestMatch.pattern };
+        }
+
+        const coarsestMatch = matches.reduce(
+            (best, match) => (match.edo < best.edo ? match : best),
+            matches[0]
+        );
+        return { edo: coarsestMatch.edo, pattern: coarsestMatch.pattern };
     }
 
     _modeExportData() {
