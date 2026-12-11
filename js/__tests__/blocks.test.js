@@ -3390,6 +3390,66 @@ describe("Blocks Foundation", () => {
             });
         });
 
+        // The Dot block hooks the end of its dot onto the block after it
+        // (Logo.setDispatchBlock). Without a hidden block there, a note
+        // after the Dot reads the dotted beat factor before it is reset,
+        // so it plays dotted too.
+        describe("hidden block after a dot", () => {
+            const load = project => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {};
+                for (const name of ["start", "rhythmicdot2", "print", "hidden"]) {
+                    blocks.protoBlockDict[name] = { hasCapability: () => false, dockTypes: [] };
+                }
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._makeNewBlockWithConnections = jest.fn();
+                mockActivity._suppressRefresh = true;
+                mockActivity.errorMsg.mockClear();
+                blocks.loadNewBlocks(project);
+                expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+                return blocks._makeNewBlockWithConnections.mock.calls.map(call => [
+                    call[0],
+                    call[2]
+                ]);
+            };
+
+            const dotStack = next => [
+                [0, "start", 100, 100, [null, 1, null]],
+                [1, "rhythmicdot2", 0, 0, [0, 2, 3, next]],
+                [2, ["number", { value: 1 }], 0, 0, [1]],
+                [3, "print", 0, 0, [1, 4, null]],
+                [4, ["text", { value: "hi" }], 0, 0, [3]]
+            ];
+
+            it("adds one when the dot is last in its stack", () => {
+                const built = load(dotStack(null));
+                expect(built[5]).toEqual(["hidden", [1, null]]);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 5]]);
+            });
+
+            it("puts one between the dot and the block after it", () => {
+                const project = dotStack(5);
+                project.push([5, "print", 0, 0, [1, 6, null]]);
+                project.push([6, ["text", { value: "after" }], 0, 0, [5]]);
+
+                const built = load(project);
+                expect(built[7]).toEqual(["hidden", [1, 5]]);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 7]]);
+                expect(built[5]).toEqual(["print", [7, 6, null]]);
+            });
+
+            it("leaves a dot that already has its hidden block alone", () => {
+                const project = dotStack(5);
+                project.push([5, "hidden", 0, 0, [1, null]]);
+
+                const built = load(project);
+                expect(built).toHaveLength(6);
+                expect(built.filter(([name]) => name === "hidden")).toHaveLength(1);
+                expect(built[1]).toEqual(["rhythmicdot2", [0, 2, 3, 5]]);
+            });
+        });
+
         // The AI Debugger and Reflection windows open when the clamp's flow
         // reaches the hiddennoflow block below it. Without one the window
         // never opened.
