@@ -76,11 +76,20 @@ function setupSensorsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
 
             // Pause the flow while waiting for input
-            tur.doWait(120);
+            tur.doWait(0);
+
+            let queue = logo.inputRequests;
+            if (!queue || queue[0]?.runGeneration !== logo.runGeneration) {
+                const stale = queue || [];
+                queue = [];
+                logo.inputRequests = queue;
+                for (const request of stale.slice()) request.cancel();
+            }
 
             // Display the input form.
             const inputElem = document.createElement("input");
             inputElem.id = "textLabel";
+            inputElem.dataset.inputRequest = "true";
             inputElem.className = "input";
             inputElem.type = "text";
             inputElem.value = "";
@@ -90,9 +99,6 @@ function setupSensorsBlocks(activity) {
             inputElem.style.msUserSelect = "text";
 
             const labelDiv = docById("labelDiv");
-            if (labelDiv) {
-                labelDiv.replaceChildren(inputElem);
-            }
             const cblk = activity.blocks.blockList[blk].connections[1];
             if (cblk !== null && activity.blocks.blockList[cblk]) {
                 inputElem.placeholder = activity.blocks.blockList[cblk].value;
@@ -102,15 +108,45 @@ function setupSensorsBlocks(activity) {
                 inputElem.style.left = turtleObj.container.x + "px";
                 inputElem.style.top = turtleObj.container.y + "px";
             }
-            inputElem.focus();
-
-            if (labelDiv) {
-                labelDiv.classList.add("hasKeyboard");
+            const request = {
+                runGeneration: logo.runGeneration,
+                continuation: null,
+                turtle,
+                show() {
+                    if (labelDiv) {
+                        labelDiv.replaceChildren(inputElem);
+                        labelDiv.classList.add("hasKeyboard");
+                    }
+                    inputElem.focus();
+                }
+            };
+            tur._inputRequest = request;
+            queue.push(request);
+            if (queue.length === 1 || labelDiv?.querySelector?.("input.input") === null) {
+                queue[0].show();
             }
+            const dismiss = () => {
+                inputElem.blur();
+                inputElem.style.display = "none";
+                inputElem.remove();
+                const index = queue.indexOf(request);
+                if (index < 0) return;
+                queue.splice(index, 1);
+                if (index !== 0) return;
+                if (logo.inputRequests !== queue) return;
+                if (queue.length > 0) queue[0].show();
+                else docById("labelDiv")?.classList.remove("hasKeyboard");
+            };
+            request.cancel = dismiss;
 
             // Add a handler to continue the flow after the input.
             function __keyPressed(event) {
-                if (event.key === "Enter") {
+                if (
+                    event.key === "Enter" &&
+                    logo.inputRequests === queue &&
+                    request.runGeneration === logo.runGeneration &&
+                    queue[0] === request
+                ) {
                     // RETURN
                     const value = inputElem.value;
                     if (isNaN(value)) {
@@ -118,13 +154,8 @@ function setupSensorsBlocks(activity) {
                     } else {
                         logo.inputValues[turtle] = parseFloat(value);
                     }
-                    inputElem.blur();
-                    inputElem.style.display = "none";
-                    logo.clearTurtleRun(turtle);
-                    const currentLabelDiv = docById("labelDiv");
-                    if (currentLabelDiv) {
-                        currentLabelDiv.classList.remove("hasKeyboard");
-                    }
+                    dismiss();
+                    if (tur._inputRequest === request) logo.clearTurtleRun(turtle);
                 }
             }
 

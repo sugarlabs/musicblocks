@@ -4271,6 +4271,12 @@ class Block {
      * @returns {void}
      */
     _changeLabel() {
+        const activeInput = docById("labelDiv")?.querySelector?.("input.input");
+        if (activeInput) {
+            activeInput.style.display = "";
+            activeInput.focus();
+            return;
+        }
         const that = this;
         this._capturedInitialValue = this.value;
         this._capturedInitialText = this.text ? this.text.text : null;

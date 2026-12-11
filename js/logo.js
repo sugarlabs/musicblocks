@@ -262,6 +262,7 @@ class Logo {
         this.receivedArg = null;
 
         this.inputValues = {};
+        this.inputRequests = [];
         this.boxes = {};
         this.actions = {};
         this.returns = {};
@@ -1488,6 +1489,16 @@ class Logo {
 
     // ========================================================================
 
+    /** Cancels every queued Input, or only those belonging to one turtle. */
+    cancelInputRequests(turtle) {
+        for (const request of this.inputRequests.slice()) {
+            if (turtle !== undefined && String(request.turtle) !== String(turtle)) continue;
+            request.cancel();
+            const tur = this.turtles.ithTurtle(request.turtle);
+            if (tur._inputRequest === request) tur._inputRequest = null;
+        }
+    }
+
     /**
      * Clears the delay timeout after a successful input, and runs from
      * next block.
@@ -1497,6 +1508,20 @@ class Logo {
      */
     clearTurtleRun(turtle) {
         const tur = this.turtles.ithTurtle(turtle);
+
+        if (tur._inputRequest) {
+            const request = tur._inputRequest;
+            tur._inputRequest = null;
+            if (
+                request.runGeneration === this.runGeneration &&
+                request.continuation &&
+                !this.stopTurtle
+            ) {
+                const { blk, flow, arg } = request.continuation;
+                this.runFromBlock(this, turtle, blk, flow, arg);
+            }
+            return;
+        }
 
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
@@ -1593,6 +1618,7 @@ class Logo {
      * @returns {void}
      */
     stopTurtleRun(turtle) {
+        this.cancelInputRequests(turtle);
         const tur = this.turtles.ithTurtle(turtle);
 
         tur.queue = [];
@@ -1614,6 +1640,8 @@ class Logo {
         tur.butNotThese = {};
 
         tur.runGeneration += 1;
+        tur._inputRequest?.cancel?.();
+        tur._inputRequest = null;
         if (tur.delayTimeout !== null) {
             this._timerManager.clearTimeout(tur.delayTimeout);
             tur.delayTimeout = null;
@@ -1756,6 +1784,7 @@ class Logo {
      * @returns {void}
      */
     doStopTurtles() {
+        this.cancelInputRequests();
         this._stopTurtle = true;
         this.runGeneration += 1;
         this.turtles.markAllAsStopped();
@@ -1865,6 +1894,8 @@ class Logo {
         this.stepQueue = {};
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;
@@ -2047,7 +2078,10 @@ class Logo {
         this._exportNotationFinished = false;
         this._startBlocksPending = false;
 
+        this.cancelInputRequests();
         for (const turtle of this.turtles.turtleList) {
+            turtle._inputRequest?.cancel?.();
+            turtle._inputRequest = null;
             turtle.embeddedGraphicsPending = 0;
             turtle.embeddedGraphicsGeneration += 1;
         }
@@ -2390,6 +2424,19 @@ class Logo {
 
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
+
+        if (tur._inputRequest && tur._inputRequest.runGeneration === logo.runGeneration) {
+            if (tur._inputRequest.continuation) {
+                // Set mouse may dispatch another stack while Input is unanswered.
+                tur.queue.unshift(Queue.obtain(blk, 1, null, receivedArg));
+                for (let i = 0; i < (tur.actionBoundaries?.length || 0); i++) {
+                    tur.actionBoundaries[i]++;
+                }
+            } else {
+                tur._inputRequest.continuation = { blk, flow: isflow, arg: receivedArg };
+            }
+            return;
+        }
 
         // Synchronous fast path for notation exports; yield every 100 transitions.
         if (logo._exportingNotation) {

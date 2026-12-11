@@ -2357,6 +2357,10 @@ describe("setupRhythmActions", () => {
                     activity.logo
                 );
                 activity.logo.doStopTurtles = Logo.prototype.doStopTurtles.bind(activity.logo);
+                activity.logo.inputRequests = [];
+                activity.logo.cancelInputRequests = Logo.prototype.cancelInputRequests.bind(
+                    activity.logo
+                );
                 activity.logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals.bind(
                     activity.logo
                 );

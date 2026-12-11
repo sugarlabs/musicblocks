@@ -133,7 +133,7 @@ function docBySelector(selector) {
  */
 function hideDOMLabel() {
     const textLabel = docById("textLabel");
-    if (textLabel && textLabel.style) {
+    if (textLabel && textLabel.style && textLabel.dataset?.inputRequest !== "true") {
         textLabel.style.display = "none";
     }
 
