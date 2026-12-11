@@ -3053,4 +3053,860 @@ describe("Palettes edge cases", () => {
         palettes.setSize(0);
         expect(palettes.cellSize).toBe(0); // Math.floor(0 * 0.5 + 0.5) = Math.floor(0.5) = 0
     });
+
+    describe("placing a block made from the palette by keyboard", () => {
+        const FLOW = [
+            [0, 0, "out"],
+            [0, 40, "in"]
+        ];
+
+        function makeBlock(name, x, y, { docks = FLOW, connections = [null, null] } = {}) {
+            return {
+                name,
+                trash: false,
+                container: { x, y },
+                docks,
+                connections,
+                width: 100,
+                height: 40,
+                getAccessibleLabel: () => name + " block"
+            };
+        }
+
+        let announced;
+        let blocks;
+
+        beforeEach(() => {
+            announced = [];
+            global.announceToScreenReader = jest.fn(msg => announced.push(msg));
+            global._ = jest.fn(msg => msg);
+            mockActivity.palettes = { paletteWidth: 50 };
+            blocks = {
+                blockList: [],
+                dragGroup: [],
+                findDragGroup: jest.fn(blk => {
+                    blocks.dragGroup = [blk];
+                }),
+                moveBlockRelative: jest.fn((id, dx, dy) => {
+                    blocks.blockList[id].container.x += dx;
+                    blocks.blockList[id].container.y += dy;
+                }),
+                blockMoved: jest.fn(async () => {})
+            };
+            mockActivity.blocks = blocks;
+            palettes.activity = mockActivity;
+        });
+
+        afterEach(() => {
+            delete global.announceToScreenReader;
+        });
+
+        test("the anchor is the last block of the stack the user was in", () => {
+            blocks.blockList = [
+                makeBlock("a", 100, 100, { connections: [null, 1] }),
+                makeBlock("b", 100, 140, { connections: [0, 2] }),
+                makeBlock("c", 100, 180, { connections: [1, null] })
+            ];
+            palettes._lastWorkspaceBlock = 0;
+            expect(palettes._findKeyboardAnchor()).toBe(2);
+        });
+
+        test("from a value block the anchor is its flow block's stack", () => {
+            blocks.blockList = [
+                makeBlock("note", 100, 100, {
+                    docks: [
+                        [0, 0, "out"],
+                        [20, 10, "numberin"],
+                        [0, 40, "in"]
+                    ],
+                    connections: [null, 1, null]
+                }),
+                makeBlock("number", 120, 110, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [0]
+                })
+            ];
+            palettes._lastWorkspaceBlock = 1;
+            expect(palettes._findKeyboardAnchor()).toBe(0);
+        });
+
+        test("there is no anchor without a focused workspace block or for a trashed one", () => {
+            blocks.blockList = [makeBlock("a", 100, 100)];
+            palettes._lastWorkspaceBlock = null;
+            expect(palettes._findKeyboardAnchor()).toBeNull();
+
+            palettes._lastWorkspaceBlock = 0;
+            blocks.blockList[0].trash = true;
+            expect(palettes._findKeyboardAnchor()).toBeNull();
+        });
+
+        test("a new block is attached below the anchor and announced", async () => {
+            blocks.blockList = [
+                makeBlock("anchor", 300, 200),
+                makeBlock("fresh", 10, 10, { connections: [null, null] })
+            ];
+            blocks.blockMoved = jest.fn(async blk => {
+                // The dock rules join it once it sits on the anchor's bottom dock.
+                if (blocks.blockList[blk].container.y === 240) {
+                    blocks.blockList[blk].connections[0] = 0;
+                }
+            });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(1);
+
+            expect(blocks.blockList[1].container).toEqual({ x: 300, y: 240 });
+            expect(blocks.blockList[1].connections[0]).toBe(0);
+            expect(announced).toEqual(["Added fresh block, after anchor block"]);
+            expect(palettes._lastWorkspaceBlock).toBe(1);
+        });
+
+        test("the announcement names the visible block, not the hidden connector ending its stack", async () => {
+            blocks.blockList = [
+                makeBlock("note", 300, 200, { connections: [null, 1] }),
+                makeBlock("hidden", 300, 240, { connections: [0, null] }),
+                makeBlock("fresh", 10, 10)
+            ];
+            blocks.blockMoved = jest.fn(async blk => {
+                if (blocks.blockList[blk].container.y === 280) {
+                    blocks.blockList[blk].connections[0] = 1;
+                }
+            });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(2);
+
+            expect(blocks.blockList[2].connections[0]).toBe(1);
+            expect(announced).toEqual(["Added fresh block, after note block"]);
+        });
+
+        test("a block that does not fit goes to free space on screen, away from other blocks", async () => {
+            blocks.blockList = [
+                makeBlock("anchor", 300, 200),
+                // Sits in the top-left corner where a new block would go first.
+                makeBlock("corner", 120, 20),
+                makeBlock("fresh", 10, 10, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(2);
+
+            const fresh = blocks.blockList[2];
+            expect(fresh.connections[0]).toBeNull();
+            expect(fresh.container.x).toBeGreaterThanOrEqual(100);
+            const corner = blocks.blockList[1].container;
+            const clearOfCorner =
+                fresh.container.x >= corner.x + 100 + 20 || fresh.container.y >= corner.y + 40 + 20;
+            expect(clearOfCorner).toBe(true);
+            expect(fresh.container.y + 40).toBeLessThanOrEqual(600);
+            expect(announced).toEqual(["Added fresh block on its own"]);
+        });
+
+        test("a value block is not moved onto the anchor's bottom dock", async () => {
+            blocks.blockList = [
+                makeBlock("anchor", 300, 200),
+                // Another block's argument sits exactly where the anchor's bottom dock is.
+                makeBlock("number", 300, 240, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                }),
+                makeBlock("fresh", 10, 10, { docks: [[0, 0, "numberout"]], connections: [null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(2);
+
+            // It never visits the anchor's dock at (300, 240), so blockMoved cannot pick up
+            // the argument there.
+            const moves = blocks.moveBlockRelative.mock.calls.map(([, dx, dy]) => [dx, dy]);
+            expect(moves).toHaveLength(1);
+            expect(10 + moves[0][0]).not.toBe(300);
+            expect(blocks.blockMoved).toHaveBeenCalledTimes(1);
+            expect(announced).toEqual(["Added fresh block on its own"]);
+        });
+
+        test("when the visible area is full the block stays on screen instead of going below it", async () => {
+            blocks.blockList = [
+                makeBlock("corner", 120, 20),
+                makeBlock("fresh", 10, 10, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
+
+            await palettes._placeBlockForKeyboard(1);
+
+            const fresh = blocks.blockList[1];
+            expect(fresh.container.y + 40).toBeLessThanOrEqual(100);
+        });
+
+        test("with nothing focused the block still lands on screen", async () => {
+            blocks.blockList = [makeBlock("fresh", 5, 5)];
+            palettes._lastWorkspaceBlock = null;
+
+            await palettes._placeBlockForKeyboard(0);
+
+            expect(blocks.blockList[0].container.x).toBeGreaterThanOrEqual(100);
+            expect(announced).toEqual(["Added fresh block on its own"]);
+        });
+
+        test("Enter on a palette block asks for keyboard placement until the block is made", () => {
+            jest.useFakeTimers();
+            try {
+                const img = document.createElement("img");
+                const row = document.createElement("div");
+                row.appendChild(img);
+                palettes._navSection = "palette";
+                palettes._navPaletteBlockIndex = 0;
+                palettes._getPaletteBlocks = jest.fn(() => [row]);
+                let requestedAtRelease = null;
+                img.addEventListener("mouseup", () => {
+                    requestedAtRelease = palettes._keyboardPlaceRequested;
+                });
+
+                palettes._activateCurrentNavItem([]);
+                expect(palettes._keyboardPlaceRequested).toBe(true);
+
+                jest.advanceTimersByTime(60);
+                expect(requestedAtRelease).toBe(true);
+                expect(palettes._keyboardPlaceRequested).toBe(false);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("a palette block made after a keyboard request is placed by the keyboard rules", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box", defaults: ["box1"] };
+            blocks.blockList = [makeBlock("fresh", 10, 20)];
+            blocks.dragGroup = [0];
+            blocks.makeBlock = jest.fn(() => 0);
+            blocks.checkBounds = jest.fn();
+            blocks.findTopBlock = jest.fn(() => 0);
+            blocks.moveBlock = jest.fn();
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            palettes.pluginMacros = {};
+            palettes._placeBlockForKeyboard = jest.fn().mockResolvedValue(undefined);
+            palettes._keyboardPlaceRequested = true;
+
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+
+            expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(0);
+            expect(blocks.blockMoved).not.toHaveBeenCalled();
+            // The block is not nudged out from under the palette: placement already did that.
+            expect(blocks.moveBlock).not.toHaveBeenCalled();
+            expect(palettes._keyboardPlaceRequested).toBe(false);
+
+            // A mouse drag afterwards keeps the old behaviour.
+            palette._makeBlockFromProtoblock(protoblk, true, "box", null, 10, 20);
+            expect(palettes._placeBlockForKeyboard).toHaveBeenCalledTimes(1);
+            expect(blocks.blockMoved).toHaveBeenCalledWith(0);
+        });
+
+        test("a macro stack made after a keyboard request is placed by the keyboard rules", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "note", defaults: [] };
+            blocks.blockList = [makeBlock("fresh", 10, 20)];
+            blocks.loadNewBlocks = jest.fn();
+            blocks.findTopBlock = jest.fn(() => 0);
+            blocks.moveBlock = jest.fn();
+            blocks.checkBounds = jest.fn();
+            global.blockIsMacro = jest.fn(() => true);
+            global.getMacroExpansion = jest.fn(() => [["note", 0, 10, 20, [null]]]);
+            palettes.pluginMacros = {};
+            palettes._placeBlockForKeyboard = jest.fn().mockResolvedValue(undefined);
+            palettes._keyboardPlaceRequested = true;
+
+            palette._makeBlockFromProtoblock(protoblk, true, "note", null, 10, 20);
+
+            expect(blocks.loadNewBlocks).toHaveBeenCalled();
+            expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(0);
+            expect(blocks.moveBlock).not.toHaveBeenCalled();
+            expect(palettes._keyboardPlaceRequested).toBe(false);
+        });
+
+        test("placement waits for a macro that is still being built", async () => {
+            jest.useFakeTimers();
+            try {
+                blocks.blockList = [makeBlock("fresh", 10, 20)];
+                blocks._loadCounter = 1;
+                let finished = false;
+                const placing = palettes._placeBlockForKeyboard(0).then(() => {
+                    finished = true;
+                });
+
+                await jest.advanceTimersByTimeAsync(120);
+                expect(blocks.blockMoved).not.toHaveBeenCalled();
+                expect(finished).toBe(false);
+
+                blocks._loadCounter = 0;
+                await jest.advanceTimersByTimeAsync(60);
+                await placing;
+                expect(blocks.blockMoved).toHaveBeenCalled();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("after the workspace is panned right the free spot is inside the visible area", async () => {
+            blocks.blockList = [
+                makeBlock("fresh", 1300, 20, {
+                    docks: [[0, 0, "numberout"]],
+                    connections: [null]
+                })
+            ];
+            // The view spans x from 1200 to 2000 once the container is moved by -1200.
+            blocks._getWorkspaceViewport = () => ({ left: 1200, top: 0, right: 2000, bottom: 600 });
+
+            await palettes._placeBlockForKeyboard(0);
+
+            const fresh = blocks.blockList[0];
+            expect(fresh.container.x).toBeGreaterThanOrEqual(1200 + 100);
+            expect(fresh.container.x + 100).toBeLessThanOrEqual(2000);
+        });
+
+        test("a stack undone while placement waited is left alone", async () => {
+            jest.useFakeTimers();
+            try {
+                blocks.blockList = [makeBlock("fresh", 10, 20), makeBlock("anchor", 300, 200)];
+                blocks._loadCounter = 1;
+                palettes._lastWorkspaceBlock = 1;
+                const placing = palettes._placeBlockForKeyboard(0);
+
+                await jest.advanceTimersByTimeAsync(60);
+                blocks.blockList[0].trash = true;
+                blocks._loadCounter = 0;
+                await jest.advanceTimersByTimeAsync(60);
+                await placing;
+
+                expect(blocks.blockMoved).not.toHaveBeenCalled();
+                expect(blocks.moveBlockRelative).not.toHaveBeenCalled();
+                expect(announced).toEqual([]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        describe("moving focus to the new block", () => {
+            let el;
+            let exists;
+            let origGet;
+            beforeEach(() => {
+                jest.useFakeTimers();
+                el = { focus: jest.fn() };
+                exists = false;
+                origGet = document.getElementById;
+                document.getElementById = id => (exists && id === "accessible-block-0" ? el : null);
+                blocks.blockList = [makeBlock("fresh", 10, 20)];
+            });
+            afterEach(() => {
+                document.getElementById = origGet;
+                jest.useRealTimers();
+            });
+
+            test("waits for the accessible element to be made", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                await jest.advanceTimersByTimeAsync(120);
+                expect(el.focus).not.toHaveBeenCalled();
+
+                exists = true;
+                await jest.advanceTimersByTimeAsync(60);
+                expect(el.focus).toHaveBeenCalledTimes(1);
+            });
+
+            test("is not pulled back once the user has moved on to another control", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                // The focusin listener clears this when focus goes anywhere else.
+                palettes._pendingKeyboardFocus = null;
+                exists = true;
+                await jest.advanceTimersByTimeAsync(200);
+                expect(el.focus).not.toHaveBeenCalled();
+            });
+
+            test("gives up after a bounded wait", async () => {
+                await palettes._placeBlockForKeyboard(0);
+                await jest.advanceTimersByTimeAsync(3000);
+                exists = true;
+                await jest.advanceTimersByTimeAsync(500);
+                expect(el.focus).not.toHaveBeenCalled();
+            });
+        });
+
+        describe("when no visible spot is free", () => {
+            // What blockMoved() does to a block dropped near a dock: a compatible one is joined
+            // to, an incompatible one throws it 42 right and 60 down (flow blocks).
+            function realisticBlockMoved(blk) {
+                const me = blocks.blockList[blk];
+                const px = me.container.x + me.docks[0][0];
+                const py = me.container.y + me.docks[0][1];
+                for (const other of blocks.blockList) {
+                    if (other === me) continue;
+                    for (let d = 1; d < other.docks.length; d++) {
+                        const dx = other.container.x + other.docks[d][0] - px;
+                        const dy = other.container.y + other.docks[d][1] - py;
+                        if (dx * dx + dy * dy < 400) {
+                            me.container.x += 42;
+                            me.container.y += 60;
+                            return;
+                        }
+                    }
+                }
+            }
+
+            function crowd(extraDocks = []) {
+                // One block fills the whole visible area. It has an argument input where the
+                // first spot would be, which a flow block cannot join.
+                blocks.blockList = [
+                    makeBlock("target", 120, 20, {
+                        docks: [[0, 0, "out"], [0, 0, "numberin"], ...extraDocks],
+                        connections: [null, 5]
+                    }),
+                    makeBlock("wall", 100, 0, { connections: [null, null] }),
+                    makeBlock("fresh", 10, 10, { connections: [null, null] })
+                ];
+                blocks.blockList[1].width = 700;
+                blocks.blockList[1].height = 100;
+                blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 100 });
+                blocks.blockMoved = jest.fn(async blk => realisticBlockMoved(blk));
+            }
+
+            test("the block is still fully visible after blockMoved has had its say", async () => {
+                crowd();
+
+                await palettes._placeBlockForKeyboard(2);
+
+                const fresh = blocks.blockList[2].container;
+                expect(fresh.x).toBeGreaterThanOrEqual(0);
+                expect(fresh.x + 100).toBeLessThanOrEqual(800);
+                expect(fresh.y).toBeGreaterThanOrEqual(0);
+                expect(fresh.y + 40).toBeLessThanOrEqual(100);
+                // The first spot is next to the target's input, so it was skipped.
+                expect(fresh.x).toBeGreaterThanOrEqual(120 + 30);
+            });
+
+            test("only when nothing visible is safe does it go beside everything", async () => {
+                // Inputs all over the visible area.
+                const carpet = [];
+                for (let x = 0; x <= 800; x += 20) {
+                    for (let y = 0; y <= 100; y += 20) carpet.push([x - 120, y - 20, "numberin"]);
+                }
+                crowd(carpet);
+
+                await palettes._placeBlockForKeyboard(2);
+
+                expect(blocks.blockList[2].container.x).toBeGreaterThanOrEqual(800);
+            });
+        });
+
+        test("an open spot is skipped when another block's dock is right there", async () => {
+            // The block's box is far away, but one of its docks sits at (130, 30).
+            blocks.blockList = [
+                makeBlock("far", 500, 300, {
+                    docks: [
+                        [0, 0, "out"],
+                        [-370, -270, "numberin"]
+                    ],
+                    connections: [null, null]
+                }),
+                makeBlock("fresh", 10, 10, { connections: [null, null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+
+            await palettes._placeBlockForKeyboard(1);
+
+            const fresh = blocks.blockList[1].container;
+            expect(Math.hypot(fresh.x - 130, fresh.y - 30)).toBeGreaterThanOrEqual(30);
+        });
+
+        describe("keeping clear of a dock by the real snapping distance", () => {
+            let saved;
+            beforeEach(() => {
+                saved = [global.MINIMUMDOCKDISTANCE, global.DEFAULTBLOCKSCALE];
+                global.MINIMUMDOCKDISTANCE = 400;
+                global.DEFAULTBLOCKSCALE = 1.5;
+            });
+            afterEach(() => {
+                [global.MINIMUMDOCKDISTANCE, global.DEFAULTBLOCKSCALE] = saved;
+                if (saved[0] === undefined) delete global.MINIMUMDOCKDISTANCE;
+                if (saved[1] === undefined) delete global.DEFAULTBLOCKSCALE;
+            });
+
+            // The first spot is at (120, 20). A numeric input of another block sits 31 away.
+            async function placeWithScale(scale) {
+                blocks.blockScale = scale;
+                blocks.blockList = [
+                    makeBlock("far", 500, 300, {
+                        docks: [
+                            [0, 0, "out"],
+                            [151 - 500, 20 - 300, "numberin"]
+                        ],
+                        connections: [null, 5]
+                    }),
+                    makeBlock("fresh", 10, 10, {
+                        docks: [[0, 0, "numberout"]],
+                        connections: [null]
+                    })
+                ];
+                blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+                await palettes._placeBlockForKeyboard(1);
+                return blocks.blockList[1].container;
+            }
+
+            test("at the largest block scale a dock 31 units away is too close", async () => {
+                // blockMoved() snaps to a compatible dock up to about 32.7 units away here.
+                const spot = await placeWithScale(4);
+                expect(Math.hypot(spot.x - 151, spot.y - 20)).toBeGreaterThan(33);
+            });
+
+            test("at the default scale the same dock is far enough", async () => {
+                const spot = await placeWithScale(1.5);
+                expect(spot.x).toBe(120);
+            });
+        });
+
+        test("a stack that ends in Stop is not an anchor, so nothing is added before the Stop", () => {
+            const stopDocks = [
+                [0, 0, "out"],
+                [0, 40, "unavailable"]
+            ];
+            blocks.blockList = [
+                makeBlock("a", 100, 100, { connections: [null, 1] }),
+                makeBlock("stop", 100, 140, { docks: stopDocks, connections: [0, null] })
+            ];
+            palettes._lastWorkspaceBlock = 0;
+            expect(palettes._findKeyboardAnchor()).toBeNull();
+        });
+
+        test("a block whose bottom is empty stays the anchor", () => {
+            blocks.blockList = [makeBlock("a", 100, 100, { connections: [null, null] })];
+            palettes._lastWorkspaceBlock = 0;
+            expect(palettes._findKeyboardAnchor()).toBe(0);
+        });
+
+        test("the free spot clears every block of a macro, not just its root", async () => {
+            blocks.blockList = [
+                // Another block where a 100x40 root alone would fit first.
+                makeBlock("other", 120, 80, { connections: [null, null] }),
+                makeBlock("root", 10, 10, { connections: [null, 2] }),
+                makeBlock("child", 10, 50, { connections: [1, null] })
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            blocks.findDragGroup = jest.fn(() => {
+                blocks.dragGroup = [1, 2];
+            });
+            // A lone root fits at the top, and its child would then sit on "other".
+            await palettes._placeBlockForKeyboard(1);
+
+            const root = blocks.blockList[1];
+            const child = blocks.blockList[2];
+            const overlaps = (a, b) =>
+                a.container.x < b.container.x + 100 &&
+                a.container.x + 100 > b.container.x &&
+                a.container.y < b.container.y + 40 &&
+                a.container.y + 40 > b.container.y;
+            expect(overlaps(root, blocks.blockList[0])).toBe(false);
+            expect(overlaps(child, blocks.blockList[0])).toBe(false);
+            expect(child.container.y - root.container.y).toBe(40);
+        });
+
+        test("the free spot allows for a block of a macro that is wider than its root", async () => {
+            const wide = makeBlock("wide", 10, 50, { connections: [1, null] });
+            wide.width = 300;
+            blocks.blockList = [
+                // Clear of a 100-wide root at the first spot, but not of a 300-wide group.
+                makeBlock("other", 380, 70, { connections: [null, null] }),
+                makeBlock("root", 10, 10, { connections: [null, 2] }),
+                wide
+            ];
+            blocks._getWorkspaceViewport = () => ({ left: 0, top: 0, right: 800, bottom: 600 });
+            blocks.findDragGroup = jest.fn(() => {
+                blocks.dragGroup = [1, 2];
+            });
+
+            await palettes._placeBlockForKeyboard(1);
+
+            const { x, y } = blocks.blockList[2].container;
+            const other = blocks.blockList[0].container;
+            const apart =
+                x + 300 <= other.x || x >= other.x + 100 || y + 40 <= other.y || y >= other.y + 40;
+            expect(apart).toBe(true);
+        });
+
+        test("keyboard navigation to another control cancels the pending focus", () => {
+            const origDocById = global.docById;
+            global.docById = () => ({ setAttribute: jest.fn(), addEventListener: jest.fn() });
+            const addSpy = jest.spyOn(document, "addEventListener");
+            try {
+                palettes._setupPaletteKeyboardNav();
+                const onFocusIn = addSpy.mock.calls.find(([type]) => type === "focusin")[1];
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "search" } });
+                expect(palettes._pendingKeyboardFocus).toBeNull();
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "accessible-block-4" } });
+                expect(palettes._pendingKeyboardFocus).toBeNull();
+
+                palettes._pendingKeyboardFocus = 3;
+                onFocusIn({ target: { id: "accessible-block-3" } });
+                expect(palettes._pendingKeyboardFocus).toBe(3);
+            } finally {
+                addSpy.mockRestore();
+                global.docById = origDocById;
+            }
+        });
+
+        describe("a macro asked for while another load is running", () => {
+            let handlers;
+            beforeEach(() => {
+                handlers = {};
+                global.pubsub = {
+                    on: jest.fn((name, fn) => {
+                        handlers[name] = fn;
+                    }),
+                    off: jest.fn()
+                };
+            });
+            afterEach(() => {
+                delete global.pubsub;
+            });
+
+            function setup(loadInProgress) {
+                palettes.add("test");
+                const palette = palettes.dict.test;
+                blocks.blockList = [makeBlock("old", 10, 20)];
+                blocks._loadInProgress = loadInProgress;
+                blocks.loadNewBlocks = jest.fn(() => 7);
+                blocks.findTopBlock = jest.fn(i => i);
+                blocks.moveBlock = jest.fn();
+                blocks.checkBounds = jest.fn();
+                global.blockIsMacro = jest.fn(() => true);
+                global.getMacroExpansion = jest.fn(() => [["note", 0, 10, 20, [null]]]);
+                palettes.pluginMacros = {};
+                palettes._placeBlockForKeyboard = jest.fn().mockResolvedValue(undefined);
+                palettes._keyboardPlaceRequested = true;
+                palette._makeBlockFromProtoblock(
+                    { name: "note", defaults: [] },
+                    true,
+                    "note",
+                    null,
+                    10,
+                    20
+                );
+            }
+
+            test("is placed from its own root once its load finishes, not the stack found at once", () => {
+                setup(true);
+                // Nothing is placed yet: the stack that exists now belongs to something else.
+                expect(palettes._placeBlockForKeyboard).not.toHaveBeenCalled();
+
+                // Another load finishing does not trigger it.
+                handlers.finishedLoading({ token: 3 });
+                expect(palettes._placeBlockForKeyboard).not.toHaveBeenCalled();
+
+                // Its own load finishes and its blocks are the last ones in the list.
+                blocks.blockList.push(makeBlock("macro-root", 10, 20));
+                handlers.finishedLoading({ token: 7 });
+                expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(1);
+                expect(global.pubsub.off).toHaveBeenCalledWith(
+                    "finishedLoading",
+                    handlers.finishedLoading
+                );
+            });
+
+            describe("two macros queued behind a running load", () => {
+                let listeners;
+                let placed;
+                let stackA;
+                let palette;
+                const emit = (name, data) =>
+                    (listeners[name] || []).slice().forEach(fn => fn(data));
+                const makeStack = () => ({
+                    ...makeBlock("macro", 300, 300),
+                    collapseToggle: jest.fn()
+                });
+
+                beforeEach(() => {
+                    jest.useFakeTimers();
+                    listeners = {};
+                    global.pubsub = {
+                        on: jest.fn((name, fn) => {
+                            (listeners[name] = listeners[name] || []).push(fn);
+                        }),
+                        off: jest.fn((name, fn) => {
+                            listeners[name] = (listeners[name] || []).filter(f => f !== fn);
+                        })
+                    };
+                    stackA = { ...makeBlock("earlier", 300, 100), collapseToggle: jest.fn() };
+                    blocks.blockList = [stackA];
+                    blocks._loadInProgress = true;
+                    let token = 6;
+                    blocks.loadNewBlocks = jest.fn(() => ++token);
+                    blocks.findTopBlock = jest.fn(i => i);
+                    blocks.moveBlock = jest.fn();
+                    blocks.checkBounds = jest.fn();
+                    blocks.actionHistory = [];
+                    blocks.redoActionHistory = [];
+                    blocks.isUndoingOrRedoing = false;
+                    mockActivity.macroDict = { m: [[0, "raw", 0, 0, [null]]] };
+                    global.blockIsMacro = jest.fn(() => false);
+                    global.getMacroExpansion = jest.fn(() => null);
+                    palettes.pluginMacros = {};
+                    placed = [];
+                    palettes._placeBlockForKeyboard = jest.fn(async blk => {
+                        placed.push(blk);
+                    });
+                    palettes.add("myblocks");
+                    palette = palettes.dict.myblocks;
+                    palette.name = "myblocks";
+                    palette.activity = mockActivity;
+                    palettes.activity = mockActivity;
+                });
+
+                afterEach(() => {
+                    jest.useRealTimers();
+                });
+
+                const addMacro = () => {
+                    palettes._keyboardPlaceRequested = true;
+                    palette._makeBlockFromProtoblock(
+                        { name: "macro_m" },
+                        true,
+                        "macro_m",
+                        null,
+                        10,
+                        20
+                    );
+                };
+
+                test("each one is placed, collapsed and undone as its own stack", () => {
+                    addMacro();
+                    addMacro();
+                    // Neither has any blocks yet, and nothing may act on the earlier stack.
+                    expect(placed).toEqual([]);
+                    expect(blocks.actionHistory).toEqual([]);
+
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+                    blocks.blockList.push(makeStack());
+                    // The user adds an unrelated block before the second macro's load completes,
+                    // so the last block in the workspace is not the macro's.
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 8, firstBlock: 2 });
+
+                    expect(placed).toEqual([1, 2]);
+                    expect(blocks.actionHistory).toEqual([
+                        { type: "restore", blockId: 1 },
+                        { type: "restore", blockId: 2 }
+                    ]);
+                    jest.advanceTimersByTime(500);
+                    expect(blocks.blockList[1].collapseToggle).toHaveBeenCalledTimes(1);
+                    expect(blocks.blockList[2].collapseToggle).toHaveBeenCalledTimes(1);
+                    expect(stackA.collapseToggle).not.toHaveBeenCalled();
+                    expect(blocks.blockList[3].collapseToggle).not.toHaveBeenCalled();
+
+                    // One Undo takes back the last thing added to the history: the second macro.
+                    const undone = blocks.actionHistory[blocks.actionHistory.length - 1];
+                    blocks.blockList[undone.blockId].trash = true;
+                    expect(blocks.blockList.map(b => b.trash)).toEqual([false, false, true, false]);
+                    expect(listeners.finishedLoading).toEqual([]);
+                    expect(listeners.loadFailed).toEqual([]);
+                });
+
+                test("a collapse the user made before the timer fires is left alone", () => {
+                    addMacro();
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+
+                    // The user collapses the new stack with the keyboard before 500 ms.
+                    blocks.blockList[1].collapsed = true;
+                    jest.advanceTimersByTime(500);
+
+                    expect(blocks.blockList[1].collapseToggle).not.toHaveBeenCalled();
+                });
+
+                test("a stack undone before the collapse timer fires is not toggled", () => {
+                    addMacro();
+                    blocks.blockList.push(makeStack());
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+
+                    blocks.blockList[1].trash = true;
+                    jest.advanceTimersByTime(500);
+
+                    expect(blocks.blockList[1].collapseToggle).not.toHaveBeenCalled();
+                });
+
+                test("a load that fails leaves nothing behind", () => {
+                    addMacro();
+                    emit("loadFailed", { token: 7 });
+                    emit("finishedLoading", { token: 7, firstBlock: 1 });
+
+                    expect(placed).toEqual([]);
+                    expect(blocks.actionHistory).toEqual([]);
+                    expect(listeners.finishedLoading).toEqual([]);
+                    expect(listeners.loadFailed).toEqual([]);
+                });
+            });
+
+            test("is placed at once when nothing else is loading", () => {
+                setup(false);
+                expect(global.pubsub.on).not.toHaveBeenCalled();
+                expect(palettes._placeBlockForKeyboard).toHaveBeenCalledWith(0);
+            });
+        });
+
+        test("placing a block leaves the start of a drag in progress alone", async () => {
+            blocks.blockList = [makeBlock("anchor", 300, 200), makeBlock("fresh", 10, 10)];
+            blocks.dragStartX = 55;
+            blocks.dragStartY = 66;
+            const seen = [];
+            blocks.blockMoved = jest.fn(async () => {
+                seen.push([blocks.dragStartX, blocks.dragStartY]);
+                // The real blockMoved() clears them as it records an undo step.
+                blocks.dragStartX = undefined;
+                blocks.dragStartY = undefined;
+            });
+            palettes._lastWorkspaceBlock = 0;
+
+            await palettes._placeBlockForKeyboard(1);
+
+            // blockMoved() was not handed the other gesture's start, and the drag keeps it.
+            expect(seen.length).toBeGreaterThan(0);
+            expect(seen.every(([x, y]) => x === undefined && y === undefined)).toBe(true);
+            expect(blocks.dragStartX).toBe(55);
+            expect(blocks.dragStartY).toBe(66);
+        });
+
+        test("focusing a workspace block is remembered as the place to add the next one", () => {
+            const origDocById = global.docById;
+            global.docById = () => ({ setAttribute: jest.fn(), addEventListener: jest.fn() });
+            const addSpy = jest.spyOn(document, "addEventListener");
+            try {
+                palettes._setupPaletteKeyboardNav();
+                const call = addSpy.mock.calls.find(([type]) => type === "focusin");
+                expect(call).toBeDefined();
+                const onFocusIn = call[1];
+
+                onFocusIn({ target: { id: "somewhere-else" } });
+                expect(palettes._lastWorkspaceBlock).toBeNull();
+                onFocusIn({ target: { id: "accessible-block-7" } });
+                expect(palettes._lastWorkspaceBlock).toBe(7);
+                onFocusIn({ target: { id: "somewhere-else" } });
+                expect(palettes._lastWorkspaceBlock).toBe(7);
+            } finally {
+                addSpy.mockRestore();
+                global.docById = origDocById;
+            }
+        });
+    });
 });
