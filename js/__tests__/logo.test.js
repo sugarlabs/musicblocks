@@ -4294,6 +4294,19 @@ describe("Logo runCalculation", () => {
         expect(logo.returns[0]).toEqual([]);
     });
 
+    test("does not return an old value when a nested Do's value is read with returnValue", () => {
+        logo.returns[0] = [7];
+        jest.spyOn(logo, "runFromBlockNow").mockImplementation(() => {
+            // A Do inside the action returns 3 (its Return doesn't mark this
+            // Calculate), then returnValue reads it: [7] -> [7, 3] -> [7]
+            logo.returns[0].push(3);
+            logo.returns[0].pop();
+        });
+
+        expect(logo.runCalculation(0, 0, [])).toBeUndefined();
+        expect(logo.returns[0]).toEqual([7]);
+    });
+
     test("does not count a Return reached by a nested Calculate", () => {
         logo.blockList = [makeFlowBlock("print"), returnBlock(3)];
         jest.spyOn(logo, "runFromBlockNow").mockImplementation((_, turtle, blk) => {

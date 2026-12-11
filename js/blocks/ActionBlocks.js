@@ -91,7 +91,12 @@ function setupActionBlocks(activity) {
         flow(args, logo, turtle) {
             if (args.length === 1) {
                 logo.returns[turtle].push(args[0]);
-                logo.returned[turtle] = true;
+                // A Do inside the action adds an action boundary. A Return
+                // reached under one belongs to that Do, not to a Calculate.
+                const { actionBoundaries } = activity.turtles.ithTurtle(turtle);
+                if (!actionBoundaries || actionBoundaries.length === 0) {
+                    logo.returned[turtle] = true;
+                }
             }
             return [null, null, true];
         }
