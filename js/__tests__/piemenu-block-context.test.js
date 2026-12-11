@@ -618,3 +618,139 @@ describe("piemenuBlockContext Mute and Solo", () => {
         }
     );
 });
+
+describe("piemenuBlockContext Play from here", () => {
+    const midStackBlock = (overrides = {}) => {
+        const block = makeBlock({
+            isArgBlock: jest.fn(() => false),
+            isArgumentLikeBlock: jest.fn(() => false),
+            ...overrides
+        });
+        block.activity.logo = {
+            runGeneration: 1,
+            runLogoCommands: jest.fn(),
+            doStopTurtles: jest.fn(() => {
+                block.activity.logo.runGeneration += 1;
+            }),
+            _timerManager: { setTimeout: jest.fn(fn => fn()) }
+        };
+        block.activity.turtles = { running: jest.fn(() => false) };
+        block.activity.toolbar = { highlightStop: jest.fn() };
+        return block;
+    };
+
+    test("shows Play from here for mid-stack flow blocks and runs from that block", () => {
+        const block = midStackBlock();
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        expect(wheel.initWheel).toHaveBeenCalledWith(
+            expect.arrayContaining(["imgsrc:header-icons/play-button.svg"])
+        );
+        expect(wheel.navItems[4].setTooltip).toHaveBeenCalledWith("Play from here");
+        expect(wheel.navItems[4].navSlice.node.getAttribute("aria-label")).toBe("Play from here");
+
+        wheel.navItems[4].navigateFunction();
+
+        expect(getDomElement("contextWheelDiv").style.display).toBe("none");
+        expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
+        expect(block.activity.toolbar.highlightStop).toHaveBeenCalledWith(
+            platformColor.stopIconcolor
+        );
+    });
+
+    test("shows Play from here for executable twoarg and argclamp flow blocks", () => {
+        const pitchBlock = midStackBlock();
+        pitchBlock.blocks.blockList["active-id"].protoblock.style = "twoarg";
+        pitchBlock.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "out",
+            "numberin",
+            "numberin",
+            "in"
+        ];
+
+        const namedDoArgBlock = midStackBlock();
+        namedDoArgBlock.blocks.blockList["active-id"].protoblock.style = "argclamp";
+        namedDoArgBlock.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "out",
+            "numberin",
+            "in",
+            "in"
+        ];
+
+        const doArgBlock = midStackBlock({ isArgumentLikeBlock: jest.fn(() => true) });
+        doArgBlock.blocks.blockList["active-id"].protoblock.dockTypes = ["out", "numberin", "in"];
+
+        piemenuBlockContext(pitchBlock);
+        piemenuBlockContext(namedDoArgBlock);
+        piemenuBlockContext(doArgBlock);
+
+        for (const wheel of global.wheelnav.mock.instances) {
+            expect(wheel.initWheel).toHaveBeenCalledWith(
+                expect.arrayContaining(["imgsrc:header-icons/play-button.svg"])
+            );
+        }
+    });
+
+    test("stops running turtles before playing from a mid-stack block", () => {
+        const block = midStackBlock();
+        block.activity.turtles.running.mockReturnValue(true);
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        wheel.navItems[4].navigateFunction();
+
+        expect(block.activity.logo.doStopTurtles).toHaveBeenCalled();
+        expect(block.activity.logo._timerManager.setTimeout).toHaveBeenCalledWith(
+            expect.any(Function),
+            250
+        );
+        expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
+    });
+
+    test("discards delayed launch if a newer run starts during the 250ms delay", () => {
+        jest.useFakeTimers();
+        const block = midStackBlock();
+        block.activity.turtles.running.mockReturnValue(true);
+        block.activity.logo._timerManager = null;
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        wheel.navItems[4].navigateFunction();
+
+        // Simulate user starting a newer run before the 250ms timeout fires.
+        block.activity.logo.runGeneration += 1;
+        jest.advanceTimersByTime(250);
+
+        expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test("hides Play from here for top blocks, trashed blocks, and reporter/arg blocks", () => {
+        const topBlk = midStackBlock({
+            blocks: { findTopBlock: jest.fn(() => "active-id") }
+        });
+        const trashedBlk = midStackBlock({ trash: true });
+        const argBlk = midStackBlock({ isArgBlock: jest.fn(() => true) });
+        const styleValBlk = midStackBlock();
+        styleValBlk.blocks.blockList["active-id"].protoblock.style = "value";
+        const reporterDockBlk = midStackBlock();
+        reporterDockBlk.blocks.blockList["active-id"].protoblock.dockTypes = [
+            "numberout",
+            "numberin"
+        ];
+
+        for (const blk of [topBlk, trashedBlk, argBlk, styleValBlk, reporterDockBlk]) {
+            piemenuBlockContext(blk);
+        }
+
+        for (const wheel of global.wheelnav.mock.instances) {
+            expect(wheel.initWheel).toHaveBeenCalledWith(
+                expect.not.arrayContaining(["imgsrc:header-icons/play-button.svg"])
+            );
+        }
+    });
+});

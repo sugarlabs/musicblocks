@@ -110,6 +110,32 @@ const piemenuBlockContext = block => {
         soloButton = labels.length - 1;
     }
 
+    const activeBlockEntry = block.blocks.blockList[blockBlock];
+    const protoblock = (activeBlockEntry && activeBlockEntry.protoblock) || block.protoblock || {};
+    const blockStyle = protoblock.style;
+    const dockTypes = Array.isArray(protoblock.dockTypes) ? protoblock.dockTypes : [];
+    const isReporter =
+        (typeof block.isArgBlock === "function" && block.isArgBlock()) ||
+        ["value", "arg", "argclamparg"].includes(blockStyle) ||
+        (dockTypes.length > 0 && dockTypes[0] !== "out");
+    const isTrashed = !!(block.trash || (activeBlockEntry && activeBlockEntry.trash));
+    const canPlayFromHere =
+        topBlock !== null &&
+        topBlock !== undefined &&
+        blockBlock !== topBlock &&
+        !isReporter &&
+        !isTrashed &&
+        !!(
+            block.activity &&
+            block.activity.logo &&
+            typeof block.activity.logo.runLogoCommands === "function"
+        );
+    let playFromHereButton = null;
+    if (canPlayFromHere) {
+        labels.push("imgsrc:header-icons/play-button.svg");
+        playFromHereButton = labels.length - 1;
+    }
+
     const message = block.blocks.blockList[block.blocks.activeBlock].protoblock.helpString;
 
     let helpButton;
@@ -160,6 +186,42 @@ const piemenuBlockContext = block => {
             wheelItem.navItem.forEach(applyAriaLabel);
         }
     };
+
+    if (playFromHereButton !== null) {
+        //.TRANS: run the stack starting from this block
+        const playFromHereLabel = _("Play from here");
+        wheel.navItems[playFromHereButton].setTooltip(playFromHereLabel);
+        setWheelItemAriaLabel(wheel.navItems[playFromHereButton], playFromHereLabel);
+        wheel.navItems[playFromHereButton].navigateFunction = () => {
+            docById("contextWheelDiv").style.display = "none";
+            const runFromHere = () => {
+                that.activity.logo.runLogoCommands(blockBlock);
+                if (
+                    that.activity.toolbar &&
+                    typeof that.activity.toolbar.highlightStop === "function"
+                ) {
+                    that.activity.toolbar.highlightStop(platformColor.stopIconcolor);
+                }
+            };
+            if (that.activity.turtles && that.activity.turtles.running()) {
+                that.activity.logo.doStopTurtles();
+                const runGeneration = that.activity.logo.runGeneration;
+                const guardedRunFromHere = () => {
+                    if (that.activity.logo.runGeneration === runGeneration) {
+                        runFromHere();
+                    }
+                };
+                const timerManager = that.activity.logo._timerManager;
+                if (timerManager && typeof timerManager.setTimeout === "function") {
+                    timerManager.setTimeout(guardedRunFromHere, 250);
+                } else {
+                    setTimeout(guardedRunFromHere, 250);
+                }
+            } else {
+                runFromHere();
+            }
+        };
+    }
 
     if (mouse) {
         //.TRANS: play this mouse silently, or hear it again

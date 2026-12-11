@@ -5778,4 +5778,104 @@ describe("Logo.processSpeak", () => {
             expect(tur.queue).toEqual([]);
         });
     });
+
+    describe("_resolveTurtleForBlock and mid-stack runLogoCommands", () => {
+        test("resolves the owning mouse via findTopBlock for a mid-stack or nested block", () => {
+            const turtle0 = { inTrash: false };
+            const turtle1 = { inTrash: false };
+            logo.turtles.getTurtleCount = jest.fn(() => 2);
+            logo.turtles.getTurtle = jest.fn(i => (i === 1 ? turtle1 : turtle0));
+            logo.blocks.findTopBlock = jest.fn(() => 0);
+            logo.blockList = [
+                { name: "start", value: 1 },
+                { name: "repeat", value: 4 },
+                { name: "note", value: null }
+            ];
+
+            expect(logo._resolveTurtleForBlock(2)).toBe(1);
+            expect(logo.blocks.findTopBlock).toHaveBeenCalledWith(2);
+        });
+
+        test("falls back safely to the first non-trashed turtle for Action or trashed owners", () => {
+            const turtle0 = { inTrash: true };
+            const turtle1 = { inTrash: false };
+            logo.turtles.getTurtleCount = jest.fn(() => 2);
+            logo.turtles.getTurtle = jest.fn(i => (i === 1 ? turtle1 : turtle0));
+            logo.blocks.findTopBlock = jest.fn(() => 0);
+            logo.blockList = [
+                { name: "action", value: null },
+                { name: "note", value: null }
+            ];
+
+            expect(logo._resolveTurtleForBlock(1)).toBe(1);
+
+            logo.blockList = [
+                { name: "start", value: 0 },
+                { name: "note", value: null }
+            ];
+            expect(logo._resolveTurtleForBlock(1)).toBe(1);
+        });
+
+        test("runLogoCommands(startHere) creates a turtle when none exist and runs on it", () => {
+            const baseTurtle = logo.turtles.ithTurtle(0);
+            const createdTurtle = {
+                ...baseTurtle,
+                singer: { ...baseTurtle.singer },
+                painter: { ...baseTurtle.painter },
+                inTrash: false,
+                running: false
+            };
+            logo.turtles.turtleList = [];
+            logo.turtles.turtleCount = jest.fn(() => logo.turtles.turtleList.length);
+            logo.turtles.getTurtleCount = jest.fn(() => logo.turtles.turtleList.length);
+            logo.turtles.addTurtle = jest.fn(() => {
+                logo.turtles.turtleList.push(createdTurtle);
+                return createdTurtle;
+            });
+            logo.turtles.getTurtle = jest.fn(i => logo.turtles.turtleList[i]);
+            logo.turtles.ithTurtle = jest.fn(i => logo.turtles.turtleList[i]);
+            logo.blocks.findTopBlock = jest.fn(() => 0);
+            logo.blockList = [
+                { name: "note", value: null, trash: false, connections: [null, null] }
+            ];
+            logo.blocks.blockList = logo.blockList;
+            const runSpy = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+            logo.runLogoCommands(0, null);
+
+            expect(logo.turtles.addTurtle).toHaveBeenCalledWith(null);
+            expect(runSpy).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+            expect(createdTurtle.running).toBe(true);
+            runSpy.mockRestore();
+        });
+
+        test("runLogoCommands(startHere) runs from mid-stack block on the resolved mouse", () => {
+            const baseTurtle = logo.turtles.ithTurtle(0);
+            const turtle0 = { ...baseTurtle, inTrash: false, running: false };
+            const turtle1 = {
+                ...baseTurtle,
+                singer: { ...baseTurtle.singer },
+                painter: { ...baseTurtle.painter },
+                inTrash: false,
+                running: false
+            };
+            logo.turtles.getTurtleCount = jest.fn(() => 2);
+            logo.turtles.getTurtle = jest.fn(i => (i === 1 ? turtle1 : turtle0));
+            logo.turtles.ithTurtle = jest.fn(i => (i === 1 ? turtle1 : turtle0));
+            logo.turtles.turtleList = [turtle0, turtle1];
+            logo.blocks.findTopBlock = jest.fn(() => 0);
+            logo.blockList = [
+                { name: "start", value: 1, trash: false, connections: [null, 1] },
+                { name: "note", value: null, trash: false, connections: [0, null] }
+            ];
+            logo.blocks.blockList = logo.blockList;
+            const runSpy = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+            logo.runLogoCommands(1, null);
+
+            expect(runSpy).toHaveBeenCalledWith(logo, 1, 1, 0, null);
+            expect(turtle1.running).toBe(true);
+            runSpy.mockRestore();
+        });
+    });
 });
