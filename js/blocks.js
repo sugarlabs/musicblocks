@@ -6395,8 +6395,10 @@ class Blocks {
                     /** box name: whether only tuning selections read it */
                     const tuningBoxes = new Map();
                     blockObjs.forEach((blkData, i) => {
-                        if (["namedbox", "box"].includes(blockName(blkData))) {
-                            const box = boxOf(blkData);
+                        const box = ["namedbox", "box"].includes(blockName(blkData))
+                            ? boxOf(blkData)
+                            : null;
+                        if (box !== null && box !== undefined) {
                             const parent = blockObjs[blkData[4][0]];
                             tuningBoxes.set(
                                 box,

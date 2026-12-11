@@ -4254,6 +4254,20 @@ describe("Blocks Foundation", () => {
                 expect(project[stored][1][1]).toEqual({ value: "custom1" });
             });
 
+            it("leaves a stored text name alone when its box name is not a literal", () => {
+                const project = merge("custom", [
+                    ...definition(0, "custom"),
+                    [3, "storein", 0, 0, [null, 4, 5, 6]],
+                    [4, ["number", { value: 2 }], 0, 0, [3]],
+                    [5, ["text", { value: "custom" }], 0, 0, [3]],
+                    [6, "settemperament", 0, 0, [3, 7, null]],
+                    [7, "box", 0, 0, [6, 8]],
+                    [8, ["number", { value: 1 }], 0, 0, [7]]
+                ]);
+
+                expect(project[5][1][1]).toEqual({ value: "custom" });
+            });
+
             it("leaves a stored text name alone when something else reads the box", () => {
                 const project = merge("custom", [
                     ...definition(0, "custom"),
