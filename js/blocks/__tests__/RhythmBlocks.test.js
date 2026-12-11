@@ -903,7 +903,7 @@ describe("RhythmBlocks", () => {
             turtle.singer.delayedNotes = [];
             const block = getBlock("newnote");
             block.flow([0.5, 1], logo, 0, 5, null);
-            expect(turtle.singer.delayedNotes).toContainEqual([5, 0.5]);
+            expect(turtle.singer.delayedNotes).toContainEqual([5, 0.5, 1]);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalled();
         });
 

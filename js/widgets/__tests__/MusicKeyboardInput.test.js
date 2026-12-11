@@ -386,6 +386,112 @@ describe("MusicKeyboardInput", () => {
     });
 
     describe("computer keyboard", () => {
+        test.each([false, true])(
+            "a repeated key gets a new onset with another key held: %s",
+            held => {
+                const keyboard = makeKeyboard();
+                keyboard.addKeyboardShortcuts();
+                const start = Date.now();
+                keyboard._boundKeyDown({ keyCode: 65 });
+                if (held) keyboard._boundKeyDown({ keyCode: 83 });
+                jest.advanceTimersByTime(40);
+                keyboard._boundKeyUp({ keyCode: 65 });
+                jest.advanceTimersByTime(20);
+                keyboard._boundKeyDown({ keyCode: 65 });
+                jest.advanceTimersByTime(500);
+                keyboard._boundKeyUp({ keyCode: 65 });
+                if (held) keyboard._boundKeyUp({ keyCode: 83 });
+                expect(
+                    keyboard._notesPlayed
+                        .filter(note => note.noteOctave === "C4")
+                        .map(note => note.startTime)
+                ).toEqual([start, start + 60]);
+            }
+        );
+
+        test("a released key from an older group can join a newer chord", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(120);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(30);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
+                start,
+                start + 120,
+                start + 120
+            ]);
+        });
+
+        test("records each chord key until its own release", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(50);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(450);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed).toHaveLength(1);
+            jest.advanceTimersByTime(550);
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.25],
+                [start, 0.5]
+            ]);
+        });
+
+        test("does not group a later overlapping key with an earlier chord", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 83 });
+            expect(keyboard._notesPlayed.map(note => [note.startTime, note.duration])).toEqual([
+                [start, 0.5],
+                [start + 500, 0.25]
+            ]);
+        });
+
+        test.each([
+            [99, true],
+            [100, false]
+        ])("groups key presses separated by %i ms: %s", (delay, grouped) => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            const start = Date.now();
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(delay);
+            keyboard._boundKeyDown({ keyCode: 83 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 83 });
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed.map(note => note.startTime)).toEqual([
+                grouped ? start : start + delay,
+                start
+            ]);
+            expect(keyboard._notesPlayed[0].duration).toBeCloseTo(0.25);
+            expect(keyboard._notesPlayed[1].duration).toBe(0.3125);
+        });
+
+        test("ignores key-up without a matching key-down", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+            keyboard._boundKeyUp({ keyCode: 65 });
+            expect(keyboard._notesPlayed).toEqual([]);
+        });
+
         test("records how long a key was held as a note value at the tempo", () => {
             const keyboard = makeKeyboard();
             // A 6/8 meter does not change how long a note is.

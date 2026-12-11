@@ -2309,6 +2309,115 @@ describe("MusicKeyboard core logic", () => {
     });
 
     describe("saving notes in bounded action groups", () => {
+        test.each([
+            [
+                ["C4", 0.5],
+                ["E4", 0.25],
+                ["G4", 0.125]
+            ],
+            [
+                ["C4", 0.5],
+                [440, 0.25],
+                ["G4", 0.25]
+            ]
+        ])("preserves pitches and durations in a mixed chord", (...tones) => {
+            global.DEFAULTVOICE = "electronic synth";
+            const originalSolfege = global.SOLFEGECONVERSIONTABLE;
+            global.SOLFEGECONVERSIONTABLE = { C: "do", E: "mi", G: "sol" };
+            const loadNewBlocks = jest.fn();
+            const keyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                textMsg: jest.fn()
+            });
+            keyboard._notesPlayed = tones.map(([noteOctave, duration], index) => ({
+                startTime: 1000,
+                noteOctave,
+                duration,
+                objId: null,
+                voice: "piano",
+                blockNumber: index
+            }));
+            keyboard._save();
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const actual = stack
+                .filter(block => ["pitch", "hertz"].includes(block[1]))
+                .map(block => {
+                    const value = stack[block[4][1]][1][1].value;
+                    const pitch =
+                        block[1] === "pitch" ? `${value}${stack[block[4][2]][1][1].value}` : value;
+                    let child = block;
+                    let parent = stack[child[4][0]];
+                    while (parent && (parent[1] !== "newnote" || parent[4][3] === child[0])) {
+                        child = parent;
+                        parent = stack[parent[4][0]];
+                    }
+                    const fraction = stack[parent[4][1]];
+                    return [
+                        pitch,
+                        stack[fraction[4][1]][1][1].value / stack[fraction[4][2]][1][1].value
+                    ];
+                });
+            const names = { C4: "do4", E4: "mi4", G4: "sol4" };
+            expect(actual).toEqual(
+                tones.map(([pitch, duration]) => [names[pitch] ?? pitch, duration])
+            );
+            global.SOLFEGECONVERSIONTABLE = originalSolfege;
+        });
+
+        test.each([
+            [0.25, 0.5],
+            [0.125, 0.25, 0.5]
+        ])("saves unequal chord durations %p as nested voices", (...durations) => {
+            global.DEFAULTVOICE = "electronic synth";
+            const loadNewBlocks = jest.fn();
+            const activity = { blocks: { blockList: [], loadNewBlocks }, textMsg: jest.fn() };
+            const keyboard = new MusicKeyboard(activity);
+            keyboard._notesPlayed = durations.map((duration, index) => ({
+                startTime: 1000,
+                noteOctave: 440 + index,
+                objId: null,
+                duration,
+                voice: "piano",
+                blockNumber: index
+            }));
+            keyboard._save();
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const notes = stack.filter(block => block[1] === "newnote");
+            expect(notes).toHaveLength(durations.length);
+            const values = notes.map(note => {
+                const divide = stack[note[4][1]];
+                return stack[divide[4][1]][1][1].value / stack[divide[4][2]][1][1].value;
+            });
+            expect(values).toEqual([...durations].sort((a, b) => b - a));
+            const pitchDurations = stack
+                .filter(block => block[1] === "hertz")
+                .map(block => {
+                    const pitch = stack[block[4][1]][1][1].value;
+                    let child = block;
+                    let parent = stack[child[4][0]];
+                    while (parent && (parent[1] !== "newnote" || parent[4][3] === child[0])) {
+                        child = parent;
+                        parent = stack[parent[4][0]];
+                    }
+                    const divide = stack[parent[4][1]];
+                    const duration =
+                        stack[divide[4][1]][1][1].value / stack[divide[4][2]][1][1].value;
+                    return [pitch, duration];
+                });
+            expect(pitchDurations).toEqual(
+                durations.map((duration, index) => [440 + index, duration])
+            );
+            for (const block of stack) {
+                expect(block[0]).toBe(stack.indexOf(block));
+                if (block[4][0] !== null) {
+                    expect(stack[block[4][0]][4]).toContain(block[0]);
+                }
+                for (const connection of block[4]) {
+                    if (connection !== null) expect(stack[connection]).toBeDefined();
+                }
+            }
+        });
+
         const saveNotes = count => {
             const loadNewBlocks = jest.fn();
             const activity = {
