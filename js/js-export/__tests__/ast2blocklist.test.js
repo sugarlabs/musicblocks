@@ -2665,4 +2665,134 @@ describe("AST2BlockList Class", () => {
             ["text", { value: "piano" }]
         ]);
     });
+
+    test("should handle if/else with an empty if branch", () => {
+        const code = `
+        new Mouse(async mouse => {
+            if (true) {
+            } else {
+                await mouse.goForward(100);
+            }
+            await mouse.goForward(50);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const expectedBlockList = [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "ifthenelse", 0, 0, [0, 2, null, 3, 5]],
+            [2, ["boolean", { value: true }], 0, 0, [1]],
+            [3, "forward", 0, 0, [1, 4, null]],
+            [4, ["number", { value: 100 }], 0, 0, [3]],
+            [5, "forward", 0, 0, [1, 6, null]],
+            [6, ["number", { value: 50 }], 0, 0, [5]]
+        ];
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual(expectedBlockList);
+    });
+
+    test("should handle if/else with an empty else branch", () => {
+        const code = `
+        new Mouse(async mouse => {
+            if (true) {
+                await mouse.goForward(100);
+            } else {
+            }
+            await mouse.goForward(50);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const expectedBlockList = [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "ifthenelse", 0, 0, [0, 2, 3, null, 5]],
+            [2, ["boolean", { value: true }], 0, 0, [1]],
+            [3, "forward", 0, 0, [1, 4, null]],
+            [4, ["number", { value: 100 }], 0, 0, [3]],
+            [5, "forward", 0, 0, [1, 6, null]],
+            [6, ["number", { value: 50 }], 0, 0, [5]]
+        ];
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual(expectedBlockList);
+    });
+
+    test("should handle if/else when both branches are empty", () => {
+        const code = `
+        new Mouse(async mouse => {
+            if (true) {
+            } else {
+            }
+            await mouse.goForward(50);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const expectedBlockList = [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "ifthenelse", 0, 0, [0, 2, null, null, 3]],
+            [2, ["boolean", { value: true }], 0, 0, [1]],
+            [3, "forward", 0, 0, [1, 4, null]],
+            [4, ["number", { value: 50 }], 0, 0, [3]]
+        ];
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual(expectedBlockList);
+    });
+
+    test("should skip orphan vspace when an empty if branch has a multi-row condition", () => {
+        const code = `
+        new Mouse(async mouse => {
+            if ((true && false) || true) {
+            } else {
+                await mouse.goForward(100);
+            }
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const expectedBlockList = [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "ifthenelse", 0, 0, [0, 2, null, 7, null]],
+            [2, "or", 0, 0, [1, 3, 6]],
+            [3, "and", 0, 0, [2, 4, 5]],
+            [4, ["boolean", { value: true }], 0, 0, [3]],
+            [5, ["boolean", { value: false }], 0, 0, [3]],
+            [6, ["boolean", { value: true }], 0, 0, [2]],
+            [7, "forward", 0, 0, [1, 8, null]],
+            [8, ["number", { value: 100 }], 0, 0, [7]]
+        ];
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        expect(AST2BlockList.toBlockList(AST, config)).toEqual(expectedBlockList);
+    });
+
+    test.each([
+        [
+            "if (true) { await mouse.goForward(100); } else if (false) { await mouse.goForward(50); }",
+            "if (false) { await mouse.goForward(50); }"
+        ],
+        ["if (true) await mouse.goForward(100);", "await mouse.goForward(100);"],
+        ["if (true) {} else await mouse.goForward(100);", "await mouse.goForward(100);"]
+    ])("should reject non-block branch %s with Unsupported statement", (stmt, expectedBranch) => {
+        const code = `
+        new Mouse(async mouse => {
+            ${stmt}
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        let error;
+        try {
+            AST2BlockList.toBlockList(AST, config);
+        } catch (e) {
+            error = e;
+        }
+        expect(error).toBeDefined();
+        expect(error.prefix + code.substring(error.start, error.end)).toBe(
+            "Unsupported statement: " + expectedBranch
+        );
+    });
 });
