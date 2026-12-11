@@ -3155,9 +3155,16 @@ describe("Blocks Foundation", () => {
                 }
             );
             blocks.loadNewBlocks([
-                [0, ["newnote", { abcTempoContinuation: true }], 0, 0, [null, null, null, null]]
+                [
+                    0,
+                    ["newnote", { abcTempoContinuation: true, midiMeterContinuation: true }],
+                    0,
+                    0,
+                    [null, null, null, null]
+                ]
             ]);
             expect(blocks.blockList[0].abcTempoContinuation).toBe(true);
+            expect(blocks.blockList[0].midiMeterContinuation).toBe(true);
         });
 
         it("restores the Rhythm Maker edits, moving the drum ids like connections", () => {
