@@ -848,6 +848,8 @@ class Singer {
 
         const saveLastNotePlayed = tur.singer.lastNotePlayed;
         const savePrevNotePlayed = tur.singer.previousNotePlayed;
+        const saveLastNoteTransposition = tur.singer.lastNoteTransposition;
+        const saveLastNoteScalarTransposition = tur.singer.lastNoteScalarTransposition;
 
         const previousButNotThese = tur.butNotThese;
         tur.butNotThese = deepClone(tur.butNotThese);
@@ -908,6 +910,8 @@ class Singer {
 
         tur.singer.lastNotePlayed = saveLastNotePlayed;
         tur.singer.previousNotePlayed = savePrevNotePlayed;
+        tur.singer.lastNoteTransposition = saveLastNoteTransposition;
+        tur.singer.lastNoteScalarTransposition = saveLastNoteScalarTransposition;
 
         tur.singer.whichNoteToCount = saveWhichNoteToCount;
 
@@ -956,6 +960,8 @@ class Singer {
             turtleTime: tur.singer.turtleTime,
             lastNotePlayed: tur.singer.lastNotePlayed,
             prevNotePlayed: tur.singer.previousNotePlayed,
+            lastNoteTransposition: tur.singer.lastNoteTransposition,
+            lastNoteScalarTransposition: tur.singer.lastNoteScalarTransposition,
             noteCount: tur.singer.notesPlayed,
             meter: saveMeterState(tur.singer),
             tallyNotes: tur.singer.tallyNotes
@@ -992,6 +998,8 @@ class Singer {
             turtleTime: saveState.turtleTime,
             lastNotePlayed: saveState.lastNotePlayed,
             previousNotePlayed: saveState.prevNotePlayed,
+            lastNoteTransposition: saveState.lastNoteTransposition,
+            lastNoteScalarTransposition: saveState.lastNoteScalarTransposition,
             whichNoteToCount: saveState.whichNoteToCount,
             suppressOutput: saveState.suppressOutput
         });

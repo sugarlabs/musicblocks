@@ -1351,6 +1351,23 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         );
     });
 
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        turtleMock.singer.lastNotePlayed = ["G4", 4];
+        turtleMock.singer.lastNoteTransposition = 0;
+        turtleMock.singer.lastNoteScalarTransposition = 0;
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.lastNotePlayed = ["G4", 4];
+            turtleMock.singer.lastNoteTransposition = 2;
+            turtleMock.singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(turtleMock.singer.lastNoteTransposition).toBe(0);
+        expect(turtleMock.singer.lastNoteScalarTransposition).toBe(0);
+    });
+
     test("should leave the note history alone for an empty clamp", () => {
         turtleMock.singer.lastNotePlayed = ["G4", 4];
         turtleMock.singer.previousNotePlayed = null;
@@ -1949,6 +1966,23 @@ describe("noteCounter regression behavior", () => {
                 expect(singer.previousNotePlayed).toEqual(previous);
             }
         );
+    });
+
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        singer.lastNotePlayed = ["G4", 4];
+        singer.lastNoteTransposition = 0;
+        singer.lastNoteScalarTransposition = 0;
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.lastNotePlayed = ["G4", 4];
+            singer.lastNoteTransposition = 2;
+            singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(singer.lastNoteTransposition).toBe(0);
+        expect(singer.lastNoteScalarTransposition).toBe(0);
     });
 
     test("should leave the note history alone for an empty clamp", () => {
