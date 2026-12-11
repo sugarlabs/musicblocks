@@ -163,6 +163,120 @@ describe("ReflectionMarkdown", () => {
             expect(images[0].getAttribute("src")).toBe("https://example.com/a.png");
             expect(images[1].hasAttribute("src")).toBe(false);
         });
+
+        test("removes style, meta, link, template, and SVG animation or foreignObject tags", () => {
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    "<p>ok</p><div><style>body{color:red}</style>" +
+                        "<meta http-equiv='refresh' content='0;url=javascript:void(0)'>" +
+                        "<link rel='stylesheet' href='https://evil.test/x.css'>" +
+                        "<template><script>x</script></template>" +
+                        "<svg><a href='#ok'><animate attributeName='href' to='javascript:void(0)'></animate></a>" +
+                        "<foreignObject><b>hi</b></foreignObject><use href='data:x'></use></svg></div>"
+                )
+            );
+
+            expect(doc.querySelector("style")).toBeNull();
+            expect(doc.querySelector("meta")).toBeNull();
+            expect(doc.querySelector("link")).toBeNull();
+            expect(doc.querySelector("template")).toBeNull();
+            expect(doc.querySelector("animate")).toBeNull();
+            expect(doc.querySelector("foreignObject")).toBeNull();
+            expect(doc.querySelector("use")).toBeNull();
+            expect(doc.querySelector("p").textContent).toBe("ok");
+        });
+
+        test("drops unsafe xlink:href, srcset, poster, and CSS-escaped style bypasses", () => {
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    "<svg><a xlink:href='javascript:void(0)'><text>x</text></a></svg>" +
+                        "<img srcset='javascript:void(0) 1x, https://example.com/a.png 2x'>" +
+                        "<img srcset='https://example.com/a,b.png 1x, https://example.com/c.png 2x'>" +
+                        "<video poster='javascript:void(0)'></video>" +
+                        "<div style='background: u\\72l(https://example.com/a.png)'>css1</div>" +
+                        "<div style='background: u/*x*/rl(https://example.com/a.png)'>css2</div>" +
+                        "<div style='font-family: \"data: x\"'>css3</div>" +
+                        "<div style='background: image-set(\"data:text/html,x\" 1x)'>css4</div>"
+                )
+            );
+
+            expect(doc.querySelector("a").hasAttribute("xlink:href")).toBe(false);
+            const imgs = doc.querySelectorAll("img");
+            expect(imgs[0].hasAttribute("srcset")).toBe(false);
+            expect(imgs[1].getAttribute("srcset")).toBe(
+                "https://example.com/a,b.png 1x, https://example.com/c.png 2x"
+            );
+            expect(doc.querySelector("video").hasAttribute("poster")).toBe(false);
+            const divs = doc.querySelectorAll("div");
+            expect(divs[0].hasAttribute("style")).toBe(false);
+            expect(divs[1].hasAttribute("style")).toBe(false);
+            expect(divs[2].getAttribute("style")).toBe('font-family: "data: x"');
+            expect(divs[3].hasAttribute("style")).toBe(false);
+        });
+
+        test("handles many unterminated CSS comments cleanly without backtracking lag", () => {
+            const hugeComment = "/*a".repeat(20000);
+            const start = Date.now();
+            const result = reflection.sanitizeHTML(
+                `<div style="color: red; ${hugeComment}">ok</div>`
+            );
+            const elapsed = Date.now() - start;
+
+            expect(elapsed).toBeLessThan(1000);
+            expect(result).toContain('style="color: red;');
+        });
+
+        test("rejects escaped-quote URL bypasses and handles long unclosed CSS quotes linearly", () => {
+            const escapedQuoteBypass =
+                "<div style='content:\\\";background:url(https://evil.example/x.png)'>e1</div>";
+            const doc = parse(reflection.sanitizeHTML(escapedQuoteBypass));
+            expect(doc.querySelector("div").hasAttribute("style")).toBe(false);
+
+            const longQuotes = `"a`.repeat(20000);
+            const start = Date.now();
+            const res = reflection.sanitizeHTML(`<div style='color: red; ${longQuotes}'>ok</div>`);
+            expect(Date.now() - start).toBeLessThan(1000);
+            expect(res).toContain("ok");
+        });
+
+        test("handles non-string inputs, descriptorless srcset lists, parens in srcset, and out-of-range CSS escapes", () => {
+            expect(reflection.sanitizeHTML(null)).toBe("");
+            expect(reflection.sanitizeHTML(42)).toBe("");
+
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    "<img srcset='https://example.com/a.png, https://example.com/b.png '>" +
+                        "<img srcset='https://example.com/a.png (1x), https://example.com/b.png 2x'>" +
+                        "<div style='color: \\FFFFFF red; background: u\\72 l(https://example.com/a.png)'>x</div>"
+                )
+            );
+
+            const imgs = doc.querySelectorAll("img");
+            expect(imgs[0].getAttribute("srcset")).toBe(
+                "https://example.com/a.png, https://example.com/b.png "
+            );
+            expect(imgs[1].getAttribute("srcset")).toBe(
+                "https://example.com/a.png (1x), https://example.com/b.png 2x"
+            );
+            expect(doc.querySelector("div").hasAttribute("style")).toBe(false);
+        });
+
+        test("respects CSS string comments, CRLF hex terminators, quoted function text, and HTML srcset parens", () => {
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    '<div style=\'font-family:"/*";background:url(https://example.com/x.png);font-family:"*/"\'>s1</div>' +
+                        "<div style='background:u\\72&#13;&#10;l(//evil.example/x.png)'>s2</div>" +
+                        "<div style='font-family: \"image(test)\"'>s3</div>" +
+                        "<img srcset='https://example.com/a.png ((x), data:image/png;base64,AA== 1x'>"
+                )
+            );
+
+            const divs = doc.querySelectorAll("div");
+            expect(divs[0].hasAttribute("style")).toBe(false);
+            expect(divs[1].hasAttribute("style")).toBe(false);
+            expect(divs[2].getAttribute("style")).toBe('font-family: "image(test)"');
+            expect(doc.querySelector("img").hasAttribute("srcset")).toBe(false);
+        });
     });
 
     test("isUnsafeUrl is the opposite of isSafeUrl", () => {

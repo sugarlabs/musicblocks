@@ -31,14 +31,200 @@
  * ReflectionMatrix.prototype (see ReflectionMatrix.installModules), so `this` is still the
  * widget.
  */
+const FORBIDDEN_TAGS = new Set([
+    "script",
+    "style",
+    "iframe",
+    "object",
+    "embed",
+    "base",
+    "form",
+    "meta",
+    "link",
+    "noscript",
+    "template",
+    "foreignobject",
+    "animate",
+    "animatetransform",
+    "animatemotion",
+    "set",
+    "use"
+]);
+
+const URL_ATTRIBUTES = new Set(["href", "xlink:href", "src", "poster", "background", "lowsrc"]);
+
+const SENSITIVE_ATTRIBUTES = new Set(["action", "formaction", "data", "codebase", "ping"]);
+
+/**
+ * Strips CSS block comments in a single linear pass while respecting quoted strings and
+ * backslash escapes so comment-like sequences inside strings or escaped quotes cannot
+ * mask following CSS declarations.
+ * @param {string} cssText
+ * @param {boolean} [replaceStrings=false] - When true, replace quoted string contents with a space.
+ * @returns {string}
+ */
+const _stripCssComments = (cssText, replaceStrings = false) => {
+    const str = String(cssText);
+    let result = "";
+    let i = 0;
+    let quote = null;
+
+    while (i < str.length) {
+        const ch = str[i];
+        if (quote !== null) {
+            if (!replaceStrings) {
+                result += ch;
+            }
+            if (ch === "\\" && i + 1 < str.length) {
+                if (!replaceStrings) {
+                    result += str[i + 1];
+                }
+                i += 2;
+                continue;
+            }
+            if (ch === quote) {
+                quote = null;
+                if (replaceStrings) {
+                    result += " ";
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if (ch === "\\" && i + 1 < str.length) {
+            result += ch + str[i + 1];
+            i += 2;
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            quote = ch;
+            if (!replaceStrings) {
+                result += ch;
+            }
+            i += 1;
+            continue;
+        }
+        if (ch === "/" && str[i + 1] === "*") {
+            const commentEnd = str.indexOf("*/", i + 2);
+            if (commentEnd === -1) {
+                break;
+            }
+            i = commentEnd + 2;
+            continue;
+        }
+        result += ch;
+        i += 1;
+    }
+
+    return result;
+};
+
+/**
+ * Decodes CSS hexadecimal and single-character escape sequences.
+ * @param {string} cssText
+ * @returns {string}
+ */
+const _decodeCssEscapes = cssText =>
+    cssText
+        .replace(/\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?/g, (_, hex) => {
+            const cp = parseInt(hex, 16);
+            return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "\uFFFD";
+        })
+        .replace(/\\(.)/g, "$1");
+
+/**
+ * Validates every candidate URL in an HTML srcset attribute using the HTML srcset grammar
+ * so commas inside URLs are preserved while every candidate URL is still verified.
+ * @param {string} srcsetValue
+ * @returns {boolean}
+ */
+const _isSafeSrcset = srcsetValue => {
+    const str = String(srcsetValue);
+    const len = str.length;
+    const urls = [];
+    let pos = 0;
+
+    while (pos < len) {
+        while (pos < len && /[\t\n\f\r ,]/.test(str[pos])) {
+            pos++;
+        }
+        if (pos >= len) {
+            break;
+        }
+
+        const urlStart = pos;
+        while (pos < len && !/[\t\n\f\r ]/.test(str[pos])) {
+            pos++;
+        }
+        let url = str.slice(urlStart, pos);
+
+        if (url.endsWith(",")) {
+            url = url.replace(/,+$/, "");
+            if (!url) {
+                return false;
+            }
+            urls.push(url);
+            continue;
+        }
+
+        urls.push(url);
+
+        let inParens = false;
+        while (pos < len) {
+            const ch = str[pos];
+            pos++;
+            if (ch === "(") {
+                inParens = true;
+            } else if (ch === ")") {
+                inParens = false;
+            } else if (ch === "," && !inParens) {
+                break;
+            }
+        }
+    }
+
+    return urls.length > 0 && urls.every(url => isSafeUrl(url));
+};
+
+/**
+ * Normalizes CSS comments, quoted strings, and escape sequences before checking for dangerous constructs.
+ * @param {string} styleValue
+ * @returns {boolean}
+ */
+const _isUnsafeStyle = styleValue => {
+    // Preserve literal url(...) rejection without relying on quote parsing.
+    const rawDecoded = _decodeCssEscapes(_stripCssComments(styleValue, false)).toLowerCase();
+    if (/\burl\s*\(/i.test(rawDecoded)) {
+        return true;
+    }
+
+    const unquoted = _decodeCssEscapes(_stripCssComments(styleValue, true)).toLowerCase();
+
+    const dangerousKeywords = [
+        "javascript:",
+        "vbscript:",
+        "data:",
+        "@import",
+        "-moz-binding",
+        "behavior:"
+    ];
+    if (dangerousKeywords.some(kw => unquoted.includes(kw))) {
+        return true;
+    }
+    return /\b(?:url|src|image|image-set|cross-fade|expression|eval)\s*\(/i.test(unquoted);
+};
+
 class ReflectionMarkdown {
     /**
      * Sanitizes HTML content using DOMParser to prevent XSS.
-     * Removes unsafe attributes and ensures links are safe.
+     * Removes unsafe tags and attributes and ensures links are safe.
      * @param {string} htmlString - The HTML string to sanitize.
      * @returns {string} - The sanitized HTML string.
      */
     sanitizeHTML(htmlString) {
+        if (typeof htmlString !== "string") {
+            return "";
+        }
         const parser = new DOMParser();
         const doc = parser.parseFromString(htmlString, "text/html");
 
@@ -47,9 +233,8 @@ class ReflectionMarkdown {
         for (const el of elements) {
             const tagName = el.tagName.toLowerCase();
 
-            // Remove forbidden tags that can execute code or change page behavior
-            const forbiddenTags = ["script", "iframe", "object", "embed", "base", "form"];
-            if (forbiddenTags.includes(tagName)) {
+            // Remove forbidden tags that can execute code, inject CSS, or alter document behavior
+            if (FORBIDDEN_TAGS.has(tagName)) {
                 el.remove();
                 continue;
             }
@@ -57,19 +242,27 @@ class ReflectionMarkdown {
             const attrs = el.attributes;
 
             for (let i = attrs.length - 1; i >= 0; i--) {
-                const attrName = attrs[i].name.toLowerCase();
+                const rawAttrName = attrs[i].name;
+                const attrName = rawAttrName.toLowerCase();
                 const attrValue = attrs[i].value;
 
                 // Remove all event handlers
                 if (attrName.startsWith("on")) {
-                    el.removeAttribute(attrName);
+                    el.removeAttribute(rawAttrName);
                     continue;
                 }
 
-                // Sanitize URL attributes (href, src)
-                if (attrName === "href" || attrName === "src") {
+                if (attrName === "srcset") {
+                    if (!_isSafeSrcset(attrValue)) {
+                        el.removeAttribute(rawAttrName);
+                    }
+                    continue;
+                }
+
+                // Sanitize URL attributes (href, xlink:href, src, poster, etc.)
+                if (URL_ATTRIBUTES.has(attrName) || attrName.endsWith(":href")) {
                     if (!isSafeUrl(attrValue)) {
-                        el.removeAttribute(attrName);
+                        el.removeAttribute(rawAttrName);
                     } else if (tagName === "a" && attrName === "href") {
                         // Enforce security attributes for external links
                         el.setAttribute("target", "_blank");
@@ -80,18 +273,15 @@ class ReflectionMarkdown {
 
                 // Sanitize style attribute
                 if (attrName === "style") {
-                    // Check for dangerous keywords in style properties
-                    const dangerousStyleKeywords = ["javascript:", "url(", "expression", "eval"];
-                    if (dangerousStyleKeywords.some(kw => attrValue.toLowerCase().includes(kw))) {
-                        el.removeAttribute(attrName);
+                    if (_isUnsafeStyle(attrValue)) {
+                        el.removeAttribute(rawAttrName);
                     }
                     continue;
                 }
 
-                // Remove other potentially dangerous attributes (like action, formaction, etc.)
-                const sensitiveAttrs = ["action", "formaction", "data", "codebase"];
-                if (sensitiveAttrs.includes(attrName)) {
-                    el.removeAttribute(attrName);
+                // Remove other potentially dangerous attributes (action, formaction, data, etc.)
+                if (SENSITIVE_ATTRIBUTES.has(attrName)) {
+                    el.removeAttribute(rawAttrName);
                 }
             }
         }
