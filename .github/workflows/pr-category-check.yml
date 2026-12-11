@@ -3,12 +3,16 @@ name: PR Category Check
 # Ensures every PR has at least one category checkbox checked.
 # Automatically applies matching GitHub labels to the PR.
 # Creates labels with custom colors if they don't exist yet.
-# Uses pull_request_target so it works for fork PRs too (runs in base repo context).
-# This is safe because we only read the PR body from the event payload — no fork code is checked out or executed.
+# Validates PR categories/links on pull_request (native PR check, works on edits too)
+# and applies labels after CI via workflow_run (write permissions for fork PRs without pull_request_target).
+# No fork code is ever checked out or executed.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
+  workflow_run:
+    workflows: ["CI", "PR Category Check"]
+    types: [completed]
 
 permissions:
   pull-requests: write
@@ -17,17 +21,81 @@ permissions:
 
 jobs:
   check-pr-category:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+       (github.event.workflow_run.name != 'PR Category Check' ||
+        github.event.workflow_run.conclusion == 'success'))
     name: Validate PR Category & Auto-Label
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check categories and apply labels
+        id: pr-info
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prBody = context.payload.pull_request.body || '';
-            const prNumber = context.payload.pull_request.number;
-            const authorAssociation = (context.payload.pull_request.author_association || '').toUpperCase();
+            let pr;
+            if (context.eventName === 'pull_request') {
+              pr = context.payload.pull_request;
+            } else {
+              const run = context.payload.workflow_run;
+              let prNumber = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
+              if (!prNumber && run.head_sha) {
+                const runHeadRepo = run.head_repository && run.head_repository.full_name;
+                if (runHeadRepo) {
+                  const { data: prs } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    commit_sha: run.head_sha
+                  });
+                  let matched = prs.find(
+                    p =>
+                      p.state === 'open' &&
+                      p.head &&
+                      p.head.sha === run.head_sha &&
+                      p.head.repo &&
+                      p.head.repo.full_name === runHeadRepo &&
+                      (!run.head_branch || p.head.ref === run.head_branch)
+                  );
+                  const runHeadOwner = runHeadRepo.split('/')[0];
+                  if (!matched && runHeadOwner && run.head_branch) {
+                    const { data: branchPrs } = await github.rest.pulls.list({
+                      owner: context.repo.owner,
+                      repo: context.repo.repo,
+                      state: 'open',
+                      head: `${runHeadOwner}:${run.head_branch}`
+                    });
+                    matched = branchPrs.find(
+                      p =>
+                        p.state === 'open' &&
+                        p.head &&
+                        p.head.sha === run.head_sha &&
+                        p.head.repo &&
+                        p.head.repo.full_name === runHeadRepo &&
+                        p.head.ref === run.head_branch
+                    );
+                  }
+                  if (matched) prNumber = matched.number;
+                }
+              }
+              if (!prNumber) {
+                core.info('No matching pull request found for this workflow_run; skipping.');
+                return;
+              }
+              const response = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber
+              });
+              pr = response.data;
+            }
+            const prNumber = pr.number;
+            const prBody = pr.body || '';
+            const authorAssociation = (pr.author_association || '').toUpperCase();
+            core.setOutput('pr_number', prNumber);
+            core.setOutput('additions', pr.additions || 0);
+            core.setOutput('deletions', pr.deletions || 0);
 
             core.info(`PR author association: ${authorAssociation || 'UNKNOWN'}`);
 
@@ -210,6 +278,11 @@ jobs:
               return;
             }
 
+            if (context.eventName === 'pull_request') {
+              core.info('PR category validation passed (labels synced via workflow_run).');
+              return;
+            }
+
             // --- Step 2: Ensure labels exist with proper colors ---
             // Paginated to correctly handle repos with more than 100 labels.
             const existingLabels = await github.paginate(github.rest.issues.listLabelsForRepo, {
@@ -240,11 +313,12 @@ jobs:
             const labelsToAdd = checkedCategories.map(cat => cat.label);
             const labelsToRemove = uncheckedCategories.map(cat => cat.label);
 
-            // Get current labels on the PR
-            const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
+            // Get current labels on the PR (paginated to handle > 30 labels).
+            const currentLabels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: prNumber,
+              per_page: 100,
             });
             const currentLabelNames = currentLabels.map(l => l.name);
 
@@ -287,13 +361,13 @@ jobs:
             core.info(`Labels synced: ${labelsToAdd.join(', ')}`);
 
       - name: Apply PR size label
-        if: success()
+        if: success() && github.event_name == 'workflow_run' && steps.pr-info.outputs.pr_number != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prNumber  = context.payload.pull_request.number;
-            const additions = context.payload.pull_request.additions;
-            const deletions = context.payload.pull_request.deletions;
+            const prNumber  = Number('${{ steps.pr-info.outputs.pr_number }}');
+            const additions = Number('${{ steps.pr-info.outputs.additions }}');
+            const deletions = Number('${{ steps.pr-info.outputs.deletions }}');
             const totalChanges = additions + deletions;
 
             const sizeTiers = [
@@ -334,10 +408,11 @@ jobs:
             }
 
             // Sync: remove stale size labels, add applicable one
-            const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
+            const currentLabels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: prNumber,
+              per_page: 100,
             });
             const currentLabelNames = currentLabels.map(l => l.name);
 
@@ -372,11 +447,11 @@ jobs:
 
       - name: Apply PR area labels
 
-        if: success()
+        if: success() && github.event_name == 'workflow_run' && steps.pr-info.outputs.pr_number != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prNumber = context.payload.pull_request.number;
+            const prNumber = Number('${{ steps.pr-info.outputs.pr_number }}');
 
             // Fetch all changed files (paginated)
             const files = await github.paginate(github.rest.pulls.listFiles, {
@@ -431,10 +506,11 @@ jobs:
             }
 
             // Sync area labels on the PR
-            const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
+            const currentLabels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: prNumber,
+              per_page: 100,
             });
             const currentLabelNames = currentLabels.map(l => l.name);
             const touchedLabelNames = touchedAreas.map(a => a.label);

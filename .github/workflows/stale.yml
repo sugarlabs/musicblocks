@@ -58,6 +58,12 @@ jobs:
                         );
                       }
 
+                      function hasUnrecordedHead(record, pr) {
+                        const headSha = pr && pr.head && pr.head.sha;
+                        if (!record || !record.sha || !headSha) return false;
+                        return record.sha !== headSha && record.observedBotSha !== headSha;
+                      }
+
                       function isBotAuthor(pr) {
                         const user = pr && pr.user;
                         const login = user && typeof user.login === "string" ? user.login : "";
@@ -102,6 +108,7 @@ jobs:
                         const hasStaleLabel = input && input.hasStaleLabel;
                         const staleSince = input && input.staleSince;
                         if (input && input.historicalActivityUnknown) return "skip";
+                        if (input && input.unrecordedHead) return "skip";
                         if (!Number.isFinite(now) || !Number.isFinite(lastPush)) return "skip";
 
                         if (hasStaleLabel) {
@@ -284,17 +291,25 @@ jobs:
                           core.setFailed(`Could not load push state: ${err.message}`);
                           return "stop";
                         }
+                        const record = latestState[String(pr.number)];
                         const latestPush = activityTime(
-                          latestState[String(pr.number)],
+                          record,
                           pr.created_at
                         );
                         const historicalActivityUnknown = hasUnresolvedHistoricalActivity(
-                          latestState[String(pr.number)],
+                          record,
                           currentPR.created_at
                         );
+                        const unrecordedHead = hasUnrecordedHead(record, currentPR);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
+                          );
+                          return "skip";
+                        }
+                        if (unrecordedHead) {
+                          core.info(
+                            `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
                           );
                           return "skip";
                         }
@@ -303,7 +318,8 @@ jobs:
                           lastPush: latestPush,
                           hasStaleLabel: refreshedHasStaleLabel,
                           staleSince: refreshedHasStaleLabel ? staleSince : null,
-                          historicalActivityUnknown
+                          historicalActivityUnknown,
+                          unrecordedHead
                         });
                       }
 
@@ -357,9 +373,16 @@ jobs:
                           record,
                           pr.created_at
                         );
+                        const unrecordedHead = hasUnrecordedHead(record, pr);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
+                          );
+                          return;
+                        }
+                        if (unrecordedHead) {
+                          core.info(
+                            `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
                           );
                           return;
                         }
@@ -373,7 +396,8 @@ jobs:
                           lastPush,
                           hasStaleLabel,
                           staleSince: warningSince || staleSince,
-                          historicalActivityUnknown
+                          historicalActivityUnknown,
+                          unrecordedHead
                         });
 
                         if (decision === "skip") {
