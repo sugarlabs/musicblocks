@@ -52,13 +52,13 @@ describe("getNote: enharmonics outside 12 EDO", () => {
     });
 
     it("keeps C♭ in the lowest octave there is", () => {
-        // C♭2 is B♯1, but C♭1 can't go to octave 0: the clamp holds it at
-        // octave 1, as it holds B0.
+        // C♭1 is B♯0, but C♭0 can't go to octave -1: the clamp holds it at
+        // octave 0, as it holds B-1.
         const lowest = (name, octave) =>
             getNote(name, octave, 0, "C major", false, null, () => {}, "equal19").slice(0, 2);
-        expect(lowest("C♭", 2)).toEqual(["B♯", 1]);
-        expect(lowest("C♭", 1)).toEqual(["B♯", 1]);
-        expect(lowest("B", 0)).toEqual(["B", 1]);
+        expect(lowest("C♭", 1)).toEqual(["B♯", 0]);
+        expect(lowest("C♭", 0)).toEqual(["B♯", 0]);
+        expect(lowest("B", -1)).toEqual(["B", 0]);
     });
 });
 

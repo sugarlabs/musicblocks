@@ -5175,8 +5175,18 @@ describe("getNote additional paths", () => {
     });
 
     it("clamps octave output to the supported range", () => {
-        expect(getNote("C", 0, 0, "C major", false)).toEqual(["C", 1, 0]);
+        expect(getNote("C", 0, 0, "C major", false)).toEqual(["C", 0, 0]);
+        expect(getNote("C", -1, 0, "C major", false)).toEqual(["C", 0, 0]);
         expect(getNote("C", 11, 0, "C major", false)).toEqual(["C", 10, 0]);
+    });
+
+    it("transposes down into octave 0 instead of jumping back up to octave 1", () => {
+        const down = (note, octave, steps) =>
+            getNote(note, octave, steps, "C major", false).slice(0, 2);
+        expect(down("C", 1, -2)).toEqual(["A♯", 0]);
+        expect(down("D", 1, -2)).toEqual(["C", 1]);
+        expect(down("C", 2, -2)).toEqual(["A♯", 1]);
+        expect(down("C", 1, -12)).toEqual(["C", 0]);
     });
 
     it("reports invalid solfege through the supplied error callback", () => {
