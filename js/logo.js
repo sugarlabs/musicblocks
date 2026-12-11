@@ -239,6 +239,7 @@ class Logo {
         this.tempo = null;
         this.pitchSlider = null;
         this.musicKeyboard = null;
+        this.justKeyboard = null;
         this.modeWidget = null;
         this.Oscilloscope = null;
         this.oscilloscopeTurtles = [];
@@ -302,6 +303,7 @@ class Logo {
         this.inTempo = false;
         this.inPitchSlider = false;
         this.inMusicKeyboard = false;
+        this.insideJustKeyboard = false;
         this._currentDrumBlock = null;
         this.inTimbre = false;
         this.inSample = false;
@@ -2107,6 +2109,7 @@ class Logo {
         this.inMatrix = false;
         this.inLegoWidget = false;
         this.inMusicKeyboard = false;
+        this.insideJustKeyboard = false;
         this.inTimbre = false;
         this.inSample = false;
         this.inTempo = false;
