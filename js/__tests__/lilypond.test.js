@@ -1438,6 +1438,23 @@ describe("processLilypondNotes - custom modes in any key", () => {
         expect(modes).toBe("");
     });
 
+    it.each([
+        // C D♭ D E♭ E F G: E would be D, two semitones from its letter.
+        ["a step two semitones from its letter", [1, 1, 1, 1, 1, 2, 5]],
+        // A 24-EDO mode whose last note lands on the octave in 12-EDO.
+        ["its last note on the octave", [4, 4, 2, 4, 4, 5, 1]]
+    ])("leaves out the key of a seven-note mode with %s", (_, pattern) => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["seven steps"] = pattern;
+        try {
+            const { notes, modes } = exportKey("C", "seven steps");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["seven steps"];
+        }
+    });
+
     it("defines a custom mode the same way whatever the key", () => {
         for (const mode of [
             "harmonic minor",

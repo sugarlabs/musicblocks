@@ -151,7 +151,8 @@ const customModeSteps = (noteNames, solfege) => {
 };
 
 // A seven-note mode spelled with one letter a step, e.g. hungarian on C is
-// C D E♭ F♯ G A♭ B, or null when a step is more than a semitone from its letter.
+// C D E♭ F♯ G A♭ B, or null when a step is more than a semitone from its letter
+// or past the octave.
 const sevenLetterNames = solfege => {
     const names = [];
     let step = 0;
@@ -163,7 +164,7 @@ const sevenLetterNames = solfege => {
 
         const letter = ["C", "D", "E", "F", "G", "A", "B"][step];
         const alteration = ii - [0, 2, 4, 5, 7, 9, 11][step];
-        if (letter === undefined || Math.abs(alteration) > 1) {
+        if (letter === undefined || ii > 11 || Math.abs(alteration) > 1) {
             return null;
         }
 
