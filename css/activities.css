@@ -2021,12 +2021,12 @@ table {
 }
 
 #right-arrow {
-    right: 25px;
+    right: 12px;
     background: url("../header-icons/right-arrow.png");
 }
 
 #left-arrow {
-    left: 10px;
+    left: 12px;
     background: url("../header-icons/left-arrow.png");
 }
 
@@ -2053,6 +2053,7 @@ table {
     transform: translateY(-50%);
     height: 40px;
     width: 40px;
+    z-index: 2000;
 }
 
 .hover:hover {
@@ -2065,6 +2066,14 @@ table {
         height: 30px;
         width: 30px;
         background-size: 30px;
+    }
+
+    #left-arrow {
+        left: 10px;
+    }
+
+    #right-arrow {
+        right: 10px;
     }
 }
 
@@ -2083,6 +2092,14 @@ table {
         height: 20px;
         width: 20px;
         background-size: 20px;
+    }
+
+    #left-arrow {
+        left: 12px;
+    }
+
+    #right-arrow {
+        right: 12px;
     }
 }
 
@@ -2192,13 +2209,13 @@ table {
 #helpBodyDiv {
     position: relative;
     box-sizing: border-box;
-    margin: 0 auto !important;
-    left: 0 !important;
+    margin: 0 auto;
+    left: 0;
     border: 1px solid
         color-mix(in srgb, var(--color-brand-primary) 38%, var(--color-border-primary));
     border-radius: 10px;
     overflow-x: visible;
-    width: calc(100% - 130px) !important;
+    width: calc(100% - 130px);
     max-width: 350px;
     min-height: 325px;
     padding: 2rem 1.4rem;
@@ -2216,12 +2233,14 @@ table {
     justify-content: center;
     align-items: center;
     gap: 0.85rem;
+    flex-shrink: 0;
 }
 
 #helpScrollWrapper {
     box-sizing: border-box;
     max-height: calc(70vh - 44px);
     overflow-y: auto;
+    scrollbar-gutter: stable both-edges;
     padding: 16px 0;
 }
 
@@ -2340,9 +2359,37 @@ table {
 }
 
 @media (max-width: 600px) {
+    #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody {
+        height: calc(100% - 56px);
+        min-height: 0;
+    }
+
+    #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody > .wfbWidget.help-widget-body {
+        max-height: none !important;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .help-widget-panel {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    #helpScrollWrapper {
+        max-height: none;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
     #helpBodyDiv {
-        justify-content: flex-start;
-        padding-top: 1rem;
+        width: calc(100% - 88px);
+        margin: auto;
+        padding: 1.5rem 1.15rem;
     }
 
     #helpBodyDiv .icon-container {
@@ -2363,15 +2410,19 @@ table {
 
 @media (max-width: 450px) {
     #helpBodyDiv {
-        width: 240px;
-        padding: 1.5rem 1rem;
+        width: calc(100% - 88px);
+        padding: 1.35rem 1rem;
     }
 }
 
 @media (max-width: 320px) {
+    #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody {
+        height: calc(100% - 48px);
+    }
+
     #helpBodyDiv {
-        width: 200px;
-        padding: 1.25rem 0.85rem;
+        width: calc(100% - 76px);
+        padding: 1.15rem 0.85rem;
     }
 }
 
@@ -3207,21 +3258,6 @@ table {
     flex-direction: row !important;
 }
 
-@media (max-width: 390px) {
-    #right-arrow,
-    #left-arrow {
-        position: relative;
-        top: auto;
-        left: auto;
-        margin-top: 10px;
-        margin-left: auto;
-        /* Center the arrows horizontally */
-        margin-right: auto;
-        display: block;
-        clear: both;
-    }
-}
-
 .logo-container {
     position: absolute;
     bottom: 1px;
@@ -3432,74 +3468,6 @@ table {
 .lego-size-2 {
     width: 40px;
     height: 10px;
-}
-
-/* ... more sizes ... */
-/* ======================================================
-   FIX: Responsive Tour Arrows (Mobile vs Desktop)
-   This overrides the static positions set earlier in the file.
-   ====================================================== */
-
-#left-arrow,
-#right-arrow {
-    /* 1. Center Vertically */
-    top: 50% !important;
-    transform: translateY(-50%);
-
-    /* 2. Ensure visibility */
-    z-index: 2000;
-    position: absolute;
-}
-
-/* --- Mobile / Default View --- */
-#left-arrow {
-    left: 10px !important;
-}
-
-#right-arrow {
-    left: auto !important;
-    /* Unset the old fixed pixel value */
-    right: 25px !important;
-    /* Stick to the right edge */
-}
-
-/* --- Desktop View (Screens wider than 900px) --- */
-@media screen and (min-width: 900px) {
-    #left-arrow {
-        left: 20px !important;
-        /* More space from the edge on desktop */
-    }
-
-    #right-arrow {
-        right: 20px !important;
-    }
-}
-
-/* ======================================================
-   FIX: Center the Welcome Modal on Mobile
-   ====================================================== */
-@media screen and (max-width: 600px) {
-    #helpDiv {
-        /* 1. Fit the screen width */
-        width: 90% !important;
-
-        /* 2. Center Horizontally */
-        left: 50% !important;
-        transform: translateX(-50%);
-        /* Moves it back by half its width to center it */
-
-        /* 3. Reset Top position if needed */
-        top: 15% !important;
-    }
-
-    /* Fix the inner text box width so it doesn't overflow */
-    #helpBodyDiv {
-        width: calc(100% - 110px) !important;
-        margin: 0 auto !important;
-        left: 0 !important;
-        padding: 0 10px;
-        box-sizing: border-box;
-    }
 }
 
 /* Pitch Staircase Widget CSS */

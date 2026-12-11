@@ -1779,3 +1779,112 @@ describe("committed block help artwork", () => {
         expect(broken).toEqual([]);
     });
 });
+
+describe("tour card and arrow stylesheet layout (#5083)", () => {
+    const fs = require("fs");
+    const path = require("path");
+    const cssPath = path.join(__dirname, "..", "..", "..", "css", "activities.css");
+    const rawCss = fs.readFileSync(cssPath, "utf8");
+    const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, "");
+
+    const getMatches = (pattern, source = css) => [...source.matchAll(pattern)];
+
+    const getMediaBlocks = mediaHeaderPattern => {
+        const blocks = [];
+        let match;
+        const re = new RegExp(mediaHeaderPattern.source, "g");
+        while ((match = re.exec(css)) !== null) {
+            const openIdx = css.indexOf("{", match.index);
+            if (openIdx === -1) break;
+            let depth = 1;
+            let i = openIdx + 1;
+            while (i < css.length && depth > 0) {
+                if (css[i] === "{") depth++;
+                else if (css[i] === "}") depth--;
+                i++;
+            }
+            blocks.push(css.slice(openIdx + 1, i - 1));
+        }
+        return blocks;
+    };
+
+    test("keeps #left-arrow and #right-arrow horizontally symmetric across desktop and mobile", () => {
+        // Base/desktop rules must use matching left/right edge offsets (no 10px vs 25px asymmetry)
+        const leftDecls = getMatches(/(?:^|[}\s])#left-arrow\s*\{([^}]*)\}/gm).map(m => m[1]);
+        const rightDecls = getMatches(/(?:^|[}\s])#right-arrow\s*\{([^}]*)\}/gm).map(m => m[1]);
+
+        expect(leftDecls.length).toBeGreaterThan(0);
+        expect(rightDecls.length).toBeGreaterThan(0);
+
+        const lastLeft = leftDecls[leftDecls.length - 1];
+        const lastRight = rightDecls[rightDecls.length - 1];
+        const leftPx = lastLeft.match(/\bleft\s*:\s*(\d+px)/);
+        const rightPx = lastRight.match(/\bright\s*:\s*(\d+px)/);
+
+        expect(leftPx).not.toBeNull();
+        expect(rightPx).not.toBeNull();
+        expect(leftPx[1]).toBe(rightPx[1]);
+
+        // No asymmetric right: 25px override colliding with card borders on narrow tablets
+        for (const decl of rightDecls) {
+            expect(decl).not.toMatch(/\bright\s*:\s*25px/);
+        }
+    });
+
+    test("does not leave dead @media (max-width: 390px) rule that un-centers navigation arrows", () => {
+        const media390Blocks = getMediaBlocks(/@media[^{]*max-width\s*:\s*390px[^{]*\{/);
+        for (const block of media390Blocks) {
+            expect(block).not.toMatch(/#(?:left|right)-arrow\b/);
+        }
+    });
+
+    test("stabilizes #helpScrollWrapper scrollbar gutters on both edges so cards stay centered", () => {
+        const scrollWrapperRules = getMatches(/#helpScrollWrapper\s*\{([^}]*)\}/g).map(m => m[1]);
+        expect(scrollWrapperRules.length).toBeGreaterThan(0);
+        expect(
+            scrollWrapperRules.some(r => /scrollbar-gutter\s*:\s*stable\s+both-edges/.test(r))
+        ).toBe(true);
+    });
+
+    test("removes broken mobile #helpDiv override and preserves vertical #helpBodyDiv padding", () => {
+        // #helpDiv was replaced by .help-widget-frame / .help-widget-panel and padding: 0 10px
+        // stripped top/bottom card padding on <=600px viewports.
+        const media600Blocks = getMediaBlocks(/@media[^{]*max-width\s*:\s*600px[^{]*\{/);
+        expect(media600Blocks.length).toBeGreaterThan(0);
+
+        let mobileHelpBodyDecl = null;
+        for (const block of media600Blocks) {
+            expect(block).not.toMatch(/#helpDiv\b/);
+            const match = block.match(/#helpBodyDiv\s*\{([^}]*)\}/);
+            if (match) {
+                mobileHelpBodyDecl = match[1];
+            }
+        }
+
+        expect(css).not.toMatch(/#helpBodyDiv\s*\{[^}]*\bpadding\s*:\s*0\s+10px\b/);
+        expect(mobileHelpBodyDecl).not.toBeNull();
+        expect(mobileHelpBodyDecl).toMatch(/\bpadding\s*:\s*1\.\d+rem\s+1\.\d+rem/);
+    });
+
+    test("fills fullscreen mobile modal height without clipping tall tour cards", () => {
+        const helpScrollRules = getMatches(/#helpScrollWrapper\s*\{([^}]*)\}/g)
+            .map(m => m[1])
+            .join("\n");
+        const helpBodyRules = getMatches(/#helpBodyDiv\s*\{([^}]*)\}/g)
+            .map(m => m[1])
+            .join("\n");
+
+        expect(helpBodyRules).toMatch(/\bflex-shrink\s*:\s*0/);
+        expect(helpScrollRules).toMatch(/max-height\s*:\s*none/);
+        expect(css).toMatch(
+            /\.help-widget-frame\s*>\s*\.wfWinBody\s*\{[^}]*height\s*:\s*calc\(100%\s*-\s*56px\)/
+        );
+        expect(css).toMatch(
+            /\.help-widget-frame\s*>\s*\.wfWinBody\s*\{[^}]*height\s*:\s*calc\(100%\s*-\s*48px\)/
+        );
+        expect(css).toMatch(
+            /\.wfbWidget\.help-widget-body\s*\{[^}]*max-height\s*:\s*none\s*!important/
+        );
+        expect(helpBodyRules).toMatch(/\bmargin\s*:\s*auto/);
+    });
+});
