@@ -1881,7 +1881,8 @@ describe("Plugin and Macro Utilities", () => {
             expect(pluginActivity.logo.evalArgDict.myArg()).toBe(42);
 
             expect(typeof pluginActivity.logo.evalSetterDict.mySetter).toBe("function");
-            pluginActivity.logo.evalSetterDict.mySetter(pluginActivity.logo, null, "hi", 0);
+            // Called as Logo.safePluginExecute calls it: (logo, turtle, blk, value).
+            pluginActivity.logo.evalSetterDict.mySetter(pluginActivity.logo, 0, null, "hi");
             expect(pluginActivity.logo.__setterValue).toBe("hi");
 
             expect(typeof pluginActivity.logo.evalParameterDict.myParam).toBe("function");
