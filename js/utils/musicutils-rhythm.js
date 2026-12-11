@@ -53,6 +53,33 @@ var reducedFraction = (a, b) => {
     if (!Number.isFinite(a) || !Number.isFinite(b)) {
         return "0<br>&mdash;<br>1<br><br>";
     }
+    if ((!Number.isInteger(a) || !Number.isInteger(b)) && b !== 0) {
+        const ratio = a / b;
+        const [num, den] = toFraction(ratio);
+        if (Math.abs(ratio - num / den) <= 1e-7) {
+            a = num;
+            b = den;
+        } else {
+            // toFraction caps denominators at 20000; scale by 10^decimals to preserve smaller ratios.
+            const decimalPlaces = n => {
+                const str = n.toString();
+                const expIdx = str.indexOf("e");
+                const mantissa = expIdx === -1 ? str : str.slice(0, expIdx);
+                const exp = expIdx === -1 ? 0 : parseInt(str.slice(expIdx + 1), 10);
+                const dotIdx = mantissa.indexOf(".");
+                const fracLen = dotIdx === -1 ? 0 : mantissa.length - dotIdx - 1;
+                return Math.max(0, fracLen - exp);
+            };
+            const scale = Math.pow(10, Math.max(decimalPlaces(a), decimalPlaces(b)));
+            const scaledA = Math.round(a * scale);
+            const scaledB = Math.round(b * scale);
+            if (!Number.isFinite(scale) || !Number.isFinite(scaledA) || !Number.isFinite(scaledB)) {
+                return "0<br>&mdash;<br>1<br><br>";
+            }
+            a = scaledA;
+            b = scaledB;
+        }
+    }
     const greatestCommonMultiple = (a, b) => {
         return b === 0 ? a : greatestCommonMultiple(b, a % b);
     };
