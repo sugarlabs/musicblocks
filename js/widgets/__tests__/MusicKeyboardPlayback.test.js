@@ -203,6 +203,19 @@ describe("MusicKeyboardPlayback", () => {
         expect(keyboard._chordTimeouts).toHaveLength(3);
     });
 
+    test("_playChord passes each note's own duration to the synth", () => {
+        const keyboard = makeKeyboard();
+        const { trigger } = keyboard.activity.logo.synth;
+
+        keyboard._playChord(["C4", "E4"], [0.5, 1.0], ["piano", "piano"]);
+        jest.advanceTimersByTime(1);
+
+        expect(trigger.mock.calls.map(call => [call[1], call[2]])).toEqual([
+            ["C4", 0.5],
+            ["E4", 1.0]
+        ]);
+    });
+
     test("_playChord writes sharps and flats the way the synth reads them", () => {
         const selectedNotes = [column(["C♯4", "E♭4"], 1 / 4)];
         const keyboard = makeKeyboard(() => selectedNotes);

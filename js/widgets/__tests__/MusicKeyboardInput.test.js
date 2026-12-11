@@ -416,5 +416,75 @@ describe("MusicKeyboardInput", () => {
                 { startTime: keyboard.endTime, noteOctave: "R", objId: null, duration: 0.5 }
             ]);
         });
+
+        test("retains independent durations for chord tones released at different times", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            keyboard._boundKeyDown({ keyCode: 65 });
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 68 });
+
+            expect(keyboard._notesPlayed.map(note => [note.noteOctave, note.duration])).toEqual([
+                ["C4", 0.25],
+                ["E4", 0.5]
+            ]);
+            expect(keyboard._notesPlayed[0].startTime).toBe(keyboard._notesPlayed[1].startTime);
+        });
+
+        test("groups keys pressed 99 ms apart as a chord, but separates keys 100 ms apart", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(99);
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 68 });
+
+            expect(keyboard._notesPlayed[0].startTime).toBe(keyboard._notesPlayed[1].startTime);
+
+            keyboard._notesPlayed = [];
+            jest.advanceTimersByTime(200);
+            keyboard._boundKeyDown({ keyCode: 65 });
+            jest.advanceTimersByTime(100);
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+            keyboard._boundKeyUp({ keyCode: 68 });
+
+            expect(keyboard._notesPlayed[0].startTime).not.toBe(keyboard._notesPlayed[1].startTime);
+        });
+
+        test("retains independent durations when chord keys are released in reverse order", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            keyboard._boundKeyDown({ keyCode: 65 });
+            keyboard._boundKeyDown({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 68 });
+            jest.advanceTimersByTime(500);
+            keyboard._boundKeyUp({ keyCode: 65 });
+
+            expect(keyboard._notesPlayed.map(note => [note.noteOctave, note.duration])).toEqual([
+                ["E4", 0.25],
+                ["C4", 0.5]
+            ]);
+            expect(keyboard._notesPlayed[0].startTime).toBe(keyboard._notesPlayed[1].startTime);
+        });
+
+        test("ignores keyup for a key that was not pressed down", () => {
+            const keyboard = makeKeyboard();
+            keyboard.addKeyboardShortcuts();
+
+            keyboard._boundKeyUp({ keyCode: 65 });
+
+            expect(keyboard._notesPlayed).toEqual([]);
+        });
     });
 });
