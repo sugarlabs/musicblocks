@@ -427,7 +427,7 @@ class OfflineCommitManager {
         try {
             saved = await this.storage.addCommitDraft(projectId, draft);
         } catch (error) {
-            this._draftOrders.delete(draft.id);
+            if (!this._pendingDraftIds(projectId).has(draft.id)) this._draftOrders.delete(draft.id);
             throw error;
         }
 

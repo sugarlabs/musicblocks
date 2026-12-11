@@ -779,26 +779,28 @@ class GitDropdownUI {
             }
         };
         if (!offlineManager) return save();
+        const fallback = error => {
+            if (error.message !== "ERROR_CONNECTION_FAILURE" && !this._isOffline()) throw error;
+            return this._saveOfflineDraft(
+                repoName,
+                hashedKey,
+                projectData,
+                commitMessage,
+                projectId,
+                savedHash,
+                saveOrder
+            );
+        };
         try {
             return await offlineManager.commitAfterPending(
                 projectId,
                 repoName,
                 hashedKey,
                 save,
-                saveOrder
+                saveOrder,
+                fallback
             );
         } catch (error) {
-            if (error.message === "ERROR_CONNECTION_FAILURE" || this._isOffline()) {
-                return this._saveOfflineDraft(
-                    repoName,
-                    hashedKey,
-                    projectData,
-                    commitMessage,
-                    projectId,
-                    savedHash,
-                    saveOrder
-                );
-            }
             console.error("[GitDropdownUI] Pending saves could not sync:", error);
             this._showToast(
                 _("Could not save this moment — the server returned an error."),

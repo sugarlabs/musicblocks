@@ -360,35 +360,49 @@ describe("OfflineCommitManager", () => {
             expect(writes).toEqual(["A", "C"]);
         });
 
-        test("a rejected offline fallback settles and releases the project queue", async () => {
-            const api = Object.create(ServerInterface.prototype);
-            api.Planet = { ProjectStorage: storage };
-            api.offlineManager = manager;
-            api.editProject = jest.fn((repo, key, data, message, callback) => {
-                callback(data === "A" ? { success: false } : { success: true });
-            });
-            manager.server = api;
-            storage.addCommitDraft.mockRejectedValueOnce(new Error("storage unavailable"));
-            jest.spyOn(manager, "refreshCache").mockResolvedValue();
-            const firstResult = jest.fn();
-            const secondResult = jest.fn();
-            await Promise.all([
-                api.commitProject("p1", "repo", "key", "A", "first", firstResult),
-                api.commitProject("p1", "repo", "key", "B", "second", secondResult)
-            ]);
-            expect(firstResult).toHaveBeenCalledTimes(1);
-            expect(firstResult).toHaveBeenCalledWith({
-                success: false,
-                offline: true,
-                error: "OFFLINE_DRAFT_SAVE_FAILED"
-            });
-            expect(secondResult).toHaveBeenCalledWith({ success: true });
-            expect(storage.addCommitDraft).toHaveBeenCalledTimes(1);
-            await expect(manager.syncPending("p1", "repo", "key")).resolves.toMatchObject({
-                success: true
-            });
-            expect(manager._projectOperations.size).toBe(0);
-        });
+        test.each([false, true])(
+            "a rejected fallback releases the queue after insertion: %s",
+            async inserted => {
+                const api = Object.create(ServerInterface.prototype);
+                api.Planet = { ProjectStorage: storage };
+                api.offlineManager = manager;
+                api.editProject = jest.fn((repo, key, data, message, callback) => {
+                    callback(
+                        api.editProject.mock.calls.length === 1
+                            ? { success: false }
+                            : { success: true }
+                    );
+                });
+                manager.server = api;
+                storage.addCommitDraft.mockImplementationOnce(async (id, draft) => {
+                    if (inserted) storage.data.Projects[id].commitDrafts.push(draft);
+                    throw new Error("storage unavailable");
+                });
+                jest.spyOn(manager, "refreshCache").mockResolvedValue();
+                const firstResult = jest.fn();
+                const secondResult = jest.fn();
+                await Promise.all([
+                    api.commitProject("p1", "repo", "key", "A", "first", firstResult),
+                    api.commitProject("p1", "repo", "key", "B", "second", secondResult)
+                ]);
+                expect(firstResult).toHaveBeenCalledTimes(1);
+                expect(firstResult).toHaveBeenCalledWith({
+                    success: false,
+                    offline: true,
+                    error: "OFFLINE_DRAFT_SAVE_FAILED"
+                });
+                expect(secondResult).toHaveBeenCalledWith({ success: true });
+                expect(storage.addCommitDraft).toHaveBeenCalledTimes(1);
+                await expect(manager.syncPending("p1", "repo", "key")).resolves.toMatchObject({
+                    success: true
+                });
+                expect(manager._projectOperations.size).toBe(0);
+                expect(manager._draftOrders.size).toBe(0);
+                expect(api.editProject.mock.calls.map(call => call[2])).toEqual(
+                    inserted ? ["A", "A", "B"] : ["A", "B"]
+                );
+            }
+        );
 
         test("retains request order in restored late fallback drafts", async () => {
             const order = manager.reserveSave();
