@@ -5523,8 +5523,24 @@ class Blocks {
                         value[1] = "";
                     }
                     blockItem = [b, [myBlock.name, { value: value }], x, y, []];
-                } else if (myBlock.name === "newnote" && myBlock.abcTempoContinuation === true) {
-                    blockItem = [b, [myBlock.name, { abcTempoContinuation: true }], x, y, []];
+                } else if (
+                    myBlock.name === "newnote" &&
+                    (myBlock.abcTempoContinuation === true ||
+                        myBlock.midiMeterContinuation === true)
+                ) {
+                    blockItem = [
+                        b,
+                        [
+                            myBlock.name,
+                            {
+                                abcTempoContinuation: myBlock.abcTempoContinuation === true,
+                                midiMeterContinuation: myBlock.midiMeterContinuation === true
+                            }
+                        ],
+                        x,
+                        y,
+                        []
+                    ];
                 } else {
                     blockItem = [b, myBlock.name, x, y, []];
                 }
@@ -6880,8 +6896,13 @@ class Blocks {
                             blkData[4],
                             args => {
                                 that.blockList[args[0]].abcTempoContinuation = args[1] === true;
+                                that.blockList[args[0]].midiMeterContinuation = args[2] === true;
                             },
-                            [thisBlock, blkInfo[1]?.abcTempoContinuation]
+                            [
+                                thisBlock,
+                                blkInfo[1]?.abcTempoContinuation,
+                                blkInfo[1]?.midiMeterContinuation
+                            ]
                         );
                         break;
                     case "action":

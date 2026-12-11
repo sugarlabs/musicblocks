@@ -2510,6 +2510,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
             seedNoteBlock(singer, blk, "C", 4, count);
             activityMock.blocks.blockList[blk] = {
                 name: "newnote",
+                midiMeterContinuation: i > 0 && i + 1 < count,
                 connections: [null, null, null, "hidden" + i]
             };
             activityMock.blocks.blockList["hidden" + i] = {
@@ -2532,6 +2533,31 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(getScheduledEvents()).toHaveLength(1);
         expect(getScheduledEvents()[0].beatValue).toBeCloseTo(1);
         expect(singer.turtleTime).toBeCloseTo(1);
+    });
+
+    test("ordinary tied notes remain pairwise when a meter follows", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (let i = 0; i < 3; i++) {
+            const blk = "plain" + i;
+            seedNoteBlock(singer, blk, "C", 4, 4);
+            activityMock.blocks.blockList[blk] = {
+                name: "newnote",
+                connections: [null, null, null, "hiddenPlain" + i]
+            };
+            activityMock.blocks.blockList["hiddenPlain" + i] = {
+                name: "hidden",
+                connections: [blk, i === 1 ? "plainMeter" : null]
+            };
+            activityMock.blocks.blockList.plainMeter = {
+                name: "meter",
+                connections: [null, null, null, "plain2"]
+            };
+            if (i === 1) activityMock.blocks.blockList.plain2 = { name: "newnote" };
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(singer.tieCarryOver).toBe(4);
     });
 
     test("ordinary ties separated by tempo blocks retain pairwise playback", () => {

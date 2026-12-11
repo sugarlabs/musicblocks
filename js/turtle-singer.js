@@ -2427,7 +2427,10 @@ class Singer {
                         crossesMeter ||= following.name === "meter";
                         following = blocks[following.connections[following.connections.length - 1]];
                     }
-                    const meterContinuation = crossesMeter && following?.name === "newnote";
+                    const meterContinuation =
+                        blocks[blk]?.midiMeterContinuation === true &&
+                        crossesMeter &&
+                        following?.name === "newnote";
                     if (
                         !isOsc &&
                         (meterContinuation ||

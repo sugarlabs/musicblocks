@@ -656,7 +656,13 @@ class MidiTranscriber {
             currentActionBlock.push(
                 [
                     val,
-                    ["newnote", { collapsed: true }],
+                    [
+                        "newnote",
+                        {
+                            collapsed: true,
+                            midiMeterContinuation: !!sched[i].tieContinues && !sched[i].tieStart
+                        }
+                    ],
                     0,
                     0,
                     [prevForNote, val + 1, val + 4, val + pitches.length + 5]

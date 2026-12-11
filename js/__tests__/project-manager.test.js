@@ -1055,13 +1055,17 @@ describe("prepareExport", () => {
                 trash: false,
                 collapsed: true,
                 abcTempoContinuation: true,
+                midiMeterContinuation: true,
                 container: { x: 0, y: 0 },
                 connections: [null],
                 isValueBlock: () => false
             }
         ];
         const result = JSON.parse(new ProjectManager(activity).prepareExport());
-        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+        expect(result[0][1]).toEqual([
+            "newnote",
+            { collapsed: true, abcTempoContinuation: true, midiMeterContinuation: true }
+        ]);
     });
 
     it("exports namedbox with privateData", () => {
