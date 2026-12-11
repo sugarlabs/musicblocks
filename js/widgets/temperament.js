@@ -27,10 +27,11 @@
     PREVIEWVOLUME, rationalToFraction, SHARP, Singer,
     TuningFormats, updateTemperaments, frequencyToPitch, clampNumber,
     ManagedTimer, readTextFile, downloadTextFile, createSharePopup,
-    closeSharePopup, stripMicrotonalPrefix, announceToScreenReader
+    closeSharePopup, stripMicrotonalPrefix, announceToScreenReader,
+    generateNoteNames, EQUIVALENTSHARPS, EQUIVALENTFLATS
 */
 
-/* exported TemperamentWidget, deviationColor, deviationFrom12EDO, largestGapMid */
+/* exported TemperamentWidget, deviationColor, deviationFrom12EDO, largestGapMid, uniqueStepNames */
 
 /** AMD module dependencies for lazy loading. */
 TemperamentWidget.dependencies = ["widgets/TemperamentUI", "widgets/temperament"];
@@ -76,6 +77,41 @@ const largestGapMid = centsArr => {
         }
     }
     return bestMid;
+};
+
+/**
+ * Gives every step of a custom temperament a name of its own.
+ * Steps are named after their nearest 12-EDO pitch, but every lookup of a
+ * custom pitch (the Custom Pitch wheel, getNote, Synth.getCustomFrequency)
+ * goes by name and takes the first match, so when two steps share a name the
+ * second can never be played: 7 of the 19 steps of a 19-tone tuning (#10839).
+ * Those temperaments take the names of the equal division with as many steps
+ * (generateNoteNames), counted from the first step's name, with the octave
+ * going up after B as it does for nearest-pitch names. Exported for testing.
+ * @param {Array<[string, number]>} steps - [name, octave] for each step.
+ * @returns {Array<[string, number]>} The same steps if their names are unique.
+ */
+const uniqueStepNames = steps => {
+    const n = steps.length;
+    if (new Set(steps.map(step => step[0])).size === n) {
+        return steps;
+    }
+    const names = generateNoteNames(n);
+    // generateNoteNames falls back to the 12-EDO table for a count it can't name.
+    if (names.length !== n) {
+        return steps;
+    }
+    const start = steps[0][0];
+    let first = [start, EQUIVALENTSHARPS[start], EQUIVALENTFLATS[start]]
+        .map(name => names.indexOf(name))
+        .find(i => i !== -1);
+    if (first === undefined) {
+        first = 0;
+    }
+    return steps.map((_step, i) => [
+        names[(first + i) % n],
+        steps[0][1] + Math.floor((first + i) / n)
+    ]);
 };
 
 /** Ratio to cents for arbitrary octave base (base=2 is 1200*log2). */
@@ -1803,11 +1839,15 @@ function TemperamentWidget() {
             return false;
         }
 
-        const entry = { pitchNumber: pitchNumber, octaveRatio: period };
+        const steps = [];
         for (let i = 0; i < pitchNumber; i++) {
             const pitch = frequencyToPitch(ratios[i] * resolvedHz);
-            entry["" + i] = [ratios[i], pitch[0], pitch[1]];
+            steps.push([pitch[0], pitch[1]]);
         }
+        const entry = { pitchNumber: pitchNumber, octaveRatio: period };
+        uniqueStepNames(steps).forEach((step, i) => {
+            entry["" + i] = [ratios[i], step[0], step[1]];
+        });
 
         addTemperamentToDictionary(name, entry);
         updateTemperaments();
@@ -1902,6 +1942,17 @@ function TemperamentWidget() {
         // found in mode"). Parse once: the block emission below reuses these.
         const cleanNotes = this.notes.map(_cleanNoteName);
         const parsedNotes = cleanNotes.map(parseNoteString);
+        if (
+            isCustomTemperament(this.inTemperament) &&
+            parsedNotes.slice(0, this.pitchNumber).every(p => p && Number.isFinite(p[1]))
+        ) {
+            uniqueStepNames(parsedNotes.slice(0, this.pitchNumber)).forEach((step, i) => {
+                if (step !== parsedNotes[i]) {
+                    parsedNotes[i] = step;
+                    cleanNotes[i] = step[0] + step[1];
+                }
+            });
+        }
 
         // Build and validate the replacement entry before the dictionary
         // replace: a refused save keeps the old entry (later side effects
@@ -2404,4 +2455,5 @@ if (typeof module !== "undefined") {
     module.exports.deviationFrom12EDO = deviationFrom12EDO;
     module.exports.largestGapMid = largestGapMid;
     module.exports.ratioToCents = ratioToCents;
+    module.exports.uniqueStepNames = uniqueStepNames;
 }
