@@ -1013,6 +1013,78 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(logo.tupletRhythms[turtleIndex][0][0]).toBe("simple");
         });
 
+        it("assigns distinct tupletParams indices across multiple simple tuplets in matrix mode", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = { [turtleIndex]: false };
+            logo.tupletParams = { [turtleIndex]: [] };
+            logo.tupletRhythms = { [turtleIndex]: [] };
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            stupletBlock.flow([5, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletParams[turtleIndex]).toEqual([
+                [1, 2],
+                [1, 4]
+            ]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([
+                ["simple", 0, 2, 2, 2],
+                ["simple", 1, 4, 4, 4, 4, 4]
+            ]);
+        });
+
+        it("assigns distinct tupletParams indices in matrix mode with legacy array state", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = false;
+            logo.tupletParams = [];
+            logo.tupletRhythms = [];
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            stupletBlock.flow([5, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletParams).toEqual([
+                [1, 2],
+                [1, 4]
+            ]);
+            expect(logo.tupletRhythms).toEqual([
+                ["simple", 0, 2, 2, 2],
+                ["simple", 1, 4, 4, 4, 4, 4]
+            ]);
+        });
+
+        it("uses the active tupletParams index when inside a subsequent tuplet clamp", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = { [turtleIndex]: true };
+            logo.addingNotesToTuplet = { [turtleIndex]: false };
+            logo.tupletParams = {
+                [turtleIndex]: [
+                    [1, 2],
+                    [1, 4]
+                ]
+            };
+            logo.tupletRhythms = { [turtleIndex]: [] };
+
+            Singer.processNote.mockClear();
+            stupletBlock.flow([2, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(2);
+        });
+
         it("should process a simple tuplet outside matrix and outside tuplet clamp", () => {
             const turtle = activity.turtles.ithTurtle(turtleIndex);
             turtle.singer.beatFactor = 1;
