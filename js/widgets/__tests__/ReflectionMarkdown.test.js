@@ -163,6 +163,52 @@ describe("ReflectionMarkdown", () => {
             expect(images[0].getAttribute("src")).toBe("https://example.com/a.png");
             expect(images[1].hasAttribute("src")).toBe(false);
         });
+
+        test("removes style, meta, link, template, and SVG animation or foreignObject tags", () => {
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    "<p>ok</p><div><style>body{color:red}</style>" +
+                        "<meta http-equiv='refresh' content='0;url=javascript:void(0)'>" +
+                        "<link rel='stylesheet' href='https://evil.test/x.css'>" +
+                        "<template><script>x</script></template>" +
+                        "<svg><a href='#ok'><animate attributeName='href' to='javascript:void(0)'></animate></a>" +
+                        "<foreignObject><b>hi</b></foreignObject><use href='data:x'></use></svg></div>"
+                )
+            );
+
+            expect(doc.querySelector("style")).toBeNull();
+            expect(doc.querySelector("meta")).toBeNull();
+            expect(doc.querySelector("link")).toBeNull();
+            expect(doc.querySelector("template")).toBeNull();
+            expect(doc.querySelector("animate")).toBeNull();
+            expect(doc.querySelector("foreignobject")).toBeNull();
+            expect(doc.querySelector("use")).toBeNull();
+            expect(doc.querySelector("p").textContent).toBe("ok");
+        });
+
+        test("drops unsafe xlink:href, srcset, poster, and CSS-escaped style bypasses", () => {
+            const doc = parse(
+                reflection.sanitizeHTML(
+                    "<svg><a xlink:href='javascript:void(0)'><text>x</text></a></svg>" +
+                        "<img srcset='javascript:void(0) 1x, https://example.com/a.png 2x'>" +
+                        "<img srcset='https://example.com/a.png 1x, https://example.com/b.png 2x'>" +
+                        "<video poster='javascript:void(0)'></video>" +
+                        "<div style='background: u\\72l(https://example.com/a.png)'>css1</div>" +
+                        "<div style='background: u/*x*/rl(https://example.com/a.png)'>css2</div>"
+                )
+            );
+
+            expect(doc.querySelector("a").hasAttribute("xlink:href")).toBe(false);
+            const imgs = doc.querySelectorAll("img");
+            expect(imgs[0].hasAttribute("srcset")).toBe(false);
+            expect(imgs[1].getAttribute("srcset")).toBe(
+                "https://example.com/a.png 1x, https://example.com/b.png 2x"
+            );
+            expect(doc.querySelector("video").hasAttribute("poster")).toBe(false);
+            const divs = doc.querySelectorAll("div");
+            expect(divs[0].hasAttribute("style")).toBe(false);
+            expect(divs[1].hasAttribute("style")).toBe(false);
+        });
     });
 
     test("isUnsafeUrl is the opposite of isSafeUrl", () => {
