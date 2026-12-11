@@ -5812,6 +5812,75 @@ describe("pitchToNumber A reference for non-12 EDO", () => {
     });
 });
 
+describe("pitchToNumber reads solfege by its letter outside 12 EDO", () => {
+    const temperaments = [
+        "equal5",
+        "equal7",
+        "equal17",
+        "equal19",
+        "equal31",
+        "1/3 comma meantone",
+        "1/4 comma meantone"
+    ];
+    const pairs = [
+        ["do", "C"],
+        ["re", "D"],
+        ["mi", "E"],
+        ["fa", "F"],
+        ["sol", "G"],
+        ["la", "A"],
+        ["ti", "B"],
+        ["do" + SHARP, "C" + SHARP],
+        ["mi" + FLAT, "E" + FLAT],
+        ["sol" + SHARP, "G" + SHARP],
+        ["ti" + FLAT, "B" + FLAT]
+    ];
+
+    it.each(temperaments)("counts each syllable as its letter in %s", temperament => {
+        for (const [syllable, letter] of pairs) {
+            for (const octave of [3, 4, 5]) {
+                expect([
+                    syllable,
+                    octave,
+                    pitchToNumber(syllable, octave, "C major", temperament)
+                ]).toEqual([
+                    syllable,
+                    octave,
+                    pitchToNumber(letter, octave, "C major", temperament)
+                ]);
+            }
+        }
+    });
+
+    it("makes do 4 the same pitch number offset as C4 in 19 EDO", () => {
+        // Set Pitch Number Offset takes the pitch number of its note: with do 4 it was
+        // 67, five steps above C4, so pitch number 0 played E♭4.
+        const offset = pitchToNumber("do", 4, "C major", "equal19");
+        expect(offset).toBe(pitchToNumber("C", 4, "C major", "equal19"));
+        expect(numberToPitch(offset, "equal19", "C4", offset).slice(0, 2)).toEqual(["C", 4]);
+    });
+
+    it("uses the key's spelling of the syllable, as 12 EDO does", () => {
+        // A minor names mi as E♭; G♭ major spells fa as F, below its C♭.
+        expect(pitchToNumber("mi", 4, "A minor", "equal19")).toBe(
+            pitchToNumber("E" + FLAT, 4, "A minor", "equal19")
+        );
+        expect(pitchToNumber("mi", 4, "A minor", "equal")).toBe(
+            pitchToNumber("E" + FLAT, 4, "A minor", "equal")
+        );
+        expect(pitchToNumber("fa", 4, "G" + FLAT + " major", "equal19")).toBe(
+            pitchToNumber("F", 4, "G" + FLAT + " major", "equal19")
+        );
+    });
+
+    it("leaves 12 EDO solfege as it was", () => {
+        expect(pitchToNumber("do", 4, "C major", "equal")).toBe(39);
+        expect(pitchToNumber("sol", 4, "C major", "equal")).toBe(46);
+        expect(pitchToNumber("ti" + FLAT, 4, "C major", "equal")).toBe(49);
+        expect(pitchToNumber("sol", 4, "C major", "just intonation")).toBe(46);
+    });
+});
+
 describe("getNoteFromInterval with temperament parameter", () => {
     it("accepts temperament parameter and produces valid output for equal temperament", () => {
         // This tests that the third parameter is threaded through to underlying functions
