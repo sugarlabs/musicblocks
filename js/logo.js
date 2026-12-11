@@ -81,6 +81,12 @@ const _performanceRequestedInURL = () => {
 const MAX_NOTATION_BARLINES = 1000;
 
 /**
+ * How far apart two lengths in notation can be and still count as equal, so
+ * float error doesn't move a barline split.
+ */
+const NOTATION_TOLERANCE = 1e-9;
+
+/**
  * @class
  * @classdesc Queue entry for managing running blocks.
  */
@@ -1419,11 +1425,14 @@ class Logo {
         // measureDuration: the total duration of one full measure.
         const measureDuration = tur.singer.beatsPerMeasure / tur.singer.noteValuePerBeat;
 
-        // The tolerance keeps float error from pushing a note at the limit over it.
+        // The tolerances keep float error from pushing a note at either limit over
+        // it: a note that ends on the barline, such as the last of six 1/6 notes in
+        // 4/4, can come out a few 1e-17 longer than the time left in the measure.
         if (
             split &&
-            durationTime > timeLeftInMeasure &&
-            (durationTime - timeLeftInMeasure) / measureDuration - MAX_NOTATION_BARLINES <= 1e-9
+            durationTime - timeLeftInMeasure > NOTATION_TOLERANCE &&
+            (durationTime - timeLeftInMeasure) / measureDuration - MAX_NOTATION_BARLINES <=
+                NOTATION_TOLERANCE
         ) {
             // Cut the note at every barline it crosses: the portion that fits in
             // the current measure, one full measure for each measure it spans,
@@ -1431,7 +1440,7 @@ class Logo {
             const pieces = [timeLeftInMeasure];
             let overflowTime = durationTime - timeLeftInMeasure;
             // The tolerance keeps float error from adding a near-empty measure.
-            while (overflowTime - measureDuration > 1e-9) {
+            while (overflowTime - measureDuration > NOTATION_TOLERANCE) {
                 pieces.push(measureDuration);
                 overflowTime -= measureDuration;
             }
