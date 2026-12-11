@@ -59,8 +59,8 @@ class Planet {
             console.warn("Local Planet unavailable");
         } else {
             this.LocalPlanet.setCurrentProjectImage(image);
-            this.LocalPlanet.updateProjects();
             this.oldCurrentProjectID = this.ProjectStorage.getCurrentProjectID();
+            this.ProjectStorage.sync().then(() => this.LocalPlanet.updateProjects());
         }
     }
 

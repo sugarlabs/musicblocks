@@ -1723,4 +1723,206 @@ describe("ProjectStorage", () => {
             expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
         });
     });
+
+    describe("saving from more than one tab", () => {
+        let store;
+
+        const openTab = async () => {
+            const tab = new ProjectStorage(createMockPlanet());
+            tab.LocalStorage = store;
+            await tab.restore();
+            await tab.initialiseStorage();
+            return tab;
+        };
+        const newProject = (tab, id, data) => {
+            jest.spyOn(tab, "generateID").mockReturnValueOnce(id);
+            return tab.initialiseNewProject(id, data, "picture of " + data);
+        };
+        const stored = async () => JSON.parse(await store.getItem("ProjectData"));
+
+        beforeEach(async () => {
+            store = createMockLocalforage();
+            await newProject(await openTab(), "song", "song v1");
+        });
+
+        it("keeps a project another tab opened when this tab saves", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await newProject(tab2, "melody", "melody v1");
+
+            await tab1.saveLocally("song v2", "picture of song v2");
+
+            const saved = await stored();
+            expect(saved.Projects.melody.ProjectData).toBe("melody v1");
+            expect(saved.Projects.song.ProjectData).toBe("song v2");
+        });
+
+        it("keeps the edits another tab saved to a project this tab did not change", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await newProject(tab2, "melody", "melody v1");
+            await tab1.saveLocally("song v2", "picture of song v2");
+
+            await tab2.saveLocally("melody v2", "picture of melody v2");
+
+            const saved = await stored();
+            expect(saved.Projects.song.ProjectData).toBe("song v2");
+            expect(saved.Projects.song.ProjectImage).toBe("picture of song v2");
+            expect(saved.Projects.melody.ProjectData).toBe("melody v2");
+            expect(saved.CurrentProject).toBe("melody");
+        });
+
+        it("keeps the newer blocks and their picture when an idle tab saves the same project", async () => {
+            const tab1 = await openTab();
+            const idle = await openTab();
+            await tab1.saveLocally("song v2", "picture of song v2");
+
+            await idle.saveLocally("song v1", "picture of song v1");
+
+            const saved = await stored();
+            expect(saved.Projects.song.ProjectData).toBe("song v2");
+            expect(saved.Projects.song.ProjectImage).toBe("picture of song v2");
+        });
+
+        it("keeps a picture this tab updated when no other tab changed the blocks", async () => {
+            const tab1 = await openTab();
+            await openTab();
+
+            await tab1.saveLocally("song v1", "picture after a run");
+
+            expect((await stored()).Projects.song.ProjectImage).toBe("picture after a run");
+        });
+
+        it("merges a rename in one tab with new blocks from another", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await tab1.saveLocally("song v2", "picture of song v2");
+
+            await tab2.renameProject("song", "Song for Friday");
+
+            const saved = await stored();
+            expect(saved.Projects.song.ProjectName).toBe("Song for Friday");
+            expect(saved.Projects.song.ProjectData).toBe("song v2");
+        });
+
+        it("does not bring back a project another tab deleted", async () => {
+            const tab1 = await openTab();
+            await newProject(tab1, "melody", "melody v1");
+            const tab2 = await openTab();
+            await tab2.renameProject("song", "Song");
+
+            await tab1.deleteProject("song");
+            await tab2.saveLocally("melody v1", "picture of melody v1");
+
+            expect((await stored()).Projects.song).toBeUndefined();
+            expect(tab2.data.Projects.song).toBeUndefined();
+        });
+
+        it("keeps a project another tab deleted while this tab has it open", async () => {
+            const tab1 = await openTab();
+            await newProject(tab1, "melody", "melody v1");
+            const tab2 = await openTab();
+            await tab2.deleteProject("song");
+
+            await tab1.saveLocally("melody v2", "picture of melody v2");
+
+            expect((await stored()).Projects.melody.ProjectData).toBe("melody v2");
+            expect(tab1.data.Projects.melody).toBeDefined();
+        });
+
+        it("keeps a project another tab deleted when this tab changed it", async () => {
+            const tab1 = await openTab();
+            await newProject(tab1, "melody", "melody v1");
+            const tab2 = await openTab();
+            await tab1.deleteProject("song");
+
+            await tab2.saveLocally("song v2", "picture of song v2", "song");
+
+            expect((await stored()).Projects.song.ProjectData).toBe("song v2");
+        });
+
+        it("keeps the likes and reports made in each tab", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+
+            await tab1.like("global-1", true);
+            await tab2.report("global-2", true);
+
+            const saved = await stored();
+            expect(saved.LikedProjects).toEqual({ "global-1": true });
+            expect(saved.ReportedProjects).toEqual({ "global-2": true });
+        });
+
+        it("sync() reads other tabs' projects into the same table without writing", async () => {
+            const tab1 = await openTab();
+            const table = tab1.data.Projects;
+            const song = table.song;
+            const tab2 = await openTab();
+            await newProject(tab2, "melody", "melody v1");
+            await tab2.renameProject("song", "Song for Friday");
+            const writes = store.setItem.mock.calls.length;
+
+            await tab1.sync();
+
+            expect(store.setItem.mock.calls.length).toBe(writes);
+            expect(tab1.data.Projects).toBe(table);
+            expect(table.melody.ProjectData).toBe("melody v1");
+            expect(table.song).toBe(song);
+            expect(song.ProjectName).toBe("Song for Friday");
+        });
+
+        it("sync() keeps changes this tab has not saved yet", async () => {
+            const tab1 = await openTab();
+            const tab2 = await openTab();
+            await newProject(tab2, "melody", "melody v1");
+            tab1.data.Projects.song.ProjectName = "Unsaved name";
+
+            await tab1.sync();
+            await tab1.save();
+
+            const saved = await stored();
+            expect(saved.Projects.song.ProjectName).toBe("Unsaved name");
+            expect(saved.Projects.melody.ProjectData).toBe("melody v1");
+        });
+
+        it("keeps every project when port() left the table encoded twice", async () => {
+            await newProject(await openTab(), "melody", "melody v1");
+            const encodeTwice = async () =>
+                store.setItem("ProjectData", JSON.stringify(await store.getItem("ProjectData")));
+
+            await encodeTwice();
+            const tab = await openTab();
+            expect(Object.keys((await stored()).Projects).sort()).toEqual(["melody", "song"]);
+
+            await encodeTwice();
+            await tab.sync();
+            expect(Object.keys(tab.data.Projects).sort()).toEqual(["melody", "song"]);
+        });
+
+        it("sync() resolves and logs when the table cannot be read", async () => {
+            const tab1 = await openTab();
+            const consoleSpy = jest.spyOn(console, "error").mockImplementation();
+            store.getItem.mockRejectedValueOnce(new Error("IndexedDB unavailable"));
+
+            await expect(tab1.sync()).resolves.toBeUndefined();
+            expect(consoleSpy).toHaveBeenCalledWith(
+                "[ProjectStorage] Sync failed:",
+                expect.any(Error)
+            );
+        });
+
+        it("reads and writes the table while holding a lock other tabs share", async () => {
+            const request = jest.fn((name, task) => task());
+            Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+            try {
+                const tab1 = await openTab();
+                await tab1.saveLocally("song v2", "picture of song v2");
+
+                expect(request).toHaveBeenCalledWith("ProjectData", expect.any(Function));
+                expect((await stored()).Projects.song.ProjectData).toBe("song v2");
+            } finally {
+                delete navigator.locks;
+            }
+        });
+    });
 });
