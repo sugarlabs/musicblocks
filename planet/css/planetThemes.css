@@ -30,6 +30,11 @@
     color: #ffffff !important;
 }
 
+.dark #backToTopBtn:hover,
+.dark #backToTopBtn:focus-visible {
+    background-color: #388e3c !important;
+}
+
 .dark .modal {
     background-color: #424242;
     color: #e0e0e0;
@@ -213,6 +218,12 @@
     background-color: #000000 !important;
     color: #ffff00 !important;
     border: 2px solid #ffff00;
+}
+
+.highcontrast #backToTopBtn:hover,
+.highcontrast #backToTopBtn:focus-visible {
+    background-color: #000080 !important;
+    color: #ffff00 !important;
 }
 
 .highcontrast .modal {
