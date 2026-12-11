@@ -1413,13 +1413,39 @@ describe("processLilypondNotes - custom modes in any key", () => {
         );
     });
 
+    it.each([
+        [
+            "hungarian",
+            "hungarian = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        ],
+        [
+            "romanian minor",
+            "romanian_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+        ],
+        [
+            "enigmatic",
+            "enigmatic = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,SHARP) (5 . ,SHARP) (6 . ,NATURAL) )"
+        ]
+    ])("spells %s with one letter a step where flats and sharps repeat one", (mode, definition) => {
+        const { notes, modes } = exportKey("D", mode);
+        expect(notes).toContain("\\key d \\" + mode.replace(/ /g, "_"));
+        expect(modes).toContain(definition);
+    });
+
+    it("leaves out the key of a mode that has more than seven notes", () => {
+        const { notes, modes } = exportKey("C", "bebop");
+        expect(notes).not.toContain("\\key");
+        expect(modes).toBe("");
+    });
+
     it("defines a custom mode the same way whatever the key", () => {
         for (const mode of [
             "harmonic minor",
             "natural minor",
             "minor pentatonic",
             "whole tone",
-            "chinese"
+            "chinese",
+            "hungarian"
         ]) {
             const onC = exportKey("C", mode).modes;
             for (const key of ["F♯", "C♯", "G♯", "D♯", "A♯", "B♭", "G"]) {
