@@ -2310,6 +2310,61 @@ describe("MusicKeyboard core logic", () => {
 
     describe("saving notes in bounded action groups", () => {
         test.each([
+            [
+                ["C4", 0.5],
+                ["E4", 0.25],
+                ["G4", 0.125]
+            ],
+            [
+                ["C4", 0.5],
+                [440, 0.25],
+                ["G4", 0.25]
+            ]
+        ])("preserves pitches and durations in a mixed chord", (...tones) => {
+            global.DEFAULTVOICE = "electronic synth";
+            const originalSolfege = global.SOLFEGECONVERSIONTABLE;
+            global.SOLFEGECONVERSIONTABLE = { C: "do", E: "mi", G: "sol" };
+            const loadNewBlocks = jest.fn();
+            const keyboard = new MusicKeyboard({
+                blocks: { blockList: [], loadNewBlocks },
+                textMsg: jest.fn()
+            });
+            keyboard._notesPlayed = tones.map(([noteOctave, duration], index) => ({
+                startTime: 1000,
+                noteOctave,
+                duration,
+                objId: null,
+                voice: "piano",
+                blockNumber: index
+            }));
+            keyboard._save();
+            const stack = loadNewBlocks.mock.calls[0][0];
+            const actual = stack
+                .filter(block => ["pitch", "hertz"].includes(block[1]))
+                .map(block => {
+                    const value = stack[block[4][1]][1][1].value;
+                    const pitch =
+                        block[1] === "pitch" ? `${value}${stack[block[4][2]][1][1].value}` : value;
+                    let child = block;
+                    let parent = stack[child[4][0]];
+                    while (parent && (parent[1] !== "newnote" || parent[4][3] === child[0])) {
+                        child = parent;
+                        parent = stack[parent[4][0]];
+                    }
+                    const fraction = stack[parent[4][1]];
+                    return [
+                        pitch,
+                        stack[fraction[4][1]][1][1].value / stack[fraction[4][2]][1][1].value
+                    ];
+                });
+            const names = { C4: "do4", E4: "mi4", G4: "sol4" };
+            expect(actual).toEqual(
+                tones.map(([pitch, duration]) => [names[pitch] ?? pitch, duration])
+            );
+            global.SOLFEGECONVERSIONTABLE = originalSolfege;
+        });
+
+        test.each([
             [0.25, 0.5],
             [0.125, 0.25, 0.5]
         ])("saves unequal chord durations %p as nested voices", (...durations) => {
