@@ -115,16 +115,17 @@ controlling playback, and accessing various settings.
 
 - **Play Button**: Starts playing the project.
 - **Stop Button**: Stops the current project playback.
-- **Fullscreen Button**: Toggles fullscreen mode on or off.
+- **Start tracking my project Button** : Tracks project progress, records milestones with timestamps , and provides a timeline to review previous project states and undo changes. Tracking alone does not save a milestone for each edit: users must select “Mark this moment” to save a snapshot and “Time travel” to review it.
 - **New Project Button**: Creates a new project from scratch.
 - **Load Project from File Button**: Opens an existing project file.
 - **Save Project Button**: Saves the current project.
-- **Find and Share Project Button**: Opens the Planet view where you
-      can explore and share projects with the community.
+- **Git Planet Button**: Opens the Planet view where you
+    can explore and share projects with the community.
+- **Fullscreen Button**: Toggles fullscreen mode on or off.
+- **Help and shortcuts Button**: Opens the help menu, providing access to
+      instructions and guidance.
 - **Auxiliary Menu**: Provides additional tools for project settings
       and configuration.
-- **Help Button**: Opens the help menu, providing access to
-      instructions and guidance.
 
 ---
 
@@ -148,6 +149,8 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
       saved state
 - **Switch to Advanced Mode**: Quickly transition from Beginner to
       Advanced mode for more tools and customization options.
+- **Select Language**: Offers a multilingual interface, allowing users
+      to change the language as per their preference.
 
 <h4>These are the extra options you get when you access the advanced
         mode:</h4>
@@ -166,8 +169,7 @@ The **Secondary** toolbar appears when you click the **hamburger button** (three
         users to record their compositions directly (Not supported on
         Firefox and Safari browsers).
 
-- **Select Language**: Offers a multilingual interface, allowing users
-      to change the language as per their preference.
+
 
 ---
 
