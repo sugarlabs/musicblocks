@@ -35,7 +35,7 @@ describe("ModeWidget control bar keyboard access", () => {
             _onModePieButtonClick: jest.fn(),
             _calculateMode: jest.fn().mockReturnValue(pattern),
             _saveCustomMode: jest.fn().mockReturnValue(true),
-            _deleteCustomMode: jest.fn(),
+            _deleteCustomMode: jest.fn().mockReturnValue(true),
             _setModeName: jest.fn(),
             _save: jest.fn(),
             textMsg: jest.fn(),
@@ -58,6 +58,8 @@ describe("ModeWidget control bar keyboard access", () => {
         delete global.makeKeyboardAccessible;
         delete global.getSavedCustomModes;
         delete global.DEFAULTMODE;
+        delete global.MUSICALMODES;
+        localStorage.removeItem("customModes");
     });
 
     function button(label) {
@@ -113,6 +115,38 @@ describe("ModeWidget control bar keyboard access", () => {
         expect(widget.errorMsg).toHaveBeenCalledWith("Please enter a mode name.");
         expect(widget._saveCustomMode).not.toHaveBeenCalled();
         expect(widget._save).not.toHaveBeenCalled();
+    });
+
+    test("keeps a custom mode selected when deleting it cannot be saved", () => {
+        const savedModes = JSON.stringify([{ name: "test mode", pattern }]);
+        localStorage.setItem("customModes", savedModes);
+        global.MUSICALMODES = { "test mode": pattern };
+        widget._deleteCustomMode = ModeWidget.prototype._deleteCustomMode;
+        widget._rebuildModeIndex = jest.fn();
+        jest.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+            throw new DOMException("Cannot write to local storage", "QuotaExceededError");
+        });
+
+        button("Delete").click();
+
+        expect(widget.errorMsg).toHaveBeenCalledWith(
+            "Could not save the custom mode. Local storage is full or unavailable."
+        );
+        expect(localStorage.getItem("customModes")).toBe(savedModes);
+        expect(global.MUSICALMODES["test mode"]).toEqual(pattern);
+        expect(widget._selectedModeName).toBe("test mode");
+        expect(widget._rebuildModeIndex).not.toHaveBeenCalled();
+        expect(widget._setModeName).not.toHaveBeenCalled();
+        expect(widget.textMsg).not.toHaveBeenCalled();
+
+        button("Delete").click();
+
+        expect(localStorage.getItem("customModes")).toBe("[]");
+        expect(global.MUSICALMODES["test mode"]).toBeUndefined();
+        expect(widget._selectedModeName).toBe("major");
+        expect(widget._rebuildModeIndex).toHaveBeenCalledTimes(1);
+        expect(widget._setModeName).toHaveBeenCalledTimes(1);
+        expect(widget.textMsg).toHaveBeenCalledWith("Mode deleted: test mode", 3000);
     });
 
     test("exposes only the native temperament selector as a keyboard control", () => {
