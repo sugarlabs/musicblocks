@@ -21,7 +21,7 @@
     WESTERN2EISOLFEGENAMES, addTemperamentToDictionary,
    Block, ConnectionValidator, createjs, delayExecution, DEFAULTCHORD,
    deleteTemperamentFromList, getDrumSynthName, getNoiseName,
-   getNoiseSynthName, getTemperamentsList, getTextWidth,
+   getNoiseSynthName, getTemperamentKeys, getTemperamentsList, getTextWidth,
    getVoiceSynthName, i18nSolfege, last, MathUtility, mixedNumber,
    piemenuBlockContext, prepareMacroExports, ProtoBlock,
     splitScaleDegree, splitSolfege, updateTemperaments,
@@ -30,7 +30,7 @@
     CAMERAVALUE, VIDEOVALUE, setupBlockDragController,
     announceToScreenReader, MUSICALMODES, getSavedCustomModes,
     isUnsafeObjectKey, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES,
-    setCustomChord, CHORDVALUES
+    setCustomChord, CHORDVALUES, normalizeBoxName
 */
 
 /* global showZoomOverlay, ManagedTimer */
@@ -60,13 +60,15 @@
    - js/utils/musicutils.js
         addTemperamentToDictionary,
         getDrumSynthName, getNoiseName, getNoiseSynthName,
-        getTemperamentsList, getVoiceSynthName, i18nSolfege,
+        getTemperamentKeys, getTemperamentsList, getVoiceSynthName, i18nSolfege,
         splitScaleDegree, splitSolfege, updateTemperaments,
         MUSICALMODES, getSavedCustomModes, setCustomChord
    - js/utils/musicutils-constants.js
         PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
    - js/utils/utils-logic.js
         isUnsafeObjectKey
+   - js/blocks/BoxesBlocks.js
+        normalizeBoxName
 */
 // Constants moved to js/block-constants.js
 
@@ -2582,7 +2584,7 @@ class Blocks {
                 case "temperamentname":
                     // eslint-disable-next-line no-case-declarations
                     const temperaments = getTemperamentsList();
-                    label = _(temperaments[0][1]); /** equal by default */
+                    label = myBlock.value || _(temperaments[0][1]);
                     for (let i = 0; i < temperaments.length; i++) {
                         if (temperaments[i][1] === myBlock.value) {
                             if (temperaments[i][0].length === 0) {
@@ -5756,20 +5758,21 @@ class Blocks {
          * keep this token rather than assuming whatever is currently active
          * when the request eventually runs is still this one (issue #8855).
          * @param {*} blockObjs - Block Objects
+         * @param {boolean} [merge=false] - Whether the blocks are merged into the current project
          * @public
          * @returns {number} this request's load token
          */
-        this.loadNewBlocks = blockObjs => {
+        this.loadNewBlocks = (blockObjs, merge = false) => {
             const loadToken = ++this._nextLoadToken;
 
             if (this._loadInProgress) {
-                this._loadQueue.push({ blockObjs, loadToken });
+                this._loadQueue.push({ blockObjs, loadToken, merge });
                 return loadToken;
             }
 
             this._loadInProgress = true;
             this._activeLoadToken = loadToken;
-            this._loadNewBlocksNow(blockObjs, loadToken);
+            this._loadNewBlocksNow(blockObjs, loadToken, merge);
             return loadToken;
         };
 
@@ -5804,7 +5807,7 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken);
+                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge);
                 return;
             }
 
@@ -5856,7 +5859,7 @@ class Blocks {
          *   _activeLoadGeneration)
          * @returns {void}
          */
-        this._loadNewBlocksNow = (blockObjs, loadToken) => {
+        this._loadNewBlocksNow = (blockObjs, loadToken, merge) => {
             /** Suppress intermediate canvas redraws during block loading. */
             this.activity._suppressRefresh = true;
             // Optimistically clear the previous attempt's failure flag; the
@@ -6078,6 +6081,7 @@ class Blocks {
                 /** We'll need a list of existing storein and action names. */
                 const currentActionNames = [];
                 const currentStoreinNames = [];
+                const currentTemperamentNames = [];
                 for (let b = 0; b < this.blockList.length; b++) {
                     if (!this.blockList[b] || this.blockList[b].trash) {
                         continue;
@@ -6095,7 +6099,17 @@ class Blocks {
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
+                    } else if (this.blockList[b].name === "temperament1") {
+                        if (this.blockList[b].connections[1] !== null) {
+                            currentTemperamentNames.push(
+                                this.blockList[this.blockList[b].connections[1]].value
+                            );
+                        }
                     }
+                }
+
+                if (merge || this.blockList.some(blk => blk && !blk.trash)) {
+                    currentTemperamentNames.push(...getTemperamentKeys());
                 }
 
                 /** We need to track two-arg blocks in case they need expanding. */
@@ -6109,6 +6123,7 @@ class Blocks {
                 const stringValues = Object.create(null); /** label: [blocks with that label] */
                 const actionNames = {}; /** action block: label block */
                 const storeinNames = {}; /** storein block: label block */
+                const temperamentNames = {}; /** temperament1 block: label block */
                 const doNames = {}; /** do block: label block, nameddo block value */
 
                 /** widget, note, action, and start blocks that need to be collapsed. */
@@ -6177,6 +6192,11 @@ class Blocks {
                         case "storein":
                             if (blkData[4][1] !== null) {
                                 storeinNames[b] = blkData[4][1];
+                            }
+                            break;
+                        case "temperament1":
+                            if (blkData[1][1]?.customTemperamentNotes) {
+                                temperamentNames[b] = blkData[4][1];
                             }
                             break;
                         case "nameddo":
@@ -6309,6 +6329,107 @@ class Blocks {
                                     doBlkData[1][1] = { value: renamedActions.get(oldName) };
                                 }
                             }
+                        }
+                    }
+                }
+
+                /**
+                 * A custom temperament is stored by name, so a merged one that
+                 * shares a name with one already here gets a new name, and the
+                 * blocks that select it follow.
+                 */
+                const renamedTemperaments = new Map(); /** old name: new name */
+                for (const b in temperamentNames) {
+                    const value = blockObjs[b][1][1];
+                    const oldName = value.customName ?? "custom";
+                    if (!renamedTemperaments.has(oldName)) {
+                        name = oldName;
+                        for (let i = 1; currentTemperamentNames.includes(name); i++) {
+                            name = oldName + i;
+                        }
+
+                        currentTemperamentNames.push(name);
+                        renamedTemperaments.set(oldName, name);
+                    }
+
+                    name = renamedTemperaments.get(oldName);
+                    if (name !== oldName) {
+                        value.customName = name;
+                        const label = blockObjs[temperamentNames[b]]?.[1];
+                        if (Array.isArray(label)) {
+                            label[1] = { value: name };
+                        }
+                    }
+                }
+
+                if (renamedTemperaments.size > 0) {
+                    const literal = arg => (Array.isArray(arg) ? (arg[1]?.value ?? arg[1]) : null);
+                    const renameLiteral = arg => {
+                        if (renamedTemperaments.has(literal(arg))) {
+                            arg[1] = { value: renamedTemperaments.get(literal(arg)) };
+                        }
+                    };
+
+                    const blockName = blkData =>
+                        typeof blkData[1] === "string" ? blkData[1] : blkData[1][0];
+                    const isSelector = blkData =>
+                        ["settemperament", "temperament"].includes(blockName(blkData));
+                    const textAt = i => {
+                        const arg = blockObjs[i]?.[1];
+                        return Array.isArray(arg) && ["text", "string"].includes(arg[0])
+                            ? arg
+                            : null;
+                    };
+                    const renameText = i => {
+                        if (textAt(i)) {
+                            renameLiteral(textAt(i));
+                        }
+                    };
+                    const boxOf = blkData =>
+                        normalizeBoxName(
+                            ["namedbox", "storein2"].includes(blockName(blkData))
+                                ? literal(blkData[1])
+                                : literal(textAt(blkData[4][1]))
+                        );
+
+                    /** box name: whether only tuning selections read it */
+                    const tuningBoxes = new Map();
+                    blockObjs.forEach((blkData, i) => {
+                        const box = ["namedbox", "box"].includes(blockName(blkData))
+                            ? boxOf(blkData)
+                            : null;
+                        if (box !== null && box !== undefined) {
+                            const parent = blockObjs[blkData[4][0]];
+                            tuningBoxes.set(
+                                box,
+                                tuningBoxes.get(box) !== false &&
+                                    parent !== undefined &&
+                                    isSelector(parent) &&
+                                    parent[4][1] === i
+                            );
+                        }
+                    });
+
+                    for (const blkData of blockObjs) {
+                        name = blockName(blkData);
+                        if (name === "modename") {
+                            const mode = blkData[1][1]?.customMode;
+                            if (renamedTemperaments.has(mode?.temperamentKey)) {
+                                mode.temperamentKey = renamedTemperaments.get(mode.temperamentKey);
+                            }
+                        } else if (
+                            name === "temperamentname" &&
+                            Array.isArray(blkData[1]) &&
+                            !(blkData[4][0] in temperamentNames)
+                        ) {
+                            renameLiteral(blkData[1]);
+                        } else if (isSelector(blkData)) {
+                            renameText(blkData[4][1]);
+                        } else if (
+                            ["storein2", "storein"].includes(name) &&
+                            tuningBoxes.get(boxOf(blkData))
+                        ) {
+                            renameText(blkData[4][name === "storein" ? 2 : 1]);
                         }
                     }
                 }
@@ -6903,6 +7024,7 @@ class Blocks {
                             if (value.customName !== undefined) {
                                 customName = value.customName;
                             }
+                            that.blockList[args[0]].privateData = customName;
                             if (value.customTemperamentNotes !== undefined) {
                                 const notes = {
                                     octaveRatio: value.octaveSpace,
