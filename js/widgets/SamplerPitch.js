@@ -112,12 +112,17 @@ const SamplerPitch = {
          * @returns {number} The frequency in Hz
          */
         this._calculateFrequency = function (edo) {
-            const currentEDO = edo || 12;
+            const currentEDO = Number.isFinite(edo) && edo > 0 ? edo : 12;
             let semitones = 0;
 
-            semitones += isNaN(this.octaveCenter) ? 0 : this.octaveCenter * currentEDO;
-            semitones += isNaN(this.pitchCenter) ? 0 : MAJORSCALE[this.pitchCenter];
-            semitones += isNaN(this.accidentalCenter) ? 0 : this.accidentalCenter - 2;
+            semitones += Number.isFinite(this.octaveCenter) ? this.octaveCenter * currentEDO : 0;
+            semitones +=
+                Number.isInteger(this.pitchCenter) &&
+                this.pitchCenter >= 0 &&
+                this.pitchCenter < MAJORSCALE.length
+                    ? MAJORSCALE[this.pitchCenter]
+                    : 0;
+            semitones += Number.isFinite(this.accidentalCenter) ? this.accidentalCenter - 2 : 0;
 
             // A4 = 440Hz at semitone position 57
             const netChange = semitones - 57;
