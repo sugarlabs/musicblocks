@@ -3779,9 +3779,10 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         );
     });
 
-    const stageNotation = (pitch, keySignature, movable = false, octave = 4) => {
+    const stageNotation = (pitch, keySignature, movable = false, octave = 4, settings = {}) => {
         const originalGetNote = global.getNote;
         global.getNote = musicUtils.getNote;
+        Object.assign(turtleMock.singer, settings);
 
         turtleMock.singer.notePitches.mockBlk = [];
         turtleMock.singer.noteOctaves.mockBlk = [];
@@ -3829,9 +3830,33 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         }
     );
 
-    test("leaves a name with an unknown suffix as it is", () => {
+    test("stages a name with an unknown suffix as a rest and reports it", () => {
         activityMock.logo.runningLilypond = true;
-        expect(() => stageNotation("Cconstructor", "C major")).not.toThrow();
+        activityMock.errorMsg = jest.fn();
+        expect(stageNotation("Cconstructor", "C major")).toEqual(["R"]);
+        expect(activityMock.errorMsg).toHaveBeenCalledWith("Not a valid pitch name", null);
+    });
+    test.each([
+        ["runningLilypond", { register: 1 }, "F5"],
+        ["runningAbc", { register: 1 }, "F5"],
+        ["runningMxml", { register: -1 }, "F3"],
+        ["runningLilypond", { transpositionRatios: [2] }, "F5"],
+        ["runningMxml", { transpositionRatios: [0.5] }, "F3"]
+    ])("%s with %j writes E♯ as the %s it plays", (exporter, settings, expected) => {
+        const saved = {
+            frequencyToPitch: global.frequencyToPitch,
+            pitchToFrequency: global.pitchToFrequency
+        };
+        global.frequencyToPitch = realFrequencyToPitch;
+        global.pitchToFrequency = musicUtils.pitchToFrequency;
+        Singer.clearPitchToFrequencyCache();
+        activityMock.logo[exporter] = true;
+        try {
+            expect(stageNotation("E♯", "F♯ major", false, 4, settings)).toEqual([expected]);
+        } finally {
+            Object.assign(global, saved);
+            Singer.clearPitchToFrequencyCache();
+        }
     });
 
     test("writes the octave that plays when the lowest octave is raised", () => {
