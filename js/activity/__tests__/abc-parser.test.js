@@ -2325,6 +2325,21 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("shifts a note split by a tempo change in another voice", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-8\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D/2 E|\n" +
+                "[V:2] G A|"
+        )[0];
+        const blocks = await parseAndCapture(tune);
+        const voiceTwo = pitchesOf(blocks).slice(-3);
+        expect(voiceTwo).toEqual([
+            ["G", 3],
+            ["G", 3],
+            ["A", 3]
+        ]);
+    });
+
     test("keeps each staff's clef through line breaks", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n"
