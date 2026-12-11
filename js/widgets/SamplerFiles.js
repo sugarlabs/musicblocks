@@ -25,6 +25,66 @@
 
 /* exported SamplerFiles */
 
+function hasWaveContents(dataURL) {
+    try {
+        const bytes = atob(dataURL.slice(dataURL.indexOf(",") + 1));
+        const uint32 = offset =>
+            (bytes.charCodeAt(offset) |
+                (bytes.charCodeAt(offset + 1) << 8) |
+                (bytes.charCodeAt(offset + 2) << 16) |
+                (bytes.charCodeAt(offset + 3) << 24)) >>>
+            0;
+        const uint16 = offset => bytes.charCodeAt(offset) | (bytes.charCodeAt(offset + 1) << 8);
+        if (bytes.slice(0, 4) !== "RIFF" || bytes.slice(8, 12) !== "WAVE") return false;
+        const end = uint32(4) + 8;
+        if (end > bytes.length || end < 12) return false;
+        let format = false;
+        let data = false;
+        let pcmBlockAlign = 0;
+        const dataSizes = [];
+        let offset = 12;
+        for (; offset + 8 <= end;) {
+            const size = uint32(offset + 4);
+            const next = offset + 8 + size + (size % 2);
+            if (next > end) return false;
+            const type = bytes.slice(offset, offset + 4);
+            if (type === "fmt ") {
+                if (format || size < 16) return false;
+                const encoding = uint16(offset + 8);
+                const channels = uint16(offset + 10);
+                const sampleRate = uint32(offset + 12);
+                const byteRate = uint32(offset + 16);
+                const blockAlign = uint16(offset + 20);
+                const bits = uint16(offset + 22);
+                if (!encoding || !channels || !sampleRate || !byteRate || !blockAlign) return false;
+                if (
+                    encoding === 1 &&
+                    (!bits ||
+                        bits % 8 !== 0 ||
+                        blockAlign !== (channels * bits) / 8 ||
+                        byteRate !== sampleRate * blockAlign)
+                )
+                    return false;
+                format = true;
+                pcmBlockAlign = encoding === 1 ? blockAlign : 0;
+            }
+            if (type === "data") {
+                dataSizes.push(size);
+                if (size > 0) data = true;
+            }
+            offset = next;
+        }
+        return (
+            offset === end &&
+            format &&
+            data &&
+            (!pcmBlockAlign || dataSizes.every(size => size % pcmBlockAlign === 0))
+        );
+    } catch (_) {
+        return false;
+    }
+}
+
 /**
  * @file SamplerFiles.js
  * @description Sampler widget loading samples: file input, drag and drop, adding a sample, and the recording and file type messages.
@@ -96,11 +156,24 @@ const SamplerFiles = {
                     reader.result.indexOf(":") + 1,
                     reader.result.indexOf(";")
                 );
+                const genericType = ["", "application/octet-stream"].includes(mimeType);
+                if (genericType && reader.result.length > 1333333) {
+                    this.activity.errorMsg(
+                        _("Warning: Your sample cannot be loaded because it is >1MB."),
+                        this.timbreBlock
+                    );
+                    return;
+                }
                 if (
-                    ["audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav"].includes(mimeType)
+                    ["audio/wav", "audio/wave", "audio/x-wav", "audio/x-pn-wav"].includes(
+                        mimeType
+                    ) ||
+                    (genericType && hasWaveContents(reader.result))
                 ) {
                     if (reader.result.length <= 1333333) {
-                        this.sampleData = reader.result;
+                        this.sampleData = genericType
+                            ? "data:audio/wav" + reader.result.slice(reader.result.indexOf(";"))
+                            : reader.result;
                         this.sampleName = sampleFile.name;
                         this._isRecordedSample = false;
                         this._sampleSelectionRevision = (this._sampleSelectionRevision || 0) + 1;
