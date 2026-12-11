@@ -395,6 +395,25 @@ describe("MusicBlocks Class", () => {
             ]);
         });
 
+        test.each([NaN, Infinity, -Infinity])(
+            "should reject non-finite setHeapEntry index %s without modifying the heap",
+            nonFinite => {
+                JSEditor.logConsole.mockClear();
+                globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1, 2, 3];
+                musicBlocks.setHeapEntry(nonFinite, 99);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    "Heap index must be a number.",
+                    "maroon"
+                );
+                expect(globalActivity.logo.turtleHeaps[musicBlocks.turIndex]).toEqual([1, 2, 3]);
+                expect(Object.keys(globalActivity.logo.turtleHeaps[musicBlocks.turIndex])).toEqual([
+                    "0",
+                    "1",
+                    "2"
+                ]);
+            }
+        );
+
         test("should push to heap", () => {
             globalActivity.logo.turtleHeaps[musicBlocks.turIndex] = [1];
             musicBlocks.push(2);

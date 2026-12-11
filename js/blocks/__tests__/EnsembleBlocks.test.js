@@ -440,6 +440,18 @@ describe("setupEnsembleBlocks", () => {
             expect(result).toBe(0);
             expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
         });
+
+        it.each([Infinity, -Infinity])(
+            "should return error and leave the heap alone if index is %s",
+            nonFinite => {
+                logo.turtleHeaps[0] = [10, 20, 30];
+                logo.parseArg.mockReturnValueOnce("Yertle").mockReturnValueOnce(nonFinite);
+                const result = turtleHeapBlock.arg(logo, 0, blk, null);
+                expect(activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG, blk);
+                expect(result).toBe(0);
+                expect(logo.turtleHeaps[0]).toEqual([10, 20, 30]);
+            }
+        );
     });
 
     describe("StopTurtleBlock", () => {

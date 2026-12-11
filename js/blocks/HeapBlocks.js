@@ -479,7 +479,7 @@ function setupHeapBlocks(activity) {
                 return 0;
             }
             let a = logo.parseArg(logo, turtle, cblk, blk, receivedArg);
-            if (typeof a === "number" && !Number.isNaN(a)) {
+            if (typeof a === "number" && Number.isFinite(a)) {
                 if (!(turtle in logo.turtleHeaps)) {
                     logo.turtleHeaps[turtle] = [];
                 }
@@ -587,7 +587,7 @@ function setupHeapBlocks(activity) {
                 return;
             }
 
-            if (typeof args[0] !== "number" || Number.isNaN(args[0])) {
+            if (typeof args[0] !== "number" || !Number.isFinite(args[0])) {
                 activity.errorMsg(NANERRORMSG, blk);
                 return;
             }
