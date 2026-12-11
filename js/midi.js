@@ -198,13 +198,18 @@ class MidiTranscriber {
 
     splitAtMeters(schedule) {
         return schedule.flatMap(note => {
-            const boundaries = [
-                note.start,
-                ...this.meterSegments
-                    .map(segment => segment.start)
-                    .filter(start => start > note.start && start < note.end),
-                note.end
-            ];
+            let low = 0;
+            let high = this.meterSegments.length;
+            while (low < high) {
+                const middle = Math.floor((low + high) / 2);
+                if (this.meterSegments[middle].start <= note.start) low = middle + 1;
+                else high = middle;
+            }
+            const boundaries = [note.start];
+            while (low < this.meterSegments.length && this.meterSegments[low].start < note.end) {
+                boundaries.push(this.meterSegments[low++].start);
+            }
+            boundaries.push(note.end);
             const tied = note.notes[0].name !== "R" && boundaries.length > 2;
             return boundaries.slice(1).map((end, i) => ({
                 ...note,
