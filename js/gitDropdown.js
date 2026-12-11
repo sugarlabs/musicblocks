@@ -12,6 +12,62 @@
 /* global _, MBDialog, MB_GIT_BACKEND_URL */
 /* exported GitDropdownUI */
 
+const gitStorage = {
+    _memory: new Map(),
+
+    _reset() {
+        this._memory.clear();
+    },
+
+    getItem(key) {
+        const pending = this._memory.get(key);
+        try {
+            const stored = localStorage.getItem(key);
+            if (pending) {
+                if (
+                    stored === pending.previous ||
+                    (pending.previous === undefined && stored === null)
+                ) {
+                    return pending.value;
+                }
+                this._memory.delete(key);
+            }
+            return stored;
+        } catch (error) {
+            window.ErrorHandler?.debug?.(`Could not read the stored git state (${key}):`, error);
+            return pending ? pending.value : null;
+        }
+    },
+
+    setItem(key, value) {
+        this._write(key, String(value));
+    },
+
+    removeItem(key) {
+        this._write(key, null);
+    },
+
+    _write(key, value) {
+        try {
+            if (value === null) {
+                localStorage.removeItem(key);
+            } else {
+                localStorage.setItem(key, value);
+            }
+            this._memory.delete(key);
+        } catch (error) {
+            let previous;
+            try {
+                previous = localStorage.getItem(key);
+            } catch {
+                previous = this._memory.get(key)?.previous;
+            }
+            this._memory.set(key, { value, previous });
+            window.ErrorHandler?.debug?.(`Could not update the stored git state (${key}):`, error);
+        }
+    }
+};
+
 class GitDropdownUI {
     constructor() {
         this.activity = null;
@@ -61,18 +117,18 @@ class GitDropdownUI {
                 // Persist the planet project ID so MB_OFFLINE_COMMIT can include it
                 // even after the iframe re-initialises (online-created project + go offline).
                 if (e.data.projectId) {
-                    localStorage.setItem("mbGitCurrentProjectId", e.data.projectId);
+                    gitStorage.setItem("mbGitCurrentProjectId", e.data.projectId);
                 }
             } else if (e.data.type === "MB_NEW_PROJECT") {
                 // User confirmed New Project from inside the planet iframe.
                 // Clear all git tracking immediately — same as _afterDelete in activity.js.
-                localStorage.removeItem("mbGitRepoName");
-                localStorage.removeItem("mbGitHashedKey");
-                localStorage.removeItem("mbGitDisplayName");
-                localStorage.removeItem("mbGitLastSavedHash");
-                localStorage.removeItem("mbGitCurrentSha");
-                localStorage.removeItem("mbGitCurrentDraftId");
-                localStorage.removeItem("mbGitCurrentProjectId");
+                gitStorage.removeItem("mbGitRepoName");
+                gitStorage.removeItem("mbGitHashedKey");
+                gitStorage.removeItem("mbGitDisplayName");
+                gitStorage.removeItem("mbGitLastSavedHash");
+                gitStorage.removeItem("mbGitCurrentSha");
+                gitStorage.removeItem("mbGitCurrentDraftId");
+                gitStorage.removeItem("mbGitCurrentProjectId");
                 this.clearForNewProject();
             } else if (e.data.type === "MB_SYNC_COMPLETE") {
                 // OfflineCommitManager finished pushing drafts to GitHub.
@@ -120,17 +176,17 @@ class GitDropdownUI {
      */
     _applyGitState(repoName, hashedKey, displayName) {
         if (repoName) {
-            localStorage.setItem("mbGitRepoName", repoName);
-            localStorage.setItem("mbGitHashedKey", hashedKey || "");
+            gitStorage.setItem("mbGitRepoName", repoName);
+            gitStorage.setItem("mbGitHashedKey", hashedKey || "");
             // Store the user-facing display name if provided; preserve any
             // existing name if not (e.g. from a plain MB_GIT_STATE ping).
             if (displayName) {
-                localStorage.setItem("mbGitDisplayName", displayName);
+                gitStorage.setItem("mbGitDisplayName", displayName);
             }
         } else {
-            localStorage.removeItem("mbGitRepoName");
-            localStorage.removeItem("mbGitHashedKey");
-            localStorage.removeItem("mbGitDisplayName");
+            gitStorage.removeItem("mbGitRepoName");
+            gitStorage.removeItem("mbGitHashedKey");
+            gitStorage.removeItem("mbGitDisplayName");
         }
         this._syncMenuState();
         if (repoName) {
@@ -168,7 +224,7 @@ class GitDropdownUI {
 
     _getRepoName() {
         const gitData = this._getProjectGitData();
-        return gitData ? gitData.repoName : localStorage.getItem("mbGitRepoName") || "";
+        return gitData ? gitData.repoName : gitStorage.getItem("mbGitRepoName") || "";
     }
     _getDisplayName() {
         let liveName = "";
@@ -185,19 +241,19 @@ class GitDropdownUI {
         }
         return (
             liveName ||
-            localStorage.getItem("mbGitDisplayName") ||
+            gitStorage.getItem("mbGitDisplayName") ||
             this._prettifyRepoName(this._getRepoName())
         );
     }
     _getHashedKey() {
         const gitData = this._getProjectGitData();
-        return gitData ? gitData.hashedKey : localStorage.getItem("mbGitHashedKey") || "";
+        return gitData ? gitData.hashedKey : gitStorage.getItem("mbGitHashedKey") || "";
     }
     _getLastSavedHash() {
-        return localStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
+        return gitStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
     }
     _setLastSavedHash(h) {
-        localStorage.setItem(this._projectKey("mbGitLastSavedHash"), h);
+        gitStorage.setItem(this._projectKey("mbGitLastSavedHash"), h);
     }
 
     // ─── Connectivity detection ───────────────────────────────────────────────
@@ -308,13 +364,13 @@ class GitDropdownUI {
      * Clears all git tracking state so the new project starts with a clean slate.
      */
     clearForNewProject() {
-        localStorage.removeItem("mbGitRepoName");
-        localStorage.removeItem("mbGitHashedKey");
-        localStorage.removeItem("mbGitDisplayName");
-        localStorage.removeItem("mbGitLastSavedHash");
-        localStorage.removeItem("mbGitCurrentSha");
-        localStorage.removeItem("mbGitCurrentDraftId");
-        localStorage.removeItem("mbGitCurrentProjectId");
+        gitStorage.removeItem("mbGitRepoName");
+        gitStorage.removeItem("mbGitHashedKey");
+        gitStorage.removeItem("mbGitDisplayName");
+        gitStorage.removeItem("mbGitLastSavedHash");
+        gitStorage.removeItem("mbGitCurrentSha");
+        gitStorage.removeItem("mbGitCurrentDraftId");
+        gitStorage.removeItem("mbGitCurrentProjectId");
         // Invalidate any cached commit list from the previous project
         this._prefetchPromise = null;
         this._syncMenuState();
@@ -456,9 +512,9 @@ class GitDropdownUI {
                 const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
                 if (result.success) {
                     const offlineRepo = result.repository;
-                    localStorage.setItem("mbGitRepoName", offlineRepo);
-                    localStorage.setItem("mbGitHashedKey", "");
-                    localStorage.setItem("mbGitDisplayName", (displayName || "").trim());
+                    gitStorage.setItem("mbGitRepoName", offlineRepo);
+                    gitStorage.setItem("mbGitHashedKey", "");
+                    gitStorage.setItem("mbGitDisplayName", (displayName || "").trim());
                     this.onSaveLocally(projectId);
                     this._syncMenuState();
                     this._showToast(
@@ -540,14 +596,14 @@ class GitDropdownUI {
             const data = await res.json();
             const savedRepoName = data.repoName || data.repository || createdName;
             const savedKey = data.hashedKey || data.key || "";
-            localStorage.setItem("mbGitRepoName", savedRepoName);
-            localStorage.setItem("mbGitHashedKey", savedKey);
-            localStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
+            gitStorage.setItem("mbGitRepoName", savedRepoName);
+            gitStorage.setItem("mbGitHashedKey", savedKey);
+            gitStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
             // Store the user-facing display name so the toolbar tooltip shows
             // "My project: Guitar Song" instead of the sanitised repo slug.
-            localStorage.setItem("mbGitDisplayName", displayName);
-            localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            gitStorage.setItem("mbGitDisplayName", displayName);
+            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             this.onSaveLocally(projectId);
             if (this._isOpenProject(projectId)) {
                 this._syncMenuState(savedRepoName);
@@ -614,9 +670,9 @@ class GitDropdownUI {
                 try {
                     const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
                     if (result.success) {
-                        localStorage.setItem("mbGitRepoName", result.repository);
-                        localStorage.setItem("mbGitHashedKey", "");
-                        localStorage.setItem("mbGitDisplayName", displayName);
+                        gitStorage.setItem("mbGitRepoName", result.repository);
+                        gitStorage.setItem("mbGitHashedKey", "");
+                        gitStorage.setItem("mbGitDisplayName", displayName);
                         this.onSaveLocally(projectId);
                         this._syncMenuState();
                         this._showToast(
@@ -723,8 +779,8 @@ class GitDropdownUI {
             }
 
             this.onSaveLocally(projectId);
-            localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             this._prefetchCommits(); // Refresh cache after a new commit
             this._showToast(_("Moment saved!") + " ✔", "success");
             return true;
@@ -788,7 +844,7 @@ class GitDropdownUI {
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
-                projectId: projectId || localStorage.getItem("mbGitCurrentProjectId") || null,
+                projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
                 repoName,
                 hashedKey,
                 projectData,
@@ -1062,8 +1118,8 @@ class GitDropdownUI {
               ? originTarget.sha
               : originTarget;
 
-        const currentSha = localStorage.getItem(this._projectKey("mbGitCurrentSha"));
-        const currentDraftId = localStorage.getItem(this._projectKey("mbGitCurrentDraftId"));
+        const currentSha = gitStorage.getItem(this._projectKey("mbGitCurrentSha"));
+        const currentDraftId = gitStorage.getItem(this._projectKey("mbGitCurrentDraftId"));
 
         // Separate counter for non-now icon/colour assignment
         // so that each commit's icon stays stable regardless of which commit is "now".
@@ -1659,15 +1715,15 @@ class GitDropdownUI {
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
-                localStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                localStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
             } else if (sha) {
                 // Live GitHub commit — track by SHA, clear any draftId
-                localStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                localStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
             } else {
-                localStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                localStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
             }
 
             const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
@@ -1925,7 +1981,9 @@ class GitDropdownUI {
 // Expose globally so activity.js (which runs inside an AMD require callback)
 // can access the class via `typeof GitDropdownUI !== "undefined"`.
 window.GitDropdownUI = GitDropdownUI;
+window.gitStorage = gitStorage;
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = GitDropdownUI;
+    module.exports.gitStorage = gitStorage;
 }
