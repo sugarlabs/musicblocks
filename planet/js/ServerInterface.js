@@ -249,9 +249,10 @@ class ServerInterface {
      * @param {Object}         body
      * @param {"POST"|"PUT"}   method
      * @param {boolean}        [withTimeout=false] Apply the request deadline.
+     * @param {boolean}        [connectionErrors=false] Preserve connection failures for offline fallback.
      * @returns {Promise<any|null>}
      */
-    async _post(path, body, method = "POST", withTimeout = false) {
+    async _post(path, body, method = "POST", withTimeout = false, connectionErrors = false) {
         const controller = withTimeout ? new AbortController() : null;
         const timer = controller ? setTimeout(() => controller.abort(), this.RequestTimeout) : null;
         try {
@@ -276,6 +277,9 @@ class ServerInterface {
             return await res.json();
         } catch (err) {
             console.error(`[ServerInterface] ${method} ${path} failed:`, err);
+            if (connectionErrors && (err instanceof TypeError || err.name === "AbortError")) {
+                return this.ConnectionFailureData;
+            }
             return null;
         } finally {
             if (timer) clearTimeout(timer);
@@ -885,7 +889,9 @@ class ServerInterface {
             const response = await this._post(
                 "/edit",
                 { repoName, key, projectData, commitMessage },
-                "PUT"
+                "PUT",
+                false,
+                true
             );
 
             if (!response || response.error) {

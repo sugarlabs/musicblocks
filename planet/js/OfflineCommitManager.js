@@ -422,12 +422,19 @@ class OfflineCommitManager {
             sha: null
         };
 
-        const saved = await this.storage.addCommitDraft(projectId, draft);
+        this._draftOrders.set(draft.id, order);
+        let saved;
+        try {
+            saved = await this.storage.addCommitDraft(projectId, draft);
+        } catch (error) {
+            this._draftOrders.delete(draft.id);
+            throw error;
+        }
 
         if (!saved) {
+            this._draftOrders.delete(draft.id);
             return { saved: false, reason: "cap" };
         }
-        this._draftOrders.set(draft.id, order);
 
         console.debug(`[OfflineCommitManager] Draft saved for project ${projectId}:`, draft.id);
         return { saved: true };

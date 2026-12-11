@@ -405,6 +405,36 @@ describe("OfflineCommitManager", () => {
             expect(writes).toEqual(["A", "C"]);
         });
 
+        test("reconnect preserves order while a newer draft is still persisting", async () => {
+            await manager.saveDraft("p1", "A", "older");
+            let release, exposed;
+            const pause = new Promise(resolve => {
+                release = resolve;
+            });
+            const visible = new Promise(resolve => {
+                exposed = resolve;
+            });
+            storage.addCommitDraft.mockImplementationOnce(async (id, draft) => {
+                storage.data.Projects[id].commitDrafts.push(draft);
+                exposed();
+                await pause;
+                return true;
+            });
+            const saving = manager.saveDraft("p1", "C", "newer");
+            await visible;
+            const writes = [];
+            server.editProject.mockImplementation((repo, key, data, message, callback) => {
+                writes.push(data);
+                callback({ success: true });
+            });
+            jest.spyOn(manager, "refreshCache").mockResolvedValue();
+            await manager.syncPending("p1", "repo", "key");
+            expect(writes).toEqual(["A", "C"]);
+            release();
+            await saving;
+            expect(manager._draftOrders.size).toBe(0);
+        });
+
         test("syncs an earlier queued save's fallback before B while leaving newer drafts after B", async () => {
             const writes = [];
             let release, entered;

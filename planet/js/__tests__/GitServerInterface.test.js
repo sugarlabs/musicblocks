@@ -65,6 +65,21 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
     });
 
     describe("editProject", () => {
+        test("preserves fetch connection failures while the browser is online", async () => {
+            const originalFetch = global.fetch;
+            global.fetch = jest.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+            const callback = jest.fn();
+            try {
+                await server.editProject("repo", "key", {}, "save", callback);
+                expect(callback).toHaveBeenCalledWith({
+                    success: false,
+                    error: "ERROR_CONNECTION_FAILURE"
+                });
+                expect(mockCacheManager.cacheProject).not.toHaveBeenCalled();
+            } finally {
+                global.fetch = originalFetch;
+            }
+        });
         test("calls PUT /edit and invalidates project cache on success", async () => {
             const mockPost = jest
                 .spyOn(server, "_post")
@@ -87,7 +102,9 @@ describe("ServerInterface - Git Endpoints & Integration", () => {
                     projectData: { blocks: [1] },
                     commitMessage: "Added intro"
                 },
-                "PUT"
+                "PUT",
+                false,
+                true
             );
 
             expect(mockCacheManager.cacheProject).toHaveBeenCalledWith("test-org/my-song", null);
