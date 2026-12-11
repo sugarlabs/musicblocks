@@ -418,30 +418,36 @@ describe("FlowBlocks integration", () => {
         expect(logo.connectionStoreLock).toBe(false);
     });
 
-    test("DuplicateBlock handles two completion signals after recursive entry", () => {
-        activity.blocks.blockList = {
-            0: { name: "duplicatenotes", connections: [null, null, 1, 2] },
-            1: { name: "if", connections: [0, null, null, null] },
-            2: { name: "hidden", connections: [0, null] }
-        };
-        activity.blocks.findBottomBlock.mockReturnValue(1);
+    test.each([
+        [2, 1],
+        [1, 0.5]
+    ])(
+        "DuplicateBlock handles recursive completion with outer factor %i",
+        (outerFactor, remainingFactor) => {
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, 2] },
+                1: { name: "if", connections: [0, null, null, null] },
+                2: { name: "hidden", connections: [0, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(1);
 
-        // A recursive Action re-enters the same clamp on the same turtle.
-        getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
-        getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
-        expect(turtles[0].singer.duplicateFactor).toBe(4);
+            // A recursive Action re-enters the same clamp on the same turtle.
+            getBlock("duplicatenotes").flow([outerFactor, 1], logo, 0, 0, []);
+            getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
+            expect(turtles[0].singer.duplicateFactor).toBe(outerFactor * 2);
 
-        // Both signals have the same name and dispatch the most recent listener.
-        const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
-        expect(outerSignal).toBe(innerSignal);
-        const finish = logo.setTurtleListener.mock.lastCall[2];
-        finish();
-        expect(logo.connectionStore[0]).toEqual({});
-        finish();
-        expect(turtles[0].singer.duplicateFactor).toBe(1);
-        expect(turtles[0].singer.inDuplicate).toBe(false);
-        expect(logo.connectionStoreLock).toBe(false);
-    });
+            // Both signals dispatch the most recent listener and unwind the inner factor.
+            const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
+            expect(outerSignal).toBe(innerSignal);
+            const finish = logo.setTurtleListener.mock.lastCall[2];
+            finish();
+            expect(logo.connectionStore[0]).toEqual({});
+            finish();
+            expect(turtles[0].singer.duplicateFactor).toBe(remainingFactor);
+            expect(turtles[0].singer.inDuplicate).toBe(false);
+            expect(logo.connectionStoreLock).toBe(false);
+        }
+    );
 
     test("DuplicateBlock listener releases lock when restoration throws", () => {
         const block = getBlock("duplicatenotes");

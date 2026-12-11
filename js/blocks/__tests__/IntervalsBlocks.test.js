@@ -1117,30 +1117,41 @@ describe("setupIntervalsBlocks", () => {
             }
         );
 
-        test("Arpeggio handles two completion signals after recursive entry", () => {
-            activity.blocks.blockList = {
-                0: { name: "arpeggio", connections: [null, null, 1, 2] },
-                1: { name: "if", connections: [0, null, null, null] },
-                2: { name: "hidden", connections: [0, null] }
-            };
-            activity.blocks.findBottomBlock.mockReturnValue(1);
+        test.each([
+            [2, 1],
+            [3, 1.5]
+        ])(
+            "Arpeggio handles recursive completion with outer factor %i",
+            (outerFactor, remainingFactor) => {
+                jest.replaceProperty(global, "CHORDNAMES", ["major", "outer"]);
+                jest.replaceProperty(global, "CHORDVALUES", [
+                    global.CHORDVALUES[0],
+                    Array.from({ length: outerFactor }, () => [0, 0])
+                ]);
+                activity.blocks.blockList = {
+                    0: { name: "arpeggio", connections: [null, null, 1, 2] },
+                    1: { name: "if", connections: [0, null, null, null] },
+                    2: { name: "hidden", connections: [0, null] }
+                };
+                activity.blocks.findBottomBlock.mockReturnValue(1);
 
-            // A recursive Action re-enters the same clamp on the same turtle.
-            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
-            createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
-            expect(turtleState.singer.duplicateFactor).toBe(4);
+                // A recursive Action re-enters the same clamp on the same turtle.
+                createdBlocks.arpeggio.flow(["outer", 1], logo, 0, 0, "arg");
+                createdBlocks.arpeggio.flow(["major", 1], logo, 0, 0, "arg");
+                expect(turtleState.singer.duplicateFactor).toBe(outerFactor * 2);
 
-            // Both signals have the same name and dispatch the most recent listener.
-            const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
-            expect(outerSignal).toBe(innerSignal);
-            const finish = logo.setTurtleListener.mock.lastCall[2];
-            finish();
-            expect(logo.connectionStore[0]).toEqual({});
-            finish();
-            expect(turtleState.singer.duplicateFactor).toBe(1);
-            expect(turtleState.singer.inDuplicate).toBe(false);
-            expect(logo.connectionStoreLock).toBe(false);
-        });
+                // Both signals dispatch the most recent listener and unwind the inner factor.
+                const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
+                expect(outerSignal).toBe(innerSignal);
+                const finish = logo.setTurtleListener.mock.lastCall[2];
+                finish();
+                expect(logo.connectionStore[0]).toEqual({});
+                finish();
+                expect(turtleState.singer.duplicateFactor).toBe(remainingFactor);
+                expect(turtleState.singer.inDuplicate).toBe(false);
+                expect(logo.connectionStoreLock).toBe(false);
+            }
+        );
 
         it("listener releases lock when restoration throws", () => {
             activity.blocks.blockList.blkArp = { name: "arpeggio", connections: [null] };
