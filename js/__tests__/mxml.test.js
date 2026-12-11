@@ -1740,3 +1740,657 @@ describe("saveMxmlOutput - key mode", () => {
         expect(percussion).not.toContain("<mode>");
     });
 });
+
+describe("saveMxmlOutput - nested notes", () => {
+    const note = (pitch, noteValue = 4, dots = 0) => [
+        [pitch],
+        noteValue,
+        dots,
+        null,
+        null,
+        -1,
+        false,
+        null
+    ];
+
+    const measuresOf = staged => {
+        const xml = saveMxmlOutput({ notation: { notationStaging: { 0: staged } } });
+        const doc = new DOMParser().parseFromString(xml, "application/xml");
+        expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+        return Array.from(doc.getElementsByTagName("measure"));
+    };
+
+    // Each note in a measure as "pitch voice@start", the start in quarter notes, following
+    // <backup> and <forward> the way a reader does. A rest is "R" and a tied note ends in "~".
+    // A note of a chord starts with the note before it.
+    const notesOf = measure => {
+        const divisions = Number(measure.ownerDocument.querySelector("divisions").textContent);
+        let position = 0,
+            chordStart = 0;
+        const notes = [];
+        for (const element of measure.children) {
+            if (element.tagName === "backup" || element.tagName === "forward") {
+                const duration = Number(element.querySelector("duration").textContent);
+                position += element.tagName === "backup" ? -duration : duration;
+                expect(position).toBeGreaterThanOrEqual(0);
+            }
+            if (element.tagName !== "note") continue;
+            const pitch = element.querySelector("rest")
+                ? "R"
+                : element.querySelector("step").textContent +
+                  element.querySelector("octave").textContent;
+            const voice = element.querySelector("voice")?.textContent ?? "-";
+            const tied = element.querySelector('tie[type="start"]') ? "~" : "";
+            if (element.querySelector("chord")) {
+                position = chordStart;
+            } else {
+                chordStart = position;
+            }
+            const start = Math.round((position / divisions) * 1000) / 1000;
+            notes.push(`${pitch} ${voice}@${start}${tied}`);
+            position += Number(element.querySelector("duration").textContent);
+        }
+        return notes;
+    };
+
+    it("starts the notes inside a note at the same time as it", () => {
+        // A half-note C5 holding quarter notes E4 and G4, then D5, as notation.js stages it.
+        const measures = measuresOf([
+            "voice two",
+            note("E4"),
+            "voice two",
+            note("G4"),
+            "voice one",
+            note("C5", 2),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(measures).toHaveLength(1);
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@2", "E4 2@0", "G4 3@0"]);
+    });
+
+    it("goes on from the end of the outer note when a nested note is longer", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4", 2),
+            "voice one",
+            note("C5"),
+            "one voice",
+            note("D5"),
+            note("F5", 2)
+        ]);
+
+        expect(measures).toHaveLength(1);
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@1", "F5 1@2", "E4 2@0"]);
+    });
+
+    it.each([
+        ["the last measure", []],
+        ["a measure with more after it", [note("A4", 1)]]
+    ])("ends the nested notes at the end of %s", (_label, after) => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4"),
+            "voice two",
+            note("C4"),
+            "voice one",
+            note("G4", 2),
+            "one voice",
+            note("G4", 2),
+            ...after
+        ]);
+        const divisions = Number(measures[0].ownerDocument.querySelector("divisions").textContent);
+        // Where a reader is when it reaches the barline or the end of the measure.
+        let position = 0;
+        for (const element of measures[0].children) {
+            if (element.tagName === "barline") break;
+            if (["note", "backup", "forward"].includes(element.tagName)) {
+                if (element.tagName === "note" && element.querySelector("chord")) continue;
+                const duration = Number(element.querySelector("duration").textContent);
+                position += element.tagName === "backup" ? -duration : duration;
+            }
+        }
+        expect(position).toBe(4 * divisions);
+    });
+
+    it("gives each level of nesting a voice of its own", () => {
+        const measures = measuresOf([
+            "voice three",
+            note("G3", 8),
+            "voice two",
+            note("E4"),
+            "voice one",
+            note("C5", 2),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@2", "G3 2@0", "E4 3@0"]);
+    });
+
+    it("writes each voice in the measures it plays in when the notes cross a barline", () => {
+        // A dotted half, then a half note holding a half note, both split at the barline
+        // and tied, the way the notes are staged when they reach it.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4"),
+            "tie",
+            note("E4"),
+            "voice one",
+            note("G4"),
+            "tie",
+            note("G4"),
+            "one voice",
+            note("D4", 2)
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3~", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["G4 1@0", "D4 1@1", "E4 2@0"]);
+        expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(2);
+    });
+
+    it("writes the measures a nested note goes on into after the last outer note", () => {
+        // A dotted half, then a quarter note holding a half note, split at the barline and
+        // tied, with nothing after it.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4"),
+            "tie",
+            note("E4"),
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0"]);
+        expect(measures[0].querySelector("barline")).toBeNull();
+        expect(measures[1].querySelector("barline bar-style").textContent).toBe("light-heavy");
+    });
+
+    // The divisions each voice fills in a measure, after the last <backup> or <forward> into it.
+    const voiceLengths = measure => {
+        const lengths = {};
+        for (const element of measure.querySelectorAll("note")) {
+            if (element.querySelector("chord")) continue;
+            const voice = element.querySelector("voice")?.textContent ?? "-";
+            lengths[voice] =
+                (lengths[voice] ?? 0) + Number(element.querySelector("duration").textContent);
+        }
+        return lengths;
+    };
+
+    const typesOf = (measure, voice) =>
+        Array.from(measure.querySelectorAll("note"))
+            .filter(element => element.querySelector("voice")?.textContent === voice)
+            .map(
+                element =>
+                    element.querySelector("type").textContent +
+                    ".".repeat(element.querySelectorAll("dot").length)
+            );
+
+    it("cuts a nested note at the barline after the last outer note and ties it over", () => {
+        // A dotted half, then a quarter note holding a half note that runs past the barline.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4", 2),
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0"]);
+        expect(voiceLengths(measures[0])).toEqual({ 1: 32, 2: 8 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 8 });
+        expect(typesOf(measures[0], "2")).toEqual(["quarter"]);
+        expect(typesOf(measures[1], "2")).toEqual(["quarter"]);
+        expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+        expect(measures[1].querySelectorAll('tied[type="stop"]')).toHaveLength(1);
+    });
+
+    it("cuts a nested note at the barline before the next outer note", () => {
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4", 2),
+            "voice one",
+            note("G4"),
+            "one voice",
+            note("D4", 2)
+        ]);
+
+        expect(measures).toHaveLength(2);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["D4 1@0", "E4 2@0"]);
+        expect(voiceLengths(measures[0])).toEqual({ 1: 32, 2: 8 });
+        expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+    });
+
+    it("writes each part of a cut nested note as the note values that fill it", () => {
+        // A whole note held under a quarter note on beat 2: a dotted half in the first
+        // measure and a quarter in the second.
+        const measures = measuresOf([
+            note("C4"),
+            "voice two",
+            note("E4", 1),
+            "voice one",
+            note("G4"),
+            "one voice",
+            note("A4", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@1", "A4 1@2", "E4 2@1~"]);
+        expect(typesOf(measures[0], "2")).toEqual(["half."]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0"]);
+        expect(voiceLengths(measures[1])).toEqual({ 2: 8 });
+        expect(typesOf(measures[1], "2")).toEqual(["quarter"]);
+    });
+
+    it("ties a nested note over every barline it crosses", () => {
+        // In 2/4, a whole note held under a quarter note on beat 2 runs through two barlines.
+        const measures = measuresOf([
+            "meter",
+            2,
+            4,
+            note("C4"),
+            "voice two",
+            note("E4", 1),
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(measures).toHaveLength(3);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@1", "E4 2@1~"]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0~"]);
+        expect(notesOf(measures[2])).toEqual(["E4 2@0"]);
+        expect(measures.map(measure => voiceLengths(measure)[2])).toEqual([8, 16, 8]);
+        expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+        expect(measures[2].querySelectorAll('tie[type="stop"]')).toHaveLength(1);
+    });
+
+    it("keeps the marks of a cut nested note on the right part of it", () => {
+        // A tie into the next nested note stays on the last part, the print text and the
+        // staccato on the first.
+        const staccato = [["E4"], 2, 0, null, null, -1, true, null];
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            staccato,
+            "markup",
+            "held",
+            "tie",
+            note("E4"),
+            "voice one",
+            note("G4"),
+            "one voice",
+            note("D4", 2, 1)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual(["D4 1@0", "E4 2@0~", "E4 2@1"]);
+        expect(measures[0].querySelector("words").textContent).toBe("held");
+        expect(measures[1].querySelector("words")).toBeNull();
+        expect(measures[0].querySelectorAll("staccato")).toHaveLength(1);
+        expect(measures[1].querySelectorAll("staccato")).toHaveLength(0);
+        expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(2);
+    });
+
+    it("cuts a nested rest at the barline without tying it", () => {
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("R", 2),
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "R 2@3"]);
+        expect(notesOf(measures[1])).toEqual(["R 2@0"]);
+        expect(voiceLengths(measures[0])).toEqual({ 1: 32, 2: 8 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 8 });
+        expect(measures[1].querySelector("tie")).toBeNull();
+    });
+
+    it("cuts a nested tuplet at the barline into tied notes of the same tuplet", () => {
+        // A triplet half note held under a quarter note on beat 4 runs a third of a beat
+        // past the barline.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            [["E4"], 1, 0, [3, 1], 2],
+            "voice one",
+            note("G4"),
+            "one voice"
+        ]);
+
+        const divisions = Number(measures[0].querySelector("divisions").textContent);
+        expect(divisions).toBe(24);
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~", "E4 2@3.667~"]);
+        expect(notesOf(measures[1])).toEqual(["E4 2@0"]);
+        expect(voiceLengths(measures[0])).toEqual({ 1: 96, 2: 24 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 8 });
+        expect(typesOf(measures[0], "2")).toEqual(["quarter", "eighth"]);
+        expect(typesOf(measures[1], "2")).toEqual(["eighth"]);
+        const nested = measures.flatMap(measure =>
+            Array.from(measure.querySelectorAll("note")).filter(
+                element => element.querySelector("voice").textContent === "2"
+            )
+        );
+        expect(nested).toHaveLength(3);
+        nested.forEach(element => {
+            expect(element.querySelector("actual-notes").textContent).toBe("3");
+            expect(element.querySelector("normal-notes").textContent).toBe("2");
+        });
+    });
+
+    it("cuts a nested note with an unwritable tuplet length by its plain parts", () => {
+        // 2/25 of a whole note is written as a rounded 3 divisions with no tuplet. Starting
+        // on division 30, its first part is the 2 divisions left in the measure.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            note("D4", 8),
+            note("F4", 16),
+            "voice two",
+            [["E4"], 1, 0, [2.5, 5], 8],
+            "voice one",
+            note("G4", 16),
+            "one voice"
+        ]);
+
+        expect(voiceLengths(measures[0])).toEqual({ 1: 32, 2: 2 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 1 });
+        expect(typesOf(measures[0], "2")).toEqual(["16th"]);
+        expect(typesOf(measures[1], "2")).toEqual(["32nd"]);
+    });
+
+    it("cuts a nested tuplet into plain notes where no notes of the tuplet fit", () => {
+        // A triplet eighth, 128 divisions on a 1536 grid, starts 6 divisions before the
+        // barline. No triplet notes add up to 6, so that part is a plain 256th.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            note("D4", 8, 1),
+            note("E4", 32, 1),
+            note("F4", 128, 1),
+            "voice two",
+            [["A4"], 1, 0, [3, 4], 8],
+            "voice one",
+            [["G4"], 1, 0, [2, 128], 128],
+            "one voice"
+        ]);
+
+        expect(voiceLengths(measures[0])).toEqual({ 1: 1536, 2: 6 });
+        expect(voiceLengths(measures[1])).toEqual({ 2: 122 });
+        expect(typesOf(measures[0], "2")).toEqual(["256th"]);
+        const [first] = Array.from(measures[0].querySelectorAll("note")).filter(
+            element => element.querySelector("voice").textContent === "2"
+        );
+        expect(first.querySelector("time-modification")).toBeNull();
+        expect(first.querySelector('tie[type="start"]')).not.toBeNull();
+        expect(measures[1].querySelector('tie[type="stop"]')).not.toBeNull();
+        // No eighths add up to the 122 divisions left, so the continuation is one eighth
+        // at the ratio that makes it exactly that long.
+        const [rest] = Array.from(measures[1].querySelectorAll("note")).filter(
+            element => element.querySelector("voice").textContent === "2"
+        );
+        expect(rest.querySelector("type").textContent).toBe("eighth");
+        const actual = Number(rest.querySelector("actual-notes").textContent);
+        const normal = Number(rest.querySelector("normal-notes").textContent);
+        expect([actual, normal]).toEqual([96, 61]);
+        expect(((1536 / 8) * normal) / actual).toBe(
+            Number(rest.querySelector("duration").textContent)
+        );
+    });
+
+    it("gives a passage that starts while an earlier one still sounds voices of its own", () => {
+        // E4 is held under C5 for two beats; D5 on beat 2 holds F4, which must not share
+        // E4's voice.
+        const measures = measuresOf([
+            "voice two",
+            note("E4", 2),
+            "voice one",
+            note("C5"),
+            "one voice",
+            "voice two",
+            note("F4"),
+            "voice one",
+            note("D5"),
+            "one voice",
+            note("G5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "D5 1@1", "G5 1@2", "E4 2@0", "F4 3@1"]);
+    });
+
+    it("keeps the voice of a nested note held over the barline from the passages after it", () => {
+        // E4 is held under G4 from beat 4 into the next measure. F4 and B4 start under the
+        // next two notes while it still sounds, and B4 also while F4 does.
+        const measures = measuresOf([
+            note("C4", 2, 1),
+            "voice two",
+            note("E4", 2, 1),
+            "voice one",
+            note("G4"),
+            "one voice",
+            "voice two",
+            note("F4", 2),
+            "voice one",
+            note("A4"),
+            "one voice",
+            "voice two",
+            note("B4"),
+            "voice one",
+            note("C5"),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 1@0", "G4 1@3", "E4 2@3~"]);
+        expect(notesOf(measures[1])).toEqual([
+            "A4 1@0",
+            "C5 1@1",
+            "D5 1@2",
+            "E4 2@0",
+            "F4 3@0",
+            "B4 4@1"
+        ]);
+    });
+
+    it("starts and stops a slur around nested notes on those notes", () => {
+        // A Slur block around two notes inside a note: notation.js stages "begin slur" before
+        // the voice marker, which is staged when the first note plays.
+        const slurs = staged =>
+            Array.from(measuresOf(staged)[0].querySelectorAll("note")).map(
+                element =>
+                    element.querySelector("step").textContent +
+                    (element.querySelector('slur[type="start"]') ? "(" : "") +
+                    (element.querySelector('slur[type="stop"]') ? ")" : "")
+            );
+
+        expect(
+            slurs([
+                "begin slur",
+                "voice two",
+                note("E4", 8),
+                note("F4", 8),
+                "end slur",
+                "voice one",
+                note("C5", 2),
+                "one voice",
+                note("D5", 2)
+            ])
+        ).toEqual(["C", "D", "E(", "F)"]);
+        expect(
+            slurs([
+                note("B4"),
+                "begin slur",
+                "voice two",
+                note("E4", 8),
+                "voice one",
+                note("C5"),
+                "one voice",
+                note("D5", 2),
+                "end slur"
+            ])
+        ).toEqual(["B", "C", "D)", "E("]);
+    });
+
+    it("keeps tuplets and rests inside a note on the same beats", () => {
+        const triplet = pitch => [[pitch], 1, 0, [3, 4], 8];
+        const measures = measuresOf([
+            "voice two",
+            triplet("E4"),
+            triplet("R"),
+            triplet("G4"),
+            "voice one",
+            note("C5"),
+            "one voice",
+            note("D5")
+        ]);
+
+        expect(notesOf(measures[0])).toEqual([
+            "C5 1@0",
+            "D5 1@1",
+            "E4 2@0",
+            "R 2@0.333",
+            "G4 2@0.667"
+        ]);
+        const divisions = Number(measures[0].querySelector("divisions").textContent);
+        const tuplets = Array.from(measures[0].querySelectorAll("note")).filter(element =>
+            element.querySelector("time-modification")
+        );
+        expect(tuplets).toHaveLength(3);
+        tuplets.forEach(element =>
+            expect(Number(element.querySelector("duration").textContent) * 3).toBe(divisions)
+        );
+    });
+
+    it("keeps short notes inside a note on the same beats", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4", 64),
+            note("F4", 64),
+            note("G4", 32, 1),
+            "voice one",
+            note("C5", 16),
+            "one voice",
+            note("D5", 16, 1)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual([
+            "C5 1@0",
+            "D5 1@0.25",
+            "E4 2@0",
+            "F4 2@0.063",
+            "G4 2@0.125"
+        ]);
+    });
+
+    it("starts every note of a chord in a nested passage together", () => {
+        const measures = measuresOf([
+            "voice two",
+            [["E4", "G4"], 4, 0, null, null, -1, false, null],
+            "voice one",
+            [["C5", "E5"], 2, 0, null, null, -1, false, null],
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        expect(notesOf(measures[0])).toEqual(["C5 1@0", "E5 1@0", "D5 1@2", "E4 2@0", "G4 2@0"]);
+    });
+
+    it("accents and plays as harmonics the notes the blocks are around", () => {
+        // An accent around a nested note is staged before its voice marker, since the marker
+        // is staged when the note plays.
+        const marked = staged =>
+            Array.from(measuresOf(staged)[0].querySelectorAll("note")).map(
+                element =>
+                    element.querySelector("step").textContent +
+                    (element.querySelector("accent") ? "!" : "") +
+                    (element.querySelector("harmonic") ? "o" : "")
+            );
+
+        expect(
+            marked([
+                "begin articulation",
+                "voice two",
+                note("E4"),
+                "end articulation",
+                "voice one",
+                note("C5", 2),
+                "one voice",
+                note("D5", 2)
+            ])
+        ).toEqual(["C", "D", "E!"]);
+        expect(
+            marked([
+                "voice two",
+                note("E4"),
+                "begin harmonics",
+                "voice two",
+                note("G4"),
+                "end harmonics",
+                "voice one",
+                note("C5", 2),
+                "one voice"
+            ])
+        ).toEqual(["C", "E", "Go"]);
+        expect(
+            marked([
+                "begin articulation",
+                "voice two",
+                note("E4"),
+                "voice one",
+                note("C5", 2),
+                "one voice",
+                "end articulation",
+                note("D5", 2)
+            ])
+        ).toEqual(["C!", "D", "E!"]);
+    });
+
+    it("writes print text inside a nested note with that note", () => {
+        const measures = measuresOf([
+            "voice two",
+            note("E4"),
+            "markup",
+            "inside",
+            "voice one",
+            note("C5", 2),
+            "one voice",
+            note("D5", 2)
+        ]);
+
+        const children = Array.from(measures[0].children);
+        const words = children.find(element => element.tagName === "direction");
+        const after = children[children.indexOf(words) + 1];
+        expect(measures[0].querySelectorAll("words")).toHaveLength(1);
+        expect(words.querySelector("words").textContent).toBe("inside");
+        expect(children[children.indexOf(words) - 1].tagName).toBe("backup");
+        expect(after.querySelector("step").textContent).toBe("E");
+        expect(after.querySelector("voice").textContent).toBe("2");
+    });
+
+    it("reads print text that matches a voice marker as text", () => {
+        const measures = measuresOf([note("C4"), "markup", "voice two", note("D4")]);
+
+        expect(notesOf(measures[0])).toEqual(["C4 -@0", "D4 -@1"]);
+        expect(measures[0].querySelector("words").textContent).toBe("voice two");
+    });
+
+    it("writes no voices for a part without nested notes", () => {
+        const measures = measuresOf([note("C4"), note("D4"), note("E4", 2)]);
+
+        expect(measures[0].querySelector("voice")).toBeNull();
+        expect(measures[0].querySelector("backup")).toBeNull();
+    });
+});
