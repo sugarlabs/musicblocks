@@ -179,7 +179,7 @@ class TrashController {
                 const uniqueName = activity.blocks.findUniqueActionName(oldName);
                 restoredBlock.trash = false;
 
-                if (uniqueName !== actionArg) {
+                if (uniqueName !== oldName) {
                     actionArg.value = uniqueName;
                     const translatedName = _(uniqueName);
                     label =
