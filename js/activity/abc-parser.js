@@ -416,7 +416,7 @@ function _tuneStartAt(source, position) {
 }
 
 function _sourceVoiceAt(source, position, start = 0) {
-    const voicePattern = /\[?V\s*:\s*([^\s\]]+)/g;
+    const voicePattern = /(?:^[ \t]*|\[)V\s*:\s*([^\s\]]+)/gm;
     voicePattern.lastIndex = start;
     let match;
     let voice = null;
@@ -426,25 +426,44 @@ function _sourceVoiceAt(source, position, start = 0) {
     return voice;
 }
 
+function _clefInFieldBody(body) {
+    const withoutQuotes = body.replace(/"[^"]*"/g, quote => " ".repeat(quote.length));
+    const clefPattern =
+        /\bclef\s*=\s*([A-Za-z]+(?:[+-](?:8|16))?)|(?:^|\s)((?:treble|alto|tenor|bass|baritone|mezzosoprano|soprano|subbass|perc)(?:[+-](?:8|16))?)(?=\s|$)/gi;
+    let match;
+    let clef = null;
+    while ((match = clefPattern.exec(withoutQuotes))) {
+        clef = match[1] || match[2];
+    }
+    return clef;
+}
+
 function _sourceClefAt(source, position, voice) {
     if (!source || !Number.isInteger(position)) return null;
     const sourceWithoutComments = _sourceWithoutComments(source);
     const tuneStart = _tuneStartAt(sourceWithoutComments, position);
-    const clefPattern = /clef\s*=\s*([A-Za-z]+(?:[+-](?:8|16))?)/g;
-    clefPattern.lastIndex = tuneStart;
+    // Only K: and V: fields can declare clefs; ignore title/annotation text.
+    const fieldPattern = /(?:^[ \t]*|\[)([KV])\s*:([^\r\n\]]*)/gm;
+    fieldPattern.lastIndex = tuneStart;
     let match;
     let sourceClef = null;
-    while ((match = clefPattern.exec(sourceWithoutComments)) && match.index < position) {
-        const lineStart = sourceWithoutComments.lastIndexOf("\n", match.index) + 1;
-        const linePrefix = sourceWithoutComments.slice(lineStart, match.index);
-        // A standalone K: header applies globally. Inline K: changes are
-        // scoped to the voice active at their source position.
-        const isGlobalKey = /^\s*K\s*:/.test(linePrefix);
-        const declarationVoice = isGlobalKey
-            ? null
-            : _sourceVoiceAt(sourceWithoutComments, match.index, tuneStart);
+    while ((match = fieldPattern.exec(sourceWithoutComments)) && match.index < position) {
+        const fieldType = match[1];
+        const isInline = match[0].startsWith("[");
+        const body = match[2];
+        let declarationVoice = null;
+        if (fieldType === "V") {
+            const voiceMatch = /^\s*([^\s\]]+)/.exec(body);
+            declarationVoice = voiceMatch ? voiceMatch[1] : null;
+        } else if (isInline) {
+            declarationVoice = _sourceVoiceAt(sourceWithoutComments, match.index, tuneStart);
+        }
         if (declarationVoice === null || declarationVoice === voice) {
-            sourceClef = match[1];
+            const fieldBody = fieldType === "V" ? body.replace(/^\s*[^\s\]]+/, "") : body;
+            const fieldClef = _clefInFieldBody(fieldBody);
+            if (fieldClef !== null) {
+                sourceClef = fieldClef;
+            }
         }
     }
     return sourceClef;

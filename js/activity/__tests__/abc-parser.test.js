@@ -2389,10 +2389,19 @@ describe("octave-transposing ABC clefs", () => {
         }
     });
 
-    test("ignores clef declarations inside comments", async () => {
-        const abc = "X:1\nM:4/4\nL:1/4\n% clef=treble-16\nK:C\nC|\n";
+    test("ignores clef declarations inside comments and title fields", async () => {
+        const abc = "X:1\nT:clef=treble-16\nM:4/4\nL:1/4\n% clef=treble-16\nK:C\nC|\n";
         const tune = ABCJS.parseOnly(abc)[0];
         expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([["C", 4]]);
+    });
+
+    test("does not reuse an earlier clef suffix after a bare clef change", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C clef=treble-8\nC [K:C bass] D|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 3],
+            ["D", 4]
+        ]);
     });
 
     test("does not leak source clefs across tunes in a multi-tune file", async () => {
