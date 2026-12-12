@@ -2342,6 +2342,41 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("keeps each staff's clef through line breaks", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 3],
+            ["D", 3],
+            ["G", 3],
+            ["A", 3],
+            ["E", 5],
+            ["F", 5],
+            ["B", 5],
+            ["C", 6]
+        ]);
+    });
+
+    test("shifts every chord member while preserving accidentals and octave marks", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
+        const blocks = await parseAndCapture(tune);
+        expect(pitchesOf(blocks)).toEqual([
+            ["C", 3],
+            ["E", 3],
+            ["G", 3],
+            ["F♯", 2],
+            ["C", 5]
+        ]);
+        expect(blocks.filter(block => block[1] === "rest2")).toHaveLength(1);
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        for (const block of blocks) {
+            for (const connection of block[4]) {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            }
+        }
+    });
+
     test("applies an inline double-octave clef change", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nL:1/4\nK:C\nC [K:C clef=treble-16] D [K:C clef=treble] E|\n"
@@ -2376,40 +2411,5 @@ describe("octave-transposing ABC clefs", () => {
             ["F♯", 1],
             ["C", 4]
         ]);
-    });
-
-    test("keeps each staff's clef through line breaks", async () => {
-        const tune = ABCJS.parseOnly(
-            "X:1\nL:1/4\nV:1 clef=treble-8\nV:2 clef=treble+8\nK:C\n[V:1] C D|\n[V:2] E F|\n[V:1] G A|\n[V:2] B c|\n"
-        )[0];
-        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
-            ["C", 3],
-            ["D", 3],
-            ["G", 3],
-            ["A", 3],
-            ["E", 5],
-            ["F", 5],
-            ["B", 5],
-            ["C", 6]
-        ]);
-    });
-
-    test("shifts every chord member while preserving accidentals and octave marks", async () => {
-        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
-        const blocks = await parseAndCapture(tune);
-        expect(pitchesOf(blocks)).toEqual([
-            ["C", 3],
-            ["E", 3],
-            ["G", 3],
-            ["F♯", 2],
-            ["C", 5]
-        ]);
-        expect(blocks.filter(block => block[1] === "rest2")).toHaveLength(1);
-        const byId = new Map(blocks.map(block => [block[0], block]));
-        for (const block of blocks) {
-            for (const connection of block[4]) {
-                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
-            }
-        }
     });
 });
