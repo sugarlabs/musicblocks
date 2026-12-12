@@ -1350,6 +1350,7 @@
 .journal-add-note,
 .journal-update-note,
 .journal-delete-note,
+.journal-export-note,
 .journal-delete-page,
 #journal-save-general-note,
 #save-journal-prompt {
@@ -1374,11 +1375,28 @@
 .journal-note-actions .journal-add-note,
 .journal-note-actions .journal-update-note,
 .journal-note-actions .journal-delete-note,
+.journal-note-actions .journal-export-note,
 .journal-note-actions .journal-delete-page {
     margin-top: 0;
+    min-width: 0;
+    padding: 8px 10px;
+    white-space: nowrap;
+}
+
+.journal-note-actions .journal-add-note,
+.journal-note-actions .journal-update-note,
+.journal-note-actions .journal-delete-page {
+    flex: 1.2 1 0;
+}
+
+.journal-note-actions .journal-delete-note,
+.journal-note-actions .journal-export-note {
+    flex: 0.8 1 0;
+    padding: 8px 6px;
 }
 
 .journal-delete-note,
+.journal-export-note,
 .journal-delete-page {
     background: var(--color-bg-primary);
     color: var(--color-text-primary);
@@ -1386,6 +1404,7 @@
 }
 
 .journal-delete-note:hover,
+.journal-export-note:hover,
 .journal-delete-page:hover {
     filter: brightness(0.95);
 }

@@ -1287,6 +1287,18 @@ const ExplorerJournalUI = {
             };
         });
 
+        container.querySelectorAll(".journal-export-note").forEach(button => {
+            button.onclick = () => {
+                const noteId = button.dataset.noteId;
+                const note = page.artifacts.notes.find(item => item.id === noteId);
+                if (!note) return;
+
+                const titleInput = container.querySelector("#journal-general-page-title");
+                const title = titleInput ? titleInput.value : page.title;
+                this.exportNoteAsTxt(title, note.text || "");
+            };
+        });
+
         const addButton = container.querySelector(".journal-add-note");
         if (addButton) {
             addButton.onclick = () => {
@@ -1343,6 +1355,9 @@ const ExplorerJournalUI = {
             </button>
             <button class="journal-delete-note" data-note-id="${this.escapeHTML(note.id)}">
               ${_("Delete")}
+            </button>
+            <button class="journal-export-note" data-note-id="${this.escapeHTML(note.id)}">
+              ${_("Export")}
             </button>
           </div>
         </section>
@@ -1425,6 +1440,27 @@ const ExplorerJournalUI = {
     closeCompletionPrompt() {
         const prompt = document.getElementById("explorer-journal-prompt");
         if (prompt) prompt.remove();
+    },
+
+    exportNoteAsTxt(title, noteText) {
+        const fallbackTitle = _("Untitled Note");
+        const safeTitle = String(title || "")
+            .trim()
+            .replace(/[\\/:*?"<>|]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+        const fileTitle = safeTitle || fallbackTitle;
+        const content = `${fileTitle}\n\n${String(noteText || "")}`;
+        const blob = new Blob([content], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+
+        a.href = url;
+        a.download = `${fileTitle}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
     },
 
     protectTextFields(root) {
