@@ -610,7 +610,7 @@ describe("setupSensorsBlocks", () => {
         it("should have help text, since its context menu offers Help", () => {
             const help = DummyFlowBlock.createdBlocks["pitchness"].help;
             expect(help).toEqual([
-                "The Pitch block returns the frequency, in hertz, of the sound detected by the microphone.",
+                "The Pitch block returns the strongest frequency, in hertz, detected by the microphone.",
                 "documentation",
                 ""
             ]);

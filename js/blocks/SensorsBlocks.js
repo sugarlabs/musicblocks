@@ -198,7 +198,7 @@ function setupSensorsBlocks(activity) {
 
             this.setHelpString([
                 _(
-                    "The Pitch block returns the frequency, in hertz, of the sound detected by the microphone."
+                    "The Pitch block returns the strongest frequency, in hertz, detected by the microphone."
                 ),
                 "documentation",
                 ""
