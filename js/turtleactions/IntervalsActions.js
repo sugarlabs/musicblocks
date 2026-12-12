@@ -22,7 +22,7 @@
 /*
    global _, NOINPUTERRORMSG, NANERRORMSG, Singer, MUSICALMODES, MusicBlocks, Mouse, getNote,
    getModeLength, isCustomTemperament, TEMPERAMENT, getCurrentEDO, EDOBOUNDEXCEEDED,
-   pitchToNumber
+   pitchToNumber, isUnsafeObjectKey
 */
 
 /*
@@ -411,8 +411,6 @@ function setupIntervalsActions(activity) {
         static defineMode(name, turtle, blk) {
             const tur = activity.turtles.ithTurtle(turtle);
 
-            tur.singer.inDefineMode = true;
-            tur.singer.defineMode = [];
             let modeName;
             if (name === null) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
@@ -420,6 +418,14 @@ function setupIntervalsActions(activity) {
             } else {
                 modeName = name.toLowerCase();
             }
+
+            if (isUnsafeObjectKey(modeName)) {
+                activity.errorMsg(_("Invalid mode name."), blk);
+                return;
+            }
+
+            tur.singer.inDefineMode = true;
+            tur.singer.defineMode = [];
 
             const listenerName = "_definemode_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
