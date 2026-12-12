@@ -602,6 +602,7 @@ describe("setupPitchBlocks", () => {
             // Branch: lastNotePlayed is Hertz
             turtles.ithTurtle(0).singer.lastNotePlayed = [440, 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
+            expect(global.frequencyToPitch).toHaveBeenCalledWith(440, "equal");
 
             // Branch: lastNotePlayed null, check notePitches
             turtles.ithTurtle(0).singer.lastNotePlayed = null;

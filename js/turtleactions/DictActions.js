@@ -153,7 +153,10 @@ function setupDictActions(activity) {
                 let obj;
                 if (targetTur.singer.lastNotePlayed !== null) {
                     if (typeof targetTur.singer.lastNotePlayed[0] === "number") {
-                        obj = frequencyToPitch(targetTur.singer.lastNotePlayed[0]);
+                        obj = frequencyToPitch(
+                            targetTur.singer.lastNotePlayed[0],
+                            activity.logo.synth.inTemperament
+                        );
                     } else {
                         obj = noteToObj(targetTur.singer.lastNotePlayed[0]);
                     }

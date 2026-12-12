@@ -326,8 +326,11 @@ function setupPitchBlocks(activity) {
                     if (typeof tur.singer.lastNotePlayed[0] === "string") {
                         obj = noteToObj(tur.singer.lastNotePlayed[0]);
                     } else {
-                        // Hertz?
-                        obj = frequencyToPitch(tur.singer.lastNotePlayed[0]);
+                        // Hertz: name it in the temperament it is counted in below.
+                        obj = frequencyToPitch(
+                            tur.singer.lastNotePlayed[0],
+                            logo.synth.inTemperament
+                        );
                     }
                 } else if (
                     tur.singer.inNoteBlock.length > 0 &&
