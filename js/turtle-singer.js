@@ -1658,6 +1658,36 @@ class Singer {
 
             const noteObj1 = addPitch(note, octave, cents);
 
+            // A ratio set the base note's frequency itself. Scale each interval note
+            // by the same amount, or it loses that tuning and plays from its name.
+            const baseCorrection = noteObj1[3]
+                ? noteObj1[3] /
+                  getCachedPitchToFrequency(
+                      noteObj1[0],
+                      noteObj1[1],
+                      noteObj1[2],
+                      tur.singer.keySignature,
+                      activity.logo.synth
+                  )
+                : 0;
+            const addIntervalPitch = (noteObj2, direction) =>
+                addPitch(
+                    noteObj2[0],
+                    noteObj2[1],
+                    noteObj1[2],
+                    true,
+                    direction,
+                    baseCorrection &&
+                        baseCorrection *
+                            getCachedPitchToFrequency(
+                                noteObj2[0],
+                                noteObj2[1],
+                                noteObj1[2],
+                                tur.singer.keySignature,
+                                activity.logo.synth
+                            )
+                );
+
             const intervals = tur.singer.intervals;
             for (let i = 0, len = intervals.length; i < len; i++) {
                 const noteObj2 = getNote(
@@ -1670,7 +1700,7 @@ class Singer {
                     activity.errorMsg,
                     activity.logo.synth.inTemperament
                 );
-                addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true);
+                addIntervalPitch(noteObj2);
             }
 
             const semitoneIntervals = tur.singer.semitoneIntervals;
@@ -1686,7 +1716,7 @@ class Singer {
                     activity.errorMsg,
                     activity.logo.synth.inTemperament
                 );
-                addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true, semitoneInterval[1]);
+                addIntervalPitch(noteObj2, semitoneInterval[1]);
             }
 
             // Combo of a scalar interval and a semitone interval
@@ -1704,7 +1734,7 @@ class Singer {
                     activity.errorMsg,
                     activity.logo.synth.inTemperament
                 );
-                addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true);
+                addIntervalPitch(noteObj2);
             }
 
             const ratioIntervals = tur.singer.ratioIntervals;

@@ -4563,7 +4563,7 @@ describe("processPitch shifts the notes of an interval only once", () => {
 
     describe("in a ratio temperament started away from C", () => {
         // Just intonation started on D: the synth tunes C4 to 260.74 Hz, not the table's 264.
-        const tuned = { C4: 260.74, C5: 521.48, G4: 391.11 };
+        const tuned = { C4: 260.74, C5: 521.48, C6: 1042.96, G4: 391.11, A4: 445.5, A5: 891 };
 
         beforeEach(() => {
             global.temperamentHasRatios.mockImplementation(t => t === "just intonation");
@@ -4608,6 +4608,26 @@ describe("processPitch shifts the notes of an interval only once", () => {
             expect(notesOf(turtleMock.singer, "note")).toEqual(["A4"]);
             expect(turtleMock.singer.noteCents.note[0]).toBe(0);
             expect(turtleMock.singer.noteHertz.note[0]).toBeCloseTo(440, 6);
+        });
+
+        test.each([
+            ["a semi-tone interval", { semitoneIntervals: [[12, 0]] }],
+            ["a chord", { chordIntervals: [[0, 12]] }]
+        ])("builds %s on the frequency a ratio set", (_, state) => {
+            // 2 × C4 is C5 about 6 cents flat of 12-EDO, played at 521.48 Hz
+            playC4({ transpositionRatios: [2], ...state });
+
+            const hertz = turtleMock.singer.noteHertz.note;
+            expect(hertz[0]).toBeCloseTo(2 * tuned.C4, 6);
+            expect(hertz[1]).toBeCloseTo(4 * tuned.C4, 6);
+        });
+
+        test("builds an interval on a ratio that lands on a 12-EDO note", () => {
+            // The ratio plays A4 at 440 Hz, so an octave up is 880 Hz, not the synth's A5
+            playC4({ transpositionRatios: [440 / tuned.C4], semitoneIntervals: [[12, 0]] });
+
+            expect(notesOf(turtleMock.singer, "note")).toEqual(["A4", "A5"]);
+            expect(turtleMock.singer.noteHertz.note[1]).toBeCloseTo(880, 6);
         });
     });
 
