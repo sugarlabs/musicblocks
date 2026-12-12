@@ -2428,6 +2428,18 @@ describe("octave-transposing ABC clefs", () => {
         expect(pitchesOf(await parseAndCapture(tunes[1], abc))).toEqual([["D", 4]]);
     });
 
+    test("recovers a double-octave clef declared in a later tune of the file", async () => {
+        const abc =
+            "%abc-2.1\nX:1\nM:4/4\nL:1/4\nK:C\nC|\n\n" +
+            "X:2\nM:4/4\nL:1/4\nK:C\nD [K:C clef=treble+16] E|\n";
+        const tunes = ABCJS.parseOnly(abc);
+        expect(pitchesOf(await parseAndCapture(tunes[0], abc))).toEqual([["C", 4]]);
+        expect(pitchesOf(await parseAndCapture(tunes[1], abc))).toEqual([
+            ["D", 4],
+            ["E", 6]
+        ]);
+    });
+
     test("updates octave shift on inline clef changes with source", async () => {
         const abc = "X:1\nM:4/4\nL:1/4\nK:C\nC [K:C clef=treble+16] D|\n";
         const tune = ABCJS.parseOnly(abc)[0];

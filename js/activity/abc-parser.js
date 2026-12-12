@@ -405,37 +405,18 @@ function _sourceWithoutComments(source) {
     return source.replace(/%[^\r\n]*/g, comment => " ".repeat(comment.length));
 }
 
-function _tuneStartAt(source, position) {
+// The source offsets where the tune containing position starts and ends.
+function _tuneBoundsAt(source, position) {
     const tunePattern = /^[ \t]*X\s*:/gm;
+    let start = 0;
     let match;
-    let tuneStart = 0;
-    while ((match = tunePattern.exec(source)) && match.index <= position) {
-        tuneStart = match.index;
+    while ((match = tunePattern.exec(source))) {
+        if (match.index > position) {
+            return { start, end: match.index };
+        }
+        start = match.index;
     }
-    return tuneStart;
-}
-
-// Prepares the source once per tune, so each clef lookup scans only this tune.
-function _sourceContextOf(tune, source) {
-    if (!source) return null;
-    const text = _sourceWithoutComments(source);
-    const firstPosition = (tune.lines ?? [])
-        .flatMap(line => line.staff ?? [])
-        .flatMap(staff => staff.voices ?? [])
-        .flat()
-        .find(element => Number.isInteger(element?.startChar))?.startChar;
-    return { text, tuneStart: firstPosition === undefined ? 0 : _tuneStartAt(text, firstPosition) };
-}
-
-function _sourceVoiceAt(source, position, start = 0) {
-    const voicePattern = /(?:^[ \t]*|\[)V\s*:\s*([^\s\]]+)/gm;
-    voicePattern.lastIndex = start;
-    let match;
-    let voice = null;
-    while ((match = voicePattern.exec(source)) && match.index < position) {
-        voice = match[1];
-    }
-    return voice;
+    return { start, end: source.length };
 }
 
 function _clefInFieldBody(body) {
@@ -454,13 +435,74 @@ function _clefInFieldBody(body) {
 const _CLEF_ALIASES = { g: "treble", c: "alto", f: "bass" };
 
 /**
+ * Reads the K: and V: fields of one tune's source in a single pass, so that
+ * looking up a voice or clef for each staff line does not rescan the tune.
+ *
+ * @param {object} tune - The abcjs tune.
+ * @param {string} source - The ABC text the tune was parsed from.
+ * @returns {?{voiceStarts: Array, clefs: Array}} Where each voice starts, and
+ *     each clef declaration with its voice (null when it applies to every
+ *     voice), in source order; null without source or element positions.
+ */
+function _sourceContextOf(tune, source) {
+    if (!source) return null;
+    const firstPosition = (tune.lines ?? [])
+        .flatMap(line => line.staff ?? [])
+        .flatMap(staff => staff.voices ?? [])
+        .flat()
+        .find(element => Number.isInteger(element?.startChar))?.startChar;
+    if (firstPosition === undefined) return null;
+    const { start, end } = _tuneBoundsAt(source, firstPosition);
+    const text = _sourceWithoutComments(source.slice(start, end));
+    // Only K: and V: fields can declare clefs; ignore title/annotation text.
+    const fieldPattern = /(?:^[ \t]*|\[)([KV])\s*:([^\r\n\]]*)/gm;
+    const voiceStarts = [];
+    const clefs = [];
+    let currentVoice = null;
+    let match;
+    while ((match = fieldPattern.exec(text))) {
+        const [field, fieldType, body] = match;
+        const index = start + match.index;
+        let voice = null;
+        let fieldBody = body;
+        if (fieldType === "V") {
+            voice = /^\s*([^\s\]]+)/.exec(body)?.[1] ?? null;
+            currentVoice = voice;
+            fieldBody = body.replace(/^\s*[^\s\]]+/, "");
+            if (voice !== null) {
+                voiceStarts.push({ index, voice });
+            }
+        } else if (field.startsWith("[")) {
+            // A standalone K: line applies to every voice; an inline [K:]
+            // applies to the voice it is written in.
+            voice = currentVoice;
+        }
+        const clef = _clefInFieldBody(fieldBody);
+        if (clef !== null) {
+            clefs.push({ index, voice, clef });
+        }
+    }
+    return { voiceStarts, clefs };
+}
+
+// The id of the source voice whose V: field last precedes position.
+function _sourceVoiceAt(context, position) {
+    let voice = null;
+    for (const voiceStart of context.voiceStarts) {
+        if (voiceStart.index >= position) break;
+        voice = voiceStart.voice;
+    }
+    return voice;
+}
+
+/**
  * Finds the -16/+16 suffix that abcjs dropped from a clef it reports as the
  * bare parsedType. Only the voice's latest K: or V: clef of that same name
  * counts, so abcjs still decides which declaration applies (a voice's own V:
  * clef over a later K: clef, a bare clef change after an octave clef), and
  * every other clef keeps the type abcjs parsed.
  *
- * @param {?{text: string, tuneStart: number}} context - From _sourceContextOf.
+ * @param {?{voiceStarts: Array, clefs: Array}} context - From _sourceContextOf.
  * @param {number} position - Source offset the clef applies at.
  * @param {?string} voice - The source voice id, or null without V: fields.
  * @param {string} parsedType - The clef type abcjs parsed.
@@ -470,30 +512,13 @@ function _sourceDoubleOctaveSuffix(context, position, voice, parsedType) {
     if (!context || !Number.isInteger(position) || !/^[A-Za-z]+$/.test(parsedType ?? "")) {
         return null;
     }
-    // Only K: and V: fields can declare clefs; ignore title/annotation text.
-    const fieldPattern = /(?:^[ \t]*|\[)([KV])\s*:([^\r\n\]]*)/gm;
-    fieldPattern.lastIndex = context.tuneStart;
-    let currentVoice = null;
     let sourceClef = null;
-    let match;
-    while ((match = fieldPattern.exec(context.text)) && match.index < position) {
-        const [field, fieldType, body] = match;
-        let declarationVoice = null;
-        let fieldBody = body;
-        if (fieldType === "V") {
-            declarationVoice = /^\s*([^\s\]]+)/.exec(body)?.[1] ?? null;
-            currentVoice = declarationVoice;
-            fieldBody = body.replace(/^\s*[^\s\]]+/, "");
-        } else if (field.startsWith("[")) {
-            // A standalone K: line applies to every voice; an inline [K:]
-            // applies to the voice it is written in.
-            declarationVoice = currentVoice;
-        }
-        if (declarationVoice !== null && declarationVoice !== voice) continue;
-        const clef = _clefInFieldBody(fieldBody);
-        const name = clef?.match(/^[A-Za-z]+/)?.[0].toLowerCase();
+    for (const declaration of context.clefs) {
+        if (declaration.index >= position) break;
+        if (declaration.voice !== null && declaration.voice !== voice) continue;
+        const name = declaration.clef.match(/^[A-Za-z]+/)?.[0].toLowerCase();
         if (name && (_CLEF_ALIASES[name] ?? name) === parsedType.toLowerCase()) {
-            sourceClef = clef;
+            sourceClef = declaration.clef;
         }
     }
     return sourceClef?.match(/[+-]16$/)?.[0] ?? null;
@@ -694,8 +719,8 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
  * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @param {object} staffRecord - The localized staff record (mutated in place).
  * @param {number} voiceIdx - The voice's index within the staff.
- * @param {?{text: string, tuneStart: number}} sourceContext - The tune's
- *     original ABC text, from _sourceContextOf, or null without it.
+ * @param {?{voiceStarts: Array, clefs: Array}} sourceContext - The tune's
+ *     source fields, from _sourceContextOf, or null without the source.
  * @returns {number} newBlockId
  */
 function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx, sourceContext) {
@@ -704,9 +729,10 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
     const firstElement =
         voice.find(element => element.el_type !== "tempo" && Number.isInteger(element.startChar)) ??
         voice.find(element => Number.isInteger(element.startChar));
-    const sourceVoice = sourceContext
-        ? _sourceVoiceAt(sourceContext.text, firstElement?.startChar, sourceContext.tuneStart)
-        : null;
+    const sourceVoice =
+        sourceContext && firstElement
+            ? _sourceVoiceAt(sourceContext, firstElement.startChar)
+            : null;
     // abcjs keeps octave-transposing clefs separate from the written pitches.
     // A -16/+16 suffix represents a two-octave transposition.
     const clefShift = (clef, position) => {
