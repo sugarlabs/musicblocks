@@ -1646,7 +1646,8 @@ describe("Palettes Class", () => {
                             style: {},
                             appendChild: jest.fn(),
                             children: [{ style: {}, appendChild: jest.fn() }]
-                        }))
+                        })),
+                        classList: { add: jest.fn() }
                     }
                 ]
             };
@@ -1715,7 +1716,8 @@ describe("Palettes Class", () => {
                             style: {},
                             appendChild: jest.fn(),
                             children: [{ style: {}, appendChild: jest.fn() }]
-                        }))
+                        })),
+                        classList: { add: jest.fn() }
                     },
                     {}
                 ]
@@ -1766,7 +1768,8 @@ describe("Palettes Class", () => {
                             style: {},
                             appendChild: jest.fn(),
                             children: [{ style: {}, appendChild: jest.fn() }]
-                        }))
+                        })),
+                        classList: { add: jest.fn() }
                     },
                     {}
                 ]
@@ -1779,7 +1782,8 @@ describe("Palettes Class", () => {
                           children: [],
                           appendChild: jest.fn(),
                           removeAttribute: jest.fn(),
-                          setAttribute: jest.fn()
+                          setAttribute: jest.fn(),
+                          classList: { add: jest.fn() }
                       }
             );
             global.docById = jest.fn(id => (id === "palette" ? palDiv : null));
