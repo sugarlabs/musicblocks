@@ -275,9 +275,9 @@ const _MODE_FIFTHS = new Map([
     ["minor pentatonic", -3],
     ["minyo", -3], // Japanese minyo — alias of minor pentatonic
     ["chinese", 0], // Major pentatonic variant
-    ["egyptian", 0],
-    ["hirajoshi", -3],
-    ["in", -3], // Japanese in scale
+    ["egyptian", -2], // Second mode of the major pentatonic: C D F G B♭ is in B♭ major
+    ["hirajoshi", -5], // C D♭ F G♭ B♭ (MUSICALMODES) is in D♭ major
+    ["in", -4], // Japanese in scale: C D♭ F G A♭ is in A♭ major (C phrygian)
 
     // Blues
     ["major blues", 0],

@@ -1398,9 +1398,13 @@ describe("saveMxmlOutput - key signature", () => {
         ["A", "minor pentatonic", "0"],
         ["A", "minyo", "0"],
         ["C", "chinese", "0"],
-        ["C", "egyptian", "0"],
-        ["A", "hirajoshi", "0"],
-        ["A", "in", "0"],
+        ["C", "egyptian", "-2"],
+        // The signature that holds every note of the scale as MUSICALMODES defines it:
+        // egyptian C D F G B♭, hirajoshi C D♭ F G♭ B♭, in C D♭ F G A♭.
+        ["C", "hirajoshi", "-5"],
+        ["C", "in", "-4"],
+        ["A", "hirajoshi", "-2"],
+        ["A", "in", "-1"],
         // Blues
         ["C", "major blues", "0"],
         ["A", "minor blues", "0"]
