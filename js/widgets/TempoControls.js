@@ -95,7 +95,9 @@ class TempoControls {
         const beatValue = this._beatValue(i);
         if (beatValue !== 0.25) {
             const [minBPM, maxBPM] = this._bpmLimits(i);
-            const obj = rationalToFraction(beatValue);
+            // Name the beat as the block shows it; the 250 cap in _beatValue is only
+            // for the limits, so a beat value of 300 must not read as 250 here.
+            const obj = rationalToFraction(this.beatValues[i]);
             const beat = obj[0] + "/" + obj[1];
             msg = tooFast
                 ? _("maximum") +

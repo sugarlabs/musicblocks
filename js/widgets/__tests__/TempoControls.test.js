@@ -303,7 +303,7 @@ describe("TempoControls", () => {
             expect(numberBlock.value).toBe(1);
             expect(Singer.masterBPM).toBe(1000);
             expect(activity.errorMsg).toHaveBeenLastCalledWith(
-                "maximum 250/1 beats per minute is 1",
+                "maximum 300/1 beats per minute is 1",
                 null,
                 null,
                 3000
