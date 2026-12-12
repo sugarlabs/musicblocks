@@ -1617,6 +1617,7 @@ describe("PlanetInterface", () => {
         planetInterface.iframe = { style: { display: "" } };
         planetInterface.loadProjectFromData(undefined, false);
         expect(mockActivity.errorMsg).toHaveBeenCalledWith("project undefined");
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
         global._ = saved_;
     });
 
