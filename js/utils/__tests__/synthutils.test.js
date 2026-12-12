@@ -1842,6 +1842,33 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
+        it("plays the sharps of an equal 12-step custom temperament", () => {
+            // 12 steps store only flat names, and 12 EDO spells the sharps.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 12, octaveRatio: 2 };
+            for (let i = 0; i < 12; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 12));
+                entry[i] = [Math.pow(2, i / 12), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                for (const [name, step] of [
+                    ["C♯4", 1],
+                    ["F♯4", 6],
+                    ["A♯4", 10],
+                    ["B♭4", 10],
+                    ["C5", 12]
+                ]) {
+                    expect(_getFrequency(name, false)).toBeCloseTo(c4 * Math.pow(2, step / 12), 6);
+                }
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
         it("falls back to the stored names for a name the EDO doesn't use", () => {
             const c4 = 261.6255653005986;
             const entry = { pitchNumber: 7, octaveRatio: 2 };

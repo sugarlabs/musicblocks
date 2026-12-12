@@ -1112,9 +1112,11 @@ function Synth() {
         // pitch, not from A4 = 440 Hz like the built-in EDOs: the naturals play
         // from its own steps, so its sharps and flats (and Pitch in Hertz) must
         // too, or in 19 steps from C4 each one came out 15.8 cents sharp.
+        // 12 steps are 12 EDO, and their stored names have no sharps to match.
         if (
             t &&
             !t.isEDO &&
+            Number(t.pitchNumber) !== 12 &&
             isCustomTemperament(this.inTemperament) &&
             isEquallyTempered(this.inTemperament)
         ) {
