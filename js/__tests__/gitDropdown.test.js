@@ -806,6 +806,54 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
     });
 
+    test("does not restore a different draft with the same message", async () => {
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    draftId: "draft-1",
+                    message: "Test",
+                    projectData: [["wrong-block"]]
+                }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({
+            sha: "target-sha",
+            message: "Test"
+        });
+
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
+    test("restores the exact SHA when commit messages are identical", async () => {
+        const projectData = [["correct-block"]];
+
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                {
+                    sha: "wrong-sha",
+                    message: "Test",
+                    projectData: [["wrong-block"]]
+                },
+                {
+                    sha: "target-sha",
+                    message: "Test",
+                    projectData
+                }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({
+            sha: "target-sha",
+            message: "Test"
+        });
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+    });
+
     // ── 5. Open Project Binding ─────────────────────────────────────────────
     describe("Time Travel path", () => {
         // A fake panel: stops stacked 100px tall (or the given heights) with a

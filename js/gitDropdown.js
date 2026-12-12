@@ -1717,6 +1717,10 @@ class GitDropdownUI {
 
         try {
             this._showToast(_("Travelling back in time…"), "info");
+            const draftId =
+                typeof commitTarget === "object" && commitTarget !== null
+                    ? commitTarget.draftId || null
+                    : null;
 
             // If projectData is not already present, attempt to fetch it
             if (!projectData) {
@@ -1738,9 +1742,11 @@ class GitDropdownUI {
                             "*"
                         );
                         const result = await this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
-                        const match = (result.data || []).find(
-                            c => (sha && c.sha === sha) || c.message === message
-                        );
+                        const match = (result.data || []).find(c => {
+                            if (sha) return c.sha === sha;
+                            if (draftId) return c.draftId === draftId;
+                            return false;
+                        });
                         if (match && match.projectData) {
                             projectData = match.projectData;
                         }
@@ -1760,10 +1766,6 @@ class GitDropdownUI {
             this.activity.blocks.loadNewBlocks(parsedProjectData);
 
             this.onSaveLocally();
-            const draftId =
-                typeof commitTarget === "object" && commitTarget !== null
-                    ? commitTarget.draftId || null
-                    : null;
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
