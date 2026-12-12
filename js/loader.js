@@ -639,10 +639,7 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
         }
 
         const browserLanguage = (window.navigator && window.navigator.language) || "en";
-        const normalized = browserLanguage.includes("-")
-            ? browserLanguage.slice(0, browserLanguage.indexOf("-"))
-            : browserLanguage;
-        return normalized || "en";
+        return toLocaleCode(browserLanguage) || "en";
     }
 
     function initializeI18next(lang) {

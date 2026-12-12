@@ -134,6 +134,10 @@ var frequencyToPitch = (hz, temperament) => {
             bestCents = 0;
         }
 
+        // Just intonation and Pythagorean label their sharps "C#". Spell them "C♯", as the
+        // equal-temperament path does, so Lilypond export doesn't write "c#'".
+        bestNote = bestNote.replace(/^([A-G])#/, "$1" + SHARP).replace(/^([A-G])b/, "$1" + FLAT);
+
         return [bestNote, bestOctave, Math.round(bestCents * 10) / 10];
     }
 
@@ -227,7 +231,7 @@ var getNumber = (notename, octave, temperament, edo) => {
     }
     let num;
     if (octave < 0) {
-        num = 0;
+        num = -currentEDO;
     } else if (octave > 10) {
         num = 9 * currentEDO;
     } else {

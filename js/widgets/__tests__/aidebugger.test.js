@@ -1505,7 +1505,8 @@ describe("AIDebuggerWidget", () => {
 
             originalWidgetWindows = window.widgetWindows;
             window.widgetWindows = {
-                windowFor: jest.fn(() => mockWidgetWindow)
+                windowFor: jest.fn(() => mockWidgetWindow),
+                _handleWindowResize: jest.fn()
             };
 
             debuggerWidget = new AIDebuggerWidget();
@@ -1524,10 +1525,22 @@ describe("AIDebuggerWidget", () => {
             expect(mockWidgetWindow.clear).toHaveBeenCalled();
             expect(mockWidgetWindow.show).toHaveBeenCalled();
             expect(mockWidgetWindow.sendToCenter).toHaveBeenCalled();
+            expect(window.widgetWindows._handleWindowResize).toHaveBeenCalledWith(mockWidgetWindow);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("Debugger initialized");
 
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 113px)");
+            expect(typeof mockWidgetWindow.onresize).toBe("function");
+
+            window.widgetWindows._getToolbarBottom = () => 112;
+            mockWidgetWindow.onresize();
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 161px)");
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(
+                debuggerWidget.messageInput.parentElement.nextElementSibling.style.flexWrap
+            ).toBe("wrap");
 
             expect(mockWidgetWindow.addButton).toHaveBeenCalledWith(
                 "reload.svg",
@@ -1606,6 +1619,73 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.conversationId).not.toBeNull();
             expect(debuggerWidget.conversationId.startsWith("conv_")).toBe(true);
         });
+
+        test("marks _ownsInputLock on init, clears it on onclose, and preserves isInputON if another lock remains", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => true);
+            debuggerWidget.init(mockActivity);
+            expect(mockWidgetWindow._ownsInputLock).toBe(true);
+            expect(mockActivity.isInputON).toBe(true);
+
+            mockWidgetWindow.onclose();
+            expect(mockWidgetWindow._ownsInputLock).toBe(false);
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(true);
+        });
+
+        test("clears isInputON on onclose when hasActiveInputLock is false and focus is non-editable", () => {
+            window.widgetWindows.hasActiveInputLock = jest.fn(() => false);
+            window.widgetWindows.isEditableElement = jest.fn(() => false);
+            debuggerWidget.init(mockActivity);
+
+            mockWidgetWindow.onclose();
+            expect(window.widgetWindows.hasActiveInputLock).toHaveBeenCalledWith(mockWidgetWindow);
+            expect(mockActivity.isInputON).toBe(false);
+        });
+
+        test("preserves isInputON on real destroy when focus returns to an external text input", () => {
+            const prevDocById = global.docById;
+            const prevMakeAccessible = global.makeKeyboardAccessible;
+            global.docById = id => document.getElementById(id);
+            global.makeKeyboardAccessible =
+                require("../../utils/dom-helpers").makeKeyboardAccessible;
+
+            const floatingWindows = document.createElement("div");
+            floatingWindows.id = "floatingWindows";
+            const canvas = document.createElement("canvas");
+            canvas.id = "myCanvas";
+            const externalInput = document.createElement("input");
+            externalInput.type = "text";
+            document.body.append(floatingWindows, canvas, externalInput);
+
+            require("../widgetWindows.js");
+            window.widgetWindows.openWindows = {};
+            externalInput.focus();
+
+            const realWin = window.widgetWindows.windowFor(debuggerWidget, "Debugger");
+            const originalWindowFor = window.widgetWindows.windowFor;
+            window.widgetWindows.windowFor = jest.fn(() => realWin);
+
+            window.ActivityContext = { getActivity: () => mockActivity };
+            try {
+                debuggerWidget.init(mockActivity);
+                const innerBtn = document.createElement("button");
+                realWin._frame.appendChild(innerBtn);
+                innerBtn.focus();
+                expect(mockActivity.isInputON).toBe(true);
+
+                realWin.onclose();
+                expect(document.activeElement).toBe(externalInput);
+                expect(mockActivity.isInputON).toBe(true);
+            } finally {
+                window.widgetWindows.windowFor = originalWindowFor;
+                delete window.ActivityContext;
+                global.docById = prevDocById;
+                global.makeKeyboardAccessible = prevMakeAccessible;
+                floatingWindows.remove();
+                canvas.remove();
+                externalInput.remove();
+            }
+        });
     });
 
     describe("Layout & Chat UI Elements", () => {
@@ -1639,6 +1719,12 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget.messageInput.style.boxShadow).toBe("none");
         });
 
+        test("messageInput.onfocus restores activity.isInputON (#10570)", () => {
+            debuggerWidget.activity = { isInputON: false };
+            debuggerWidget.messageInput.onfocus();
+            expect(debuggerWidget.activity.isInputON).toBe(true);
+        });
+
         test("sets up sendButton mouseover and mouseout styling", () => {
             expect(debuggerWidget.sendButton).not.toBeNull();
 
@@ -1660,29 +1746,64 @@ describe("AIDebuggerWidget", () => {
             sendSpy.mockRestore();
         });
 
-        test("Enter keypress on messageInput triggers _sendMessage, other keys do not", () => {
+        test("Enter keypress on messageInput triggers _sendMessage unless composing via IME", () => {
             const sendSpy = jest.spyOn(debuggerWidget, "_sendMessage").mockImplementation(() => {});
 
             debuggerWidget.messageInput.onkeypress({ key: "a" });
             expect(sendSpy).not.toHaveBeenCalled();
 
+            debuggerWidget.messageInput.onkeypress({ key: "Enter", isComposing: true });
+            expect(sendSpy).not.toHaveBeenCalled();
+
+            debuggerWidget.messageInput.onkeypress({ key: "Enter", keyCode: 229 });
+            expect(sendSpy).not.toHaveBeenCalled();
+
             debuggerWidget.messageInput.onkeypress({ key: "Enter" });
-            expect(sendSpy).toHaveBeenCalled();
+            expect(sendSpy).toHaveBeenCalledTimes(1);
             sendSpy.mockRestore();
         });
 
-        test("_addWelcomeMessage respects _THIS_IS_MUSIC_BLOCKS_ flag", () => {
-            global._THIS_IS_MUSIC_BLOCKS_ = true;
-            debuggerWidget._addWelcomeMessage();
-            expect(debuggerWidget.chatLog.textContent).toContain(
-                "Welcome to Music Blocks Debugger!"
+        test("sets ARIA semantics, accessible names, and button types across chat UI", () => {
+            expect(debuggerWidget.chatLog.getAttribute("role")).toBe("log");
+            expect(debuggerWidget.chatLog.getAttribute("aria-live")).toBe("polite");
+            expect(debuggerWidget.chatLog.getAttribute("aria-label")).toBe(
+                "AI Debugger conversation"
             );
+            expect(debuggerWidget.messageInput.getAttribute("aria-label")).toBe(
+                "Ask a question, or say what to change or make"
+            );
+            expect(debuggerWidget.messageInput.style.minWidth).toBe("0");
+            expect(debuggerWidget.messageInput.style.outline).not.toBe("none");
+            expect(debuggerWidget._borrowButton.getAttribute("aria-label")).toBe(
+                "Borrow from another project"
+            );
+            expect(debuggerWidget.sendButton.type).toBe("button");
+            debuggerWidget.widgetWindow
+                .getWidgetBody()
+                .querySelectorAll("button")
+                .forEach(btn => {
+                    expect(btn.type).toBe("button");
+                });
+        });
 
-            global._THIS_IS_MUSIC_BLOCKS_ = false;
-            debuggerWidget._addWelcomeMessage();
-            expect(debuggerWidget.chatLog.textContent).toContain(
-                "Welcome to Turtle Blocks Debugger!"
-            );
+        test("_addWelcomeMessage localizes strings via _() and respects _THIS_IS_MUSIC_BLOCKS_", () => {
+            const originalUnderscore = global._;
+            global._ = jest.fn(text => `TR:${text}`);
+            try {
+                global._THIS_IS_MUSIC_BLOCKS_ = true;
+                debuggerWidget._addWelcomeMessage();
+                expect(debuggerWidget.chatLog.textContent).toContain(
+                    "TR:Welcome to Music Blocks Debugger!"
+                );
+
+                global._THIS_IS_MUSIC_BLOCKS_ = false;
+                debuggerWidget._addWelcomeMessage();
+                expect(debuggerWidget.chatLog.textContent).toContain(
+                    "TR:Welcome to Turtle Blocks Debugger!"
+                );
+            } finally {
+                global._ = originalUnderscore;
+            }
         });
     });
 
@@ -2074,19 +2195,36 @@ describe("AIDebuggerWidget", () => {
         beforeEach(() => {
             isMax = false;
             const body = document.createElement("div");
+            const frame = {
+                style: {},
+                offsetHeight: 0,
+                clientHeight: 0,
+                getBoundingClientRect: jest.fn(() => ({ top: 64 }))
+            };
+            const titleBar = {
+                offsetHeight: 29,
+                getBoundingClientRect: jest.fn(() => ({ height: 29 }))
+            };
             mockWidgetWindow = {
+                _rolled: false,
                 isMaximized: () => isMax,
-                getWidgetBody: () => body
+                getWidgetBody: () => body,
+                getWidgetFrame: () => frame,
+                getDragElement: () => titleBar
             };
             debuggerWidget = new AIDebuggerWidget();
             debuggerWidget.widgetWindow = mockWidgetWindow;
         });
 
         test("scales to 100% when maximized", () => {
+            isMax = false;
+            debuggerWidget._scale();
             isMax = true;
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("100%");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("100%");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("");
         });
 
         test("scales to fixed dimensions when not maximized", () => {
@@ -2094,6 +2232,125 @@ describe("AIDebuggerWidget", () => {
             debuggerWidget._scale();
             expect(mockWidgetWindow.getWidgetBody().style.width).toBe("900px");
             expect(mockWidgetWindow.getWidgetBody().style.height).toBe("600px");
+            expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(mockWidgetWindow.getWidgetBody().style.maxHeight).toBe("calc(100vh - 113px)");
+        });
+
+        test("includes toolbar bottom and window chrome in maxHeight across viewport sizes", () => {
+            const origWidgetWindows = window.widgetWindows;
+            const frame = document.createElement("div");
+            frame.className = "windowFrame";
+            frame.style.borderTopWidth = "2px";
+            frame.style.borderBottomWidth = "2px";
+            const topBar = document.createElement("div");
+            topBar.className = "wfTopBar";
+            topBar.getBoundingClientRect = () => ({ height: 29 });
+            const body = mockWidgetWindow.getWidgetBody();
+            frame.appendChild(topBar);
+            frame.appendChild(body);
+            document.body.appendChild(frame);
+
+            try {
+                // At 1024x600 with aux toolbar open (toolbarBottom = 112px)
+                window.widgetWindows = { _getToolbarBottom: () => 112 };
+                isMax = false;
+                debuggerWidget._scale();
+                // 112 (toolbar) + 29 (titlebar) + 4 (borders) + 16 (bottom margin) = 161px
+                expect(body.style.height).toBe("600px");
+                expect(body.style.maxHeight).toBe("calc(100vh - 161px)");
+
+                // At taller viewport with only main toolbar (toolbarBottom = 64px)
+                window.widgetWindows = { _getToolbarBottom: () => 64 };
+                debuggerWidget._scale();
+                expect(body.style.height).toBe("600px");
+                expect(body.style.maxHeight).toBe("calc(100vh - 113px)");
+
+                // At mobile titlebar height (56px) with aux toolbar open (toolbarBottom = 112px):
+                // 112 (toolbar) + 56 (titlebar) + 4 (borders) + 16 (bottom margin) = 188px
+                topBar.getBoundingClientRect = () => ({ height: 56 });
+                window.widgetWindows = { _getToolbarBottom: () => 112 };
+                debuggerWidget._scale();
+                expect(body.style.maxHeight).toBe("calc(100vh - 188px)");
+
+                // Column widget toolbar layout (e.g., ja locale) adds .wfbToolbar height once controls exist
+                const winBody = document.createElement("div");
+                winBody.className = "wfWinBody";
+                winBody.style.display = "flex";
+                const widgetToolbar = document.createElement("div");
+                widgetToolbar.className = "wfbToolbar";
+                widgetToolbar.getBoundingClientRect = () => ({ height: 40 });
+                winBody.appendChild(widgetToolbar);
+                winBody.appendChild(body);
+                frame.appendChild(winBody);
+                topBar.getBoundingClientRect = () => ({ height: 29 });
+                window.widgetWindows = { _getToolbarBottom: () => 64 };
+
+                // Row layout ignores .wfbToolbar height -> preserves 113px offset
+                winBody.style.flexDirection = "row";
+                debuggerWidget._scale();
+                expect(body.style.maxHeight).toBe("calc(100vh - 113px)");
+
+                // Column layout adds 40px .wfbToolbar height -> 113 + 40 = 153px
+                winBody.style.flexDirection = "column";
+                debuggerWidget._scale();
+                expect(body.style.maxHeight).toBe("calc(100vh - 153px)");
+
+                // Short viewport (600px) with displaced frame (top 128px) and 40px column toolbar:
+                // 600 - 128 (top) - 29 (titlebar) - 4 (borders) - 40 (toolbar) = 399px
+                const origHeight = window.innerHeight;
+                const origFrameRect = frame.getBoundingClientRect;
+                window.innerHeight = 600;
+                frame.getBoundingClientRect = () => ({ top: 128 });
+                try {
+                    debuggerWidget._scale();
+                    expect(body.style.height).toBe("399px");
+                } finally {
+                    window.innerHeight = origHeight;
+                    frame.getBoundingClientRect = origFrameRect;
+                }
+            } finally {
+                frame.remove();
+                window.widgetWindows = origWidgetWindows;
+            }
+        });
+
+        test("bounds the fixed width on narrow viewports", () => {
+            const originalWidth = window.innerWidth;
+            window.innerWidth = 375;
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.width).toBe("343px");
+                expect(mockWidgetWindow.getWidgetBody().style.maxWidth).toBe("calc(100vw - 32px)");
+                expect(mockWidgetWindow.getWidgetBody().style.boxSizing).toBe("border-box");
+            } finally {
+                window.innerWidth = originalWidth;
+            }
+        });
+
+        test("limits the body height to the viewport space below the window title bar", () => {
+            const originalHeight = window.innerHeight;
+            window.innerHeight = 500;
+            mockWidgetWindow.getWidgetFrame().getBoundingClientRect.mockReturnValue({ top: 128 });
+
+            try {
+                debuggerWidget._scale();
+
+                expect(mockWidgetWindow.getWidgetBody().style.height).toBe("339px");
+                expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("372px");
+            } finally {
+                window.innerHeight = originalHeight;
+            }
+        });
+
+        test("keeps the minimum frame height at zero when rolled up", () => {
+            mockWidgetWindow._rolled = true;
+            mockWidgetWindow.getWidgetFrame().style.minHeight = "0px";
+
+            debuggerWidget._scale();
+
+            expect(mockWidgetWindow.getWidgetFrame().style.minHeight).toBe("0px");
         });
     });
 
@@ -2885,6 +3142,18 @@ describe("AIDebuggerWidget", () => {
                 expect(widget._borrowedProject()).toEqual({ name: "drums.tb", data: drums });
             });
 
+            test("reads a project containing the word 'html' in block data", () => {
+                const projectWithHtml = JSON.stringify([
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, ["text", { value: "learning html" }], 0, 0, [0]]
+                ]);
+                widget._addBorrowFile("lesson.json", projectWithHtml);
+                expect(widget._borrowedProject()).toEqual({
+                    name: "lesson.json",
+                    data: projectWithHtml
+                });
+            });
+
             test("says so when a file holds no project", () => {
                 widget._addBorrowFile("notes.txt", "my shopping list");
                 expect(widget._borrowedProject()).toBeNull();
@@ -3135,7 +3404,99 @@ describe("AIDebuggerWidget", () => {
             expect(activity.blocks.blockList[0].highlight).toHaveBeenCalled();
             linked.dispatchEvent(new Event("mouseleave"));
             expect(activity.blocks.blockList[0].unhighlight).toHaveBeenCalled();
+
+            expect(linked.tabIndex).toBe(0);
+            expect(linked.title).toBe("Hover to see this block in your project");
+            expect(linked.getAttribute("aria-label")).toBe(
+                "repeat 4: Hover to see this block in your project"
+            );
+            linked.dispatchEvent(new Event("focus"));
+            expect(activity.blocks.blockList[0].highlight).toHaveBeenCalledTimes(2);
+            linked.dispatchEvent(new Event("blur"));
+            expect(activity.blocks.blockList[0].unhighlight).toHaveBeenCalledTimes(2);
             expect(activity.blocks.blockList[3].highlight).not.toHaveBeenCalled();
+        });
+
+        test("keeps focused block highlighted across pointer hover until blur", () => {
+            const makeBlock = (name, label) => ({
+                name: name,
+                trash: false,
+                protoblock: { staticLabels: [label] },
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            });
+            activity.refreshCanvas = jest.fn();
+            const repeatBlock = makeBlock("repeat", "repeat");
+            const pitchBlock = makeBlock("pitch", "pitch");
+            activity.blocks.blockList = [repeatBlock, pitchBlock];
+
+            const body = document.createElement("div");
+            body.innerHTML = "<p>Check <code>repeat 4</code> and <code>pitch name E</code>.</p>";
+            widget._linkBlockNames(body);
+            const [repeatLink, pitchLink] = body.querySelectorAll("code");
+
+            // Focus -> mouseenter -> mouseleave on the same reference keeps highlight until blur.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).not.toHaveBeenCalled();
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(1);
+
+            // Moving pointer over another link while focused temporarily switches, then restores focus.
+            repeatLink.dispatchEvent(new Event("focus"));
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(2);
+
+            pitchLink.dispatchEvent(new Event("mouseenter"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(2);
+            expect(pitchBlock.highlight).toHaveBeenCalledTimes(1);
+
+            pitchLink.dispatchEvent(new Event("mouseleave"));
+            expect(pitchBlock.unhighlight).toHaveBeenCalledTimes(1);
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(3);
+
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+
+            // Blurring while still hovering keeps highlight until pointer exits.
+            repeatLink.dispatchEvent(new Event("mouseenter"));
+            repeatLink.dispatchEvent(new Event("focus"));
+            repeatLink.dispatchEvent(new Event("blur"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(3);
+            repeatLink.dispatchEvent(new Event("mouseleave"));
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(4);
+
+            // Clearing chat while a block reference remains focused drops stale state.
+            const clearDiv = document.createElement("div");
+            clearDiv.innerHTML = "<p>First <code>repeat 4</code>.</p>";
+            widget._linkBlockNames(clearDiv);
+            const [detachedLink] = clearDiv.querySelectorAll("code");
+            widget.chatLog.appendChild(clearDiv);
+
+            detachedLink.dispatchEvent(new Event("focus"));
+            expect(widget._focusedBlockLink).toBe(detachedLink);
+
+            widget._clearChat();
+
+            expect(widget._focusedBlockLink).toBeNull();
+            expect(widget._hoveredBlockLink).toBeNull();
+            expect(repeatBlock.unhighlight).toHaveBeenCalledTimes(5);
+
+            // Hovering and leaving a new reference must not restore the detached highlight.
+            const newDiv = document.createElement("div");
+            newDiv.innerHTML = "<p>Next <code>pitch name E</code>.</p>";
+            widget._linkBlockNames(newDiv);
+            const [freshLink] = newDiv.querySelectorAll("code");
+
+            freshLink.dispatchEvent(new Event("mouseenter"));
+            expect(pitchBlock.highlight).toHaveBeenCalledTimes(2);
+            freshLink.dispatchEvent(new Event("mouseleave"));
+            expect(pitchBlock.unhighlight).toHaveBeenCalledTimes(2);
+            expect(repeatBlock.highlight).toHaveBeenCalledTimes(5);
         });
 
         test("shows the backend's error and leaves the project alone", async () => {
@@ -3290,6 +3651,62 @@ describe("AIDebuggerWidget", () => {
             jest.advanceTimersByTime(5000);
             expect(lit.unhighlight).toHaveBeenCalled();
             jest.useRealTimers();
+        });
+
+        test("restores focused or hovered block highlight when change glow expires", () => {
+            jest.useFakeTimers();
+            try {
+                const changedBlock = {
+                    name: "play",
+                    trash: false,
+                    protoblock: { staticLabels: ["play"] },
+                    highlight: jest.fn(),
+                    unhighlight: jest.fn()
+                };
+                const focusedBlock = {
+                    name: "repeat",
+                    trash: false,
+                    protoblock: { staticLabels: ["repeat"] },
+                    highlight: jest.fn(),
+                    unhighlight: jest.fn()
+                };
+                const hoveredBlock = {
+                    name: "pitch",
+                    trash: false,
+                    protoblock: { staticLabels: ["pitch"] },
+                    highlight: jest.fn(),
+                    unhighlight: jest.fn()
+                };
+                activity.blocks.blockList = [changedBlock, focusedBlock, hoveredBlock];
+
+                const body = document.createElement("div");
+                body.innerHTML = "<p><code>repeat 4</code> and <code>pitch name E</code></p>";
+                widget._linkBlockNames(body);
+                const [repeatLink, pitchLink] = body.querySelectorAll("code");
+
+                // Focused link highlight is restored after the change glow expires.
+                repeatLink.dispatchEvent(new Event("focus"));
+                expect(focusedBlock.highlight).toHaveBeenCalledTimes(1);
+
+                widget._showChangedBlocks([0]);
+                expect(changedBlock.highlight).toHaveBeenCalledTimes(1);
+
+                jest.advanceTimersByTime(5000);
+                expect(changedBlock.unhighlight).toHaveBeenCalledTimes(1);
+                expect(focusedBlock.highlight).toHaveBeenCalledTimes(2);
+
+                // Hovered link takes precedence over focused link when both are active.
+                pitchLink.dispatchEvent(new Event("mouseenter"));
+                expect(hoveredBlock.highlight).toHaveBeenCalledTimes(1);
+
+                widget._showChangedBlocks([0]);
+                jest.advanceTimersByTime(5000);
+                expect(changedBlock.unhighlight).toHaveBeenCalledTimes(2);
+                expect(hoveredBlock.highlight).toHaveBeenCalledTimes(2);
+                expect(focusedBlock.highlight).toHaveBeenCalledTimes(2);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         test("shows a message when a change comes back without one", async () => {

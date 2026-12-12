@@ -4316,23 +4316,6 @@ class Block {
 
         const labelElem = _getStatic("labelDiv");
 
-        const safetext = text => {
-            // Best to avoid using these special characters in text strings
-            // without first converting them to their "safe" form.
-            const table = {
-                "<": "lt",
-                ">": "gt",
-                '"': "quot",
-                "'": "apos",
-                "&": "amp",
-                "\r": "#10",
-                "\n": "#13"
-            };
-            return text.toString().replace(/[<>"'\r\n&]/g, chr => {
-                return "&" + table[chr] + ";";
-            });
-        };
-
         if (this.name === "text") {
             // Create a new input element for this block
             const el = document.createElement("input");
@@ -4349,7 +4332,7 @@ class Block {
             labelElem.appendChild(el);
 
             this.label = el;
-            this.label.value = safetext(labelValue);
+            this.label.value = labelValue;
             this.label.style.display = "";
             labelElem.classList.add("hasKeyboard");
 
@@ -4942,7 +4925,7 @@ class Block {
                 labelElem.appendChild(el);
 
                 this.label = el;
-                this.label.value = safetext(labelValue);
+                this.label.value = labelValue;
                 labelElem.classList.add("hasKeyboard");
 
                 // set the position of cursor to the end (for number value)
@@ -5167,6 +5150,28 @@ class Block {
 
         let newValue = this.label.value;
 
+        // Trim a Store in / Box name when the edit is committed. Leave the
+        // field alone while typing so a name like "my box" can still be entered.
+        if (closeInput && this.name === "text" && typeof newValue === "string") {
+            const parentIndex = this.connections[0];
+            const parent =
+                parentIndex !== null && this.blocks && this.blocks.blockList
+                    ? this.blocks.blockList[parentIndex]
+                    : null;
+            if (
+                parent &&
+                (parent.name === "storein" || parent.name === "box") &&
+                parent.connections &&
+                parent.connections[1] === this.blockIndex
+            ) {
+                const trimmed = newValue.trim();
+                if (trimmed.length > 0 && trimmed !== newValue) {
+                    newValue = trimmed;
+                    this.label.value = trimmed;
+                }
+            }
+        }
+
         if (this.labelattr !== null) {
             const attrValue = this.labelattr.value;
             switch (attrValue) {
@@ -5183,7 +5188,7 @@ class Block {
 
         let c = this.connections[0];
 
-        if (oldValue === newValue) {
+        if (oldValue === newValue && this.value === newValue) {
             // Nothing to do in this case.
             this._labelLock = false;
 

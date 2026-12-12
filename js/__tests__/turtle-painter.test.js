@@ -1069,6 +1069,58 @@ describe("Bezier control points", () => {
         expect(painter.cp2x).toBe(200);
         expect(painter.cp2y).toBe(150);
     });
+
+    test("setControlPoint1 should accept dual arguments (x, y)", () => {
+        painter.setControlPoint1(120, 140);
+        expect(painter.cp1x).toBe(120);
+        expect(painter.cp1y).toBe(140);
+    });
+
+    test("setControlPoint2 should accept dual arguments (x, y)", () => {
+        painter.setControlPoint2(220, 240);
+        expect(painter.cp2x).toBe(220);
+        expect(painter.cp2y).toBe(240);
+    });
+
+    test.each([
+        ["array with NaN", () => painter.setControlPoint1([NaN, 50]), "cp1"],
+        ["separate args with NaN", () => painter.setControlPoint1(50, NaN), "cp1"],
+        ["array with null", () => painter.setControlPoint1([null, 50]), "cp1"],
+        ["empty array []", () => painter.setControlPoint1([]), "cp1"],
+        ["single-element array [10]", () => painter.setControlPoint1([10]), "cp1"],
+        ["omitted second arg", () => painter.setControlPoint1(10), "cp1"],
+        ["blank string arg", () => painter.setControlPoint1(["", 50]), "cp1"],
+        ["boolean arg", () => painter.setControlPoint1(true, 50), "cp1"],
+        ["array with Infinity (cp2)", () => painter.setControlPoint2([50, Infinity]), "cp2"],
+        [
+            "separate args with undefined (cp2)",
+            () => painter.setControlPoint2(undefined, 50),
+            "cp2"
+        ],
+        ["empty array [] (cp2)", () => painter.setControlPoint2([]), "cp2"],
+        ["single-element array [10] (cp2)", () => painter.setControlPoint2([10]), "cp2"],
+        ["omitted second arg (cp2)", () => painter.setControlPoint2(10), "cp2"],
+        ["whitespace string (cp2)", () => painter.setControlPoint2(50, "   "), "cp2"],
+        ["boolean arg (cp2)", () => painter.setControlPoint2(50, false), "cp2"]
+    ])(
+        "setControlPoint1 and setControlPoint2 reject %s and retain points",
+        (_label, invoke, target) => {
+            painter.setControlPoint1([10, 20]);
+            painter.setControlPoint2([30, 40]);
+            mockTurtle.turtles.activity.errorMsg.mockClear();
+
+            invoke();
+
+            expect(mockTurtle.turtles.activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG);
+            if (target === "cp1") {
+                expect(painter.cp1x).toBe(10);
+                expect(painter.cp1y).toBe(20);
+            } else {
+                expect(painter.cp2x).toBe(30);
+                expect(painter.cp2y).toBe(40);
+            }
+        }
+    );
 });
 
 describe("Font setting", () => {
@@ -1402,6 +1454,45 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.svgOutput).toBe("");
     });
 
+    test.each([
+        ["NaN x", [NaN, 50]],
+        ["NaN y", [50, NaN]],
+        ["Infinity x", [Infinity, 50]],
+        ["-Infinity y", [50, -Infinity]],
+        ["null x", [null, 50]],
+        ["undefined x", [undefined, 50]],
+        ["undefined y", [50, undefined]],
+        ["both omitted", []],
+        ["blank string", ["", 50]],
+        ["whitespace string", [50, "   "]],
+        ["boolean true", [true, 50]],
+        ["boolean false", [50, false]]
+    ])(
+        "doBezier rejects %s destination coordinates and preserves turtle position",
+        (_label, coords) => {
+            painter.turtle.x = 25;
+            painter.turtle.y = 35;
+            mockTurtle.turtles.activity.errorMsg.mockClear();
+
+            painter.doBezier(...coords);
+            expect(mockTurtle.turtles.activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG);
+            expect(painter.turtle.x).toBe(25);
+            expect(painter.turtle.y).toBe(35);
+        }
+    );
+
+    test("doBezier rejects non-finite control points and preserves turtle position", () => {
+        painter.turtle.x = 10;
+        painter.turtle.y = 15;
+        painter.cp1x = NaN;
+        mockTurtle.turtles.activity.errorMsg.mockClear();
+
+        painter.doBezier(100, 100);
+        expect(mockTurtle.turtles.activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG);
+        expect(painter.turtle.x).toBe(10);
+        expect(painter.turtle.y).toBe(15);
+    });
+
     test("doClearMedia should return early if no media", () => {
         painter.turtle.media = [];
         painter.doClearMedia();
@@ -1517,6 +1608,30 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith("2d", {
             willReadFrequently: true
         });
+    });
+
+    test.each([
+        ["NaN dx", [NaN, 10]],
+        ["NaN dy", [10, NaN]],
+        ["Infinity dx", [Infinity, 10]],
+        ["-Infinity dy", [10, -Infinity]],
+        ["null dx", [null, 10]],
+        ["undefined dx", [undefined, 10]],
+        ["undefined dy", [10, undefined]],
+        ["both omitted", []],
+        ["blank string", ["", 10]],
+        ["whitespace string", [10, "   "]],
+        ["boolean true", [true, 10]],
+        ["boolean false", [10, false]]
+    ])("doScrollXY rejects %s inputs and avoids mutating scroll offsets", (_label, coords) => {
+        painter.turtles.gx = 400;
+        painter.turtles.gy = 300;
+        mockTurtle.turtles.activity.errorMsg.mockClear();
+
+        painter.doScrollXY(...coords);
+        expect(mockTurtle.turtles.activity.errorMsg).toHaveBeenCalledWith(NANERRORMSG);
+        expect(painter.turtles.gx).toBe(400);
+        expect(painter.turtles.gy).toBe(300);
     });
 });
 

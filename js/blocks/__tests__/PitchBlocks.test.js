@@ -1143,6 +1143,68 @@ describe("setupPitchBlocks", () => {
             }
         });
 
+        it("gives E♯ and B♯ degrees their pitch numbers in StaffYToPitch", () => {
+            // NOTESSHARP and NOTESFLAT have no E♯ or B♯, so these degrees of C♯ major
+            // (and of E♯ major) returned -1 instead of 5 and 12.
+            const block = createdBlocks["ytopitch"];
+            global.buildScale = jest.fn(() => [
+                ["C♯", "D♯", "E♯", "F♯", "G♯", "A♯", "B♯", "C♯"],
+                [2, 2, 1, 2, 2, 2, 1]
+            ]);
+            activity.blocks.blockList[20] = { name: "pitchnumber" };
+            activity.blocks.blockList[30] = { value: 0 };
+            activity.blocks.blockList[10].connections = [20, 30];
+            try {
+                logo.parseArg.mockReturnValue(20); // E line
+                expect(block.arg(logo, 0, 10)).toBe(5);
+                logo.parseArg.mockReturnValue(60); // B line: B♯4 sounds as C5
+                expect(block.arg(logo, 0, 10)).toBe(12);
+            } finally {
+                global.buildScale = jest.fn(() => [["C", "D", "E", "F", "G", "A", "B"], []]);
+            }
+        });
+
+        it("reads any spelling of a degree for its pitch number in StaffYToPitch", () => {
+            const block = createdBlocks["ytopitch"];
+            const origBuildScale = global.buildScale;
+            const origGetCurrentEDO = global.getCurrentEDO;
+            const origGenerateNoteNames = global.generateNoteNames;
+            activity.blocks.blockList[20] = { name: "pitchnumber" };
+            activity.blocks.blockList[30] = { value: 0 };
+            activity.blocks.blockList[10].connections = [20, 30];
+            logo.parseArg.mockReturnValue(0); // the tonic's line
+            const pitchNumberOf = tonic => {
+                global.buildScale = jest.fn(() => [[tonic, "D", "E", "F", "G", "A", "B"], []]);
+                return block.arg(logo, 0, 10);
+            };
+            try {
+                // Double accidentals, in Unicode and repeated ASCII signs.
+                expect(pitchNumberOf("C𝄪")).toBe(2);
+                expect(pitchNumberOf("Cx")).toBe(2);
+                expect(pitchNumberOf("C##")).toBe(2);
+                expect(pitchNumberOf("E𝄫")).toBe(2);
+                // C♭ is just below C: the octave crosses with it.
+                expect(pitchNumberOf("C♭")).toBe(-1);
+                // A spelling that can't be read keeps the old not-found result.
+                expect(pitchNumberOf("H")).toBe(-1);
+
+                // Outside 12 EDO, a name the tuning's table leaves out is placed by its
+                // semitones. C♭ (-1) is a real position, two 19-EDO steps below C, not
+                // "not found", which used to land it on C.
+                logo.synth = { inTemperament: "equal19" };
+                global.getCurrentEDO = jest.fn().mockReturnValue(19);
+                global.generateNoteNames = jest.fn().mockReturnValue(Array(19).fill("?"));
+                expect(pitchNumberOf("C♭")).toBe(-2);
+                expect(pitchNumberOf("C𝄪")).toBe(3);
+                expect(pitchNumberOf("H")).toBe(0);
+            } finally {
+                global.buildScale = origBuildScale;
+                global.getCurrentEDO = origGetCurrentEDO;
+                global.generateNoteNames = origGenerateNoteNames;
+                logo.synth = undefined;
+            }
+        });
+
         it("falls back to NOTENAMES when note is missing from scale in StaffYToPitch", () => {
             const block = createdBlocks["ytopitch"];
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(0));

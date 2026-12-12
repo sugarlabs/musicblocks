@@ -200,8 +200,18 @@ class MeterWidgetWindow {
         const el = this._beatCountInput;
         const el2 = this._noteValueInput;
 
-        el.value = clampNumber(Math.round(Number(el.value)), Number(el.min), Number(el.max));
-        el2.value = clampNumber(Math.round(Number(el2.value)), Number(el2.min), Number(el2.max));
+        el.value = clampNumber(
+            Math.round(el.valueAsNumber),
+            Number(el.min),
+            Number(el.max),
+            meter.beats ?? 4
+        );
+        el2.value = clampNumber(
+            Math.round(el2.valueAsNumber),
+            Number(el2.min),
+            Number(el2.max),
+            this._noteValue(meter)
+        );
 
         this._writeMeterBlock(meter, Number(el.value), Number(el2.value));
 
