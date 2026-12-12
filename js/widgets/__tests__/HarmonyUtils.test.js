@@ -777,10 +777,10 @@ describe("HarmonyUtils.romanNumeral", () => {
             expect(res.formatted).toBe("V in C major");
         });
 
-        it("lets translators reword the whole chord-in-key phrase", () => {
-            global._.mockImplementation(str => (str === "%s in %s" ? "%s (%s)" : str));
+        it("lets translators reorder the chord and the key", () => {
+            global._.mockImplementation(str => (str === "%1 in %2" ? "%2 の %1" : str));
             const res = HarmonyUtils.romanNumeral("G", "dominant 7th", "C major", "B");
-            expect(res.formatted).toBe("V⁶₅ (1st inversion) (C major)");
+            expect(res.formatted).toBe("C major の V⁶₅ (1st inversion)");
         });
     });
 

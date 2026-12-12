@@ -802,10 +802,9 @@ const HarmonyUtils = {
             typeof keySignature === "string" && keySignature.trim()
                 ? keySignature
                 : keyTonic + " " + i18n(mode);
-        //.TRANS: Roman numeral chord analysis, e.g. "V7 in C major". The first %s is the chord, the second is the key.
-        formatted = i18n("%s in %s")
-            .replace("%s", () => formatted)
-            .replace("%s", () => keyLabel);
+        //.TRANS: Roman numeral chord analysis, e.g. "V7 in C major". %1 is the chord, %2 is the key; they can be reordered.
+        const phrase = typeof _ === "function" ? _("%1 in %2") : "%1 in %2";
+        formatted = phrase.replace("%1", () => formatted).replace("%2", () => keyLabel);
 
         return {
             roman,
