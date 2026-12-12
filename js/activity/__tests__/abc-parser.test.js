@@ -2452,6 +2452,36 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test.each([
+        ["treble+16", 6],
+        ["bass+16", 6],
+        ["bass-16", 2],
+        ["G+16", 6]
+    ])("recovers %s from the source when abcjs drops its suffix", async (clef, octave) => {
+        const abc = `X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC|\n`;
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([["C", octave]]);
+    });
+
+    test.each([
+        ["treble-8", "K:C bass", 3],
+        ["treble+16", "K:C bass", 6],
+        ["bass", "K:C clef=treble+16", 4]
+    ])("keeps a voice's own %s clef over a later %s line", async (clef, keyLine, octave) => {
+        const abc = `X:1\nM:4/4\nL:1/4\nV:1 clef=${clef}\n${keyLine}\n[V:1] C|\n`;
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([["C", octave]]);
+    });
+
+    test("does not reuse a double-octave suffix after a bare clef of the same name", async () => {
+        const abc = "X:1\nM:4/4\nL:1/4\nK:C clef=treble+16\nC [K:C treble] D|\n";
+        const tune = ABCJS.parseOnly(abc)[0];
+        expect(pitchesOf(await parseAndCapture(tune, abc))).toEqual([
+            ["C", 6],
+            ["D", 4]
+        ]);
+    });
+
     test("shifts every chord member for a double-octave clef", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-16\n[CEG] F, c'|\n")[0];
         expect(pitchesOf(await parseAndCapture(tune))).toEqual([
