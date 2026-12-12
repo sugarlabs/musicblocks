@@ -453,5 +453,53 @@ describe("TempoMetronome", () => {
             expect(secondComplete).toHaveBeenCalledTimes(1);
             expect(trigger).toHaveBeenCalledTimes(17);
         });
+
+        test("normalizes row BPM by beatValues[0] before noteValuePerBeat scaling", () => {
+            const act = {
+                turtles: {
+                    turtleList: [{ singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } }]
+                },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            tempo.beatValues = [0.5]; // 120 half-notes/min = 240 quarter-notes/min => 125ms per 1/8 beat
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(125 * 5 + 1);
+            expect(trigger).toHaveBeenCalledTimes(6);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(125);
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
+
+        test("cancelling while async loadSynth is pending prevents snare trigger", async () => {
+            let resolveLoad;
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveLoad = resolve;
+                    })
+            );
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).not.toHaveBeenCalled();
+
+            tempo.cancelCountIn();
+            resolveLoad();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).not.toHaveBeenCalled();
+        });
     });
 });

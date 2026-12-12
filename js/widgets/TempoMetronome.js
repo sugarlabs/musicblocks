@@ -204,6 +204,7 @@ class TempoMetronome {
      * @returns {void}
      */
     cancelCountIn() {
+        this._countInToken = (this._countInToken || 0) + 1;
         if (this._countInTimer !== null && this._countInTimer !== undefined) {
             const timerManager = this.activity?.logo?._timerManager;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -224,6 +225,7 @@ class TempoMetronome {
      */
     startCountIn(activity, onComplete) {
         this.cancelCountIn();
+        const token = (this._countInToken = (this._countInToken || 0) + 1);
         if (activity) {
             this.activity = activity;
         }
@@ -240,18 +242,24 @@ class TempoMetronome {
                 ? Singer.masterBPM
                 : 90;
         const rowBpm = this.BPMs?.[0];
-        const bpm = Number.isFinite(rowBpm) && rowBpm > 0 ? rowBpm : masterBpm;
+        const rawBeatValue = this.beatValues?.[0];
+        const rowBeatValue =
+            Number.isFinite(rawBeatValue) && rawBeatValue > 0 ? rawBeatValue : 0.25;
+        const bpm =
+            Number.isFinite(rowBpm) && rowBpm > 0 ? rowBpm * (rowBeatValue / 0.25) : masterBpm;
         const rawNoteValue = act?.turtles?.turtleList?.[0]?.singer?.noteValuePerBeat;
         const noteValue = Number.isFinite(rawNoteValue) && rawNoteValue > 0 ? rawNoteValue : 4;
         const intervalMs = (60 / bpm) * (4 / noteValue) * 1000;
 
         const synth = act?.logo?.synth;
+        const loads = [];
         if (synth && typeof synth.loadSynth === "function") {
             if (typeof getDrumSynthName === "function") {
-                synth.loadSynth(0, getDrumSynthName(Tempo.TEMPOSYNTH));
+                loads.push(synth.loadSynth(0, getDrumSynthName(Tempo.TEMPOSYNTH)));
             }
-            synth.loadSynth(0, "snare drum");
+            loads.push(synth.loadSynth(0, "snare drum"));
         }
+        const pendingLoads = loads.filter(res => res && typeof res.then === "function");
 
         const timerManager = act?.logo?._timerManager;
         const schedule = (fn, delay) =>
@@ -261,6 +269,9 @@ class TempoMetronome {
 
         let beat = 1;
         const step = () => {
+            if (token !== this._countInToken) {
+                return;
+            }
             if (beat > beats) {
                 this._countInTimer = null;
                 if (typeof onComplete === "function") {
@@ -283,7 +294,18 @@ class TempoMetronome {
             this._countInTimer = schedule(step, intervalMs);
         };
 
-        step();
+        if (pendingLoads.length > 0) {
+            Promise.all(pendingLoads).then(
+                () => {
+                    if (token === this._countInToken) {
+                        step();
+                    }
+                },
+                () => {}
+            );
+        } else {
+            step();
+        }
     }
 }
 
