@@ -29,6 +29,7 @@ describe("setupIntervalsActions", () => {
         global._ = x => x;
         global.NOINPUTERRORMSG = "NOINPUT";
         global.NANERRORMSG = "Not a number.";
+        global.isUnsafeObjectKey = require("../../utils/utils-logic").isUnsafeObjectKey;
 
         // Mock temperament globals only for this test
         global.isCustomTemperament = jest.fn(() => false);
@@ -1459,6 +1460,23 @@ describe("setupIntervalsActions", () => {
         // A null mode name still falls back to the "custom" key, not an empty string.
         expect(MUSICALMODES.custom).toEqual([4, 8]);
     });
+
+    test.each(["__proto__", "constructor", "prototype"])(
+        "defineMode rejects unsafe mode name %s without mutating MUSICALMODES",
+        unsafeName => {
+            const originalProto = Object.getPrototypeOf(MUSICALMODES);
+            activity.blocks.blockList.blk = {};
+
+            Singer.IntervalsActions.defineMode(unsafeName, 0, "blk");
+
+            expect(activity.errorMsg).toHaveBeenCalledWith("Invalid mode name.", "blk");
+            expect(turtle.singer.inDefineMode).not.toBe(true);
+            expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+            expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            expect(Object.getPrototypeOf(MUSICALMODES)).toBe(originalProto);
+            expect(Object.prototype.hasOwnProperty.call(MUSICALMODES, unsafeName)).toBe(false);
+        }
+    );
 
     test("defineMode sets dispatch, resets turtle state, and lowercases the mode name", () => {
         activity.blocks.blockList.blk = {};
