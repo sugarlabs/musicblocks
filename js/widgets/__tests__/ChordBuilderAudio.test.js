@@ -17,7 +17,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-
+const ManagedTimer = require("../../utils/ManagedTimer");
 const constants = require("../../utils/musicutils-constants");
 
 global.NOTENAMES = constants.NOTENAMES;
@@ -61,7 +61,7 @@ describe("ChordBuilderAudio", () => {
 
         it("accepts dependency injection for logo and timers", () => {
             const customLogo = { synth: { trigger: jest.fn(), stop: jest.fn() } };
-            const customTimerManager = { setTimeout: jest.fn(), clearAllTimeouts: jest.fn() };
+            const customTimerManager = { setTimeout: jest.fn(), clearAll: jest.fn() };
             const customAudio = new ChordBuilderAudio(null, {
                 logo: customLogo,
                 timerManager: customTimerManager
@@ -71,10 +71,10 @@ describe("ChordBuilderAudio", () => {
             expect(customAudio._timerManager).toBe(customTimerManager);
         });
 
-        it("uses custom timerManager for setTimeout and clearAllTimeouts", () => {
+        it("uses custom timerManager for setTimeout and clearAll", () => {
             const customTimerManager = {
                 setTimeout: jest.fn().mockReturnValue(123),
-                clearAllTimeouts: jest.fn()
+                clearAll: jest.fn()
             };
             const customAudio = new ChordBuilderAudio(mockActivity, {
                 timerManager: customTimerManager
@@ -85,7 +85,7 @@ describe("ChordBuilderAudio", () => {
             expect(customTimerManager.setTimeout).toHaveBeenCalledWith(cb, 100);
 
             customAudio._clearTimers();
-            expect(customTimerManager.clearAllTimeouts).toHaveBeenCalled();
+            expect(customTimerManager.clearAll).toHaveBeenCalled();
         });
     });
 
@@ -246,7 +246,6 @@ describe("ChordBuilderAudio", () => {
             expect(onDone).toHaveBeenCalled();
             expect(mockSynth.trigger).not.toHaveBeenCalled();
         });
-
         it("plays progression steps sequentially with timing and callbacks", () => {
             const progression = [
                 { name: "C", notes: ["C", "E", "G"] },
@@ -254,7 +253,6 @@ describe("ChordBuilderAudio", () => {
                 { name: "Am", notes: ["A", "C", "E"] },
                 { name: "F", notes: ["F", "A", "C"] }
             ];
-
             const onStep = jest.fn();
             const onDone = jest.fn();
 
@@ -296,8 +294,62 @@ describe("ChordBuilderAudio", () => {
             audio.playProgression(progression, -50); // should clamp to 30
             expect(audio.isPlaying).toBe(true);
         });
-    });
 
+        it("cancels previous progression timers when a new progression starts", () => {
+            const progressionA = [
+                { name: "A1", notes: ["C", "E", "G"] },
+                { name: "A2", notes: ["D", "F", "A"] }
+            ];
+            const progressionB = [{ name: "B1", notes: ["G", "B", "D"] }];
+
+            const onStepA = jest.fn();
+            const onStepB = jest.fn();
+            const onDoneA = jest.fn();
+            const onDoneB = jest.fn();
+            const managedAudio = new ChordBuilderAudio(mockActivity, {
+                timerManager: new ManagedTimer()
+            });
+
+            // Start progression A.
+            managedAudio.playProgression(progressionA, 120, onStepA, onDoneA);
+
+            // Let A's first chord execute.
+            jest.advanceTimersByTime(10);
+
+            expect(onStepA).toHaveBeenCalledTimes(1);
+
+            // Replace A with progression B.
+            managedAudio.playProgression(progressionB, 120, onStepB, onDoneB);
+
+            // stop() intentionally calls A's completion callback.
+            expect(onDoneA).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(10);
+
+            // No additional steps from A should execute.
+            expect(onStepA).toHaveBeenCalledTimes(1);
+
+            // B should execute normally.
+            expect(onStepB).toHaveBeenCalledTimes(1);
+            expect(onStepB).toHaveBeenCalledWith(0, progressionB[0]);
+
+            // Advance to A's second scheduled step (1000ms from A's start).
+            // B started at 10ms, so 980ms more reaches that point.
+            jest.advanceTimersByTime(980);
+
+            // A's old second step must not execute.
+            expect(onStepA).toHaveBeenCalledTimes(1);
+
+            // B should still be playing at this point.
+            expect(onDoneB).not.toHaveBeenCalled();
+
+            // B completes at 1010ms from A's start.
+            jest.advanceTimersByTime(10);
+
+            expect(onDoneB).toHaveBeenCalledTimes(1);
+            expect(managedAudio.isPlaying).toBe(false);
+        });
+    });
     describe("stop", () => {
         it("clears timers, resets playing flag, and calls synth stop", () => {
             const progression = [

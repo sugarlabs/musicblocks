@@ -736,16 +736,38 @@ class Logo {
             this.mic.close();
         }
 
-        let mic = new this.deps.Tone.UserMedia();
-        try {
-            mic.open();
-        } catch (e) {
+        const mic = new this.deps.Tone.UserMedia();
+        const onMicError = () => {
             this.deps.errorHandler(NOMICERRORMSG);
-            mic = null;
-        }
+            // Only forget this mic if a newer one has not replaced it.
+            if (this.mic === mic) {
+                this.mic = null;
+            }
+        };
 
         this.mic = mic;
         this.limit = 16384;
+        // The analysers were connected to the old mic. Drop them so the
+        // Loudness and Pitchness blocks connect new ones to this mic.
+        this.volumeAnalyser = null;
+        this.pitchAnalyser = null;
+
+        try {
+            // open() is async: a blocked or missing microphone rejects
+            // the promise rather than throwing here.
+            const opening = mic.open();
+            if (opening && typeof opening.then === "function") {
+                opening.then(() => {
+                    // A newer mic replaced this one while it was opening,
+                    // so close this stream rather than leave it running.
+                    if (this.mic !== mic && typeof mic.close === "function") {
+                        mic.close();
+                    }
+                }, onMicError);
+            }
+        } catch (e) {
+            onMicError();
+        }
     }
 
     /**
@@ -1737,6 +1759,10 @@ class Logo {
 
         this.clearTurtleListeners(true);
 
+        // Natural completion only releases a camera that is actively capturing
+        // (video mode). A still-photo capture with no cameraID may still be
+        // waiting for the user to grant permission, so it must not be cancelled
+        // here; explicit Stop releases it in doStopTurtles().
         // eslint-disable-next-line eqeqeq
         if (this.cameraID != null) {
             if (this.deps.utils.doStopVideoCam) {
@@ -1788,6 +1814,13 @@ class Logo {
         document.body.style.cursor = "default";
 
         this._cleanupAfterCompletion();
+
+        // Explicit Stop always releases the webcam, even for a still-photo
+        // Camera block (which never sets cameraID) and even if the cleanup
+        // above returned early because it had already run.
+        if (this.deps.utils && this.deps.utils.doStopVideoCam) {
+            this.deps.utils.doStopVideoCam(this.cameraID, this.setCameraID);
+        }
 
         for (const arg in this.evalOnStopList) {
             this.safePluginExecute(this.evalOnStopList[arg], this);

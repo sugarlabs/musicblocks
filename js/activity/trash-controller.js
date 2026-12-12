@@ -332,7 +332,7 @@ class TrashController {
 
             const img = document.createElement("img");
             img.src = imgSrc;
-            img.alt = "Block Icon";
+            img.alt = "";
             img.classList.add("trash-item-icon");
 
             const textNode = document.createTextNode(block.name);

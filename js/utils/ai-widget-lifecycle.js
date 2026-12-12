@@ -39,6 +39,7 @@
  * @type {{given: boolean}}
  */
 const aiWidgetConsent = { given: false };
+let consentTitleCounter = 0;
 
 /**
  * Creates the shared lifecycle tracker for a widget.
@@ -149,15 +150,23 @@ function createWidgetLifecycle(widget, isActive) {
          * @returns {HTMLElement} The banner.
          */
         showConsentBanner(container, options) {
+            const prefix = options.classPrefix || "ai";
+
             // Pressing again while the banner is up would stack a second one.
-            for (const old of container.querySelectorAll(
-                `.${options.classPrefix}-consent-banner`
-            )) {
-                old.remove();
+            // Filter by consentPrefix so a default ("ai") banner does not remove another widget's banner.
+            for (const old of container.querySelectorAll(".ai-consent-banner")) {
+                if (old.dataset.consentPrefix === prefix) {
+                    old.remove();
+                }
             }
 
+            const titleId = `${prefix}-consent-title-${++consentTitleCounter}`;
+
             const banner = document.createElement("div");
-            banner.className = `${options.classPrefix}-consent-banner`;
+            banner.className = `ai-consent-banner ${prefix}-consent-banner`;
+            banner.dataset.consentPrefix = prefix;
+            banner.setAttribute("role", "region");
+            banner.setAttribute("aria-labelledby", titleId);
             banner.style.padding = "16px 20px";
             banner.style.margin = "12px";
             banner.style.borderRadius = "12px";
@@ -168,6 +177,7 @@ function createWidgetLifecycle(widget, isActive) {
             banner.style.lineHeight = "1.5";
 
             const title = document.createElement("div");
+            title.id = titleId;
             title.style.fontWeight = "bold";
             title.style.marginBottom = "8px";
             title.style.fontSize = "14px";
@@ -191,10 +201,13 @@ function createWidgetLifecycle(widget, isActive) {
 
             const btnRow = document.createElement("div");
             btnRow.style.display = "flex";
+            btnRow.style.flexWrap = "wrap";
             btnRow.style.gap = "8px";
             btnRow.style.marginTop = "4px";
 
             const acceptBtn = document.createElement("button");
+            acceptBtn.type = "button";
+            acceptBtn.className = `ai-consent-accept ${prefix}-accept-btn`;
             acceptBtn.textContent = _("Agree and continue");
             acceptBtn.style.padding = "8px 16px";
             acceptBtn.style.border = "none";
@@ -204,9 +217,11 @@ function createWidgetLifecycle(widget, isActive) {
             acceptBtn.style.cursor = "pointer";
             acceptBtn.style.fontSize = "13px";
             acceptBtn.style.fontWeight = "600";
+            acceptBtn.style.outline = "2px solid transparent";
 
             const declineBtn = document.createElement("button");
-            declineBtn.className = `cancel-button ${options.classPrefix}-cancel-btn`;
+            declineBtn.type = "button";
+            declineBtn.className = `cancel-button ai-consent-cancel ${prefix}-cancel-btn`;
             declineBtn.textContent = _("Cancel");
             declineBtn.style.padding = "8px 16px";
             declineBtn.style.border = "1px solid var(--color-border-primary)";
@@ -215,6 +230,7 @@ function createWidgetLifecycle(widget, isActive) {
             declineBtn.style.color = "var(--color-text-primary)";
             declineBtn.style.cursor = "pointer";
             declineBtn.style.fontSize = "13px";
+            declineBtn.style.outline = "2px solid transparent";
 
             acceptBtn.onclick = () => {
                 this.giveConsent();
