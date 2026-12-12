@@ -5649,6 +5649,74 @@ describe("_getStepSize with temperament", () => {
     });
 });
 
+describe("numberToPitch in an equally tempered custom temperament", () => {
+    it("counts from step 0 without a starting pitch, and keeps stored names off the EDO", () => {
+        const define = startHz => {
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary("even steps", entry);
+        };
+        try {
+            define(261.6255653005986);
+            // Scalar distance passes no starting pitch.
+            expect(numberToPitch(39 + 2, "even steps", undefined, 39)).toEqual(["E", 4]);
+
+            // Started on E♭, which 7 EDO doesn't name: the stored names are kept.
+            define(311.1269837220809);
+            expect(numberToPitch(39, "even steps", "E♭4", 39)).toEqual(["E♭", 4]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
+    });
+
+    it("names an equally tempered custom temperament's steps as getNote spells them", () => {
+        // What the Temperament widget stores: each step under the nearest
+        // 12-EDO name, which in 10 steps puts E on step 3.
+        const define = (name, steps, startHz) => {
+            const entry = { pitchNumber: steps, octaveRatio: 2 };
+            for (let i = 0; i < steps; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary(name, entry);
+        };
+        try {
+            for (const steps of [5, 7, 10]) {
+                define("even steps", steps, 261.6255653005986);
+                const names = generateNoteNames(steps);
+                for (let i = -1; i <= steps; i++) {
+                    const position = 4 * steps + i;
+                    const index = ((position % steps) + steps) % steps;
+                    const expected = [names[index], (position - index) / steps];
+                    const pitch = numberToPitch(i + 39, "even steps", "C4", 39);
+                    expect(pitch).toEqual(expected);
+                    expect(
+                        getNote(
+                            pitch[0],
+                            pitch[1],
+                            0,
+                            "C major",
+                            false,
+                            null,
+                            null,
+                            "even steps"
+                        ).slice(0, 2)
+                    ).toEqual(expected);
+                }
+            }
+
+            define("even steps", 7, 293.6647679174076);
+            expect(numberToPitch(39, "even steps", "D4", 39)).toEqual(["D", 4]);
+            expect(numberToPitch(45, "even steps", "D4", 39)).toEqual(["C", 5]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
+    });
+});
+
 describe("numberToPitch custom temperament fallback", () => {
     it("falls back to equal temperament for missing custom temperament entries", () => {
         addTemperamentToDictionary("test19", {

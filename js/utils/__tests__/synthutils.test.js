@@ -1814,6 +1814,130 @@ describe("Utility Functions (logic-only)", () => {
             expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
         });
 
+        it("tunes an equal custom temperament's sharps and flats from its starting pitch", () => {
+            // Sharps and flats reach the synth through _getFrequency (only plain
+            // letter names skip it), as does Pitch in Hertz.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 19, octaveRatio: 2 };
+            for (let i = 0; i < 19; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 19));
+                entry[i] = [Math.pow(2, i / 19), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                const names = generateNoteNames(19);
+                const hertz = _getFrequency(
+                    names.map(name => name + "4"),
+                    false
+                );
+                names.forEach((name, i) => {
+                    expect(hertz[i]).toBeCloseTo(c4 * Math.pow(2, i / 19), 6);
+                });
+                expect(_getFrequency("A4", false)).toBeCloseTo(c4 * Math.pow(2, 14 / 19), 6);
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("plays the sharps of an equal 12-step custom temperament", () => {
+            // 12 steps store only flat names, and 12 EDO spells the sharps.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 12, octaveRatio: 2 };
+            for (let i = 0; i < 12; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 12));
+                entry[i] = [Math.pow(2, i / 12), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                for (const [name, step] of [
+                    ["C♯4", 1],
+                    ["F♯4", 6],
+                    ["A♯4", 10],
+                    ["B♭4", 10],
+                    ["C5", 12]
+                ]) {
+                    expect(_getFrequency(name, false)).toBeCloseTo(c4 * Math.pow(2, step / 12), 6);
+                }
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("falls back to the stored names for a name the EDO doesn't use", () => {
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            // A custom pitch name still names its own step, even one the
+            // EDO uses for another step (7 EDO's A is step 5).
+            entry[4] = [...entry[4], "A"];
+            global.TEMPERAMENT["even steps"] = entry;
+            try {
+                // 7 EDO has no E♭; the step stored under that name plays.
+                expect(getCustomFrequency("E♭4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 2 / 7),
+                    6
+                );
+                expect(getCustomFrequency("A4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 4 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("plays every step of an equally tempered custom temperament by its EDO name", () => {
+            // What the Temperament widget stores: each step named after the
+            // nearest 12-EDO pitch (E♭ and B♭ in 7 steps; D♭, D, E, F, G♭, ...
+            // in 10). getNote spells these temperaments with generateNoteNames.
+            const define = (name, steps, startHz) => {
+                const entry = { pitchNumber: steps, octaveRatio: 2 };
+                for (let i = 0; i < steps; i++) {
+                    const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                    entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+                }
+                global.TEMPERAMENT[name] = entry;
+            };
+            const c4 = 261.6255653005986;
+            try {
+                for (const steps of [5, 7, 8, 10, 11]) {
+                    define("even steps", steps, c4);
+                    const names = generateNoteNames(steps);
+                    names.forEach((name, i) => {
+                        expect(getCustomFrequency(name + "4", "even steps")).toBeCloseTo(
+                            c4 * Math.pow(2, i / steps),
+                            6
+                        );
+                    });
+                    expect(getCustomFrequency(names[steps - 1] + "3", "even steps")).toBeCloseTo(
+                        (c4 * Math.pow(2, (steps - 1) / steps)) / 2,
+                        6
+                    );
+                }
+
+                // Starting on D, the step count starts there too.
+                Synth.startingPitch = "D4";
+                const d4 = 293.6647679174076;
+                define("even steps", 7, d4);
+                expect(getCustomFrequency("D4", "even steps")).toBeCloseTo(d4, 6);
+                expect(getCustomFrequency("C5", "even steps")).toBeCloseTo(
+                    d4 * Math.pow(2, 6 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
         it("keeps just intonation at 2:1 when another temperament has a 3:1 octave", () => {
             setOctaveRatio(3);
             const inTemperament = Synth.inTemperament;
