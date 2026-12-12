@@ -194,15 +194,17 @@ class PlanetInterface {
                 merge = false;
             }
 
+            // Check for undefined project data before closing Planet or clearing the
+            // current workspace, so a failed load does not wipe the user's blocks.
+            if (data === undefined) {
+                this.activity.errorMsg(_("project undefined"));
+                return;
+            }
+
             this.closePlanet();
             if (!merge) {
                 this.activity.sendAllToTrash(false, true);
                 this._resetTrashHistory();
-            }
-
-            if (data === undefined) {
-                this.activity.errorMsg(_("project undefined"));
-                return;
             }
             this.activity.textMsg(this.getCurrentProjectName());
             this.activity.loading = true;
