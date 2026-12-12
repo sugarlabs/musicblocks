@@ -2515,6 +2515,21 @@ class Logo {
 */
             const tur = logo.turtles.ithTurtle(turtle);
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
+
+            // Dispatch any backward-clamp exit signals targeting this block
+            // before computing nextFlow or running proto.flow(), so an outer
+            // backward clamp resumes immediately upon exiting an inner one.
+            if (blk !== logo._ignoringBlock && blk in tur.endOfClampSignals) {
+                const signals = tur.endOfClampSignals[blk];
+                for (let s = signals.length - 1; s >= 0; s--) {
+                    const signal = signals[s];
+                    if (typeof signal === "string" && signal.startsWith("_backward_")) {
+                        signals.splice(s, 1);
+                        logo.stage.dispatchEvent(signal);
+                    }
+                }
+            }
+
             const args = [];
 
             if (proto.args > 0) {
@@ -2575,9 +2590,9 @@ class Logo {
                         if (
                             nextFlow !== null &&
                             (logo.blockList[nextFlow].name === "action" ||
-                                logo.blockList[nextFlow].name === "backward")
+                                nextFlow === lastBackward)
                         ) {
-                            // Hit a clamp boundary block — stop traversal here.
+                            // Hit the enclosing clamp boundary block — stop traversal here.
                             nextFlow = null;
                         } else {
                             if (!logo.blocks.sameGeneration(backwardConnections[c], nextFlow)) {

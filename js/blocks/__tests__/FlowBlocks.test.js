@@ -1212,13 +1212,15 @@ describe("BackwardBlock integration with Logo", () => {
                           ? (...fargs) => mockActivity.registeredBlocks.repeat.flow(...fargs)
                           : name === "nameddo"
                             ? (...fargs) => mockActivity.registeredBlocks.nameddo.flow(...fargs)
-                            : (args, lg, t, blk) => {
-                                  executed.push({
-                                      blk,
-                                      name,
-                                      backward: [...turtle.singer.backward]
-                                  });
-                              }
+                            : name === "hidden"
+                              ? (...fargs) => mockActivity.registeredBlocks.hidden.flow(...fargs)
+                              : (args, lg, t, blk) => {
+                                    executed.push({
+                                        blk,
+                                        name,
+                                        backward: [...turtle.singer.backward]
+                                    });
+                                }
             }
         });
 
@@ -1380,6 +1382,64 @@ describe("BackwardBlock integration with Logo", () => {
         expect(executed).toEqual([
             { blk: 11, name: "noteInAction", backward: [1] },
             { blk: 2, name: "noteBefore", backward: [1] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("repeat containing terminal backward with hidden head runs body in reverse each iteration", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "repeat", [0, 2, 3, 7]],
+                [2, "number", [1], { value: 2 }],
+                [3, "backward", [1, 4, null]],
+                [4, "hidden", [3, 5]],
+                [5, "noteDo", [4, 6]],
+                [6, "noteRe", [5, null]],
+                [7, "noteFa", [1, null]]
+            ],
+            { 4: 6 },
+            { 4: [4, 5, 6] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 6, name: "noteRe", backward: [3] },
+            { blk: 5, name: "noteDo", backward: [3] },
+            { blk: 6, name: "noteRe", backward: [3] },
+            { blk: 5, name: "noteDo", backward: [3] },
+            { blk: 7, name: "noteFa", backward: [] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("nested backward inside outer backward traverses inner backward and preceding blocks", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, 9]],
+                [2, "hidden", [1, 3]],
+                [3, "noteDo", [2, 4]],
+                [4, "backward", [3, 5, 8]],
+                [5, "hidden", [4, 6]],
+                [6, "noteRe", [5, 7]],
+                [7, "noteMi", [6, null]],
+                [8, "noteFa", [4, null]],
+                [9, "noteSol", [1, null]]
+            ],
+            { 2: 8, 5: 7 },
+            { 2: [2, 3, 4, 8], 5: [5, 6, 7] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 8, name: "noteFa", backward: [1] },
+            { blk: 7, name: "noteMi", backward: [1, 4] },
+            { blk: 6, name: "noteRe", backward: [1, 4] },
+            { blk: 3, name: "noteDo", backward: [1] },
+            { blk: 9, name: "noteSol", backward: [] }
         ]);
         expect(turtle.singer.backward).toEqual([]);
     });
