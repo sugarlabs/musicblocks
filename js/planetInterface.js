@@ -194,9 +194,10 @@ class PlanetInterface {
                 merge = false;
             }
 
-            // Check for undefined project data before closing Planet or clearing the
-            // current workspace, so a failed load does not wipe the user's blocks.
+            // Check for undefined project data before clearing the current workspace,
+            // closing Planet first so the error message is visible on the canvas.
             if (data === undefined) {
+                this.closePlanet();
                 this.activity.errorMsg(_("project undefined"));
                 return;
             }
