@@ -216,22 +216,35 @@ describe("FlowBlocks integration", () => {
         expect(Object.keys(activity.registeredBlocks).sort()).toEqual(expected.sort());
     });
 
-    test("BackwardBlock flow handles next block present and absent", () => {
+    test("BackwardBlock flow registers listener and dispatch block and keeps stack until listener runs", () => {
         const blk = 10;
-        activity.blocks.blockList[blk] = { connections: [null, 5, null, null] };
+        activity.blocks.blockList[blk] = { connections: [null, 5, null] };
         const block = getBlock("backward");
 
-        activity.blocks.blockList[blk].connections[2] = null;
+        // When next block is absent, stack remains populated until listener runs
         block.flow([3], logo, 0, blk);
+        expect(logo.setTurtleListener).toHaveBeenCalledWith(
+            0,
+            "_backward_0_10",
+            expect.any(Function)
+        );
+        expect(logo.setDispatchBlock).toHaveBeenCalledWith(blk, 0, "_backward_0_10");
+        expect(activity.turtles.ithTurtle(0).singer.backward).toEqual([blk]);
+
+        const listenerFirst = logo.setTurtleListener.mock.calls.pop()[2];
+        listenerFirst();
         expect(activity.turtles.ithTurtle(0).singer.backward).toHaveLength(0);
 
-        // Next block exists, listener is registered and stack remains until listener runs
+        // Next block exists: FlowBlocks delegates endOfClampSignals registration to setDispatchBlock
         activity.blocks.blockList[blk].connections[2] = 11;
         activity.turtles.ithTurtle(0).endOfClampSignals[11] = ["prior"];
         block.flow([4], logo, 0, blk);
-        const listener = logo.setTurtleListener.mock.calls.pop()[2];
-        expect(activity.turtles.ithTurtle(0).endOfClampSignals[11]).toHaveLength(2);
-        listener();
+        expect(activity.turtles.ithTurtle(0).endOfClampSignals[11]).toEqual(["prior"]);
+        expect(logo.setDispatchBlock).toHaveBeenLastCalledWith(blk, 0, "_backward_0_10");
+        expect(activity.turtles.ithTurtle(0).singer.backward).toEqual([blk]);
+
+        const listenerSecond = logo.setTurtleListener.mock.calls.pop()[2];
+        listenerSecond();
         expect(activity.turtles.ithTurtle(0).singer.backward).toHaveLength(0);
     });
 
@@ -1138,5 +1151,296 @@ describe("FlowBlocks integration", () => {
 
         const whileBlk = getBlock("while");
         expect(whileBlk.flow([true], logo, 0, 8)).toBeUndefined();
+    });
+});
+
+describe("BackwardBlock integration with Logo", () => {
+    function createLogoHarness(blockDefs, bottomMap, generationMap) {
+        global.Notation = jest.fn().mockImplementation(() => ({
+            notationLineBreak: jest.fn()
+        }));
+        global.Synth = jest.fn().mockImplementation(() => ({}));
+        global.Singer = {};
+        global.EmbeddedGraphicsScheduler =
+            require("../../embedded-graphics-scheduler").EmbeddedGraphicsScheduler;
+        Object.assign(global, require("../../logoconstants"));
+        const { Logo } = require("../../logo");
+
+        const turtle = {
+            singer: {
+                inNoteBlock: [],
+                inDuplicate: false,
+                backward: [],
+                suppressOutput: true,
+                justCounting: [],
+                runningFromEvent: false
+            },
+            painter: { closeSVG: jest.fn() },
+            queue: [],
+            parentFlowQueue: [],
+            unhighlightQueue: [],
+            parameterQueue: [],
+            actionBoundaries: [],
+            listeners: {},
+            butNotThese: {},
+            endOfClampSignals: {},
+            running: true
+        };
+
+        const executed = [];
+        const makeBlock = (id, name, connections, extra = {}) => ({
+            name,
+            connections,
+            value: extra.value ?? null,
+            privateData: extra.privateData,
+            isArgBlock: () => name === "number",
+            isValueBlock: () => name === "number",
+            isNoRunBlock: () => false,
+            protoblock: {
+                parameter: false,
+                args: name === "backward" ? 1 : name === "repeat" ? 2 : 0,
+                dockTypes:
+                    name === "backward"
+                        ? [null, "in", null]
+                        : name === "repeat"
+                          ? [null, "numberin", "in", null]
+                          : [null, null],
+                flow:
+                    name === "backward"
+                        ? (...fargs) => mockActivity.registeredBlocks.backward.flow(...fargs)
+                        : name === "repeat"
+                          ? (...fargs) => mockActivity.registeredBlocks.repeat.flow(...fargs)
+                          : name === "nameddo"
+                            ? (...fargs) => mockActivity.registeredBlocks.nameddo.flow(...fargs)
+                            : name === "hidden"
+                              ? (...fargs) => mockActivity.registeredBlocks.hidden.flow(...fargs)
+                              : (args, lg, t, blk) => {
+                                    executed.push({
+                                        blk,
+                                        name,
+                                        backward: [...turtle.singer.backward]
+                                    });
+                                }
+            }
+        });
+
+        const blockList = [];
+        for (const [id, name, connections, extra] of blockDefs) {
+            blockList[id] = makeBlock(id, name, connections, extra);
+        }
+
+        const mockActivity = {
+            beginnerMode: false,
+            blocks: {
+                blockList,
+                visible: false,
+                findBottomBlock: jest.fn(blk => bottomMap[blk] ?? blk),
+                findTopBlock: jest.fn(blk => blk),
+                sameGeneration: jest.fn((root, target) =>
+                    (generationMap[root] || []).includes(target)
+                ),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            },
+            turtles: {
+                turtleList: [turtle],
+                ithTurtle: jest.fn(() => turtle),
+                getTurtle: jest.fn(() => turtle),
+                running: jest.fn(() => false)
+            },
+            errorMsg: jest.fn()
+        };
+
+        setupFlowBlocks(mockActivity);
+        global.BaseBlock.prototype.changeName =
+            global.BaseBlock.prototype.changeName || function () {};
+        global.FlowBlock.prototype.beginnerBlock =
+            global.FlowBlock.prototype.beginnerBlock || function () {};
+        global.LeftBlock = global.LeftBlock || global.FlowClampBlock;
+        global.StackClampBlock = global.StackClampBlock || global.FlowClampBlock;
+        global.NOACTIONERRORMSG = global.NOACTIONERRORMSG || "NO ACTION";
+        global.isSafeUrl = global.isSafeUrl || require("../../utils/utils-logic").isSafeUrl;
+        const { setupActionBlocks } = require("../ActionBlocks");
+        setupActionBlocks(mockActivity);
+
+        const realLogo = new Logo({
+            blocks: mockActivity.blocks,
+            turtles: mockActivity.turtles,
+            stage: {
+                dispatchEvent: name => {
+                    if (turtle.listeners[name]) {
+                        turtle.listeners[name]();
+                    }
+                }
+            },
+            canvas: {},
+            errorMsg: jest.fn(),
+            textMsg: jest.fn(),
+            showBlockList: jest.fn(),
+            refreshCanvas: jest.fn(),
+            markStageDirty: jest.fn()
+        });
+        realLogo.blockList = blockList;
+        realLogo.turtleDelay = 0;
+        realLogo.actions = {};
+        realLogo.notation = { notationLineBreak: jest.fn() };
+        realLogo.onStopTurtle = jest.fn();
+        realLogo.setTurtleListener = (t, name, fn) => {
+            turtle.listeners[name] = fn;
+        };
+
+        return { realLogo, turtle, executed };
+    }
+
+    test("keeps backward stack populated during body when backward is the last block in a stack and pops once on completion", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, null]],
+                [2, "noteA", [1, 3]],
+                [3, "noteB", [2, null]]
+            ],
+            { 2: 3 },
+            { 2: [2, 3] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 3, name: "noteB", backward: [1] },
+            { blk: 2, name: "noteA", backward: [1] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("nested backward blocks pop once each in LIFO order", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [1, "backward", [null, 3, null]],
+                [3, "backward", [1, 4, null]],
+                [4, "noteB", [3, 5]],
+                [5, "noteC", [4, null]]
+            ],
+            { 3: 3, 4: 5 },
+            { 3: [3], 4: [4, 5] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 5, name: "noteC", backward: [1, 3] },
+            { blk: 4, name: "noteB", backward: [1, 3] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("terminal backward inside repeat pops frame at the end of each iteration", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "repeat", [0, 2, 3, 6]],
+                [2, "number", [1], { value: 2 }],
+                [3, "backward", [1, 4, null]],
+                [4, "noteA", [3, 5]],
+                [5, "noteB", [4, null]],
+                [6, "noteAfter", [1, null]]
+            ],
+            { 4: 5 },
+            { 4: [4, 5] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 5, name: "noteB", backward: [3] },
+            { blk: 4, name: "noteA", backward: [3] },
+            { blk: 5, name: "noteB", backward: [3] },
+            { blk: 4, name: "noteA", backward: [3] },
+            { blk: 6, name: "noteAfter", backward: [] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("NamedDoBlock inside backward does not double-pop the backward stack", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, null]],
+                [2, "noteBefore", [1, 3]],
+                [3, "nameddo", [2, null], { privateData: "riff" }],
+                [10, "action", [null, null, null]],
+                [11, "noteInAction", [10, null]]
+            ],
+            { 2: 3, 11: 11 },
+            { 2: [2, 3], 11: [11] }
+        );
+        realLogo.actions = { riff: 11 };
+        realLogo.activity.blocks.findTopBlock.mockImplementation(blk => (blk === 11 ? 10 : blk));
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 11, name: "noteInAction", backward: [1] },
+            { blk: 2, name: "noteBefore", backward: [1] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("repeat containing terminal backward with hidden head runs body in reverse each iteration", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "repeat", [0, 2, 3, 7]],
+                [2, "number", [1], { value: 2 }],
+                [3, "backward", [1, 4, null]],
+                [4, "hidden", [3, 5]],
+                [5, "noteDo", [4, 6]],
+                [6, "noteRe", [5, null]],
+                [7, "noteFa", [1, null]]
+            ],
+            { 4: 6 },
+            { 4: [4, 5, 6] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 6, name: "noteRe", backward: [3] },
+            { blk: 5, name: "noteDo", backward: [3] },
+            { blk: 6, name: "noteRe", backward: [3] },
+            { blk: 5, name: "noteDo", backward: [3] },
+            { blk: 7, name: "noteFa", backward: [] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("nested backward inside outer backward traverses inner backward and preceding blocks", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, 9]],
+                [2, "hidden", [1, 3]],
+                [3, "noteDo", [2, 4]],
+                [4, "backward", [3, 5, 8]],
+                [5, "hidden", [4, 6]],
+                [6, "noteRe", [5, 7]],
+                [7, "noteMi", [6, null]],
+                [8, "noteFa", [4, null]],
+                [9, "noteSol", [1, null]]
+            ],
+            { 2: 8, 5: 7 },
+            { 2: [2, 3, 4, 8], 5: [5, 6, 7] }
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 8, name: "noteFa", backward: [1] },
+            { blk: 7, name: "noteMi", backward: [1, 4] },
+            { blk: 6, name: "noteRe", backward: [1, 4] },
+            { blk: 3, name: "noteDo", backward: [1] },
+            { blk: 9, name: "noteSol", backward: [] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
     });
 });
