@@ -1119,6 +1119,47 @@ describe("ExplorerJournalUI general note page", () => {
         expect(document.getElementById("practice-quest-notice").className).toContain("hint");
     });
 
+    test("exports an entry as a text file named after the note title", async () => {
+        const { page, container } = openNote("My Ideas", "first thought");
+        const noteId = page.artifacts.notes[0].id;
+        const createObjectURL = jest.fn(() => "blob:note");
+        const revokeObjectURL = jest.fn();
+        const originalCreateElement = document.createElement.bind(document);
+        const originalCreateObjectURL = global.URL.createObjectURL;
+        const originalRevokeObjectURL = global.URL.revokeObjectURL;
+        let anchor;
+
+        global.URL.createObjectURL = createObjectURL;
+        global.URL.revokeObjectURL = revokeObjectURL;
+        jest.spyOn(document, "createElement").mockImplementation(tag => {
+            const element = originalCreateElement(tag);
+            if (tag === "a") {
+                anchor = element;
+                jest.spyOn(element, "click").mockImplementation(() => {});
+            }
+            return element;
+        });
+
+        container.querySelector(`.journal-export-note[data-note-id="${noteId}"]`).onclick();
+
+        expect(anchor.download).toBe("My Ideas.txt");
+        expect(anchor.click).toHaveBeenCalledTimes(1);
+        const blob = createObjectURL.mock.calls[0][0];
+        expect(blob.type).toBe("text/plain");
+        const text = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsText(blob);
+        });
+        expect(text).toBe("My Ideas\n\nfirst thought");
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:note");
+
+        document.createElement.mockRestore();
+        global.URL.createObjectURL = originalCreateObjectURL;
+        global.URL.revokeObjectURL = originalRevokeObjectURL;
+    });
+
     test("removes an entry", () => {
         const { page, container } = openNote();
         const noteId = page.artifacts.notes[0].id;
