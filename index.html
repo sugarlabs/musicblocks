@@ -220,11 +220,7 @@
      decoding and drawing GIF frames onto the turtle's overlay canvas.
      Canvas refreshing is handled separately by CreateJS Ticker. -->
         <script src="js/gif-animator.js" defer></script>
-        <script defer>
-            document.addEventListener("DOMContentLoaded", function () {
-                if (window.hljs) hljs.highlightAll();
-            });
-        </script>
+        <script src="js/utils/syntax-highlighting.js" defer></script>
         <script src="lib/astring.min.js" defer></script>
         <script src="lib/purify.min.js" defer></script>
         <script src="js/utils/sessionManager.js" defer></script>
@@ -251,22 +247,7 @@
             crossorigin="anonymous"
         />
         <script src="js/js-export/ast2blocks.config.js"></script>
-        <script>
-            window.ast2blocklist_config_failed = false;
-            window.ast2blocklist_config_ready = window.ast2blocklist_config
-                ? Promise.resolve(window.ast2blocklist_config)
-                : new Promise((resolve, reject) => {
-                      const script = document.createElement("script");
-                      script.src = "js/js-export/ast2blocks.config.js";
-                      script.defer = true;
-                      script.onload = () => resolve(window.ast2blocklist_config);
-                      script.onerror = () => {
-                          window.ast2blocklist_config_failed = true;
-                          reject(new Error("ast2blocks.config.js failed to load"));
-                      };
-                      document.head.appendChild(script);
-                  });
-        </script>
+        <script src="js/utils/ast2blocks-config-ready.js"></script>
     </head>
 
     <body id="body" data-title="index">
@@ -412,7 +393,7 @@
                                     src="images/loading.gif"
                                     alt="Loading..."
                                     loading="lazy"
-                                    >
+                                />
                             </div>
                         </div>
                     </div>
@@ -617,7 +598,7 @@
                                         width="100%"
                                         src="images/logo.svg"
                                         loading="lazy"
-                                    >
+                                    />
                                 </div>
                                 <ul class="main left toolbar-pill-group playback-group">
                                     <li>
@@ -1211,369 +1192,14 @@
         </main>
 
         <!-- Initialize Scripts -->
-        <script>
-            let canvas, stage;
-            function init() {
-                // Defensive check: ensure createjs is loaded before using it
-                if (typeof createjs === "undefined") {
-                    // Retry after a short delay if createjs isn't ready yet
-                    setTimeout(init, 50);
-                    return;
-                }
-
-                canvas = document.getElementById("canvas");
-                stage = new createjs.Stage(canvas);
-
-                createjs.Ticker.framerate = 60;
-                // createjs.Ticker.addEventListener("tick", stage); // Managed by Activity class
-            }
-            document.addEventListener("DOMContentLoaded", init);
-        </script>
-
-        <script>
-            // Register service worker only in production (not on localhost).
-            // MB_ENV comes from env.js, which is deferred, so decide once parsing
-            // is done; deferred scripts have all run by DOMContentLoaded.
-            document.addEventListener("DOMContentLoaded", () => {
-                if ("serviceWorker" in navigator) {
-                    const readStorage = key => {
-                        try {
-                            return localStorage.getItem(key);
-                        } catch (e) {
-                            return null;
-                        }
-                    };
-                    // Localhost SW is disabled to avoid caching; set allowLocalPwa to test installs.
-                    const allowLocalPwa = readStorage("allowLocalPwa") === "true";
-
-                    // Detect if running on localhost for development
-                    const runtimeEnv = window.MB_ENV;
-                    const isDevMode = runtimeEnv !== "production";
-
-                    if (!isDevMode || allowLocalPwa) {
-                        // Production: Register service worker for offline mode
-                        if (navigator.serviceWorker.controller) {
-                            console.debug(
-                                "[PWA Builder] Active service worker found, no need to register"
-                            );
-                        } else {
-                            // Register the service worker
-                            navigator.serviceWorker
-                                .register("sw.js")
-                                .then(function (reg) {
-                                    console.debug(
-                                        "[PWA Builder] Service worker registered for scope: " +
-                                            reg.scope
-                                    );
-                                })
-                                .catch(function (err) {
-                                    console.error(
-                                        "[PWA Builder] Service worker registration failed:",
-                                        err
-                                    );
-                                });
-                        }
-                    } else {
-                        // Development: Skip service worker for instant updates
-                        console.log(
-                            "🔥 [DEV MODE] Service worker disabled for instant code updates"
-                        );
-                        console.log(
-                            "Set localStorage.allowLocalPwa = 'true' to enable PWA install testing on localhost."
-                        );
-                    }
-                }
-            });
-        </script>
-        <script>
-            let deferredPrompt;
-
-            window.addEventListener("beforeinstallprompt", event => {
-                event.preventDefault(); // Prevent automatic browser prompt
-                deferredPrompt = event;
-
-                // Show the install button
-                const installButton = document.getElementById("installButton");
-                if (installButton) {
-                    installButton.classList.remove("hidden");
-                }
-            });
-
-            // Handle install button click
-            document.addEventListener("DOMContentLoaded", function () {
-                const installButton = document.getElementById("installButton");
-                if (installButton) {
-                    installButton.addEventListener("click", async function () {
-                        if (deferredPrompt) {
-                            // Show the install prompt
-                            deferredPrompt.prompt();
-
-                            // Wait for user choice
-                            const { outcome } = await deferredPrompt.userChoice;
-                            console.log(`User response to the install prompt: ${outcome}`);
-
-                            // Clear the deferredPrompt
-                            deferredPrompt = null;
-
-                            // Hide the button
-                            installButton.classList.add("hidden");
-                        }
-                    });
-                }
-            });
-        </script>
+        <script src="js/utils/createjs-stage-init.js" defer></script>
+        <script src="js/utils/service-worker-register.js" defer></script>
+        <script src="js/utils/pwa-install-button.js" defer></script>
 
         <!-- Loading Dialog Script -->
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                const readStorage = key => {
-                    try {
-                        return localStorage.getItem(key);
-                    } catch (e) {
-                        return null;
-                    }
-                };
-                const writeStorage = (key, value) => {
-                    try {
-                        localStorage.setItem(key, value);
-                        return true;
-                    } catch (e) {
-                        return false;
-                    }
-                };
-                let loadL10nSplashScreen = function () {
-                    console.debug("The browser is set to " + navigator.language);
-                    let lang = navigator.language;
-                    const savedLanguage = readStorage("languagePreference");
-                    if (savedLanguage) {
-                        console.debug("Music Blocks is set to " + savedLanguage);
-                        lang = savedLanguage;
-                    }
+        <script src="js/utils/splash-screen.js" defer></script>
 
-                    console.debug("Using " + lang);
-                    if (lang === undefined) {
-                        lang = "enUS";
-                        console.debug("Reverting to " + lang);
-                    }
-
-                    const container = document.getElementById("loading-media");
-                    let content;
-                    if (typeof THIS_IS_TURTLE_BLOCKS !== "undefined" && THIS_IS_TURTLE_BLOCKS) {
-                        const splashSrc =
-                            typeof getSplashScreenSrc === "function"
-                                ? getSplashScreenSrc(true)
-                                : "images/logo.svg";
-                        content = `<img src="${splashSrc}" loading="eager" fetchpriority="high" style="width: 70%; height: 90%; object-fit: contain;" alt="Turtle Blocks animation">`;
-                    } else if (lang.startsWith("ja")) {
-                        content = `<img src="loading-animation-ja.png" loading="eager" fetchpriority="high" style="width: 70%; height: 90%; object-fit: contain;" alt="Loading animation">`;
-                    } else {
-                        content = `<video loop autoplay muted playsinline fetchpriority="high" style="width: 90%; height: 100%; object-fit: contain;">
-                        <source src="loading-animation.webm" type="video/webm">
-                        <source src="loading-animation.mp4" type="video/mp4">
-                       </video>`;
-                    }
-                    container.innerHTML = `<div class="media-wrapper" style="width: 100%; aspect-ratio: 16/9; max-height: 500px; display: flex; justify-content: center; align-items: center;">${content}</div>`;
-                };
-
-                loadL10nSplashScreen();
-
-                requirejs(["utils/utils"], function (_) {
-                    setTimeout(function () {
-                        const loadingText = document.getElementById("loadingText");
-                        const rawTexts =
-                            typeof LOADING_TEXTS !== "undefined" && Array.isArray(LOADING_TEXTS)
-                                ? LOADING_TEXTS
-                                : [
-                                      "Do, Re, Mi, Fa, Sol, La, Ti, Do",
-                                      "Loading Music Blocks...",
-                                      "Reading Music..."
-                                  ];
-                        let index = 0;
-
-                        const getTranslatedText = function (text) {
-                            if (
-                                typeof window !== "undefined" &&
-                                window.i18next &&
-                                window.i18next.isInitialized &&
-                                typeof _ === "function"
-                            ) {
-                                return _(text);
-                            }
-                            return text;
-                        };
-
-                        window.intervalId = setInterval(function () {
-                            loadingText.textContent = getTranslatedText(rawTexts[index]);
-                            index = (index + 1) % rawTexts.length;
-                        }, 1500);
-                    }, 3000);
-                });
-
-                const languageDropdown = document.getElementById("languagedropdown");
-                if (languageDropdown) {
-                    const langLinks = languageDropdown.querySelectorAll("a");
-                    langLinks.forEach(link => {
-                        link.addEventListener("click", function (e) {
-                            e.preventDefault(); // prevent default <a> behavior
-                            const selectedLang = this.id; // ID corresponds to language code
-                            const currentLang = readStorage("languagePreference");
-                            if (
-                                currentLang !== selectedLang &&
-                                writeStorage("languagePreference", selectedLang)
-                            ) {
-                                location.reload(); // automatically reload
-                            }
-                        });
-                    });
-                }
-            });
-        </script>
-
-        <script>
-            (function ($) {
-                $.fn.fixMe = function () {
-                    return this.each(function () {
-                        let $this = $(this),
-                            $t_fixed;
-
-                        function init() {
-                            $this.wrap('<div class="container" />');
-                            $t_fixed = $this.clone();
-                            $t_fixed
-                                .find("tbody")
-                                .remove()
-                                .end()
-                                .addClass("fixed")
-                                .insertBefore($this);
-                            resizeFixed();
-                        }
-
-                        function resizeFixed() {
-                            setTimeout(function () {
-                                $t_fixed.find("th").each(function (index) {
-                                    $(this).css(
-                                        "width",
-                                        $this.find("th").eq(index).outerWidth() + "px"
-                                    );
-                                });
-                            }, 100);
-                        }
-
-                        function scrollFixed() {
-                            let offset = $(this).scrollTop(),
-                                tableOffsetTop = $this.offset().top,
-                                tableOffsetBottom =
-                                    tableOffsetTop + $this.height() - $this.find("thead").height();
-
-                            if (offset < tableOffsetTop || offset > tableOffsetBottom) {
-                                $t_fixed.hide();
-                            } else if (
-                                offset >= tableOffsetTop &&
-                                offset <= tableOffsetBottom &&
-                                $t_fixed.is(":hidden")
-                            ) {
-                                $t_fixed.show();
-                            }
-                        }
-
-                        $(window).resize(resizeFixed);
-                        $(window).scroll(scrollFixed);
-                        init();
-                    });
-                };
-                jQuery;
-
-                $(document).ready(function () {
-                    $("solfa").fixMe();
-                    $(".up").click(function () {
-                        $("html, body").animate(
-                            {
-                                scrollTop: 0
-                            },
-                            2000
-                        );
-                    });
-                });
-            });
-
-            let isDragging = false;
-        </script>
-
-        <script>
-            var elem = document.documentElement;
-
-            function openFullscreen() {
-                if (elem.requestFullscreen) {
-                    elem.requestFullscreen();
-                } else if (elem.webkitRequestFullscreen) {
-                    elem.webkitRequestFullscreen();
-                } else if (elem.msRequestFullscreen) {
-                    elem.msRequestFullscreen();
-                } else if (elem.mozRequestFullscreen) {
-                    elem.mozRequestFullscreen();
-                }
-            }
-
-            function closeFullscreen() {
-                if (document.exitFullscreen) {
-                    document.exitFullscreen();
-                } else if (document.webkitExitFullscreen) {
-                    document.webkitExitFullscreen();
-                } else if (document.msExitFullscreen) {
-                    document.msExitFullscreen();
-                } else if (document.mozExitFullscreen) {
-                    document.mozExitFullscreen();
-                }
-            }
-
-            function setIcon() {
-                var iconCode = document.querySelector("#FullScrIcon");
-                // Determine fullscreen state using the browser fullscreen API
-                // instead of relying on a manual counter. This keeps the icon
-                // in sync when fullscreen is exited via ESC or browser controls.
-                var isFullscreen =
-                    document.fullscreenElement ||
-                    document.webkitFullscreenElement ||
-                    document.mozFullScreenElement ||
-                    document.msFullscreenElement;
-
-                if (!isFullscreen) {
-                    openFullscreen();
-                    iconCode.textContent = "\ue5d1"; // fullscreen_exit icon
-                } else {
-                    closeFullscreen();
-                    iconCode.textContent = "\ue5d0"; // fullscreen icon
-                }
-            }
-
-            function handleFullscreenChange() {
-                var iconCode = document.querySelector("#FullScrIcon");
-                var fullScreenBtn = document.querySelector("#FullScreen");
-                var isFullscreen =
-                    document.fullscreenElement ||
-                    document.webkitFullscreenElement ||
-                    document.mozFullScreenElement ||
-                    document.msFullscreenElement;
-
-                iconCode.textContent = isFullscreen ? "\ue5d1" : "\ue5d0";
-
-                if (fullScreenBtn && typeof _ === "function") {
-                    var tooltipText = isFullscreen ? _("Exit Fullscreen") : _("Enter Fullscreen");
-                    fullScreenBtn.setAttribute("data-tooltip", tooltipText);
-                    if (window.jQuery) {
-                        window.jQuery(fullScreenBtn).tooltip({
-                            html: true,
-                            delay: 100
-                        });
-                    }
-                }
-            }
-
-            document.addEventListener("fullscreenchange", handleFullscreenChange);
-            document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
-            document.addEventListener("mozfullscreenchange", handleFullscreenChange);
-            document.addEventListener("MSFullscreenChange", handleFullscreenChange);
-        </script>
+        <script src="js/utils/fullscreen-toggle.js" defer></script>
 
         <style>
             #installButton.hidden {
@@ -1583,103 +1209,7 @@
 
         <script src="js/utils/zoomOverlay.js"></script>
 
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                let persistentNotification = null;
-
-                function showPersistentNotification() {
-                    if (!persistentNotification) {
-                        persistentNotification = document.createElement("div");
-                        persistentNotification.id = "persistentNotification";
-                        persistentNotification.textContent =
-                            "Play only mode enabled. For full Music Blocks experience, use a larger display.";
-                        document.body.appendChild(persistentNotification);
-                    }
-                }
-
-                function removePersistentNotification() {
-                    if (persistentNotification) {
-                        persistentNotification.remove();
-                        persistentNotification = null;
-                    }
-                }
-
-                function hideElementById(elementId) {
-                    const elem = document.getElementById(elementId);
-                    if (elem) {
-                        elem.style.display = "none";
-                    }
-                }
-
-                function showElementById(elementId) {
-                    const elem = document.getElementById(elementId);
-                    if (elem) {
-                        elem.style.display = "";
-                    }
-                }
-
-                function togglePlayOnlyMode() {
-                    const isSmallScreen = window.innerWidth < 768 || window.innerHeight < 600;
-                    const body = document.body;
-                    const homeButton = document.getElementById("Home [HOME]");
-                    const buttonContainer = document.getElementById("buttoncontainerBOTTOM");
-
-                    if (isSmallScreen) {
-                        // Enable play-only mode
-                        body.classList.add("play-only");
-                        showPersistentNotification();
-
-                        // Hide certain elements
-                        hideElementById("Show/hide blocks");
-                        hideElementById("Expand/collapse blocks");
-                        hideElementById("Decrease block size");
-                        hideElementById("Increase block size");
-                        hideElementById("grid");
-                        hideElementById("palette");
-                    } else {
-                        // Disable play-only mode
-                        body.classList.remove("play-only");
-                        removePersistentNotification();
-
-                        showElementById("Show/hide blocks");
-                        showElementById("Expand/collapse blocks");
-                        showElementById("Decrease block size");
-                        showElementById("Increase block size");
-                        showElementById("grid");
-                        showElementById("palette");
-                    }
-                }
-
-                togglePlayOnlyMode();
-
-                window.addEventListener("resize", togglePlayOnlyMode);
-            });
-
-            (function () {
-                function setAppHeight() {
-                    const vh = window.innerHeight * 0.01;
-                    document.documentElement.style.setProperty("--vh", `${vh}px`);
-                }
-
-                window.addEventListener("resize", setAppHeight);
-                document.addEventListener("fullscreenchange", setAppHeight);
-                setAppHeight();
-            })();
-
-            (function () {
-                function resizeCanvasesToScreen() {
-                    const canvases = document.querySelectorAll("canvas");
-
-                    canvases.forEach(c => {
-                        c.style.width = "100%";
-                        c.style.height = "100%";
-                    });
-                }
-                window.addEventListener("resize", resizeCanvasesToScreen);
-                document.addEventListener("fullscreenchange", resizeCanvasesToScreen);
-
-                setTimeout(resizeCanvasesToScreen, 150);
-            })();
-        </script>
+        <script src="js/utils/play-only-mode.js" defer></script>
+        <script src="js/utils/viewport-resize.js" defer></script>
     </body>
 </html>

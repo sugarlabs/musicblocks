@@ -711,7 +711,11 @@ var formatSeconds = seconds => {
  * Converts RGB values to a hexadecimal color code.
  */
 var rgbToHex = (r, g, b) => {
-    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+    const toByte = val => Math.round(clampNumber(val, 0, 255, 0));
+    const safeR = toByte(r);
+    const safeG = toByte(g);
+    const safeB = toByte(b);
+    return "#" + ((1 << 24) + (safeR << 16) + (safeG << 8) + safeB).toString(16).slice(1);
 };
 
 /**

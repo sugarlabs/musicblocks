@@ -30,6 +30,22 @@ global.makeKeyboardAccessible = require("../utils/dom-helpers").makeKeyboardAcce
 
 const REAL_CREATE_ELEMENT = global.document.createElement;
 
+const createClassListMock = () => {
+    const classes = new Set();
+    return {
+        add: jest.fn((...cls) => cls.forEach(c => classes.add(c))),
+        remove: jest.fn((...cls) => cls.forEach(c => classes.delete(c))),
+        contains: jest.fn(c => classes.has(c)),
+        toggle: jest.fn((c, force) => {
+            const has = classes.has(c);
+            const next = force !== undefined ? !!force : !has;
+            if (next) classes.add(c);
+            else classes.delete(c);
+            return next;
+        })
+    };
+};
+
 global.LEADING = 10;
 global.DEFAULTPALETTE = "default";
 
@@ -1592,7 +1608,7 @@ describe("Palettes Class", () => {
                     setAttribute: jest.fn(),
                     appendChild: jest.fn(),
                     children: [],
-                    classList: { add: jest.fn() }
+                    classList: createClassListMock()
                 };
             };
             global.document.createElement = jest.fn(elementFactory);
@@ -1617,6 +1633,7 @@ describe("Palettes Class", () => {
         test("showMenu sizes the scrollable body from its rendered top", () => {
             const paletteItems = {
                 style: {},
+                classList: createClassListMock(),
                 getBoundingClientRect: jest.fn(() => ({ top: 180 }))
             };
             const paletteBody = {
@@ -1629,7 +1646,8 @@ describe("Palettes Class", () => {
                             style: {},
                             appendChild: jest.fn(),
                             children: [{ style: {}, appendChild: jest.fn() }]
-                        }))
+                        })),
+                        classList: { add: jest.fn() }
                     }
                 ]
             };
@@ -1648,6 +1666,7 @@ describe("Palettes Class", () => {
                 if (tag === "tbody") return paletteItems;
                 return {
                     style: {},
+                    classList: createClassListMock(),
                     children: [],
                     appendChild: jest.fn(),
                     removeAttribute: jest.fn(),
@@ -1697,7 +1716,8 @@ describe("Palettes Class", () => {
                             style: {},
                             appendChild: jest.fn(),
                             children: [{ style: {}, appendChild: jest.fn() }]
-                        }))
+                        })),
+                        classList: { add: jest.fn() }
                     },
                     {}
                 ]
@@ -1707,6 +1727,7 @@ describe("Palettes Class", () => {
                     ? paletteBody
                     : {
                           style: {},
+                          classList: createClassListMock(),
                           children: [],
                           appendChild: jest.fn(),
                           removeAttribute: jest.fn(),
@@ -1726,6 +1747,68 @@ describe("Palettes Class", () => {
             palette.showMenu(false);
 
             expect(mockRemove).toHaveBeenCalled();
+        });
+
+        test("showMenu drops the outside click listener of the menu open before it", () => {
+            const palDiv = {
+                childNodes: [{ style: {} }],
+                children: [{ offsetWidth: 180 }],
+                offsetLeft: 0,
+                offsetTop: 0,
+                style: {},
+                parentNode: { appendChild: jest.fn() }
+            };
+            const paletteBody = {
+                appendChild: jest.fn(),
+                style: {},
+                childNodes: [{ style: {} }, { style: {} }],
+                children: [
+                    {
+                        insertRow: jest.fn(() => ({
+                            style: {},
+                            appendChild: jest.fn(),
+                            children: [{ style: {}, appendChild: jest.fn() }]
+                        })),
+                        classList: { add: jest.fn() }
+                    },
+                    {}
+                ]
+            };
+            global.document.createElement = jest.fn(tag =>
+                tag === "table"
+                    ? paletteBody
+                    : {
+                          style: {},
+                          children: [],
+                          appendChild: jest.fn(),
+                          removeAttribute: jest.fn(),
+                          setAttribute: jest.fn(),
+                          classList: { add: jest.fn() }
+                      }
+            );
+            global.docById = jest.fn(id => (id === "palette" ? palDiv : null));
+
+            palettes.add("rhythm");
+            palettes.add("meter");
+            const rhythm = palettes.dict.rhythm;
+            const meter = palettes.dict.meter;
+            meter._showMenuItems = jest.fn();
+
+            // Rhythm is open and listening for a click outside its menu.
+            const hideRhythm = jest.fn();
+            rhythm._outsideClickListener = () => hideRhythm();
+            document.addEventListener("click", rhythm._outsideClickListener);
+
+            // The user clicks Meter: its menu opens, then the click reaches the document.
+            meter.showMenu(true);
+            document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+            // Rhythm's listener must not fire, or it would remove the Meter menu.
+            expect(hideRhythm).not.toHaveBeenCalled();
+            expect(rhythm._outsideClickListener).toBeNull();
+            if (meter._outsideClickListener) {
+                document.removeEventListener("click", meter._outsideClickListener);
+            }
         });
 
         test("_hideMenuItems does not throw when PaletteBody is absent", () => {

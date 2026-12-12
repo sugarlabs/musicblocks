@@ -309,7 +309,9 @@ describe("Stop mouse between two mice", () => {
         expect(turtles[0].singer.synthVolume.piano).toEqual([50]);
         expect(Singer.setSynthVolume.mock.calls).toEqual([[logo, 0, "piano", 50]]);
         expect(turtles[1].singer.synthVolume.piano).toEqual([50, 25]);
-        expect(turtles[1].endOfClampSignals).toEqual({ 3: ["_articulation_1_2"] });
+        expect(turtles[1].endOfClampSignals).toEqual({
+            3: [expect.stringMatching(/^_articulation_1_2_\d+$/)]
+        });
         expect(turtles[1].running).toBe(true);
     });
 

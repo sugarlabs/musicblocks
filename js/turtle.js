@@ -608,6 +608,8 @@ Turtle.TurtleModel = class {
         // Don't dispatch these signals (when exiting note counter or
         // interval measure).
         this.butNotThese = {};
+        // Calculate blocks running their action inside this turtle's flow
+        this.calculating = 0;
 
         // Used to halt runtime during input
         this.delayTimeout = null;
@@ -696,6 +698,7 @@ Turtle.TurtleView = class {
         }
 
         const gifAnimator = this.activity.gifAnimator;
+        const animatorGeneration = gifAnimator ? gifAnimator.generation : undefined;
         const requestId = ++this._imageRequestId;
 
         // HARD CLEANUP: kill previous GIF before loading a new one
@@ -738,6 +741,10 @@ Turtle.TurtleView = class {
                     this.orientation
                 );
 
+                if (gifAnimator.generation !== animatorGeneration) {
+                    return;
+                }
+
                 // If animation was created successfully
                 if (gifId !== null) {
                     // A newer doShowImage call already ran while we were
@@ -773,7 +780,10 @@ Turtle.TurtleView = class {
         image.onload = () => {
             // Same overlap guard as the GIF path above: don't add a stale
             // static image on top of whatever a newer request set up.
-            if (requestId !== this._imageRequestId) {
+            if (
+                requestId !== this._imageRequestId ||
+                (gifAnimator && gifAnimator.generation !== animatorGeneration)
+            ) {
                 return;
             }
 
@@ -911,18 +921,50 @@ Turtle.TurtleView = class {
     }
 
     /**
+     * Converts a non-string display value into text without invoking own
+     * properties that may shadow Object.prototype.toString (such as a
+     * dictionary key named "toString") or crashing on null-prototype objects.
+     *
+     * @param  {*} value - non-string value to format
+     * @returns {string} string representation safe to render
+     */
+    static _formatDisplayText(value) {
+        if (typeof value !== "object") {
+            return String(value);
+        }
+        const proto = Object.getPrototypeOf(value);
+        if (proto !== null && typeof proto.toString === "function") {
+            try {
+                return proto.toString.call(value);
+            } catch {
+                return Object.prototype.toString.call(value);
+            }
+        }
+        return Object.prototype.toString.call(value);
+    }
+
+    /**
      * Adds a text object to the canvas with auto-wrapping.
      *
      * @param  size - specifies text size
      * @param  myText - string of text to be displayed
      */
     doShowText(size, myText) {
-        if (myText === null) {
+        if (
+            myText === null ||
+            myText === undefined ||
+            size === null ||
+            size === undefined ||
+            typeof size === "object"
+        ) {
             return;
         }
 
-        const textList = typeof myText !== "string" ? [myText.toString()] : myText.split("\\n");
-        const textSize = size.toString() + "px " + this.painter.font;
+        const textList =
+            typeof myText !== "string"
+                ? [Turtle.TurtleView._formatDisplayText(myText)]
+                : myText.split("\\n");
+        const textSize = String(size) + "px " + this.painter.font;
 
         // Skip wrapping for rotated text.
         const isRotated = this.orientation % 360 !== 0;
