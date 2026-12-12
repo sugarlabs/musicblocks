@@ -8220,13 +8220,7 @@ class Blocks {
                     const name = this.blockList[blk].value;
                     const restored = this.blockList[filler].value;
                     const { hasReturn, hasArgs } = this.actionMetadata(parent);
-                    const palette = this.activity.palettes.dict["action"];
-                    const proto = palette.protoList.find(
-                        p => p.name === "nameddo" && p.staticLabels[0] === String(name)
-                    );
-                    if (proto) {
-                        palette.remove(proto, name);
-                    }
+                    this.activity.palettes.removeActionPrototype(name);
                     delete this.protoBlockDict["myDo_" + name];
                     this.newNameddoBlock(restored, hasReturn, hasArgs);
                     this.renameNameddos(name, restored);

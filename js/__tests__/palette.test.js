@@ -2896,6 +2896,20 @@ describe("Palettes Class", () => {
 
             expect(updateSpy).toHaveBeenCalledWith("action");
         });
+
+        test("removes an action named by a number and keeps one named by the same text", () => {
+            jest.spyOn(palettes, "updatePalettes").mockImplementation(() => {});
+            const byNumber = { name: "nameddoArg", defaults: [7] };
+            const byText = { name: "nameddoArg", defaults: ["7"] };
+            palettes.dict = { action: { protoList: [byText, byNumber], remove: jest.fn() } };
+            mockActivity.blocks.protoBlockDict = { myDoArg_7: byNumber };
+
+            palettes.removeActionPrototype(7);
+
+            expect(palettes.dict.action.remove).toHaveBeenCalledTimes(1);
+            expect(palettes.dict.action.remove).toHaveBeenCalledWith(byNumber, 7);
+            expect(mockActivity.blocks.protoBlockDict["myDoArg_7"]).toBeUndefined();
+        });
     });
 
     describe("reinitialize method", () => {

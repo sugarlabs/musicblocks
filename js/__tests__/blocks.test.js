@@ -1753,9 +1753,10 @@ describe("Blocks Foundation", () => {
                 const chorus = { trash: false, value: "chorus", connections: [0] };
                 const verse = { trash: true, value: "verse", connections: [null] };
                 blocks.blockList = [host, chorus, verse];
-                const proto = { name: "nameddo", staticLabels: ["chorus"] };
-                const palette = { protoList: [proto], remove: jest.fn() };
-                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
                 blocks.activity._restoreTrashById = jest.fn(blk => {
                     blocks.blockList[blk].trash = false;
                 });
@@ -1783,7 +1784,9 @@ describe("Blocks Foundation", () => {
                 expect(blocks.renameNameddos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.renameDos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.newNameddoBlock).toHaveBeenCalledWith("verse", false, false);
-                expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
+                expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                    "chorus"
+                );
                 expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
             });
 
@@ -1802,9 +1805,10 @@ describe("Blocks Foundation", () => {
                 const seven = { trash: false, value: 7, connections: [0] };
                 const verse = { trash: true, value: "verse", connections: [null] };
                 blocks.blockList = [host, seven, verse];
-                const proto = { name: "nameddo", staticLabels: ["7"] };
-                const palette = { protoList: [proto], remove: jest.fn() };
-                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
                 blocks.activity._restoreTrashById = jest.fn(blk => {
                     blocks.blockList[blk].trash = false;
                 });
@@ -1828,7 +1832,11 @@ describe("Blocks Foundation", () => {
 
                 await blocks.undoAction();
 
-                expect(palette.remove).toHaveBeenCalledWith(proto, 7);
+                const { removeActionPrototype } = blocks.activity.palettes;
+                expect(removeActionPrototype).toHaveBeenCalledWith(7);
+                expect(removeActionPrototype.mock.invocationCallOrder[0]).toBeLessThan(
+                    blocks.newNameddoBlock.mock.invocationCallOrder[0]
+                );
                 expect(blocks.protoBlockDict["myDo_7"]).toBeUndefined();
             });
         });
