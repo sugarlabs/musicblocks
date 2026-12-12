@@ -35,6 +35,35 @@ describe("musicutils-temperament", () => {
         temperament.setOctaveRatio(2);
     });
 
+    describe("1/3 comma meantone", () => {
+        const t = () => temperament.getTemperament("1/3 comma meantone");
+        // Fifths tempered narrow by a third of the syntonic comma (81/80).
+        const fifth = 1.5 * Math.pow(80 / 81, 1 / 3);
+        const fifthsFromC = [0, 7, -5, 2, 9, -3, 4, 11, -1, 6, -6, 1, 8, -4, 3, 10, -2, 5, 12];
+        const octaveReduce = ratio => ratio / Math.pow(2, Math.floor(Math.log2(ratio)));
+
+        it("stacks tempered fifths for every pitch", () => {
+            t().ratios.forEach((ratio, i) => {
+                expect(ratio).toBeCloseTo(octaveReduce(Math.pow(fifth, fifthsFromC[i])), 6);
+            });
+        });
+
+        it("keeps the pure intervals third-comma meantone is known for", () => {
+            expect(t()["minor 3"]).toBeCloseTo(6 / 5, 6);
+            expect(t()["major 6"]).toBeCloseTo(5 / 3, 6);
+            expect(t()["augmented 4"]).toBeCloseTo(25 / 18, 6);
+            expect(t()["diminished 5"]).toBeCloseTo(36 / 25, 6);
+        });
+
+        it("names each interval with the ratio of its pitch", () => {
+            t()
+                .interval.slice(0, -1)
+                .forEach((name, i) => {
+                    expect(t()[name]).toBe(t().ratios[i]);
+                });
+        });
+    });
+
     describe("the octave ratio", () => {
         it("starts at 2 and follows setOctaveRatio", () => {
             expect(temperament.getOctaveRatio()).toBe(2);
