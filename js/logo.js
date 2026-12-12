@@ -1215,6 +1215,10 @@ class Logo {
 
         tur.actionBoundaries = [];
         tur.butNotThese = {};
+        if (!tur.calculationBoundaries) {
+            tur.calculationBoundaries = [];
+        }
+        tur.calculationBoundaries.push(tur.queue.length);
         for (const b in tur.endOfClampSignals) {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
         }
@@ -1224,6 +1228,7 @@ class Logo {
             this.runFromBlockNow(this, turtle, blk, true, actionArgs, tur.queue.length);
         } finally {
             tur.calculating--;
+            tur.calculationBoundaries.pop();
             tur.actionBoundaries = actionBoundaries;
             tur.butNotThese = butNotThese;
         }
@@ -1559,8 +1564,12 @@ class Logo {
         let parentLoopBlock = null;
         let loopBlkIdx = -1;
 
+        const queueFloor =
+            turtle.calculationBoundaries && turtle.calculationBoundaries.length > 0
+                ? turtle.calculationBoundaries[turtle.calculationBoundaries.length - 1]
+                : 0;
         const queueLength = turtle.queue.length;
-        for (let i = queueLength - 1; i > -1; i--) {
+        for (let i = queueLength - 1; i >= queueFloor; i--) {
             if (
                 ["forever", "repeat", "while", "until"].includes(
                     this.blockList[turtle.queue[i].blk].name
@@ -1589,7 +1598,9 @@ class Logo {
         // eslint-disable-next-line eqeqeq
         if (parentLoopBlock == null) {
             // Flush the child flow
-            turtle.queue.pop();
+            if (turtle.queue.length > queueFloor) {
+                turtle.queue.pop();
+            }
             return;
         }
 

@@ -931,3 +931,423 @@ describe("doBreak", () => {
         expect(() => logo.doBreak(turtle)).not.toThrow();
     });
 });
+
+// ─── runCalculation + doBreak frame boundary isolation ────────────────────────
+
+describe("runCalculation + doBreak frame boundary isolation (real interpreter)", () => {
+    let logo, activity, turtle;
+    let flowBlocks, actionBlocks;
+    let savedGlobals;
+
+    beforeAll(() => {
+        savedGlobals = {
+            BaseBlock: global.BaseBlock,
+            FlowBlock: global.FlowBlock,
+            FlowClampBlock: global.FlowClampBlock,
+            StackClampBlock: global.StackClampBlock,
+            LeftBlock: global.LeftBlock,
+            ValueBlock: global.ValueBlock,
+            NOACTIONERRORMSG: global.NOACTIONERRORMSG,
+            NOINPUTERRORMSG: global.NOINPUTERRORMSG,
+            POSNUMBER: global.POSNUMBER,
+            ZERODIVIDEERRORMSG: global.ZERODIVIDEERRORMSG,
+            _THIS_IS_MUSIC_BLOCKS_: global._THIS_IS_MUSIC_BLOCKS_
+        };
+
+        class BaseBlock {
+            constructor(name) {
+                this.name = name;
+                this.capabilities = Object.create(null);
+                this.dockTypes = [null];
+                this.args = 0;
+                this.size = 1;
+                this.lang = "en";
+                this.hidden = false;
+            }
+            setPalette() {}
+            setHelpString() {}
+            beginnerBlock() {}
+            makeMacro() {}
+            changeName(name) {
+                this.name = name;
+            }
+            setCapability(name, value = true) {
+                this.capabilities[name] = !!value;
+            }
+            getCapability(name) {
+                return Object.prototype.hasOwnProperty.call(this.capabilities, name)
+                    ? this.capabilities[name]
+                    : undefined;
+            }
+            formBlock(defn) {
+                this.formDefn = defn;
+                if (defn && typeof defn.args === "number") {
+                    this.args = defn.args;
+                }
+            }
+            setup(act) {
+                act.registeredBlocks = act.registeredBlocks || {};
+                act.registeredBlocks[this.name] = this;
+                return this;
+            }
+        }
+        class FlowBlock extends BaseBlock {
+            setArgLabels() {}
+            flow() {}
+        }
+        class FlowClampBlock extends FlowBlock {
+            constructor(name) {
+                super(name);
+                this.dockTypes = [null, "numberin", "in"];
+                this.args = 2;
+            }
+            beginnerBlock() {}
+            makeMacro() {}
+            updateDockValue(idx, val) {
+                this.dockTypes[idx] = val;
+            }
+            formBlock(defn) {
+                super.formBlock(defn);
+                // Clamp blocks have 1 value arg + 1 "in" child-flow dock.
+                this.args = (defn && typeof defn.args === "number" ? defn.args : 0) + 1;
+            }
+        }
+        class StackClampBlock extends FlowClampBlock {}
+        class LeftBlock extends BaseBlock {
+            arg() {}
+        }
+        class ValueBlock extends LeftBlock {
+            constructor(name, label) {
+                super(name);
+                this.label = label;
+            }
+        }
+
+        global.BaseBlock = BaseBlock;
+        global.FlowBlock = FlowBlock;
+        global.FlowClampBlock = FlowClampBlock;
+        global.StackClampBlock = StackClampBlock;
+        global.LeftBlock = LeftBlock;
+        global.ValueBlock = ValueBlock;
+        global.NOACTIONERRORMSG = "NO_ACTION";
+        global.NOINPUTERRORMSG = "NO_INPUT";
+        global.POSNUMBER = "POS_NUMBER";
+        global.ZERODIVIDEERRORMSG = "ZERO_DIVIDE";
+        global._THIS_IS_MUSIC_BLOCKS_ = true;
+    });
+
+    afterAll(() => {
+        for (const [k, v] of Object.entries(savedGlobals)) {
+            if (v === undefined) delete global[k];
+            else global[k] = v;
+        }
+    });
+
+    beforeEach(() => {
+        resetGlobals();
+        activity = makeActivity();
+        activity.registeredBlocks = {};
+        const { setupFlowBlocks } = require("../blocks/FlowBlocks");
+        const { setupActionBlocks } = require("../blocks/ActionBlocks");
+        setupFlowBlocks(activity);
+        setupActionBlocks(activity);
+        flowBlocks = activity.registeredBlocks;
+        actionBlocks = activity.registeredBlocks;
+
+        logo = new Logo(activity);
+        turtle = {
+            queue: [],
+            parentFlowQueue: [],
+            unhighlightQueue: [],
+            parameterQueue: [],
+            endOfClampSignals: {},
+            actionBoundaries: [],
+            butNotThese: {},
+            calculating: 0,
+            running: true,
+            runGeneration: 0,
+            waitTime: 0,
+            painter: { closeSVG: jest.fn() },
+            singer: {
+                backward: [],
+                justCounting: [],
+                suppressOutput: true,
+                inNoteBlock: [],
+                runningFromEvent: false
+            }
+        };
+        activity.turtles = {
+            ithTurtle: () => turtle,
+            running: () => false,
+            turtleList: [turtle],
+            getTurtleCount: () => 1,
+            getTurtle: () => turtle
+        };
+        logo.turtles = activity.turtles;
+        logo.returns = [[]];
+        logo.actions = {};
+        logo.evalFlowDict = {};
+        logo.blocks = {
+            visible: false,
+            blockList: [],
+            sameGeneration: () => true,
+            showBlocks: jest.fn()
+        };
+        activity.blocks = logo.blocks;
+        logo._cleanupAfterCompletion = jest.fn();
+    });
+
+    // Helper to build real AST block objects executed by Logo.prototype.runFromBlockNow.
+    const makeBlock = (name, protoblock, connections, value = null, isVal = false) => ({
+        name,
+        protoblock,
+        connections,
+        value,
+        isArgBlock: () => false,
+        isValueBlock: () => isVal
+    });
+
+    const valueProto = { args: 0, dockTypes: [null], parameter: false };
+
+    test("Scenario 1: outer Repeat containing Calculate whose action executes Break completes all outer iterations", () => {
+        const log = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                log.push(args[0]);
+            }
+        };
+        const breakProto = flowBlocks.break;
+        const repeatProto = flowBlocks.repeat;
+        const calcProto = actionBlocks.calc;
+        const returnProto = actionBlocks.return;
+
+        // AST:
+        // 0: repeat(3) { 2: record(4: calc("act")) } -> next: 6: record("after_outer")
+        // Action "act": 7: break -> next: 8: return(99)
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, 6]),
+            makeBlock("number", valueProto, [0], 3, true),
+            makeBlock("record", recordProto, [0, 3, null]),
+            makeBlock("calc", calcProto, [2, 4]),
+            makeBlock("string", valueProto, [3], "act", true),
+            makeBlock("number", valueProto, [8], 99, true),
+            makeBlock("record", recordProto, [0, 10, null]),
+            makeBlock("break", breakProto, [null, 8]),
+            makeBlock("return", returnProto, [7, 5, null]),
+            makeBlock("string", valueProto, [6], "after_outer", true),
+            makeBlock("string", valueProto, [6], "after_outer", true)
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        // Break in "act" (with no inner loop) flushes "act"'s own pending Return (yielding undefined)
+        // while preserving outer repeat(3) so "record" still runs all 3 times before "after_outer".
+        // Before fix: Break spliced outer repeat from tur.queue after iteration 1, leaving [undefined].
+        expect(log).toEqual([undefined, undefined, undefined, "after_outer"]);
+        expect(turtle.calculationBoundaries).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("Scenario 2: Calculate containing its own Repeat and Break terminates only inner Repeat", () => {
+        const log = [];
+        const innerLog = [];
+        const recordOuterProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                log.push(args[0]);
+            }
+        };
+        const recordInnerProto = {
+            args: 0,
+            dockTypes: [null],
+            flow: () => {
+                innerLog.push("inner_tick");
+            }
+        };
+        const breakProto = flowBlocks.break;
+        const repeatProto = flowBlocks.repeat;
+        const calcProto = actionBlocks.calc;
+        const returnProto = actionBlocks.return;
+
+        // Outer: repeat(2) { recordOuter(calc("act")) }
+        // Action "act": repeat(5) { recordInner -> break } -> next: return(7)
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, null]), // 0: outer repeat
+            makeBlock("number", valueProto, [0], 2, true), // 1
+            makeBlock("record", recordOuterProto, [0, 3, null]), // 2
+            makeBlock("calc", calcProto, [2, 4]), // 3
+            makeBlock("string", valueProto, [3], "act", true), // 4
+            makeBlock("repeat", repeatProto, [null, 6, 7, 9]), // 5: inner repeat(5)
+            makeBlock("number", valueProto, [5], 5, true), // 6
+            makeBlock("recordInner", recordInnerProto, [5, 8]), // 7
+            makeBlock("break", breakProto, [7, null]), // 8: breaks inner repeat after 1st tick
+            makeBlock("return", returnProto, [5, 10, null]), // 9
+            makeBlock("number", valueProto, [9], 7, true) // 10
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 5 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        // Each of the 2 outer iterations runs inner repeat once before inner Break exits it.
+        expect(innerLog).toEqual(["inner_tick", "inner_tick"]);
+        expect(log).toEqual([7, 7]);
+        expect(turtle.calculationBoundaries).toEqual([]);
+    });
+
+    test("Scenario 3: nested Calculate calls with inner Break preserve outer Calculate Repeat and caller Repeat", () => {
+        const log = [];
+        const outerCalcLog = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                log.push(args[0]);
+            }
+        };
+        const recordOuterCalcProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                outerCalcLog.push(args[0]);
+            }
+        };
+        const breakProto = flowBlocks.break;
+        const repeatProto = flowBlocks.repeat;
+        const calcProto = actionBlocks.calc;
+        const returnProto = actionBlocks.return;
+
+        // Caller: repeat(2) { record(calc("outerAct")) }
+        // outerAct: repeat(3) { recordOuterCalc(calc("innerAct")) } -> next: return(100)
+        // innerAct: break -> next: return(5)
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, null]), // 0: caller repeat(2)
+            makeBlock("number", valueProto, [0], 2, true), // 1
+            makeBlock("record", recordProto, [0, 3, null]), // 2
+            makeBlock("calc", calcProto, [2, 4]), // 3
+            makeBlock("string", valueProto, [3], "outerAct", true), // 4
+            makeBlock("repeat", repeatProto, [null, 6, 7, 10]), // 5: outerAct repeat(3)
+            makeBlock("number", valueProto, [5], 3, true), // 6
+            makeBlock("recordOuterCalc", recordOuterCalcProto, [5, 8, null]), // 7
+            makeBlock("calc", calcProto, [7, 9]), // 8
+            makeBlock("string", valueProto, [8], "innerAct", true), // 9
+            makeBlock("return", returnProto, [5, 11, null]), // 10
+            makeBlock("number", valueProto, [10], 100, true), // 11
+            makeBlock("break", breakProto, [null, 13]), // 12: innerAct break (no inner loop)
+            makeBlock("return", returnProto, [12, 14, null]), // 13
+            makeBlock("number", valueProto, [13], 5, true) // 14
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { outerAct: 5, innerAct: 12 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        // innerAct's Break flushes innerAct's pending Return (yielding undefined) while preserving
+        // both outerAct's repeat(3) and caller's repeat(2), producing 2 * 3 = 6 outerCalcLog entries.
+        // Before fix: innerAct's Break spliced outerAct's repeat(3), leaving only 2 entries.
+        expect(outerCalcLog).toEqual([
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined
+        ]);
+        expect(log).toEqual([100, 100]);
+        expect(turtle.calculationBoundaries).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+
+    test("Scenario 4: normal Break outside Calculate terminates enclosing Repeat", () => {
+        const log = [];
+        const tickProto = {
+            args: 0,
+            dockTypes: [null],
+            flow: () => {
+                log.push("tick");
+            }
+        };
+        const afterProto = {
+            args: 0,
+            dockTypes: [null],
+            flow: () => {
+                log.push("after");
+            }
+        };
+        const breakProto = flowBlocks.break;
+        const repeatProto = flowBlocks.repeat;
+
+        // repeat(4) { tick -> break } -> next: after
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, 4]), // 0
+            makeBlock("number", valueProto, [0], 4, true), // 1
+            makeBlock("tick", tickProto, [0, 3]), // 2
+            makeBlock("break", breakProto, [2, null]), // 3
+            makeBlock("after", afterProto, [0, null]) // 4
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(log).toEqual(["tick", "after"]);
+        expect(turtle.queue).toEqual([]);
+    });
+
+    test("Scenario 5: Calculate completing normally without Break and exception unwinding restore boundaries", () => {
+        const log = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                log.push(args[0]);
+            }
+        };
+        const repeatProto = flowBlocks.repeat;
+        const calcProto = actionBlocks.calc;
+        const returnProto = actionBlocks.return;
+
+        // repeat(3) { record(calc("act")) }
+        // act: return(42)
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, null]), // 0
+            makeBlock("number", valueProto, [0], 3, true), // 1
+            makeBlock("record", recordProto, [0, 3, null]), // 2
+            makeBlock("calc", calcProto, [2, 4]), // 3
+            makeBlock("string", valueProto, [3], "act", true), // 4
+            makeBlock("return", returnProto, [null, 6, null]), // 5
+            makeBlock("number", valueProto, [5], 42, true) // 6
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 5 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(log).toEqual([42, 42, 42]);
+        expect(turtle.calculationBoundaries).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+
+        // Exception inside calculated action still unwinds calculationBoundaries cleanly.
+        const throwingProto = {
+            args: 0,
+            dockTypes: [null],
+            flow: () => {
+                throw new Error("boom inside Calculate");
+            }
+        };
+        blockList.push(makeBlock("boom", throwingProto, [null, null])); // 7
+        logo.actions.boomAct = 7;
+        expect(() => logo.runCalculation(0, 7, [])).toThrow("boom inside Calculate");
+        expect(turtle.calculationBoundaries).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
+});
