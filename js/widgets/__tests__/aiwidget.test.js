@@ -857,10 +857,7 @@ describe("AIWidget Instance", () => {
 
             await aiWidget.__save();
 
-            expect(mockActivity.parseABC.mock.calls).toEqual([
-                [tunes[0], ""],
-                [tunes[2], ""]
-            ]);
+            expect(mockActivity.parseABC.mock.calls).toEqual([[tunes[0]], [tunes[2]]]);
             expect(mockActivity.textMsg).toHaveBeenCalledWith("New start block generated.");
         });
 
@@ -959,38 +956,6 @@ describe("AIWidget Instance", () => {
                     .map(b => b[1][1].value);
                 expect(names.filter(n => n === "rest2")).toHaveLength(1);
                 expect(notes).toEqual(["C", "C", "D", "E"]);
-            } finally {
-                global.toFraction = mockToFraction;
-            }
-        });
-
-        it("keeps a double-octave clef that abcjs drops from the parsed tune", async () => {
-            const mockToFraction = global.toFraction;
-            global.toFraction = toFraction;
-            global.ABCJS = { parseOnly: jest.fn(abc => realABCJS.parseOnly(abc)) };
-            try {
-                const body = document.createElement("div");
-                body.getBoundingClientRect = jest.fn(() => ({ width: 800, height: 600 }));
-                const windowFor = global.window.widgetWindows.windowFor;
-                global.window.widgetWindows.windowFor = jest.fn((...args) => ({
-                    ...windowFor(...args),
-                    getWidgetBody: jest.fn(() => body)
-                }));
-                aiWidget = new AIWidget();
-                setupActivityAbcParser(mockActivity);
-                aiWidget.init(mockActivity);
-                const textarea = body.querySelector("textarea");
-                textarea.value = "X:1\nM:4/4\nL:1/4\nK:C clef=treble+16\nC D|\n";
-                textarea.dispatchEvent(new Event("input"));
-
-                await aiWidget.__save();
-
-                const blocks = mockActivity.blocks.loadNewBlocks.mock.calls[0][0];
-                const byId = new Map(blocks.map(block => [block[0], block]));
-                const octaves = blocks
-                    .filter(block => block[1] === "pitch")
-                    .map(block => byId.get(block[4][2])[1][1].value);
-                expect(octaves).toEqual([6, 6]);
             } finally {
                 global.toFraction = mockToFraction;
             }

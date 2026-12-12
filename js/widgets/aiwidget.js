@@ -256,7 +256,7 @@ function AIWidget() {
         }
 
         // Generate the blocks the way Load project imports an .abc file.
-        await Promise.all(playableTunes.map(tune => this.activity.parseABC(tune, abcNotationSong)));
+        await Promise.all(playableTunes.map(tune => this.activity.parseABC(tune)));
         this.activity.textMsg(_("New start block generated."));
     };
 

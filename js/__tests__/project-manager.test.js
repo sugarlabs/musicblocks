@@ -3529,7 +3529,7 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         expect(global.ensureABCJS).toHaveBeenCalledTimes(1);
         expect(global.ABCJS.parseOnly).toHaveBeenCalledWith("X:1\nK:C\nC \\ D");
-        expect(activity.parseABC).toHaveBeenCalledWith(mockTune, "X:1\nK:C\nC \\ D");
+        expect(activity.parseABC).toHaveBeenCalledWith(mockTune);
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
@@ -4169,7 +4169,7 @@ describe("_setupFileHandlers inner callbacks", () => {
 
         expect(global.ensureABCJS).toHaveBeenCalledTimes(1);
         expect(global.ABCJS.parseOnly).toHaveBeenCalledWith("X:1\nK:C\nC");
-        expect(activity.parseABC).toHaveBeenCalledWith({ header: {} }, "X:1\nK:C\nC");
+        expect(activity.parseABC).toHaveBeenCalledWith({ header: {} });
         expect(activity.loading).toBe(false);
         expect(document.body.style.cursor).toBe("default");
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
