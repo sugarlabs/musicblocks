@@ -1675,7 +1675,7 @@ describe("modeMapper", () => {
         ["E♭", "dorian", ["e♭", "minor"]],
         ["B♭", "dorian", ["f", "minor"]],
         ["E♭", "locrian", ["d♭", "minor"]],
-        ["B♭", "locrian", ["d♭", "minor"]],
+        ["B♭", "locrian", ["c♭", "major"]],
         ["A", "aeolian", ["a", "minor"]],
         ["C", "aeolian", ["c", "minor"]],
         ["D", "natural minor", ["d", "minor"]],
@@ -1738,7 +1738,9 @@ describe("getSharpFlatPreference", () => {
         ["C♭ major", "flat"],
         ["B♭ minor", "flat"],
         ["E♭ minor", "flat"],
-        ["A♭ minor", "flat"]
+        ["A♭ minor", "flat"],
+        // B♭ locrian has the notes of C♭ major, seven flats.
+        ["B♭ locrian", "flat"]
     ])("should treat %s as a %s key", (keySignature, expected) => {
         expect(getSharpFlatPreference(keySignature)).toBe(expected);
     });
@@ -1746,6 +1748,15 @@ describe("getSharpFlatPreference", () => {
     it("should accept # and b in place of ♯ and ♭", () => {
         expect(getSharpFlatPreference("F# major")).toBe("sharp");
         expect(getSharpFlatPreference("Bb major")).toBe("flat");
+    });
+
+    it("should spell a transposed note in B♭ locrian with flats", () => {
+        // C4 down a whole step is the tonic, B♭3, not A♯3.
+        expect(getNote("C", 4, -2, "B♭ locrian", false, null, null, "equal").slice(0, 2)).toEqual([
+            "B♭",
+            3
+        ]);
+        expect(getNote("F", 4, 1, "B♭ locrian", false, null, null, "equal")[0]).toBe("G♭");
     });
 });
 
