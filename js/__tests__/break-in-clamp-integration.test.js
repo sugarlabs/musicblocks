@@ -159,17 +159,16 @@ describe("break inside a clamp within a loop", () => {
     });
 
     test("every pending end-of-clamp signal on a skipped block fires, past null slots", () => {
-        const volume = jest.fn();
-        const transposition = jest.fn();
-        turtle.listeners.volume = volume;
-        turtle.listeners.transposition = transposition;
+        const fired = [];
+        turtle.listeners.volume = () => fired.push("volume");
+        turtle.listeners.transposition = () => fired.push("transposition");
         // Two clamps wait on the same block; the null is a slot already dispatched.
         turtle.endOfClampSignals[5] = ["volume", null, "transposition"];
 
         run(repeatWithIf(stop(2)));
 
-        expect(volume).toHaveBeenCalledTimes(1);
-        expect(transposition).toHaveBeenCalledTimes(1);
+        // Each fires once, last registered first, the order "return" also undoes clamps in.
+        expect(fired).toEqual(["transposition", "volume"]);
         expect(turtle.endOfClampSignals[5]).toEqual([]);
     });
     test("a break on the final iteration of a count-one repeat skips the block after the if", () => {
@@ -307,6 +306,22 @@ describe("break in a loop whose body entry is already gone", () => {
         ]);
 
         expect(log).toEqual(["after-inner", "after-inner"]);
+        expect(turtle.queue).toHaveLength(0);
+    });
+
+    test("a break in a count-one inner loop skips its own blocks and runs the hidden outflow", () => {
+        // repeat 2 { repeat 1 { if { break } ; probe "inner-after" } ; hidden ; probe "outer" }
+        run([
+            flowBlock("repeat", [null, 1, null], () => [1, 2]),
+            flowBlock("repeat", [0, 2, 4], () => [2, 1]),
+            flowBlock("if", [1, 3, 5], () => [3, 1]),
+            stop(2),
+            flowBlock("hidden", [1, 6]),
+            probe("inner-after", 2),
+            probe("outer", 4)
+        ]);
+
+        expect(log).toEqual(["outer", "outer"]);
         expect(turtle.queue).toHaveLength(0);
     });
 
