@@ -281,6 +281,35 @@ describe("TempoControls", () => {
             }
         );
 
+        test.each([251, 300, 1e9])(
+            "a beat value of %s counts as 250, so the BPM limits do not invert",
+            beatValue => {
+                tempo.beatValues = [beatValue];
+
+                expect(tempo._beatValue(0)).toBe(250);
+                expect(tempo._bpmLimits(0)).toEqual([1, 1]);
+            }
+        );
+
+        test("speeding up a row with a beat value above 250 stays at the tempo cap", () => {
+            // 90 beats of 300 plays at the 1000 quarter-note cap, which is a BPM of 1
+            // counted in beats of 250; the row must not clamp to 0 or run past the cap.
+            makeRow("setmasterbpm2", 90, 300);
+            tempo.BPMs[0] = 1;
+
+            tempo.speedUp(0, 1);
+
+            expect(tempo.BPMs[0]).toBe(1);
+            expect(numberBlock.value).toBe(1);
+            expect(Singer.masterBPM).toBe(1000);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "maximum 250/1 beats per minute is 1",
+                null,
+                null,
+                3000
+            );
+        });
+
         test("a row past the end of the beat values counts quarter notes", () => {
             tempo.beatValues = [];
             expect(tempo._beatValue(3)).toBe(0.25);

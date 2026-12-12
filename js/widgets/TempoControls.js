@@ -52,7 +52,15 @@ class TempoControls {
      */
     _beatValue(i) {
         const beatValue = this.beatValues ? this.beatValues[i] : undefined;
-        return Number.isFinite(beatValue) && beatValue > 0 ? beatValue : 0.25;
+        if (!Number.isFinite(beatValue) || beatValue <= 0) {
+            return 0.25;
+        }
+        // The row's BPM is a whole number, and 1 beat per minute of a beat value above 250
+        // is already faster than the 1000 quarter notes per minute the BPM blocks allow,
+        // so no whole BPM fits: the limits would invert (min 1, max 0) and the row would
+        // clamp to BPM 0. Count such a beat as 250, the largest beat value a whole BPM
+        // fits, which plays at that same 1000 quarter-note cap.
+        return Math.min(beatValue, 250);
     }
 
     /**
