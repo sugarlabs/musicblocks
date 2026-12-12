@@ -597,8 +597,9 @@ function _closeSegment(actionBlock, blockId, voiceNumber, staffRecord) {
 function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx) {
     const tuplets = staffRecord.tuplets;
     // abcjs keeps octave-transposing clefs separate from the written pitches.
-    const clefShift = clef =>
-        clef?.type?.endsWith("-8") ? -1 : clef?.type?.endsWith("+8") ? 1 : 0;
+    // A -16/+16 suffix transposes by two octaves.
+    const octaveShifts = { "-8": -1, "+8": 1, "-16": -2, "+16": 2 };
+    const clefShift = clef => octaveShifts[clef?.type?.match(/[+-](?:8|16)$/)?.[0]] ?? 0;
     let octaveShift = clefShift(staff.clef);
     // An inline accidental holds for the same pitch until the next bar line,
     // but abcjs only sets it on the note that carries the mark. A bar can run

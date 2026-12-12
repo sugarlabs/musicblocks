@@ -2305,7 +2305,9 @@ describe("octave-transposing ABC clefs", () => {
         ["treble-8", 3],
         ["treble+8", 5],
         ["bass-8", 3],
-        ["bass+8", 5]
+        ["bass+8", 5],
+        ["treble-16", 2],
+        ["tenor-16", 2]
     ])("imports %s at sounding octave %i", async (clef, octave) => {
         const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C clef=${clef}\nC D E F|\n`)[0];
         const original = JSON.stringify(tune);
@@ -2373,5 +2375,41 @@ describe("octave-transposing ABC clefs", () => {
                 if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
             }
         }
+    });
+
+    test("applies an inline double-octave clef change", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nK:C\nC [K:C clef=treble-16] D [K:C clef=treble] E|\n"
+        )[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 4],
+            ["D", 2],
+            ["E", 4]
+        ]);
+    });
+
+    test("shifts both pieces of a tempo-split note under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly(
+            "X:1\nL:1/4\nQ:1/4=120\nV:1\nV:2 clef=treble-16\nK:C\n" +
+                "[V:1] C/2 [Q:1/4=60] D/2 E|\n" +
+                "[V:2] G A|"
+        )[0];
+        const voiceTwo = pitchesOf(await parseAndCapture(tune)).slice(-3);
+        expect(voiceTwo).toEqual([
+            ["G", 2],
+            ["G", 2],
+            ["A", 2]
+        ]);
+    });
+
+    test("shifts every chord member under a double-octave clef", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-16\n[CEG] F, c'|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["C", 2],
+            ["E", 2],
+            ["G", 2],
+            ["F♯", 1],
+            ["C", 4]
+        ]);
     });
 });
