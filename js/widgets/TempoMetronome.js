@@ -17,7 +17,7 @@
 
 /*
    global
-   Tempo
+   _, Singer, Tempo, getDrumSynthName
  */
 
 /* exported TempoMetronome */
@@ -103,16 +103,23 @@ class TempoMetronome {
 
             // Are we done yet?
             if (d.getTime() > this._widgetNextTimes[i]) {
-                // Play a tone.
-                this.activity.logo.synth.trigger(
-                    0,
-                    ["C2"],
-                    0.0625,
-                    Tempo.TEMPOSYNTH,
-                    null,
-                    null,
-                    false
-                );
+                // Play a tone unless a count-in is active or count-in mode is muted during playback.
+                const muteClick =
+                    this._countInTimer !== null ||
+                    (this.countInEnabled &&
+                        typeof this.activity?.turtles?.running === "function" &&
+                        this.activity.turtles.running());
+                if (!muteClick) {
+                    this.activity.logo.synth.trigger(
+                        0,
+                        ["C2"],
+                        0.0625,
+                        Tempo.TEMPOSYNTH,
+                        null,
+                        null,
+                        false
+                    );
+                }
                 this._widgetNextTimes[i] += this._intervals[i];
 
                 // If the loop fell behind (e.g. a throttled background tab), skip the
@@ -181,6 +188,93 @@ class TempoMetronome {
             ctx.fill();
             ctx.closePath();
         }
+    }
+
+    /**
+     * Cancels any active 1-measure count-in without invoking its completion callback.
+     * @public
+     * @returns {void}
+     */
+    cancelCountIn() {
+        if (this._countInTimer !== null && this._countInTimer !== undefined) {
+            const timerManager = this.activity?.logo?._timerManager;
+            if (timerManager && typeof timerManager.clearTimeout === "function") {
+                timerManager.clearTimeout(this._countInTimer);
+            } else {
+                clearTimeout(this._countInTimer);
+            }
+            this._countInTimer = null;
+        }
+    }
+
+    /**
+     * Plays a 1-measure metronome count-in at the current tempo and meter, then invokes onComplete.
+     * @public
+     * @param {object} activity - The Activity instance.
+     * @param {Function} onComplete - Callback invoked after the final count-in beat.
+     * @returns {void}
+     */
+    startCountIn(activity, onComplete) {
+        this.cancelCountIn();
+        if (activity) {
+            this.activity = activity;
+        }
+        const act = this.activity;
+        const rawBeats = act?.turtles?.turtleList?.[0]?.singer?.beatsPerMeasure;
+        const beats =
+            Number.isFinite(rawBeats) && rawBeats > 0
+                ? Math.min(16, Math.max(1, Math.round(rawBeats)))
+                : 4;
+        const masterBpm =
+            typeof Singer !== "undefined" &&
+            Number.isFinite(Singer.masterBPM) &&
+            Singer.masterBPM > 0
+                ? Singer.masterBPM
+                : 90;
+        const rowBpm = this.BPMs?.[0];
+        const bpm = Number.isFinite(rowBpm) && rowBpm > 0 ? rowBpm : masterBpm;
+        const intervalMs = (60 / bpm) * 1000;
+
+        const synth = act?.logo?.synth;
+        if (
+            synth &&
+            typeof synth.loadSynth === "function" &&
+            typeof getDrumSynthName === "function"
+        ) {
+            synth.loadSynth(0, getDrumSynthName(Tempo.TEMPOSYNTH));
+        }
+
+        const timerManager = act?.logo?._timerManager;
+        const schedule = (fn, delay) =>
+            timerManager && typeof timerManager.setTimeout === "function"
+                ? timerManager.setTimeout(fn, delay)
+                : setTimeout(fn, delay);
+
+        let beat = 1;
+        const step = () => {
+            if (beat > beats) {
+                this._countInTimer = null;
+                if (typeof onComplete === "function") {
+                    onComplete();
+                }
+                return;
+            }
+            if (synth && typeof synth.trigger === "function") {
+                const pitch = beat === 1 ? "C3" : "C2";
+                synth.trigger(0, [pitch], 0.0625, Tempo.TEMPOSYNTH, null, null, false);
+            }
+            if (typeof act?.textMsg === "function") {
+                const label = typeof _ === "function" ? _("Count-in: %s") : "Count-in: %s";
+                act.textMsg(
+                    label.replace(/%s/g, beat),
+                    Math.max(200, Math.round(intervalMs * 0.8))
+                );
+            }
+            beat += 1;
+            this._countInTimer = schedule(step, intervalMs);
+        };
+
+        step();
     }
 }
 

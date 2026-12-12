@@ -513,3 +513,51 @@ describe("ToolbarController._clearAllTurtles", () => {
         expect(() => controller._clearAllTurtles()).not.toThrow();
     });
 });
+
+describe("ToolbarController count-in integration", () => {
+    test("runFast defers execution through tempo.startCountIn when countInEnabled is true", () => {
+        const activity = makeMockActivity();
+        let savedOnComplete = null;
+        activity.logo.tempo = {
+            countInEnabled: true,
+            startCountIn: jest.fn((act, cb) => {
+                savedOnComplete = cb;
+            }),
+            cancelCountIn: jest.fn()
+        };
+        const painter = { doClear: jest.fn() };
+        activity.turtles.turtleList = [{ painter }];
+        activity.turtles.running.mockReturnValue(false);
+        setupToolbarController(activity);
+        const controller = activity.toolbarController;
+
+        const env = { run: true };
+        controller.runFast(env, 500);
+
+        expect(activity.logo.tempo.cancelCountIn).toHaveBeenCalledTimes(1);
+        expect(activity.logo.tempo.startCountIn).toHaveBeenCalledWith(
+            activity,
+            expect.any(Function)
+        );
+        expect(activity.logo.runLogoCommands).not.toHaveBeenCalled();
+
+        savedOnComplete();
+        expect(painter.doClear).toHaveBeenCalledWith(true, true, true);
+        expect(activity.logo.runLogoCommands).toHaveBeenCalledWith(null, env);
+    });
+
+    test("hardStop, runSlow, and runStep cancel any pending count-in", () => {
+        const activity = makeMockActivity();
+        activity.logo.tempo = {
+            cancelCountIn: jest.fn()
+        };
+        setupToolbarController(activity);
+        const controller = activity.toolbarController;
+
+        controller.hardStop(false);
+        controller.runSlow();
+        controller.runStep();
+
+        expect(activity.logo.tempo.cancelCountIn).toHaveBeenCalledTimes(3);
+    });
+});

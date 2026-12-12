@@ -47,6 +47,7 @@ class ToolbarController {
      */
     runFast(env, currentDelay) {
         this.runMode = "normal";
+        this.activity.logo?.tempo?.cancelCountIn?.();
 
         this.activity.logo.turtleDelay = 0;
         if (this.activity.logo?.synth?.resume) {
@@ -54,8 +55,16 @@ class ToolbarController {
         }
 
         if (!this.activity.turtles.running()) {
-            this._clearAllTurtles();
-            this.activity.logo.runLogoCommands(null, env);
+            const startRun = () => {
+                this._clearAllTurtles();
+                this.activity.logo.runLogoCommands(null, env);
+            };
+            const tempo = this.activity.logo?.tempo;
+            if (tempo?.countInEnabled && typeof tempo.startCountIn === "function") {
+                tempo.startCountIn(this.activity, startRun);
+            } else {
+                startRun();
+            }
         } else {
             if (currentDelay !== 0) {
                 // Keep playing at full speed.
@@ -80,6 +89,7 @@ class ToolbarController {
      */
     runSlow() {
         this.runMode = "slow";
+        this.activity.logo?.tempo?.cancelCountIn?.();
         this.activity.logo.turtleDelay = this.activity.DEFAULTDELAY || 500;
         if (this.activity.logo?.synth?.resume) {
             this.activity.logo.synth.resume();
@@ -99,6 +109,7 @@ class ToolbarController {
      */
     runStep() {
         this.runMode = "step";
+        this.activity.logo?.tempo?.cancelCountIn?.();
         const turtleCount = Object.keys(this.activity.logo.stepQueue).length;
         if (this.activity.logo?.synth?.resume) {
             this.activity.logo.synth.resume();
@@ -160,6 +171,7 @@ class ToolbarController {
             return false;
         }
 
+        this.activity.logo?.tempo?.cancelCountIn?.();
         this.activity.logo.doStopTurtles();
         return true;
     }

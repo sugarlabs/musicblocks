@@ -140,6 +140,33 @@ class TempoWindow {
                     : 0;
             this.tapTempo(id);
         };
+
+        const countInBtn = widgetWindow.addButton("metronome.svg", Tempo.ICONSIZE, _("Count-in"));
+        this.countInBtn = countInBtn;
+        const syncCountInBtn = () => {
+            const enabled = Boolean(this.countInEnabled);
+            const title = enabled ? _("Count-in enabled") : _("Count-in disabled");
+            countInBtn.title = title;
+            if (typeof countInBtn.setAttribute === "function") {
+                countInBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+            }
+            if (countInBtn.classList && typeof countInBtn.classList.toggle === "function") {
+                countInBtn.classList.toggle("active", enabled);
+            }
+            if (countInBtn.style) {
+                countInBtn.style.opacity = enabled ? "1" : "0.6";
+            }
+        };
+        syncCountInBtn();
+        countInBtn.onclick = () => {
+            this.countInEnabled = !this.countInEnabled;
+            syncCountInBtn();
+            const statusMsg = this.countInEnabled ? _("Count-in enabled") : _("Count-in disabled");
+            if (this.activity && typeof this.activity.textMsg === "function") {
+                this.activity.textMsg(statusMsg, 2000);
+            }
+            announceToScreenReader(statusMsg);
+        };
     }
 
     /**
