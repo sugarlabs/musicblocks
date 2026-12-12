@@ -730,6 +730,28 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-123");
         });
+
+        test("_restoreCommit keeps current blocks when projectData is malformed JSON", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-1",
+                message: "Corrupt",
+                projectData: "{bad json"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is not an object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-2",
+                message: "Invalid",
+                projectData: "123"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
