@@ -445,6 +445,9 @@ function setupIntervalsBlocks(activity) {
             const savePenState = tur.painter.penState;
             const previousButNotThese = tur.butNotThese;
             tur.butNotThese = deepClone(tur.butNotThese);
+            // The measuring run shares the caller's queue: keep it off the caller's loop frames.
+            const previousLoopFrames = tur.loopFrames;
+            tur.loopFrames = [];
 
             const initialFirstPitchLength = tur.singer.firstPitch.length;
             const initialLastPitchLength = tur.singer.lastPitch.length;
@@ -507,6 +510,7 @@ function setupIntervalsBlocks(activity) {
                 tur.running = saveRunning;
                 tur.singer.suppressOutput = saveSuppressStatus;
                 tur.butNotThese = previousButNotThese;
+                tur.loopFrames = previousLoopFrames;
 
                 tur.painter.doPenUp();
                 tur.painter.doSetXY(saveX, saveY);
@@ -585,6 +589,9 @@ function setupIntervalsBlocks(activity) {
             const savePenState = tur.painter.penState;
             const previousButNotThese = tur.butNotThese;
             tur.butNotThese = deepClone(tur.butNotThese);
+            // The measuring run shares the caller's queue: keep it off the caller's loop frames.
+            const previousLoopFrames = tur.loopFrames;
+            tur.loopFrames = [];
 
             const initialFirstPitchLength = tur.singer.firstPitch.length;
             const initialLastPitchLength = tur.singer.lastPitch.length;
@@ -650,6 +657,7 @@ function setupIntervalsBlocks(activity) {
                 tur.running = saveRunning;
                 tur.singer.suppressOutput = saveSuppressStatus;
                 tur.butNotThese = previousButNotThese;
+                tur.loopFrames = previousLoopFrames;
 
                 tur.painter.doPenUp();
                 tur.painter.doSetXY(saveX, saveY);
