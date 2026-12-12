@@ -932,6 +932,7 @@ class BlockDragController {
                                 delete blocks.protoBlockDict["myDo_" + name];
                                 blocks.activity.palettes.dict["action"].hideMenu(true);
                             }
+                            blocks.activity.palettes.removeActionPrototype(name);
 
                             const metadata = blocks.actionMetadata(newBlock);
                             blocks.newNameddoBlock(
@@ -939,30 +940,6 @@ class BlockDragController {
                                 metadata.hasReturn,
                                 metadata.hasArgs
                             );
-                            const blockPalette = blocks.activity.palettes.dict["action"];
-                            for (let b = 0; b < blockPalette.protoList.length; b++) {
-                                const protoblock = blockPalette.protoList[b];
-                                if (
-                                    protoblock.name === "nameddo" &&
-                                    protoblock.staticLabels[0] ===
-                                        blocks.blockList[connection].value
-                                ) {
-                                    await delayExecution(50);
-                                    blockPalette.remove(
-                                        protoblock,
-                                        blocks.blockList[connection].value
-                                    );
-                                    delete blocks.protoBlockDict[
-                                        "myDo_" + blocks.blockList[connection].value
-                                    ];
-                                    blocks.activity.palettes.hide();
-                                    blocks.activity.palettes.updatePalettes("action");
-
-                                    await delayExecution(500);
-                                    blocks.activity.palettes.show();
-                                    break;
-                                }
-                            }
 
                             blocks.renameNameddos(
                                 blocks.blockList[connection].value,

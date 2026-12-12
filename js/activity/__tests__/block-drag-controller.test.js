@@ -72,6 +72,7 @@ function makeBlocks(blockList) {
                     }
                 },
                 updatePalettes: jest.fn(),
+                removeActionPrototype: jest.fn(),
                 hide: jest.fn(),
                 show: jest.fn()
             },
@@ -775,22 +776,41 @@ describe("BlockDragController", () => {
             const blocks = makeBlocks([target, occupant, moving]);
             blocks.findUniqueActionName = jest.fn(() => "newName2");
             blocks.protoBlockDict["myDo_oldName"] = {};
-            blocks.activity.palettes.dict.action.protoList = [
-                { name: "nameddo", staticLabels: ["oldName"] }
-            ];
 
             await blocks.blockMoved(2);
 
             expect(moving.value).toBe("newName2");
             expect(blocks.newNameddoBlock).toHaveBeenCalledWith("newName2", false, false);
-            expect(blocks.activity.palettes.dict.action.remove).toHaveBeenCalledWith(
-                blocks.activity.palettes.dict.action.protoList[0],
-                "oldName"
-            );
+            expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith("oldName");
             expect(blocks.renameNameddos).toHaveBeenCalledWith("oldName", "newName2");
             expect(blocks.renameDos).toHaveBeenCalledWith("oldName", "newName2");
             expect(blocks.protoBlockDict["myDo_oldName"]).toBeUndefined();
         });
+
+        it.each(["newName", "7"])(
+            "removes the old palette entry of an action named by the number 7 before adding %p",
+            async newName => {
+                const occupant = makeMovingArg({ value: 7 });
+                occupant.container = { x: 0, y: 0 };
+                const target = makeArgHost({ occupantIdx: 1 });
+                target.name = "action";
+                const moving = makeMovingArg({ value: newName });
+                moving.container = { x: 0, y: 15, updateCache: jest.fn() };
+
+                const blocks = makeBlocks([target, occupant, moving]);
+                blocks.findUniqueActionName = jest.fn(name => name);
+
+                await blocks.blockMoved(2);
+
+                const { removeActionPrototype } = blocks.activity.palettes;
+                expect(removeActionPrototype).toHaveBeenCalledWith(7);
+                expect(removeActionPrototype.mock.invocationCallOrder[0]).toBeLessThan(
+                    blocks.newNameddoBlock.mock.invocationCallOrder[0]
+                );
+                expect(blocks.newNameddoBlock).toHaveBeenCalledWith(newName, false, false);
+                expect(blocks.renameDos).toHaveBeenCalledWith(7, newName);
+            }
+        );
 
         it("adds storein/namedbox palette entries when a value block is attached to a storein block's name dock", async () => {
             const occupant = makeMovingArg({ value: "old" });

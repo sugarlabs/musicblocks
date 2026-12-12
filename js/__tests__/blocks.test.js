@@ -1753,9 +1753,10 @@ describe("Blocks Foundation", () => {
                 const chorus = { trash: false, value: "chorus", connections: [0] };
                 const verse = { trash: true, value: "verse", connections: [null] };
                 blocks.blockList = [host, chorus, verse];
-                const proto = { name: "nameddo", staticLabels: ["chorus"] };
-                const palette = { protoList: [proto], remove: jest.fn() };
-                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
                 blocks.activity._restoreTrashById = jest.fn(blk => {
                     blocks.blockList[blk].trash = false;
                 });
@@ -1783,8 +1784,60 @@ describe("Blocks Foundation", () => {
                 expect(blocks.renameNameddos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.renameDos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.newNameddoBlock).toHaveBeenCalledWith("verse", false, false);
-                expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
+                expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                    "chorus"
+                );
                 expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
+            });
+
+            it("removes the palette entry of an action named by a number on undo", async () => {
+                const host = {
+                    ...shape(),
+                    name: "action",
+                    trash: false,
+                    container: { x: 0, y: 0 },
+                    docks: [
+                        [0, 0, "unavailable"],
+                        [20, 0, "anyin"]
+                    ],
+                    connections: [null, 1, null, null]
+                };
+                const seven = { trash: false, value: 7, connections: [0] };
+                const verse = { trash: true, value: "verse", connections: [null] };
+                blocks.blockList = [host, seven, verse];
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                blocks.protoBlockDict["myDo_7"] = {};
+                blocks.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+                blocks.newNameddoBlock = jest.fn();
+                blocks.renameNameddos = jest.fn();
+                blocks.renameDos = jest.fn();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    displaced: 2,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                const { removeActionPrototype } = blocks.activity.palettes;
+                expect(removeActionPrototype).toHaveBeenCalledWith(7);
+                expect(removeActionPrototype.mock.invocationCallOrder[0]).toBeLessThan(
+                    blocks.newNameddoBlock.mock.invocationCallOrder[0]
+                );
+                expect(blocks.protoBlockDict["myDo_7"]).toBeUndefined();
             });
         });
 
@@ -2811,6 +2864,68 @@ describe("Blocks Foundation", () => {
             }
 
             expect(showPalette).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Palette entries for boxes and actions named by a number", () => {
+        let blocks;
+
+        beforeEach(() => {
+            global.ProtoBlock.mockImplementation(function (name) {
+                this.name = name;
+                this.defaults = [];
+                this.staticLabels = [];
+                this.dockTypes = [];
+                this.adjustWidthToLabel = jest.fn();
+                this.oneArgBlock = jest.fn();
+                this.zeroArgBlock = jest.fn();
+                this.parameterBlock = jest.fn();
+            });
+            mockActivity.palettes = {
+                dict: { boxes: { add: jest.fn() }, action: { add: jest.fn() } },
+                updatePalettes: jest.fn()
+            };
+            blocks = new Blocks(mockActivity);
+        });
+
+        afterEach(() => {
+            global.ProtoBlock.mockReset();
+        });
+
+        it.each([4, 0])(
+            "labels store in and box blocks named %s with text and keeps the name as their value",
+            name => {
+                blocks.newStorein2Block(name);
+                blocks.newNamedboxBlock(name);
+
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].staticLabels).toEqual([
+                    String(name)
+                ]);
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].defaults).toEqual([name]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].staticLabels).toEqual([String(name)]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].defaults).toEqual([name]);
+            }
+        );
+
+        it.each([null, undefined])("adds no store in or box block for a %s name", name => {
+            blocks.newStorein2Block(name);
+            blocks.newNamedboxBlock(name);
+
+            expect(blocks.protoBlockDict[`yourStorein2_${name}`]).toBeUndefined();
+            expect(blocks.protoBlockDict[`myBox_${name}`]).toBeUndefined();
+            expect(mockActivity.palettes.dict.boxes.add).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [false, false, "myDo_7"],
+            [true, false, "myCalc_7"],
+            [false, true, "myDoArg_7"],
+            [true, true, "myCalcArg_7"]
+        ])("labels the action block with text (return %s, args %s)", (hasReturn, hasArgs, key) => {
+            expect(blocks.newNameddoBlock(7, hasReturn, hasArgs)).toBe(true);
+
+            expect(blocks.protoBlockDict[key].staticLabels).toEqual(["7"]);
+            expect(blocks.protoBlockDict[key].defaults).toEqual([7]);
         });
     });
 
