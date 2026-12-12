@@ -530,6 +530,13 @@ var buildScale = (keySignature, edo) => {
             }
         }
     }
+
+    // The repair passes above can rename the octave again: a one-step custom mode
+    // (MUSICALMODES.custom = [12]) came back as C♯ D♭. Name it once more, after them.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
+
     return [scale, halfSteps];
 };
 

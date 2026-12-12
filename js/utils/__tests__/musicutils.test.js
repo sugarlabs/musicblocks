@@ -2846,6 +2846,23 @@ describe("buildScale keeps the tonic named as the key", () => {
     ])("%s does not repeat the tonic's letter just before the octave", (keySignature, expected) => {
         expect(buildScale(keySignature)[0]).toEqual(expected);
     });
+
+    // A define-mode block with a single pitch number makes a one-step custom mode; the
+    // repair passes used to respell its octave (C♯ custom ended C♯ D♭).
+    test("a one-step custom mode ends on the tonic it starts on", () => {
+        const saved = MUSICALMODES.custom;
+        MUSICALMODES.custom = [12];
+        try {
+            expect(buildScale("C♯ custom", 12)[0]).toEqual(["C♯", "C♯"]);
+            expect(buildScale("F♯ custom", 12)[0]).toEqual(["F♯", "F♯"]);
+        } finally {
+            if (saved === undefined) {
+                delete MUSICALMODES.custom;
+            } else {
+                MUSICALMODES.custom = saved;
+            }
+        }
+    });
 });
 
 describe("getSolfege for notes spelled with double accidentals", () => {
