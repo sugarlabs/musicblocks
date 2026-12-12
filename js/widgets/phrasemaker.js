@@ -5052,14 +5052,17 @@ class PhraseMaker {
                                     0,
                                     [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
                                 ]);
+                                // A double sharp or flat (31 EDO) keeps its second
+                                // sign, and the octave follows however many signs.
                                 newStack.push([
                                     thisBlock + 1,
                                     [
                                         "solfege",
                                         {
-                                            value: this._deps.SOLFEGECONVERSIONTABLE[
-                                                note[0][j][0] + "♯"
-                                            ]
+                                            value:
+                                                this._deps.SOLFEGECONVERSIONTABLE[
+                                                    note[0][j][0] + "♯"
+                                                ] + parseNoteString(note[0][j])[0].slice(2)
                                         }
                                     ],
                                     0,
@@ -5068,7 +5071,7 @@ class PhraseMaker {
                                 ]);
                                 newStack.push([
                                     thisBlock + 2,
-                                    ["number", { value: note[0][j][2] }],
+                                    ["number", { value: parseNoteString(note[0][j])[1] }],
                                     0,
                                     0,
                                     [thisBlock]
@@ -5118,14 +5121,17 @@ class PhraseMaker {
                                     0,
                                     [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
                                 ]);
+                                // A double sharp or flat (31 EDO) keeps its second
+                                // sign, and the octave follows however many signs.
                                 newStack.push([
                                     thisBlock + 1,
                                     [
                                         "solfege",
                                         {
-                                            value: this._deps.SOLFEGECONVERSIONTABLE[
-                                                note[0][j][0] + "♭"
-                                            ]
+                                            value:
+                                                this._deps.SOLFEGECONVERSIONTABLE[
+                                                    note[0][j][0] + "♭"
+                                                ] + parseNoteString(note[0][j])[0].slice(2)
                                         }
                                     ],
                                     0,
@@ -5134,7 +5140,7 @@ class PhraseMaker {
                                 ]);
                                 newStack.push([
                                     thisBlock + 2,
-                                    ["number", { value: note[0][j][2] }],
+                                    ["number", { value: parseNoteString(note[0][j])[1] }],
                                     0,
                                     0,
                                     [thisBlock]
