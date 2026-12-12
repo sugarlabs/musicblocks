@@ -787,7 +787,7 @@ class Palettes {
         cover.style.position = "absolute";
         cover.style.zIndex = "10";
         cover.style.top = "0";
-        cover.style.width = "100%";
+        cover.classList.add("mb-w-full");
         cover.style.height = "1px";
         cover.style.background = platformColor.paletteLabelBackground;
 
@@ -1611,7 +1611,7 @@ class Palette {
         tbody.style.boxSizing = "border-box";
         tbody.style.padding = "8px";
         tbody.style.display = "block";
-        tbody.style.width = "100%";
+        tbody.classList.add("mb-w-full");
         tbody.style.height = "auto";
         tbody.style.maxHeight = `${palBodyHeight}px`;
         tbody.style.overflow = "auto";
@@ -1692,11 +1692,16 @@ class Palette {
             paletteItems.style.maxHeight = height;
         }
 
-        // Close palette menu on outside click
-        // Remove any existing outside-click listener
-        if (this._outsideClickListener) {
-            document.removeEventListener("click", this._outsideClickListener);
-            this._outsideClickListener = null;
+        // Close palette menu on outside click.
+        // Only one menu is open at a time, so drop the listener of every
+        // palette, not just this one. Otherwise the menu that was open before
+        // still listens, and the click that opened this one closes it again.
+        for (const name in this.palettes.dict) {
+            const palette = this.palettes.dict[name];
+            if (palette && palette._outsideClickListener) {
+                document.removeEventListener("click", palette._outsideClickListener);
+                palette._outsideClickListener = null;
+            }
         }
 
         this._outsideClickListener = event => {

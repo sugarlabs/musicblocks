@@ -3358,3 +3358,157 @@ describe("Test 20: Lyrics", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 });
+
+describe("Test 18: Transposing parts are imported at sounding pitch", () => {
+    const BB_CLARINET = "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>";
+
+    it("moves a B-flat clarinet's written notes down a major second", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter") +
+                    SIMPLE_NOTE("F", 5, "quarter", "<alter>1</alter>") +
+                    SIMPLE_NOTE("C", 4, "quarter") +
+                    SIMPLE_NOTE("B", 4, "quarter", "<alter>-1</alter>"),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 5 },
+            { name: "E", octave: 5 },
+            { name: "B♭", octave: 3 },
+            { name: "A♭", octave: 4 }
+        ]);
+    });
+
+    it("moves every note of a chord, not only the first", async () => {
+        // A part written in chords (two horns on one staff, a clarinet double stop).
+        const chordNote = (step, octave, alter = "") =>
+            `<note><chord/><pitch><step>${step}</step>${alter}<octave>${octave}</octave></pitch><duration>8</duration><type>quarter</type></note>`;
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter") +
+                    chordNote("F", 5, "<alter>1</alter>") +
+                    chordNote("A", 5),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 5 },
+            { name: "E", octave: 5 },
+            { name: "G", octave: 5 }
+        ]);
+    });
+
+    it("moves the written key signature to the sounding key", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter"),
+                "<divisions>8</divisions><key><fifths>2</fifths></key>" + BB_CLARINET
+            )
+        );
+
+        expect(keySignatureOf(blocks)).toEqual({ root: "C", mode: "major" });
+    });
+
+    it("moves a key change later in the part to the sounding key too", async () => {
+        // Written D major then A major on a B-flat clarinet: C major then G major.
+        const note =
+            "<note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>";
+        const xml =
+            '<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Clarinet</part-name></score-part></part-list><part id="P1">' +
+            `<measure number="1"><attributes><divisions>1</divisions><key><fifths>2</fifths></key>${BB_CLARINET}</attributes>${note}</measure>` +
+            `<measure number="2"><attributes><key><fifths>3</fifths></key></attributes>${note}</measure>` +
+            "</part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(keySignatures(blocks)).toEqual([
+            { root: "C", mode: "major" },
+            { root: "G", mode: "major" }
+        ]);
+    });
+
+    it.each([
+        // Horn in F: written C5 sounds F4.
+        ["<diatonic>-4</diatonic><chromatic>-7</chromatic>", { name: "F", octave: 4 }],
+        // Alto saxophone: written C5 sounds E-flat 4.
+        ["<diatonic>-5</diatonic><chromatic>-9</chromatic>", { name: "E♭", octave: 4 }],
+        // Tenor saxophone: a major ninth down.
+        [
+            "<diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change>",
+            { name: "B♭", octave: 3 }
+        ],
+        // Guitar: an octave down, nothing else.
+        [
+            "<diatonic>0</diatonic><chromatic>0</chromatic><octave-change>-1</octave-change>",
+            { name: "C", octave: 4 }
+        ],
+        // No <diatonic>: the nearest step count for two semitones down is one.
+        ["<chromatic>-2</chromatic>", { name: "B♭", octave: 4 }]
+    ])("reads written C5 under <transpose>%s as %o", async (transposeXml, expected) => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("C", 5, "quarter"),
+                `<divisions>8</divisions><transpose>${transposeXml}</transpose>`
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([expected]);
+    });
+
+    it("applies a transposition from the measure it appears in", async () => {
+        const { blocks } = await parseAndCapture(
+            '<score-partwise><part id="P1">' +
+                '<measure number="1"><attributes><divisions>8</divisions></attributes>' +
+                SIMPLE_NOTE("D", 5, "quarter") +
+                "</measure>" +
+                `<measure number="2"><attributes>${BB_CLARINET}</attributes>` +
+                SIMPLE_NOTE("D", 5, "quarter") +
+                "</measure></part></score-partwise>"
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "D", octave: 5 },
+            { name: "C", octave: 5 }
+        ]);
+    });
+
+    it("ignores a <transpose> for a staff other than the first", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter"),
+                '<divisions>8</divisions><transpose number="2"><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>'
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([{ name: "D", octave: 5 }]);
+    });
+
+    it("moves the key by a transposition declared in an earlier <attributes>", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                "<attributes><key><fifths>2</fifths></key></attributes>" +
+                    SIMPLE_NOTE("D", 5, "quarter"),
+                "<divisions>8</divisions>" + BB_CLARINET
+            )
+        );
+
+        expect(keySignatureOf(blocks)).toEqual({ root: "C", mode: "major" });
+    });
+
+    it("leaves a note before a mid-measure <transpose> at the old pitch", async () => {
+        const { blocks } = await parseAndCapture(
+            scorePartwise(
+                SIMPLE_NOTE("D", 5, "quarter") +
+                    `<attributes>${BB_CLARINET}</attributes>` +
+                    SIMPLE_NOTE("D", 5, "quarter")
+            )
+        );
+
+        expect(pitches(blocks)).toEqual([
+            { name: "D", octave: 5 },
+            { name: "C", octave: 5 }
+        ]);
+    });
+});

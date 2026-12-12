@@ -1627,8 +1627,21 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     border: 1px solid var(--color-border-primary) !important;
 }
 
-.dark .aidebugger-consent-banner {
+.dark .aidebugger-consent-banner,
+.dark .ai-consent-banner {
     background-color: var(--color-warning-bg) !important;
+    color: var(--color-text-primary) !important;
+    border: 1px solid var(--color-border-primary) !important;
+}
+
+.dark .ai-consent-accept {
+    background-color: var(--color-brand-primary) !important;
+    color: var(--color-text-inverse) !important;
+    border: 1px solid var(--color-brand-primary) !important;
+}
+
+.dark .ai-consent-cancel {
+    background-color: var(--color-bg-secondary) !important;
     color: var(--color-text-primary) !important;
     border: 1px solid var(--color-border-primary) !important;
 }
@@ -1674,10 +1687,23 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
     border: 1px solid var(--color-border-primary) !important;
 }
 
-.highcontrast .aidebugger-consent-banner {
+.highcontrast .aidebugger-consent-banner,
+.highcontrast .ai-consent-banner {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
     border: 1px solid var(--color-border-primary) !important;
+}
+
+.highcontrast .ai-consent-accept {
+    background-color: var(--color-brand-primary) !important;
+    color: var(--color-text-inverse) !important;
+    border: 2px solid var(--color-border-primary) !important;
+}
+
+.highcontrast .ai-consent-cancel {
+    background-color: var(--color-bg-primary) !important;
+    color: var(--color-text-primary) !important;
+    border: 2px solid var(--color-border-primary) !important;
 }
 
 /* Music Keyboard Widget & Keys across themes */

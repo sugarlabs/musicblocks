@@ -909,7 +909,7 @@ const getStatsFromNotation = activity => {
         }
 
         switch (b.protoblock.palette.name) {
-            case "ornaments":
+            case "ornament":
                 projectStats["ornaments"]++;
                 break;
             default:

@@ -16,7 +16,8 @@
    global
 
    _, _THIS_IS_MUSIC_BLOCKS_, MATRIXBUTTONHEIGHT, MATRIXSOLFEHEIGHT, toFixed2,
-   mixedNumber, rationalToFraction, frequencyToPitch, HarmonyUtils, announceToScreenReader
+   mixedNumber, rationalToFraction, frequencyToPitch, HarmonyUtils, announceToScreenReader,
+   normalizeBoxName
  */
 
 /* exported StatusMatrix */
@@ -223,7 +224,7 @@ class StatusMatrix {
                     Math.floor(this._cellScale * StatusMatrix.FONTSCALEFACTOR) * 0.9 + "%";
                 cell.textContent = "";
                 cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + "px";
-                cell.style.textAlign = "center";
+                cell.classList.add("mb-text-center");
             }
         }
 
@@ -255,7 +256,7 @@ class StatusMatrix {
                     Math.floor(this._cellScale * StatusMatrix.FONTSCALEFACTOR) * 0.9 + "%";
                 cell.textContent = "";
                 cell.style.height = Math.floor(MATRIXSOLFEHEIGHT * this._cellScale) + "px";
-                cell.style.textAlign = "center";
+                cell.classList.add("mb-text-center");
             }
 
             // The chord and intervals sounding across all the mice, in one wide cell.
@@ -401,7 +402,7 @@ class StatusMatrix {
                         value = mixedNumber(block.value);
                         break;
                     case "namedbox":
-                        name = block.privateData;
+                        name = normalizeBoxName(block.privateData);
                         if (
                             name &&
                             this.activity?.logo?.boxes &&
