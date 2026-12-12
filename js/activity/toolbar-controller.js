@@ -56,6 +56,9 @@ class ToolbarController {
 
         if (!this.activity.turtles.running()) {
             const startRun = () => {
+                if (this.activity.turtles.running()) {
+                    return;
+                }
                 this._clearAllTurtles();
                 this.activity.logo.runLogoCommands(null, env);
             };

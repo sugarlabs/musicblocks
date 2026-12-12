@@ -546,6 +546,30 @@ describe("ToolbarController count-in integration", () => {
         expect(activity.logo.runLogoCommands).toHaveBeenCalledWith(null, env);
     });
 
+    test("deferred count-in completion does not override an already-running execution", () => {
+        const activity = makeMockActivity();
+        let savedOnComplete = null;
+        activity.logo.tempo = {
+            countInEnabled: true,
+            startCountIn: jest.fn((act, cb) => {
+                savedOnComplete = cb;
+            }),
+            cancelCountIn: jest.fn()
+        };
+        const painter = { doClear: jest.fn() };
+        activity.turtles.turtleList = [{ painter }];
+        activity.turtles.running.mockReturnValue(false);
+        setupToolbarController(activity);
+        const controller = activity.toolbarController;
+
+        controller.runFast({ run: true }, 500);
+        activity.turtles.running.mockReturnValue(true);
+        savedOnComplete();
+
+        expect(painter.doClear).not.toHaveBeenCalled();
+        expect(activity.logo.runLogoCommands).not.toHaveBeenCalled();
+    });
+
     test("hardStop, runSlow, and runStep cancel any pending count-in", () => {
         const activity = makeMockActivity();
         activity.logo.tempo = {

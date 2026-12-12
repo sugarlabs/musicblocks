@@ -277,13 +277,14 @@ describe("TempoMetronome", () => {
             expect(trigger).toHaveBeenNthCalledWith(
                 1,
                 0,
-                ["C3"],
+                ["C2"],
                 0.0625,
-                Tempo.TEMPOSYNTH,
+                "snare drum",
                 null,
                 null,
                 false
             );
+            expect(loadSynth).toHaveBeenCalledWith(0, "snare drum");
             expect(textMsg).toHaveBeenCalledWith("Count-in: 1", expect.any(Number));
             expect(onComplete).not.toHaveBeenCalled();
 
@@ -382,6 +383,75 @@ describe("TempoMetronome", () => {
             makeRows(1, -1);
             tempo._draw();
             expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("resets stale _countInTimer in _draw when timerManager.clearAll() cleared it", () => {
+            const timerManager = new ManagedTimer();
+            makeRows(1, -1);
+            tempo._countInTimer = timerManager.setTimeout(() => {}, 1000);
+            timerManager.clearAll();
+            tempo.countInEnabled = false;
+            tempo.activity = {
+                turtles: { running: () => false },
+                logo: { synth: { trigger }, _timerManager: timerManager }
+            };
+
+            tempo._draw();
+            expect(tempo._countInTimer).toBeNull();
+            expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("scales beat interval by noteValuePerBeat (e.g. 6/8) and uses Singer.masterBPM when BPMs is empty", () => {
+            const savedSinger = global.Singer;
+            global.Singer = { masterBPM: 120 };
+            try {
+                const act = {
+                    turtles: {
+                        turtleList: [{ singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } }]
+                    },
+                    logo: { synth: { trigger } }
+                };
+                tempo.BPMs = [];
+                const onComplete = jest.fn();
+
+                tempo.startCountIn(act, onComplete);
+                expect(trigger).toHaveBeenCalledTimes(1);
+
+                // 120 BPM with 1/8 beat value = 250ms per beat
+                jest.advanceTimersByTime(250 * 5 + 1);
+                expect(trigger).toHaveBeenCalledTimes(6);
+                expect(onComplete).not.toHaveBeenCalled();
+
+                jest.advanceTimersByTime(250);
+                expect(onComplete).toHaveBeenCalledTimes(1);
+            } finally {
+                global.Singer = savedSinger;
+            }
+        });
+
+        test("clamps beatsPerMeasure to 1..16 and replaces pending count-in when called again", () => {
+            const act1 = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 1 } }] },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            const firstComplete = jest.fn();
+            const secondComplete = jest.fn();
+
+            tempo.startCountIn(act1, firstComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            const act2 = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 20 } }] },
+                logo: { synth: { trigger } }
+            };
+            tempo.startCountIn(act2, secondComplete);
+            expect(trigger).toHaveBeenCalledTimes(2);
+
+            jest.advanceTimersByTime(500 * 16);
+            expect(firstComplete).not.toHaveBeenCalled();
+            expect(secondComplete).toHaveBeenCalledTimes(1);
+            expect(trigger).toHaveBeenCalledTimes(17);
         });
     });
 });

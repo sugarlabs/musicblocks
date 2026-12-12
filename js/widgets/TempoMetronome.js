@@ -103,6 +103,14 @@ class TempoMetronome {
 
             // Are we done yet?
             if (d.getTime() > this._widgetNextTimes[i]) {
+                const timerManager = this.activity?.logo?._timerManager;
+                if (
+                    this._countInTimer !== null &&
+                    timerManager?._activeTimers instanceof Set &&
+                    !timerManager._activeTimers.has(this._countInTimer)
+                ) {
+                    this._countInTimer = null;
+                }
                 // Play a tone unless a count-in is active or count-in mode is muted during playback.
                 const muteClick =
                     this._countInTimer !== null ||
@@ -233,15 +241,16 @@ class TempoMetronome {
                 : 90;
         const rowBpm = this.BPMs?.[0];
         const bpm = Number.isFinite(rowBpm) && rowBpm > 0 ? rowBpm : masterBpm;
-        const intervalMs = (60 / bpm) * 1000;
+        const rawNoteValue = act?.turtles?.turtleList?.[0]?.singer?.noteValuePerBeat;
+        const noteValue = Number.isFinite(rawNoteValue) && rawNoteValue > 0 ? rawNoteValue : 4;
+        const intervalMs = (60 / bpm) * (4 / noteValue) * 1000;
 
         const synth = act?.logo?.synth;
-        if (
-            synth &&
-            typeof synth.loadSynth === "function" &&
-            typeof getDrumSynthName === "function"
-        ) {
-            synth.loadSynth(0, getDrumSynthName(Tempo.TEMPOSYNTH));
+        if (synth && typeof synth.loadSynth === "function") {
+            if (typeof getDrumSynthName === "function") {
+                synth.loadSynth(0, getDrumSynthName(Tempo.TEMPOSYNTH));
+            }
+            synth.loadSynth(0, "snare drum");
         }
 
         const timerManager = act?.logo?._timerManager;
@@ -260,8 +269,8 @@ class TempoMetronome {
                 return;
             }
             if (synth && typeof synth.trigger === "function") {
-                const pitch = beat === 1 ? "C3" : "C2";
-                synth.trigger(0, [pitch], 0.0625, Tempo.TEMPOSYNTH, null, null, false);
+                const instrument = beat === 1 ? "snare drum" : Tempo.TEMPOSYNTH;
+                synth.trigger(0, ["C2"], 0.0625, instrument, null, null, false);
             }
             if (typeof act?.textMsg === "function") {
                 const label = typeof _ === "function" ? _("Count-in: %s") : "Count-in: %s";
