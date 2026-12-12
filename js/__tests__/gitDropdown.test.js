@@ -752,6 +752,17 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
+
+        test("_restoreCommit keeps current blocks when projectData parses to null", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-3",
+                message: "Null",
+                projectData: "null"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
