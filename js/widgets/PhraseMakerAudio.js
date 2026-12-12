@@ -314,6 +314,12 @@ const PhraseMakerAudio = {
             "B♯",
             "B♯"
         ];
+        // 31 EDO and meantone have double sharps and flats: a half-tone name and one more sign.
+        const halftone = label => {
+            const extra = /(♯♯|♭♭)$/.test(label) ? label.slice(-1) : "";
+            const i = MATRIXHALFTONES.indexOf(extra ? label.slice(0, -1) : label);
+            return i === -1 ? null : MATRIXHALFTONES2[i] + extra;
+        };
         const notes = [];
         let row, cell, note;
         for (let i = 0; i < pm._colBlocks.length; i++) {
@@ -333,15 +339,9 @@ const PhraseMakerAudio = {
                         ) {
                             // push "action: value"
                             note.push(pm.rowLabels[j] + ": " + pm.rowArgs[j]);
-                        } else if (
-                            // if pitch represented by halftone
-                            MATRIXHALFTONES.indexOf(pm.rowLabels[j]) !== -1
-                        ) {
-                            // push "halftone" + "notevalue"
-                            note.push(
-                                MATRIXHALFTONES2[MATRIXHALFTONES.indexOf(pm.rowLabels[j])] +
-                                    pm.rowArgs[j]
-                            );
+                        } else if (halftone(pm.rowLabels[j]) !== null) {
+                            // push "halftone" + "octave"
+                            note.push(halftone(pm.rowLabels[j]) + pm.rowArgs[j]);
                         } else {
                             if (
                                 pm._deps.isCustomTemperament(pm.activity.logo.synth.inTemperament)
