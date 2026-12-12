@@ -1630,6 +1630,28 @@ describe("doBezier, doClearMedia, doClear and doScrollXY", () => {
         expect(painter.turtles.gx).toBe(390);
     });
 
+    test("doScrollXY recenters only the axis that leaves the buffer and keeps fractions", () => {
+        const bufferCtx = {
+            rect: jest.fn(),
+            fill: jest.fn(),
+            clearRect: jest.fn(),
+            putImageData: jest.fn(),
+            getImageData: jest.fn((x, y, width, height) => ({ width, height, data: [] }))
+        };
+        HTMLCanvasElement.prototype.getContext.mockReturnValueOnce(bufferCtx);
+
+        // A half-pixel vertical scroll, then a horizontal scroll past the edge
+        painter.doScrollXY(0, 0.5);
+        expect(painter.turtles.gy).toBe(299.5);
+        painter.doScrollXY(400.5, 0);
+
+        // x moves back by whole pixels and keeps its half pixel; y does not move
+        expect(bufferCtx.putImageData).toHaveBeenLastCalledWith(expect.anything(), 401, 0);
+        expect(painter.turtles.gx).toBe(400.5);
+        expect(painter.turtles.gy).toBe(299.5);
+        expect(bufferCtx.getImageData).toHaveBeenLastCalledWith(400.5, 299.5, 800, 600);
+    });
+
     test("doClear with resetPosition moves the scroll back to the middle of the buffer", () => {
         painter.doScrollXY(-300, -200);
         expect(painter.turtles.gx).toBe(700);

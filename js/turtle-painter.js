@@ -1584,27 +1584,26 @@ class Painter {
 
         turtles.gy -= dy;
         turtles.gx -= dx;
-        // When the visible area would leave the buffer canvas, move the buffer's
-        // contents so the visible area is back in the middle, and keep scrolling
+        // When the visible area would leave the buffer canvas on an axis, move the
+        // buffer's contents by whole pixels so that axis is back in the middle,
+        // keeping its fraction, and keep scrolling
         const maxScrollX = turtles.canvas1.width - this.turtle.ctx.canvas.width;
         const maxScrollY = turtles.canvas1.height - this.turtle.ctx.canvas.height;
-        if (
-            turtles.gx < 0 ||
-            turtles.gx > maxScrollX ||
-            turtles.gy < 0 ||
-            turtles.gy > maxScrollY
-        ) {
+        const recenterShift = (offset, max) =>
+            offset < 0 || offset > max ? Math.floor(max / 2) - Math.floor(offset) : 0;
+        const shiftX = recenterShift(turtles.gx, maxScrollX);
+        const shiftY = recenterShift(turtles.gy, maxScrollY);
+        if (shiftX !== 0 || shiftY !== 0) {
             const bufferData = turtles.c1ctx.getImageData(
                 0,
                 0,
                 turtles.canvas1.width,
                 turtles.canvas1.height
             );
-            const shiftX = Math.floor(maxScrollX / 2) - turtles.gx;
-            const shiftY = Math.floor(maxScrollY / 2) - turtles.gy;
             turtles.c1ctx.clearRect(0, 0, turtles.canvas1.width, turtles.canvas1.height);
             turtles.c1ctx.putImageData(bufferData, shiftX, shiftY);
-            this._centerScroll();
+            turtles.gx += shiftX;
+            turtles.gy += shiftY;
         }
 
         const newImgData = turtles.c1ctx.getImageData(
