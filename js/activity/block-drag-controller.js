@@ -945,7 +945,7 @@ class BlockDragController {
                                 if (
                                     protoblock.name === "nameddo" &&
                                     protoblock.staticLabels[0] ===
-                                        blocks.blockList[connection].value
+                                        String(blocks.blockList[connection].value)
                                 ) {
                                     await delayExecution(50);
                                     blockPalette.remove(

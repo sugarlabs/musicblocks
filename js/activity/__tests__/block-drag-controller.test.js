@@ -792,6 +792,31 @@ describe("BlockDragController", () => {
             expect(blocks.protoBlockDict["myDo_oldName"]).toBeUndefined();
         });
 
+        it("removes the palette entry of an action named by a number when its name is swapped", async () => {
+            const occupant = makeMovingArg({ value: 7 });
+            occupant.container = { x: 0, y: 0 };
+            const target = makeArgHost({ occupantIdx: 1 });
+            target.name = "action";
+            const moving = makeMovingArg({ value: "newName" });
+            moving.container = { x: 0, y: 15, updateCache: jest.fn() };
+
+            const blocks = makeBlocks([target, occupant, moving]);
+            blocks.findUniqueActionName = jest.fn(() => "newName");
+            blocks.protoBlockDict["myDo_7"] = {};
+            blocks.activity.palettes.dict.action.protoList = [
+                { name: "nameddo", staticLabels: ["7"] }
+            ];
+
+            await blocks.blockMoved(2);
+
+            expect(blocks.activity.palettes.dict.action.remove).toHaveBeenCalledWith(
+                blocks.activity.palettes.dict.action.protoList[0],
+                7
+            );
+            expect(blocks.protoBlockDict["myDo_7"]).toBeUndefined();
+            expect(blocks.renameDos).toHaveBeenCalledWith(7, "newName");
+        });
+
         it("adds storein/namedbox palette entries when a value block is attached to a storein block's name dock", async () => {
             const occupant = makeMovingArg({ value: "old" });
             occupant.container = { x: 0, y: 0 };
