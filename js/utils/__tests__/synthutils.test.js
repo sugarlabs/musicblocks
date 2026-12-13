@@ -514,6 +514,48 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
+        test("applies a volume set while a disposed drum was not loaded yet when it loads again", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {};
+            }
+
+            await loadSynth(turtle, "snare drum");
+            Synth.disposeAllInstruments();
+            createDefaultSynth(turtle);
+
+            const setVolumeSpy = jest.spyOn(Synth, "setVolume");
+            try {
+                // A volume clamp sets the drum's volume before its first note in the new run.
+                Synth.setVolume(turtle, "snare drum", 25);
+                await loadSynth(turtle, "snare drum");
+                expect(setVolumeSpy).toHaveBeenLastCalledWith(turtle, "snare drum", 25);
+            } finally {
+                setVolumeSpy.mockRestore();
+            }
+        });
+
+        test("does not carry a volume set for an unloaded drum past disposeAllInstruments", async () => {
+            if (!instruments[turtle]) {
+                instruments[turtle] = {};
+            }
+
+            await loadSynth(turtle, "snare drum");
+            Synth.disposeAllInstruments();
+            Synth.setVolume(turtle, "snare drum", 25);
+            Synth.disposeAllInstruments();
+            createDefaultSynth(turtle);
+
+            const setVolumeSpy = jest.spyOn(Synth, "setVolume");
+            try {
+                await loadSynth(turtle, "snare drum");
+                const masterVolume = Singer.masterVolume[Singer.masterVolume.length - 1];
+                expect(setVolumeSpy).toHaveBeenLastCalledWith(turtle, "snare drum", masterVolume);
+                expect(masterVolume).not.toBe(25);
+            } finally {
+                setVolumeSpy.mockRestore();
+            }
+        });
+
         test("should keep playing even if the reloaded drum's buffer fails to decode (#7996)", async () => {
             if (!instruments[turtle]) {
                 instruments[turtle] = {}; // Initialize instruments for the turtle

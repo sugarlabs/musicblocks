@@ -2031,7 +2031,15 @@ function Synth() {
             console.debug("loading " + sourceName);
         }
         await this.createSynth(turtle, sourceName, sourceName, null);
-        this.setVolume(turtle, sourceName, last(Singer.masterVolume));
+        // Use a volume that was asked for before the instrument was loaded, if there is one.
+        const pending = this._pendingVolumes[turtle];
+        if (pending && sourceName in pending) {
+            const volume = pending[sourceName];
+            delete pending[sourceName];
+            this.setVolume(turtle, sourceName, volume);
+        } else {
+            this.setVolume(turtle, sourceName, last(Singer.masterVolume));
+        }
 
         if (sourceName in instruments[turtle]) {
             const synth = instruments[turtle][sourceName];
@@ -2923,6 +2931,11 @@ function Synth() {
             synth.volume.cancelScheduledValues(now);
             synth.volume.setValueAtTime(synth.volume.value, now);
             synth.volume.linearRampToValueAtTime(db, now + 0.01);
+        } else {
+            // Not loaded yet (instruments are disposed after every run and loaded again
+            // on first use), so keep the volume for loadSynth() to apply.
+            if (!this._pendingVolumes[turtle]) this._pendingVolumes[turtle] = {};
+            this._pendingVolumes[turtle][instrumentName] = volume;
         }
     };
 
@@ -3357,6 +3370,7 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        this._pendingVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
                 this._pendingEffectNodes.delete(node);
@@ -3430,6 +3444,8 @@ function Synth() {
 
     this._instrumentEpoch = 0;
     this._pendingEffectNodes = new Set();
+    // Volumes set for instruments that were not loaded yet, by turtle and instrument name
+    this._pendingVolumes = {};
     this.tone = null;
     this.noteFrequencies = {};
     this.startingPitch = "C4";
