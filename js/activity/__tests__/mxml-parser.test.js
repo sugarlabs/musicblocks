@@ -695,6 +695,28 @@ describe("Test 7: Chords and voices within a part", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it("places a tempo from the second voice on the same beat in both stacks", async () => {
+        const xml = scorePartwise(
+            SIMPLE_NOTE("C", 4, "quarter") +
+                SIMPLE_NOTE("D", 4, "quarter") +
+                "<backup><duration>2</duration></backup>" +
+                SIMPLE_NOTE("E", 4, "quarter") +
+                '<direction><sound tempo="90"/></direction>' +
+                SIMPLE_NOTE("F", 4, "quarter"),
+            "<divisions>1</divisions>"
+        );
+
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90, 90]);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const changes = blocks.filter(b => blockName(b) === "setbpm3");
+        for (const [voice, tempo] of changes.entries()) {
+            expect(tempo[4][0]).toBe(notes[2 * voice][4][3]);
+            expect(notes[2 * voice + 1][4][0]).toBe(tempo[0] + 5);
+        }
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it("keeps a later voice aligned when it enters in the second measure", async () => {
         const xml =
             '<score-partwise><part id="P1">' +

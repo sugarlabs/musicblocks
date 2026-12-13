@@ -833,7 +833,6 @@ function _tempoChanges(partEls) {
 
             let offset = 0;
             for (const child of measureEl.children) {
-                if (child.tagName === "backup") break;
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -868,10 +867,14 @@ function _tempoChanges(partEls) {
                     continue;
                 }
 
-                if (child.tagName === "forward") {
+                if (child.tagName === "forward" || child.tagName === "backup") {
                     const length = Number(_text(child, "duration"));
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                        offset += length / divisions;
+                        const beats = length / divisions;
+                        offset =
+                            child.tagName === "backup"
+                                ? Math.max(0, offset - beats)
+                                : offset + beats;
                     }
                     continue;
                 }
