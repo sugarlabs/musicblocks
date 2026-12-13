@@ -626,8 +626,11 @@ describe("piemenuBlockContext Play from here", () => {
             isArgumentLikeBlock: jest.fn(() => false),
             ...overrides
         });
+        block.activity.runMode = "step";
         block.activity.logo = {
             runGeneration: 1,
+            turtleDelay: 1000,
+            synth: { resume: jest.fn() },
             runLogoCommands: jest.fn(),
             doStopTurtles: jest.fn(() => {
                 block.activity.logo.runGeneration += 1;
@@ -654,6 +657,9 @@ describe("piemenuBlockContext Play from here", () => {
         wheel.navItems[4].navigateFunction();
 
         expect(getDomElement("contextWheelDiv").style.display).toBe("none");
+        expect(block.activity.runMode).toBe("normal");
+        expect(block.activity.logo.turtleDelay).toBe(0);
+        expect(block.activity.logo.synth.resume).toHaveBeenCalled();
         expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
         expect(block.activity.toolbar.highlightStop).toHaveBeenCalledWith(
             platformColor.stopIconcolor

@@ -1989,6 +1989,9 @@ class Logo {
             }
             ++turtle;
         }
+        if (turtle >= turtleCount) {
+            turtle = 0;
+        }
 
         const ownerBlockId =
             this.blocks && typeof this.blocks.findTopBlock === "function"
