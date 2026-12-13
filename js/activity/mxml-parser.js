@@ -67,6 +67,11 @@ const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
 
 const _text = (parent, tag) => parent.querySelector(`:scope > ${tag}`)?.textContent ?? null;
 
+const _readDivisions = (attributes, current) => {
+    const divisions = Number(_text(attributes, "divisions"));
+    return Number.isFinite(divisions) && divisions > 0 ? divisions : current;
+};
+
 const _isUsableFraction = fraction => {
     if (!Array.isArray(fraction) || fraction.length !== 2) {
         return false;
@@ -357,7 +362,7 @@ const _timeModification = noteEl => {
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
  *
  * @param {Element} noteEl - a MusicXML <note> element
- * @param {number} divisions - <divisions> in force for this measure (divisions
+ * @param {number} divisions - <divisions> in force at the note (divisions
  *     per quarter note)
  * @returns {[number, number]} [numerator, denominator]
  */
@@ -826,14 +831,13 @@ function _tempoChanges(partEls) {
     partEls.forEach(partEl => {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
-            const divisionsText = measureEl.querySelector(
-                ":scope > attributes > divisions"
-            )?.textContent;
-            if (divisionsText !== undefined) divisions = Number(divisionsText);
-
             let offset = 0;
             for (const child of measureEl.children) {
                 if (child.tagName === "backup") break;
+                if (child.tagName === "attributes") {
+                    divisions = _readDivisions(child, divisions);
+                    continue;
+                }
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -1583,8 +1587,7 @@ function _splitPartVoices(partEl) {
                 implicitVoice++;
                 lastNoteStart = cursor;
             } else if (child.tagName === "attributes") {
-                const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
+                divisions = _readDivisions(child, divisions);
                 attributes.push({ note: child, position: cursor, order: eventOrder });
             } else if (child.tagName === "forward") {
                 cursor += Number(_text(child, "duration")) || 0;
@@ -1848,11 +1851,6 @@ function _processPart(
     };
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
-        const divisionsText = measureEl.querySelector(
-            ":scope > attributes > divisions"
-        )?.textContent;
-        if (divisionsText !== undefined) divisions = Number(divisionsText);
-
         let offset = 0;
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
@@ -1862,6 +1860,7 @@ function _processPart(
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
+                divisions = _readDivisions(child, divisions);
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));

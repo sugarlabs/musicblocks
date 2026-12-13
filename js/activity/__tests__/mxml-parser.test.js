@@ -252,6 +252,83 @@ const scorePartwise = (measuresXml, attributesXml = "<divisions>8</divisions>") 
 
 // ---------------------------------------------------------------------------
 
+describe("MusicXML divisions changes within a measure", () => {
+    const divisions = value => `<attributes><divisions>${value}</divisions></attributes>`;
+    const note = (step, duration, voice = 1) =>
+        `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration><voice>${voice}</voice></note>`;
+    const forward = duration => `<forward><duration>${duration}</duration></forward>`;
+    const backup = duration => `<backup><duration>${duration}</duration></backup>`;
+    const measure = (number, content) => `<measure number="${number}">${content}</measure>`;
+    const part = (id, ...measures) => `<part id="${id}">${measures.join("")}</part>`;
+    const lengths = blocks => noteValues(blocks).map(([n, d]) => n / d);
+
+    it("uses the active divisions for notes and gaps, including across barlines", async () => {
+        const music = part(
+            "P1",
+            measure(1, divisions(4) + note("C", 4) + divisions(8) + forward(4) + note("D", 4)),
+            measure(2, note("E", 8) + divisions(2) + note("F", 2)),
+            measure(3, note("G", 4))
+        );
+        const { blocks } = await parseAndCapture(`<score-partwise>${music}</score-partwise>`);
+
+        expect(lengths(blocks)).toEqual([1 / 4, 1 / 8, 1 / 8, 1 / 4, 1 / 4, 1 / 2]);
+        expect(blocks.filter(block => blockName(block) === "rest2")).toHaveLength(1);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("keeps the same playback tempo offset across parts with different divisions", async () => {
+        const upper = part(
+            "P1",
+            measure(
+                1,
+                divisions(4) +
+                    note("C", 4) +
+                    divisions(8) +
+                    '<sound tempo="120"><offset>8</offset></sound>' +
+                    note("D", 8) +
+                    note("E", 8) +
+                    note("F", 8)
+            )
+        );
+        const lower = part(
+            "P2",
+            measure(1, divisions(1) + note("G", 1) + note("A", 1) + note("B", 1) + note("C", 1))
+        );
+        const { blocks } = await parseAndCapture(
+            `<score-partwise>${upper}${lower}</score-partwise>`
+        );
+        const notes = blocks.filter(block => blockName(block) === "newnote");
+        const tempoBlocks = blocks.filter(block => blockName(block) === "setbpm3");
+
+        expect(tempos(blocks)).toEqual([120, 120]);
+        expect(tempoBlocks.map(block => block[4][0])).toEqual([notes[1][4][3], notes[5][4][3]]);
+    });
+
+    it("keeps split voices aligned across a divisions change and two backups", async () => {
+        const music = part(
+            "P1",
+            measure(
+                1,
+                divisions(4) +
+                    note("C", 4) +
+                    divisions(8) +
+                    note("D", 8) +
+                    backup(8) +
+                    backup(4) +
+                    note("G", 4, 2) +
+                    forward(4) +
+                    note("A", 4, 2)
+            ),
+            measure(2, note("E", 8))
+        );
+        const { blocks } = await parseAndCapture(`<score-partwise>${music}</score-partwise>`);
+
+        expect(blocks.filter(block => blockName(block) === "start")).toHaveLength(2);
+        expect(lengths(blocks)).toEqual([1 / 4, 1 / 4, 1 / 4, 1 / 4, 1 / 8, 1 / 8, 1 / 4]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+});
+
 describe("Test 1: A single pitched note", () => {
     it("builds a newnote/pitch chain with the right value, name and octave", async () => {
         const { blocks } = await parseAndCapture(scorePartwise(SIMPLE_NOTE("C", 4, "quarter")));
