@@ -67,6 +67,26 @@ async function importMxmlToBlocks(xml) {
     return captured || [];
 }
 
+// Same import as importMxmlToBlocks, but exposes what the parser reported: the
+// error messages, how many times it started a load, and its return value.
+async function importMxmlDetailed(xml) {
+    setupGlobals();
+    const errors = [];
+    let loadCalls = 0;
+    const activity = {
+        errorMsg: msg => errors.push(msg),
+        blocks: {
+            loadNewBlocks: blocks => {
+                loadCalls += 1;
+                return blocks;
+            }
+        }
+    };
+    setupActivityMxmlParser(activity);
+    const result = await activity.parseMXML(xml);
+    return { errors, loadCalls, result };
+}
+
 const nameOf = block => (Array.isArray(block[1]) ? block[1][0] : block[1]);
 
 const valueOf = block => {
@@ -147,6 +167,7 @@ module.exports = {
     setupGlobals,
     exportStagingToMxml,
     importMxmlToBlocks,
+    importMxmlDetailed,
     summarizeBlocks,
     roundTrip,
     note,

@@ -20,7 +20,7 @@
 // that keeps future changes from silently dropping notes, rests, pitches, drums
 // or staccato marks. A new case that fails is a genuine round-trip gap.
 
-const { roundTrip, note, importMxmlToBlocks } = require("./mxml-roundtrip-harness");
+const { roundTrip, note, importMxmlDetailed } = require("./mxml-roundtrip-harness");
 
 describe("MusicXML export -> import round trip", () => {
     it("keeps a single pitched quarter note", async () => {
@@ -72,18 +72,22 @@ describe("MusicXML export -> import round trip", () => {
 });
 
 describe("MusicXML import rejection", () => {
-    it("returns no blocks for malformed XML", async () => {
-        const blocks = await importMxmlToBlocks("<score-partwise><part>");
+    it("reports an error and loads nothing for malformed XML", async () => {
+        const { errors, loadCalls, result } = await importMxmlDetailed("<score-partwise><part>");
 
-        expect(blocks).toEqual([]);
+        expect(errors).toHaveLength(1);
+        expect(loadCalls).toBe(0);
+        expect(result).toBeNull();
     });
 
-    it("returns no blocks for valid XML with no importable part", async () => {
+    it("reports an error and loads nothing for valid XML with no importable part", async () => {
         const xml =
             '<?xml version="1.0" encoding="UTF-8"?>' +
             '<score-partwise version="3.1"><part-list></part-list></score-partwise>';
-        const blocks = await importMxmlToBlocks(xml);
+        const { errors, loadCalls, result } = await importMxmlDetailed(xml);
 
-        expect(blocks).toEqual([]);
+        expect(errors).toHaveLength(1);
+        expect(loadCalls).toBe(0);
+        expect(result).toBeNull();
     });
 });
