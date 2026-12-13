@@ -118,14 +118,18 @@ class AlertRenderer {
             const artwork = new createjs.Bitmap(img);
             container.addChild(artwork);
             const text = new createjs.Text("", "20px Sans", "#000000");
-            text.name = "labelText";
-            container.labelText = text;
             container.addChild(text);
             if (name === "noinput") {
+                text.name = "labelText";
+                container.labelText = text;
                 text.font = "bold 16px Sans";
                 text.x = 164;
                 text.y = 12;
                 text.maxWidth = 196;
+                if (typeof container._pendingLabelText === "string") {
+                    text.text = container._pendingLabelText;
+                    delete container._pendingLabelText;
+                }
             } else {
                 text.x = 70;
                 text.y = 10;
@@ -147,6 +151,14 @@ class AlertRenderer {
                 }
                 activity.update = true;
             });
+
+            if (
+                name === "noinput" &&
+                container.visible &&
+                typeof activity.refreshCanvas === "function"
+            ) {
+                activity.refreshCanvas();
+            }
         };
 
         img.src = "images/" + name + ".svg";
@@ -251,43 +263,39 @@ class AlertRenderer {
             block.protoblock &&
             Array.isArray(block.protoblock.staticLabels) &&
             block.protoblock.staticLabels[0];
-        return formatLabel(staticLabel) || formatLabel(block.name);
+        return formatLabel(staticLabel);
     }
 
     /**
-     * Updates the dynamic text label on an error artwork container and refreshes its cache.
-     * Falls back to children[1] so minimal legacy test doubles keep working.
-     * @param {object} artworkContainer - Container holding the error artwork Bitmap and Text.
-     * @param {string} value - Label text to render inside the artwork.
+     * Updates and displays the missing-input artwork container on top of the stage.
+     * Falls back to children[1] so minimal legacy test doubles keep working, and
+     * defers label/cache updates until the SVG finishes loading.
+     * @param {string} artworkText - Label text to render inside the noinput artwork.
      */
-    _setArtworkText(artworkContainer, value) {
-        const label =
-            artworkContainer.labelText ||
-            (typeof artworkContainer.getChildByName === "function"
-                ? artworkContainer.getChildByName("labelText")
-                : null) ||
-            (Array.isArray(artworkContainer.children) ? artworkContainer.children[1] : null);
-        if (label) {
-            label.text = value;
-        }
-        if (typeof artworkContainer.updateCache === "function") {
-            artworkContainer.updateCache();
-        }
-    }
-
-    /**
-     * Shows an error artwork container on top of the stage, optionally updating its text.
-     * @param {string} name - Error artwork key inside activity.errorArtwork.
-     * @param {string} [artworkText] - Optional text to display inside the artwork.
-     */
-    _showErrorArtwork(name, artworkText) {
+    _showNoInputArtwork(artworkText) {
         const activity = this.activity;
-        const container = activity.errorArtwork && activity.errorArtwork[name];
+        const container = activity.errorArtwork && activity.errorArtwork["noinput"];
         if (!container) {
             return;
         }
-        if (artworkText !== undefined) {
-            this._setArtworkText(container, artworkText);
+        const label =
+            container.labelText ||
+            (typeof container.getChildByName === "function"
+                ? container.getChildByName("labelText")
+                : null) ||
+            (Array.isArray(container.children) ? container.children[1] : null);
+        if (!label) {
+            container._pendingLabelText = artworkText;
+        } else {
+            delete container._pendingLabelText;
+            label.text = artworkText;
+            if (typeof container.updateCache === "function") {
+                if (!("bitmapCache" in container) || container.bitmapCache) {
+                    container.updateCache();
+                } else {
+                    container._pendingLabelText = artworkText;
+                }
+            }
         }
         container.visible = true;
         activity.stage.setChildIndex(container, activity.stage.children.length - 1);
@@ -394,10 +402,30 @@ class AlertRenderer {
                 );
                 break;
             case NOACTIONERRORMSG:
-                this._showErrorArtwork("nostack", text === null ? "foo" : text);
+                if (text === null) {
+                    text = "foo";
+                }
+
+                activity.errorArtwork["nostack"].children[1].text = text;
+                activity.errorArtwork["nostack"].visible = true;
+                activity.errorArtwork["nostack"].updateCache();
+                activity.stage.setChildIndex(
+                    activity.errorArtwork["nostack"],
+                    activity.stage.children.length - 1
+                );
                 break;
             case NOBOXERRORMSG:
-                this._showErrorArtwork("emptybox", text === null ? "foo" : text);
+                if (text === null) {
+                    text = "foo";
+                }
+
+                activity.errorArtwork["emptybox"].children[1].text = text;
+                activity.errorArtwork["emptybox"].visible = true;
+                activity.errorArtwork["emptybox"].updateCache();
+                activity.stage.setChildIndex(
+                    activity.errorArtwork["emptybox"],
+                    activity.stage.children.length - 1
+                );
                 break;
             case ZERODIVIDEERRORMSG:
                 activity.errorArtwork["zerodivide"].visible = true;
@@ -418,7 +446,7 @@ class AlertRenderer {
                 const artworkText = missingInputLabel
                     ? `${baseLabel}: ${missingInputLabel}`
                     : baseLabel;
-                this._showErrorArtwork("noinput", artworkText);
+                this._showNoInputArtwork(artworkText);
                 break;
             }
         }
@@ -454,6 +482,7 @@ class AlertRenderer {
         activity.printText.classList.remove("show");
         for (const i in activity.errorArtwork) {
             activity.errorArtwork[i].visible = false;
+            delete activity.errorArtwork[i]._pendingLabelText;
         }
 
         activity.refreshCanvas();
