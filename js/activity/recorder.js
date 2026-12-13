@@ -274,13 +274,14 @@ const setupActivityRecorder = activityInstance => {
         }
 
         /**
-         * Saves the recorded chunks as a .webm file using a single
+         * Saves the recorded chunks in the format selected by the browser using a single
          * prompt/download flow (MBDialog when available, native prompt
          * otherwise). isExecuting is reset here so subsequent recordings
          * are allowed.
          * @param {Blob[]} recordedChunks - The accumulated recorded chunks.
+         * @param {string} recorderType - MIME type reported by the recorder.
          */
-        function saveFile(recordedChunks) {
+        function saveFile(recordedChunks, recorderType) {
             start.classList.remove("recording");
 
             const showAlert = message => {
@@ -301,7 +302,17 @@ const setupActivityRecorder = activityInstance => {
             }
 
             // Create blob once and reuse throughout this function
-            const blob = new Blob(recordedChunks, { type: "video/webm" });
+            const type =
+                recordedChunks.find(chunk => chunk.type)?.type || recorderType || "video/webm";
+            const container = type.split(";")[0].trim().toLowerCase();
+            const extension =
+                {
+                    "video/mp4": ".mp4",
+                    "video/webm": ".webm",
+                    "video/ogg": ".ogv",
+                    "video/x-matroska": ".mkv"
+                }[container] || "";
+            const blob = new Blob(recordedChunks, { type });
 
             if (blob.size === 0) {
                 cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
@@ -326,7 +337,7 @@ const setupActivityRecorder = activityInstance => {
                 const url = URL.createObjectURL(blob);
                 const downloadLink = document.createElement("a");
                 downloadLink.href = url;
-                downloadLink.download = `${filename}.webm`;
+                downloadLink.download = `${filename}${extension}`;
                 document.body.appendChild(downloadLink);
                 downloadLink.click();
                 URL.revokeObjectURL(url);
@@ -402,7 +413,7 @@ const setupActivityRecorder = activityInstance => {
             };
 
             mediaRecorder.onstop = function () {
-                saveFile(recordedChunks);
+                saveFile(recordedChunks, this.mimeType);
                 recordedChunks = [];
             };
 

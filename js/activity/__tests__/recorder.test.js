@@ -288,6 +288,37 @@ describe("recorder", () => {
             expect(mockTrack.stop).not.toHaveBeenCalled();
         });
 
+        it.each([
+            ["video/mp4;codecs=avc1", "", "mp4"],
+            ["video/webm;codecs=vp9", "", "webm"],
+            ["", "video/mp4", "mp4"],
+            ["", "", "webm"]
+        ])(
+            "downloads %s chunks with the matching file extension",
+            async (chunkType, recorderType, extension) => {
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = { textMsg: jest.fn(), logo: { synth: { tone: null } } };
+                const link = { click: jest.fn() };
+                document.createElement.mockReturnValue(link);
+                window.prompt = jest.fn(() => "rehearsal");
+
+                setupActivityRecorder(instance);
+                doRecordButton(instance);
+                await mockStart._recordHandler();
+                lastRecorderInstance.mimeType = recorderType;
+                lastRecorderInstance.ondataavailable({
+                    data: new Blob(["clip"], { type: chunkType })
+                });
+                lastRecorderInstance.stop();
+
+                expect(URL.createObjectURL).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: chunkType || recorderType || "video/webm" })
+                );
+                expect(link.download).toBe(`rehearsal.${extension}`);
+                expect(link.click).toHaveBeenCalledTimes(1);
+            }
+        );
+
         it("cleans up the stream and state when recorder startup throws", async () => {
             const { doRecordButton, setupActivityRecorder } = require("../recorder");
             const startupError = new Error("recorder startup failed");
@@ -433,16 +464,6 @@ describe("recorder", () => {
             // Grab the click handler that recording() registered
             const clickCalls = mockStart.addEventListener.mock.calls.filter(c => c[0] === "click");
             expect(clickCalls.length).toBeGreaterThan(0);
-        });
-
-        it("creates download link with correct .webm filename", () => {
-            // We test the finalizeSave path by verifying the download element creation
-            const mockLink = { href: "", download: "", click: jest.fn() };
-            global.document.createElement = jest.fn(() => mockLink);
-
-            // This verifies that the download flow infrastructure is set up
-            expect(global.document.createElement).toBeDefined();
-            expect(global.URL.createObjectURL).toBeDefined();
         });
     });
 
