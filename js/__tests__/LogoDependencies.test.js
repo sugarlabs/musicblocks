@@ -300,4 +300,16 @@ describe("LogoDependencies.validate", () => {
             "LogoDependencies: 'errorHandler' must be a function"
         );
     });
+
+    test("throws when a required subsystem is falsy", () => {
+        expect(() => LogoDependencies.validate(makeDeps({ blocks: false }))).toThrow(
+            "LogoDependencies: 'blocks' is required"
+        );
+        expect(() => LogoDependencies.validate(makeDeps({ turtles: 0 }))).toThrow(
+            "LogoDependencies: 'turtles' is required"
+        );
+        expect(() => LogoDependencies.validate(makeDeps({ stage: "" }))).toThrow(
+            "LogoDependencies: 'stage' is required"
+        );
+    });
 });

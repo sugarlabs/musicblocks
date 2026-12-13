@@ -407,7 +407,7 @@ class LogoDependencies {
 
         const required = ["blocks", "turtles", "stage", "errorHandler"];
         for (const key of required) {
-            if (deps[key] === null || deps[key] === undefined) {
+            if (!deps[key]) {
                 throw new Error(`LogoDependencies: '${key}' is required`);
             }
         }

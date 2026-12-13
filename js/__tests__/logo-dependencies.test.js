@@ -767,6 +767,21 @@ describe("Logo constructor dependency validation", () => {
         ).toThrow("LogoDependencies: 'errorHandler' must be a function");
     });
 
+    test("throws when the run and stop callbacks are missing", () => {
+        const message =
+            "Logo: 'callbacks.onRunTurtle' and 'callbacks.onStopTurtle' must be functions";
+        expect(() => new Logo(createValidDeps({ callbacks: undefined }))).toThrow(message);
+        expect(() => new Logo(createValidDeps({ callbacks: { onStopTurtle: jest.fn() } }))).toThrow(
+            message
+        );
+        expect(() => new Logo(createValidDeps({ callbacks: { onRunTurtle: jest.fn() } }))).toThrow(
+            message
+        );
+        expect(
+            () => new Logo(new LogoDependencies(createValidDeps({ callbacks: undefined })))
+        ).toThrow(message);
+    });
+
     test("validates legacy activity object", () => {
         const validActivity = {
             blocks: createMockBlocks(),

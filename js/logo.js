@@ -181,6 +181,19 @@ class Logo {
         if (isExplicitDeps) {
             LD.validate(activityOrDeps);
 
+            // Logo calls both on every run and stop, so a missing one has to
+            // fail here rather than partway through a run.
+            const callbacks = activityOrDeps.callbacks;
+            if (
+                !callbacks ||
+                typeof callbacks.onRunTurtle !== "function" ||
+                typeof callbacks.onStopTurtle !== "function"
+            ) {
+                throw new Error(
+                    "Logo: 'callbacks.onRunTurtle' and 'callbacks.onStopTurtle' must be functions"
+                );
+            }
+
             // Explicit dependency container: use directly and build a
             // compatibility facade so callers that expect an activity object
             // still work (Notation constructor, plugins, getStatsFromNotation).
@@ -208,8 +221,8 @@ class Logo {
                         deps.config.showBlocksAfterRun = value;
                     }
                 },
-                onStopTurtle: deps.callbacks ? deps.callbacks.onStopTurtle : undefined,
-                onRunTurtle: deps.callbacks ? deps.callbacks.onRunTurtle : undefined,
+                onStopTurtle: deps.callbacks.onStopTurtle,
+                onRunTurtle: deps.callbacks.onRunTurtle,
                 refreshCanvas: () =>
                     typeof deps.refreshCanvas === "function" ? deps.refreshCanvas() : undefined,
                 textMsg: msg =>
@@ -234,9 +247,9 @@ class Logo {
         this.turtles = this.deps.turtles;
         this.stage = this.deps.stage;
 
-        this.blockList = this.blocks ? this.blocks.blockList : undefined;
-        this._onStopTurtle = this.deps.callbacks ? this.deps.callbacks.onStopTurtle : undefined;
-        this._onRunTurtle = this.deps.callbacks ? this.deps.callbacks.onRunTurtle : undefined;
+        this.blockList = this.blocks.blockList;
+        this._onStopTurtle = this.deps.callbacks.onStopTurtle;
+        this._onRunTurtle = this.deps.callbacks.onRunTurtle;
 
         // Widgets
         this.reflection = null;
