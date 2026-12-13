@@ -45,6 +45,8 @@ Object.assign(global, {
     SHARP: musicUtils.SHARP,
     FLAT: musicUtils.FLAT,
     getCurrentEDO: musicUtils.getCurrentEDO,
+    isEquallyTempered: musicUtils.isEquallyTempered,
+    generateNoteNames: musicUtils.generateNoteNames,
     getModeLength: musicUtils.getModeLength,
     noteToObj: musicUtils.noteToObj
 });
@@ -84,6 +86,7 @@ describe("Tests for Singer.PitchActions setup", () => {
                 pitchNumberOffset: 0,
                 scalarTransposition: 0,
                 transposition: 0,
+                accidentalSteps: 0,
                 scalarTranspositionValues: [],
                 transpositionValues: [],
                 transpositionRatios: [],
@@ -1257,6 +1260,32 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(fakeMouse.MB.listeners).not.toContain("_accidental_0_undefined");
             dsp.mockRestore();
             Mouse.getMouseFromTurtle = originalGetMouse;
+        });
+        test("19 EDO: a sharp is one step of the temperament, not a 12-EDO semitone", () => {
+            activity.logo.synth.inTemperament = "equal19";
+            const callbacks = [];
+            activity.logo.setTurtleListener = (_t, _n, cb) => callbacks.push(cb);
+            Singer.PitchActions.setAccidental(ACCIDENTALNAMES[1], 0, blkId);
+            expect(turtle.singer.accidentalSteps).toBe(1);
+            expect(turtle.singer.transposition).toBe(0);
+            callbacks[0]();
+            expect(turtle.singer.accidentalSteps).toBe(0);
+        });
+        test("31 EDO: a double flat is two steps, and inversion does not flip it", () => {
+            activity.logo.synth.inTemperament = "equal31";
+            turtle.singer.invertList = [["C", 4, "even"]];
+            Singer.PitchActions.setAccidental(ACCIDENTALNAMES[4], 0, blkId);
+            expect(turtle.singer.accidentalSteps).toBe(-2);
+            expect(turtle.singer.transposition).toBe(0);
+        });
+        test("meantone and 7 EDO keep the semitone transposition", () => {
+            for (const t of ["1/4 comma meantone", "equal7", "just intonation"]) {
+                activity.logo.synth.inTemperament = t;
+                turtle.singer.transposition = 0;
+                Singer.PitchActions.setAccidental("sharp", 0, blkId);
+                expect(turtle.singer.transposition).toBe(1);
+                expect(turtle.singer.accidentalSteps).toBe(0);
+            }
         });
         test("invertList non-empty flips the applied sign, and the undo listener flips it back", () => {
             turtle.singer.invertList = [["C", 4, "even"]];
