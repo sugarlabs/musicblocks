@@ -4321,6 +4321,29 @@ describe("Logo runCalculation", () => {
         expect(logo.returns[0]).toEqual([]);
     });
 
+    test("returns after nested Do calls that end together", () => {
+        // A: Do B; Return 100. B: Do C. C: Print 1.
+        // B and C end at the same time, so both of their boundaries must go
+        // before A's Return runs, or the Return is taken as one of theirs.
+        const doB = { ...makeFlowBlock("do", [1, 1]), connections: [null, null, 2] };
+        const doC = { ...makeFlowBlock("do", [3, 1]), connections: [null, null, null] };
+        const ret100 = returnBlock(100);
+        ret100.connections = [0, null, null];
+        ret100.protoblock.flow = jest.fn(() => {
+            logo.returns[0].push(100);
+            if (turtle0.actionBoundaries.length === 0) {
+                logo.returned[0] = true;
+            }
+            return [null, null, true];
+        });
+        const print1 = { ...makeFlowBlock("print"), connections: [1, null, null] };
+        logo.blockList = [doB, doC, ret100, print1];
+
+        expect(logo.runCalculation(0, 0, [])).toBe(100);
+        expect(print1.protoblock.flow).toHaveBeenCalled();
+        expect(logo.returns[0]).toEqual([]);
+    });
+
     test("restores the Return flag after it runs", () => {
         logo.returned[0] = true;
         logo.blockList = [returnBlock(3)];

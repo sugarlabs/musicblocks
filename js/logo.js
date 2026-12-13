@@ -2918,7 +2918,9 @@ class Logo {
             let parentBlk = null;
             let passArg = null;
 
-            if (
+            // Nested Do calls that end together leave several boundaries at the
+            // same depth, so drop every boundary that has finished.
+            while (
                 tur.actionBoundaries &&
                 tur.actionBoundaries.length > 0 &&
                 tur.queue.length <= logo.deps.utils.last(tur.actionBoundaries)
