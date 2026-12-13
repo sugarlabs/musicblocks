@@ -2863,6 +2863,25 @@ describe("buildScale keeps the tonic named as the key", () => {
             }
         }
     });
+
+    // Only a scale whose steps reach the octave ends on the tonic's name; one that stops
+    // short keeps its own last note.
+    test("a scale that stops short of the octave keeps its last note", () => {
+        const saved = PITCH_COLLECTIONS_EDO_OVERRIDES[12];
+        PITCH_COLLECTIONS_EDO_OVERRIDES[12] = { major: [2, 2, 1] };
+        try {
+            expect(buildScale("C major", 12)).toEqual([
+                ["C", "D", "E", "F"],
+                [2, 2, 1]
+            ]);
+        } finally {
+            if (saved === undefined) {
+                delete PITCH_COLLECTIONS_EDO_OVERRIDES[12];
+            } else {
+                PITCH_COLLECTIONS_EDO_OVERRIDES[12] = saved;
+            }
+        }
+    });
 });
 
 describe("getSolfege for notes spelled with double accidentals", () => {
