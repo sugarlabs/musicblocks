@@ -2478,6 +2478,43 @@ describe("Blocks Foundation", () => {
                 }
             });
         });
+
+        it("saves a stack to My Blocks when macroDict is set up after Blocks", () => {
+            // At startup Blocks is built before doPluginsAndPaletteCols()
+            // creates activity.macroDict and the saved macros are loaded into it.
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            const oldMacro = [[0, "forward", 0, 0, [null, null]]];
+            mockActivity.macroDict = { old: oldMacro };
+            mockActivity.storage.macros = JSON.stringify({ old: oldMacro });
+
+            global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+            mockActivity.palettes.updatePalettes = jest.fn();
+            mockActivity.blocksContainer.x = 0;
+            mockActivity.blocksContainer.y = 0;
+            blocks.addToMyPalette = jest.fn();
+            const makeBlock = (name, value, connections, isValue) => ({
+                name,
+                value,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(isValue)
+            });
+            blocks.blockList = [
+                makeBlock("action", null, [null, 1, 2, null], false),
+                makeBlock("text", "chorus", [0], true),
+                makeBlock("forward", null, [0, null, null], false)
+            ];
+            blocks.selectedStack = 0;
+
+            expect(() => blocks.saveStack()).not.toThrow();
+
+            const saved = JSON.parse(mockActivity.storage.macros);
+            expect(Object.keys(saved).sort()).toEqual(["chorus", "old"]);
+            expect(saved.old).toEqual(oldMacro);
+            // My Blocks expands saved stacks from activity.macroDict.
+            expect(mockActivity.macroDict.chorus).toEqual(saved.chorus);
+            expect(blocks.addToMyPalette).toHaveBeenCalledWith("chorus");
+        });
     });
 
     describe("Unknown Blocks", () => {
