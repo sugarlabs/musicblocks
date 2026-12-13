@@ -368,9 +368,39 @@ describe("GraphicsBlocks", () => {
             const block = new activity.blocks.wrapmode();
             expect(block.getCapability("valueDrivenLabel")).toBe(true);
         });
-        test("WrapModeBlock does not override arg so Logo.parseArg uses its selected value", () => {
-            const block = new activity.blocks.wrapmode();
-            expect(block.arg).toBeUndefined();
+        test("WrapModeBlock does not override arg so Logo.parseArg preserves on and off selections", () => {
+            const { Logo } = require("../../logo.js");
+            const wrapModeProto = new activity.blocks.wrapmode();
+            const wrapBlock = new activity.blocks.wrap();
+            const fakeLogo = {
+                turtles: { ithTurtle: () => turtleObj },
+                deps: { errorHandler: jest.fn(), utils: {} },
+                blockList: {
+                    0: {
+                        name: "wrapmode",
+                        protoblock: wrapModeProto,
+                        value: "on",
+                        isValueBlock: () => true
+                    },
+                    1: {
+                        name: "wrapmode",
+                        protoblock: wrapModeProto,
+                        value: "off",
+                        isValueBlock: () => true
+                    }
+                }
+            };
+
+            const onVal = Logo.prototype.parseArg(fakeLogo, turtle, 0, 2);
+            const offVal = Logo.prototype.parseArg(fakeLogo, turtle, 1, 2);
+            expect(onVal).toBe("on");
+            expect(offVal).toBe("off");
+
+            wrapBlock.flow([onVal, null], logo, turtle, 2);
+            expect(turtleObj.painter.wrap).toBe(true);
+
+            wrapBlock.flow([offVal, null], logo, turtle, 2);
+            expect(turtleObj.painter.wrap).toBe(false);
         });
     });
 
@@ -390,6 +420,7 @@ describe("GraphicsBlocks", () => {
             expect(activity.errorMsg).not.toHaveBeenCalled();
         });
         test("flow sets painter.wrap to false when wrap mode is off", () => {
+            turtleObj.painter.wrap = true;
             const block = new activity.blocks.wrap();
             block.flow(["off", null], logo, turtle, 1);
             expect(turtleObj.painter.wrap).toBe(false);

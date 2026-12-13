@@ -7704,7 +7704,7 @@ class Blocks {
                         break;
                     case "wrapmode":
                         postProcess = args => {
-                            that.blockList[args[0]].value = args[1];
+                            that.blockList[args[0]].value = args[1] === null ? "on" : args[1];
                             that.updateBlockText(args[0]);
                         };
 
