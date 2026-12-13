@@ -1648,7 +1648,7 @@ class GitDropdownUI {
 
             const parsedProjectData =
                 typeof projectData === "string" ? JSON.parse(projectData) : projectData;
-            if (!parsedProjectData || typeof parsedProjectData !== "object") {
+            if (!Array.isArray(parsedProjectData)) {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 

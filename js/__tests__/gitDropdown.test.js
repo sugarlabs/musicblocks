@@ -719,7 +719,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
 
         test("_restoreCommit loads project blocks into workspace", async () => {
-            const projectData = { blocks: [["start", [0, 0], null]] };
+            const projectData = [["start", [0, 0], null]];
 
             await gitDropdown._restoreCommit({
                 sha: "target-sha-123",
@@ -758,6 +758,17 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 sha: "bad-sha-3",
                 message: "Null",
                 projectData: "null"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is a plain object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-4",
+                message: "Plain object",
+                projectData: "{}"
             });
 
             expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
