@@ -11,6 +11,8 @@
 
 "use strict";
 
+const fs = require("fs");
+const path = require("path");
 const { setupAlertRenderer, AlertRenderer } = require("../alert-renderer.js");
 const { setupAlertController } = require("../alert-controller.js");
 
@@ -79,6 +81,10 @@ global.createjs = {
             this.children = [];
         }
         cache() {}
+        updateCache() {}
+        getChildByName(name) {
+            return this.children.find(child => child.name === name) || null;
+        }
         getBounds() {
             return { x: 0, y: 0, width: 100, height: 100 };
         }
@@ -534,5 +540,174 @@ describe("AlertController and AlertRenderer architectural boundary integration",
 
         expect(controller.msgTimeoutID).toBeNull();
         expect(renderer.hideTextMsg).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
+    let activity;
+    let renderer;
+
+    beforeEach(() => {
+        activity = makeMockActivity();
+        activity.blocks.blockList["block-note"] = {
+            name: "newnote",
+            collapsed: false,
+            container: { x: 120, y: 240 },
+            protoblock: { staticLabels: ["note"] }
+        };
+        activity.blocks.blockList["block-long"] = {
+            name: "very_long_internal_name",
+            collapsed: false,
+            container: { x: 140, y: 260 },
+            protoblock: { staticLabels: ["a   very   long   custom   block   label"] }
+        };
+        activity.blocks.blockList["block-no-label"] = {
+            name: "forward",
+            collapsed: false,
+            container: { x: 160, y: 280 },
+            protoblock: { staticLabels: [""] }
+        };
+        activity.blocks.blockList["block-null"] = null;
+        setupAlertRenderer(activity);
+        renderer = activity.alertRenderer;
+        activity.errorMsgText = { parent: { visible: false }, text: "" };
+        const makeNamedArtwork = () => {
+            const container = new global.createjs.Container();
+            container.visible = false;
+            container.updateCache = jest.fn();
+            const label = new global.createjs.Text("", "20px Sans", "#000000");
+            label.name = "labelText";
+            container.labelText = label;
+            container.addChild(new global.createjs.Bitmap({}));
+            container.addChild(label);
+            return container;
+        };
+        activity.errorArtwork = {
+            nomicrophone: { visible: false },
+            notastring: { visible: false },
+            emptyheap: { visible: false },
+            negroot: { visible: false },
+            nostack: { visible: false, children: [{}, { text: "" }], updateCache: jest.fn() },
+            emptybox: makeNamedArtwork(),
+            zerodivide: { visible: false },
+            notanumber: { visible: false },
+            noinput: makeNamedArtwork()
+        };
+        activity.stage.addChild(activity.errorArtwork.nostack);
+        activity.stage.addChild(activity.errorArtwork.emptybox);
+        activity.stage.addChild(activity.errorArtwork.noinput);
+    });
+
+    test("images/noinput.svg omits hardcoded ??? placeholder and widens banner for label", () => {
+        const svgPath = path.resolve(__dirname, "../../../images/noinput.svg");
+        const svgContent = fs.readFileSync(svgPath, "utf8");
+
+        expect(svgContent).not.toContain("???");
+        expect(svgContent).toMatch(/width="400"/);
+        expect(svgContent).toMatch(/height="42"/);
+        expect(svgContent).toContain('transform="translate(109)"');
+    });
+
+    test("makeErrorArtwork configures named labelText and avoids overlapping cyan block on noinput", () => {
+        jest.useFakeTimers();
+        renderer.makeErrorArtwork("noinput");
+        renderer.makeErrorArtwork("nostack");
+        jest.advanceTimersByTime(1);
+
+        const noinput = activity.errorArtwork.noinput;
+        expect(noinput.labelText).toBeInstanceOf(global.createjs.Text);
+        expect(noinput.labelText.name).toBe("labelText");
+        expect(noinput.getChildByName("labelText")).toBe(noinput.labelText);
+        expect(noinput.labelText.x).toBeGreaterThanOrEqual(160);
+        expect(noinput.labelText.maxWidth).toBeGreaterThan(0);
+
+        const nostack = activity.errorArtwork.nostack;
+        expect(nostack.labelText.name).toBe("labelText");
+        expect(nostack.labelText.x).toBe(70);
+        expect(nostack.labelText.y).toBe(10);
+        jest.useRealTimers();
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG, blk) renders block static label and updates cache", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
+
+        expect(activity.errorArtwork.noinput.visible).toBe(true);
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input: note");
+        expect(activity.errorArtwork.noinput.updateCache).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsgText.text).toBe("noinput (note)");
+        expect(activity.errorTextContent.textContent).toBe("noinput (note)");
+        expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
+        expect(activity.stage.children[activity.stage.children.length - 1]).toBe(
+            activity.errorArtwork.noinput
+        );
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG, blk) falls back to block.name when staticLabels is empty", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-no-label");
+
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input: forward");
+        expect(activity.errorMsgText.text).toBe("noinput (forward)");
+        expect(activity.errorTextContent.textContent).toBe("noinput (forward)");
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG) falls back cleanly when blk and text are absent", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG);
+
+        expect(activity.errorArtwork.noinput.visible).toBe(true);
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
+        expect(activity.errorArtwork.noinput.updateCache).toHaveBeenCalledTimes(1);
+        expect(activity.errorMsgText.text).toBe(global.NOINPUTERRORMSG);
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "missing-id", "   ");
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-null");
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input");
+        expect(activity.errorTextContent.textContent).toBe(global.NOINPUTERRORMSG);
+    });
+
+    test("showErrorMsg(NOINPUTERRORMSG, blk, text) prioritizes explicit text and truncates long labels", () => {
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", "  duration  ");
+        expect(activity.errorArtwork.noinput.labelText.text).toBe("Missing input: duration");
+        expect(activity.errorTextContent.textContent).toBe("noinput (duration)");
+
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-long");
+        const renderedLabel = activity.errorArtwork.noinput.labelText.text;
+        expect(renderedLabel.startsWith("Missing input: a very")).toBe(true);
+        expect(renderedLabel.endsWith("...")).toBe(true);
+        expect(renderedLabel.length).toBe("Missing input: ".length + 24);
+    });
+
+    test("handles minimal/missing noinput artwork safely and preserves NOACTION/NOBOX/statelessness", () => {
+        const namedOnlyContainer = new global.createjs.Container();
+        namedOnlyContainer.visible = false;
+        const childLabel = new global.createjs.Text("", "20px Sans", "#000000");
+        childLabel.name = "labelText";
+        namedOnlyContainer.addChild(childLabel);
+        activity.errorArtwork.noinput = namedOnlyContainer;
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note");
+        expect(childLabel.text).toBe("Missing input: note");
+        expect(namedOnlyContainer.visible).toBe(true);
+
+        activity.errorArtwork.noinput = { visible: false };
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note")).not.toThrow();
+        expect(activity.errorArtwork.noinput.visible).toBe(true);
+
+        delete activity.errorArtwork.noinput;
+        expect(() => renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note")).not.toThrow();
+
+        renderer.showErrorMsg(global.NOACTIONERRORMSG, null, null);
+        expect(activity.errorArtwork.nostack.visible).toBe(true);
+        expect(activity.errorArtwork.nostack.children[1].text).toBe("foo");
+        expect(activity.errorArtwork.nostack.updateCache).toHaveBeenCalled();
+
+        renderer.showErrorMsg(global.NOBOXERRORMSG, null, "myBox");
+        expect(activity.errorArtwork.emptybox.visible).toBe(true);
+        expect(activity.errorArtwork.emptybox.labelText.text).toBe("myBox");
+        expect(activity.errorArtwork.emptybox.updateCache).toHaveBeenCalled();
+
+        expect(Object.keys(renderer)).toEqual(["activity"]);
     });
 });
