@@ -527,7 +527,8 @@ function setupPitchActions(activity) {
             const tur = activity.turtles.ithTurtle(turtle);
             // A 12-EDO semitone is two steps of 19 EDO, but C♯ is one step from C. In an EDO
             // that names its sharps, count the accidental in steps so it plays what ♯ does.
-            // Not meantone: 1/4-comma has no C♭, so a step down from C is B♯.
+            // Not meantone: the step names getNote uses for 1/4-comma have no C♭, so a step
+            // down from C lands on B♯.
             const temperament = activity.logo.synth.inTemperament;
             const edo = getCurrentEDO(temperament);
             const inSteps =
