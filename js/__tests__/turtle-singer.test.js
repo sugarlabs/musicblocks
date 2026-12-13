@@ -3750,6 +3750,84 @@ describe("processNote playback path avoids discarded ratio computation", () => {
     });
 });
 
+describe("map pitch to drum with accidentals", () => {
+    const blk = "noteBlk";
+    let turtleMock;
+    let activityMock;
+    let savedGlobals;
+
+    beforeEach(() => {
+        savedGlobals = {
+            getNote: global.getNote,
+            normalizeNoteAccidentals: global.normalizeNoteAccidentals
+        };
+        global.getNote = musicUtils.getNote;
+        global.normalizeNoteAccidentals = musicUtils.normalizeNoteAccidentals;
+
+        turtleMock = createTurtleMock();
+        turtleMock.singer = new Singer(turtleMock);
+        turtleMock.blink = jest.fn();
+        turtleMock.doWait = jest.fn();
+        turtleMock.singer.keySignature = "C major";
+        turtleMock.singer.justCounting = [];
+
+        activityMock = createActivityMock(turtleMock);
+        activityMock.errorMsg = jest.fn();
+        Object.assign(activityMock.logo, {
+            runningLilypond: false,
+            runningMxml: false,
+            runningAbc: false,
+            runningMIDI: false,
+            specialArgs: [],
+            dispatchTurtleSignals: jest.fn()
+        });
+        Object.assign(activityMock.logo.synth, {
+            inTemperament: "equal",
+            changeInTemperament: false,
+            startingPitch: "A0",
+            start: jest.fn(),
+            getFrequency: jest.fn(() => [261.63]),
+            getCustomFrequency: jest.fn(() => [261.63])
+        });
+        activityMock.stage = { update: jest.fn() };
+    });
+
+    afterEach(() => {
+        global.getNote = savedGlobals.getNote;
+        global.normalizeNoteAccidentals = savedGlobals.normalizeNoteAccidentals;
+    });
+
+    test.each([
+        ["sol", "G4"],
+        ["F♯", "F#4"],
+        ["B♭", "Bb4"]
+    ])("plays the mapped drum for %s", (pitch, played) => {
+        // map pitch to drum (snare drum) { pitch <pitch> 4 }
+        turtleMock.singer.drumStyle = ["snare drum"];
+        turtleMock.singer.inNoteBlock = [];
+        Singer.processPitch(activityMock, pitch, 4, 0, 0, "mapPitchBlk");
+        turtleMock.singer.drumStyle = [];
+
+        // note 1/4 { pitch <pitch> 4 }
+        Object.assign(turtleMock.singer, {
+            inNoteBlock: [blk],
+            notePitches: { [blk]: [] },
+            noteOctaves: { [blk]: [] },
+            noteCents: { [blk]: [] },
+            noteHertz: { [blk]: [] },
+            noteDrums: { [blk]: [] },
+            noteBeatValues: { [blk]: [] },
+            oscList: { [blk]: [] },
+            instrumentNames: ["piano"]
+        });
+        Singer.processPitch(activityMock, pitch, 4, 0, 0, "notePitchBlk");
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+        const triggered = activityMock.logo.synth.trigger.mock.calls.map(c => [c[1], c[3]]);
+        expect(triggered).toEqual([[played, "snare drum"]]);
+    });
+});
+
 describe("record notation while playing", () => {
     let turtleMock;
     let activityMock;
