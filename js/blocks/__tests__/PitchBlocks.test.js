@@ -1486,6 +1486,29 @@ describe("setupPitchBlocks", () => {
                     0,
                     10
                 );
+
+                // Zero and negative degrees count down from the tonic: 0♯ in
+                // C major is B♯3 and -7♯ is B♯2.
+                tur.singer.keySignature = "C major";
+                global.scaleDegreeToPitchMapping.mockReturnValue("B");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "0#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    3,
+                    0,
+                    0,
+                    10
+                );
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "-7#" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "B#",
+                    2,
+                    0,
+                    0,
+                    10
+                );
             } finally {
                 tur.singer.keySignature = origKey;
                 global.scaleDegreeToPitchMapping.mockReturnValue("C");
