@@ -284,7 +284,7 @@ class Painter {
     }
 
     /**
-     * Gets cached canvas dimensions, updating cache if canvas reference changed.
+     * Gets cached canvas dimensions, updating them when the canvas is resized.
      * Separates read operations to prevent layout thrashing.
      *
      * @private
@@ -293,8 +293,12 @@ class Painter {
     _getCanvasDimensions() {
         const currentCanvas = this.turtle.ctx.canvas;
 
-        // Update cache if canvas reference changed or not yet cached
-        if (this._cachedCanvas !== currentCanvas) {
+        // Canvas dimensions can change without replacing the canvas element.
+        if (
+            this._cachedCanvas !== currentCanvas ||
+            this._cachedCanvasWidth !== currentCanvas.width ||
+            this._cachedCanvasHeight !== currentCanvas.height
+        ) {
             this._cachedCanvas = currentCanvas;
             this._cachedCanvasWidth = currentCanvas.width;
             this._cachedCanvasHeight = currentCanvas.height;

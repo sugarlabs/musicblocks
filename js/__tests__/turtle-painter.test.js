@@ -1692,13 +1692,21 @@ describe("Additional Robustness & Missing Coverage Tests", () => {
         painter._cachedCanvasWidth = 999;
         painter._cachedCanvasHeight = 999;
         const dims2 = painter._getCanvasDimensions();
-        expect(dims2).toEqual({ width: 999, height: 999 });
+        expect(dims2).toEqual({ width: 800, height: 600 });
 
         const newCanvas = { width: 1200, height: 1000 };
         mockTurtle.ctx.canvas = newCanvas;
         const dims3 = painter._getCanvasDimensions();
         expect(dims3).toEqual({ width: 1200, height: 1000 });
         expect(painter._cachedCanvas).toBe(newCanvas);
+    });
+
+    test("canvas dimensions update when the same canvas is resized", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas.width = 1200;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 600 });
+        mockTurtle.ctx.canvas.height = 730;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 730 });
     });
 
     test("doForward with wrap ON and negative steps wrapping backwards out of bounds", () => {
