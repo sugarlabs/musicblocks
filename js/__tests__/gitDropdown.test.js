@@ -719,7 +719,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
 
         test("_restoreCommit loads project blocks into workspace", async () => {
-            const projectData = [["start", [0, 0], null]];
+            const projectData = [[0, "start", 0, 0, [null, null]]];
 
             await gitDropdown._restoreCommit({
                 sha: "target-sha-123",
@@ -905,12 +905,12 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         test("keeps the Time Travel position of each project", async () => {
             const drums = { ...guitar, projectId: "drums", repoName: "drum-beat" };
             useProject(guitar);
-            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: {} });
+            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: [] });
             useProject(drums);
             await gitDropdown._restoreCommit({
                 sha: "groove-sha",
                 message: "Groove",
-                projectData: {}
+                projectData: []
             });
             useProject(guitar);
 
@@ -1497,7 +1497,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._restoreCommit({
                 sha: null,
                 message: "Add metaData.json",
-                projectData: { blocks: [] }
+                projectData: []
             });
 
             expect(toast).toHaveBeenCalledWith('[Traveled back to: "[Start point]"] ✔', "success");
