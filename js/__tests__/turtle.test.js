@@ -801,6 +801,37 @@ describe("Turtle.TurtleModel", () => {
             expect(startBlock.overrideName).toBe("");
             expect(startBlock.collapseText.text).toBe("");
         });
+
+        it("renames without throwing when start block has not been collapsed (collapseText is null)", () => {
+            const startBlock = {
+                overrideName: "",
+                collapseText: null,
+                value: null,
+                regenerateArtwork: jest.fn()
+            };
+            const model = new Turtle.TurtleModel(activity, 0, "old", turtles, startBlock);
+
+            expect(() => model.rename("Mr. Mouse")).not.toThrow();
+            expect(model._name).toBe("Mr. Mouse");
+            expect(startBlock.overrideName).toBe("Mr. Mouse");
+            expect(startBlock.collapseText).toBeNull();
+            expect(startBlock.regenerateArtwork).toHaveBeenCalledWith(false);
+            expect(startBlock.value).toBe(4);
+        });
+
+        it("renames without throwing when start block collapseText is undefined", () => {
+            const startBlock = {
+                overrideName: "",
+                value: null,
+                regenerateArtwork: jest.fn()
+            };
+            const model = new Turtle.TurtleModel(activity, 0, "old", turtles, startBlock);
+
+            expect(() => model.rename("Mr. Mouse")).not.toThrow();
+            expect(model._name).toBe("Mr. Mouse");
+            expect(startBlock.overrideName).toBe("Mr. Mouse");
+            expect(startBlock.collapseText).toBeUndefined();
+        });
     });
 });
 
@@ -1364,6 +1395,44 @@ describe("Turtle.TurtleView", () => {
 
             expect(view.activity.artworkRevision).toBe(0);
         });
+
+        it("safely converts a dictionary defining a toString key and allows execution to continue", () => {
+            const view = makeView();
+            const dictWithToString = { toString: "not-a-function", key: "value" };
+
+            expect(() => view.doShowText(20, dictWithToString)).not.toThrow();
+            expect(() => view.doShowText(20, "after")).not.toThrow();
+
+            expect(view._media).toHaveLength(2);
+            expect(view._media[0].text).toBe("[object Object]");
+            expect(view._media[1].text).toBe("after");
+        });
+
+        it("safely handles null-prototype dictionaries and arrays whose elements override toString", () => {
+            const view = makeView();
+            const nullProto = Object.create(null);
+            nullProto.toString = null;
+
+            expect(() => view.doShowText(20, nullProto)).not.toThrow();
+            expect(() => view.doShowText(20, [1, { toString: "bad" }])).not.toThrow();
+
+            expect(view._media).toHaveLength(2);
+            expect(view._media[0].text).toBe("[object Object]");
+            expect(view._media[1].text).toBe("[object Array]");
+        });
+
+        it("ignores undefined text and null/object size without throwing", () => {
+            const view = makeView();
+            view.activity.artworkRevision = 0;
+
+            expect(() => view.doShowText(20, undefined)).not.toThrow();
+            expect(() => view.doShowText(null, "hi")).not.toThrow();
+            expect(() => view.doShowText({ toString: "bad" }, "hi")).not.toThrow();
+
+            expect(view.turtles.stage.addChild).not.toHaveBeenCalled();
+            expect(view._media).toEqual([]);
+            expect(view.activity.artworkRevision).toBe(0);
+        });
     });
 
     describe("doShowImage", () => {
@@ -1680,6 +1749,57 @@ describe("Turtle.TurtleView", () => {
 
             expect(view._media).toHaveLength(1);
             expect(view._media[0].source).toBe(secondImage);
+        });
+
+        it("does not fall back to static image when stopAll() cancels an in-flight GIF load", async () => {
+            const view = withImageMembers(makeView());
+            let resolveCreate;
+            const gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            const pending = view.doShowImage(64, "dance.gif");
+            gifAnimator.generation += 1;
+            resolveCreate(null);
+            await pending;
+
+            expect(images).toHaveLength(0);
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+        });
+
+        it("ignores a pending static image when stopAll() increments generation, while allowing later loads", async () => {
+            const view = withImageMembers(makeView());
+            const gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => false),
+                createAnimation: jest.fn(),
+                stopAnimation: jest.fn()
+            };
+            view.activity.gifAnimator = gifAnimator;
+
+            await view.doShowImage(55, "first.png");
+            gifAnimator.generation += 1;
+            images[0].onload();
+
+            expect(view.imageContainer.addChild).not.toHaveBeenCalled();
+            expect(view._media).toHaveLength(0);
+
+            await view.doShowImage(55, "second.png");
+            images[1].onload();
+
+            expect(view.imageContainer.addChild).toHaveBeenCalledTimes(1);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0].source).toBe(images[1]);
         });
     });
 

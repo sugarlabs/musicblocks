@@ -6,7 +6,7 @@
 
 // Initialize modules
 // Importing specific gulp API functions lets us write them below as series() instead of gulp.series()
-const { src, dest, watch, series, parallel } = require("gulp");
+const { src, dest, watch, parallel } = require("gulp");
 // Importing all the Gulp-related packages we want to use
 const sourcemaps = require("gulp-sourcemaps");
 const sass = require("gulp-sass")(require("sass"));
@@ -18,12 +18,10 @@ const autoprefixer = require("autoprefixer");
 const cssnano = require("cssnano");
 const replace = require("gulp-replace");
 const minifyCSS = require("gulp-clean-css");
-const gulp = require("gulp");
-const prettier = require("gulp-prettier");
 
 // File paths
 const files = {
-    jsPath: "js/**/*.js",
+    jsPath: ["js/**/*.js", "!js/**/__tests__/**", "!js/**/*.test.js"],
     cssPath: "css/*.css",
     sassPath: "css/*.sass",
     vendorPath: [
@@ -47,12 +45,12 @@ const sassTask = () => {
 const cssTask = () => {
     return src(files.cssPath)
         .pipe(minifyCSS({ compatibility: "ie8" }))
-        .pipe(gulp.dest("dist/css"));
+        .pipe(dest("dist/css"));
 };
 
 // JS task: concatenates and uglifies JS files to app.min.js
 const jsTask = () => {
-    return src([files.jsPath])
+    return src(files.jsPath)
         .pipe(concat("app.min.js"))
         .pipe(
             babel({
@@ -65,7 +63,9 @@ const jsTask = () => {
 
 // Vendor task: concatenates vendor libraries into vendor.min.js
 const vendorTask = () => {
-    return src(files.vendorPath).pipe(concat("vendor.min.js")).pipe(dest("dist"));
+    return src(files.vendorPath)
+        .pipe(concat("vendor.min.js", { newLine: "\n" }))
+        .pipe(dest("dist"));
 };
 
 // Cachebust
@@ -76,43 +76,21 @@ const cacheBustTask = () => {
         .pipe(dest("."));
 };
 
-//This gulp task formats the js files
-
-const prettify = () => {
-    return gulp
-        .src(files.jsPath)
-        .pipe(
-            prettier({
-                singleQuote: true,
-                trailingComma: "all"
-            })
-        )
-        .pipe(gulp.dest("./dist/js"));
-};
-
-//to check whether or not files adhere to Prettier's formatting
-
-const validate = () => {
-    return gulp.src(files.jsPath).pipe(prettier.check({ singleQuote: true, trailingComma: "all" }));
-};
-
-// Watch task: watch SASS , CSS and JS files for changes
-// If any change, run sass, css and js tasks simultaneously
+// Watch task: watch SASS, CSS and JS files for changes
 const watchTask = () => {
     return watch(
-        [files.jsPath, files.cssPath, files.sassPath],
+        [...files.jsPath, files.cssPath, files.sassPath],
         parallel(jsTask, cssTask, sassTask)
     );
 };
 
-// Export the default Gulp task so it can be run
-// Runs the sass ,css and js tasks simultaneously
-// then runs prettify, cacheBust, validate, then starts watch (long-running)
+// Non-blocking production build: currently rebuilds dist/vendor.min.js from
+// npm dependencies (index.html loads dist/css/* directly from committed files
+// and loads js/ via RequireJS rather than dist/app.min.js).
+const build = vendorTask;
+
 exports.vendorTask = vendorTask;
-exports.default = series(
-    parallel(vendorTask, jsTask, cssTask, sassTask),
-    prettify,
-    cacheBustTask,
-    validate,
-    watchTask
-);
+exports.cacheBustTask = cacheBustTask;
+exports.watch = watchTask;
+exports.build = build;
+exports.default = build;

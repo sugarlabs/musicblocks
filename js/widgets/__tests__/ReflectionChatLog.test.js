@@ -22,6 +22,7 @@ const { escapeHTML, isSafeUrl } = require("../../utils/utils");
 global.escapeHTML = escapeHTML;
 global.isSafeUrl = isSafeUrl;
 global._ = text => text;
+global.announceToScreenReader = jest.fn();
 global.ManagedTimer = require("../../utils/ManagedTimer.js");
 global.DOMPurify = require("../../../lib/purify.min.js");
 
@@ -101,6 +102,7 @@ describe("ReflectionChatLog", () => {
             const dots = () => reflection.dotsContainer.textContent;
 
             expect(reflection.typingDiv.firstChild.textContent).toBe("Reading code");
+            expect(reflection.dotsContainer.getAttribute("aria-hidden")).toBe("true");
             expect(dots()).toBe("");
             jest.advanceTimersByTime(500);
             expect(dots()).toBe(".");

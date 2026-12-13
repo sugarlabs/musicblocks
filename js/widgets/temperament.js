@@ -21,13 +21,13 @@
 
     TemperamentUI, _, addTemperamentToDictionary, buildScale,
     deleteTemperamentFromList, docById, FLAT, getNoteFromInterval,
-    getOctaveRatio, getTemperament, getTemperamentKeys, getTemperamentsList,
+    getTemperament, getTemperamentKeys, getTemperamentsList,
     getTemperamentRatio, isCustomTemperament, isUnsafeObjectKey, last,
     normalizeNoteAccidentals, parseNoteString, pitchToFrequency, platformColor,
-    PREVIEWVOLUME, rationalToFraction, setOctaveRatio, SHARP, Singer,
+    PREVIEWVOLUME, rationalToFraction, SHARP, Singer,
     TuningFormats, updateTemperaments, frequencyToPitch, clampNumber,
     ManagedTimer, readTextFile, downloadTextFile, createSharePopup,
-    closeSharePopup, stripMicrotonalPrefix
+    closeSharePopup, stripMicrotonalPrefix, announceToScreenReader
 */
 
 /* exported TemperamentWidget, deviationColor, deviationFrom12EDO, largestGapMid */
@@ -590,7 +590,7 @@ function TemperamentWidget() {
         const canvas = document.createElement("canvas");
         canvas.width = canvasSize;
         canvas.height = canvasSize;
-        canvas.style.width = "100%";
+        canvas.classList.add("mb-w-full");
         canvas.style.maxWidth = canvasSize + "px";
         canvas.style.display = "block";
         canvas.style.margin = "0 auto";
@@ -778,12 +778,12 @@ function TemperamentWidget() {
 
         // ── Table ──
         const tableDiv = document.createElement("div");
-        tableDiv.style.width = "100%";
+        tableDiv.classList.add("mb-w-full");
         tableDiv.style.marginTop = "8px";
         temperamentTableDiv.appendChild(tableDiv);
 
         const table = document.createElement("table");
-        table.style.width = "100%";
+        table.classList.add("mb-w-full");
         table.style.borderCollapse = "collapse";
         table.style.fontSize = "12px";
         tableDiv.appendChild(table);
@@ -801,7 +801,7 @@ function TemperamentWidget() {
             th.textContent = h;
             th.style.border = "1px solid var(--color-border-secondary, #333)";
             th.style.padding = "6px 8px";
-            th.style.textAlign = "center";
+            th.classList.add("mb-text-center");
             th.style.backgroundColor = "var(--color-bg-tertiary, #2a2a3e)";
             th.style.color = "var(--color-text-secondary, #ccc)";
             th.style.fontWeight = "bold";
@@ -830,7 +830,7 @@ function TemperamentWidget() {
             el.style.color = "var(--color-text-primary, #e0e0e0)";
             el.style.border = "1px solid var(--color-border-primary, #555)";
             el.style.borderRadius = "3px";
-            el.style.textAlign = "center";
+            el.classList.add("mb-text-center");
         };
         const _makeEditable = (td, i, getPrev, getNext, getCur, opts, onCommit) => {
             td.style.cursor = _isLocked(i) ? "default" : "text";
@@ -918,7 +918,7 @@ function TemperamentWidget() {
                 for (const td of [tdName, tdStep, tdFreq, tdCents, tdRatio]) {
                     td.style.border = "1px solid var(--color-border-secondary, #333)";
                     td.style.padding = "6px 8px";
-                    td.style.textAlign = "center";
+                    td.classList.add("mb-text-center");
                     td.style.backgroundColor = bgColor;
                     tr.appendChild(td);
                 }
@@ -1052,7 +1052,7 @@ function TemperamentWidget() {
 
         const hint = document.createElement("div");
         hint.textContent = _("scroll for all") + " " + that.pitchNumber + " " + _("pitches");
-        hint.style.textAlign = "center";
+        hint.classList.add("mb-text-center");
         hint.style.fontSize = "11px";
         hint.style.color = "var(--color-text-tertiary, #777)";
         hint.style.marginTop = "4px";
@@ -1812,7 +1812,6 @@ function TemperamentWidget() {
         addTemperamentToDictionary(name, entry);
         updateTemperaments();
         Singer.clearPitchToFrequencyCache();
-        setOctaveRatio(ratios[pitchNumber]);
 
         this._logo.customTemperamentDefined = true;
         this.activity.blocks.protoBlockDict["custompitch"].hidden = false;
@@ -1927,8 +1926,6 @@ function TemperamentWidget() {
             }
         }
 
-        setOctaveRatio(this.powerBase);
-
         const startPitchParsed = parseNoteString(this._logo.synth.startingPitch);
         const note = startPitchParsed[0];
         const octave = startPitchParsed[1];
@@ -1943,6 +1940,7 @@ function TemperamentWidget() {
         const value = this.activity.blocks.findUniqueTemperamentName(this.inTemperament);
         // Change from temporary "custom" to "custom1" or "custom2" ...
         this.inTemperament = value;
+        const octaveFraction = rationalToFraction(this.powerBase);
         const newStack = [
             [
                 0,
@@ -1962,14 +1960,8 @@ function TemperamentWidget() {
             [4, ["number", { value: this.frequencies[0] }], 0, 0, [2]],
             [5, ["octavespace"], 0, 0, [2, 6, 9]],
             [6, ["divide"], 0, 0, [5, 7, 8]],
-            // Cache rationalToFraction result to avoid duplicate calls
-            ...(function () {
-                const octaveFraction = rationalToFraction(getOctaveRatio());
-                return [
-                    [7, ["number", { value: octaveFraction[0] }], 0, 0, [6]],
-                    [8, ["number", { value: octaveFraction[1] }], 0, 0, [6]]
-                ];
-            })(),
+            [7, ["number", { value: octaveFraction[0] }], 0, 0, [6]],
+            [8, ["number", { value: octaveFraction[1] }], 0, 0, [6]],
             [9, "vspace", 0, 0, [5, 10]]
         ];
         let previousBlock = 9;
@@ -2215,6 +2207,7 @@ function TemperamentWidget() {
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.show();
+        announceToScreenReader(_("Temperament opened"));
 
         widgetWindow.getWidgetBody().append(temperamentTableDiv);
         widgetWindow.getWidgetBody().style.height = "500px";
@@ -2244,6 +2237,7 @@ function TemperamentWidget() {
             TemperamentUI._removeWheelIfPresent("wheelDiv3", that.wheel);
             TemperamentUI._removeWheelIfPresent("wheelDiv4", that.wheel1);
 
+            announceToScreenReader(_("Temperament closed"));
             this.destroy();
         };
 

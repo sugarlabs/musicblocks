@@ -108,10 +108,13 @@ describe("SamplerFiles", () => {
 
             if (accepted) {
                 expect(widget.sampleName).toBe("sample.wav");
+                expect(widget._isRecordedSample).toBe(false);
+                expect(widget._sampleSelectionRevision).toBe(1);
                 expect(widget._addSample).toHaveBeenCalledTimes(1);
                 expect(widget.activity.errorMsg).not.toHaveBeenCalled();
             } else {
                 expect(widget._addSample).not.toHaveBeenCalled();
+                expect(widget._sampleSelectionRevision).toBeUndefined();
                 expect(widget.activity.errorMsg).toHaveBeenCalledWith(
                     "Upload failed: Sample is not a .wav file.",
                     undefined
@@ -120,5 +123,165 @@ describe("SamplerFiles", () => {
         } finally {
             global.FileReader = originalFileReader;
         }
+    });
+
+    describe("upload ordering and read failures", () => {
+        let originalFileReader;
+        let readers;
+
+        beforeEach(() => {
+            originalFileReader = global.FileReader;
+            readers = [];
+            global.FileReader = class {
+                constructor() {
+                    readers.push(this);
+                }
+
+                readAsDataURL() {}
+            };
+        });
+
+        afterEach(() => {
+            global.FileReader = originalFileReader;
+        });
+
+        const makeUploadWidget = () => {
+            const widget = makeWidget();
+            widget.activity = { errorMsg: jest.fn() };
+            widget._addSample = jest.fn();
+            return widget;
+        };
+
+        test("ignores a slower earlier upload that finishes after a newer one", () => {
+            const widget = makeUploadWidget();
+
+            widget.handleFiles({ name: "old.wav", type: "audio/wav" });
+            widget.handleFiles({ name: "new.wav", type: "audio/wav" });
+            expect(readers).toHaveLength(2);
+
+            // The newer selection finishes first.
+            readers[1].result = "data:audio/wav;base64,TkVX";
+            readers[1].onload();
+
+            // The older read finishes last and must not overwrite it.
+            readers[0].result = "data:audio/wav;base64,T0xE";
+            readers[0].onload();
+
+            expect(widget.sampleName).toBe("new.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,TkVX");
+            expect(widget._addSample).toHaveBeenCalledTimes(1);
+        });
+
+        test("keeps the existing sample when a superseded upload finishes first", () => {
+            const widget = makeUploadWidget();
+            widget.sampleName = "keep.wav";
+            widget.sampleData = "data:audio/wav;base64,S0VFUA==";
+
+            widget.handleFiles({ name: "old.wav", type: "audio/wav" });
+            widget.handleFiles({ name: "new.wav", type: "audio/wav" });
+
+            // The older read finishes while the newer selection is still pending.
+            readers[0].result = "data:audio/wav;base64,T0xE";
+            readers[0].onload();
+
+            expect(widget.sampleName).toBe("keep.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,S0VFUA==");
+            expect(widget._addSample).not.toHaveBeenCalled();
+
+            // Failing the pending upload must not touch the existing sample either.
+            readers[1].onerror();
+
+            expect(widget.sampleName).toBe("keep.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,S0VFUA==");
+            expect(widget._addSample).not.toHaveBeenCalled();
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Upload failed: Could not read the sample file.",
+                undefined
+            );
+        });
+
+        test("ignores an empty drop without invalidating a pending read", () => {
+            const widget = makeUploadWidget();
+
+            widget.handleFiles({ name: "valid.wav", type: "audio/wav" });
+            expect(() =>
+                widget._dropHandler({
+                    preventDefault: jest.fn(),
+                    dataTransfer: { files: [] }
+                })
+            ).not.toThrow();
+            expect(readers).toHaveLength(1);
+
+            readers[0].result = "data:audio/wav;base64,VkFMSUQ=";
+            readers[0].onload();
+
+            expect(widget.sampleName).toBe("valid.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,VkFMSUQ=");
+            expect(widget._addSample).toHaveBeenCalledTimes(1);
+        });
+
+        test("reports a failed read without changing the current sample", () => {
+            const widget = makeUploadWidget();
+            widget.sampleName = "keep.wav";
+            widget.sampleData = "data:audio/wav;base64,S0VFUA==";
+
+            widget.handleFiles({ name: "broken.wav", type: "audio/wav" });
+            readers[0].onerror();
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Upload failed: Could not read the sample file.",
+                undefined
+            );
+            expect(widget.sampleName).toBe("keep.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,S0VFUA==");
+            expect(widget._addSample).not.toHaveBeenCalled();
+        });
+
+        test("reports an aborted read", () => {
+            const widget = makeUploadWidget();
+            widget.sampleName = "keep.wav";
+            widget.sampleData = "data:audio/wav;base64,S0VFUA==";
+
+            widget.handleFiles({ name: "cancelled.wav", type: "audio/wav" });
+            readers[0].onabort();
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Upload failed: Reading the sample file was aborted.",
+                undefined
+            );
+            expect(widget.sampleName).toBe("keep.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,S0VFUA==");
+            expect(widget._addSample).not.toHaveBeenCalled();
+        });
+
+        test("ignores errors from an upload superseded by a newer selection", () => {
+            const widget = makeUploadWidget();
+
+            widget.handleFiles({ name: "old.wav", type: "audio/wav" });
+            widget.handleFiles({ name: "new.wav", type: "audio/wav" });
+
+            readers[0].onerror();
+            readers[0].onabort();
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
+
+        test("ignores a pending upload after a recording selection invalidates it", () => {
+            const widget = makeUploadWidget();
+            widget.sampleName = "recorded.wav";
+            widget.sampleData = "data:audio/wav;base64,UkVDT1JERUQ=";
+
+            widget.handleFiles({ name: "pending.wav", type: "audio/wav" });
+            // SamplerUI bumps this counter when a recording is selected or stopped.
+            widget._latestSampleUpload = (widget._latestSampleUpload || 0) + 1;
+
+            readers[0].result = "data:audio/wav;base64,UEVORElORw==";
+            readers[0].onload();
+
+            expect(widget.sampleName).toBe("recorded.wav");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,UkVDT1JERUQ=");
+            expect(widget._addSample).not.toHaveBeenCalled();
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+        });
     });
 });

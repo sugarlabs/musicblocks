@@ -44,36 +44,69 @@
  * @returns {void}
  */
 function setupVolumeActions(activity) {
+    const normalizeDrumName = name =>
+        name
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, " ")
+            .trim();
+
     const resolveSynthName = synthname => {
         if (synthname === DEFAULTVOICE || synthname === _(DEFAULTVOICE)) return DEFAULTVOICE;
         if (synthname === "custom" || synthname === _("custom")) return "custom";
         if (typeof synthname !== "string") return null;
 
-        const normalizedSynthName = synthname.toLowerCase();
+        const trimmed = synthname.trim();
+        if (!trimmed) return null;
 
+        const normalizedSynthName = trimmed.toLowerCase();
         for (const voice in VOICENAMES) {
-            if (VOICENAMES[voice][0].toLowerCase() === normalizedSynthName) {
-                return VOICENAMES[voice][1];
-            }
-            if (VOICENAMES[voice][1].toLowerCase() === normalizedSynthName) {
-                return VOICENAMES[voice][1];
+            const entry = VOICENAMES[voice];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0].trim().toLowerCase() : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1].trim().toLowerCase() : "";
+            if (
+                (displayName && displayName === normalizedSynthName) ||
+                (technicalName && technicalName === normalizedSynthName)
+            ) {
+                return entry[1];
             }
         }
 
-        for (const drum in DRUMNAMES) {
-            const displayName = DRUMNAMES[drum][0];
-            const technicalName = DRUMNAMES[drum][1];
+        const normalizedDrum = normalizeDrumName(trimmed);
+        if (!normalizedDrum) return null;
 
-            if (displayName.replace("-", " ") === synthname) {
+        for (const drum in DRUMNAMES) {
+            const entry = DRUMNAMES[drum];
+            if (!entry) continue;
+            const displayName = typeof entry[0] === "string" ? entry[0] : "";
+            const technicalName = typeof entry[1] === "string" ? entry[1] : "";
+            const normDisplay = displayName ? normalizeDrumName(displayName) : "";
+            const normTech = technicalName ? normalizeDrumName(technicalName) : "";
+
+            if (normDisplay && normDisplay === normalizedDrum) {
                 return technicalName;
             }
 
-            if (technicalName.replace("-", " ") === synthname) {
-                return synthname;
+            if (normTech && normTech === normalizedDrum) {
+                if (technicalName.replace("-", " ") === synthname) {
+                    return synthname;
+                }
+                return technicalName;
             }
         }
 
         return null;
+    };
+
+    const cleanupTurtleListener = (tur, listenerName, listener) => {
+        if (activity.logo?.stage && typeof activity.logo.stage.removeEventListener === "function") {
+            activity.logo.stage.removeEventListener(listenerName, listener, false);
+        }
+
+        if (tur?.listeners && tur.listeners[listenerName] === listener) {
+            delete tur.listeners[listenerName];
+        }
     };
 
     Singer.VolumeActions = class {
@@ -106,7 +139,7 @@ function setupVolumeActions(activity) {
 
             tur.singer.inCrescendo.push(true);
 
-            const listenerName = "_crescendo_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("crescendo", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -114,7 +147,12 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
                 if (tur.singer.justCounting.length === 0) {
                     activity.logo.notation.notationEndCrescendo(
                         turtle,
@@ -180,7 +218,7 @@ function setupVolumeActions(activity) {
                 activity.logo.notation.notationBeginArticulation(turtle);
             }
 
-            const listenerName = "_articulation_" + turtle + "_" + blk;
+            const listenerName = activity.logo.constructListenerName("articulation", blk, turtle);
             if (blk !== undefined && blk in activity.blocks.blockList) {
                 activity.logo.setDispatchBlock(blk, turtle, listenerName);
             } else if (typeof MusicBlocks !== "undefined" && MusicBlocks.isRun) {
@@ -188,7 +226,12 @@ function setupVolumeActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
+            let cleanedUp = false;
             const __listener = () => {
+                if (cleanedUp) return;
+                cleanedUp = true;
+                cleanupTurtleListener(tur, listenerName, __listener);
+
                 for (const synth of synthList) {
                     tur.singer.synthVolume[synth].pop();
                     Singer.setSynthVolume(

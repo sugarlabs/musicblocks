@@ -31,6 +31,7 @@ const Blocks = jest.requireActual("../../blocks");
 
 global._ = s => s;
 global.NOINPUTERRORMSG = "NO_INPUT";
+global.NANERRORMSG = "Not a number.";
 global.DEFAULTDRUM = "kick";
 global.DEFAULTBLOCKSCALE = 1.0;
 global.last = arr => (arr && arr.length > 0 ? arr[arr.length - 1] : null);
@@ -369,6 +370,23 @@ describe("RhythmBlocks", () => {
     });
 
     describe("NewSwing2Block", () => {
+        test("handles zero swing value", () => {
+            const block = getBlock("newswing2");
+            block.flow([0, 1 / 8, true], logo, 0, 10);
+
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Swing value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                1 / 24,
+                1 / 8,
+                0,
+                10
+            );
+        });
+
         test("calls addSwing with valid arguments", () => {
             const block = getBlock("newswing2");
             block.flow([1 / 24, 1 / 8, true], logo, 0, 10);
@@ -398,7 +416,11 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newswing2");
             block.flow([1 / 24, 0, true], logo, 0, 10);
 
-            expect(activity.errorMsg).toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Note value must be greater than 0.",
+                10
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(global.NOINPUTERRORMSG, 10);
             expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
                 1 / 24,
                 1 / 8,
@@ -515,6 +537,36 @@ describe("RhythmBlocks", () => {
 
             expect(turtle.singer.skipIndex).toBe(4);
             expect(logo.setTurtleListener).not.toHaveBeenCalled();
+        });
+
+        test.each([NaN, Infinity, -Infinity])(
+            "rejects non-finite skip value %p without corrupting skipFactor or registering listeners",
+            badValue => {
+                turtle.singer.skipFactor = 1;
+                turtle.singer.skipIndex = 4;
+
+                const result = getBlock("skipnotes").flow([badValue, true], logo, 0, 10);
+
+                expect(result).toBeUndefined();
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(turtle.singer.skipFactor).toBe(1);
+                expect(turtle.singer.skipIndex).toBe(4);
+                expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+                expect(logo.setTurtleListener).not.toHaveBeenCalled();
+            }
+        );
+
+        test("subsequent valid skip clamp continues skipping notes after a non-finite clamp", () => {
+            turtle.singer.skipFactor = 1;
+            turtle.singer.skipIndex = 0;
+
+            getBlock("skipnotes").flow([Infinity, true], logo, 0, 10);
+            expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+            expect(turtle.singer.skipFactor).toBe(1);
+
+            const silenced = runClamp(2, 4);
+            expect(silenced).toEqual([false, true, true, false]);
+            expect(turtle.singer.skipFactor).toBe(1);
         });
     });
 
@@ -734,6 +786,14 @@ describe("RhythmBlocks", () => {
                 5
             );
         });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("osctime");
+            const result = block.flow([0.25, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
     });
 
     describe("NewSwingBlock", () => {
@@ -809,6 +869,14 @@ describe("RhythmBlocks", () => {
             block.flow([0.5, 1], logo, 0, 5, null);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "note", 0, 5);
         });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("note");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
     });
 
     describe("NewNoteBlock", () => {
@@ -844,6 +912,22 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newnote");
             block.flow([0.5, 1], logo, 0, 5, null);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "newnote", 0, 5);
+        });
+
+        test("flow queues no child flow when playNote rejects the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(false);
+            const block = getBlock("newnote");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([null, 0]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
+        });
+
+        test("flow queues the child flow when playNote accepts the note", () => {
+            global.Singer.RhythmActions.playNote.mockReturnValue(true);
+            const block = getBlock("newnote");
+            const result = block.flow([0.5, 1], logo, 0, 5, null);
+            expect(result).toEqual([1, 1]);
+            global.Singer.RhythmActions.playNote.mockReturnValue(undefined);
         });
     });
 

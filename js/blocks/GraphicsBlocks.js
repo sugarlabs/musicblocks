@@ -337,7 +337,12 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 2) {
-                if (typeof args[0] === "string" || typeof args[1] === "string") {
+                if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (logo.inMatrix) {
                     recordMatrixRow(logo, blk, [args[0], args[1]]);
@@ -448,7 +453,12 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 2) {
-                if (typeof args[0] === "string" || typeof args[1] === "string") {
+                if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (tur.singer.inNoteBlock.length > 0) {
                     tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
@@ -499,7 +509,12 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 2) {
-                if (typeof args[0] === "string" || typeof args[1] === "string") {
+                if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (tur.singer.inNoteBlock.length > 0) {
                     tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
@@ -546,7 +561,12 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 2) {
-                if (typeof args[0] === "string" || typeof args[1] === "string") {
+                if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (tur.singer.inNoteBlock.length > 0) {
                     tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
@@ -625,7 +645,17 @@ function setupGraphicsBlocks(activity) {
             const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
 
             if (args.length === 2) {
-                if ((args[1] > 5000 || args[1] < -5000) && (isWrap === false || isWrap === null)) {
+                if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                } else if (
+                    (args[1] > 5000 || args[1] < -5000) &&
+                    (isWrap === false || isWrap === null)
+                ) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
@@ -635,22 +665,18 @@ function setupGraphicsBlocks(activity) {
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
                     );
+                } else if (logo.inMatrix) {
+                    recordMatrixRow(logo, blk, [args[0], args[1]]);
+                } else if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
-                    if (typeof args[0] === "string" || typeof args[1] === "string") {
-                        activity.errorMsg(NANERRORMSG, blk);
-                    } else if (logo.inMatrix) {
-                        recordMatrixRow(logo, blk, [args[0], args[1]]);
-                    } else if (tur.singer.inNoteBlock.length > 0) {
-                        tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+                    if (tur.singer.suppressOutput) {
+                        const savedPenState = tur.painter.penState;
+                        tur.painter.penState = false;
+                        tur.painter.doArc(args[0], args[1]);
+                        tur.painter.penState = savedPenState;
                     } else {
-                        if (tur.singer.suppressOutput) {
-                            const savedPenState = tur.painter.penState;
-                            tur.painter.penState = false;
-                            tur.painter.doArc(args[0], args[1]);
-                            tur.painter.penState = savedPenState;
-                        } else {
-                            tur.painter.doArc(args[0], args[1]);
-                        }
+                        tur.painter.doArc(args[0], args[1]);
                     }
                 }
             }
@@ -703,7 +729,7 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 1) {
-                if (typeof args[0] === "string") {
+                if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (logo.inMatrix) {
                     recordMatrixRow(logo, blk, args[0]);
@@ -769,6 +795,13 @@ function setupGraphicsBlocks(activity) {
 
             if (args.length === 2) {
                 if (
+                    typeof args[0] === "string" ||
+                    typeof args[1] === "string" ||
+                    !Number.isFinite(args[0]) ||
+                    !Number.isFinite(args[1])
+                ) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                } else if (
                     (args[0] > 5000 || args[1] > 5000 || args[0] < -5000 || args[1] < -5000) &&
                     (isWrap === false || isWrap === null)
                 ) {
@@ -784,22 +817,18 @@ function setupGraphicsBlocks(activity) {
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
                     );
+                } else if (logo.inMatrix) {
+                    recordMatrixRow(logo, blk, [args[0], args[1]]);
+                } else if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
-                    if (typeof args[0] === "string" || typeof args[1] === "string") {
-                        activity.errorMsg(NANERRORMSG, blk);
-                    } else if (logo.inMatrix) {
-                        recordMatrixRow(logo, blk, [args[0], args[1]]);
-                    } else if (tur.singer.inNoteBlock.length > 0) {
-                        tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+                    if (tur.singer.suppressOutput) {
+                        const savedPenState = tur.painter.penState;
+                        tur.painter.penState = false;
+                        tur.painter.doSetXY(args[0], args[1]);
+                        tur.painter.penState = savedPenState;
                     } else {
-                        if (tur.singer.suppressOutput) {
-                            const savedPenState = tur.painter.penState;
-                            tur.painter.penState = false;
-                            tur.painter.doSetXY(args[0], args[1]);
-                            tur.painter.penState = savedPenState;
-                        } else {
-                            tur.painter.doSetXY(args[0], args[1]);
-                        }
+                        tur.painter.doSetXY(args[0], args[1]);
                     }
                 }
             }
@@ -861,7 +890,7 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 1) {
-                if (typeof args[0] === "string") {
+                if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (logo.inMatrix) {
                     recordMatrixRow(logo, blk, args[0]);
@@ -936,7 +965,7 @@ function setupGraphicsBlocks(activity) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
             if (args.length === 1) {
-                if (typeof args[0] === "string") {
+                if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
                     activity.errorMsg(NANERRORMSG, blk);
                 } else if (logo.inMatrix) {
                     recordMatrixRow(logo, blk, args[0]);
@@ -1008,7 +1037,12 @@ function setupGraphicsBlocks(activity) {
             const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
 
             if (args.length === 1) {
-                if ((args[0] > 5000 || args[0] < -5000) && (isWrap === false || isWrap === null)) {
+                if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                } else if (
+                    (args[0] > 5000 || args[0] < -5000) &&
+                    (isWrap === false || isWrap === null)
+                ) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
@@ -1018,22 +1052,18 @@ function setupGraphicsBlocks(activity) {
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
                     );
+                } else if (logo.inMatrix) {
+                    recordMatrixRow(logo, blk, args[0]);
+                } else if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
-                    if (typeof args[0] === "string") {
-                        activity.errorMsg(NANERRORMSG, blk);
-                    } else if (logo.inMatrix) {
-                        recordMatrixRow(logo, blk, args[0]);
-                    } else if (tur.singer.inNoteBlock.length > 0) {
-                        tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+                    if (tur.singer.suppressOutput) {
+                        const savedPenState = tur.painter.penState;
+                        tur.painter.penState = false;
+                        tur.painter.doForward(-args[0]);
+                        tur.painter.penState = savedPenState;
                     } else {
-                        if (tur.singer.suppressOutput) {
-                            const savedPenState = tur.painter.penState;
-                            tur.painter.penState = false;
-                            tur.painter.doForward(-args[0]);
-                            tur.painter.penState = savedPenState;
-                        } else {
-                            tur.painter.doForward(-args[0]);
-                        }
+                        tur.painter.doForward(-args[0]);
                     }
                 }
             }
@@ -1092,7 +1122,12 @@ function setupGraphicsBlocks(activity) {
             const isWrap = activity.turtles.ithTurtle(turtle).painter.wrap;
 
             if (args.length === 1) {
-                if ((args[0] > 5000 || args[0] < -5000) && (isWrap === false || isWrap === null)) {
+                if (typeof args[0] === "string" || !Number.isFinite(args[0])) {
+                    activity.errorMsg(NANERRORMSG, blk);
+                } else if (
+                    (args[0] > 5000 || args[0] < -5000) &&
+                    (isWrap === false || isWrap === null)
+                ) {
                     activity.errorMsg(
                         _("Value must be within -5000 to 5000 when Wrap Mode is off."),
                         blk
@@ -1102,22 +1137,18 @@ function setupGraphicsBlocks(activity) {
                         _("Value must be within -20000 to 20000 when Wrap Mode is on."),
                         blk
                     );
+                } else if (logo.inMatrix) {
+                    recordMatrixRow(logo, blk, args[0]);
+                } else if (tur.singer.inNoteBlock.length > 0) {
+                    tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
                 } else {
-                    if (typeof args[0] === "string") {
-                        activity.errorMsg(NANERRORMSG, blk);
-                    } else if (logo.inMatrix) {
-                        recordMatrixRow(logo, blk, args[0]);
-                    } else if (tur.singer.inNoteBlock.length > 0) {
-                        tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
+                    if (tur.singer.suppressOutput) {
+                        const savedPenState = tur.painter.penState;
+                        tur.painter.penState = false;
+                        tur.painter.doForward(args[0]);
+                        tur.painter.penState = savedPenState;
                     } else {
-                        if (tur.singer.suppressOutput) {
-                            const savedPenState = tur.painter.penState;
-                            tur.painter.penState = false;
-                            tur.painter.doForward(args[0]);
-                            tur.painter.penState = savedPenState;
-                        } else {
-                            tur.painter.doForward(args[0]);
-                        }
+                        tur.painter.doForward(args[0]);
                     }
                 }
             }

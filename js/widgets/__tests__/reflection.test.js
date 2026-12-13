@@ -43,6 +43,7 @@ global.DOMPurify = require("../../../lib/purify.min.js");
 
 // Mock globals
 global._ = str => str;
+global.announceToScreenReader = jest.fn();
 
 // Mock window.widgetWindows and widget
 function createMockWidgetWindow() {
@@ -271,6 +272,13 @@ describe("ReflectionMatrix", () => {
             const body = mockWidgetWindow.getWidgetBody();
             expect(body.style.height).toBe(ReflectionMatrix.OUTERWINDOWHEIGHT);
             expect(body.style.width).toBe(ReflectionMatrix.OUTERWINDOWWIDTH);
+            expect(announceToScreenReader).toHaveBeenCalledWith("Reflection opened");
+            expect(body.style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(body.style.maxHeight).toBe("calc(100vh - 80px)");
+            expect(body.style.boxSizing).toBe("border-box");
+            expect(reflection.chatLog.getAttribute("role")).toBe("log");
+            expect(reflection.chatLog.getAttribute("aria-live")).toBe("polite");
+            expect(reflection.chatLog.getAttribute("aria-label")).toBe("Reflection conversation");
         });
 
         test("Sets up onclose handler", () => {
@@ -389,11 +397,15 @@ describe("ReflectionMatrix", () => {
             mockWidgetWindow.onmaximize();
             expect(body.style.width).toBe("100%");
             expect(body.style.height).toBe("100%");
+            expect(body.style.maxWidth).toBe("");
+            expect(body.style.maxHeight).toBe("");
 
             mockWidgetWindow.isMaximized.mockReturnValue(false);
             mockWidgetWindow.onmaximize();
             expect(body.style.width).toBe(ReflectionMatrix.OUTERWINDOWWIDTH);
             expect(body.style.height).toBe(ReflectionMatrix.OUTERWINDOWHEIGHT);
+            expect(body.style.maxWidth).toBe("calc(100vw - 32px)");
+            expect(body.style.maxHeight).toBe("calc(100vh - 80px)");
         });
 
         test("Opens when the browser blocks localStorage", () => {
@@ -1868,7 +1880,9 @@ describe("ReflectionMatrix", () => {
             reflection.chatHistory = [{ role: "meta", content: "Hi" }];
             reflection.init(mockActivity);
 
+            expect(reflection.chatLog.getAttribute("aria-label")).toBe("[Reflection conversation]");
             expect(reflection.input.placeholder).toBe("[Type a message]");
+            expect(reflection.input.getAttribute("aria-label")).toBe("[Type a message]");
             expect(reflection.inputContainer.querySelector("button").innerText).toBe("[Send]");
         });
 
@@ -1950,6 +1964,7 @@ describe("ReflectionMatrix", () => {
 
             expect(reflection.chatHistory).toHaveLength(10);
             expect(removeSpy).toHaveBeenCalledWith("background");
+            expect(reflection.summaryButton.getAttribute("aria-disabled")).toBe("false");
             global.fetch.mockResolvedValue({
                 json: jest.fn().mockResolvedValue({ response: "Report" })
             });

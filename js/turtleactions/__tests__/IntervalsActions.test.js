@@ -28,6 +28,7 @@ describe("setupIntervalsActions", () => {
 
         global._ = x => x;
         global.NOINPUTERRORMSG = "NOINPUT";
+        global.NANERRORMSG = "Not a number.";
 
         // Mock temperament globals only for this test
         global.isCustomTemperament = jest.fn(() => false);
@@ -377,6 +378,253 @@ describe("setupIntervalsActions", () => {
             const result = Singer.IntervalsActions.GetCurrentInterval(0);
             // SEMITONETOINTERVALMAP[7][4] = "perfect", no lastWord
             expect(result).toBe("perfect");
+        });
+    });
+
+    describe("GetIntervalSemitones", () => {
+        test("calculates correct semitones for standard intervals within one octave", () => {
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "C", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "Db", 0)).toBe(1);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D", 0)).toBe(2);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "Eb", 0)).toBe(3);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "E", 0)).toBe(4);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "F", 0)).toBe(5);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "F#", 0)).toBe(6);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "G", 0)).toBe(7);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "Ab", 0)).toBe(8);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "A", 0)).toBe(9);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "Bb", 0)).toBe(10);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "B", 0)).toBe(11);
+        });
+
+        test("calculates correct semitones across octave boundaries", () => {
+            // B4 up to D5 is a minor third (3 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("B", "D", 0)).toBe(3);
+            // C4 up to C5 is an octave (12 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "C", 1)).toBe(12);
+            // C4 up to D5 is a major ninth (14 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D", 1)).toBe(14);
+            // C4 up to D6 is 2 octaves + major second (26 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D", 2)).toBe(26);
+        });
+
+        test("calculates correct semitones for descending intervals", () => {
+            // G4 down to C4 is a fifth (7 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("G", "C", -1)).toBe(7);
+            // C5 down to C4 is an octave (12 semitones)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "C", -1)).toBe(12);
+        });
+
+        test("defensively handles non-string, empty, or NaN pitch inputs", () => {
+            expect(Singer.IntervalsActions.GetIntervalSemitones(null, "C", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", undefined, 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("", "C", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones(NaN, "C", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", NaN, 0)).toBe(0);
+        });
+
+        test("returns zero when pitch converter mock returns NaN or non-number", () => {
+            global.pitchToNumber.mockReturnValueOnce(NaN);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D", 0)).toBe(0);
+
+            global.pitchToNumber.mockReturnValueOnce("not-a-number");
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D", 0)).toBe(0);
+        });
+
+        test("calculates correct semitones for repeated accidentals such as C### and G###", () => {
+            // C### and G### are both 3 sharps above their natural notes; distance is 7 semitones (fifth)
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C###", "G###", 0)).toBe(7);
+            // Unequal repeated accidentals ensure the third accidental on the destination is counted
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C##", "G###", 0)).toBe(8);
+            // Dbbb and Abbb are both 3 flats below their natural notes; distance is 7 semitones
+            expect(Singer.IntervalsActions.GetIntervalSemitones("Dbbb", "Abbb", 0)).toBe(7);
+        });
+
+        test("calculates correct semitones for asymmetric Unicode double-sharp (𝄪) and double-flat (𝄫)", () => {
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D𝄫", 0)).toBe(0);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "D𝄪", 0)).toBe(4);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C", "F𝄫", 0)).toBe(3);
+            expect(Singer.IntervalsActions.GetIntervalSemitones("C𝄪", "G", 0)).toBe(5);
+        });
+    });
+
+    describe("Microtonal and temperament diatonic interval names in GetCurrentInterval", () => {
+        let originalTemperament;
+        let originalMap;
+        let originalPitchToNumber;
+        let originalGetCurrentEDO;
+
+        beforeEach(() => {
+            originalTemperament = logo.synth.inTemperament;
+            originalMap = global.SEMITONETOINTERVALMAP;
+            originalPitchToNumber = global.pitchToNumber;
+            originalGetCurrentEDO = global.getCurrentEDO;
+
+            // Load real SEMITONETOINTERVALMAP
+            const { SEMITONETOINTERVALMAP: REAL_MAP } = require("../../utils/musicutils-i18n.js");
+            global.SEMITONETOINTERVALMAP = REAL_MAP;
+
+            // Use real pitchToNumber to verify full integration across temperaments
+            const {
+                pitchToNumber: realPitchToNumber
+            } = require("../../utils/musicutils-pitchscale.js");
+            global.pitchToNumber = realPitchToNumber;
+
+            const {
+                getCurrentEDO: realGetCurrentEDO
+            } = require("../../utils/musicutils-temperament.js");
+            global.getCurrentEDO = realGetCurrentEDO;
+
+            global.TEMPERAMENT = {
+                "equal": { pitchNumber: 12 },
+                "equal19": { pitchNumber: 19 },
+                "equal31": { pitchNumber: 31 },
+                "equal53": { pitchNumber: 53 },
+                // The real definition, so pitch positions and the octave length agree.
+                "1/4 comma meantone": {
+                    pitchNumber: require("../../utils/musicutils-temperament.js").TEMPERAMENT[
+                        "1/4 comma meantone"
+                    ].pitchNumber
+                },
+                "just intonation": { pitchNumber: 12 },
+                "Pythagorean": { pitchNumber: 12 }
+            };
+        });
+
+        afterEach(() => {
+            logo.synth.inTemperament = originalTemperament;
+            global.SEMITONETOINTERVALMAP = originalMap;
+            global.pitchToNumber = originalPitchToNumber;
+            global.getCurrentEDO = originalGetCurrentEDO;
+        });
+
+        test("19-EDO recognizes standard diatonic intervals correctly", () => {
+            logo.synth.inTemperament = "equal19";
+
+            const check = (first, second, oct = 0) => {
+                const notes = { firstNote: first, secondNote: second, octave: oct };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                return Singer.IntervalsActions.GetCurrentInterval(0);
+            };
+
+            expect(check("C", "G")).toBe("Perfect fifth");
+            expect(check("C", "E")).toBe("Major third");
+            expect(check("C", "Eb")).toBe("Minor third");
+            expect(check("C", "F#")).toBe("Augmented fourth");
+            expect(check("C", "Gb")).toBe("Diminished fifth");
+            expect(check("C", "C", 1)).toBe("Perfect octave");
+            expect(check("C", "D", 1)).toBe("Major ninth");
+            expect(check("G", "C", -1)).toBe("Perfect fifth below");
+            expect(check("C", "C", -1)).toBe("Perfect octave below");
+            expect(check("C", "D", 2)).toBe("Major second, plus two octaves");
+        });
+
+        test("31-EDO recognizes standard diatonic intervals without misidentification", () => {
+            logo.synth.inTemperament = "equal31";
+
+            const check = (first, second, oct = 0) => {
+                const notes = { firstNote: first, secondNote: second, octave: oct };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                return Singer.IntervalsActions.GetCurrentInterval(0);
+            };
+
+            expect(check("C", "G")).toBe("Perfect fifth");
+            expect(check("C", "E")).toBe("Major third");
+            expect(check("C", "Eb")).toBe("Minor third");
+            expect(check("C", "C", 1)).toBe("Perfect octave");
+            expect(check("C", "D", 1)).toBe("Major ninth");
+            expect(check("G", "C", -1)).toBe("Perfect fifth below");
+            // Regression: C##6 down to Dbb4 in 31-EDO reduces two semitone octaves (26 -> 2)
+            // for SEMITONETOINTERVALMAP lookup, which has no entry for letterGap=6; the
+            // step fallback must pair with the single 31-step octave removed (61 -> 30).
+            expect(check("C##", "Dbb", -2)).toBe("30 steps,  one octave below");
+        });
+
+        test("31-EDO unmapped fallback counts active-step octaves rather than semitone octaves (C##6 to Dbb4 and C##4 to Ebb6)", () => {
+            logo.synth.inTemperament = "equal31";
+
+            const downNotes = { firstNote: "C##", secondNote: "Dbb", octave: -2 };
+            GetNotesForInterval.mockReturnValueOnce(downNotes);
+            GetNotesForInterval.mockReturnValueOnce(downNotes);
+
+            expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe(
+                "30 steps,  one octave below"
+            );
+
+            // C##4 up to Ebb6 in 31-EDO spans 68 steps (two active-step octaves + 6 steps)
+            // while semitones = 24 only triggers one semitone-octave reduction (24 -> 12).
+            const upNotes = { firstNote: "C##", secondNote: "Ebb", octave: 2 };
+            GetNotesForInterval.mockReturnValueOnce(upNotes);
+            GetNotesForInterval.mockReturnValueOnce(upNotes);
+
+            expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe("6 steps, plus two octaves");
+        });
+
+        test("1/4 comma meantone recognizes diatonic intervals", () => {
+            logo.synth.inTemperament = "1/4 comma meantone";
+
+            const check = (first, second, oct = 0) => {
+                const notes = { firstNote: first, secondNote: second, octave: oct };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                return Singer.IntervalsActions.GetCurrentInterval(0);
+            };
+
+            expect(check("C", "G")).toBe("Perfect fifth");
+            expect(check("C", "E")).toBe("Major third");
+            expect(check("C", "C", 1)).toBe("Perfect octave");
+        });
+
+        test("just intonation and Pythagorean recognize diatonic intervals", () => {
+            const check = (first, second, oct = 0) => {
+                const notes = { firstNote: first, secondNote: second, octave: oct };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                return Singer.IntervalsActions.GetCurrentInterval(0);
+            };
+
+            logo.synth.inTemperament = "just intonation";
+            expect(check("C", "G")).toBe("Perfect fifth");
+            expect(check("C", "E")).toBe("Major third");
+            expect(check("C", "C", 1)).toBe("Perfect octave");
+
+            logo.synth.inTemperament = "Pythagorean";
+            expect(check("C", "G")).toBe("Perfect fifth");
+            expect(check("C", "E")).toBe("Major third");
+            expect(check("C", "C", 1)).toBe("Perfect octave");
+        });
+
+        test("53-EDO recognizes diatonic intervals with repeated accidentals such as C### and G###", () => {
+            // Register 53-EDO where the real EDO resolver reads it.
+            const temperaments = require("../../utils/musicutils-temperament.js");
+            temperaments.addTemperamentToDictionary("equal53", { pitchNumber: 53 });
+            const realPitchToNumber = global.pitchToNumber;
+            // 53-EDO positions: a fifth is 31 steps and a sharp (apotome) is 5.
+            const steps53 = { "C###": 15, "G###": 46 };
+            global.pitchToNumber = (note, oct, key, temperament) =>
+                temperament === "equal53"
+                    ? steps53[note]
+                    : realPitchToNumber(note, oct, key, temperament);
+
+            try {
+                logo.synth.inTemperament = "equal53";
+                expect(global.getCurrentEDO("equal53")).toBe(53);
+
+                const notes = { firstNote: "C###", secondNote: "G###", octave: 0 };
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                // 31 active steps: the 53-EDO path is the one being checked.
+                expect(Singer.IntervalsActions.GetIntervalNumber(0)).toBe(31);
+
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                GetNotesForInterval.mockReturnValueOnce(notes);
+                // Named from the standard spelling, not reported as "31 steps".
+                expect(Singer.IntervalsActions.GetCurrentInterval(0)).toBe("Perfect fifth");
+            } finally {
+                delete temperaments.TEMPERAMENT.equal53;
+            }
         });
     });
 
@@ -931,6 +1179,31 @@ describe("setupIntervalsActions", () => {
     test("setSemitoneInterval rounds a negative value up with Math.ceil", () => {
         Singer.IntervalsActions.setSemitoneInterval(-2.5, 0, "blk");
         expect(turtle.singer.semitoneIntervals).toEqual([[-2, 1]]);
+    });
+
+    test("setSemitoneInterval rejects Infinity with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(Infinity, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+        expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+    });
+
+    test("setSemitoneInterval rejects -Infinity with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(-Infinity, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+    });
+
+    test("setSemitoneInterval rejects NaN with an error and stores nothing", () => {
+        Singer.IntervalsActions.setSemitoneInterval(NaN, 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Not a number.", "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([]);
+    });
+
+    test("setSemitoneInterval still accepts a finite value after a rejection", () => {
+        Singer.IntervalsActions.setSemitoneInterval(Infinity, 0, "blk");
+        Singer.IntervalsActions.setSemitoneInterval(5, 0, "blk");
+        expect(turtle.singer.semitoneIntervals).toEqual([[5, 1]]);
     });
 
     test("setSemitoneInterval does not dispatch when blk is not registered", () => {
