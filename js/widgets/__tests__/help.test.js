@@ -1953,22 +1953,30 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
         expect(frameFallbackMatch).not.toBeNull();
         expect(frameFallbackMatch[1]).toMatch(/\.wfWinBody\[style\*="display:\s*none"\]/);
         expect(frameFallbackMatch[2]).toMatch(/\bwidth\s*:\s*100vw\s*!important/);
-        expect(frameFallbackMatch[2]).toMatch(/\bheight\s*:\s*100vh\s*!important/);
-        expect(frameFallbackMatch[2]).toMatch(/\bmax-height\s*:\s*100vh\s*!important/);
+        expect(frameFallbackMatch[2]).toMatch(
+            /\bheight\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important/
+        );
+        expect(frameFallbackMatch[2]).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important/
+        );
 
         const body600Decls = getSelectorDecls(
             /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*>\s*\.wfWinBody\s*\{([^}]*)\}/g,
             media600Css
         );
         expect(body600Decls).toMatch(/\bheight\s*:\s*calc\(100%\s*-\s*56px\)/);
-        expect(body600Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*56px\)/);
+        expect(body600Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)/
+        );
         expect(body600Decls).toMatch(/\bmin-height\s*:\s*0/);
 
         const widget600Decls = getSelectorDecls(
             /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
             media600Css
         );
-        expect(widget600Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*56px\)\s*!important/);
+        expect(widget600Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)\s*!important/
+        );
         expect(widget600Decls).toMatch(/\bdisplay\s*:\s*flex/);
         expect(widget600Decls).toMatch(/\bflex-direction\s*:\s*column/);
         expect(widget600Decls).toMatch(/\bmin-height\s*:\s*0/);
@@ -1977,7 +1985,9 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
             /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
             media600Css
         );
-        expect(scroll600Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*56px\)/);
+        expect(scroll600Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)/
+        );
         expect(scroll600Decls).toMatch(/\bflex\s*:\s*1\s+1\s+auto/);
         expect(scroll600Decls).toMatch(/\bmin-height\s*:\s*0/);
 
@@ -1993,18 +2003,122 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
             media320Css
         );
         expect(body320Decls).toMatch(/\bheight\s*:\s*calc\(100%\s*-\s*48px\)/);
-        expect(body320Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*48px\)/);
+        expect(body320Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)/
+        );
 
         const widget320Decls = getSelectorDecls(
             /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
             media320Css
         );
-        expect(widget320Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*48px\)\s*!important/);
+        expect(widget320Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)\s*!important/
+        );
 
         const scroll320Decls = getSelectorDecls(
             /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
             media320Css
         );
-        expect(scroll320Decls).toMatch(/\bmax-height\s*:\s*calc\(100vh\s*-\s*48px\)/);
+        expect(scroll320Decls).toMatch(
+            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)/
+        );
+    });
+});
+
+describe("mobile help frame toolbar bounds synchronization (#5083)", () => {
+    let originalInnerWidth;
+
+    beforeEach(() => {
+        originalInnerWidth = window.innerWidth;
+    });
+
+    afterEach(() => {
+        window.innerWidth = originalInnerWidth;
+    });
+
+    test("aligns frame top and --help-toolbar-bottom with _getToolbarBottom on mobile", () => {
+        window.innerWidth = 375;
+        let toolbarBottom = 64;
+        window.widgetWindows._getToolbarBottom = jest.fn(() => toolbarBottom);
+
+        const activity = createMockActivity();
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+        expect(frame.style.top).toBe("64px");
+
+        // Simulates delayed sendToCenter() overwriting inline top from desktop cache or fallback
+        mockWidgetWindow.sendToCenter.mockImplementation(() => {
+            frame.style.top = "140px";
+        });
+        jest.runAllTimers();
+        expect(frame.style.top).toBe("64px");
+
+        // Opening the auxiliary toolbar changes toolbar bottom and triggers widgetWindow.onresize
+        toolbarBottom = 112;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("112px");
+        expect(frame.style.top).toBe("112px");
+
+        // Resizing above 600px clears the mobile custom property
+        window.innerWidth = 1024;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("");
+    });
+
+    test("falls back to 64px when _getToolbarBottom is missing or invalid and guards closed/missing frames", () => {
+        window.innerWidth = 390;
+        const activity = createMockActivity();
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+        expect(frame.style.top).toBe("64px");
+
+        window.widgetWindows._getToolbarBottom = () => -10;
+        mockWidgetWindow.onresize();
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("64px");
+
+        // Closing detaches onresize and stops subsequent sync mutations
+        mockWidgetWindow.onclose();
+        expect(mockWidgetWindow.onresize).toBeNull();
+        frame.style.top = "200px";
+        hw._syncMobileFrameBounds();
+        expect(frame.style.top).toBe("200px");
+
+        hw.isOpen = true;
+        mockWidgetWindow.getWidgetFrame.mockReturnValueOnce(null);
+        expect(() => hw._syncMobileFrameBounds()).not.toThrow();
+    });
+
+    test("reattaches mobile resize sync when opening block help and returning to tour", () => {
+        window.innerWidth = 360;
+        window.widgetWindows._getToolbarBottom = jest.fn(() => 96);
+
+        const block = {
+            name: "pitch",
+            staticLabels: ["pitch"],
+            helpString: ["Pitch help"],
+            beginnerModeBlock: true,
+            palette: { name: "pitch", palettes: { showPalette: jest.fn() } }
+        };
+        const activity = createMockActivity({ protoBlockDict: { pitch: block } });
+        const hw = new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+
+        hw.appendedBlockList = ["pitch"];
+        hw.index = 0;
+        mockWidgetWindow.onresize = null;
+        hw._blockHelp(block);
+
+        expect(typeof mockWidgetWindow.onresize).toBe("function");
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("96px");
+        expect(frame.style.top).toBe("96px");
+
+        mockWidgetWindow.onresize = null;
+        document.getElementById("left-arrow").onclick();
+        expect(typeof mockWidgetWindow.onresize).toBe("function");
+        expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("96px");
     });
 });

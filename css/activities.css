@@ -2366,21 +2366,21 @@ table {
     }
 
     .windowFrame.help-widget-frame:where(
-        :not(:has(> .wfWinBody[style*="display: none"], > .wfWinBody[style*="display:none"]))
-    ) {
+            :not(:has(> .wfWinBody[style*="display: none"], > .wfWinBody[style*="display:none"]))
+        ) {
         width: 100vw !important;
-        height: 100vh !important;
-        max-height: 100vh !important;
+        height: calc(100vh - var(--help-toolbar-bottom, 64px)) !important;
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px)) !important;
     }
 
     #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody {
         height: calc(100% - 56px);
-        max-height: calc(100vh - 56px);
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 56px);
         min-height: 0;
     }
 
     #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody > .wfbWidget.help-widget-body {
-        max-height: calc(100vh - 56px) !important;
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 56px) !important;
         display: flex;
         flex-direction: column;
         min-height: 0;
@@ -2394,7 +2394,7 @@ table {
     }
 
     #helpScrollWrapper {
-        max-height: calc(100vh - 56px);
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 56px);
         flex: 1 1 auto;
         min-height: 0;
         display: flex;
@@ -2433,15 +2433,15 @@ table {
 @media (max-width: 320px) {
     #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody {
         height: calc(100% - 48px);
-        max-height: calc(100vh - 48px);
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 48px);
     }
 
     #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody > .wfbWidget.help-widget-body {
-        max-height: calc(100vh - 48px) !important;
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 48px) !important;
     }
 
     #helpScrollWrapper {
-        max-height: calc(100vh - 48px);
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 48px);
     }
 
     #helpBodyDiv {
