@@ -67,3 +67,54 @@ describe("scalar steps in 1/4-comma meantone", () => {
         }
     });
 });
+
+describe("scalar interval measure in meantone", () => {
+    const measure = (keySignature, temperament, from, to) => {
+        const turtle = { singer: null };
+        turtle.singer = new Singer(turtle);
+        turtle.singer.keySignature = keySignature;
+        turtle.singer.movable = false;
+        const activity = { turtles: { ithTurtle: () => turtle }, errorMsg: jest.fn() };
+        const logo = { activity, synth: { inTemperament: temperament } };
+        activity.logo = logo;
+        turtle.activity = activity;
+        turtle.singer.setPitchNumberOffsetPitch("C", 4, keySignature);
+        const offset = turtle.singer.pitchNumberOffset;
+        const number = ([note, octave]) =>
+            pitchToNumber(note, octave, keySignature, temperament) - offset;
+        return Singer.scalarDistance(logo, 0, number(from), number(to));
+    };
+
+    test.each(["1/4 comma meantone", "1/3 comma meantone", "equal"])(
+        "%s counts C major's degrees from C4",
+        temperament => {
+            const degrees = [
+                ["D", 4],
+                ["E", 4],
+                ["F", 4],
+                ["G", 4],
+                ["A", 4],
+                ["B", 4],
+                ["C", 5]
+            ];
+            degrees.forEach((pitch, i) => {
+                expect(measure("C major", temperament, ["C", 4], pitch)).toBe(i + 1);
+            });
+            expect(measure("C major", temperament, ["E", 4], ["C", 4])).toBe(-2);
+            expect(measure("C major", temperament, ["G", 4], ["D", 5])).toBe(4);
+        }
+    );
+
+    test("measures back the steps Scalar Step moves in 1/4-comma meantone", () => {
+        for (const keySignature of ["G major", "F major", "A minor"]) {
+            const up = stepThrough(keySignature, "1/4 comma meantone", 1);
+            const tonic = up[0].replace(/\d+$/, "");
+            up.forEach((name, step) => {
+                const [, note, octave] = name.match(/^(.*?)(\d+)$/);
+                expect(
+                    measure(keySignature, "1/4 comma meantone", [tonic, 4], [note, Number(octave)])
+                ).toBe(step);
+            });
+        }
+    });
+});
