@@ -140,7 +140,8 @@ describe("evaluatePrMaterials", () => {
     it.each([
         "https://github.com/user-attachments/files/123/song.musicxml",
         "https://musicblocks.sugarlabs.org/index.html?id=1700000000000&run=True",
-        "https://example.org/tunes/reel.abc"
+        "https://example.org/tunes/reel.abc",
+        "https://example.org/scores/score.ly"
     ])("passes a bug fix that attaches an example: %s", link => {
         const body = tick(TEMPLATE, "Bug Fix").replace(
             "## Testing Performed\n",
@@ -168,14 +169,50 @@ describe("evaluatePrMaterials", () => {
         const body = `${TEMPLATE}\n<!-- - [x] Bug Fix -->`;
         expect(evaluatePrMaterials({ body, files: [] }).failures).toEqual([]);
     });
+
+    it("ignores a ticked box quoted outside the Category section", () => {
+        const body = tick(TEMPLATE, "Documentation").replace(
+            "## Changes Made\n",
+            "## Changes Made\n\nExample:\n- [x] Bug Fix\n- [x] UI/UX\n"
+        );
+        expect(evaluatePrMaterials({ body, files: ["README.md"] }).failures).toEqual([]);
+    });
+
+    it("still reads categories when the Category heading was removed", () => {
+        const body = "Fixes a crash.\n\n- [x] Bug Fix\n";
+        expect(evaluatePrMaterials({ body, files: ["js/abc.js"] }).failures).toHaveLength(1);
+    });
+
+    it("does not count a deleted test file as adding or updating a test", () => {
+        const files = [
+            { path: "js/abc.js", status: "modified" },
+            { path: "js/__tests__/abc.test.js", status: "removed" }
+        ];
+        expect(
+            evaluatePrMaterials({ body: tick(TEMPLATE, "Bug Fix"), files }).failures
+        ).toHaveLength(1);
+    });
+
+    it.each(["added", "modified", "renamed"])("counts a %s test file", status => {
+        const files = [
+            { path: "js/abc.js", status: "modified" },
+            { path: "js/__tests__/abc.test.js", status }
+        ];
+        expect(evaluatePrMaterials({ body: tick(TEMPLATE, "Bug Fix"), files }).failures).toEqual(
+            []
+        );
+    });
 });
 
 describe("handlePrMaterials", () => {
     function makeDeps({ body, files, labels = [] }) {
+        const apiFiles = files.map(file =>
+            typeof file === "string" ? { filename: file, status: "modified" } : file
+        );
         const core = { info: jest.fn(), warning: jest.fn(), setFailed: jest.fn() };
         const github = {
             rest: { pulls: { listFiles: jest.fn() } },
-            paginate: jest.fn().mockResolvedValue(files.map(filename => ({ filename })))
+            paginate: jest.fn().mockResolvedValue(apiFiles)
         };
         const context = {
             repo: { owner: "sugarlabs", repo: "musicblocks" },
@@ -206,6 +243,18 @@ describe("handlePrMaterials", () => {
         await handlePrMaterials(deps);
         expect(deps.core.setFailed).not.toHaveBeenCalled();
         expect(deps.core.warning).not.toHaveBeenCalled();
+    });
+
+    it("passes the GitHub file status through so removed tests do not count", async () => {
+        const deps = makeDeps({
+            body: tick(TEMPLATE, "Bug Fix"),
+            files: [
+                { filename: "js/abc.js", status: "modified" },
+                { filename: "js/__tests__/abc.test.js", status: "removed" }
+            ]
+        });
+        await handlePrMaterials(deps);
+        expect(deps.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Bug Fix"));
     });
 
     it("skips when the maintainer label is present", async () => {

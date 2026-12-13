@@ -31,7 +31,7 @@ const MEDIA_PATTERN =
 
 // An uploaded file, a shared Music Blocks project, or a link to a music file.
 const EXAMPLE_PATTERN =
-    /https?:\/\/github\.com\/user-attachments\/files\/[^\s<>"'`()[\]]+|https?:\/\/musicblocks\.sugarlabs\.org\/[^\s<>"'`()[\]]*[?&](?:id|repo)=[^\s<>"'`()[\]]+|https?:\/\/[^\s<>"'`()[\]]+\.(?:xml|musicxml|mxl|abc|midi?|tb|zip)\b/i;
+    /https?:\/\/github\.com\/user-attachments\/files\/[^\s<>"'`()[\]]+|https?:\/\/musicblocks\.sugarlabs\.org\/[^\s<>"'`()[\]]*[?&](?:id|repo)=[^\s<>"'`()[\]]+|https?:\/\/[^\s<>"'`()[\]]+\.(?:xml|musicxml|mxl|abc|ly|midi?|tb|zip)\b/i;
 
 const TEST_FILE_PATTERNS = [
     /(^|\/)__tests__\//,
@@ -75,7 +75,9 @@ function getSection(body, heading) {
 }
 
 /**
- * Checks whether a category checkbox is ticked in the PR description.
+ * Checks whether a category checkbox is ticked under "## Category", so a ticked box
+ * quoted elsewhere (e.g. in Changes Made) is not mistaken for a selection.
+ * Falls back to the whole description only if the Category heading was removed.
  *
  * @param {string} body - Cleaned PR description.
  * @param {string} name - Category name as written in the template.
@@ -83,7 +85,9 @@ function getSection(body, heading) {
  */
 function isCategoryChecked(body, name) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`-\\s*\\[x\\]\\s*${escaped}`, "i").test(body);
+    const pattern = new RegExp(`(?:^|\\n)\\s*-\\s*\\[x\\]\\s*${escaped}`, "i");
+    const hasCategoryHeading = /(?:^|\n)##\s*Category\b/i.test(body);
+    return pattern.test(hasCategoryHeading ? getSection(body, "Category") : body);
 }
 
 /**
@@ -99,7 +103,8 @@ function isTestFile(path) {
  *
  * @param {object} pr - PR data.
  * @param {string} pr.body - PR description.
- * @param {string[]} pr.files - Changed file paths.
+ * @param {Array<string|{path: string, status?: string}>} pr.files - Changed files, as paths or
+ *     as {path, status} where status is the GitHub file status ("added", "removed", ...).
  * @param {string[]} pr.labels - Label names on the PR.
  * @returns {{failures: string[], warnings: string[], skipped: boolean}} Result.
  */
@@ -111,6 +116,7 @@ function evaluatePrMaterials({ body, files = [], labels = [] }) {
         return result;
     }
 
+    const changed = files.map(file => (typeof file === "string" ? { path: file } : file));
     const cleaned = cleanBody(body);
     const visualChanges = getSection(cleaned, "Visual Changes");
     const hasVisualMedia = MEDIA_PATTERN.test(visualChanges);
@@ -123,7 +129,7 @@ function evaluatePrMaterials({ body, files = [], labels = [] }) {
                     "(before and after if you can)."
             );
         }
-    } else if (files.some(path => UI_FILE_PATTERN.test(path)) && !hasVisualMedia) {
+    } else if (changed.some(file => UI_FILE_PATTERN.test(file.path)) && !hasVisualMedia) {
         result.warnings.push(
             "This PR changes style files but has no screenshot under **Visual Changes**. " +
                 "If it changes how anything looks, please check **UI/UX** and add a screenshot."
@@ -131,7 +137,10 @@ function evaluatePrMaterials({ body, files = [], labels = [] }) {
     }
 
     if (isCategoryChecked(cleaned, "Bug Fix")) {
-        const changesTests = files.some(isTestFile);
+        // Deleting a test is not adding or updating one.
+        const changesTests = changed.some(
+            file => file.status !== "removed" && isTestFile(file.path)
+        );
         const hasExample = EXAMPLE_PATTERN.test(cleaned);
         if (!changesTests && !hasExample) {
             result.failures.push(
@@ -180,7 +189,7 @@ async function handlePrMaterials({ github, context, core }) {
 
     const result = evaluatePrMaterials({
         body: pr.body,
-        files: changed.map(file => file.filename),
+        files: changed.map(file => ({ path: file.filename, status: file.status })),
         labels: (pr.labels || []).map(label => label.name)
     });
 
