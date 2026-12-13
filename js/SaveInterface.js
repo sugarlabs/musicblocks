@@ -791,11 +791,15 @@ class SaveInterface {
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
                 let globalTime = 0;
+                // The pitched notes the previous entry wrote, so the second half of a tie can
+                // hold them longer instead of striking them again.
+                let heldNotes = new Map();
 
                 notes.forEach(noteData => {
                     const duration = noteSeconds(noteData);
                     if (duration === null) return;
                     const instrument = noteData.instrument || "default";
+                    const notesNowHeld = new Map();
 
                     const drums = Array.isArray(noteData.drum)
                         ? noteData.drum
@@ -841,6 +845,13 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
+                            if (noteData.tied && heldNotes.has(pitch)) {
+                                const tiedNote = heldNotes.get(pitch);
+                                tiedNote.duration += duration;
+                                notesNowHeld.set(pitch, tiedNote);
+                                return;
+                            }
+                            const notesBefore = instrumentTrack.notes.length;
                             let noteName = normalizeNoteAccidentals(pitch);
                             if (noteName.includes("##")) {
                                 noteName = noteName.replace(/##/g, "x");
@@ -921,8 +932,12 @@ class SaveInterface {
                                     // Ignore fallback error
                                 }
                             }
+                            if (instrumentTrack.notes.length > notesBefore) {
+                                notesNowHeld.set(pitch, instrumentTrack.notes[notesBefore]);
+                            }
                         });
                     }
+                    heldNotes = notesNowHeld;
                     globalTime += duration;
                 });
                 globalTime = 0;

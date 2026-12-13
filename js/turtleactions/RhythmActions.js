@@ -407,6 +407,9 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    // The carried-over note is already in the MIDI data too.
+                    const midiNotes = activity.logo._midiData?.[turtle];
+                    const saveMidiCount = midiNotes ? midiNotes.length : 0;
                     const bpmFactor =
                         tur.singer.tieNoteExtras[8] ??
                         TONEBPM /
@@ -424,6 +427,9 @@ function setupRhythmActions(activity) {
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
+                    if (midiNotes && midiNotes.length > saveMidiCount) {
+                        midiNotes.length = saveMidiCount;
+                    }
 
                     if (!tur.singer.suppressOutput) {
                         const rawDuration = tur.singer.tieNoteExtras[7];

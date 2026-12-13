@@ -30,6 +30,7 @@ global.Midi = jest.fn().mockImplementation(() => ({
     },
     addTrack: jest.fn(() => ({
         addNote: jest.fn(),
+        notes: [],
         name: "",
         instrument: { number: 0 },
         channel: 0
@@ -812,6 +813,7 @@ describe("afterSaveMIDI", () => {
                     throw new TypeError("Cannot read properties of null (reading '1')");
                 }
             }),
+            notes: [],
             name: "",
             instrument: { number: 0 },
             channel: 0
@@ -868,6 +870,7 @@ describe("afterSaveMIDI", () => {
             addNote: jest.fn(() => {
                 throw new TypeError("Cannot read properties of null (reading '1')");
             }),
+            notes: [],
             name: "",
             instrument: { number: 0 },
             channel: 0
