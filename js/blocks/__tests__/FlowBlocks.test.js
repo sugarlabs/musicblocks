@@ -919,12 +919,24 @@ describe("FlowBlocks integration", () => {
             expect(logo.notation.notationBeginRepeat).toHaveBeenCalledWith(0);
         });
 
-        test("unrolls a loop whose nested loop count calls an action with a Stop", () => {
+        test("repeats a loop whose nested loop count calls a calculated action with a Stop", () => {
             activity.blocks.blockList = {
                 60: { name: "repeat", connections: [10, 61, 62, null] },
                 61: { name: "namedcalc", privateData: "count", connections: [60] },
                 62: { name: "newnote", connections: [60, null, null, null] },
                 70: { name: "break", connections: [null, null] }
+            };
+            logo.actions = { count: 70 };
+            expect(block.flow([60], logo, 0)).toEqual([60, 1]);
+            expect(logo.notation.notationBeginRepeat).toHaveBeenCalledWith(0);
+        });
+
+        test("unrolls a loop whose calculated action holds a Stop mouse", () => {
+            activity.blocks.blockList = {
+                60: { name: "repeat", connections: [10, 61, 62, null] },
+                61: { name: "namedcalc", privateData: "count", connections: [60] },
+                62: { name: "newnote", connections: [60, null, null, null] },
+                70: { name: "stopTurtle", connections: [null, null] }
             };
             logo.actions = { count: 70 };
             expectUnrolled();
