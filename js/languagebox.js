@@ -354,7 +354,14 @@ class LanguageBox {
             gug: "Actualice su navegador para cambiar su preferencia de idioma.",
             ur: "اپنی زبان کی ترجیح کو تبدیل کرنے کے لئے اپنے براؤزر کو تازہ دم کریں۔"
         };
-        if (localStorage.getItem("languagePreference") === this._language) {
+        let savedLanguagePreference = null;
+        try {
+            savedLanguagePreference = localStorage.getItem("languagePreference");
+        } catch (e) {
+            console.warn("Could not read language preference:", e);
+        }
+
+        if (savedLanguagePreference === this._language) {
             if (this._language.includes("ja")) {
                 this._language = this._language.split("-")[0];
             }
