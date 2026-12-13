@@ -629,13 +629,14 @@ describe("piemenuBlockContext Play from here", () => {
         block.activity.runMode = "step";
         block.activity.logo = {
             runGeneration: 1,
+            _startBlocksPending: false,
             turtleDelay: 1000,
             synth: { resume: jest.fn() },
             runLogoCommands: jest.fn(),
             doStopTurtles: jest.fn(() => {
                 block.activity.logo.runGeneration += 1;
             }),
-            _timerManager: { setTimeout: jest.fn(fn => fn()) }
+            _timerManager: { setTimeout: jest.fn((fn, delay) => setTimeout(fn, delay)) }
         };
         block.activity.turtles = { running: jest.fn(() => false) };
         block.activity.toolbar = { highlightStop: jest.fn() };
@@ -700,6 +701,7 @@ describe("piemenuBlockContext Play from here", () => {
     });
 
     test("stops running turtles before playing from a mid-stack block", () => {
+        jest.useFakeTimers();
         const block = midStackBlock();
         block.activity.turtles.running.mockReturnValue(true);
 
@@ -713,7 +715,46 @@ describe("piemenuBlockContext Play from here", () => {
             expect.any(Function),
             250
         );
+        jest.advanceTimersByTime(249);
+        expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+
+        jest.advanceTimersByTime(1);
+        expect(block.activity.logo.runLogoCommands).toHaveBeenCalledTimes(1);
         expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
+        jest.useRealTimers();
+    });
+
+    test("stops pending start blocks before playing from a mid-stack block", () => {
+        jest.useFakeTimers();
+        const block = midStackBlock();
+        block.activity.logo._startBlocksPending = true;
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        wheel.navItems[4].navigateFunction();
+
+        expect(block.activity.logo.doStopTurtles).toHaveBeenCalled();
+        jest.advanceTimersByTime(250);
+        expect(block.activity.logo.runLogoCommands).toHaveBeenCalledWith("active-id");
+        jest.useRealTimers();
+    });
+
+    test("discards managed delayed launch if Stop or a newer run increments runGeneration", () => {
+        jest.useFakeTimers();
+        const block = midStackBlock();
+        block.activity.turtles.running.mockReturnValue(true);
+
+        piemenuBlockContext(block);
+
+        const wheel = global.wheelnav.mock.instances[0];
+        wheel.navItems[4].navigateFunction();
+
+        block.activity.logo.runGeneration += 1;
+        jest.advanceTimersByTime(250);
+
+        expect(block.activity.logo.runLogoCommands).not.toHaveBeenCalled();
+        jest.useRealTimers();
     });
 
     test("discards delayed launch if a newer run starts during the 250ms delay", () => {
