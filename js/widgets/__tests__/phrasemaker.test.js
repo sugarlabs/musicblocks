@@ -2782,6 +2782,39 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker._outputAsTuplet.length).toBe(3);
         });
 
+        test("addTuplet gives each note of an uneven tuplet its own value", () => {
+            // The Tuplet block's default: six 1/16s and a 1/4 in a 1/2, so 1/20s and a 1/5.
+            phraseMaker.addTuplet([
+                [1, 2],
+                [16, 16, 16, 16, 16, 16, 4]
+            ]);
+
+            const cells = phraseMaker._rows[0].cells;
+            const alts = Array.from(cells)
+                .slice(-7)
+                .map(cell => Number(cell.getAttribute("alt")));
+            expect(alts.map(alt => Math.round(1 / alt))).toEqual([20, 20, 20, 20, 20, 20, 5]);
+            // Not seven equal notes, so none is saved as 1 / (7 x 2).
+            expect(phraseMaker._outputAsTuplet).toEqual(Array(7).fill([1, 2]));
+        });
+
+        test("addTuplet still saves an even tuplet as n equal notes", () => {
+            // A real least common multiple: the describe's LCD stand-in is not one.
+            const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
+            phraseMaker._deps.LCD = (a, b) => (a * b) / gcd(a, b);
+            phraseMaker.addTuplet([
+                [1, 4],
+                [8, 8, 8]
+            ]);
+
+            const cells = phraseMaker._rows[0].cells;
+            const alts = Array.from(cells)
+                .slice(-3)
+                .map(cell => Number(cell.getAttribute("alt")));
+            expect(alts.map(alt => Math.round(1 / alt))).toEqual([12, 12, 12]);
+            expect(phraseMaker._outputAsTuplet).toEqual(Array(3).fill([3, 4]));
+        });
+
         test("addTuplet calculates bar style as solid when at the start of a measure", () => {
             phraseMaker._currentMusicalTime = 0;
             phraseMaker._notesToPlay = [[["C4"], 4]];
