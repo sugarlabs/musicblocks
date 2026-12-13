@@ -1540,6 +1540,26 @@ describe("setupVolumeActions", () => {
             expect(targetTurtle.singer.synthVolume.default).toEqual([50]);
         });
 
+        it.each([
+            [-150, 0],
+            [150, 100]
+        ])(
+            "keeps a drum first played inside set relative volume %i between 0 and 100",
+            (change, level) => {
+                Singer.VolumeActions.setRelativeVolume(change, 0, 1);
+                const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+                synthVolumeSpy.mockClear();
+                playKick(10);
+
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50, level]);
+                expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", level);
+
+                listener();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "kick", 50);
+            }
+        );
+
         it("leaves a drum heard before the clamp, and drums never played, as they were", () => {
             playKick(9);
             expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
