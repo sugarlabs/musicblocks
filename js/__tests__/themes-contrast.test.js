@@ -491,3 +491,53 @@ describe("play-only-mode.css colour tokens", () => {
         expect(closeRule.body).toContain("display: flex");
     });
 });
+
+describe("widget light-surface contrast in dark and highcontrast (#11075)", () => {
+    const rules = parseRules(themesCss);
+    const widgetSelectors = [
+        "#bottomRow > td.headcol td",
+        "#bottomRow td.pm-note-playing",
+        "td.active",
+        "#pdmTable td.headcol",
+        'table[id^="rulerCellTable"] td',
+        "#editOctave .editMenus",
+        "#userEdit",
+        "#userEdit #preview",
+        "#userEdit #done_"
+    ];
+    const themeSurfaces = {
+        dark: ["#a0a0a0", "#8cc6ff", "#1a8cff", "#ffbf00"],
+        highcontrast: ["#ffffff", "#00ffff", "#00cccc", "#ffff00"]
+    };
+
+    it.each(["dark", "highcontrast"])(
+        "sets dark inverse text on light widget surfaces in %s theme (WCAG AA >= 4.5)",
+        theme => {
+            const rule = rules.find(r => {
+                const normalized = r.selector.replace(/\s+/g, " ");
+                return (
+                    themeOf(r.selector) === theme &&
+                    widgetSelectors.every(sel => normalized.includes(sel))
+                );
+            });
+            expect(rule).toBeDefined();
+            expect(rule.body).toMatch(/color:\s*var\(--color-text-inverse\)\s*!important/);
+
+            const fg = resolveColor(declaration(rule.body, "color"), THEMES[theme]);
+            expect(fg).not.toBeNull();
+            for (const bg of themeSurfaces[theme]) {
+                expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+            }
+        }
+    );
+
+    it.each(["dark", "highcontrast"])("keeps #userEdit input text readable in %s theme", theme => {
+        const rule = rules.find(
+            r => themeOf(r.selector) === theme && r.selector.includes("#userEdit input")
+        );
+        expect(rule).toBeDefined();
+        const fg = resolveColor(declaration(rule.body, "color"), THEMES[theme]);
+        expect(fg).not.toBeNull();
+        expect(contrastRatio(fg, "#8cc6ff")).toBeGreaterThanOrEqual(4.5);
+    });
+});
