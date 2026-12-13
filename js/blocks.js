@@ -5751,6 +5751,20 @@ class Blocks {
             this._chordBeforeLoad = null;
         };
 
+        const isCustomBoxName = boxName => {
+            if (typeof boxName !== "string" || boxName.length === 0) {
+                return false;
+            }
+            const unsafeKey =
+                typeof isUnsafeObjectKey === "function"
+                    ? isUnsafeObjectKey(boxName)
+                    : ["__proto__", "constructor", "prototype"].includes(boxName);
+            if (unsafeKey) {
+                return false;
+            }
+            return !["box", "box1", "box2", _("box"), _("box1"), _("box2")].includes(boxName);
+        };
+
         /**
          * Load new blocks. Queues the call instead of running it immediately
          * if another load is still in progress, so the two loads' bookkeeping
@@ -6111,6 +6125,12 @@ class Blocks {
                                 this.blockList[this.blockList[b].connections[1]].value
                             );
                         }
+                    } else if (
+                        (this.blockList[b].name === "storein2" ||
+                            this.blockList[b].name === "namedbox") &&
+                        typeof this.blockList[b].privateData === "string"
+                    ) {
+                        currentStoreinNames.push(this.blockList[b].privateData);
                     }
                 }
 
@@ -6130,6 +6150,7 @@ class Blocks {
                 const actionNames = {}; /** action block: label block */
                 const storeinNames = {}; /** storein block: label block */
                 const temperamentNames = {}; /** temperament1 block: label block */
+                const incomingBoxNames = new Set(); /** box names from storein/storein2/namedbox */
                 const doNames = {}; /** do block: label block, nameddo block value */
 
                 /** widget, note, action, and start blocks that need to be collapsed. */
@@ -6205,6 +6226,17 @@ class Blocks {
                                 temperamentNames[b] = blkData[4][1];
                             }
                             break;
+                        case "storein2":
+                        case "namedbox":
+                            if (Array.isArray(blkData[1]) && blkData[1].length > 1) {
+                                const boxMeta = blkData[1][1];
+                                const boxName =
+                                    typeof boxMeta === "string" ? boxMeta : boxMeta?.value;
+                                if (typeof boxName === "string" && boxName.length > 0) {
+                                    incomingBoxNames.add(boxName);
+                                }
+                            }
+                            break;
                         case "nameddo":
                         case "namedcalc":
                         case "nameddoArg":
@@ -6236,19 +6268,25 @@ class Blocks {
                 }
 
                 let updatePalettes = false;
-                /** Make sure new storein names have palette entries. */
+                /** Make sure new storein, storein2, and namedbox names have palette entries. */
                 for (const b in storeinNames) {
                     const blkData = blockObjs[storeinNames[b]];
-                    if (!currentStoreinNames.includes(blkData[1][1])) {
-                        if (typeof blkData[1][1] === "string") {
-                            name = blkData[1][1];
-                        } else {
-                            name = blkData[1][1]["value"];
-                        }
-
-                        /** this.newStoreinBlock(name); */
-                        this.newStorein2Block(name);
-                        this.newNamedboxBlock(name);
+                    if (!blkData || !Array.isArray(blkData[1])) {
+                        continue;
+                    }
+                    const rawName =
+                        typeof blkData[1][1] === "string"
+                            ? blkData[1][1]
+                            : blkData[1][1]?.["value"];
+                    if (typeof rawName === "string" && rawName.length > 0) {
+                        incomingBoxNames.add(rawName);
+                    }
+                }
+                for (const boxName of incomingBoxNames) {
+                    if (!currentStoreinNames.includes(boxName) && isCustomBoxName(boxName)) {
+                        /** this.newStoreinBlock(boxName); */
+                        this.newStorein2Block(boxName);
+                        this.newNamedboxBlock(boxName);
                         updatePalettes = true;
                     }
                 }
@@ -6441,7 +6479,7 @@ class Blocks {
                 }
 
                 if (updatePalettes) {
-                    this.activity.palettes.updatePalettes("action");
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 /**
@@ -7963,25 +8001,37 @@ class Blocks {
 
                 updatePalettes = false;
                 for (const blk of Object.keys(this.blockList)) {
-                    if (this.blockList[blk]?.name === "storein" && !this.blockList[blk].trash) {
-                        const myBlock = this.blockList[blk];
+                    const myBlock = this.blockList[blk];
+                    if (!myBlock || myBlock.trash) {
+                        continue;
+                    }
+
+                    let name = null;
+                    if (myBlock.name === "storein") {
                         const c = myBlock.connections[1];
-                        if (c !== null && this.blockList[c].value !== _("box")) {
-                            const name = this.blockList[c].value;
-                            if (name !== null) {
-                                /** Is there an old block with this name still around? */
-                                if (
-                                    this.protoBlockDict["myStorein_" + name] === undefined ||
-                                    this.protoBlockDict["yourStorein2_" + name] === undefined
-                                ) {
-                                    /** this.newStoreinBlock(this.blockList[c].value); */
-                                    this.newStorein2Block(this.blockList[c].value);
-                                    this.newNamedboxBlock(this.blockList[c].value);
-                                    updatePalettes = true;
-                                }
-                            }
+                        if (c !== null && this.blockList[c]) {
+                            name = this.blockList[c].value;
+                        }
+                    } else if (myBlock.name === "storein2" || myBlock.name === "namedbox") {
+                        name = myBlock.privateData;
+                    }
+
+                    if (isCustomBoxName(name)) {
+                        /** Is there an old block with this name still around? */
+                        if (
+                            this.protoBlockDict["yourStorein2_" + name] === undefined ||
+                            this.protoBlockDict["myBox_" + name] === undefined
+                        ) {
+                            /** this.newStoreinBlock(name); */
+                            this.newStorein2Block(name);
+                            this.newNamedboxBlock(name);
+                            updatePalettes = true;
                         }
                     }
+                }
+
+                if (updatePalettes) {
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 document.body.style.cursor = "default";
