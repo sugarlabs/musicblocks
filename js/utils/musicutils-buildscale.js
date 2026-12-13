@@ -370,13 +370,7 @@ var buildScale = (keySignature, edo) => {
             }
         }
 
-        const startNote =
-            currentEDO === 21 &&
-            idx !== edoNames.indexOf(myKeySignature) &&
-            typeof EXTRATRANSPOSITIONS !== "undefined" &&
-            myKeySignature in EXTRATRANSPOSITIONS
-                ? myKeySignature
-                : edoNames[idx];
+        const startNote = edoNames[idx];
         const scale = [startNote];
         let ii = idx;
         for (let i = 0; i < edoHalfSteps.length; i++) {
@@ -649,7 +643,7 @@ var _getStepSize = (keySignature, pitch, direction, transposition, temperament, 
         }
         if (
             keyTonic === "C" + FLAT &&
-            (scale[0] === "B" + SHARP || (currentEDO === 21 && scale[0] === "C" + FLAT)) &&
+            scale[0] === "B" + SHARP &&
             ((s1 === "C" + FLAT && s2 === "B" + SHARP) || (s1 === "B" + SHARP && s2 === "C" + FLAT))
         ) {
             return true;

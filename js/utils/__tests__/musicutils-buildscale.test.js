@@ -181,10 +181,6 @@ describe("musicutils-buildscale", () => {
         expect(buildscale.buildScale("C minor", 31)[1]).toEqual([5, 3, 5, 5, 3, 5, 5]);
     });
 
-    it("preserves the tonic spelling for Cb minor in 21 EDO", () => {
-        expect(buildscale.buildScale("Cb minor", 21)[0][0]).toBe("C♭");
-    });
-
     it("steps up correctly from the closing B-sharp alias in Cb minor, 21 EDO", () => {
         const halfSteps = buildscale.buildScale("Cb minor", 21)[1];
 
