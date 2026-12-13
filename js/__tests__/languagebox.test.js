@@ -553,18 +553,17 @@ describe("LanguageBox Class", () => {
         });
 
         it("should not throw when localStorage.getItem throws SecurityError", () => {
-            const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
             const warnSpy = jest.spyOn(console, "warn").mockImplementation();
             const getItemSpy = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
                 throw new DOMException("Access is denied", "SecurityError");
             });
 
-            expect(() => languageBox.es_onclick()).not.toThrow();
+            languageBox._language = "es";
+            expect(() => languageBox.hide()).not.toThrow();
             expect(warnSpy).toHaveBeenCalled();
 
             getItemSpy.mockRestore();
             warnSpy.mockRestore();
-            hideSpy.mockRestore();
         });
     });
 });
