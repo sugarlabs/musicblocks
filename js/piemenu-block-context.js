@@ -211,7 +211,10 @@ const piemenuBlockContext = block => {
                     that.activity.toolbar.highlightStop(platformColor.stopIconcolor);
                 }
             };
-            if (that.activity.turtles && that.activity.turtles.running()) {
+            const isRunningOrPending =
+                (that.activity.turtles && that.activity.turtles.running()) ||
+                !!that.activity.logo._startBlocksPending;
+            if (isRunningOrPending) {
                 that.activity.logo.doStopTurtles();
                 const runGeneration = that.activity.logo.runGeneration;
                 const guardedRunFromHere = () => {
