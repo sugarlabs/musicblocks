@@ -302,6 +302,8 @@ function setupPitchBlocks(activity) {
                 activity
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
+            tur.singer.lastNoteTransposition = 0;
+            tur.singer.lastNoteScalarTransposition = 0;
         }
 
         arg(logo, turtle, blk) {
@@ -878,25 +880,45 @@ function setupPitchBlocks(activity) {
                 // Now that we have the note, look for its pitch number.
                 const temperament = logo?.synth?.inTemperament || "equal";
                 const currentEDO = getCurrentEDO(temperament);
+                // Semitones above C, from the letter and its accidentals, for spellings
+                // the note lists leave out (E♯, B♯, F𝄪 in C♯ or E♯ major). B♯ comes out
+                // as 12 and C♭ as -1, so the octave is right across C.
+                const semitonesOf = name => {
+                    const match = /^([A-G])((?:♯|♭|𝄪|𝄫|#|b|x)*)$/u.exec(name);
+                    if (match === null) {
+                        return null;
+                    }
+                    const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
+                    return Array.from(match[2]).reduce(
+                        (sum, accidental) => sum + steps[accidental],
+                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                    );
+                };
                 if (currentEDO === 12) {
                     lc = NOTESSHARP.indexOf(thisNote);
                     if (lc === -1) {
                         lc = NOTESFLAT.indexOf(thisNote);
+                    }
+                    if (lc === -1 && semitonesOf(thisNote) !== null) {
+                        lc = semitonesOf(thisNote);
                     }
                     return lc + 12 * o;
                 } else {
                     const edoNames = generateNoteNames(currentEDO);
                     lc = edoNames.indexOf(thisNote);
                     if (lc === -1) {
-                        lc = NOTESSHARP.indexOf(thisNote);
-                        if (lc === -1) {
-                            lc = NOTESFLAT.indexOf(thisNote);
+                        let semitones = NOTESSHARP.indexOf(thisNote);
+                        if (semitones === -1) {
+                            semitones = NOTESFLAT.indexOf(thisNote);
                         }
-                        if (lc !== -1) {
-                            lc = Math.round((lc / 12) * currentEDO);
+                        if (semitones === -1) {
+                            // null when the spelling can't be read. C♭ is -1 here, a
+                            // real position just below C, not "not found".
+                            semitones = semitonesOf(thisNote);
                         }
+                        lc = semitones === null ? 0 : Math.round((semitones / 12) * currentEDO);
                     }
-                    return (lc !== -1 ? lc : 0) + currentEDO * o;
+                    return lc + currentEDO * o;
                 }
             } else if (activity.blocks.blockList[cblk0].name === "nthmodalpitch") {
                 if (cblk1 === null) {
@@ -1764,6 +1786,8 @@ function setupPitchBlocks(activity) {
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inPitchDrumMatrix) {
                 // The widget's rows are notes, so use the nearest note and octave. The pitch
                 // path would add the cents as semitones.
@@ -1781,6 +1805,8 @@ function setupPitchBlocks(activity) {
                     logo.pitchDrumMatrix.rowArgs.push(note[1]);
                     tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
                     tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                    tur.singer.lastNoteTransposition = 0;
+                    tur.singer.lastNoteScalarTransposition = 0;
                 }
             } else if (logo.inLegoWidget) {
                 logo.legoWidget.addRowBlock(blk);
@@ -1793,6 +1819,8 @@ function setupPitchBlocks(activity) {
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inMusicKeyboard) {
                 const musicKeyboard = logo.musicKeyboardByTurtle?.[turtle] || logo.musicKeyboard;
                 musicKeyboard.instruments.push(last(tur.singer.instrumentNames));
@@ -1802,6 +1830,8 @@ function setupPitchBlocks(activity) {
                 // convert hertz to note/octave
                 const note = obj;
                 tur.singer.lastNotePlayed = [note[0] + note[1], 4];
+                tur.singer.lastNoteTransposition = 0;
+                tur.singer.lastNoteScalarTransposition = 0;
             } else if (logo.inPitchStaircase) {
                 const note = obj;
                 logo.pitchStaircase.addStair(note[0], note[1], parseFloat(arg), blk);
@@ -1888,7 +1918,7 @@ function setupPitchBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             }
 
-            if (typeof arg0 === "number") {
+            if (typeof arg0 === "number" && Number.isFinite(arg0)) {
                 return Singer.PitchActions.playNthModalPitch(arg0, arg1, turtle, blk);
             } else {
                 activity.errorMsg(INVALIDPITCH, blk);
@@ -1934,7 +1964,7 @@ function setupPitchBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             }
 
-            if (typeof arg0 === "number") {
+            if (typeof arg0 === "number" && Number.isFinite(arg0)) {
                 return Singer.PitchActions.playNthModalPitch(arg0, arg1, turtle, blk);
             } else {
                 activity.errorMsg(INVALIDPITCH, blk);

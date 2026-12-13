@@ -608,7 +608,7 @@ function setupMediaBlocks(activity) {
             // as long as we're not silently pre-running the project, speak now.
             if (tur.singer.inNoteBlock.length > 0) {
                 tur.singer.embeddedGraphics[last(tur.singer.inNoteBlock)].push(blk);
-            } else if (!tur.singer.suppressOutput) {
+            } else if (!tur.singer.suppressOutput && !tur.muted) {
                 logo.processSpeak(args[0]);
             }
         }
@@ -740,9 +740,8 @@ function setupMediaBlocks(activity) {
          * @param {Logo} logo - The logo object.
          */
         flow(args, logo) {
-            if (logo.cameraID !== null) {
-                doStopVideoCam(logo.cameraID, logo.setCameraID);
-            }
+            // Always stop: still-photo capture opens a stream without a cameraID.
+            doStopVideoCam(logo.cameraID, logo.setCameraID);
         }
     }
 

@@ -76,6 +76,12 @@ global.docById = jest.fn(id => document.getElementById(id));
 global.docByClass = jest.fn(classname => document.getElementsByClassName(classname));
 global.mockRunLogoCommands = jest.fn();
 global.mockDownload = jest.fn();
+const {
+    MIDI_MAJOR_KEY_SHARPS,
+    MIDI_MODE_SHARPS,
+    MIDI_MINOR_MODES
+} = require("../utils/musicutils-constants");
+Object.assign(global, { MIDI_MAJOR_KEY_SHARPS, MIDI_MODE_SHARPS, MIDI_MINOR_MODES });
 // Load SaveInterface using CommonJS export (added for Jest compatibility)
 // Jest's CommonJS require does not support the RequireJS pattern:
 //     require(["module"], callback)
@@ -85,7 +91,9 @@ global.mockDownload = jest.fn();
 const {
     SaveInterface,
     restoreRecordedNotation,
-    prepareFreshNotation
+    prepareFreshNotation,
+    keySignatureForMidi,
+    addMidiKeySignatures
 } = require("../SaveInterface");
 const { escapeHTML } = require("../utils/utils");
 global.escapeHTML = escapeHTML;
@@ -1274,6 +1282,143 @@ describe("afterSaveMIDI tempo and time signatures", () => {
     });
 });
 
+describe("afterSaveMIDI velocity", () => {
+    const { Midi: ToneMidi } = require("@tonejs/midi");
+    let mockMidi;
+    let instance;
+    let exported;
+
+    // Exports the notes through the real MIDI library and reads the file back.
+    const exportMidi = data => {
+        instance.activity.logo._midiData = data;
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+        return new ToneMidi(exported);
+    };
+
+    const note = (name, volume, drum) => ({
+        note: [name],
+        duration: 4,
+        bpm: 90,
+        instrument: "guitar",
+        meter: [4, 4],
+        drum: drum ? [drum] : null,
+        volume
+    });
+
+    // The MIDI velocity (1 to 127) of each note in a track.
+    const velocities = (midi, trackName) =>
+        midi.tracks
+            .find(track => track.name === trackName)
+            .notes.map(n => Math.round(n.velocity * 127));
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockMidi = global.Midi;
+        global.Midi = class extends ToneMidi {
+            toArray() {
+                exported = super.toArray();
+                return exported;
+            }
+        };
+        const activity = { logo: {}, save: { download: jest.fn() } };
+        instance = new SaveInterface(activity);
+        instance.activity = activity;
+        global.URL.createObjectURL = jest.fn(() => "mockURL");
+        global.getMidiInstrument = jest.fn(() => ({ default: 0, guitar: 25 }));
+        global.getMidiDrum = jest.fn(() => ({ "snare drum": 38 }));
+    });
+
+    afterEach(() => {
+        global.Midi = mockMidi;
+        jest.useRealTimers();
+    });
+
+    it("writes each note at the volume it plays at", () => {
+        const midi = exportMidi({
+            0: [
+                note("A4", { note: 10, drums: {} }),
+                note("B4", { note: 50, drums: {} }),
+                note("C5", { note: 100, drums: {} })
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([13, 64, 127]);
+    });
+
+    it("keeps the volume of notes with double and triple sharps", () => {
+        const savedParseNoteString = global.parseNoteString;
+        global.parseNoteString = jest.fn(() => ["D###", 4]);
+        let midi;
+        try {
+            midi = exportMidi({
+                0: [note("D##4", { note: 50, drums: {} }), note("D###4", { note: 10, drums: {} })]
+            });
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+        }
+
+        const track = midi.tracks.find(t => t.name === "Track 1 - guitar");
+        expect(track.notes.map(n => n.name)).toEqual(["E4", "F4"]);
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([64, 13]);
+    });
+
+    it("writes each drum at its own volume", () => {
+        const midi = exportMidi({
+            0: [
+                note("R", { note: 50, drums: { "snare drum": 20 } }, "snare drum"),
+                note("R", { note: 50, drums: { "snare drum": 90 } }, "snare drum")
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([25, 114]);
+    });
+
+    it("keeps a silent note at the lowest velocity and caps a loud one", () => {
+        const midi = exportMidi({
+            0: [note("A4", { note: 0, drums: {} }), note("B4", { note: 140, drums: {} })]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([1, 127]);
+    });
+
+    it.each([[NaN], [Infinity], [null], ["50"]])(
+        "writes the former velocities for a recorded volume of %p",
+        volume => {
+            const midi = exportMidi({
+                0: [
+                    note("A4", { note: volume, drums: {} }),
+                    note("R", { note: 50, drums: { "snare drum": volume } }, "snare drum")
+                ]
+            });
+
+            expect(velocities(midi, "Track 1 - guitar")).toEqual([101]);
+            expect(velocities(midi, "Track 1 - snare drum")).toEqual([114]);
+        }
+    );
+
+    it("keeps a negative volume at the lowest velocity", () => {
+        const midi = exportMidi({
+            0: [
+                note("A4", { note: -20, drums: {} }),
+                note("R", { note: 50, drums: { "snare drum": -5 } }, "snare drum")
+            ]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([1]);
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([1]);
+    });
+
+    it("writes the former velocities when no volume was recorded", () => {
+        const midi = exportMidi({
+            0: [note("A4", undefined), note("R", { note: 50, drums: {} }, "snare drum")]
+        });
+
+        expect(velocities(midi, "Track 1 - guitar")).toEqual([101]);
+        expect(velocities(midi, "Track 1 - snare drum")).toEqual([114]);
+    });
+});
+
 describe("afterSaveMIDI instrument channels", () => {
     const { Midi: ToneMidi } = require("@tonejs/midi");
     let mockMidi;
@@ -1419,6 +1564,204 @@ describe("afterSaveMIDI instrument channels", () => {
         );
 
         expect(channels).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 0]);
+    });
+});
+
+describe("afterSaveMIDI key signatures", () => {
+    const { Midi: ToneMidi } = require("@tonejs/midi");
+    const { parseMidi } = require("midi-file");
+    let mockMidi;
+    let mockBlob;
+    let instance;
+    let written;
+    let saved;
+
+    // Exports the notes through the real MIDI library and returns the file that is saved.
+    const exportMidi = data => {
+        instance.activity.logo._midiData = data;
+        instance.afterSaveMIDI();
+        jest.runAllTimers();
+        return saved;
+    };
+
+    const note = (name, key, meter = [4, 4]) => ({
+        note: [name],
+        duration: 4,
+        bpm: 90,
+        instrument: "guitar",
+        meter,
+        key
+    });
+
+    // The key signature events in the first track, as [ticks, sharps, minor].
+    const keyEvents = file => {
+        let ticks = 0;
+        return parseMidi(file)
+            .tracks[0].map(event => {
+                ticks += event.deltaTime;
+                return { ...event, ticks };
+            })
+            .filter(event => event.type === "keySignature")
+            .map(event => [event.ticks, event.key, event.scale === 1]);
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockMidi = global.Midi;
+        mockBlob = global.Blob;
+        global.Midi = class extends ToneMidi {
+            toArray() {
+                written = super.toArray();
+                return written;
+            }
+        };
+        global.Blob = class {
+            constructor(parts) {
+                saved = parts[0];
+            }
+        };
+        const activity = { logo: {}, save: { download: jest.fn() } };
+        instance = new SaveInterface(activity);
+        instance.activity = activity;
+        global.URL.createObjectURL = jest.fn(() => "mockURL");
+        global.getMidiInstrument = jest.fn(() => ({ default: 0, guitar: 25 }));
+        global.getMidiDrum = jest.fn(() => ({}));
+    });
+
+    afterEach(() => {
+        global.Midi = mockMidi;
+        global.Blob = mockBlob;
+        jest.useRealTimers();
+    });
+
+    it("writes the key, so the file reads back in F major", () => {
+        const file = exportMidi({ 0: [note("A4", "F major"), note("B♭4", "F major")] });
+
+        expect(keyEvents(file)).toEqual([[0, -1, false]]);
+        expect(new ToneMidi(file).header.keySignatures).toEqual([
+            { key: "F", scale: "major", ticks: 0 }
+        ]);
+    });
+
+    it("writes a key change where it happens", () => {
+        const file = exportMidi({
+            0: [
+                note("C4", "C major"),
+                note("D4", "C major"),
+                note("D♭4", "B♭ minor"),
+                note("F4", "B♭ minor")
+            ]
+        });
+
+        expect(keyEvents(file)).toEqual([
+            [0, 0, false],
+            [960, -5, true]
+        ]);
+    });
+
+    it("keeps the notes, tempo and meter of the file", () => {
+        const file = exportMidi({
+            0: [note("A4", "A major", [3, 4]), note("C#5", "A major", [3, 4])]
+        });
+        const midi = new ToneMidi(file);
+
+        expect(keyEvents(file)).toEqual([[0, 3, false]]);
+        expect(midi.header.tempos.map(t => Math.round(t.bpm))).toEqual([90]);
+        expect(midi.header.timeSignatures.map(t => t.timeSignature)).toEqual([[3, 4]]);
+        expect(midi.tracks.find(t => t.name === "Track 1 - guitar").notes.map(n => n.name)).toEqual(
+            ["A4", "C#5"]
+        );
+        // Only the first track changed.
+        expect(parseMidi(file).tracks.slice(1)).toEqual(parseMidi(written).tracks.slice(1));
+    });
+
+    it("writes the file unchanged when no note has a key", () => {
+        const file = exportMidi({ 0: [note("A4", undefined), note("B4", undefined)] });
+
+        expect(file).toBe(written);
+        expect(keyEvents(file)).toEqual([]);
+    });
+
+    it("takes the key from the first mouse that plays pitches, not one with only drums", () => {
+        const drum = { ...note("R", "C major", [3, 4]), drum: "kick drum" };
+        const file = exportMidi({
+            0: [drum, drum],
+            1: [note("A4", "F major"), note("B♭4", "F major"), note("C5", "D minor")]
+        });
+        const midi = new ToneMidi(file);
+
+        expect(keyEvents(file)).toEqual([
+            [0, -1, false],
+            [960, -1, true]
+        ]);
+        // The tempo and meter still come from the first mouse.
+        expect(midi.header.timeSignatures.map(t => t.timeSignature)).toEqual([[3, 4]]);
+    });
+
+    it("writes no key signature when only drums play", () => {
+        const drum = { ...note("R", "F major"), drum: "kick drum" };
+        const file = exportMidi({ 0: [drum, drum] });
+
+        expect(file).toBe(written);
+        expect(keyEvents(file)).toEqual([]);
+    });
+
+    it("writes no key signature for a mode that has none", () => {
+        const file = exportMidi({
+            0: [note("C4", "C chromatic"), note("D4", "D dorian"), note("E4", "C chromatic")]
+        });
+
+        expect(keyEvents(file)).toEqual([[480, 0, false]]);
+    });
+});
+
+describe("keySignatureForMidi", () => {
+    it.each([
+        ["C major", { sharps: 0, minor: false }],
+        ["G major", { sharps: 1, minor: false }],
+        ["C♯ major", { sharps: 7, minor: false }],
+        ["Bb major", { sharps: -2, minor: false }],
+        ["E♭ minor", { sharps: -6, minor: true }],
+        ["G♯ minor", { sharps: 5, minor: true }],
+        ["A harmonic minor", { sharps: 0, minor: true }],
+        ["C natural minor", { sharps: -3, minor: true }],
+        ["D jazz minor", { sharps: -1, minor: true }],
+        ["D dorian", { sharps: 0, minor: false }],
+        ["F lydian", { sharps: 0, minor: false }],
+        ["E phrygian", { sharps: 0, minor: false }]
+    ])("reads %s", (key, signature) => {
+        expect(keySignatureForMidi(key)).toEqual(signature);
+    });
+
+    it.each([["C chromatic"], ["G# major"], ["H major"], ["major"], [""], [undefined]])(
+        "gives no key signature for %p",
+        key => {
+            expect(keySignatureForMidi(key)).toBeNull();
+        }
+    );
+});
+
+describe("addMidiKeySignatures", () => {
+    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 1, 1, 0xe0];
+    const track = data => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, data.length, ...data];
+
+    it("leaves a file whose first track has a channel event unchanged", () => {
+        const bytes = new Uint8Array([...header, ...track([0, 0x90, 60, 100, 0, 0xff, 0x2f, 0])]);
+        expect(addMidiKeySignatures(bytes, [{ ticks: 0, sharps: 1, minor: false }])).toBe(bytes);
+    });
+
+    it("leaves a file with no track after the header unchanged", () => {
+        const bytes = new Uint8Array([...header, 0x4d, 0x54, 0x68, 0x64]);
+        expect(addMidiKeySignatures(bytes, [{ ticks: 0, sharps: 1, minor: false }])).toBe(bytes);
+    });
+
+    it("writes a key signature after a long delta time", () => {
+        const bytes = new Uint8Array([...header, ...track([0, 0xff, 0x2f, 0])]);
+        const result = addMidiKeySignatures(bytes, [{ ticks: 200000, sharps: -3, minor: true }]);
+
+        expect(Array.from(result.subarray(header.length))).toEqual(
+            track([0x8c, 0x9a, 0x40, 0xff, 0x59, 2, 0xfd, 1, 0, 0xff, 0x2f, 0])
+        );
     });
 });
 
@@ -1645,6 +1988,180 @@ describe("saveWAV & saveABC methods", () => {
 
         instance.saveWAV(activity);
         expect(activity.logo.recording).toBe(true);
+    });
+
+    it("should show progress toast in saveWAV when recording continues", () => {
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: { start: jest.fn() }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(activity.logo.recording).toBe(true);
+        expect(activity.textMsg).toHaveBeenCalled();
+    });
+
+    it("should not show progress toast in saveWAV when runLogoCommands cancels recording", () => {
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: { start: jest.fn() }
+                },
+                runLogoCommands: jest.fn(() => {
+                    activity.logo.recording = false;
+                })
+            },
+            textMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(activity.logo.recording).toBe(false);
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should reset state and show errorMsg when recorder startup throws in saveWAV", () => {
+        const mockAbort = jest.fn();
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(() => {
+                        throw new Error("AudioContext blocked");
+                    }),
+                    abortRecorder: mockAbort,
+                    recorder: { state: "recording" }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(mockAbort).toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Failed to generate audio. AudioContext blocked")
+        );
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should reset state and show errorMsg when recorder.start throws in saveWAV", () => {
+        const mockAbort = jest.fn();
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: {
+                        start: jest.fn(() => {
+                            throw new Error("Start failure");
+                        }),
+                        state: "recording"
+                    },
+                    abortRecorder: mockAbort
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("Start failure"));
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should reset state and show errorMsg when runLogoCommands throws after start succeeds in saveWAV", () => {
+        const mockAbort = jest.fn();
+        let startCalled = false;
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(),
+                    recorder: {
+                        start: jest.fn(() => {
+                            startCalled = true;
+                        }),
+                        state: "recording"
+                    },
+                    abortRecorder: mockAbort
+                },
+                runLogoCommands: jest.fn(() => {
+                    expect(startCalled).toBe(true);
+                    throw new Error("Execution failure");
+                })
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        instance.saveWAV(activity);
+        expect(document.body.style.cursor).toBe("default");
+        expect(activity.logo.recording).toBe(false);
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("Execution failure")
+        );
+        expect(activity.textMsg).not.toHaveBeenCalled();
+    });
+
+    it("should not throw and ignore abort failure when abortRecorder throws after setupRecorder throws in saveWAV", () => {
+        const hadDebugLog = Object.prototype.hasOwnProperty.call(global, "debugLog");
+        const prevDebugLog = global.debugLog;
+        global.debugLog = jest.fn();
+        const activity = {
+            logo: {
+                recording: false,
+                synth: {
+                    setupRecorder: jest.fn(() => {
+                        throw new Error("Setup failure");
+                    }),
+                    abortRecorder: jest.fn(() => {
+                        throw new Error("Abort failure");
+                    }),
+                    recorder: { state: "recording" }
+                },
+                runLogoCommands: jest.fn()
+            },
+            textMsg: jest.fn(),
+            errorMsg: jest.fn()
+        };
+
+        try {
+            expect(() => instance.saveWAV(activity)).not.toThrow();
+            expect(document.body.style.cursor).toBe("default");
+            expect(activity.logo.recording).toBe(false);
+            expect(global.debugLog).toHaveBeenCalledWith(
+                "Could not abort recorder after start failure:",
+                expect.any(Error)
+            );
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("Setup failure")
+            );
+            expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                expect.stringContaining("Abort failure")
+            );
+            expect(activity.textMsg).not.toHaveBeenCalled();
+        } finally {
+            if (hadDebugLog) {
+                global.debugLog = prevDebugLog;
+            } else {
+                delete global.debugLog;
+            }
+        }
     });
 
     it("should handle empty turtle list in saveAbc", () => {
@@ -2284,7 +2801,8 @@ describe("MXML Methods", () => {
 
         activity = {
             logo: mockLogo,
-            turtles: mockTurtles
+            turtles: mockTurtles,
+            errorMsg: jest.fn()
         };
 
         instance = new SaveInterface(activity);
@@ -2337,6 +2855,22 @@ describe("MXML Methods", () => {
             "data:text;utf8," + encodeURIComponent(""),
             "empty.xml"
         );
+    });
+
+    it("should reset runningMxml and cursor if saveMxmlOutput throws", () => {
+        activity.logo.runningMxml = true;
+        document.body.style.cursor = "wait";
+        const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.saveMxmlOutput.mockImplementation(() => {
+            throw new Error("MXML failure");
+        });
+
+        instance.afterSaveMxml("broken.xml");
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("MXML failure"));
+        expect(activity.logo.runningMxml).toBe(false);
+        expect(document.body.style.cursor).toBe("default");
+        consoleSpy.mockRestore();
     });
 });
 

@@ -20,11 +20,12 @@
    Midi,
    ABCJS,
    ensureABCJS,
-   extractProjectDataFromHTML,
-   unescapeHTML,
+   parseProjectFileData,
    isSafeUrl,
    getTemperament,
    getEffectiveOctaveRatio,
+   getSavedCustomModes,
+   CHORDVALUES,
    debugLog,
    platformColor,
    transcribeMidi,
@@ -954,6 +955,7 @@ class ProjectManager {
 
         const restored = activity.logo.getRestoredConnections();
         const data = [];
+        let customModes = null;
         for (let blk = 0; blk < activity.blocks.blockList.length; blk++) {
             const myBlock = activity.blocks.blockList[blk];
             if (!myBlock || myBlock.trash) {
@@ -992,6 +994,29 @@ class ProjectManager {
                         ) {
                             args.manualAccidental = myBlock.manualAccidental;
                         }
+                        if (myBlock.name === "modename") {
+                            customModes ??= getSavedCustomModes();
+                            const lower = String(myBlock.value).toLowerCase();
+                            const mode = customModes.find(m => m.name.toLowerCase() === lower);
+                            if (mode) {
+                                args.customMode = {
+                                    pattern: mode.pattern,
+                                    edo: mode.edo,
+                                    temperamentKey: mode.temperamentKey
+                                };
+                            }
+                        }
+                        // The custom chord lives in memory only, so it is
+                        // saved with the chord name block that plays it.
+                        if (
+                            myBlock.name === "chordname" &&
+                            myBlock.value === "custom" &&
+                            typeof CHORDVALUES !== "undefined"
+                        ) {
+                            args.customChord = CHORDVALUES[CHORDVALUES.length - 1].map(step => [
+                                ...step
+                            ]);
+                        }
                 }
             } else {
                 switch (myBlock.name) {
@@ -1025,6 +1050,10 @@ class ProjectManager {
                                 pensize: turtle.painter.stroke,
                                 grey: turtle.painter.chroma
                             };
+                            // Only muted mice store it, so other projects save as before.
+                            if (turtle.muted) {
+                                args.muted = true;
+                            }
                         }
                         break;
                     }
@@ -1045,8 +1074,13 @@ class ProjectManager {
                             };
                         }
                         break;
-                    case "interval":
                     case "newnote":
+                        args = { collapsed: myBlock.collapsed };
+                        if (myBlock.abcTempoContinuation === true) {
+                            args.abcTempoContinuation = true;
+                        }
+                        break;
+                    case "interval":
                     case "action":
                     case "timbre":
                     case "pitchstaircase":
@@ -1173,6 +1207,11 @@ class ProjectManager {
 
     saveLocally(options = {}) {
         const activity = this.activity;
+
+        // The blocks are created later in init(), so there is nothing to save yet.
+        if (!activity.blocks) {
+            return;
+        }
 
         // Don't replace the saved session with a partly loaded project.
         if (activity.blocks.isLoading()) {
@@ -1533,19 +1572,14 @@ class ProjectManager {
                             const cleanData = rawData.replace(/\n/g, " ");
                             let obj;
                             try {
-                                if (cleanData.includes("html")) {
-                                    let extracted;
-                                    extracted = extractProjectDataFromHTML(cleanData);
-                                    if (!extracted) {
-                                        that.errorMsg(
-                                            _("Cannot find project data in this HTML file.")
-                                        );
-                                        finishLoading();
-                                        return;
-                                    }
-                                    obj = JSON.parse(unescapeHTML(extracted));
-                                } else {
-                                    obj = JSON.parse(cleanData);
+                                obj = parseProjectFileData(
+                                    cleanData,
+                                    that.fileChooser.files[0]?.name
+                                );
+                                if (obj === null) {
+                                    that.errorMsg(_("Cannot find project data in this file."));
+                                    finishLoading();
+                                    return;
                                 }
                                 for (const name in that.palettes.dict) {
                                     that.palettes.dict[name].hideMenu(true);
@@ -1740,17 +1774,11 @@ class ProjectManager {
                         const cleanData = rawData.replace(/\n/g, " ");
                         let obj;
                         try {
-                            if (cleanData.includes("html")) {
-                                let extracted;
-                                extracted = extractProjectDataFromHTML(cleanData);
-                                if (!extracted) {
-                                    that.errorMsg(_("Cannot find project data in this HTML file."));
-                                    finishLoading();
-                                    return;
-                                }
-                                obj = JSON.parse(unescapeHTML(extracted));
-                            } else {
-                                obj = JSON.parse(cleanData);
+                            obj = parseProjectFileData(cleanData, files[0]?.name);
+                            if (obj === null) {
+                                that.errorMsg(_("Cannot find project data in this file."));
+                                finishLoading();
+                                return;
                             }
                             for (const name in that.blocks.palettes.dict) {
                                 that.palettes.dict[name].hideMenu(true);

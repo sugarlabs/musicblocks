@@ -1190,6 +1190,56 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
     });
 
+    describe("Remix credit in Time Travel", () => {
+        const identity = global._;
+        const commits = [{ sha: "riff-sha", message: "Riff", date: "2026-10-23T10:00:00Z" }];
+        const useProject = remixedFrom => {
+            mockActivity.planet.getCurrentGitRepoData = jest.fn(() => ({
+                projectId: "remix",
+                repoName: "remix-of-guitar-song",
+                hashedKey: "remix-key",
+                displayName: "Remix of Guitar Song",
+                remixedFrom
+            }));
+        };
+        const creditLine = () => document.querySelector(".git-tt-remix");
+
+        afterEach(() => {
+            global._ = identity;
+            gitDropdown._closeHistoryPanel();
+        });
+
+        test("shows the project a remix came from", () => {
+            useProject({ repoName: "guitar-song", projectName: "Guitar Song" });
+            gitDropdown._renderHistoryPanel(commits);
+
+            expect(creditLine().textContent).toBe("Remixed from Guitar Song");
+        });
+
+        test("uses the repo name when the original name is unknown", () => {
+            useProject({ repoName: "rock-and-roll", projectName: "" });
+            gitDropdown._renderHistoryPanel(commits);
+
+            expect(creditLine().textContent).toBe("Remixed from Rock And Roll");
+        });
+
+        test("shows no credit for a project that isn't a remix", () => {
+            useProject(null);
+            gitDropdown._renderHistoryPanel(commits);
+
+            expect(creditLine()).toBeNull();
+        });
+
+        test("translates the credit and keeps the name as typed", () => {
+            global._ = text => `[${text}]`;
+            useProject({ repoName: "rock-song", projectName: "Rock $& <b>Roll</b>" });
+            gitDropdown._renderHistoryPanel(commits);
+
+            expect(creditLine().textContent).toBe("[Remixed from Rock $& <b>Roll</b>]");
+            expect(creditLine().querySelector("b")).toBeNull();
+        });
+    });
+
     describe("Time Travel translations", () => {
         const identity = global._;
 
