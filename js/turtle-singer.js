@@ -2894,7 +2894,8 @@ class Singer {
                                             drums: Object.fromEntries(
                                                 midiDrums.map(drum => [drum, volumeOf(drum)])
                                             )
-                                        }
+                                        },
+                                        tur.singer.keySignature
                                     );
                                 }
                                 if (exporting || tur.singer.recordingNotation) {

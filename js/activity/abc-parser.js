@@ -650,7 +650,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                             (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift
                     );
                 }
                 let nextId = noteId;
@@ -669,7 +670,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         change.duration - elapsed,
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift
                     );
                     if (tie && elapsed > 0) {
                         actionBlock[noteStart][1][1].abcTempoContinuation = true;

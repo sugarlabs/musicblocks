@@ -3108,6 +3108,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.bpm = [90];
         turtleMock.singer.synthVolume = { piano: [50, 20] };
 
+        turtleMock.singer.keySignature = "F major";
+
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
 
         expect(activityMock.logo.notationMIDI).toHaveBeenCalledWith(
@@ -3118,7 +3120,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            { note: 20, drums: {} }
+            { note: 20, drums: {} },
+            "F major"
         );
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
     });
@@ -3173,7 +3176,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            expect.any(Object)
+            expect.any(Object),
+            "C major"
         );
         // The other notations read frequencies themselves.
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith([450], 4, 0, -1, []);
@@ -3363,7 +3367,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
 
@@ -3430,7 +3435,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
 
@@ -3459,7 +3465,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
     });
@@ -3502,7 +3509,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 recorded,
                 "piano",
                 [6, 8],
-                expect.any(Object)
+                expect.any(Object),
+                "C major"
             );
         }
     );
@@ -3563,7 +3571,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            { note: 70, drums: { "kick drum": 90, "snare drum": DEFAULTVOLUME } }
+            { note: 70, drums: { "kick drum": 90, "snare drum": DEFAULTVOLUME } },
+            "C major"
         );
     });
 

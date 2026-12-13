@@ -368,7 +368,10 @@ class LanguageBox {
         } else {
             this.activity.storage.languagePreference = this._language;
 
-            if (this._language === "ja" && this.activity.storage.kanaPreference === "kana") {
+            if (
+                (this._language === "ja" || this._language === "ja-kana") &&
+                this.activity.storage.kanaPreference === "kana"
+            ) {
                 this.activity.textMsg(MSGPrefix + MSG["kana"] + MSGSuffix);
             } else {
                 if (this._language.includes("ja")) {
