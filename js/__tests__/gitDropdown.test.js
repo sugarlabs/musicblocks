@@ -731,6 +731,19 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-123");
         });
 
+        test("_restoreCommit loads project blocks from a JSON string", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+
+            await gitDropdown._restoreCommit({
+                sha: "target-sha-json",
+                message: "Moment JSON",
+                projectData: JSON.stringify(projectData)
+            });
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-json");
+        });
+
         test("_restoreCommit keeps current blocks when projectData is malformed JSON", async () => {
             await gitDropdown._restoreCommit({
                 sha: "bad-sha-1",
