@@ -694,8 +694,15 @@ class MusicXMLExporter {
         if (marks.voice !== undefined) this.add(`<voice>${marks.voice}</voice>`);
         // A tuplet note's duration is scaled by its ratio, so the written
         // note only survives in <type>; Lilypond's importer stops without
-        // one. That note is the power of two it was rounded down to.
-        const noteType = MXML_NOTE_TYPES.get(timeModification ? obj[MXML_ROUNDDOWN] : obj[1]);
+        // one. That note is the power of two it was rounded down to. An
+        // unwritable tuplet (no <time-modification>) is also emitted as a plain
+        // note, but its staged note value is still the sentinel, so use the
+        // rounded-down value it was written with.
+        const unwritableTuplet =
+            timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
+        const noteType = MXML_NOTE_TYPES.get(
+            timeModification || unwritableTuplet ? obj[MXML_ROUNDDOWN] : obj[1]
+        );
         if (noteType !== undefined) {
             this.add(`<type>${noteType}</type>`);
             if (!timeModification) {
