@@ -357,6 +357,8 @@ class Singer {
         this.scalarTransposition = 0;
         this.scalarTranspositionValues = [];
         this.transposition = 0;
+        // Accidental clamps outside 12 EDO, in steps of the temperament
+        this.accidentalSteps = 0;
         this.transpositionValues = [];
         this.transpositionRatios = [];
 
@@ -1540,6 +1542,18 @@ class Singer {
             tur.singer.scalarTransposition
         );
         [note, octave] = noteObj;
+
+        if (tur.singer.accidentalSteps) {
+            [note, octave] = Singer.moveByEdoSteps(
+                activity,
+                tur,
+                note,
+                octave,
+                0,
+                tur.singer.accidentalSteps,
+                edo
+            );
+        }
 
         if (tur.singer.inNeighbor.length > 0) {
             noteObj = getNote(
