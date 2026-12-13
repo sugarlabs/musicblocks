@@ -59,6 +59,7 @@ const SamplerUI = {
             // If the window is already open, just show it. Do not build a second copy.
             if (this._windowOpen && this.widgetWindow) {
                 this.widgetWindow.show();
+                this.widgetWindow.unroll();
                 return;
             }
 

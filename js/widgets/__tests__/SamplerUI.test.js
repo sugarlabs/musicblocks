@@ -56,6 +56,7 @@ const makeWidgetWindow = () => ({
     addButton: jest.fn(() => document.createElement("button")),
     sendToCenter: jest.fn(),
     show: jest.fn(),
+    unroll: jest.fn(),
     destroy: jest.fn(),
     isMaximized: jest.fn(() => false),
     getWidgetBody: jest.fn(() => document.createElement("div")),
@@ -126,6 +127,7 @@ describe("SamplerUI init guard", () => {
 
         expect(window.widgetWindows.windowFor).toHaveBeenCalledTimes(1);
         expect(first.show).toHaveBeenCalledTimes(1);
+        expect(first.unroll).toHaveBeenCalledTimes(1);
         expect(first.sendToCenter).toHaveBeenCalledTimes(sendToCenterCalls);
     });
 
