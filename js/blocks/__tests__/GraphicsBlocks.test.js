@@ -368,15 +368,9 @@ describe("GraphicsBlocks", () => {
             const block = new activity.blocks.wrapmode();
             expect(block.getCapability("valueDrivenLabel")).toBe(true);
         });
-        test("arg returns true when wrap is on", () => {
-            turtleObj.painter.wrap = true;
+        test("WrapModeBlock does not override arg so Logo.parseArg uses its selected value", () => {
             const block = new activity.blocks.wrapmode();
-            expect(block.arg(logo, turtle, 0)).toBe(true);
-        });
-        test("arg returns false when wrap is off", () => {
-            turtleObj.painter.wrap = false;
-            const block = new activity.blocks.wrapmode();
-            expect(block.arg(logo, turtle, 0)).toBe(false);
+            expect(block.arg).toBeUndefined();
         });
     });
 
@@ -388,6 +382,18 @@ describe("GraphicsBlocks", () => {
         test("flow runs without error", () => {
             const block = new activity.blocks.wrap();
             expect(() => block.flow([true], logo, turtle, 1)).not.toThrow();
+        });
+        test("flow sets painter.wrap to true when wrap mode is on", () => {
+            const block = new activity.blocks.wrap();
+            block.flow(["on", null], logo, turtle, 1);
+            expect(turtleObj.painter.wrap).toBe(true);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+        });
+        test("flow sets painter.wrap to false when wrap mode is off", () => {
+            const block = new activity.blocks.wrap();
+            block.flow(["off", null], logo, turtle, 1);
+            expect(turtleObj.painter.wrap).toBe(false);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
         });
     });
 
