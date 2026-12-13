@@ -3826,6 +3826,32 @@ describe("map pitch to drum with accidentals", () => {
         const triggered = activityMock.logo.synth.trigger.mock.calls.map(c => [c[1], c[3]]);
         expect(triggered).toEqual([[played, "snare drum"]]);
     });
+
+    test.each([
+        ["F♯", "F#4"],
+        ["B♭", "Bb4"]
+    ])("maps %s to the drum when the pitch is inside a note", (pitch, played) => {
+        // set drum (snare drum) { note 1/4 { pitch <pitch> 4 } }: the pitch is mapped
+        // while the note block is open, then the note plays it.
+        Object.assign(turtleMock.singer, {
+            drumStyle: ["snare drum"],
+            inNoteBlock: [blk],
+            notePitches: { [blk]: [] },
+            noteOctaves: { [blk]: [] },
+            noteCents: { [blk]: [] },
+            noteHertz: { [blk]: [] },
+            noteDrums: { [blk]: [] },
+            noteBeatValues: { [blk]: [] },
+            oscList: { [blk]: [] },
+            instrumentNames: ["piano"]
+        });
+        Singer.processPitch(activityMock, pitch, 4, 0, 0, "notePitchBlk");
+        turtleMock.singer.drumStyle = [];
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+
+        const triggered = activityMock.logo.synth.trigger.mock.calls.map(c => [c[1], c[3]]);
+        expect(triggered).toEqual([[played, "snare drum"]]);
+    });
 });
 
 describe("record notation while playing", () => {
