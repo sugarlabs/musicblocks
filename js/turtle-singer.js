@@ -354,6 +354,8 @@ class Singer {
         this.instrumentNames = [];
         this.inCrescendo = [];
         this.crescendoDelta = [];
+        // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
+        this.volumeClamps = [];
         this.crescendoInitialVolume = {
             DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
