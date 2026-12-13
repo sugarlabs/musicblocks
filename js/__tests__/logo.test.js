@@ -6737,6 +6737,9 @@ describe("Logo.processSpeak", () => {
                 { name: "note", value: null }
             ];
             expect(logo._resolveTurtleForBlock(1)).toBe(1);
+
+            turtle1.inTrash = true;
+            expect(logo._resolveTurtleForBlock(1)).toBe(0);
         });
 
         test("runLogoCommands(startHere) creates a turtle when none exist and runs on it", () => {

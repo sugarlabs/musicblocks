@@ -195,6 +195,14 @@ const piemenuBlockContext = block => {
         wheel.navItems[playFromHereButton].navigateFunction = () => {
             docById("contextWheelDiv").style.display = "none";
             const runFromHere = () => {
+                that.activity.runMode = "normal";
+                that.activity.logo.turtleDelay = 0;
+                if (
+                    that.activity.logo.synth &&
+                    typeof that.activity.logo.synth.resume === "function"
+                ) {
+                    that.activity.logo.synth.resume();
+                }
                 that.activity.logo.runLogoCommands(blockBlock);
                 if (
                     that.activity.toolbar &&
