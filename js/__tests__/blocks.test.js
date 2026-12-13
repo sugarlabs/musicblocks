@@ -4757,6 +4757,133 @@ describe("Blocks Foundation", () => {
                 expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
                 expect(mockActivity.palettes.updatePalettes).not.toHaveBeenCalled();
             });
+
+            it("normalizes finite numeric box names to strings in loadNewBlocks and cleanupAfterLoad while rejecting non-finite or object names", async () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {
+                    storein: { style: "twoarg", expandable: false, hasCapability: () => false },
+                    number: { style: "value", hasCapability: () => false },
+                    namedbox: { style: "value", hasCapability: () => false }
+                };
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._processOneBlock = jest.fn();
+                blocks.customTemperamentDefined = true;
+
+                const blockObjs = [
+                    [0, "storein", 0, 0, [null, 1, null, null]],
+                    [1, ["number", { value: 42 }], 0, 0, [0]],
+                    [2, ["namedbox", { value: NaN }], 0, 0, [null]],
+                    [3, ["namedbox", { value: { bad: true } }], 0, 0, [null]]
+                ];
+
+                blocks.loadNewBlocks(blockObjs);
+
+                expect(blocks.newStorein2Block).toHaveBeenCalledTimes(1);
+                expect(blocks.newStorein2Block).toHaveBeenCalledWith("42");
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("42");
+                expect(mockActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+                // Verify cleanupAfterLoad also normalizes numeric names and skips non-finite/objects
+                const cleanupBlocks = new Blocks(mockActivity);
+                cleanupBlocks._loadCounter = 1;
+                cleanupBlocks.blocksToCollapse = [];
+                cleanupBlocks.protoBlockDict = {};
+                cleanupBlocks.blockList = [
+                    { name: "storein", trash: false, connections: [null, 1, null, null] },
+                    { name: "number", trash: false, value: 42, connections: [0] },
+                    { name: "namedbox", trash: false, privateData: Infinity, connections: [] },
+                    { name: "namedbox", trash: false, privateData: { bad: true }, connections: [] }
+                ];
+                cleanupBlocks._findDrumURLs = jest.fn();
+                cleanupBlocks.updateBlockPositions = jest.fn();
+                cleanupBlocks._cleanupStacks = jest.fn();
+                cleanupBlocks.actionMetadata = jest.fn();
+                cleanupBlocks.newNameddoBlock = jest.fn();
+                cleanupBlocks.newStorein2Block = jest.fn();
+                cleanupBlocks.newNamedboxBlock = jest.fn();
+                cleanupBlocks._rebuildSpatialGrid = jest.fn();
+                mockActivity.palettes.updatePalettes.mockClear();
+
+                await cleanupBlocks.cleanupAfterLoad();
+
+                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledTimes(1);
+                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledWith("42");
+                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledWith("42");
+                expect(mockActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+            });
+
+            it("registers custom variables matching translated box1/box2 labels in non-English locales", async () => {
+                const origTranslate = global._;
+                const deTranslations = {
+                    box: "Kasten",
+                    box1: "Kasten1",
+                    box2: "Kasten2"
+                };
+                global._ = jest.fn(str => deTranslations[str] ?? str);
+
+                try {
+                    const blocks = new Blocks(mockActivity);
+                    blocks.blockList = [];
+                    blocks.protoBlockDict = {
+                        storein2: { style: "onearg", hasCapability: () => false },
+                        namedbox: { style: "value", hasCapability: () => false }
+                    };
+                    blocks.newStorein2Block = jest.fn();
+                    blocks.newNamedboxBlock = jest.fn();
+                    blocks.setActionProtoVisibility = jest.fn();
+                    blocks._processOneBlock = jest.fn();
+                    blocks.customTemperamentDefined = true;
+
+                    const blockObjs = [
+                        [0, ["namedbox", { value: "Kasten" }], 0, 0, [null]],
+                        [1, ["namedbox", { value: "box1" }], 0, 0, [null]],
+                        [2, ["namedbox", { value: "box2" }], 0, 0, [null]],
+                        [3, ["storein2", { value: "Kasten1" }], 0, 0, [null, null, null]],
+                        [4, ["namedbox", { value: "Kasten2" }], 0, 0, [null]]
+                    ];
+
+                    blocks.loadNewBlocks(blockObjs);
+
+                    expect(blocks.newStorein2Block).toHaveBeenCalledTimes(2);
+                    expect(blocks.newStorein2Block).toHaveBeenCalledWith("Kasten1");
+                    expect(blocks.newStorein2Block).toHaveBeenCalledWith("Kasten2");
+                    expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(2);
+                    expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("Kasten1");
+                    expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("Kasten2");
+
+                    const cleanupBlocks = new Blocks(mockActivity);
+                    cleanupBlocks._loadCounter = 1;
+                    cleanupBlocks.blocksToCollapse = [];
+                    cleanupBlocks.protoBlockDict = {};
+                    cleanupBlocks.blockList = [
+                        { name: "namedbox", trash: false, privateData: "Kasten", connections: [] },
+                        { name: "namedbox", trash: false, privateData: "box2", connections: [] },
+                        { name: "namedbox", trash: false, privateData: "Kasten2", connections: [] }
+                    ];
+                    cleanupBlocks._findDrumURLs = jest.fn();
+                    cleanupBlocks.updateBlockPositions = jest.fn();
+                    cleanupBlocks._cleanupStacks = jest.fn();
+                    cleanupBlocks.actionMetadata = jest.fn();
+                    cleanupBlocks.newNameddoBlock = jest.fn();
+                    cleanupBlocks.newStorein2Block = jest.fn();
+                    cleanupBlocks.newNamedboxBlock = jest.fn();
+                    cleanupBlocks._rebuildSpatialGrid = jest.fn();
+
+                    await cleanupBlocks.cleanupAfterLoad();
+
+                    expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledTimes(1);
+                    expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledWith("Kasten2");
+                    expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+                    expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledWith("Kasten2");
+                } finally {
+                    global._ = origTranslate;
+                }
+            });
         });
     });
 

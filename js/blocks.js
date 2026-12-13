@@ -5751,8 +5751,19 @@ class Blocks {
             this._chordBeforeLoad = null;
         };
 
-        const isCustomBoxName = boxName => {
-            if (typeof boxName !== "string" || boxName.length === 0) {
+        const toBoxNameString = rawName => {
+            if (typeof rawName === "string") {
+                return rawName;
+            }
+            if (typeof rawName === "number" && Number.isFinite(rawName)) {
+                return String(rawName);
+            }
+            return null;
+        };
+
+        const isCustomBoxName = rawBoxName => {
+            const boxName = toBoxNameString(rawBoxName);
+            if (boxName === null || boxName.length === 0) {
                 return false;
             }
             const unsafeKey =
@@ -5762,7 +5773,7 @@ class Blocks {
             if (unsafeKey) {
                 return false;
             }
-            return !["box", "box1", "box2", _("box"), _("box1"), _("box2")].includes(boxName);
+            return !["box", "box1", "box2", _("box")].includes(boxName);
         };
 
         /**
@@ -6114,10 +6125,14 @@ class Blocks {
                             );
                         }
                     } else if (this.blockList[b].name === "storein") {
-                        if (this.blockList[b].connections[1] !== null) {
-                            currentStoreinNames.push(
-                                this.blockList[this.blockList[b].connections[1]].value
+                        const nameIndex = this.blockList[b].connections[1];
+                        if (nameIndex !== null && this.blockList[nameIndex]) {
+                            const existingBoxName = toBoxNameString(
+                                this.blockList[nameIndex].value
                             );
+                            if (existingBoxName !== null) {
+                                currentStoreinNames.push(existingBoxName);
+                            }
                         }
                     } else if (this.blockList[b].name === "temperament1") {
                         if (this.blockList[b].connections[1] !== null) {
@@ -6126,11 +6141,13 @@ class Blocks {
                             );
                         }
                     } else if (
-                        (this.blockList[b].name === "storein2" ||
-                            this.blockList[b].name === "namedbox") &&
-                        typeof this.blockList[b].privateData === "string"
+                        this.blockList[b].name === "storein2" ||
+                        this.blockList[b].name === "namedbox"
                     ) {
-                        currentStoreinNames.push(this.blockList[b].privateData);
+                        const existingBoxName = toBoxNameString(this.blockList[b].privateData);
+                        if (existingBoxName !== null) {
+                            currentStoreinNames.push(existingBoxName);
+                        }
                     }
                 }
 
@@ -6230,9 +6247,12 @@ class Blocks {
                         case "namedbox":
                             if (Array.isArray(blkData[1]) && blkData[1].length > 1) {
                                 const boxMeta = blkData[1][1];
-                                const boxName =
-                                    typeof boxMeta === "string" ? boxMeta : boxMeta?.value;
-                                if (typeof boxName === "string" && boxName.length > 0) {
+                                const boxName = toBoxNameString(
+                                    typeof boxMeta === "object" && boxMeta !== null
+                                        ? boxMeta.value
+                                        : boxMeta
+                                );
+                                if (boxName !== null && boxName.length > 0) {
                                     incomingBoxNames.add(boxName);
                                 }
                             }
@@ -6274,11 +6294,13 @@ class Blocks {
                     if (!blkData || !Array.isArray(blkData[1])) {
                         continue;
                     }
-                    const rawName =
-                        typeof blkData[1][1] === "string"
-                            ? blkData[1][1]
-                            : blkData[1][1]?.["value"];
-                    if (typeof rawName === "string" && rawName.length > 0) {
+                    const nameMeta = blkData[1][1];
+                    const rawName = toBoxNameString(
+                        typeof nameMeta === "object" && nameMeta !== null
+                            ? nameMeta["value"]
+                            : nameMeta
+                    );
+                    if (rawName !== null && rawName.length > 0) {
                         incomingBoxNames.add(rawName);
                     }
                 }
@@ -8006,16 +8028,17 @@ class Blocks {
                         continue;
                     }
 
-                    let name = null;
+                    let rawName = null;
                     if (myBlock.name === "storein") {
                         const c = myBlock.connections[1];
                         if (c !== null && this.blockList[c]) {
-                            name = this.blockList[c].value;
+                            rawName = this.blockList[c].value;
                         }
                     } else if (myBlock.name === "storein2" || myBlock.name === "namedbox") {
-                        name = myBlock.privateData;
+                        rawName = myBlock.privateData;
                     }
 
+                    const name = toBoxNameString(rawName);
                     if (isCustomBoxName(name)) {
                         /** Is there an old block with this name still around? */
                         if (
