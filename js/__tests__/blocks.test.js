@@ -1300,6 +1300,32 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.storage).toBe(deps.storage);
             expect(typeof blocks.activity.refreshCanvas).toBe("function");
         });
+
+        it("reads activity.macroDict live, even when it is set or replaced after Blocks", () => {
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            expect(blocks.macroDict).toBeUndefined();
+
+            const loaded = { old: [] };
+            mockActivity.macroDict = loaded;
+            expect(blocks.macroDict).toBe(loaded);
+
+            const replaced = { other: [] };
+            mockActivity.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+        });
+
+        it("reads deps.macroDict live through Blocks and its activity shim", () => {
+            const deps = { storage: {}, macroDict: { old: [] } };
+            const blocks = new Blocks(deps);
+            expect(blocks.macroDict).toBe(deps.macroDict);
+            expect(blocks.activity.macroDict).toBe(deps.macroDict);
+
+            const replaced = { other: [] };
+            deps.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+            expect(blocks.activity.macroDict).toBe(replaced);
+        });
     });
 
     describe("Basic State Management", () => {
