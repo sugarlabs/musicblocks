@@ -996,7 +996,7 @@ var getModePattern = (mode, edo = 12) => {
         }
         return new Array(edo).fill(1);
     }
-        if (
+    if (
         Object.prototype.hasOwnProperty.call(MUSICALMODES, mode) &&
         Array.isArray(MUSICALMODES[mode])
     ) {
