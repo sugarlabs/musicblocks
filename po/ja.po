@@ -2387,7 +2387,7 @@ msgstr "ネットワーク接続が必要です"
 
 #: js/gitDropdown.js:907
 msgid "No moments marked yet. Click \"Mark this moment\" to save your first one!"
-msgstr "まだ時点が保存されていません。「この時点を保存」をクリックして、最初の記録を作りましょう"
+msgstr "まだ時点が保存されていません。「この時点に印をつける」をクリックして、最初の記録を作りましょう"
 
 #: js/gitDropdown.js:908
 msgid "No Saved Moments Yet"
