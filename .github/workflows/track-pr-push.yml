@@ -400,10 +400,11 @@ jobs:
                                 }
                               }
 
+                              const anchorSha = originalSha || originalBotSha;
                               if (
                                 (originalSha && originalSha === prHeadSha) ||
                                 (originalBotSha && originalBotSha === prHeadSha) ||
-                                (!originalSha && readyApplied)
+                                (!anchorSha && readyApplied)
                               ) {
                                 continue;
                               }
@@ -440,7 +441,6 @@ jobs:
 
                               if (isBotCommit) {
                                 // Inspect unrecorded commits before exempting the bot head.
-                                const anchorSha = originalSha || originalBotSha;
                                 let commits = null;
                                 try {
                                   commits = await github.paginate(github.rest.pulls.listCommits, {
@@ -513,7 +513,7 @@ jobs:
 
                               // If initializing missing record for a post-tracking-start PR whose head may never have triggered CI,
                               // seed with pr.created_at so untouched PRs don't get artificially refreshed; head moves get pushedAt=now.
-                              const recordTime = originalSha ? pushedAt : pr.created_at;
+                              const recordTime = anchorSha ? pushedAt : pr.created_at;
                               if (existing && !newerPush(existing, recordTime)) continue;
                               state[key] = pushRecord(pr, recordTime, commitActor, prHeadSha, null);
                               core.info(`Reconciled push state for PR #${pr.number} (${prHeadSha}) by ${commitActor}.`);
