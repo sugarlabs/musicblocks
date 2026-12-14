@@ -1030,6 +1030,12 @@ describe("setMasterVolume edge cases", () => {
         Singer.setMasterVolume(logoMock, 75);
         expect(turtleMock.singer.synthVolume.DEFAULTVOICE).toContain(75);
     });
+
+    test("should forget volumes asked for instruments that are not loaded yet", () => {
+        logoMock.synth.clearRequestedVolumes = jest.fn();
+        Singer.setMasterVolume(logoMock, 75);
+        expect(logoMock.synth.clearRequestedVolumes).toHaveBeenCalled();
+    });
 });
 
 describe("resetMasterVolume", () => {
@@ -1084,6 +1090,12 @@ describe("resetMasterVolume", () => {
         turtleMock.singer.synthVolume = { "electronic synth": [30, 20, 10] };
         Singer.resetMasterVolume(logoMock);
         expect(turtleMock.singer.synthVolume["electronic synth"]).toHaveLength(3);
+    });
+
+    test("should forget volumes asked for instruments that are not loaded yet", () => {
+        logoMock.synth.clearRequestedVolumes = jest.fn();
+        Singer.resetMasterVolume(logoMock);
+        expect(logoMock.synth.clearRequestedVolumes).toHaveBeenCalled();
     });
 });
 

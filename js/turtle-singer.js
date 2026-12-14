@@ -1047,6 +1047,11 @@ class Singer {
                 }
             }
         }
+
+        // Every instrument is at the master level now, including ones not loaded yet.
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
     }
 
     /**
@@ -1087,6 +1092,9 @@ class Singer {
             }
         }
 
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
         logo.synth.resetMasterVolume();
     }
 

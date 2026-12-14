@@ -2872,12 +2872,15 @@ function Synth() {
         )
             return;
 
-        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
-
-        let synth = instruments[turtle]["electronic synth"];
-        if (instrumentName in instruments[turtle]) {
-            synth = instruments[turtle][instrumentName];
+        // An instrument that is not loaded yet, such as a drum after Stop, gets the volume when
+        // it loads. Ramping another instrument instead would move the wrong sound.
+        if (!(instrumentName in instruments[turtle])) {
+            this.setVolume(turtle, instrumentName, volume);
+            return;
         }
+
+        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
+        const synth = instruments[turtle][instrumentName];
 
         console.debug(
             "Crescendo(decibels)",
@@ -2926,6 +2929,16 @@ function Synth() {
         if (!this._requestedVolumes[turtle]) this._requestedVolumes[turtle] = {};
         this._requestedVolumes[turtle][instrumentName] = volume;
         this._applyVolume(turtle, instrumentName, volume);
+    };
+
+    /**
+     * Forgets every volume asked for an instrument. The master volume sets all instruments to
+     * one level, so a later load should take that level, not a volume asked for before it.
+     * @function
+     * @memberof Synth
+     */
+    this.clearRequestedVolumes = () => {
+        this._requestedVolumes = {};
     };
 
     /**
