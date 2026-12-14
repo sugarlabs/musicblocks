@@ -2931,11 +2931,19 @@ describe("buildScale keeps the tonic named as the key", () => {
     // short keeps its own last note.
     test("a scale that stops short of the octave keeps its last note", () => {
         const saved = PITCH_COLLECTIONS_EDO_OVERRIDES[12];
-        PITCH_COLLECTIONS_EDO_OVERRIDES[12] = { major: [2, 2, 1] };
+        PITCH_COLLECTIONS_EDO_OVERRIDES[12] = {
+            "major": [2, 2, 1],
+            "major pentatonic": [2, 2, 3, 2, 2]
+        };
         try {
             expect(buildScale("C major", 12)).toEqual([
                 ["C", "D", "E", "F"],
                 [2, 2, 1]
+            ]);
+            // A five-note mode is spelled one letter per degree, and still keeps its last note.
+            expect(buildScale("C major pentatonic", 12)).toEqual([
+                ["C", "D", "E", "G", "A", "B"],
+                [2, 2, 3, 2, 2]
             ]);
         } finally {
             if (saved === undefined) {

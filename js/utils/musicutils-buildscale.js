@@ -536,7 +536,10 @@ var buildScale = (keySignature, edo) => {
             }
 
             if (spellable) {
-                letterScale.push(myKeySignature);
+                // The last step is the tonic only when the steps close the octave.
+                letterScale.push(
+                    (ii - idx) % thisScale.length === 0 ? myKeySignature : scale[scale.length - 1]
+                );
                 return [letterScale, halfSteps];
             }
         }
