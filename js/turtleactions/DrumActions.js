@@ -103,11 +103,13 @@ function setupDrumActions(activity) {
                 drumname = last(tur.singer.drumStyle);
             }
 
+            // A drum gets its volume entry the first time it plays, inside a Note or on its own.
+            if (tur.singer.synthVolume[drumname] === undefined) {
+                Singer.VolumeActions.initSynthVolume(drumname, DEFAULTVOLUME, turtle);
+            }
+
             if (tur.singer.inNoteBlock.length > 0) {
                 tur.singer.noteDrums[last(tur.singer.inNoteBlock)].push(drumname);
-                if (tur.singer.synthVolume[drumname] === undefined) {
-                    Singer.VolumeActions.initSynthVolume(drumname, DEFAULTVOLUME, turtle);
-                }
             } else {
                 // Play a stand-alone drum block as a quarter note.
                 activity.logo.clearNoteParams(tur, blk, []);

@@ -1560,6 +1560,32 @@ describe("setupVolumeActions", () => {
             }
         );
 
+        it("is handled the same when the drum block is on its own, not inside a Note", () => {
+            const savedProcessNote = Singer.processNote;
+            Singer.processNote = jest.fn();
+            activity.logo.clearNoteParams = jest.fn((tur, blk, drums) => {
+                tur.singer.noteDrums[blk] = drums;
+            });
+            try {
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 1);
+                const listener = activity.logo.setTurtleListener.mock.calls.pop()[2];
+                synthVolumeSpy.mockClear();
+                // A kick drum block straight inside the clamp, which plays as a quarter note.
+                Singer.DrumActions.playDrum("kick", 0, 10);
+
+                expect(Singer.processNote).toHaveBeenCalled();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50, 25]);
+                expect(synthVolumeSpy).toHaveBeenCalledWith(activity.logo, 0, "kick", 25);
+
+                listener();
+                expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
+                expect(synthVolumeSpy).toHaveBeenLastCalledWith(activity.logo, 0, "kick", 50);
+            } finally {
+                Singer.processNote = savedProcessNote;
+                delete activity.logo.clearNoteParams;
+            }
+        });
+
         it("leaves a drum heard before the clamp, and drums never played, as they were", () => {
             playKick(9);
             expect(targetTurtle.singer.synthVolume.kick).toEqual([50]);
