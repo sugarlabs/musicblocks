@@ -407,7 +407,7 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
-                    // The carried-over note is already in the MIDI data too.
+                    // The carried-over note is already in the MIDI data, so the replay adds it twice.
                     const midiNotes = activity.logo._midiData?.[turtle];
                     const saveMidiCount = midiNotes ? midiNotes.length : 0;
                     const bpmFactor =
@@ -428,7 +428,18 @@ function setupRhythmActions(activity) {
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
                     if (midiNotes && midiNotes.length > saveMidiCount) {
-                        midiNotes.length = saveMidiCount;
+                        // Keep the replayed copy, since only it has the note's drums, and drop
+                        // the first one when it is the same note.
+                        const first = midiNotes[saveMidiCount - 1];
+                        const replay = midiNotes[saveMidiCount];
+                        if (
+                            saveMidiCount > 0 &&
+                            JSON.stringify(first.note) === JSON.stringify(replay.note)
+                        ) {
+                            midiNotes.splice(saveMidiCount - 1, 1);
+                        } else {
+                            midiNotes.length = saveMidiCount;
+                        }
                     }
 
                     if (!tur.singer.suppressOutput) {

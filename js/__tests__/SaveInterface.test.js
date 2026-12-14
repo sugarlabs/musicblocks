@@ -28,13 +28,20 @@ global.Midi = jest.fn().mockImplementation(() => ({
         secondsToTicks: jest.fn(() => 0),
         update: jest.fn()
     },
-    addTrack: jest.fn(() => ({
-        addNote: jest.fn(),
-        notes: [],
-        name: "",
-        instrument: { number: 0 },
-        channel: 0
-    })),
+    addTrack: jest.fn(() => {
+        const track = {
+            notes: [],
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+        // Like a real track, a written note is kept in notes.
+        track.addNote = jest.fn(note => {
+            track.notes.push(note);
+            return track;
+        });
+        return track;
+    }),
     toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
 }));
 
@@ -812,6 +819,8 @@ describe("afterSaveMIDI", () => {
                     firstCall = false;
                     throw new TypeError("Cannot read properties of null (reading '1')");
                 }
+                mockTrack.notes.push(arg);
+                return mockTrack;
             }),
             notes: [],
             name: "",
@@ -847,6 +856,58 @@ describe("afterSaveMIDI", () => {
             duration: 0.6666666666666666,
             velocity: 0.8
         });
+    });
+
+    it("holds a note written by the fallback through the second half of a tie", () => {
+        const entry = { note: ["D###4"], duration: 4, bpm: 90, instrument: "guitar" };
+        mockActivity.logo._midiData = { 0: [entry, { ...entry, tied: true }] };
+
+        const savedParseNoteString = global.parseNoteString;
+        const savedMidi = global.Midi;
+
+        global.parseNoteString = jest.fn(() => ["D###", 4]);
+
+        let firstCall = true;
+        const mockTrack = {
+            addNote: jest.fn(arg => {
+                if (firstCall) {
+                    firstCall = false;
+                    throw new TypeError("Cannot read properties of null (reading '1')");
+                }
+                mockTrack.notes.push(arg);
+                return mockTrack;
+            }),
+            notes: [],
+            name: "",
+            instrument: { number: 0 },
+            channel: 0
+        };
+
+        global.Midi = jest.fn(() => ({
+            header: {
+                ticksPerBeat: 480,
+                tempos: [],
+                timeSignatures: [],
+                secondsToTicks: jest.fn(() => 0),
+                update: jest.fn()
+            },
+            addTrack: jest.fn(() => mockTrack),
+            toArray: jest.fn(() => new Uint8Array([1, 2, 3]))
+        }));
+
+        try {
+            instance.afterSaveMIDI();
+            jest.runAllTimers();
+        } finally {
+            global.parseNoteString = savedParseNoteString;
+            global.Midi = savedMidi;
+        }
+
+        // The failed write, then the fallback F4. The tied half makes that note longer.
+        expect(mockTrack.addNote).toHaveBeenCalledTimes(2);
+        expect(mockTrack.notes).toEqual([
+            { name: "F4", time: 0, duration: (2 * 4) / 6, velocity: 0.8 }
+        ]);
     });
 
     it("should handle failed recovery gracefully when addNote throws on unparseable input (Issue #10423)", () => {

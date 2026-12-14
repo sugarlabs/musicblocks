@@ -151,12 +151,14 @@ function makeProgram() {
     global.activity = activity;
     require("../turtleactions/RhythmActions")(activity);
     require("../turtleactions/PitchActions")(activity);
+    require("../turtleactions/DrumActions")(activity);
 
-    const note = (value, blk, pitches) => {
+    const note = (value, blk, pitches, drums = []) => {
         Singer.RhythmActions.playNote(value, "newnote", 0, blk);
         pitches.forEach(([name, octave], i) =>
             Singer.PitchActions.playPitch(name, octave, 0, 0, `${blk}p${i}`)
         );
+        drums.forEach(drum => Singer.DrumActions.playDrum(drum, 0, blk));
         listeners[`_playnote_0_${blk}`]();
     };
     const tie = body => {
@@ -170,7 +172,7 @@ function makeProgram() {
 }
 
 // Saves as MIDI with the real writer and reads the file back.
-function saveAsMidi(activity) {
+function saveAsMidiFile(activity) {
     let bytes = null;
     global.Blob = class {
         constructor(parts) {
@@ -185,10 +187,28 @@ function saveAsMidi(activity) {
     save.afterSaveMIDI();
     jest.runAllTimers();
     jest.useRealTimers();
-    const midi = new Midi(bytes);
-    // [MIDI note, start tick, length in ticks] for each note in the file. 480 ticks is a quarter.
-    return midi.tracks.flatMap(t => t.notes.map(n => [n.midi, n.ticks, n.durationTicks]));
+    return new Midi(bytes);
 }
+
+// [MIDI note, start tick, length in ticks] for each note in the file. 480 ticks is a quarter.
+function saveAsMidi(activity) {
+    return saveAsMidiFile(activity).tracks.flatMap(t =>
+        t.notes.map(n => [n.midi, n.ticks, n.durationTicks])
+    );
+}
+
+// One recorded quarter note at 90 bpm, as Logo.notationMIDI stores it.
+const midiEntry = (note, instrument, tied = false) => ({
+    note,
+    duration: 4,
+    bpm: 90,
+    instrument,
+    drum: null,
+    meter: [4, 4],
+    volume: { note: 50, drums: {} },
+    key: "C major",
+    tied
+});
 
 const WHOLE = 240 / 90; // seconds in a whole note at 90 bpm
 const G4 = 67;
@@ -284,6 +304,49 @@ describe("Save as MIDI with a Tie", () => {
         expect(saveAsMidi(activity)).toEqual([
             [G4, 0, 960],
             [69, 960, 480]
+        ]);
+    });
+    test("a Tie with three notes keeps the drum in its last note", () => {
+        const { activity, note, tie } = makeProgram();
+        tie(() => {
+            note(1 / 4, "n1", [["sol", 4]]);
+            note(1 / 4, "n2", [["sol", 4]]);
+            note(1 / 4, "n3", [["do", 4]], ["kick drum"]);
+        });
+
+        const kick = getMidiDrum()["kick drum"];
+        expect(saveAsMidi(activity).sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual(
+            [
+                [G4, 0, 960],
+                [60, 960, 480],
+                [kick, 960, expect.any(Number)]
+            ].sort((a, b) => a[1] - b[1] || a[0] - b[0])
+        );
+    });
+
+    test("two chord voices with the same name are each held once", () => {
+        const { activity, logo } = makeProgram();
+        // 440 Hz and 445 Hz both round to A4.
+        logo._midiData = {
+            0: [midiEntry(["A4", "A4"], "piano"), midiEntry(["A4", "A4"], "piano", true)]
+        };
+
+        expect(saveAsMidi(activity)).toEqual([
+            [69, 0, 960],
+            [69, 0, 960]
+        ]);
+    });
+
+    test("a tie that changes instrument is saved as one note with the new instrument", () => {
+        const { activity, logo } = makeProgram();
+        logo._midiData = {
+            0: [midiEntry(["C4"], "piano"), midiEntry(["C4"], "flute", true)]
+        };
+
+        const tracks = saveAsMidiFile(activity).tracks.filter(t => t.notes.length > 0);
+        expect(tracks.map(t => t.name)).toEqual(["Track 1 - flute"]);
+        expect(tracks[0].notes.map(n => [n.midi, n.ticks, n.durationTicks])).toEqual([
+            [60, 0, 960]
         ]);
     });
 });

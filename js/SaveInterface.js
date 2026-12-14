@@ -791,8 +791,9 @@ class SaveInterface {
                 const drumTracks = new Map();
                 const instrumentTracks = new Map();
                 let globalTime = 0;
-                // The pitched notes the previous entry wrote, so the second half of a tie can
-                // hold them longer instead of striking them again.
+                // The pitched notes the previous entry wrote, by pitch, so the second half of a
+                // tie can hold them longer instead of striking them again. A pitch can have more
+                // than one note when two chord voices round to the same name.
                 let heldNotes = new Map();
 
                 notes.forEach(noteData => {
@@ -800,6 +801,10 @@ class SaveInterface {
                     if (duration === null) return;
                     const instrument = noteData.instrument || "default";
                     const notesNowHeld = new Map();
+                    const holdNote = (pitch, note, track) => {
+                        if (!notesNowHeld.has(pitch)) notesNowHeld.set(pitch, []);
+                        notesNowHeld.get(pitch).push({ note, track });
+                    };
 
                     const drums = Array.isArray(noteData.drum)
                         ? noteData.drum
@@ -845,10 +850,26 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
-                            if (noteData.tied && heldNotes.has(pitch)) {
-                                const tiedNote = heldNotes.get(pitch);
+                            const held = noteData.tied ? heldNotes.get(pitch) : undefined;
+                            if (held && held.length > 0) {
+                                const { note: tiedNote, track } = held.shift();
                                 tiedNote.duration += duration;
-                                notesNowHeld.set(pitch, tiedNote);
+                                if (track === instrumentTrack) {
+                                    holdNote(pitch, tiedNote, track);
+                                    return;
+                                }
+                                // The instrument changed inside the tie. Playback plays the whole
+                                // note with the new one, so move the note to its track.
+                                track.notes.splice(track.notes.indexOf(tiedNote), 1);
+                                instrumentTrack.addNote({
+                                    name: tiedNote.name,
+                                    time: tiedNote.time,
+                                    duration: tiedNote.duration,
+                                    velocity: noteVelocity(noteData.volume?.note, 0.8)
+                                });
+                                const movedNote =
+                                    instrumentTrack.notes[instrumentTrack.notes.length - 1];
+                                holdNote(pitch, movedNote, instrumentTrack);
                                 return;
                             }
                             const notesBefore = instrumentTrack.notes.length;
@@ -933,7 +954,11 @@ class SaveInterface {
                                 }
                             }
                             if (instrumentTrack.notes.length > notesBefore) {
-                                notesNowHeld.set(pitch, instrumentTrack.notes[notesBefore]);
+                                holdNote(
+                                    pitch,
+                                    instrumentTrack.notes[notesBefore],
+                                    instrumentTrack
+                                );
                             }
                         });
                     }
