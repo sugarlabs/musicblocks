@@ -1100,6 +1100,9 @@ class ProjectManager {
                         if (myBlock.abcTempoContinuation === true) {
                             args.abcTempoContinuation = true;
                         }
+                        if (myBlock.midiMeterContinuation === true) {
+                            args.midiMeterContinuation = true;
+                        }
                         break;
                     case "interval":
                     case "action":
