@@ -191,8 +191,93 @@ const midiKeySignature = keySignature => {
     };
 };
 
+// Tone's parsed controller-only tracks lose their original channel. Read CC64
+// from the retained source bytes instead of trusting that defaulted channel.
+const readSustainEvents = source => {
+    const bytes = ArrayBuffer.isView(source)
+        ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
+        : new Uint8Array(source);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const events = new Map();
+    const format = view.getUint16(8);
+    const trackPatterns = [];
+    let offset = 8 + view.getUint32(4);
+    const trackCount = view.getUint16(10);
+    for (let track = 0; track < trackCount; track++) {
+        if (offset + 8 > bytes.length) throw new Error("Truncated MIDI track");
+        if (view.getUint32(offset) !== 0x4d54726b) throw new Error("Invalid MIDI track tag");
+        const length = view.getUint32(offset + 4);
+        let position = offset + 8;
+        const end = position + length;
+        if (end > bytes.length) throw new Error("Truncated MIDI track");
+        offset = end;
+        let ticks = 0;
+        let runningStatus;
+        const programs = new Uint8Array(16);
+        const splits = new Set();
+        let hasEvents = false;
+        const read = () => {
+            if (position >= end) throw new Error("Truncated MIDI event");
+            return bytes[position++];
+        };
+        const variable = () => {
+            let value = 0;
+            for (let i = 0; i < 4; i++) {
+                const byte = read();
+                value = value * 128 + (byte & 127);
+                if (!(byte & 128)) return value;
+            }
+            throw new Error("Invalid MIDI variable length");
+        };
+        while (position < end) {
+            hasEvents = true;
+            ticks += variable();
+            let status = read();
+            if (status < 128) {
+                if (runningStatus === undefined) throw new Error("Missing MIDI running status");
+                position--;
+                status = runningStatus;
+            }
+            if (status === 255 || status === 240 || status === 247) {
+                runningStatus = undefined;
+                const metaType = status === 255 ? read() : null;
+                const size = variable();
+                if (position + size > end) throw new Error("Truncated MIDI event");
+                // Tone's splitter also treats channel-prefix metadata as channel-bearing.
+                if (format === 2 && metaType === 0x20 && size === 1) {
+                    const channel = bytes[position];
+                    splits.add(`${programs[channel]}:${channel}`);
+                }
+                position += size;
+                continue;
+            }
+            if (status >= 240) throw new Error("Invalid MIDI channel event");
+            runningStatus = status;
+            const type = status & 240;
+            const channel = status & 15;
+            const first = read();
+            if (type === 192) programs[channel] = first;
+            // Tone splits a source track by program/channel, retaining first-seen order.
+            if (format === 2) splits.add(`${programs[channel]}:${channel}`);
+            if (type === 192 || type === 208) continue;
+            const second = read();
+            if (type === 176 && first === 64) {
+                const pattern = format === 2 ? track : 0;
+                if (!events.has(pattern)) events.set(pattern, new Map());
+                const channels = events.get(pattern);
+                if (!channels.has(channel)) channels.set(channel, []);
+                channels.get(channel).push({ ticks, value: second / 127 });
+            }
+        }
+        if (format === 2 && hasEvents) {
+            for (let i = 0; i < Math.max(1, splits.size); i++) trackPatterns.push(track);
+        }
+    }
+    return { events, format, trackPatterns };
+};
+
 class MidiTranscriber {
-    constructor(midi, maxNoteBlocks) {
+    constructor(midi, maxNoteBlocks, sustainSource) {
         this.midi = midi;
         this.maxNoteBlocks = maxNoteBlocks;
         this.drumMidi = typeof getReverseDrumMidi !== "undefined" ? getReverseDrumMidi() : {};
@@ -240,6 +325,7 @@ class MidiTranscriber {
         // null until the file's first key signature.
         this.meterSegments = this.buildMeterSegments();
         this.keySegments = this.buildKeySegments();
+        this.prepareSustain(sustainSource);
     }
 
     // Seconds a tick plays at, rounded like note times (see buildSchedules()).
@@ -392,14 +478,112 @@ class MidiTranscriber {
             : [note.time, note.time + note.duration];
     }
 
+    pedalEventsFor(track) {
+        if (track.instrument.percussion) return [];
+        return this.sustainGroups.get(track).pedal;
+    }
+
+    // Prepare each channel once. Format 2 adds a source-pattern boundary around
+    // channels, restrikes and end bounds; format 0/1 channels share the file clock.
+    prepareSustain(source) {
+        this.sustainGroups = new Map();
+        this.sustainedEnds = new Map();
+        this.noteTimes = new Map();
+        const patterns = new Map();
+        const groupFor = (patternId, channel) => {
+            if (!patterns.has(patternId)) patterns.set(patternId, { end: 0, channels: new Map() });
+            const pattern = patterns.get(patternId);
+            if (!pattern.channels.has(channel))
+                pattern.channels.set(channel, { notes: [], pedal: [] });
+            return pattern.channels.get(channel);
+        };
+        if (source?.format === 2 && source.trackPatterns.length !== this.midi.tracks.length) {
+            throw new Error("MIDI source track mapping mismatch");
+        }
+        if (source) {
+            for (const [patternId, channels] of source.events) {
+                for (const [channel, events] of channels)
+                    groupFor(patternId, channel).pedal = events.slice();
+            }
+        }
+        this.midi.tracks.forEach((track, index) => {
+            const patternId = source?.format === 2 ? source.trackPatterns[index] : 0;
+            const group = groupFor(patternId, track.channel);
+            this.sustainGroups.set(track, group);
+            if (!source) {
+                for (const event of track.controlChanges?.[64] || []) group.pedal.push(event);
+            }
+            for (const note of track.notes) {
+                const times = this.noteSeconds(note);
+                this.noteTimes.set(note, times);
+                if (Number.isFinite(times[1]))
+                    patterns.get(patternId).end = Math.max(patterns.get(patternId).end, times[1]);
+                if (!track.instrument.percussion) group.notes.push(note);
+            }
+        });
+        for (const pattern of patterns.values()) {
+            for (const group of pattern.channels.values()) {
+                group.pedal = group.pedal
+                    .map(event => ({
+                        ticks: event.ticks,
+                        time: Number.isFinite(event.ticks)
+                            ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
+                            : event.time,
+                        down: event.value >= 0.5
+                    }))
+                    .filter(event => Number.isFinite(event.time))
+                    .sort((a, b) => a.time - b.time);
+                for (const event of group.pedal) pattern.end = Math.max(pattern.end, event.time);
+            }
+            for (const group of pattern.channels.values())
+                this.prepareSustainEnds(group, pattern.end);
+        }
+    }
+
+    prepareSustainEnds({ notes, pedal }, fileEnd) {
+        if (pedal.length === 0) return;
+        const releases = new Array(pedal.length);
+        let release = fileEnd;
+        for (let i = pedal.length - 1; i >= 0; i--) {
+            if (!pedal[i].down) release = pedal[i].time;
+            releases[i] = release;
+        }
+        const pedalHasTicks = pedal.every(event => Number.isFinite(event.ticks));
+        const nextAttack = new Map();
+        notes.sort((a, b) => this.noteTimes.get(b)[0] - this.noteTimes.get(a)[0]);
+        for (const note of notes) {
+            const [start, end] = this.noteTimes.get(note);
+            const previous = nextAttack.get(note.midi);
+            const next = previous?.start === start ? previous.next : previous?.start;
+            const useTicks =
+                pedalHasTicks && Number.isFinite(note.ticks) && Number.isFinite(note.durationTicks);
+            const noteOff = useTicks ? note.ticks + note.durationTicks : end;
+            let low = 0;
+            let high = pedal.length;
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+                if ((useTicks ? pedal[middle].ticks : pedal[middle].time) <= noteOff)
+                    low = middle + 1;
+                else high = middle;
+            }
+            if (low > 0 && pedal[low - 1].down) {
+                this.sustainedEnds.set(
+                    note,
+                    Math.max(end, Math.min(releases[low - 1], next ?? fileEnd))
+                );
+            }
+            nextAttack.set(note.midi, { start, next });
+        }
+    }
+
     buildSchedules(track) {
         // Only notes with the same onset AND release form a chord. Slicing at every
         // other note's boundary would turn a held pitch into several new attacks.
         const chords = new Map();
         for (const note of track.notes) {
-            const [noteStart, noteEnd] = this.noteSeconds(note);
+            const [noteStart, noteEnd] = this.noteTimes.get(note);
             const start = Math.round(noteStart * 100) / 100;
-            const end = Math.round(noteEnd * 100) / 100;
+            const end = Math.round((this.sustainedEnds.get(note) ?? noteEnd) * 100) / 100;
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
                 continue;
             }
@@ -1005,7 +1189,12 @@ class MidiTranscriber {
                 const name = uniqueName(
                     baseName + (schedules.length > 1 ? ` voice ${voiceIndex + 1}` : "")
                 );
-                this.processTrack(track, schedule, name, schedules.length > 1);
+                this.processTrack(
+                    track,
+                    schedule,
+                    name,
+                    schedules.length > 1 || this.pedalEventsFor(track).length > 0
+                );
             });
         });
 
@@ -1018,8 +1207,12 @@ class MidiTranscriber {
     }
 }
 
-const transcribeMidi = async (midi, maxNoteBlocks) => {
-    const transcriber = new MidiTranscriber(midi, maxNoteBlocks);
+const transcribeMidi = async (midi, maxNoteBlocks, source) => {
+    const transcriber = new MidiTranscriber(
+        midi,
+        maxNoteBlocks,
+        source ? readSustainEvents(source) : null
+    );
     return transcriber.transcribe();
 };
 

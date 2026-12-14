@@ -1280,7 +1280,7 @@ class ProjectManager {
     // MIDI import
     // -----------------------------------------------------------------------
 
-    _midiImportBlocks(midi) {
+    _midiImportBlocks(midi, source) {
         if (document.getElementById("import-midi")) return;
 
         const modal = document.createElement("div");
@@ -1322,8 +1322,13 @@ class ProjectManager {
         importConfirm.style.marginRight = "16px";
         importConfirm.addEventListener("click", () => {
             const maxNoteBlocks = select.value;
-            require(["activity/midi"], function () {
-                transcribeMidi(midi, maxNoteBlocks);
+            require(["activity/midi"], () => {
+                Promise.resolve(transcribeMidi(midi, maxNoteBlocks, source)).catch(error => {
+                    ErrorHandler.capture(error, { operation: "midiImport" });
+                    this.activity.errorMsg(
+                        _("Cannot load project from the file. Please check the file type.")
+                    );
+                });
             });
             document.body.removeChild(modal);
         });
@@ -1617,7 +1622,7 @@ class ProjectManager {
                 midiReader.onload = e => {
                     try {
                         const midi = new Midi(e.target.result);
-                        pm._midiImportBlocks(midi);
+                        pm._midiImportBlocks(midi, e.target.result);
                     } catch (err) {
                         ErrorHandler.capture(err, { operation: "midiImport" });
                         if (that && typeof that.errorMsg === "function") {
@@ -1798,7 +1803,7 @@ class ProjectManager {
             midiReader.onload = e => {
                 try {
                     const midi = new Midi(e.target.result);
-                    pm._midiImportBlocks(midi);
+                    pm._midiImportBlocks(midi, e.target.result);
                 } catch (err) {
                     ErrorHandler.capture(err, { operation: "midiImportBlocks" });
                     if (that && typeof that.errorMsg === "function") {
