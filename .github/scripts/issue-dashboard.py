@@ -22,10 +22,16 @@ Sections:
   Linked pull requests  open PRs that reference an open issue, drafts included,
                         with CodeRabbit, human-review and CI coverage
   Contributors          open issues and PRs per person, and reviews given
-  Needs triage          issues without an Issue-* label
+  Needs triage          issues without an Issue-* label, newest first
   More than one PR      issues with two or more open linked PRs
   Fixed, still open     issues with a merged linked PR that are still open
+  Mentioned by merged   issues a merged PR mentions without closing them
+  No known PR           recently active issues with no linked open PR
   Issues with PRs       per category, every linked PR with a short checklist
+
+The bot's own tracking issues (this dashboard and the PR dashboard) are left
+out. The stale threshold is read from pr-dashboard.py, and the issue is only
+written when its content changed.
 
 A PR is linked to an issue when GitHub links it (closing keywords or the
 Development sidebar) or when its title or description references the issue
@@ -49,18 +55,29 @@ import argparse
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote_plus
 
-_SPEC = importlib.util.spec_from_file_location(
-    "issue_context", pathlib.Path(__file__).with_name("issue-context.py"))
-issue_context = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(issue_context)
+def _load(module_name, file_name):
+    spec = importlib.util.spec_from_file_location(module_name, pathlib.Path(__file__).with_name(file_name))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+issue_context = _load("issue_context", "issue-context.py")
+pr_dashboard = _load("pr_dashboard", "pr-dashboard.py")
 
 ISSUE_TITLE = "Issue dashboard"
-STALE_DAYS = 90  # same threshold as pr-dashboard.py
+# Bot-maintained tracking issues: they are not work items, so they are left out of every count.
+TRACKING_TITLES = {ISSUE_TITLE, pr_dashboard.ISSUE_TITLE}
+# Read from pr-dashboard.py so the two dashboards always agree on what "stale" means.
+STALE_DAYS = pr_dashboard.STALE_DAYS
+NO_PR_ROWS = 40  # the "No known pull request" list shows the most recently active issues only
+CONTRIBUTOR_ROWS = 50
 TITLE_MAX = 64
 BODY_LIMIT = 60000  # GitHub rejects issue bodies over 65536 characters
 CODERABBIT = "coderabbitai"
@@ -75,9 +92,11 @@ TYPE_LABELS = [
     "Issue-Testing", "Issue-Question", "Issue-Wontfix", "Issue-Duplicate",
 ]
 TYPE_PREFIX = "Issue-"
+# Issues with these labels will not be worked on, so they never count as available work.
+NOT_WORKABLE = {"Issue-Wontfix", "Issue-Duplicate"}
 
 COLORS = {
-    "needs triage": "cf222e", "open for work": "2ea043", "has PR": "0969da",
+    "needs triage": "cf222e", "no known PR": "2ea043", "has PR": "0969da",
     "2+ PRs": "bf8700", "PRs without review": "bf8700", "stale": "8b949e",
 }
 
@@ -92,6 +111,11 @@ query($owner: String!, $name: String!, $cursor: String) {
         labels(first: 20) { nodes { name } }
         assignees(first: 10) { nodes { login } }
         closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number merged } }
+        timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 20) {
+          nodes { ... on CrossReferencedEvent {
+            source { __typename ... on PullRequest { number url merged repository { nameWithOwner } } }
+          } }
+        }
       }
     }
   }
@@ -106,7 +130,7 @@ query($owner: String!, $name: String!, $cursor: String) {
       nodes {
         number title body url isDraft createdAt
         author { login __typename }
-        closingIssuesReferences(first: 10) { nodes { number } }
+        closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
         reviews(first: 50) { nodes { author { login __typename } state } }
         comments(last: 20) { nodes { author { login __typename } createdAt } }
         commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
@@ -186,8 +210,17 @@ def search(repo, n, *qualifiers):
 
 # ---------------------------------------------------------------- classification
 
-def evaluate_pr(pr, now):
-    """Summarize one open PR: state, reviewers, CodeRabbit and CI status."""
+def same_repo(node, repo):
+    """True when a linked issue or PR belongs to repo. A missing repository counts as the same one."""
+    other = ((node or {}).get("repository") or {}).get("nameWithOwner")
+    return repo is None or other is None or other.lower() == repo.lower()
+
+
+def evaluate_pr(pr, now, repo=None):
+    """Summarize one open PR: state, reviewers, CodeRabbit and CI status.
+
+    GitHub can link a PR to an issue in another repository; only links to
+    issues in repo count, so #12 elsewhere is never mistaken for #12 here."""
     author = login(pr.get("author"))
     reviews = [r for r in nodes(pr.get("reviews")) if r.get("state") != "PENDING"]
     humans = sorted({login(r["author"]) for r in reviews
@@ -211,7 +244,7 @@ def evaluate_pr(pr, now):
     activity += [ts(c.get("createdAt")) for c in nodes(pr.get("comments")) if login(c.get("author")) == author]
     last = max(a for a in activity if a)
     stale = (now - last).days >= STALE_DAYS
-    linked = {i["number"] for i in nodes(pr.get("closingIssuesReferences"))}
+    linked = {i["number"] for i in nodes(pr.get("closingIssuesReferences")) if same_repo(i, repo)}
     linked |= issue_context.referenced_issue_numbers(pr.get("title"))
     linked |= issue_context.referenced_issue_numbers(pr.get("body"))
     return {
@@ -226,35 +259,53 @@ def label_key(name):
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
-def evaluate_issue(issue, prs_by_issue, now):
+def merged_references(issue, repo):
+    """Merged PRs in repo that mention the issue in any way, e.g. "Related to #N"."""
+    found = {}
+    for event in nodes(issue.get("timelineItems")):
+        source = (event or {}).get("source") or {}
+        if source.get("__typename") == "PullRequest" and source.get("merged") and same_repo(source, repo):
+            found[source["number"]] = source.get("url", "")
+    return sorted(found.items())
+
+
+def evaluate_issue(issue, prs_by_issue, now, repo=None):
     labels = [l["name"] for l in nodes(issue.get("labels"))]
     types = [l for l in labels if l.startswith(TYPE_PREFIX)] or [NO_TYPE]
     prs = sorted(prs_by_issue.get(issue["number"], []), key=lambda p: p["number"])
-    assigned = bool(nodes(issue.get("assignees")))
+    fixed = any(p.get("merged") for p in nodes(issue.get("closedByPullRequestsReferences")))
     updated = ts(issue.get("updatedAt")) or ts(issue.get("createdAt"))
     idle = (now - updated).days
     return {
         "number": issue["number"], "title": issue.get("title", ""), "url": issue["url"],
         "author": login(issue.get("author")), "bot": is_bot(issue.get("author")),
-        "types": types, "prs": prs, "idle": idle,
+        "types": types, "prs": prs, "idle": idle, "created": issue.get("createdAt") or "",
         "triage": types == [NO_TYPE],
         "good_first": any(label_key(l) == GOOD_FIRST_KEY for l in labels),
-        "open_for_work": not assigned and not prs,
+        # Music Blocks does not require assignment, so only a linked open PR shows that work is under way.
+        "no_known_pr": not prs and not NOT_WORKABLE.intersection(labels),
         "draft_only": bool(prs) and all(p["draft"] for p in prs),
-        "fixed": any(p.get("merged") for p in nodes(issue.get("closedByPullRequestsReferences"))),
+        "fixed": fixed,
+        # Mentioned by a merged PR without a GitHub closing link: worth a manual check, never marked fixed.
+        "merged_refs": [] if fixed else merged_references(issue, repo),
         "stale": idle >= STALE_DAYS and not prs,
     }
 
 
-def analyze(raw_issues, raw_prs, now):
-    prs = [evaluate_pr(p, now) for p in raw_prs]
+def is_tracking_issue(issue):
+    return is_bot(issue.get("author")) and issue.get("title") in TRACKING_TITLES
+
+
+def analyze(raw_issues, raw_prs, now, repo=None):
+    raw_issues = [i for i in raw_issues if not is_tracking_issue(i)]
+    prs = [evaluate_pr(p, now, repo) for p in raw_prs]
     open_numbers = {i["number"] for i in raw_issues}
     prs_by_issue = defaultdict(list)
     for p in prs:
         for n in p["issues"]:
             if n in open_numbers:
                 prs_by_issue[n].append(p)
-    issues = [evaluate_issue(i, prs_by_issue, now) for i in raw_issues]
+    issues = [evaluate_issue(i, prs_by_issue, now, repo) for i in raw_issues]
     return issues, prs
 
 
@@ -275,18 +326,27 @@ def pr_checklist(p):
     return [ready, rabbit, reviews, ci]
 
 
-def issue_table(entries, max_rows, with_prs=True):
-    """Issues, one row each; with_prs adds one row per linked PR with its checklist."""
+SIMPLE_COLUMNS = {
+    "author": ("Author", lambda e: e["author"]),
+    "category": ("Category", lambda e: ", ".join(type_name(t) for t in e["types"])),
+    "merged": ("Merged PR mentioning it", lambda e: ", ".join(f"[#{n}]({u})" for n, u in e["merged_refs"])),
+}
+
+
+def issue_table(entries, max_rows, with_prs=True, column="author"):
+    """Issues, one row each. With with_prs, one row per linked PR with its checklist;
+    otherwise one extra column chosen from SIMPLE_COLUMNS."""
     if not entries:
         return "_Nothing here._\n"
     if with_prs:
         rows = [PR_COLUMNS, "|---|---|---|:---:|:---:|---|:---:|---:|"]
     else:
-        rows = ["| Issue | Author | Idle |", "|---|---|---:|"]
+        name, value = SIMPLE_COLUMNS[column]
+        rows = [f"| Issue | {name} | Idle |", "|---|---|---:|"]
     for e in entries[:max_rows]:
         issue = f"[#{e['number']}]({e['url']}) {cell(e['title'])}"
         if not with_prs:
-            rows.append(f"| {issue} | {e['author']} | {e['idle']}d |")
+            rows.append(f"| {issue} | {value(e)} | {e['idle']}d |")
             continue
         for i, p in enumerate(e["prs"]):
             first = i == 0
@@ -309,14 +369,14 @@ def type_name(label):
 
 
 def category_table(issues, repo):
-    head = ["| Category | Open | Open for work | Has PR | Draft PR only | 2+ PRs | Good first | Stale |",
+    head = ["| Category | Open | No known PR | Has PR | Draft PR only | 2+ PRs | Good first | Stale |",
             "|---|---:|---:|---:|---:|---:|---:|---:|"]
     rows = []
 
     def counts(group, label_q):
         return [
             search(repo, len(group), *label_q),
-            str(sum(e["open_for_work"] for e in group)),
+            str(sum(e["no_known_pr"] for e in group)),
             str(sum(bool(e["prs"]) for e in group)),
             str(sum(e["draft_only"] for e in group)),
             str(sum(len(e["prs"]) >= 2 for e in group)),
@@ -366,6 +426,7 @@ def contributor_table(issues, prs, max_rows):
     ranked = sorted(stats, key=lambda u: (-(stats[u]["prs"] + stats[u]["issues"] + stats[u]["reviews"]), u.lower()))
     rows = ["| Contributor | Issues opened | PRs open | Active | Draft | Stale | Reviews given |",
             "|---|---:|---:|---:|---:|---:|---:|"]
+    max_rows = min(max_rows, CONTRIBUTOR_ROWS)
     for u in ranked[:max_rows]:
         s = stats[u]
         rows.append(f"| {user_link(u)} | {s['issues']} | {s['prs']} | {s['active']} | {s['draft']} | {s['stale']} | {s['reviews']} |")
@@ -376,10 +437,17 @@ def contributor_table(issues, prs, max_rows):
 
 def render(issues, prs, repo, now, max_rows=120):
     linked = [p for p in prs if any(p in e["prs"] for e in issues)]
-    triage = [e for e in issues if e["triage"]]
+    # Each list puts what most needs attention first.
+    triage = sorted((e for e in issues if e["triage"]), key=lambda e: e["created"], reverse=True)
     multi = sorted((e for e in issues if len(e["prs"]) >= 2), key=lambda e: (-len(e["prs"]), e["idle"]))
     fixed = [e for e in issues if e["fixed"]]
-    with_prs = sorted((e for e in issues if e["prs"]), key=lambda e: e["idle"])
+    referenced = sorted((e for e in issues if e["merged_refs"]), key=lambda e: e["idle"])
+    no_pr = [e for e in issues if e["no_known_pr"]]
+    # The newcomer list leaves out issues a merged PR may already have fixed; they are listed above.
+    candidates = [e for e in no_pr if not e["fixed"] and not e["merged_refs"]]
+    recent_no_pr = sorted(candidates, key=lambda e: e["idle"])[:NO_PR_ROWS]
+    waiting = lambda e: any(not p["draft"] and not p["humans"] for p in e["prs"])
+    with_prs = sorted((e for e in issues if e["prs"]), key=lambda e: (not waiting(e), e["idle"]))
     unreviewed = sum(1 for p in linked if not p["draft"] and not p["humans"])
     n_contrib, contrib = contributor_table(issues, prs, max_rows)
 
@@ -392,7 +460,7 @@ def render(issues, prs, repo, now, max_rows=120):
         '<p align="center">',
         "  " + " ".join([
             badge("needs triage", len(triage)),
-            badge("open for work", sum(e["open_for_work"] for e in issues)),
+            badge("no known PR", len(no_pr)),
             badge("has PR", sum(bool(e["prs"]) for e in issues)),
             badge("2+ PRs", len(multi)),
             badge("PRs without review", unreviewed),
@@ -432,8 +500,24 @@ def render(issues, prs, repo, now, max_rows=120):
         "",
         details("Show list", issue_table(fixed, max_rows, with_prs=False)) if fixed else "_Nothing here._\n",
         "",
+        f"## Mentioned by a merged pull request · {len(referenced)}",
+        "*A merged pull request mentions the issue, for example with \"Related to\", but does not close it. "
+        "It may be fixed: check before starting new work. Never marked fixed automatically.*",
+        "",
+        details("Show list", issue_table(referenced, max_rows, with_prs=False, column="merged"))
+        if referenced else "_Nothing here._\n",
+        "",
+        f"## No known pull request · {len(no_pr)}",
+        f"*No linked open pull request, excluding Won't fix and Duplicate. Showing the {len(recent_no_pr)} most "
+        "recently active, leaving out issues a merged pull request may already have fixed. "
+        "Assignment is not required here, so read the issue's comments before starting.*",
+        "",
+        details("Show list", issue_table(recent_no_pr, len(recent_no_pr), with_prs=False, column="category"))
+        if recent_no_pr else "_Nothing here._\n",
+        "",
         f"## Issues with pull requests · {len(with_prs)}",
-        "*Every open linked pull request, with a checklist: ready or draft, CodeRabbit, human reviews, CI.*",
+        "*Every open linked pull request, with a checklist: ready or draft, CodeRabbit, human reviews, CI. "
+        "Issues whose ready PRs have no human review yet come first.*",
         "",
     ]
     for t in type_order(with_prs):
@@ -443,9 +527,9 @@ def render(issues, prs, repo, now, max_rows=120):
     out += [
         "",
         f"<sub>Linked = GitHub link or a keyword reference such as \"Fixes #N\" in the PR · "
-        f"Open for work = no assignee and no linked open PR · Stale = no activity for {STALE_DAYS}+ days · "
+        f"No known PR = no linked open PR · Stale = no activity for {STALE_DAYS}+ days (as in the PR dashboard) · "
         "Active / Draft / Stale partition each person's open PRs · Reviews given = open PRs reviewed · "
-        "Idle = days since the issue last changed · Updated daily by GitHub Actions</sub>",
+        "Idle = days since the issue last changed · Updated by GitHub Actions</sub>",
     ]
     return "\n".join(out)
 
@@ -462,10 +546,20 @@ def render_within_limit(issues, prs, repo, now):
 # ---------------------------------------------------------------- main
 
 def find_issue(repo, creator):
-    """The open issue this workflow owns: exact title, opened by --creator."""
+    """The open issue this workflow owns (exact title, opened by --creator), as (number, body)."""
     found = json.loads(gh("api", f"repos/{repo}/issues?state=open&creator={quote_plus(creator)}&per_page=100"))
-    numbers = sorted(i["number"] for i in found if i["title"] == ISSUE_TITLE and "pull_request" not in i)
-    return numbers[0] if numbers else None
+    mine = sorted((i["number"], i.get("body") or "") for i in found
+                  if i["title"] == ISSUE_TITLE and "pull_request" not in i)
+    return mine[0] if mine else (None, "")
+
+
+DATE_LINE = re.compile(r"<sub>\d{4}-\d{2}-\d{2}</sub>")
+
+
+def same_content(old, new):
+    """True when two bodies differ at most in the date line, so there is nothing worth writing."""
+    clean = lambda body: DATE_LINE.sub("", body.replace("\r\n", "\n")).strip()
+    return clean(old) == clean(new)
 
 
 def main(argv=None, now=None):
@@ -488,16 +582,18 @@ def main(argv=None, now=None):
     if a.save_json:
         pathlib.Path(a.save_json).write_text(json.dumps(data))
 
-    issues, prs = analyze(data["issues"], data["pull_requests"], now)
+    issues, prs = analyze(data["issues"], data["pull_requests"], now, a.source_repo)
     body = render_within_limit(issues, prs, a.source_repo, now)
     if a.dry_run:
         print(body)
         return 0
-    number = find_issue(a.issue_repo, a.creator)
+    number, current = find_issue(a.issue_repo, a.creator)
     if number is None:
         url = gh("issue", "create", "--repo", a.issue_repo, "--title", ISSUE_TITLE, "--body-file", "-",
                  stdin=body, write=True)
         print(f"Created {url.strip()} ({len(body)} chars)")
+    elif same_content(current, body):
+        print(f"Unchanged {a.issue_repo}#{number}; nothing written")
     else:
         gh("issue", "edit", str(number), "--repo", a.issue_repo, "--body-file", "-", stdin=body, write=True)
         print(f"Updated {a.issue_repo}#{number} ({len(body)} chars)")
