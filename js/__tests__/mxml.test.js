@@ -1042,7 +1042,67 @@ describe("saveMxmlOutput notation markers", () => {
         const sounds = Array.from(doc.getElementsByTagName("sound"));
 
         expect(sounds.map(s => s.getAttribute("tempo"))).toEqual([String(quarterBpm)]);
-        expect(sounds[0].parentNode.tagName).toBe("measure");
+        expect(sounds[0].closest("measure")).not.toBeNull();
+    });
+
+    // What a reader prints: <beat-unit>, its dots, and <per-minute>.
+    const metronomesOf = doc =>
+        Array.from(doc.getElementsByTagName("metronome")).map(metronome => ({
+            unit: metronome.getElementsByTagName("beat-unit")[0].textContent,
+            dots: metronome.getElementsByTagName("beat-unit-dot").length,
+            perMinute: metronome.getElementsByTagName("per-minute")[0].textContent
+        }));
+
+    it.each([
+        ["4", 120, { unit: "quarter", dots: 0, perMinute: "120" }],
+        ["8", 120, { unit: "eighth", dots: 0, perMinute: "120" }],
+        ["4.", 90, { unit: "quarter", dots: 1, perMinute: "90" }],
+        ["8..", 60, { unit: "eighth", dots: 2, perMinute: "60" }],
+        ["1", 30, { unit: "whole", dots: 0, perMinute: "30" }],
+        // A tied beat has no single note, so it is counted in sixteenths, as Lilypond does.
+        ["4 16", 120, { unit: "16th", dots: 0, perMinute: "600" }],
+        ["2 8", 60, { unit: "eighth", dots: 0, perMinute: "300" }]
+    ])("prints a %s beat at %i beats per minute as a metronome mark", (beat, bpm, mark) => {
+        const doc = parseScore(exportVoice(["tempo", bpm, beat, note("C4")]));
+
+        expect(metronomesOf(doc)).toEqual([mark]);
+        const direction = doc.getElementsByTagName("metronome")[0].closest("direction");
+        expect(direction.getAttribute("placement")).toBe("above");
+        // The mark and the tempo that plays it travel together.
+        expect(direction.getElementsByTagName("sound")).toHaveLength(1);
+    });
+
+    it("prints one metronome mark when several parts set the tempo", () => {
+        const doc = parseScore(
+            exportVoices({
+                0: ["tempo", 100, "4", note("C4")],
+                1: ["tempo", 100, "4", note("E4")]
+            })
+        );
+
+        expect(metronomesOf(doc)).toHaveLength(1);
+        expect(doc.querySelector('part[id="P1"] metronome')).not.toBeNull();
+        expect(
+            Array.from(doc.getElementsByTagName("sound")).map(s => s.getAttribute("tempo"))
+        ).toEqual(["100", "100"]);
+    });
+
+    it("prints one metronome mark when a voice's drums get their own part", () => {
+        const withSnare = [["C4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice(["tempo", 100, "4", withSnare]));
+
+        expect(doc.querySelector('part[id="D1"]')).not.toBeNull();
+        expect(metronomesOf(doc)).toHaveLength(1);
+        expect(doc.querySelector('part[id="P1"] metronome')).not.toBeNull();
+        expect(doc.querySelector('part[id="D1"] sound').getAttribute("tempo")).toBe("100");
+    });
+
+    it("prints a tempo change in the part that printed the first tempo", () => {
+        const doc = parseScore(
+            exportVoice(["tempo", 60, "4", note("C4", 1), "tempo", 120, "4", note("D4", 1)])
+        );
+
+        expect(metronomesOf(doc).map(mark => mark.perMinute)).toEqual(["60", "120"]);
     });
 
     it.each([
