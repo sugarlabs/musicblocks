@@ -2334,7 +2334,9 @@ describe("Blocks Foundation", () => {
                         // The second pass of a pitch block inside a repeat.
                         [1000002, [3, 0], 1],
                         // A pitch block outside the copy.
-                        [9, [3, 0], 0]
+                        [9, [3, 0], 0],
+                        // A rhythm block outside the copy.
+                        [2, [9, 0], 0]
                     ]
                 });
                 blocks.selectedStack = 1;
@@ -2360,6 +2362,15 @@ describe("Blocks Foundation", () => {
                     "matrix",
                     { matrixCells: [[1, [2, 0], 1]] }
                 ]);
+            });
+
+            it("copies no cells when every cell was cleared in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual(["matrix", { matrixCells: [] }]);
             });
 
             it("copies the Rhythm Ruler edits, moving the drum ids like connections", () => {
