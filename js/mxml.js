@@ -1170,9 +1170,13 @@ class MusicXMLExporter {
                 // Markers are staged before it's known whether that note still fits the current
                 // measure, so they're held here and written just ahead of the next note.
                 let pendingDirections = [];
+                // The tempo held for the next note. Only the last one set before a note plays,
+                // so a later one replaces it rather than writing a second tempo.
+                let pendingTempo = null;
                 const flushPendingDirections = () => {
                     pendingDirections.forEach(write => write());
                     pendingDirections = [];
+                    pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
                 const repeatStart = notes.lastIndexOf("begin repeat");
@@ -1229,15 +1233,23 @@ class MusicXMLExporter {
                         // only trims floating-point noise.
                         const bpmAdjusted = Math.round(bpm * beatWholeNotes * 4 * 1000) / 1000;
                         if (Number.isFinite(bpmAdjusted) && bpmAdjusted > 0) {
-                            const beat = notes[i + 2];
-                            const time = Math.round(elapsedWholeNotes * 1e6);
-                            const marked = !markedTempoTimes.has(time);
-                            markedTempoTimes.add(time);
-                            pendingDirections.push(() =>
-                                marked
-                                    ? this.addTempo(beat, bpm, bpmAdjusted)
-                                    : this.add(`<sound tempo="${bpmAdjusted}"/>`)
-                            );
+                            if (pendingTempo === null) {
+                                const tempo = { time: Math.round(elapsedWholeNotes * 1e6) };
+                                pendingTempo = tempo;
+                                pendingDirections.push(() => {
+                                    if (markedTempoTimes.has(tempo.time)) {
+                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
+                                    } else {
+                                        markedTempoTimes.add(tempo.time);
+                                        this.addTempo(tempo.beat, tempo.bpm, tempo.quarterBpm);
+                                    }
+                                });
+                            }
+                            Object.assign(pendingTempo, {
+                                beat: notes[i + 2],
+                                bpm,
+                                quarterBpm: bpmAdjusted
+                            });
                         }
                         i += 2;
                         continue;

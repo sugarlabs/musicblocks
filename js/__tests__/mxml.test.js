@@ -1122,6 +1122,15 @@ describe("saveMxmlOutput notation markers", () => {
         expect(doc.querySelector('part[id="P2"] metronome per-minute').textContent).toBe("140");
     });
 
+    it("writes only the last of two tempos set before the same note", () => {
+        const doc = parseScore(exportVoice(["tempo", 60, "4", "tempo", 120, "4", note("C4")]));
+
+        expect(metronomesOf(doc).map(mark => mark.perMinute)).toEqual(["120"]);
+        expect(
+            Array.from(doc.getElementsByTagName("sound")).map(s => s.getAttribute("tempo"))
+        ).toEqual(["120"]);
+    });
+
     it("prints one metronome mark when a voice's drums get their own part", () => {
         const withSnare = [["C4"], 4, 0, null, null, false, false, ["snare drum"]];
         const doc = parseScore(exportVoice(["tempo", 100, "4", withSnare]));
