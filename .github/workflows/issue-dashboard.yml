@@ -51,3 +51,4 @@ jobs:
                   python3 .github/scripts/issue-dashboard.py
                   --source-repo "$SOURCE_REPO"
                   --issue-repo "$ISSUE_REPO"
+                  --summary-file "$GITHUB_STEP_SUMMARY"

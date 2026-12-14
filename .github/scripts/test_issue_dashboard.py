@@ -37,7 +37,7 @@ def user(name, bot=False):
 
 
 def issue(number, labels=(), assignees=(), updated=1, author="alice", merged_prs=(), bot=False,
-          title=None, mentioned_by=(), created=None):
+          title=None, mentioned_by=(), created=None, merged_in_fork=()):
     """mentioned_by: (pr_number, merged, repo) tuples for PRs that cross-reference the issue."""
     return {
         "number": number, "title": title or f"Issue {number}", "url": f"https://github.com/{REPO}/issues/{number}",
@@ -45,7 +45,11 @@ def issue(number, labels=(), assignees=(), updated=1, author="alice", merged_prs
         "author": user(author, bot),
         "labels": {"nodes": [{"name": l} for l in labels]},
         "assignees": {"nodes": [{"login": a} for a in assignees]},
-        "closedByPullRequestsReferences": {"nodes": [{"number": n, "merged": True} for n in merged_prs]},
+        "closedByPullRequestsReferences": {"nodes": [{"number": n, "merged": True, "repository": {"nameWithOwner": REPO}}
+                                                     for n in merged_prs]
+                                           + [{"number": n, "merged": True,
+                                               "repository": {"nameWithOwner": "contributor/musicblocks"}}
+                                              for n in merged_in_fork]},
         "timelineItems": {"nodes": [
             {"source": {"__typename": "PullRequest", "number": n, "merged": merged,
                         "url": f"https://github.com/{r}/pull/{n}", "repository": {"nameWithOwner": r}}}
@@ -153,6 +157,11 @@ class AnalyzeTests(unittest.TestCase):
         self.assertEqual(by[2]["merged_refs"], [])  # already in "Fixed, still open"
         self.assertEqual(by[3]["merged_refs"], [])
 
+    def test_pr_merged_in_a_fork_does_not_mark_the_issue_fixed(self):
+        # Regression for #6019: its linked PR was merged into a contributor's fork, not upstream.
+        issues, _ = dashboard.analyze([issue(6019, merged_in_fork=[1]), issue(2, merged_prs=[60])], [], NOW, REPO)
+        self.assertEqual([e["fixed"] for e in issues], [False, True])
+
     def test_no_known_pr_excludes_wontfix_and_duplicate(self):
         issues, _ = self.analyze([issue(1, labels=["Issue-Wontfix"]), issue(2, labels=["Issue-Duplicate"]),
                                   issue(3, labels=["Issue-Bug"])], [])
@@ -234,6 +243,26 @@ class RenderTests(unittest.TestCase):
         out = self.body([issue(n, author=f"user{n:03d}") for n in range(1, 61)], [])
         self.assertIn(f"_and {60 - dashboard.CONTRIBUTOR_ROWS} more._", out)
 
+    def test_contributor_table_is_collapsed(self):
+        out = self.body([issue(1)], [])
+        section = out.split("## Contributors")[1].split("## Needs triage")[0]
+        self.assertIn("<details>\n<summary>Show table</summary>", section)
+
+    def test_full_report_lists_everything(self):
+        i, p = dashboard.analyze([issue(n, author=f"user{n:03d}") for n in range(1, 81)], [], NOW, REPO)
+        full = dashboard.render(i, p, REPO, NOW, full=True)
+        self.assertNotIn("more._", full)
+        self.assertIn("[user080](", full)  # contributors are not capped
+        self.assertIn("issues/80)", full.split("## No known pull request")[1])  # nor is the newcomer list
+
+    def test_shortened_lists_link_to_the_full_report(self):
+        i, p = dashboard.analyze([issue(n) for n in range(1, 8)], [], NOW, REPO)
+        url = f"https://github.com/{REPO}/actions/workflows/issue-dashboard.yml"
+        body = dashboard.render(i, p, REPO, NOW, max_rows=3, report_url=url)
+        self.assertIn(f"_and 4 more in the [full report]({url})._", body)
+        self.assertNotRegex(body, r"_and \d+ more\._")
+        self.assertIn(f"Every list in full: [latest run's summary]({url})", body)
+
     def test_row_cap(self):
         out = self.body([issue(n) for n in range(1, 8)], [], max_rows=3)
         self.assertIn("_and 4 more._", out)
@@ -283,6 +312,21 @@ class MainTests(unittest.TestCase):
     def test_writes_when_content_changed(self):
         calls, _ = self.run_main_with_existing("old body")
         self.assertEqual(calls[-1][:3], ("issue", "edit", "77"))
+
+    def test_summary_file_gets_the_full_report(self):
+        data = {"issues": [issue(n) for n in range(1, 4)], "pull_requests": []}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(data, f)
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as s:
+            s.write("earlier step\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dashboard.main(["--source-repo", REPO, "--issue-repo", REPO, "--from-json", f.name,
+                            "--summary-file", s.name, "--dry-run"], now=NOW)
+        summary = pathlib.Path(s.name).read_text()
+        self.assertTrue(summary.startswith("earlier step\n"))  # appended, never overwritten
+        self.assertIn("## Issues by category · 3", summary)
+        self.assertIn("latest run's summary](", out.getvalue())
 
     def test_updates_existing_issue(self):
         data = {"issues": [issue(1)], "pull_requests": []}

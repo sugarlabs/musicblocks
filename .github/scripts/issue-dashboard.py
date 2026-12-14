@@ -4,7 +4,7 @@
 Usage:
     issue-dashboard.py --source-repo OWNER/NAME --issue-repo OWNER/NAME
                        [--creator LOGIN] [--dry-run]
-                       [--save-json PATH] [--from-json PATH]
+                       [--save-json PATH] [--from-json PATH] [--summary-file PATH]
 
 Reads open issues and open pull requests from --source-repo and writes the
 rendered dashboard into the body of the open issue titled ISSUE_TITLE on
@@ -28,6 +28,10 @@ Sections:
   Mentioned by merged   issues a merged PR mentions without closing them
   No known PR           recently active issues with no linked open PR
   Issues with PRs       per category, every linked PR with a short checklist
+
+Long lists are shortened to fit GitHub's issue size limit. With --summary-file,
+the workflow also writes every list in full to its run summary, and each
+shortened list links there.
 
 The bot's own tracking issues (this dashboard and the PR dashboard) are left
 out. The stale threshold is read from pr-dashboard.py, and the issue is only
@@ -80,6 +84,7 @@ NO_PR_ROWS = 40  # the "No known pull request" list shows the most recently acti
 CONTRIBUTOR_ROWS = 50
 TITLE_MAX = 64
 BODY_LIMIT = 60000  # GitHub rejects issue bodies over 65536 characters
+SUMMARY_LIMIT = 900000  # a workflow step summary may be at most 1 MiB
 CODERABBIT = "coderabbitai"
 GOOD_FIRST = "Good first issue"
 # Matched ignoring case, spaces and hyphens, so "good-first-issue" also counts.
@@ -110,7 +115,9 @@ query($owner: String!, $name: String!, $cursor: String) {
         author { login __typename }
         labels(first: 20) { nodes { name } }
         assignees(first: 10) { nodes { login } }
-        closedByPullRequestsReferences(first: 10, includeClosedPrs: true) { nodes { number merged } }
+        closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
+          nodes { number merged repository { nameWithOwner } }
+        }
         timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 20) {
           nodes { ... on CrossReferencedEvent {
             source { __typename ... on PullRequest { number url merged repository { nameWithOwner } } }
@@ -273,7 +280,8 @@ def evaluate_issue(issue, prs_by_issue, now, repo=None):
     labels = [l["name"] for l in nodes(issue.get("labels"))]
     types = [l for l in labels if l.startswith(TYPE_PREFIX)] or [NO_TYPE]
     prs = sorted(prs_by_issue.get(issue["number"], []), key=lambda p: p["number"])
-    fixed = any(p.get("merged") for p in nodes(issue.get("closedByPullRequestsReferences")))
+    # Only a PR merged into this repository fixes the issue here; one merged into a fork does not.
+    fixed = any(p.get("merged") and same_repo(p, repo) for p in nodes(issue.get("closedByPullRequestsReferences")))
     updated = ts(issue.get("updatedAt")) or ts(issue.get("createdAt"))
     idle = (now - updated).days
     return {
@@ -411,7 +419,7 @@ def linked_pr_table(prs):
     return "\n".join(head + rows)
 
 
-def contributor_table(issues, prs, max_rows):
+def contributor_table(issues, prs, max_rows, cap=CONTRIBUTOR_ROWS):
     stats = defaultdict(Counter)
     for e in issues:
         if not e["bot"]:
@@ -426,7 +434,7 @@ def contributor_table(issues, prs, max_rows):
     ranked = sorted(stats, key=lambda u: (-(stats[u]["prs"] + stats[u]["issues"] + stats[u]["reviews"]), u.lower()))
     rows = ["| Contributor | Issues opened | PRs open | Active | Draft | Stale | Reviews given |",
             "|---|---:|---:|---:|---:|---:|---:|"]
-    max_rows = min(max_rows, CONTRIBUTOR_ROWS)
+    max_rows = min(max_rows, cap)
     for u in ranked[:max_rows]:
         s = stats[u]
         rows.append(f"| {user_link(u)} | {s['issues']} | {s['prs']} | {s['active']} | {s['draft']} | {s['stale']} | {s['reviews']} |")
@@ -435,7 +443,14 @@ def contributor_table(issues, prs, max_rows):
     return len(ranked), "\n".join(rows)
 
 
-def render(issues, prs, repo, now, max_rows=120):
+MORE = re.compile(r"_and (\d+) more\._")
+
+
+def render(issues, prs, repo, now, max_rows=120, full=False, report_url=None):
+    """The dashboard body. full=True lists every row (for the workflow's run summary);
+    report_url, when given, links every shortened list to that full report."""
+    if full:
+        max_rows = 10 ** 6
     linked = [p for p in prs if any(p in e["prs"] for e in issues)]
     # Each list puts what most needs attention first.
     triage = sorted((e for e in issues if e["triage"]), key=lambda e: e["created"], reverse=True)
@@ -445,11 +460,11 @@ def render(issues, prs, repo, now, max_rows=120):
     no_pr = [e for e in issues if e["no_known_pr"]]
     # The newcomer list leaves out issues a merged PR may already have fixed; they are listed above.
     candidates = [e for e in no_pr if not e["fixed"] and not e["merged_refs"]]
-    recent_no_pr = sorted(candidates, key=lambda e: e["idle"])[:NO_PR_ROWS]
+    recent_no_pr = sorted(candidates, key=lambda e: e["idle"])[:None if full else NO_PR_ROWS]
     waiting = lambda e: any(not p["draft"] and not p["humans"] for p in e["prs"])
     with_prs = sorted((e for e in issues if e["prs"]), key=lambda e: (not waiting(e), e["idle"]))
     unreviewed = sum(1 for p in linked if not p["draft"] and not p["humans"])
-    n_contrib, contrib = contributor_table(issues, prs, max_rows)
+    n_contrib, contrib = contributor_table(issues, prs, max_rows, cap=max_rows if full else CONTRIBUTOR_ROWS)
 
     out = [
         '<p align="center">',
@@ -481,9 +496,10 @@ def render(issues, prs, repo, now, max_rows=120):
         linked_pr_table(linked),
         "",
         f"## Contributors · {n_contrib}",
-        "*Open work per person. This is awareness only: nothing here assigns, reserves, or blocks an issue.*",
+        "*Open work per person. This is awareness only: nothing here assigns, reserves, or blocks an issue. "
+        "Counts alone do not reflect the size or quality of anyone's work.*",
         "",
-        contrib,
+        details("Show table", contrib),
         "",
         f"## Needs triage · {len(triage)}",
         "*No `Issue-*` type label yet. Adding one moves the issue into its category.*",
@@ -529,15 +545,20 @@ def render(issues, prs, repo, now, max_rows=120):
         f"<sub>Linked = GitHub link or a keyword reference such as \"Fixes #N\" in the PR · "
         f"No known PR = no linked open PR · Stale = no activity for {STALE_DAYS}+ days (as in the PR dashboard) · "
         "Active / Draft / Stale partition each person's open PRs · Reviews given = open PRs reviewed · "
-        "Idle = days since the issue last changed · Updated by GitHub Actions</sub>",
+        "Idle = days since the issue last changed · Updated by GitHub Actions"
+        + (f" · Every list in full: [latest run's summary]({report_url})" if report_url and not full else "")
+        + "</sub>",
     ]
-    return "\n".join(out)
+    body = "\n".join(out)
+    if report_url and not full:
+        body = MORE.sub(lambda m: f"_and {m.group(1)} more in the [full report]({report_url})._", body)
+    return body
 
 
-def render_within_limit(issues, prs, repo, now):
+def render_within_limit(issues, prs, repo, now, report_url=None):
     """Shrink the long lists until the body fits in one issue."""
     for max_rows in (120, 80, 50, 30, 20, 10, 5):
-        body = render(issues, prs, repo, now, max_rows)
+        body = render(issues, prs, repo, now, max_rows, report_url=report_url)
         if len(body) <= BODY_LIMIT:
             return body
     return body[:BODY_LIMIT]
@@ -571,6 +592,8 @@ def main(argv=None, now=None):
     p.add_argument("--dry-run", action="store_true", help="print the body instead of writing the issue")
     p.add_argument("--save-json", help="also save the fetched data to this file")
     p.add_argument("--from-json", help="render from data saved with --save-json instead of calling GitHub")
+    p.add_argument("--summary-file", help="append the full, untruncated report here (the workflow passes "
+                   "$GITHUB_STEP_SUMMARY) and link the issue's shortened lists to it")
     a = p.parse_args(argv)
     now = now or datetime.now(timezone.utc)
 
@@ -583,7 +606,15 @@ def main(argv=None, now=None):
         pathlib.Path(a.save_json).write_text(json.dumps(data))
 
     issues, prs = analyze(data["issues"], data["pull_requests"], now, a.source_repo)
-    body = render_within_limit(issues, prs, a.source_repo, now)
+    report_url = None
+    if a.summary_file:
+        report_url = f"https://github.com/{a.issue_repo}/actions/workflows/issue-dashboard.yml"
+        report = render(issues, prs, a.source_repo, now, full=True)
+        if len(report) > SUMMARY_LIMIT:  # GitHub keeps at most 1 MiB of a step summary
+            report = render(issues, prs, a.source_repo, now, max_rows=300)
+        with open(a.summary_file, "a", encoding="utf-8") as f:
+            f.write(report + "\n")
+    body = render_within_limit(issues, prs, a.source_repo, now, report_url)
     if a.dry_run:
         print(body)
         return 0
