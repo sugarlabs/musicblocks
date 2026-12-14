@@ -58,11 +58,23 @@ jobs:
                         );
                       }
 
-                      function isBotAuthor(pr) {
-                        const user = pr && pr.user;
+                      function hasUnrecordedHead(record, pr) {
+                        const headSha = pr && pr.head && pr.head.sha;
+                        const hasRecordedSha = Boolean(
+                          record && (record.sha || record.observedBotSha)
+                        );
+                        if (!hasRecordedSha || !headSha) return false;
+                        return record.sha !== headSha && record.observedBotSha !== headSha;
+                      }
+
+                      function isBotUser(user) {
                         const login = user && typeof user.login === "string" ? user.login : "";
                         const type = user && typeof user.type === "string" ? user.type : "";
                         return type.toLowerCase() === "bot" || login.toLowerCase().endsWith("[bot]");
+                      }
+
+                      function isBotAuthor(pr) {
+                        return isBotUser(pr && pr.user);
                       }
 
                       function findLabel(labels, labelName) {
@@ -102,6 +114,7 @@ jobs:
                         const hasStaleLabel = input && input.hasStaleLabel;
                         const staleSince = input && input.staleSince;
                         if (input && input.historicalActivityUnknown) return "skip";
+                        if (input && input.unrecordedHead) return "skip";
                         if (!Number.isFinite(now) || !Number.isFinite(lastPush)) return "skip";
 
                         if (hasStaleLabel) {
@@ -244,6 +257,65 @@ jobs:
                         );
                       }
 
+                      async function latestReadyForReviewTime(prNumber, afterMs) {
+                        try {
+                          const events = await github.paginate(github.rest.issues.listEvents, {
+                            owner,
+                            repo,
+                            issue_number: prNumber,
+                            per_page: 100
+                          });
+                          let latestMs = Number.isFinite(afterMs) ? afterMs : -1;
+                          let foundMs = null;
+                          for (const ev of events) {
+                            if (!ev || ev.event !== "ready_for_review" || isBotUser(ev.actor)) continue;
+                            const evMs = parseTime(ev.created_at);
+                            if (evMs === null || evMs <= latestMs) continue;
+                            const login =
+                              ev.actor && typeof ev.actor.login === "string"
+                                ? ev.actor.login.trim()
+                                : "";
+                            if (!login) continue;
+                            latestMs = evMs;
+                            foundMs = evMs;
+                          }
+                          return { ok: true, time: foundMs };
+                        } catch (err) {
+                          core.warning(
+                            `Could not inspect ready_for_review events for PR #${prNumber}: ${err.message}`
+                          );
+                          return { ok: false, time: null };
+                        }
+                      }
+
+                      async function resolveActivityWithReadyCheck(
+                        pr,
+                        baseLastPush,
+                        shouldCheck
+                      ) {
+                        if (!shouldCheck || !Number.isFinite(baseLastPush)) {
+                          return { ok: true, lastPush: baseLastPush };
+                        }
+                        const updatedMs = parseTime(pr && pr.updated_at);
+                        if (updatedMs === null || updatedMs <= baseLastPush) {
+                          return { ok: true, lastPush: baseLastPush };
+                        }
+                        const readyResult = await latestReadyForReviewTime(
+                          pr.number,
+                          baseLastPush
+                        );
+                        if (!readyResult.ok) {
+                          return { ok: false, lastPush: baseLastPush };
+                        }
+                        return {
+                          ok: true,
+                          lastPush:
+                            readyResult.time !== null && readyResult.time > baseLastPush
+                              ? readyResult.time
+                              : baseLastPush
+                        };
+                      }
+
                       async function confirmedDecision(pr, staleSince) {
                         let currentPR;
                         try {
@@ -284,26 +356,43 @@ jobs:
                           core.setFailed(`Could not load push state: ${err.message}`);
                           return "stop";
                         }
-                        const latestPush = activityTime(
-                          latestState[String(pr.number)],
+                        const record = latestState[String(pr.number)];
+                        const baseLatestPush = activityTime(
+                          record,
                           pr.created_at
                         );
                         const historicalActivityUnknown = hasUnresolvedHistoricalActivity(
-                          latestState[String(pr.number)],
+                          record,
                           currentPR.created_at
                         );
+                        const unrecordedHead = hasUnrecordedHead(record, currentPR);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
                           );
                           return "skip";
                         }
+                        if (unrecordedHead) {
+                          core.info(
+                            `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
+                          );
+                          return "skip";
+                        }
+                        const resolvedPush = await resolveActivityWithReadyCheck(
+                          currentPR,
+                          baseLatestPush,
+                          true
+                        );
+                        if (!resolvedPush.ok) {
+                          return "skip";
+                        }
                         return decideStaleAction({
                           now: Date.now(),
-                          lastPush: latestPush,
+                          lastPush: resolvedPush.lastPush,
                           hasStaleLabel: refreshedHasStaleLabel,
                           staleSince: refreshedHasStaleLabel ? staleSince : null,
-                          historicalActivityUnknown
+                          historicalActivityUnknown,
+                          unrecordedHead
                         });
                       }
 
@@ -357,23 +446,45 @@ jobs:
                           record,
                           pr.created_at
                         );
+                        const unrecordedHead = hasUnrecordedHead(record, pr);
                         if (historicalActivityUnknown) {
                           core.info(
                             `Skipping PR #${pr.number}; historical push activity is unresolved.`
                           );
                           return;
                         }
+                        if (unrecordedHead) {
+                          core.info(
+                            `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
+                          );
+                          return;
+                        }
+                        const now = Date.now();
                         const hasStaleLabel = hasLabel(pr.labels, STALE_LABEL);
+                        const resolvedPush = await resolveActivityWithReadyCheck(
+                          pr,
+                          lastPush,
+                          hasStaleLabel ||
+                            (Number.isFinite(lastPush) && now - lastPush >= STALE_MS)
+                        );
+                        if (!resolvedPush.ok) {
+                          core.info(
+                            `Skipping PR #${pr.number}; could not verify recent ready_for_review events.`
+                          );
+                          return;
+                        }
+                        const effectiveLastPush = resolvedPush.lastPush;
                         const staleSince = hasStaleLabel ? await getStaleLabelTime(pr.number) : null;
                         const warningSince = hasStaleLabel
                           ? await getStaleWarningComment(pr.number, staleSince)
                           : null;
                         const decision = decideStaleAction({
-                          now: Date.now(),
-                          lastPush,
+                          now,
+                          lastPush: effectiveLastPush,
                           hasStaleLabel,
                           staleSince: warningSince || staleSince,
-                          historicalActivityUnknown
+                          historicalActivityUnknown,
+                          unrecordedHead
                         });
 
                         if (decision === "skip") {

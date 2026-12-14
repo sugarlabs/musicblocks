@@ -7,13 +7,19 @@ on:
     workflow_run:
         workflows: ["Auto Rebase PRs"]
         types: [completed]
-    # Also run when a contributor pushes to their PR branch
-    pull_request_target:
-        types: [synchronize]
+    # Periodically refresh conflict labels for fork PRs whose branch pushes
+    # do not trigger Auto Rebase PRs (which only runs on pushes to master).
+    schedule:
+        - cron: "15 */6 * * *"
+    workflow_dispatch:
 
 permissions:
     contents: read
     pull-requests: write
+
+concurrency:
+    group: label-conflicting-prs
+    cancel-in-progress: false
 
 jobs:
     check:
