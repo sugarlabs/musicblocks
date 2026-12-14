@@ -459,14 +459,30 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([NaN, Infinity, -Infinity])(
-            "reports NANERRORMSG and falls back for non-finite swing value %p",
+            "reports NANERRORMSG and falls back when first swing argument is %p",
             nonFinite => {
                 const block = getBlock("newswing2");
-                block.flow([nonFinite, 1 / 8, true], logo, 0, 10);
+                block.flow([nonFinite, 1 / 16, true], logo, 0, 10);
 
                 expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
                 expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
                     1 / 24,
+                    1 / 16,
+                    0,
+                    10
+                );
+            }
+        );
+
+        test.each([NaN, Infinity, -Infinity])(
+            "reports NANERRORMSG and falls back when second swing argument is %p",
+            nonFinite => {
+                const block = getBlock("newswing2");
+                block.flow([1 / 16, nonFinite, true], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 10);
+                expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                    1 / 16,
                     1 / 8,
                     0,
                     10
@@ -474,21 +490,43 @@ describe("RhythmBlocks", () => {
             }
         );
 
-        test("rejects subnormal swing and note values whose reciprocals overflow to Infinity", () => {
-            const block = getBlock("newswing2");
-            block.flow([5e-324, 5e-324, true], logo, 0, 10);
+        test.each([0, -0, 5e-324])(
+            "rejects zero or subnormal-reciprocal first swing value %p",
+            invalid => {
+                const block = getBlock("newswing2");
+                block.flow([invalid, 1 / 16, true], logo, 0, 10);
 
-            expect(activity.errorMsg).toHaveBeenCalledWith(
-                "Swing value must be greater than 0.",
-                10
-            );
-            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
-                1 / 24,
-                1 / 8,
-                0,
-                10
-            );
-        });
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Swing value must be greater than 0.",
+                    10
+                );
+                expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                    1 / 24,
+                    1 / 16,
+                    0,
+                    10
+                );
+            }
+        );
+
+        test.each([0, -0, 5e-324])(
+            "rejects zero or subnormal-reciprocal second swing note value %p",
+            invalid => {
+                const block = getBlock("newswing2");
+                block.flow([1 / 16, invalid, true], logo, 0, 10);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    10
+                );
+                expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                    1 / 16,
+                    1 / 8,
+                    0,
+                    10
+                );
+            }
+        );
     });
 
     describe("SkipNotesBlock", () => {
