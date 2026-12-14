@@ -974,7 +974,7 @@ class GitDropdownUI {
         const closeBtn = document.createElement("button");
         closeBtn.className = "wftButton close";
         closeBtn.setAttribute("aria-label", _("Close"));
-        closeBtn.innerHTML = "&times;";
+        closeBtn.textContent = "×";
 
         const titleWrap = document.createElement("div");
         titleWrap.className = "git-tt-title-wrap";
@@ -982,12 +982,14 @@ class GitDropdownUI {
         const titleBadge = document.createElement("div");
         titleBadge.className = "git-tt-badge";
         // clock icon
-        titleBadge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" width="22" height="22">
+        titleBadge.appendChild(
+            this._parseSVG(`<svg viewBox="0 0 24 24" fill="none" width="22" height="22">
           <circle cx="12" cy="13" r="8" stroke="white" stroke-width="2"/>
           <path d="M12 9v4l3 2" stroke="white" stroke-width="2" stroke-linecap="round"/>
           <path d="M9 2c-2 .3-3.6 1.4-4.7 3" stroke="white" stroke-width="2" stroke-linecap="round"/>
           <path d="M15 2c2 .3 3.6 1.4 4.7 3" stroke="white" stroke-width="2" stroke-linecap="round"/>
-        </svg>`;
+        </svg>`)
+        );
 
         const titleText = document.createElement("div");
         const titleH = document.createElement("span");
@@ -1108,14 +1110,21 @@ class GitDropdownUI {
             // ── Node icon ────────────────────────────────────────────────────
             if (isPending) {
                 // Hourglass icon for pending commits
-                node.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="26" height="26">
+                node.appendChild(
+                    this
+                        ._parseSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="26" height="26">
                     <path d="M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V75.64a16.06,16.06,0,0,0,5.65,12.14L102.06,128,61.65,168.22A16.07,16.07,0,0,0,56,180.36V216a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.07,16.07,0,0,0-5.65-12.14L154.06,128l40.29-40.22A16.06,16.06,0,0,0,200,75.64ZM72,40H184V75.64L128,131.14,72,75.64ZM184,216H72V180.36L128,124.86l56,55.5Z"/>
-                </svg>`;
+                </svg>`)
+                );
             } else if (isNow) {
                 // Always the same Phosphor music-note for the active commit node
-                node.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`;
+                node.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`
+                    )
+                );
             } else {
-                node.innerHTML = icons[iconIdx % icons.length];
+                node.appendChild(this._parseSVG(icons[iconIdx % icons.length]));
             }
 
             // YOU ARE HERE badge — added regardless of pending/live status
@@ -1143,12 +1152,15 @@ class GitDropdownUI {
                 // "Sync Pending" amber pill — only badge on commit nodes
                 const syncBadge = document.createElement("span");
                 syncBadge.className = "git-tt-sync-pending-badge";
-                syncBadge.innerHTML =
-                    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"` +
-                    ` stroke-linecap="round" stroke-linejoin="round" width="10" height="10">` +
-                    `<path d="M1 4v6h6M23 20v-6h-6"/>` +
-                    `<path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>` +
-                    `</svg>`;
+                syncBadge.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"` +
+                            ` stroke-linecap="round" stroke-linejoin="round" width="10" height="10">` +
+                            `<path d="M1 4v6h6M23 20v-6h-6"/>` +
+                            `<path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>` +
+                            `</svg>`
+                    )
+                );
                 syncBadge.appendChild(document.createTextNode(" " + _("Sync Pending")));
                 msgEl.appendChild(syncBadge);
             } else if (idx - visibleCommits.filter(c => c._pending).length === 0) {
@@ -1167,7 +1179,11 @@ class GitDropdownUI {
                 // "Undo my changes" — lets student discard unsaved edits and restore to this save
                 const clearBtn = document.createElement("button");
                 clearBtn.className = "git-tt-clear-btn";
-                clearBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
+                clearBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`
+                    )
+                );
                 clearBtn.appendChild(document.createTextNode(" " + _("Undo my changes")));
                 clearBtn.addEventListener("click", () => {
                     close();
@@ -1177,7 +1193,11 @@ class GitDropdownUI {
             } else {
                 const btn = document.createElement("button");
                 btn.className = "git-tt-go-btn";
-                btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+                btn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+                    )
+                );
                 btn.appendChild(document.createTextNode(" " + _("Go back to this version")));
                 btn.addEventListener("click", () => {
                     close();
@@ -1224,14 +1244,22 @@ class GitDropdownUI {
             const flagNode = document.createElement("div");
             if (isAtOrigin) {
                 flagNode.className = "git-tt-node c-now now";
-                flagNode.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`;
+                flagNode.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`
+                    )
+                );
                 const badge = document.createElement("div");
                 badge.className = "git-tt-you-here";
                 badge.textContent = _("YOU ARE HERE");
                 flagNode.appendChild(badge);
             } else {
                 flagNode.className = "git-tt-node c-grey";
-                flagNode.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="28" height="28"><path d="M42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,16.4,8.11,34.06,16.85,53,16.85,13.93,0,28.54-4.75,43.82-18a8,8,0,0,0,2.76-6V56A8,8,0,0,0,218.76,50c-28,24.23-51.72,12.49-79.21-1.12C111.07,34.76,78.78,18.79,42.76,50ZM216,172.25c-26.79,21.16-49.87,9.74-76.45-3.41-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16,49.87-9.75,76.45,3.4,25,12.35,52.82,26.13,83.55,8.4Z"/></svg>`;
+                flagNode.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="28" height="28"><path d="M42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,16.4,8.11,34.06,16.85,53,16.85,13.93,0,28.54-4.75,43.82-18a8,8,0,0,0,2.76-6V56A8,8,0,0,0,218.76,50c-28,24.23-51.72,12.49-79.21-1.12C111.07,34.76,78.78,18.79,42.76,50ZM216,172.25c-26.79,21.16-49.87,9.74-76.45-3.41-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16,49.87-9.75,76.45,3.4,25,12.35,52.82,26.13,83.55,8.4Z"/></svg>`
+                    )
+                );
             }
 
             const flagText = document.createElement("div");
@@ -1262,7 +1290,11 @@ class GitDropdownUI {
                 // Only show the Undo my changes button — no "your song right now" chip
                 const clearOriginBtn = document.createElement("button");
                 clearOriginBtn.className = "git-tt-clear-btn";
-                clearOriginBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
+                clearOriginBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`
+                    )
+                );
                 clearOriginBtn.appendChild(document.createTextNode(" " + _("Undo my changes")));
                 clearOriginBtn.addEventListener("click", () => {
                     close();
@@ -1272,7 +1304,11 @@ class GitDropdownUI {
             } else if (originTarget) {
                 const flagBtn = document.createElement("button");
                 flagBtn.className = "git-tt-go-btn";
-                flagBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+                flagBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+                    )
+                );
                 flagBtn.appendChild(document.createTextNode(" " + _("Go back to this version")));
                 flagBtn.addEventListener("click", () => {
                     close();
@@ -1309,10 +1345,13 @@ class GitDropdownUI {
             banner.style.cssText =
                 "background:#92400e;color:#fff;font-size:12px;padding:6px 14px;" +
                 "display:flex;align-items:center;gap:6px;border-bottom:1px solid #78350f;";
-            banner.innerHTML =
-                `<svg viewBox="0 0 24 24" fill="white" width="14" height="14" style="flex-shrink:0">` +
-                `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
-                `</svg>`;
+            banner.appendChild(
+                this._parseSVG(
+                    `<svg viewBox="0 0 24 24" fill="white" width="14" height="14" style="flex-shrink:0">` +
+                        `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
+                        `</svg>`
+                )
+            );
             banner.appendChild(
                 document.createTextNode(
                     `${_("Showing locally saved drafts")} \u00a0·\u00a0 ${remainingText}`
@@ -1842,6 +1881,11 @@ class GitDropdownUI {
         } catch (e) {
             return "";
         }
+    }
+
+    _parseSVG(svgStr) {
+        const doc = new DOMParser().parseFromString(svgStr, "text/html");
+        return doc.body.firstChild;
     }
 
     _showToast(message, type = "info") {
