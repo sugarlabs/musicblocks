@@ -2847,6 +2847,25 @@ describe("Blocks Foundation", () => {
             expect(listener).toHaveBeenCalledTimes(1);
         });
 
+        it("tells listeners which block the finished load started at", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks._loadCounter = 1;
+            blocks.blockList = [];
+            blocks.blocksToCollapse = [];
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._activeLoadToken = 9;
+            blocks._activeLoadFirstBlock = 4;
+
+            const listener = jest.fn();
+            global.pubsub.on("finishedLoading", listener);
+
+            await blocks.cleanupAfterLoad();
+
+            expect(listener).toHaveBeenCalledWith({ token: 9, firstBlock: 4 });
+        });
+
         it("does not emit finishedLoading when _loadCounter is still positive", async () => {
             const blocks = new Blocks(mockActivity);
             blocks._loadCounter = 2;
@@ -3072,6 +3091,18 @@ describe("Blocks Foundation", () => {
             expect(() => blocks.loadNewBlocks(wellFormed)).not.toThrow();
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
             expect(blocks._makeNewBlockWithConnections).toHaveBeenCalled();
+        });
+
+        it("records the index its blocks start at, after the blocks already there", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [{ name: "earlier" }, { name: "earlier too" }];
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+            mockActivity._suppressRefresh = true;
+
+            blocks.loadNewBlocks([[0, "vibrato", 200, 200, [null, null, null, null]]]);
+
+            expect(blocks._activeLoadFirstBlock).toBe(2);
         });
 
         it("restores manualAccidental when loading value blocks (Issue #9003)", () => {
