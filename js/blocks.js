@@ -6483,6 +6483,7 @@ class Blocks {
                         case "pluck":
                         case "ratiointerval":
                         case "rhythmicdot":
+                        case "rhythmicdot2":
                         case "semitoneinterval":
                         case "setbpm":
                         case "setnotevolume2":
