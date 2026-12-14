@@ -370,6 +370,42 @@ describe("Save as MIDI with a Tie", () => {
         expect(Math.round(notes[0].velocity * 127)).toBe(127);
     });
 
+    test("a Tie whose notes do not match writes each note once", () => {
+        const { activity, note, tie, played } = makeProgram();
+        tie(() => {
+            note(1 / 4, "n1", [["do", 4]]);
+            note(1 / 4, "n2", [["re", 4]]);
+        });
+        note(1 / 4, "n3", [["mi", 4]]);
+
+        // Music Blocks plays C4, D4 and E4 one after the other.
+        expect(played().map(p => p[0])).toEqual(["C4", "D4", "E4"]);
+        expect(saveAsMidi(activity)).toEqual([
+            [60, 0, 480],
+            [62, 480, 480],
+            [64, 960, 480]
+        ]);
+    });
+
+    test("a Tie from a chord to one of its notes writes the chord once", () => {
+        const { activity, note, tie } = makeProgram();
+        tie(() => {
+            note(1 / 4, "n1", [
+                ["do", 4],
+                ["mi", 4]
+            ]);
+            note(1 / 4, "n2", [["do", 4]]);
+        });
+        note(1 / 4, "n3", [["sol", 4]]);
+
+        expect(saveAsMidi(activity).sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([
+            [60, 0, 480],
+            [64, 0, 480],
+            [60, 480, 480],
+            [G4, 960, 480]
+        ]);
+    });
+
     test("a tie that changes instrument is saved as one note with the new instrument", () => {
         const { activity, logo } = makeProgram();
         logo._midiData = {

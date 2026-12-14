@@ -1132,6 +1132,28 @@ class Singer {
      * @param {Number} edo - The current EDO steps per octave
      * @returns {{ arpeggioTrans: Number, anote: String }}
      */
+    /**
+     * A Tie replays its held first note when the tie ends or the next note does not match.
+     * That note is already in the MIDI data, so the replay writes it a second time. Keeps the
+     * replayed copy, since only it has the note's drums, and drops the first one when it is
+     * the same note. Otherwise drops the replay.
+     * @param {Object} logo
+     * @param {number} turtle
+     * @param {number} countBefore - how many MIDI entries the turtle had before the replay
+     * @returns {void}
+     */
+    static dropReplayedTieNote(logo, turtle, countBefore) {
+        const midiNotes = logo._midiData?.[turtle];
+        if (!midiNotes || midiNotes.length <= countBefore) return;
+        const first = midiNotes[countBefore - 1];
+        const replay = midiNotes[countBefore];
+        if (countBefore > 0 && JSON.stringify(first.note) === JSON.stringify(replay.note)) {
+            midiNotes.splice(countBefore - 1, 1);
+        } else {
+            midiNotes.length = countBefore;
+        }
+    }
+
     static resolveArpeggio(activity, tur, note, octave, direction, edo) {
         const alen = tur.singer.arpeggio.length;
         if (alen === 0) {
@@ -2314,6 +2336,7 @@ class Singer {
                         tieDelay = 0;
 
                         const pendingBpmFactor = tur.singer.tieNoteExtras[8] ?? bpmFactor;
+                        const saveMidiCount = activity.logo._midiData?.[turtle]?.length ?? 0;
                         Singer.processNote(
                             activity,
                             tur.singer.tieNoteExtras[7], // rawDurationValue
@@ -2323,6 +2346,7 @@ class Singer {
                             undefined,
                             pendingBpmFactor
                         );
+                        Singer.dropReplayedTieNote(activity.logo, turtle, saveMidiCount);
 
                         tur.singer.inNoteBlock.pop();
 
