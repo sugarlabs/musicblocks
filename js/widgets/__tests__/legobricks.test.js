@@ -50,7 +50,8 @@ describe("LegoWidget Core Logic", () => {
             loadSamples: jest.fn(),
             createSynth: jest.fn(),
             trigger: jest.fn(),
-            stopSound: jest.fn()
+            stopSound: jest.fn(),
+            disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
     });
@@ -2442,7 +2443,8 @@ describe("LegoWidget — BUG-1: shared off-screen canvas (_buildOffscreenCanvas)
             loadSamples: jest.fn(),
             createSynth: jest.fn(),
             trigger: jest.fn(),
-            stopSound: jest.fn()
+            stopSound: jest.fn(),
+            disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
     });
@@ -3233,7 +3235,8 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
             loadSamples: jest.fn(),
             createSynth: jest.fn(),
             trigger: jest.fn(),
-            stopSound: jest.fn()
+            stopSound: jest.fn(),
+            disposeAllInstruments: jest.fn()
         }));
 
         mockWindow = {
@@ -3267,7 +3270,7 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
         jest.restoreAllMocks();
     });
 
-    it("cleans up active resources when init is called while already running", () => {
+    it("cleans up active resources and resets session state when init is called while already running", () => {
         legoWidget.init({ textMsg: jest.fn() });
         expect(legoWidget.running).toBe(true);
 
@@ -3281,11 +3284,21 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
         document.body.appendChild(fileInput);
         legoWidget._fileInput = fileInput;
         legoWidget._animationFrameId = 42;
+        legoWidget.isDragging = true;
+        legoWidget.eyeDropperMode = true;
+        legoWidget.eyeDropperCursor = document.createElement("div");
         legoWidget.imageWrapper = document.createElement("div");
         legoWidget.webcamVideo = document.createElement("video");
         legoWidget._offscreenCanvas = document.createElement("canvas");
         legoWidget._offscreenCtx = {};
+        legoWidget._offscreenIsVideo = true;
         legoWidget._offscreenMediaElement = legoWidget.webcamVideo;
+        legoWidget.scanningLines = [{ element: document.createElement("div") }];
+        legoWidget.colorData = [{ colorSegments: [{ color: "red", duration: 1.5 }] }];
+        legoWidget._notesToPlay = [{ note: "C4", duration: 1 }];
+        legoWidget._playingNotes.add("C4");
+        legoWidget.hasGeneratedVisualization = true;
+        legoWidget.matrixData.selectedCells.add("0-0");
 
         const cancelSpy = jest.spyOn(global, "cancelAnimationFrame").mockImplementation(() => {});
 
@@ -3300,11 +3313,72 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
         expect(legoWidget._animationFrameId).toBeNull();
         expect(fileInput.parentNode).toBeNull();
         expect(legoWidget._fileInput).toBeNull();
+        expect(legoWidget.isDragging).toBe(false);
+        expect(legoWidget.eyeDropperMode).toBe(false);
+        expect(legoWidget.eyeDropperCursor).toBeNull();
         expect(legoWidget.imageWrapper).toBeNull();
         expect(legoWidget.webcamVideo).toBeNull();
         expect(legoWidget._offscreenCanvas).toBeNull();
         expect(legoWidget._offscreenCtx).toBeNull();
+        expect(legoWidget._offscreenIsVideo).toBe(false);
         expect(legoWidget._offscreenMediaElement).toBeNull();
+        expect(legoWidget.scanningLines).toBeNull();
+        expect(legoWidget.colorData).toEqual([]);
+        expect(legoWidget._notesToPlay).toEqual([]);
+        expect(legoWidget._playingNotes.size).toBe(0);
+        expect(legoWidget.hasGeneratedVisualization).toBe(false);
+        expect(legoWidget.matrixData.selectedCells.size).toBe(0);
+    });
+
+    it("disposes the previous Synth instruments before creating a new instance on re-init and _initAudio", () => {
+        const freshWidget = new LegoWidget();
+        freshWidget.createMainContainer = jest.fn();
+        freshWidget._generateRowsFromPitchBlocks = jest.fn();
+        freshWidget._initializeRowHeaders = jest.fn();
+        freshWidget._scale = jest.fn();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const firstSynth = freshWidget.synth;
+        expect(firstSynth).toBeTruthy();
+        expect(firstSynth.disposeAllInstruments).not.toHaveBeenCalled();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const secondSynth = freshWidget.synth;
+        expect(firstSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(secondSynth).not.toBe(firstSynth);
+        expect(secondSynth.disposeAllInstruments).not.toHaveBeenCalled();
+
+        freshWidget._initAudio();
+        const thirdSynth = freshWidget.synth;
+        expect(secondSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(thirdSynth).not.toBe(secondSynth);
+    });
+
+    it("disposes Synth instruments and resets session state when closed via onclose", () => {
+        const freshWidget = new LegoWidget();
+        freshWidget.createMainContainer = jest.fn();
+        freshWidget._generateRowsFromPitchBlocks = jest.fn();
+        freshWidget._initializeRowHeaders = jest.fn();
+        freshWidget._scale = jest.fn();
+
+        freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
+        const initialSynth = freshWidget.synth;
+        freshWidget.eyeDropperMode = true;
+        freshWidget._offscreenIsVideo = true;
+        freshWidget.colorData = [{ colorSegments: [{ color: "blue", duration: 1 }] }];
+        freshWidget._notesToPlay = [{ note: "G4", duration: 1 }];
+        freshWidget.hasGeneratedVisualization = true;
+
+        mockWindow.onclose();
+
+        expect(initialSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(freshWidget.synth).toBeNull();
+        expect(freshWidget.running).toBe(false);
+        expect(freshWidget.eyeDropperMode).toBe(false);
+        expect(freshWidget._offscreenIsVideo).toBe(false);
+        expect(freshWidget.colorData).toEqual([]);
+        expect(freshWidget._notesToPlay).toEqual([]);
+        expect(freshWidget.hasGeneratedVisualization).toBe(false);
     });
 
     it("does not run re-init cleanup on initial init", () => {
