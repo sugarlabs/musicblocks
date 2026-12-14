@@ -1162,6 +1162,35 @@ describe("Sampler Widget", () => {
             expect(mockActivity.logo.synth.playRecording).toHaveBeenCalled();
         });
 
+        test("prefers synth.audioDataURL over revocable blob audioURL on stop and playback", async () => {
+            widget.init(mockActivity, 1);
+            widget._addSample = jest.fn();
+            mockActivity.logo.synth.playRecording = jest.fn();
+            mockActivity.logo.synth.stopRecording = jest.fn(async () => {
+                mockActivity.logo.synth.audioURL = "blob:http://localhost/take-1";
+                mockActivity.logo.synth.audioDataURL = "data:audio/wav;base64,dGFrZTE=";
+                return mockActivity.logo.synth.audioURL;
+            });
+
+            widget.is_recording = true;
+            await widget._recordBtn.onclick();
+
+            expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
+
+            // Even after blob URL is revoked, playback uses persistent data URL
+            mockActivity.logo.synth.audioURL = null;
+            widget._playbackBtn.onclick();
+
+            expect(widget.recordingURL).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleData).toBe("data:audio/wav;base64,dGFrZTE=");
+            expect(widget.sampleName).toMatch(/^Recorded Audio [0-9a-f]{8}$/);
+            expect(widget.sampleName).not.toContain("data:");
+            expect(widget._addSample).toHaveBeenCalled();
+        });
+
         test("rapid start-cancel-start prevents stale request rejection from clearing active start request", async () => {
             let rejectA;
             const pendingA = new Promise((_, reject) => {
