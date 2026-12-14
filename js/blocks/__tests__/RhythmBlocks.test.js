@@ -350,17 +350,31 @@ describe("RhythmBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
         });
 
-        test.each([0, -0, 5e-324])("falls back to 1/4 for zero or subnormal value %p", invalid => {
+        test.each([0, -0, 5e-324, -Number.MIN_VALUE])(
+            "falls back to 1/4 for zero or subnormal value %p",
+            invalid => {
+                const block = getBlock("osctime");
+                block.flow([invalid, true], logo, 0, 5, null);
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    5
+                );
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                    1 / 4,
+                    "osctime",
+                    0,
+                    5
+                );
+            }
+        );
+
+        test("passes positive magnitude to playNote for ordinary negative finite duration -4", () => {
             const block = getBlock("osctime");
-            block.flow([invalid, true], logo, 0, 5, null);
+            block.flow([-4, true], logo, 0, 5, null);
 
             expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
-            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                1 / 4,
-                "osctime",
-                0,
-                5
-            );
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "osctime", 0, 5);
         });
 
         test.each([NaN, Infinity, -Infinity])(
@@ -399,7 +413,7 @@ describe("RhythmBlocks", () => {
     });
 
     describe("NewSwingBlock", () => {
-        test.each([0, -0, NaN, Infinity, -Infinity, 5e-324])(
+        test.each([0, -0, -0.5, NaN, Infinity, -Infinity, 5e-324])(
             "silently falls back to 24 and cleans up on clamp exit for invalid input %p",
             invalid => {
                 let listener;
@@ -514,8 +528,8 @@ describe("RhythmBlocks", () => {
             }
         );
 
-        test.each([0, -0, 5e-324])(
-            "rejects zero or subnormal-reciprocal first swing value %p",
+        test.each([0, -0, -0.5, 5e-324])(
+            "rejects zero, negative, or subnormal-reciprocal first swing value %p",
             invalid => {
                 const block = getBlock("newswing2");
                 block.flow([invalid, 1 / 16, true], logo, 0, 10);
@@ -533,8 +547,8 @@ describe("RhythmBlocks", () => {
             }
         );
 
-        test.each([0, -0, 5e-324])(
-            "rejects zero or subnormal-reciprocal second swing note value %p",
+        test.each([0, -0, -0.5, 5e-324])(
+            "rejects zero, negative, or subnormal-reciprocal second swing note value %p",
             invalid => {
                 const block = getBlock("newswing2");
                 block.flow([1 / 16, invalid, true], logo, 0, 10);
@@ -993,7 +1007,7 @@ describe("RhythmBlocks", () => {
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(0.5, "note", 0, 5);
         });
 
-        test.each([0, -0, 5e-324])(
+        test.each([0, -0, 5e-324, -Number.MIN_VALUE])(
             "rejects zero or subnormal-reciprocal duration %p and falls back to 1/4",
             invalid => {
                 const block = getBlock("note");
@@ -1010,6 +1024,13 @@ describe("RhythmBlocks", () => {
                 );
             }
         );
+
+        test("passes positive magnitude to playNote for ordinary negative finite duration -4", () => {
+            const block = getBlock("note");
+            block.flow([-4, 1], logo, 0, 5, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "note", 0, 5);
+        });
 
         test.each([NaN, Infinity, -Infinity])(
             "reports NANERRORMSG and falls back to 1/4 for non-finite duration %p",
@@ -1052,6 +1073,27 @@ describe("RhythmBlocks", () => {
             const block = getBlock("newnote");
             block.flow([-1, 1], logo, 0, 5, null);
             expect(activity.errorMsg).toHaveBeenCalled();
+        });
+
+        test("passes positive magnitude to playNote for ordinary negative finite duration -4", () => {
+            turtle.singer.inNoteBlock = [];
+            const block = getBlock("newnote");
+            block.flow([-4, 1], logo, 0, 5, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "newnote", 0, 5);
+        });
+
+        test("falls back to 1/4 for negative subnormal duration -Number.MIN_VALUE", () => {
+            turtle.singer.inNoteBlock = [];
+            const block = getBlock("newnote");
+            block.flow([-Number.MIN_VALUE, 1], logo, 0, 5, null);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                1 / 4,
+                "newnote",
+                0,
+                5
+            );
         });
 
         test("flow calls playNote and handles inNoteBlock", () => {
