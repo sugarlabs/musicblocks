@@ -600,27 +600,51 @@ describe("Utility Functions (logic-only)", () => {
                 );
             }));
 
-        test("does not carry a volume set for an unloaded drum past disposeAllInstruments", async () => {
-            if (!instruments[turtle]) {
-                instruments[turtle] = {};
-            }
+        test("does not carry a volume set for an unloaded drum past disposeAllInstruments", () =>
+            withRealDb(async () => {
+                if (!instruments[turtle]) {
+                    instruments[turtle] = {};
+                }
 
-            await loadSynth(turtle, "snare drum");
-            Synth.disposeAllInstruments();
-            Synth.setVolume(turtle, "snare drum", 25);
-            Synth.disposeAllInstruments();
-            createDefaultSynth(turtle);
+                await loadSynth(turtle, "snare drum");
+                Synth.disposeAllInstruments();
+                Synth.setVolume(turtle, "snare drum", 25);
+                Synth.disposeAllInstruments();
+                createDefaultSynth(turtle);
 
-            const setVolumeSpy = jest.spyOn(Synth, "setVolume");
-            try {
                 await loadSynth(turtle, "snare drum");
                 const masterVolume = Singer.masterVolume[Singer.masterVolume.length - 1];
-                expect(setVolumeSpy).toHaveBeenLastCalledWith(turtle, "snare drum", masterVolume);
                 expect(masterVolume).not.toBe(25);
-            } finally {
-                setVolumeSpy.mockRestore();
-            }
-        });
+                expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
+                    Synth.calculateInstrumentVolumeDb("snare drum", masterVolume)
+                );
+            }));
+
+        test("follows a new master volume when the drum loads again with no volume asked for it", () =>
+            withRealDb(async () => {
+                if (!instruments[turtle]) {
+                    instruments[turtle] = {};
+                }
+
+                // Start from a fresh run with nothing remembered for the drum.
+                Synth.disposeAllInstruments();
+                createDefaultSynth(turtle);
+                const savedLength = Singer.masterVolume.length;
+                Singer.masterVolume.push(25);
+                try {
+                    // The first load takes the master volume as its default.
+                    await loadSynth(turtle, "snare drum");
+                    // The master volume changes and the drum is selected again in the same run.
+                    Singer.masterVolume.push(50);
+                    await loadSynth(turtle, "snare drum");
+
+                    expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
+                        Synth.calculateInstrumentVolumeDb("snare drum", 50)
+                    );
+                } finally {
+                    Singer.masterVolume.length = savedLength;
+                }
+            }));
 
         test("should keep playing even if the reloaded drum's buffer fails to decode (#7996)", async () => {
             if (!instruments[turtle]) {
@@ -3139,7 +3163,7 @@ describe("Utility Functions (logic-only)", () => {
             const mockSynth = createMockSynth();
             instruments[routeTurtle] = { "cow bell": mockSynth };
             const createSpy = jest.spyOn(Synth, "createSynth").mockResolvedValue();
-            const volumeSpy = jest.spyOn(Synth, "setVolume").mockImplementation(() => {});
+            const volumeSpy = jest.spyOn(Synth, "_applyVolume").mockImplementation(() => {});
 
             try {
                 await Synth.loadSynth(routeTurtle, "cow bell");
@@ -3157,7 +3181,7 @@ describe("Utility Functions (logic-only)", () => {
             Synth.routeInstrument(mockSynth, panner);
             mockSynth.connect.mockClear();
             const createSpy = jest.spyOn(Synth, "createSynth").mockResolvedValue();
-            const volumeSpy = jest.spyOn(Synth, "setVolume").mockImplementation(() => {});
+            const volumeSpy = jest.spyOn(Synth, "_applyVolume").mockImplementation(() => {});
 
             try {
                 await Synth.loadSynth(routeTurtle, "guitar");

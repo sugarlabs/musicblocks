@@ -2033,11 +2033,13 @@ function Synth() {
         await this.createSynth(turtle, sourceName, sourceName, null);
         // Use the last volume asked for this instrument in this run, if there is one. It is
         // kept, not used up, so two loads of the same instrument at once both get it.
+        // The master volume fallback is only applied, not remembered, so a later load still
+        // follows the master volume when nothing was asked for this instrument.
         const requested = this._requestedVolumes[turtle];
         if (requested && sourceName in requested) {
-            this.setVolume(turtle, sourceName, requested[sourceName]);
+            this._applyVolume(turtle, sourceName, requested[sourceName]);
         } else {
-            this.setVolume(turtle, sourceName, last(Singer.masterVolume));
+            this._applyVolume(turtle, sourceName, last(Singer.masterVolume));
         }
 
         if (sourceName in instruments[turtle]) {
@@ -2923,6 +2925,18 @@ function Synth() {
         // remember the volume for loadSynth() to apply if this one is not loaded yet.
         if (!this._requestedVolumes[turtle]) this._requestedVolumes[turtle] = {};
         this._requestedVolumes[turtle][instrumentName] = volume;
+        this._applyVolume(turtle, instrumentName, volume);
+    };
+
+    /**
+     * Ramps a loaded instrument to a volume without remembering it as a requested volume.
+     * @function
+     * @memberof Synth
+     * @param {string} turtle - The name of the turtle.
+     * @param {string} instrumentName - The resolved name of the instrument.
+     * @param {number} volume - The volume level (0 to 100).
+     */
+    this._applyVolume = (turtle, instrumentName, volume) => {
         const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
