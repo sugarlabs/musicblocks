@@ -1823,8 +1823,7 @@ class Singer {
 
                 if (tur.singer.drumStyle.length > 0) {
                     const drumname = last(tur.singer.drumStyle);
-                    tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj[0] + noteObj[1])] =
-                        drumname;
+                    tur.singer.pitchDrumTable[noteObj[0] + noteObj[1]] = drumname;
                 }
 
                 const notationPitch = getNotationPitch(
