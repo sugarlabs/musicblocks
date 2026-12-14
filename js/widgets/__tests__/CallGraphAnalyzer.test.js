@@ -375,7 +375,97 @@ describe("CallGraphAnalyzer", () => {
         expect(result.summary.duplicateActionsCount).toBe(1);
         const node = result.nodes.find(n => n.id === "action:chorus");
         expect(node.isDuplicate).toBe(true);
-        expect(node.duplicateBlockIds).toContain(20);
+        // The last non-empty definition is the active one, matching the runtime.
+        expect(node.blockId).toBe(20);
+        expect(node.duplicateBlockIds).toContain(10);
+        expect(node.duplicateBlockIds).not.toContain(20);
+    });
+
+    // 17b. Duplicate Action names resolve to the active (last) definition
+    test("17b. traverses the last non-empty duplicate instead of the overwritten first one", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1], trash: false },
+            {
+                id: 1,
+                name: "nameddo",
+                privateData: "chorus1",
+                connections: [0, null],
+                trash: false
+            },
+            // First "chorus1" (overwritten at runtime) calls verse.
+            { id: 5, name: "action", connections: [null, 6, 7], trash: false },
+            { id: 6, name: "text", value: "chorus1", connections: [5], trash: false },
+            { id: 7, name: "nameddo", privateData: "verse", connections: [5, null], trash: false },
+            // Second "chorus1" (active at runtime) calls bridge and recurses.
+            { id: 8, name: "action", connections: [null, 9, 10], trash: false },
+            { id: 9, name: "text", value: "chorus1", connections: [8], trash: false },
+            { id: 10, name: "nameddo", privateData: "bridge", connections: [8, 11], trash: false },
+            {
+                id: 11,
+                name: "nameddo",
+                privateData: "chorus1",
+                connections: [10, null],
+                trash: false
+            },
+            { id: 12, name: "action", connections: [null, 13, 14], trash: false },
+            { id: 13, name: "text", value: "verse", connections: [12], trash: false },
+            { id: 14, name: "forward", connections: [12, null], trash: false },
+            { id: 15, name: "action", connections: [null, 16, 17], trash: false },
+            { id: 16, name: "text", value: "bridge", connections: [15], trash: false },
+            { id: 17, name: "back", connections: [15, null], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks);
+        const node = result.nodes.find(n => n.id === "action:chorus1");
+        expect(node.blockId).toBe(8);
+        expect(node.duplicateBlockIds).toEqual([5]);
+        expect(node.isIncomplete).toBe(false);
+        expect(node.isRecursive).toBe(true);
+        expect(result.hasCycles).toBe(true);
+        expect(result.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "action:chorus1", target: "action:bridge" }),
+                expect.objectContaining({ source: "action:chorus1", target: "action:chorus1" })
+            ])
+        );
+        expect(
+            result.edges.some(e => e.source === "action:chorus1" && e.target === "action:verse")
+        ).toBe(false);
+        expect(result.summary.totalActions).toBe(3);
+        expect(result.summary.totalCalls).toBe(3);
+        expect(result.summary.recursiveActionsCount).toBe(1);
+        expect(result.summary.duplicateActionsCount).toBe(1);
+    });
+
+    // 17c. Empty first duplicate does not shadow a later non-empty definition
+    test("17c. ignores an empty first duplicate when a later definition has a body", () => {
+        const blocks = [
+            { id: 5, name: "action", connections: [null, 6, null], trash: false },
+            { id: 6, name: "text", value: "chorus1", connections: [5], trash: false },
+            { id: 8, name: "action", connections: [null, 9, 10], trash: false },
+            { id: 9, name: "text", value: "chorus1", connections: [8], trash: false },
+            {
+                id: 10,
+                name: "nameddo",
+                privateData: "bridge",
+                connections: [8, null],
+                trash: false
+            },
+            { id: 15, name: "action", connections: [null, 16, 17], trash: false },
+            { id: 16, name: "text", value: "bridge", connections: [15], trash: false },
+            { id: 17, name: "back", connections: [15, null], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus1");
+        expect(node.blockId).toBe(8);
+        expect(node.duplicateBlockIds).toEqual([5]);
+        expect(node.isIncomplete).toBe(false);
+        expect(result.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "action:chorus1", target: "action:bridge" })
+            ])
+        );
     });
 
     // 18. Large workspace behavior

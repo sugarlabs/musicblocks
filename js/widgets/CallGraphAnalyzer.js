@@ -449,7 +449,19 @@ class CallGraphAnalyzer {
             if (actionDefs.has(actionName)) {
                 const existing = actionDefs.get(actionName);
                 existing.isDuplicate = true;
-                existing.duplicateBlockIds.push(id);
+                // Mirror the runtime: Logo.runLogoCommands() keeps the last
+                // non-empty definition, so overwritten copies become duplicates.
+                const hasBody =
+                    Array.isArray(block.connections) &&
+                    block.connections[2] !== null &&
+                    block.connections[2] !== undefined;
+                if (hasBody) {
+                    existing.duplicateBlockIds.push(existing.blockId);
+                    existing.blockId = id;
+                    existing.isIncomplete = isIncomplete;
+                } else {
+                    existing.duplicateBlockIds.push(id);
+                }
             } else {
                 actionDefs.set(actionName, {
                     blockId: id,
