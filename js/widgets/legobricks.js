@@ -163,8 +163,8 @@ function LegoWidget() {
             }
             this._fileInput = null;
         }
-        if (this.synth && typeof this.synth.disposeAllInstruments === "function") {
-            this.synth.disposeAllInstruments();
+        if (this.synth && typeof this.synth.disposeOwnedInstruments === "function") {
+            this.synth.disposeOwnedInstruments();
         }
         this.synth = null;
         this.isDragging = false;

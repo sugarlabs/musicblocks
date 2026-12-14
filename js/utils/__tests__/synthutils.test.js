@@ -5108,6 +5108,55 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             expect(global.instrumentsEffects["turtleTest"]).toEqual({});
             expect(synth.analyser).toBeNull();
         });
+
+        test("disposeOwnedInstruments releases only instruments created by that Synth instance", () => {
+            const projectSynth = new SynthClass();
+            const legoSynth = new SynthClass();
+
+            global.instruments["turtleOther"] = global.instruments["turtleOther"] || {};
+            projectSynth.createSynth(0, "myProjectCustom", "poly", null);
+            projectSynth.createSynth("turtleOther", "otherTurtleSynth", "poly", null);
+            const projectCustomNode = global.instruments[0]["myProjectCustom"];
+            const otherTurtleNode = global.instruments["turtleOther"]["otherTurtleSynth"];
+
+            legoSynth.createSynth(0, "electronic synth", "poly", null);
+            const legoNode = global.instruments[0]["electronic synth"];
+            const legoDisposeSpy = jest.spyOn(legoNode, "dispose");
+            const projectDisposeSpy = jest.spyOn(projectCustomNode, "dispose");
+            const otherDisposeSpy = jest.spyOn(otherTurtleNode, "dispose");
+
+            legoSynth.disposeOwnedInstruments();
+
+            expect(legoDisposeSpy).toHaveBeenCalledTimes(1);
+            expect(global.instruments[0]["electronic synth"]).toBeUndefined();
+            expect(projectDisposeSpy).not.toHaveBeenCalled();
+            expect(otherDisposeSpy).not.toHaveBeenCalled();
+            expect(global.instruments[0]["myProjectCustom"]).toBe(projectCustomNode);
+            expect(global.instruments["turtleOther"]["otherTurtleSynth"]).toBe(otherTurtleNode);
+
+            projectSynth.disposeAllInstruments();
+            delete global.instruments["turtleOther"];
+        });
+
+        test("disposeOwnedInstruments does not delete shared entries later replaced by another Synth", () => {
+            const projectSynth = new SynthClass();
+            const legoSynth = new SynthClass();
+
+            legoSynth.createSynth(0, "electronic synth", "poly", null);
+            const oldLegoNode = global.instruments[0]["electronic synth"];
+            const oldDisposeSpy = jest.spyOn(oldLegoNode, "dispose");
+
+            projectSynth.createSynth(0, "electronic synth", "poly", null);
+            const newerProjectNode = global.instruments[0]["electronic synth"];
+            expect(newerProjectNode).not.toBe(oldLegoNode);
+
+            legoSynth.disposeOwnedInstruments();
+
+            expect(global.instruments[0]["electronic synth"]).toBe(newerProjectNode);
+            expect(oldDisposeSpy).toHaveBeenCalled();
+
+            projectSynth.disposeAllInstruments();
+        });
     });
 
     describe("Temperament and Frequency Variations", () => {

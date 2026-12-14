@@ -51,6 +51,7 @@ describe("LegoWidget Core Logic", () => {
             createSynth: jest.fn(),
             trigger: jest.fn(),
             stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
             disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
@@ -2444,6 +2445,7 @@ describe("LegoWidget — BUG-1: shared off-screen canvas (_buildOffscreenCanvas)
             createSynth: jest.fn(),
             trigger: jest.fn(),
             stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
             disposeAllInstruments: jest.fn()
         }));
         legoWidget = new LegoWidget();
@@ -3236,6 +3238,7 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
             createSynth: jest.fn(),
             trigger: jest.fn(),
             stopSound: jest.fn(),
+            disposeOwnedInstruments: jest.fn(),
             disposeAllInstruments: jest.fn()
         }));
 
@@ -3340,17 +3343,19 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
         freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
         const firstSynth = freshWidget.synth;
         expect(firstSynth).toBeTruthy();
-        expect(firstSynth.disposeAllInstruments).not.toHaveBeenCalled();
+        expect(firstSynth.disposeOwnedInstruments).not.toHaveBeenCalled();
 
         freshWidget.init({ textMsg: jest.fn(), hideMsgs: jest.fn() });
         const secondSynth = freshWidget.synth;
-        expect(firstSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(firstSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(firstSynth.disposeAllInstruments).not.toHaveBeenCalled();
         expect(secondSynth).not.toBe(firstSynth);
-        expect(secondSynth.disposeAllInstruments).not.toHaveBeenCalled();
+        expect(secondSynth.disposeOwnedInstruments).not.toHaveBeenCalled();
 
         freshWidget._initAudio();
         const thirdSynth = freshWidget.synth;
-        expect(secondSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(secondSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(secondSynth.disposeAllInstruments).not.toHaveBeenCalled();
         expect(thirdSynth).not.toBe(secondSynth);
     });
 
@@ -3371,7 +3376,8 @@ describe("LegoWidget — re-initialization cleanup and updateParams safety", () 
 
         mockWindow.onclose();
 
-        expect(initialSynth.disposeAllInstruments).toHaveBeenCalledTimes(1);
+        expect(initialSynth.disposeOwnedInstruments).toHaveBeenCalledTimes(1);
+        expect(initialSynth.disposeAllInstruments).not.toHaveBeenCalled();
         expect(freshWidget.synth).toBeNull();
         expect(freshWidget.running).toBe(false);
         expect(freshWidget.eyeDropperMode).toBe(false);

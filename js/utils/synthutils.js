@@ -857,6 +857,12 @@ function Synth() {
     // this.tone = new Tone();
     this.tone = null;
     this.transport = transport;
+    const ownedInstruments = new Map();
+    const _trackOwnedInstrument = (turtle, instrumentName, synthNode) => {
+        if (synthNode) {
+            ownedInstruments.set(`${turtle}\0${instrumentName}`, synthNode);
+        }
+    };
 
     // Expose the audio-context unlock so the play button can call it while
     // the browser still considers the click a user gesture.
@@ -1641,8 +1647,10 @@ function Synth() {
             POLYCOUNT
         ).toDestination();
         instrumentsSource["electronic synth"] = [0, "electronic synth"];
+        _trackOwnedInstrument(turtle, "electronic synth", instruments[turtle]["electronic synth"]);
         instruments[turtle]["custom"] = new Tone.PolySynth(Tone.AMSynth, POLYCOUNT).toDestination();
         instrumentsSource["custom"] = [0, "custom"];
+        _trackOwnedInstrument(turtle, "custom", instruments[turtle]["custom"]);
     };
 
     /**
@@ -1880,6 +1888,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else if (sourceName in BUILTIN_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
@@ -1900,6 +1909,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else if (sourceName in CUSTOM_SYNTHS) {
             if (instruments[turtle] && instruments[turtle][instrumentName]) {
@@ -1915,6 +1925,7 @@ function Synth() {
 
             if (!instruments[turtle][instrumentName]) {
                 instruments[turtle][instrumentName] = this._createCustomSynth(sourceName, params);
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
 
             instrumentsSource[instrumentName] = [0, "poly"];
@@ -1937,6 +1948,7 @@ function Synth() {
                     sourceName,
                     params
                 );
+                _trackOwnedInstrument(turtle, instrumentName, instruments[turtle][instrumentName]);
             }
         } else {
             if (sourceName.length >= 4) {
@@ -1955,6 +1967,7 @@ function Synth() {
                     _sampleReady.set(player, ready);
                     instruments[turtle][sourceName] = player;
                     instrumentsSource[instrumentName] = [1, "drum"];
+                    _trackOwnedInstrument(turtle, sourceName, player);
                 } else if (sourceName === "drum") {
                     instruments[turtle][sourceName] = this._createSampleSynth(
                         turtle,
@@ -1963,6 +1976,7 @@ function Synth() {
                         null
                     ).toDestination();
                     instrumentsSource[instrumentName] = [1, "drum"];
+                    _trackOwnedInstrument(turtle, sourceName, instruments[turtle][sourceName]);
                 }
             }
         }
@@ -3425,6 +3439,44 @@ function Synth() {
                 delete instrumentsEffects[turtle][instrumentName];
             }
         }
+        ownedInstruments.clear();
+    };
+
+    /**
+     * Disposes only the instruments created by this Synth instance, leaving entries
+     * owned by other turtles or Synth instances intact in the shared registry.
+     *
+     * @returns {void}
+     */
+    this.disposeOwnedInstruments = () => {
+        for (const [key, ownedNode] of ownedInstruments.entries()) {
+            const sep = key.indexOf("\0");
+            const turtle = key.slice(0, sep);
+            const instrumentName = key.slice(sep + 1);
+            const current = instruments[turtle] && instruments[turtle][instrumentName];
+
+            if (current === ownedNode) {
+                if (ownedNode && typeof ownedNode.dispose === "function") {
+                    try {
+                        ownedNode.dispose();
+                    } catch (e) {
+                        console.debug("Error disposing owned instrument:", e);
+                    }
+                }
+                delete instruments[turtle][instrumentName];
+            } else if (
+                ownedNode &&
+                !ownedNode.disposed &&
+                typeof ownedNode.dispose === "function"
+            ) {
+                try {
+                    ownedNode.dispose();
+                } catch (e) {
+                    console.debug("Error disposing stale owned instrument:", e);
+                }
+            }
+        }
+        ownedInstruments.clear();
     };
 
     this._instrumentEpoch = 0;
