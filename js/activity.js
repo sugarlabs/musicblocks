@@ -1110,7 +1110,6 @@ class Activity {
          */
         const setScroller = activity => {
             activity._setScroller();
-            activity._setupBlocksContainerEvents();
             activity.closeHelpfulWheel();
         };
         // Exposed so ContextMenuController (activity/context-menu-controller.js) can
