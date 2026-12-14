@@ -514,25 +514,91 @@ describe("Utility Functions (logic-only)", () => {
             }
         });
 
-        test("applies a volume set while a disposed drum was not loaded yet when it loads again", async () => {
-            if (!instruments[turtle]) {
-                instruments[turtle] = {};
-            }
-
-            await loadSynth(turtle, "snare drum");
-            Synth.disposeAllInstruments();
-            createDefaultSynth(turtle);
-
-            const setVolumeSpy = jest.spyOn(Synth, "setVolume");
+        // The Tone mock turns every gain into the same dB, so these tests use the real formula.
+        const withRealDb = async run => {
+            const mockGainToDb = Tone.gainToDb;
+            Tone.gainToDb = gain => 20 * Math.log10(gain);
             try {
-                // A volume clamp sets the drum's volume before its first note in the new run.
-                Synth.setVolume(turtle, "snare drum", 25);
-                await loadSynth(turtle, "snare drum");
-                expect(setVolumeSpy).toHaveBeenLastCalledWith(turtle, "snare drum", 25);
+                await run();
             } finally {
-                setVolumeSpy.mockRestore();
+                Tone.gainToDb = mockGainToDb;
             }
-        });
+        };
+        // The dB a player ends up at: its last ramp, or where it started if nothing changed it.
+        const playerDb = player => {
+            const ramps = player.volume.linearRampToValueAtTime.mock.calls;
+            return ramps.length > 0 ? ramps[ramps.length - 1][0] : player.volume.value;
+        };
+
+        test.each([0, 25, 100])(
+            "applies volume %i set while a disposed drum was not loaded yet when it loads again",
+            volume =>
+                withRealDb(async () => {
+                    if (!instruments[turtle]) {
+                        instruments[turtle] = {};
+                    }
+
+                    await loadSynth(turtle, "snare drum");
+                    Synth.disposeAllInstruments();
+                    createDefaultSynth(turtle);
+
+                    // A volume clamp sets the drum's volume before its first note in the new run.
+                    Synth.setVolume(turtle, "snare drum", volume);
+                    await loadSynth(turtle, "snare drum");
+
+                    expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
+                        Synth.calculateInstrumentVolumeDb("snare drum", volume)
+                    );
+                })
+        );
+
+        test("gives the volume to both of two loads of the same drum that overlap", () =>
+            withRealDb(async () => {
+                if (!instruments[turtle]) {
+                    instruments[turtle] = {};
+                }
+
+                await loadSynth(turtle, "snare drum");
+                Synth.disposeAllInstruments();
+                createDefaultSynth(turtle);
+
+                Synth.setVolume(turtle, "snare drum", 25);
+                // Two snare notes start before the sample has loaded.
+                await Promise.all([
+                    loadSynth(turtle, "snare drum"),
+                    loadSynth(turtle, "snare drum")
+                ]);
+
+                expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
+                    Synth.calculateInstrumentVolumeDb("snare drum", 25)
+                );
+            }));
+
+        test("still applies the volume when the drum loads again after a failed load", () =>
+            withRealDb(async () => {
+                if (!instruments[turtle]) {
+                    instruments[turtle] = {};
+                }
+
+                await loadSynth(turtle, "snare drum");
+                Synth.disposeAllInstruments();
+                createDefaultSynth(turtle);
+
+                Synth.setVolume(turtle, "snare drum", 25);
+                const createSynthSpy = jest
+                    .spyOn(Synth, "createSynth")
+                    .mockRejectedValueOnce(new Error("load failed"));
+                try {
+                    await expect(loadSynth(turtle, "snare drum")).rejects.toThrow("load failed");
+                } finally {
+                    createSynthSpy.mockRestore();
+                }
+
+                await loadSynth(turtle, "snare drum");
+                expect(playerDb(instruments[turtle]["snare drum"])).toBeCloseTo(
+                    Synth.calculateInstrumentVolumeDb("snare drum", 25)
+                );
+            }));
 
         test("does not carry a volume set for an unloaded drum past disposeAllInstruments", async () => {
             if (!instruments[turtle]) {
