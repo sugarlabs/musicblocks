@@ -4,7 +4,7 @@ name: PR Category Check
 # Automatically applies matching GitHub labels to the PR.
 # Creates labels with custom colors if they don't exist yet.
 # Validates PR categories/links on pull_request (read-only native PR check, works on edits too)
-# and applies labels after successful CI / PR Category Check completion via workflow_run
+# and applies labels after successful CI / PR Title Check completion via workflow_run
 # (write permissions scoped strictly to the trusted label-sync job, without pull_request_target).
 # No fork code is ever checked out or executed.
 
@@ -12,7 +12,7 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   workflow_run:
-    workflows: ["CI", "PR Category Check"]
+    workflows: ["CI", "PR Title Check"]
     types: [completed]
 
 permissions:
