@@ -75,6 +75,16 @@ function setupPitchActions(activity) {
         return name;
     }
 
+    /**
+     * Returns [name, octave] for a played note, which is a pitch string or a
+     * frequency in Hertz. A Hertz note snaps to its nearest pitch name; cents are dropped.
+     *
+     * @param {string|number} note - The note as stored in lastNotePlayed[0].
+     * @returns {Array} [name, octave]
+     */
+    const _noteNameOctave = note =>
+        typeof note === "number" ? frequencyToPitch(note).slice(0, 2) : noteToObj(note);
+
     Singer.PitchActions = class {
         /**
          * Processes (and/or plays) a pitch.
@@ -841,7 +851,7 @@ function setupPitchActions(activity) {
             if (tur.singer.previousNotePlayed == null) {
                 return 0;
             } else {
-                const prevObj = noteToObj(tur.singer.previousNotePlayed[0]);
+                const prevObj = _noteNameOctave(tur.singer.previousNotePlayed[0]);
                 const previousValue = pitchToNumber(
                     prevObj[0],
                     prevObj[1],
@@ -851,7 +861,7 @@ function setupPitchActions(activity) {
 
                 let [pitch, octave] = prevObj;
 
-                const lastObj = noteToObj(tur.singer.lastNotePlayed[0]);
+                const lastObj = _noteNameOctave(tur.singer.lastNotePlayed[0]);
                 let delta =
                     pitchToNumber(
                         lastObj[0],
@@ -935,7 +945,7 @@ function setupPitchActions(activity) {
             };
 
             if (tur.singer.lastNotePlayed !== null) {
-                return _step(stepType, noteToObj(tur.singer.lastNotePlayed[0])[0]);
+                return _step(stepType, _noteNameOctave(tur.singer.lastNotePlayed[0])[0]);
             } else {
                 return _step(stepType, "G");
             }

@@ -1531,9 +1531,30 @@ describe("Tests for Singer.PitchActions setup", () => {
             // E -> D -> C.
             expect(result).toBe(-2);
         }, 10000);
+
+        test("reads a previous or last note played in Hertz", () => {
+            // 450 Hz is closest to A4.
+            turtle.singer.previousNotePlayed = ["G4", 4];
+            turtle.singer.lastNotePlayed = [450, 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(2);
+            expect(Singer.PitchActions.deltaPitch("deltascalarpitch", 0)).toBe(1);
+
+            turtle.singer.previousNotePlayed = [450, 4];
+            turtle.singer.lastNotePlayed = ["A4", 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(0);
+        });
     });
 
     describe("Tests for consonantStepSize", () => {
+        test("reads a last note played in Hertz", () => {
+            turtle.singer.lastNotePlayed = ["A4", 4];
+            const expectedUp = Singer.PitchActions.consonantStepSize("up", 0);
+            const expectedDown = Singer.PitchActions.consonantStepSize("down", 0);
+
+            turtle.singer.lastNotePlayed = [450, 4];
+            expect(Singer.PitchActions.consonantStepSize("up", 0)).toEqual(expectedUp);
+            expect(Singer.PitchActions.consonantStepSize("down", 0)).toEqual(expectedDown);
+        });
         test("with lastNote → uses slice path", () => {
             turtle.singer.lastNotePlayed = ["F#4", 4];
             expect(Singer.PitchActions.consonantStepSize("down", 0)).toEqual(
