@@ -235,6 +235,44 @@ describe("PitchStaircaseSteps", () => {
                 3000
             );
         });
+
+        test.each([
+            ["9007199254740991", "9007199254740990", [9007199254740990, 9007199254740991]],
+            ["9007199254740990", "9007199254740991", [9007199254740991, 9007199254740990]]
+        ])(
+            "accepts and retains exact MAX_SAFE_INTEGER boundary ratio %s/%s at 441 Hz",
+            (num1, num2, expectedStored) => {
+                psc.Stairs = [];
+                psc.addStair("A", 4, 441, 1);
+                psc._musicRatio1.value = num1;
+                psc._musicRatio2.value = num2;
+                psc._dissectStair(clickOn(441));
+
+                expect(psc.Stairs).toHaveLength(1);
+                expect(psc.Stairs[0].slice(3, 5)).toEqual(expectedStored);
+            }
+        );
+
+        test.each([
+            ["9007199254740992", "9007199254740991"],
+            ["9007199254740991", "9007199254740992"]
+        ])(
+            "rejects MAX_SAFE_INTEGER + 1 boundary ratio %s/%s at 441 Hz without changing stairs",
+            (num1, num2) => {
+                psc.Stairs = [];
+                psc.addStair("A", 4, 441, 1);
+                const snapshot = psc.Stairs.map(s => s.slice());
+                psc._musicRatio1.value = num1;
+                psc._musicRatio2.value = num2;
+                psc._dissectStair(clickOn(441));
+
+                expect(psc.Stairs).toEqual(snapshot);
+                expect(psc.activity.textMsg).toHaveBeenCalledWith(
+                    "Ratio exceeds maximum supported precision.",
+                    3000
+                );
+            }
+        );
     });
 
     describe("_undo", () => {
