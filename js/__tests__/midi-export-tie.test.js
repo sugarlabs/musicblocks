@@ -337,6 +337,39 @@ describe("Save as MIDI with a Tie", () => {
         ]);
     });
 
+    test("a tied chord with C4 and C♯4 holds both notes", () => {
+        const { activity, logo, note, tie } = makeProgram();
+        const chord = [
+            ["do", 4],
+            ["do♯", 4]
+        ];
+        tie(() => {
+            note(1 / 4, "n1", chord);
+            note(1 / 4, "n2", chord);
+        });
+
+        // The second half writes the C with a courtesy natural, as C4♮.
+        expect(logo._midiData[0][1].note).toContain("C4♮");
+        expect(saveAsMidi(activity).sort((a, b) => a[1] - b[1] || a[0] - b[0])).toEqual([
+            [60, 0, 960],
+            [61, 0, 960]
+        ]);
+    });
+
+    test("a tie on one instrument takes the volume of its second note", () => {
+        const { activity, logo } = makeProgram();
+        const quiet = midiEntry(["C4"], "piano");
+        quiet.volume = { note: 10, drums: {} };
+        const loud = midiEntry(["C4"], "piano", true);
+        loud.volume = { note: 100, drums: {} };
+        logo._midiData = { 0: [quiet, loud] };
+
+        // Playback plays the whole tied note when the second note starts, at its volume.
+        const notes = saveAsMidiFile(activity).tracks.flatMap(t => t.notes);
+        expect(notes.map(n => [n.midi, n.ticks, n.durationTicks])).toEqual([[60, 0, 960]]);
+        expect(Math.round(notes[0].velocity * 127)).toBe(127);
+    });
+
     test("a tie that changes instrument is saved as one note with the new instrument", () => {
         const { activity, logo } = makeProgram();
         logo._midiData = {

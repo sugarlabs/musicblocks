@@ -795,6 +795,9 @@ class SaveInterface {
                 // tie can hold them longer instead of striking them again. A pitch can have more
                 // than one note when two chord voices round to the same name.
                 let heldNotes = new Map();
+                // The same pitch can be spelled C4 in one entry and C4♮ in the next, when a
+                // courtesy natural is shown, so held notes are matched on one spelling.
+                const pitchKey = pitch => normalizeNoteAccidentals(pitch).replace(/♮/g, "");
 
                 notes.forEach(noteData => {
                     const duration = noteSeconds(noteData);
@@ -802,8 +805,9 @@ class SaveInterface {
                     const instrument = noteData.instrument || "default";
                     const notesNowHeld = new Map();
                     const holdNote = (pitch, note, track) => {
-                        if (!notesNowHeld.has(pitch)) notesNowHeld.set(pitch, []);
-                        notesNowHeld.get(pitch).push({ note, track });
+                        const key = pitchKey(pitch);
+                        if (!notesNowHeld.has(key)) notesNowHeld.set(key, []);
+                        notesNowHeld.get(key).push({ note, track });
                     };
 
                     const drums = Array.isArray(noteData.drum)
@@ -850,11 +854,14 @@ class SaveInterface {
                         const instrumentTrack = instrumentTracks.get(instrument);
 
                         pitches.forEach(pitch => {
-                            const held = noteData.tied ? heldNotes.get(pitch) : undefined;
+                            const held = noteData.tied ? heldNotes.get(pitchKey(pitch)) : undefined;
                             if (held && held.length > 0) {
                                 const { note: tiedNote, track } = held.shift();
                                 tiedNote.duration += duration;
                                 if (track === instrumentTrack) {
+                                    // Playback plays the whole note when this half starts, at
+                                    // this half's volume.
+                                    tiedNote.velocity = noteVelocity(noteData.volume?.note, 0.8);
                                     holdNote(pitch, tiedNote, track);
                                     return;
                                 }
