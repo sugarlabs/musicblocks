@@ -35,11 +35,11 @@ jobs:
     # ----------------------------------------------------------------------
     commitlint:
         name: Lint commit messages
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         # Renovate commit messages follow Conventional Commits automatically.
         # Skip linting to avoid false failures on bot-generated commits.
-        if: "github.actor != 'renovate[bot]'"
+        if: "github.event_name == 'pull_request' && github.actor != 'renovate[bot]'"
         steps:
             - name: Checkout code
               uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -76,7 +76,7 @@ jobs:
     # ----------------------------------------------------------------------
     lint:
         name: Lint & format-check changed JS files
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
@@ -153,7 +153,7 @@ jobs:
     # ----------------------------------------------------------------------
     build:
         name: Build (Node ${{ matrix.node-version }})
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         strategy:
             fail-fast: false
@@ -210,7 +210,7 @@ jobs:
     # ----------------------------------------------------------------------
     test:
         name: Jest tests & coverage
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
@@ -256,7 +256,7 @@ jobs:
     # ----------------------------------------------------------------------
     mutation:
         name: Mutation testing (mathutils.js)
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         # About 20 minutes and not a required check, so it is skipped in the
         # merge queue; it still runs on every PR and on every master push.
         if: github.event_name != 'merge_group'
@@ -292,7 +292,7 @@ jobs:
     # ----------------------------------------------------------------------
     e2e:
         name: Cypress E2E
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
@@ -343,7 +343,7 @@ jobs:
     # ----------------------------------------------------------------------
     security:
         name: Security audit
-        runs-on: ubuntu-24.04
+        runs-on: ubuntu-26.04
         timeout-minutes: 30
         steps:
             - name: Checkout code
