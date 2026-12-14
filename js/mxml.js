@@ -932,9 +932,9 @@ class MusicXMLExporter {
             this.add("</part>");
             this.indent--;
         } else {
-            // Readers print a mark from every part, so only the first part that sets a tempo
-            // shows it; the others keep the <sound> alone, which still plays.
-            let markedPart = null;
+            // Readers print a mark from every part, so a tempo that another part has already
+            // marked at the same moment keeps only its <sound>, which still plays.
+            const markedTempoTimes = new Set();
             parts.forEach(part => {
                 this.indent++;
                 this.add(`<part id="${part.id}">`);
@@ -1183,6 +1183,8 @@ class MusicXMLExporter {
                 let splitMeasure = false;
                 this.indent++;
                 let divisionsLeft = divisions;
+                // Whole notes written so far, to tell whether parts set a tempo at one moment.
+                let elapsedWholeNotes = 0;
 
                 for (let i = 0; i < notes.length; i++) {
                     const obj = notes[i];
@@ -1228,8 +1230,9 @@ class MusicXMLExporter {
                         const bpmAdjusted = Math.round(bpm * beatWholeNotes * 4 * 1000) / 1000;
                         if (Number.isFinite(bpmAdjusted) && bpmAdjusted > 0) {
                             const beat = notes[i + 2];
-                            markedPart = markedPart ?? part;
-                            const marked = part === markedPart;
+                            const time = Math.round(elapsedWholeNotes * 1e6);
+                            const marked = !markedTempoTimes.has(time);
+                            markedTempoTimes.add(time);
                             pendingDirections.push(() =>
                                 marked
                                     ? this.addTempo(beat, bpm, bpmAdjusted)
@@ -1402,6 +1405,7 @@ class MusicXMLExporter {
                                 pendingVoices = null;
                             }
                             writtenPos += preciseDur;
+                            elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
                         }
 
                         if (!isChordNote) {

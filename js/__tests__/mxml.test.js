@@ -1110,6 +1110,18 @@ describe("saveMxmlOutput notation markers", () => {
         expect(doc.querySelector('part[id="P2"] sound').getAttribute("tempo")).toBe("100");
     });
 
+    it("prints a later tempo change set by a part that did not set the first tempo", () => {
+        const doc = parseScore(
+            exportVoices({
+                0: ["tempo", 100, "4", note("C4", 1), note("D4", 1)],
+                1: [note("E4", 1), "tempo", 140, "4", note("F4", 1)]
+            })
+        );
+
+        expect(metronomesOf(doc).map(mark => mark.perMinute)).toEqual(["100", "140"]);
+        expect(doc.querySelector('part[id="P2"] metronome per-minute').textContent).toBe("140");
+    });
+
     it("prints one metronome mark when a voice's drums get their own part", () => {
         const withSnare = [["C4"], 4, 0, null, null, false, false, ["snare drum"]];
         const doc = parseScore(exportVoice(["tempo", 100, "4", withSnare]));
