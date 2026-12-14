@@ -270,7 +270,7 @@ const MusicKeyboardPlayback = {
                     this.activity.logo.synth.trigger(
                         0,
                         notes[i],
-                        noteValue[0],
+                        noteValue[i] ?? noteValue[0],
                         instruments[i],
                         null,
                         null

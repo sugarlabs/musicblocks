@@ -313,6 +313,7 @@ class Singer {
         this.noteBeatValues = {};
         this.embeddedGraphics = {};
         this.delayedNotes = [];
+        this.noteGroupTiming = null;
         this.lastNotePlayed = null;
         this.lastNoteTransposition = 0;
         this.lastNoteScalarTransposition = 0;
@@ -438,6 +439,7 @@ class Singer {
      * @returns {void}
      */
     dropPendingNotes() {
+        this.noteGroupTiming = null;
         this.oscList = {};
         this.noteBeat = {};
         this.noteValue = {};
@@ -845,6 +847,7 @@ class Singer {
 
         const savePrevTurtleTime = tur.singer.previousTurtleTime;
         const saveTurtleTime = tur.singer.turtleTime;
+        const saveNoteGroupTiming = tur.singer.noteGroupTiming;
 
         const previousButNotThese = tur.butNotThese;
         tur.butNotThese = deepClone(tur.butNotThese);
@@ -902,6 +905,7 @@ class Singer {
 
         tur.singer.previousTurtleTime = savePrevTurtleTime;
         tur.singer.turtleTime = saveTurtleTime;
+        tur.singer.noteGroupTiming = saveNoteGroupTiming;
 
         tur.singer.whichNoteToCount = saveWhichNoteToCount;
 
@@ -2472,19 +2476,27 @@ class Singer {
 
             // Duration is the duration of the note to be played. doWait sets the wait time for the turtle before the next block is executed
             const duration = noteBeatValue;
+            const rootNote = tur.singer.inNoteBlock[0];
+            if (!tur.singer.noteGroupTiming || tur.singer.noteGroupTiming.root !== rootNote) {
+                const audioStart =
+                    !tur.singer.suppressOutput &&
+                    activity.logo.firstNoteAudioTime !== null &&
+                    typeof Tone !== "undefined"
+                        ? activity.logo.firstNoteAudioTime + tur.singer.turtleTime
+                        : null;
+                tur.singer.noteGroupTiming = {
+                    root: rootNote,
+                    audioStart
+                };
+            }
+            future =
+                tur.singer.noteGroupTiming.audioStart === null
+                    ? 0
+                    : Math.max(tur.singer.noteGroupTiming.audioStart - Tone.now(), 0);
             // For the outermost note (when nesting), calculate the time for the next note
             if (duration > 0) {
                 tur.singer.previousTurtleTime = tur.singer.turtleTime;
                 if (tur.singer.inNoteBlock.length === 1) {
-                    if (
-                        !tur.singer.suppressOutput &&
-                        activity.logo.firstNoteAudioTime !== null &&
-                        typeof Tone !== "undefined"
-                    ) {
-                        const audioElapsed = Tone.now() - activity.logo.firstNoteAudioTime;
-                        future = Math.max(tur.singer.previousTurtleTime - audioElapsed, 0);
-                    }
-
                     tur.singer.turtleTime += bpmFactor / duration;
                     if (!tur.singer.suppressOutput) {
                         tur.doWait(Math.max(bpmFactor / duration - turtleLag, 0));
@@ -2492,13 +2504,16 @@ class Singer {
                 } else {
                     // Notes within Notes need to be played in the "future".
                     noteInNote = true;
-                    future = 0;
                     const delayedNotes = tur.singer.delayedNotes;
-                    for (let i = 0, len = delayedNotes.length; i < len; i++) {
-                        if (i > 0) {
-                            future += bpmFactor * delayedNotes[i - 1][1];
-                        }
-                        if (delayedNotes[i][0] === blk) {
+                    const starts = new Map([[rootNote, 0]]);
+                    const siblingDurations = new Map();
+                    for (const [note, value, parent = rootNote] of delayedNotes) {
+                        const start =
+                            (starts.get(parent) ?? 0) + (siblingDurations.get(parent) ?? 0);
+                        starts.set(note, start);
+                        siblingDurations.set(parent, (siblingDurations.get(parent) ?? 0) + value);
+                        if (note === blk) {
+                            future += bpmFactor * start;
                             break;
                         }
                     }
@@ -2511,6 +2526,7 @@ class Singer {
             // those entries must not leak into the next, unrelated note group.
             if (tur.singer.inNoteBlock.length === 1) {
                 tur.singer.delayedNotes = [];
+                tur.singer.noteGroupTiming = null;
             }
             let forceSilence = false;
             if (tur.singer.skipFactor > 1) {
