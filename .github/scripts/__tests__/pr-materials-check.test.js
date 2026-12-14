@@ -263,3 +263,35 @@ describe("handlePrMaterials", () => {
         expect(deps.core.setFailed).not.toHaveBeenCalled();
     });
 });
+
+describe("pr-materials-check workflow", () => {
+    const workflowPath = path.join(__dirname, "..", "..", "workflows", "pr-materials-check.yml");
+    const workflow = fs.readFileSync(workflowPath, "utf8");
+    const nonCommentLines = workflow
+        .split(/\r?\n/)
+        .filter(line => !line.trimStart().startsWith("#"))
+        .join("\n");
+
+    it("triggers on pull_request rather than pull_request_target", () => {
+        expect(nonCommentLines).not.toMatch(/\bpull_request_target\s*:/);
+        expect(nonCommentLines).toMatch(/\bpull_request\s*:/);
+        for (const eventType of [
+            "opened",
+            "edited",
+            "synchronize",
+            "reopened",
+            "labeled",
+            "unlabeled"
+        ]) {
+            expect(nonCommentLines).toContain(eventType);
+        }
+    });
+
+    it("keeps read-only permissions and checks out the trusted base SHA", () => {
+        expect(nonCommentLines).toMatch(/contents:\s*read/);
+        expect(nonCommentLines).toMatch(/pull-requests:\s*read/);
+        expect(nonCommentLines).not.toMatch(/:\s*write\b/);
+        expect(nonCommentLines).toContain("ref: ${{ github.event.pull_request.base.sha }}");
+        expect(nonCommentLines).toContain("persist-credentials: false");
+    });
+});
