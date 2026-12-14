@@ -159,6 +159,7 @@ describe("setupEnsembleBlocks", () => {
         global.TURTLESVG = "<svg>fill_color stroke_color</svg>";
         global.base64Encode = jest.fn(str => str);
         global.noteToObj = require("../../utils/musicutils").noteToObj;
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
 
         const mockTurtles = [0, 1, 2].map(index => ({
             name: index === 0 ? "Yertle" : index === 1 ? "Turtle1" : "Turtle2",
@@ -1359,6 +1360,36 @@ describe("setupEnsembleBlocks", () => {
             tur.singer.lastNotePlayed = ["F#-2", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
             expect(pitchToNumber).toHaveBeenCalledWith("F#", -2, "C");
+        });
+
+        it("should read a Hertz note as its nearest pitch for matched turtle", () => {
+            const turtlePitchBlock = createdBlocks["turtlepitch"];
+            const blk = 50;
+            activity.blocks.blockList[blk] = { connections: [null, 100], value: null };
+            activity.blocks.blockList[100] = { name: "text", value: "Yertle" };
+            const tur = turtles.ithTurtle(0);
+            logo.parseArg.mockReturnValue("Yertle");
+
+            tur.singer.lastNotePlayed = [450, 0.25];
+            turtlePitchBlock.arg(logo, 0, blk, null);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C");
+
+            tur.singer.lastNotePlayed = [460, 0.25];
+            turtlePitchBlock.arg(logo, 0, blk, null);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("B♭", 4, "C");
+        });
+
+        it("should read a Hertz note as its nearest pitch in fallback path", () => {
+            const turtlePitchBlock = createdBlocks["turtlepitch"];
+            const blk = 50;
+            activity.blocks.blockList[blk] = { connections: [null, 100], value: null };
+            activity.blocks.blockList[100] = { name: "text", value: "UnknownTurtle" };
+            const tur = turtles.ithTurtle(0);
+            logo.parseArg.mockReturnValue("UnknownTurtle");
+
+            tur.singer.lastNotePlayed = [450, 0.25];
+            turtlePitchBlock.arg(logo, 0, blk, null);
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C");
         });
     });
 
