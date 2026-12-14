@@ -346,7 +346,9 @@ var buildScale = (keySignature, edo) => {
         // Keep the usual spelling in 21-note meantone. Its note positions do
         // not match a proportional 12-EDO scale.
         if (currentEDO === 21 && isBuiltInMode(obj[1])) {
-            const twelveEDOScale = buildScale(keySignature, 12)[0];
+            const twelveEDOScale = buildScale(keySignature, 12)[0].slice();
+            // The closing note must be the tonic itself, not F for E♯ or C for B♯.
+            twelveEDOScale[twelveEDOScale.length - 1] = twelveEDOScale[0];
             const positions = [];
             let previous = edoNames.indexOf(twelveEDOScale[0]);
             if (previous !== -1) {
@@ -872,7 +874,8 @@ var scaleDegreeToPitchMapping = (keySignature, scaleDegree, movable, pitch, edo)
         const twelveEDOScale = buildScale(keySignature, 12);
         const usesTwelveEDOSpelling =
             chosenModeScale.length === twelveEDOScale[0].length &&
-            chosenModeScale.every((note, i) => note === twelveEDOScale[0][i]);
+            chosenModeScale.slice(0, -1).every((note, i) => note === twelveEDOScale[0][i]);
+
         if (usesTwelveEDOSpelling) {
             classificationPattern = twelveEDOScale[1];
         }

@@ -187,6 +187,13 @@ describe("musicutils-buildscale", () => {
         expect(buildscale._getStepSize("Cb minor", "B♯", "up", 0, "equal", 21)).toBe(halfSteps[0]);
     });
 
+    it("closes 21-EDO scales on their own tonic", () => {
+        for (const key of ["E♯ major pentatonic", "E♯ phrygian", "B♯ locrian"]) {
+            const scale = buildscale.buildScale(key, 21)[0];
+            expect(scale[scale.length - 1]).toBe(scale[0]);
+        }
+    });
+
     it("keeps user-defined modes in their native EDO", () => {
         const originalFoo = MUSICALMODES.foo;
         MUSICALMODES.foo = [3, 3, 2, 4, 3, 3, 3];
