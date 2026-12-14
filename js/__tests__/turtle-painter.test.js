@@ -1709,6 +1709,27 @@ describe("Additional Robustness & Missing Coverage Tests", () => {
         expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 730 });
     });
 
+    test("canvas dimensions update when the same canvas shrinks", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas.width = 500;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 500, height: 600 });
+        mockTurtle.ctx.canvas.height = 400;
+        expect(painter._getCanvasDimensions()).toEqual({ width: 500, height: 400 });
+    });
+
+    test("doForward wraps at the new boundary after the same canvas shrinks", () => {
+        painter.wrap = true;
+        mockTurtle.ctx.canvas.height = 800;
+        painter._getCanvasDimensions();
+        mockTurtle.ctx.canvas.height = 600;
+        mockTurtle.container.y = 595;
+        mockTurtle.orientation = 0;
+
+        // Aligned five-unit segments avoid the separate wrap-distance overshoot bug.
+        painter.doForward(10);
+        expect(mockTurtle.container.y).toBe(5);
+    });
+
     test("doForward with wrap ON and negative steps wrapping backwards out of bounds", () => {
         painter.wrap = true;
         mockTurtle.container.x = 5;
