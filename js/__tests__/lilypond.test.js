@@ -1141,6 +1141,150 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain('shortInstrumentName = "aab"');
     });
 
+    test("should generate non-empty short names for two-character instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "do" },
+            1: { name: "re" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "do"');
+        expect(result).toContain('shortInstrumentName = "re"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate one-character names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "A" },
+            1: { name: "A" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "A"');
+        expect(result).toContain('shortInstrumentName = "Ao"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate full instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Piano" },
+            1: { name: "Piano" },
+            2: { name: "Piano" },
+            3: { name: "do" },
+            4: { name: "do" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Pi", "Pia", "Pian", "do", "dof"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should generate unique non-empty short names for empty or blank instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "" },
+            1: { name: "" },
+            2: { name: "   " }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["mo", "br", "mol"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(3);
+
+        const origTranslate = global._;
+        global._ = jest.fn(() => "");
+        try {
+            activity.logo.notationOutput = "";
+            activity.turtles.turtleList = {
+                0: { name: "" },
+                1: { name: "" }
+            };
+            activity.logo.notation.notationStaging = {
+                0: ["note"],
+                1: ["note"]
+            };
+            const translatedEmpty = saveLilypondOutput(activity);
+            const fallbackShortNames = Array.from(
+                translatedEmpty.matchAll(/shortInstrumentName = "([^"]*)"/g),
+                m => m[1]
+            );
+            expect(fallbackShortNames).toEqual(["vo", "voi"]);
+            expect(new Set(fallbackShortNames).size).toBe(2);
+        } finally {
+            global._ = origTranslate;
+        }
+    });
+
+    test("should reach full instrument name on prefix collisions", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Capybara" },
+            1: { name: "Cat" },
+            2: { name: "aa_bb" },
+            3: { name: "aa_b" },
+            4: { name: "a_b" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Ca", "Cat", "ab", "aab", "a_b"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should run numeric fallback when the complete instrument name is already occupied", () => {
+        // Turtle 0 ("a_b") claims short name "ab" via underscore initials.
+        // Turtle 1 ("ab") then finds its entire name "ab" already in occupiedShortNames,
+        // forcing the numeric fallback loop to append suffix 1 -> "ab1".
+        activity.turtles.turtleList = {
+            0: { name: "a_b" },
+            1: { name: "ab" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["ab", "ab1"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(2);
+    });
+
     test("should spell out digits and drop punctuation in voice identifiers", () => {
         activity.turtles.turtleList = {
             0: { name: "Voice 1" },
