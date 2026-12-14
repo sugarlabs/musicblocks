@@ -1316,8 +1316,11 @@ describe("Blocks Foundation", () => {
         });
 
         it("reads deps.macroDict live through Blocks and its activity shim", () => {
-            const deps = { storage: {}, macroDict: { old: [] } };
+            // turtles and tick make the constructor take this as explicit deps.
+            const deps = { storage: {}, turtles: {}, tick: jest.fn(), macroDict: { old: [] } };
             const blocks = new Blocks(deps);
+            expect(blocks.deps).toBe(deps);
+            expect(blocks.activity).not.toBe(deps);
             expect(blocks.macroDict).toBe(deps.macroDict);
             expect(blocks.activity.macroDict).toBe(deps.macroDict);
 
