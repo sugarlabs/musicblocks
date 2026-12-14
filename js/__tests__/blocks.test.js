@@ -787,6 +787,30 @@ describe("Viewport Culling", () => {
         expect(mockActivity.refreshCanvas).toHaveBeenCalled();
     });
 
+    it("should stop ticking the blocks container while hidden and restore on show", () => {
+        blocks.blockList = [];
+        blocks.hide();
+
+        expect(mockActivity.blocksContainer.visible).toBe(false);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(false);
+        expect(blocks.visible).toBe(false);
+
+        blocks.show();
+
+        expect(mockActivity.blocksContainer.visible).toBe(true);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(true);
+        expect(blocks.visible).toBe(true);
+    });
+
+    it("should hide and show without a blocks container", () => {
+        blocks.blockList = [];
+        delete mockActivity.blocksContainer;
+
+        expect(() => blocks.hide()).not.toThrow();
+        expect(() => blocks.show()).not.toThrow();
+        expect(blocks.visible).toBe(true);
+    });
+
     it("should update culling during setBlockScale", async () => {
         blocks.blockList = [];
         await blocks.setBlockScale(0.8);
