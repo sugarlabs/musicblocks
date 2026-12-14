@@ -237,7 +237,7 @@ class PlanetInterface {
                     ) {
                         this.activity.justLoadStart();
                     } else {
-                        this.activity.blocks.loadNewBlocks(obj);
+                        this.activity.blocks.loadNewBlocks(obj, merge);
                     }
                 }
             } catch (e) {
