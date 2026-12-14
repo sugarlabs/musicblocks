@@ -1123,12 +1123,13 @@ describe("saveMxmlOutput notation markers", () => {
     });
 
     it("writes only the last of two tempos set before the same note", () => {
-        const doc = parseScore(exportVoice(["tempo", 60, "4", "tempo", 120, "4", note("C4")]));
+        // The second tempo has its own beat, so the beat is replaced along with the speed.
+        const doc = parseScore(exportVoice(["tempo", 60, "4", "tempo", 90, "4.", note("C4")]));
 
-        expect(metronomesOf(doc).map(mark => mark.perMinute)).toEqual(["120"]);
+        expect(metronomesOf(doc)).toEqual([{ unit: "quarter", dots: 1, perMinute: "90" }]);
         expect(
             Array.from(doc.getElementsByTagName("sound")).map(s => s.getAttribute("tempo"))
-        ).toEqual(["120"]);
+        ).toEqual(["135"]);
     });
 
     it("prints one metronome mark when a voice's drums get their own part", () => {
