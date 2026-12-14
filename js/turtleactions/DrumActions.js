@@ -62,8 +62,14 @@ function setupDrumActions(activity) {
             const trimmed = drum.trim();
             if (trimmed.slice(0, 4) === "http") return trimmed;
 
-            const target = trimmed.toLowerCase();
-            if (!target) return DEFAULTDRUM;
+            const rawTarget = trimmed.toLowerCase();
+            if (!rawTarget) return DEFAULTDRUM;
+            const rawNoSpaces = rawTarget.replace(/\s+/g, "");
+            // Map legacy drum aliases from saved projects to their canonical DRUMNAMES entry.
+            const legacyAliases = {
+                floortomtom: "floor tom"
+            };
+            const target = legacyAliases[rawNoSpaces] || rawTarget;
             const targetNoSpaces = target.replace(/\s+/g, "");
 
             if (typeof DRUMNAMES === "object" && DRUMNAMES !== null) {

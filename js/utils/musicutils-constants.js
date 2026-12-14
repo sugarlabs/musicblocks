@@ -1236,7 +1236,7 @@ var REVERSE_DRUM_MIDI_MAP = {
     38: ["snare drum"],
     36: ["kick drum"],
     41: ["tom tom"],
-    43: ["floor tom tom"],
+    43: ["floor tom"],
     47: ["cup drum"],
     50: ["darbuka drum"],
     56: ["japanese drum", "cow bell"],

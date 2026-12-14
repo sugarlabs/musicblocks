@@ -226,7 +226,9 @@ describe("musicutils-lookups", () => {
     it("maps MIDI instrument, drum and reverse-drum tables", () => {
         expect(lookups.getMidiInstrument().piano).toBe(0);
         expect(lookups.getMidiDrum()["kick drum"]).toBe(36);
+        expect(lookups.getMidiDrum()["floor tom"]).toBe(43);
         expect(lookups.getReverseDrumMidi()[36]).toEqual(["kick drum"]);
+        expect(lookups.getReverseDrumMidi()[43]).toEqual(["floor tom"]);
     });
 
     it("is still reachable through musicutils.js for callers that require it", () => {
