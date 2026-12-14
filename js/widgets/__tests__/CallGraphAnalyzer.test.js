@@ -468,6 +468,54 @@ describe("CallGraphAnalyzer", () => {
         );
     });
 
+    // 17d. Trailing empty duplicate does not shadow the populated definition
+    test("17d. keeps the populated definition when a later duplicate is empty", () => {
+        const blocks = [
+            { id: 5, name: "action", connections: [null, 6, 7], trash: false },
+            { id: 6, name: "text", value: "chorus", connections: [5], trash: false },
+            {
+                id: 7,
+                name: "nameddo",
+                privateData: "bridge",
+                connections: [5, null],
+                trash: false
+            },
+            { id: 8, name: "action", connections: [null, 9, null], trash: false },
+            { id: 9, name: "text", value: "chorus", connections: [8], trash: false },
+            { id: 15, name: "action", connections: [null, 16, 17], trash: false },
+            { id: 16, name: "text", value: "bridge", connections: [15], trash: false },
+            { id: 17, name: "back", connections: [15, null], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(5);
+        expect(node.duplicateBlockIds).toEqual([8]);
+        expect(node.isIncomplete).toBe(false);
+        expect(result.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "action:chorus", target: "action:bridge" })
+            ])
+        );
+    });
+
+    // 17e. All definitions empty: first stays representative and incomplete
+    test("17e. keeps the first definition incomplete when every duplicate is empty", () => {
+        const blocks = [
+            { id: 5, name: "action", connections: [null, 6, null], trash: false },
+            { id: 6, name: "text", value: "chorus", connections: [5], trash: false },
+            { id: 8, name: "action", connections: [null, 9, null], trash: false },
+            { id: 9, name: "text", value: "chorus", connections: [8], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(5);
+        expect(node.duplicateBlockIds).toEqual([8]);
+        expect(node.isIncomplete).toBe(true);
+        expect(result.summary.duplicateActionsCount).toBe(1);
+    });
+
     // 18. Large workspace behavior
     test("18. efficiently analyzes a large workspace with 60 blocks", () => {
         const blocks = [];
