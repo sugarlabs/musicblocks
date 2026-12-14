@@ -1389,6 +1389,9 @@ describe("saveMxmlOutput - key signature", () => {
         ["F", "lydian", "0"],
         ["G#", "minor", "5"],
         ["A#", "minor", "7"],
+        ["E#", "phrygian", "7"],
+        ["E#", "locrian", "6"],
+        ["B#", "locrian", "7"],
         // Minor variants
         ["A", "harmonic minor", "0"],
         ["A", "melodic minor", "0"],
