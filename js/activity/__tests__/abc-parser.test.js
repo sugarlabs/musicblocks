@@ -2704,6 +2704,16 @@ describe("octave-transposing ABC clefs", () => {
         ]);
     });
 
+    test("shifts grace notes with the note they lead into", async () => {
+        const tune = ABCJS.parseOnly("X:1\nL:1/4\nK:C clef=treble-8\n{ga}c d|\n")[0];
+        expect(pitchesOf(await parseAndCapture(tune))).toEqual([
+            ["G", 4],
+            ["A", 4],
+            ["C", 4],
+            ["D", 4]
+        ]);
+    });
+
     test("shifts every chord member while preserving accidentals and octave marks", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:G clef=treble-8\n[CEG] F, c' z|\n")[0];
         const blocks = await parseAndCapture(tune);
