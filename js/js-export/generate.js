@@ -150,13 +150,13 @@ class JSGenerate {
                             arg.protoblock instanceof window.BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
-                                args.push("bool_" + arg.value);
+                                args.push(["bool", String(arg.value) === "true"]);
                             } else {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push("box_" + arg.privateData);
+                                args.push(["box", arg.privateData]);
                             } else {
                                 args.push(arg.value);
                             }

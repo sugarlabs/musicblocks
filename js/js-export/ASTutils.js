@@ -565,8 +565,7 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
-        const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+        const identifier = Array.isArray(args[0]) && args[0][0] === "box" ? args[0][1] : args[0];
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
         if (!ASTUtils._isValidIdentifier(identifier)) {
@@ -924,6 +923,29 @@ class ASTUtils {
                     type: "Literal",
                     value: null
                 });
+            } else if (Array.isArray(arg) && arg[0] === "bool" && typeof arg[1] === "boolean") {
+                ASTs.push({
+                    type: "Literal",
+                    value: arg[1]
+                });
+            } else if (Array.isArray(arg) && arg[0] === "box" && typeof arg[1] === "string") {
+                // A named box, tagged by JSGenerate. The "box" block itself
+                // arrives as ["box", [args]], so a string name can't be one.
+                if (ASTUtils._isValidIdentifier(arg[1])) {
+                    ASTs.push({
+                        type: "Identifier",
+                        name: arg[1]
+                    });
+                } else {
+                    ASTs.push(
+                        ASTUtils._getMouseCallExpression("getBox", [
+                            {
+                                type: "Literal",
+                                value: arg[1]
+                            }
+                        ])
+                    );
+                }
             } else if (typeof arg === "object") {
                 if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
@@ -935,43 +957,10 @@ class ASTUtils {
                     );
                 }
             } else {
-                if (typeof arg === "string" && arg.includes("_")) {
-                    const sepIndex = arg.indexOf("_");
-                    const type = arg.slice(0, sepIndex);
-                    const argVal = arg.slice(sepIndex + 1);
-                    if (type === "bool") {
-                        ASTs.push({
-                            type: "Literal",
-                            value: argVal === "true"
-                        });
-                    } else if (type === "box") {
-                        if (ASTUtils._isValidIdentifier(argVal)) {
-                            ASTs.push({
-                                type: "Identifier",
-                                name: argVal
-                            });
-                        } else {
-                            ASTs.push(
-                                ASTUtils._getMouseCallExpression("getBox", [
-                                    {
-                                        type: "Literal",
-                                        value: argVal
-                                    }
-                                ])
-                            );
-                        }
-                    } else {
-                        ASTs.push({
-                            type: "Literal",
-                            value: arg
-                        });
-                    }
-                } else {
-                    ASTs.push({
-                        type: "Literal",
-                        value: arg
-                    });
-                }
+                ASTs.push({
+                    type: "Literal",
+                    value: arg
+                });
             }
         }
 
