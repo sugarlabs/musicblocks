@@ -1308,6 +1308,16 @@ describe("Internal Drawing Helpers and Hollow Lines", () => {
         expect(painter._svgPath).toBe(false);
         expect(painter.svgOutput).toContain("none;");
     });
+
+    test.each([0.5, 1, 2])("SVG pen width uses drawing units at scale %s", scale => {
+        painter.stroke = 12;
+        painter.turtles.scale = scale;
+        painter._svgPath = true;
+        painter.svgOutput = ' <path d="M 0,0 100,0 ';
+        painter.closeSVG();
+        expect(painter.svgOutput).toContain(`stroke-width:${12 * scale};`);
+        expect(painter.svgOutput).not.toContain("pt;");
+    });
 });
 
 describe("doSetXY operations", () => {

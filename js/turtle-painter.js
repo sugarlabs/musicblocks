@@ -841,7 +841,7 @@ class Painter {
                 : "none;";
             this._svgOutput += "stroke:" + svgColor + "stroke-opacity:" + this._canvasAlpha + ";";
             const strokeScaled = this.stroke * this.turtles.scale;
-            this._svgOutput += "stroke-width:" + strokeScaled + 'pt;" />';
+            this._svgOutput += "stroke-width:" + strokeScaled + ';" />';
             this._svgPath = false;
         }
     }
