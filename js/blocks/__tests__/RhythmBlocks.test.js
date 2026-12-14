@@ -398,6 +398,30 @@ describe("RhythmBlocks", () => {
         });
     });
 
+    describe("NewSwingBlock", () => {
+        test.each([0, -0, NaN, Infinity, -Infinity, 5e-324])(
+            "silently falls back to 24 and cleans up on clamp exit for invalid input %p",
+            invalid => {
+                let listener;
+                logo.setTurtleListener.mockImplementation((t, name, fn) => {
+                    listener = fn;
+                });
+
+                const block = getBlock("newswing");
+                const result = block.flow([invalid, true], logo, 0, 10);
+
+                expect(activity.errorMsg).not.toHaveBeenCalled();
+                expect(turtle.singer.swing).toEqual([24]);
+                expect(turtle.singer.swingTarget).toEqual([null]);
+                expect(result).toEqual([true, 1]);
+
+                listener();
+                expect(turtle.singer.swing).toEqual([]);
+                expect(turtle.singer.swingTarget).toEqual([]);
+            }
+        );
+    });
+
     describe("NewSwing2Block", () => {
         test("handles zero swing value", () => {
             const block = getBlock("newswing2");
