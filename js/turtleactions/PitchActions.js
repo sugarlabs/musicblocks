@@ -77,13 +77,16 @@ function setupPitchActions(activity) {
 
     /**
      * Returns [name, octave] for a played note, which is a pitch string or a
-     * frequency in Hertz. A Hertz note snaps to its nearest pitch name; cents are dropped.
+     * frequency in Hertz. A Hertz note snaps to its nearest pitch name in the current
+     * temperament; cents are dropped.
      *
      * @param {string|number} note - The note as stored in lastNotePlayed[0].
      * @returns {Array} [name, octave]
      */
     const _noteNameOctave = note =>
-        typeof note === "number" ? frequencyToPitch(note).slice(0, 2) : noteToObj(note);
+        typeof note === "number"
+            ? frequencyToPitch(note, activity.logo.synth.inTemperament).slice(0, 2)
+            : noteToObj(note);
 
     Singer.PitchActions = class {
         /**
