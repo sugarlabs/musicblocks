@@ -1740,3 +1740,90 @@ table.black > tbody > tr > td.spacer {
     background-color: var(--color-bg-primary) !important;
     color: var(--color-text-primary) !important;
 }
+
+/* ==========================================================================
+   Timbre Widget — dark & high-contrast
+   ========================================================================== */
+
+.dark #timbreTable {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+}
+
+#timbreTable label {
+    color: inherit;
+}
+
+.dark #timbreTable .s,
+.dark #timbreTable #s0,
+.dark #timbreTable #s1,
+.dark #timbreTable #s2,
+.dark #timbreTable #s3,
+.dark #timbreTable #s4,
+.dark #timbreTable #s5,
+.dark #timbreTable #sOsc0,
+.dark #timbreTable #sOsc1,
+.dark #timbreTable #sFx0,
+.dark #timbreTable #sFx1,
+.dark #timbreTable #sFx2,
+.dark #timbreTable #sS0,
+.dark #timbreTable #sS1 {
+    color: var(--color-text-primary);
+    text-shadow: none;
+}
+
+.dark #timbreTable .circle {
+    background-color: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+}
+
+.dark #timbreTable .rangeslidervalue {
+    background-color: var(--color-bg-tertiary);
+    color: var(--color-text-primary);
+}
+
+.dark #timbreTable select {
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+}
+
+.highcontrast #timbreTable {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
+}
+
+.highcontrast #timbreTable .s,
+.highcontrast #timbreTable #s0,
+.highcontrast #timbreTable #s1,
+.highcontrast #timbreTable #s2,
+.highcontrast #timbreTable #s3,
+.highcontrast #timbreTable #s4,
+.highcontrast #timbreTable #s5,
+.highcontrast #timbreTable #sOsc0,
+.highcontrast #timbreTable #sOsc1,
+.highcontrast #timbreTable #sFx0,
+.highcontrast #timbreTable #sFx1,
+.highcontrast #timbreTable #sFx2,
+.highcontrast #timbreTable #sS0,
+.highcontrast #timbreTable #sS1 {
+    color: var(--color-text-primary);
+    text-shadow: none;
+}
+
+.highcontrast #timbreTable .circle {
+    background-color: var(--color-bg-inverse);
+    color: var(--color-text-inverse);
+}
+
+.highcontrast #timbreTable .rangeslidervalue {
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-primary);
+}
+
+.highcontrast #timbreTable select {
+    background-color: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+}
