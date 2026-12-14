@@ -82,13 +82,13 @@ describe("Pitch Slider widget fractional hertz", () => {
             .should("have.attr", "step", "any")
             .and("have.value", "440");
 
-        cy.get(`${PITCH_SLIDER_DIALOG} button[title="Move up"]`).click();
+        cy.get(`${PITCH_SLIDER_DIALOG} [role="button"][aria-label="Move up"]`).click();
 
         cy.get(`${PITCH_SLIDER_DIALOG} input.pitchSlider`).should($input => {
             expect(parseFloat($input.val())).to.be.closeTo(expectedHz, 1e-3);
         });
 
-        cy.get(`${PITCH_SLIDER_DIALOG} button[title="Save"]`).click();
+        cy.get(`${PITCH_SLIDER_DIALOG} [role="button"][aria-label="Save"]`).click();
 
         cy.window().should(win => {
             const { blocks } = win.ActivityContext.getActivity();
@@ -108,12 +108,12 @@ describe("Pitch Slider widget fractional hertz", () => {
             expect(parseFloat($input.val())).to.be.closeTo(466.16, 1e-3);
         });
 
-        cy.get(`${PITCH_SLIDER_DIALOG} button[title="Move up"]`).click();
+        cy.get(`${PITCH_SLIDER_DIALOG} [role="button"][aria-label="Move up"]`).click();
         cy.get(`${PITCH_SLIDER_DIALOG} input.pitchSlider`).should($input => {
             expect(parseFloat($input.val())).to.be.greaterThan(480);
         });
 
-        cy.get(`${PITCH_SLIDER_DIALOG} button[title="Reset"]`).click();
+        cy.get(`${PITCH_SLIDER_DIALOG} [role="button"][aria-label="Reset"]`).click();
         cy.get(`${PITCH_SLIDER_DIALOG} input.pitchSlider`).should($input => {
             expect(parseFloat($input.val())).to.be.closeTo(466.16, 1e-3);
         });
