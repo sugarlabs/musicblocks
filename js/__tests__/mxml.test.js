@@ -1087,6 +1087,29 @@ describe("saveMxmlOutput notation markers", () => {
         ).toEqual(["100", "100"]);
     });
 
+    it.each([
+        ["3", "160"],
+        ["3 5", "256"]
+    ])("keeps only the playback tempo for a %s beat, which no mark can show", (beat, tempo) => {
+        const doc = parseScore(exportVoice(["tempo", 120, beat, note("C4")]));
+
+        expect(doc.getElementsByTagName("metronome")).toHaveLength(0);
+        expect(doc.getElementsByTagName("sound")[0].getAttribute("tempo")).toBe(tempo);
+    });
+
+    it("prints the mark in the first part that sets a tempo, not always the top part", () => {
+        const doc = parseScore(
+            exportVoices({
+                0: [note("C4")],
+                1: ["tempo", 100, "4", note("E4")]
+            })
+        );
+
+        expect(doc.querySelector('part[id="P1"] sound')).toBeNull();
+        expect(doc.querySelector('part[id="P2"] metronome')).not.toBeNull();
+        expect(doc.querySelector('part[id="P2"] sound').getAttribute("tempo")).toBe("100");
+    });
+
     it("prints one metronome mark when a voice's drums get their own part", () => {
         const withSnare = [["C4"], 4, 0, null, null, false, false, ["snare drum"]];
         const doc = parseScore(exportVoice(["tempo", 100, "4", withSnare]));
