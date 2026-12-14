@@ -340,12 +340,22 @@ class Planet {
             // Posted by gitDropdown.js when it detects the backend is down.
             // Payload: { type, projectId, repoName, hashedKey, projectData, commitMessage }
             if (e.data.type === "MB_OFFLINE_COMMIT") {
-                const { projectId, repoName, hashedKey, projectData, commitMessage } = e.data;
+                const {
+                    projectId,
+                    repoName,
+                    hashedKey,
+                    projectData,
+                    commitMessage,
+                    saveOrder,
+                    requestId,
+                    reconcileBeforeRetry
+                } = e.data;
                 const id = projectId || this.ProjectStorage.getCurrentProjectID();
                 if (!id || !this.ServerInterface) {
                     e.source?.postMessage(
                         {
                             type: "MB_OFFLINE_COMMIT_RESULT",
+                            requestId,
                             success: false,
                             error: "NO_PROJECT_ID"
                         },
@@ -353,24 +363,30 @@ class Planet {
                     );
                     return;
                 }
-                this.ServerInterface.commitProject(
-                    id,
-                    repoName,
-                    hashedKey,
-                    projectData,
-                    commitMessage,
-                    result => {
-                        try {
-                            e.source?.postMessage(
-                                { type: "MB_OFFLINE_COMMIT_RESULT", ...result },
-                                "*"
-                            );
-                        } catch (_) {
-                            /* cross-origin guard */
-                        }
-                    },
-                    true // forceOffline = true
-                );
+                let replied = false;
+                const reply = result => {
+                    if (replied) return;
+                    replied = true;
+                    e.source?.postMessage(
+                        { type: "MB_OFFLINE_COMMIT_RESULT", ...result, requestId },
+                        "*"
+                    );
+                };
+                try {
+                    await this.ServerInterface.commitProject(
+                        id,
+                        repoName,
+                        hashedKey,
+                        projectData,
+                        commitMessage,
+                        reply,
+                        true,
+                        saveOrder,
+                        reconcileBeforeRetry
+                    );
+                } catch (_) {
+                    reply({ success: false, error: "LOCAL_SAVE_FAILED" });
+                }
                 return;
             }
 

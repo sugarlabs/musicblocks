@@ -341,14 +341,15 @@ class ProjectStorage {
      * @param {string} status    new status string
      * @param {string} [sha]     GitHub commit SHA (set after successful sync)
      * @returns {Promise<void>}
+     * @param {object} [outcome] Confirmed attempt to reconcile in the backup.
      */
-    async updateDraftStatus(id, draftId, status, sha) {
+    async updateDraftStatus(id, draftId, status, sha, outcome) {
         if (!this.data.Projects[id]) return;
         const draft = (this.data.Projects[id].commitDrafts || []).find(d => d.id === draftId);
         if (!draft) return;
         draft.status = status;
         if (sha) draft.sha = sha;
-        await this.save();
+        await this.save(outcome);
     }
 
     /**
@@ -493,13 +494,52 @@ class ProjectStorage {
         }
     }
 
-    async save() {
+    async save(outcome) {
         const run = this._saveQueue.then(async () => {
             this._saveInProgress = true;
             try {
                 // Write backup of current persisted data before overwriting primary.
-                const existing = await this.get(this.LocalStorageKey);
+                let existing = await this.get(this.LocalStorageKey);
+                if (outcome?.outcome === "pending") {
+                    existing ??= { ...this.data, Projects: {} };
+                    existing.Projects ??= {};
+                    const project = (existing.Projects[outcome.projectId] ??= {
+                        ...this.data.Projects[outcome.projectId],
+                        commitDrafts: []
+                    });
+                    project.commitDrafts ??= [];
+                    if (!project.commitDrafts.some(d => d.id === outcome.id)) {
+                        const intent = { ...outcome };
+                        delete intent.projectId;
+                        delete intent.outcome;
+                        project.commitDrafts.push(intent);
+                    }
+                }
                 if (existing !== null) {
+                    // Keep the prior project snapshot, but never roll a confirmed
+                    // attempt back to an in-flight upload during backup recovery.
+                    const drafts = outcome && existing?.Projects?.[outcome.projectId]?.commitDrafts;
+                    const index = Array.isArray(drafts)
+                        ? drafts.findIndex(
+                              d =>
+                                  d.id === outcome.id &&
+                                  d.attemptId === outcome.attemptId &&
+                                  d.status === "pending" &&
+                                  d.reconcileBeforeRetry
+                          )
+                        : -1;
+                    if (index >= 0 && outcome.outcome !== "pending") {
+                        if (outcome.outcome === "remove") drafts.splice(index, 1);
+                        else {
+                            const draft = drafts[index];
+                            delete draft.reconcileBeforeRetry;
+                            delete draft.attemptId;
+                            if (outcome.outcome === "synced") {
+                                draft.status = "synced";
+                                draft.sha = outcome.sha || null;
+                            }
+                        }
+                    }
                     await this.set(this.BackupStorageKey, existing);
                 }
 
