@@ -150,20 +150,13 @@ class JSGenerate {
                             arg.protoblock instanceof window.BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
-                                args.push("bool_" + arg.value);
+                                args.push(["bool", String(arg.value) === "true"]);
                             } else {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push("box_" + arg.privateData);
-                            } else if (
-                                arg.name === "text" &&
-                                typeof arg.value === "string" &&
-                                (arg.value.startsWith("box_") || arg.value.startsWith("bool_"))
-                            ) {
-                                // Keep literal text values out of the namedbox/bool wire prefix space.
-                                args.push(["text", [arg.value]]);
+                                args.push(["box", arg.privateData]);
                             } else {
                                 args.push(arg.value);
                             }

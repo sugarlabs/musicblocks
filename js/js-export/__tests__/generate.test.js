@@ -581,9 +581,9 @@ describe("JSGenerate Class", () => {
         expect(tree[0][0]).toBe("storein2_myVar");
         expect(tree[0][1][0]).toBe(42);
         expect(tree[1][0]).toBe("if");
-        expect(tree[1][1][0]).toBe("bool_true");
+        expect(tree[1][1][0]).toEqual(["bool", true]);
         expect(tree[1][2][0][0]).toBe("nameddo_myProc");
-        expect(tree[1][3][0][1][0]).toBe("box_box1");
+        expect(tree[1][3][0][1][0]).toEqual(["box", "box1"]);
     });
 
     test("should export a do block with a text name as a call to that action", () => {
@@ -734,7 +734,7 @@ describe("JSGenerate Class", () => {
         JSGenerate.generateStacksTree();
 
         const tree = JSGenerate.startTrees[0];
-        expect(tree[0]).toEqual(["incrementOne", [["box", [["text", ["box_x"]]]]], null]);
-        expect(tree[1]).toEqual(["incrementOne", [["box", ["box_target"]]], null]);
+        expect(tree[0]).toEqual(["incrementOne", [["box", ["box_x"]]], null]);
+        expect(tree[1]).toEqual(["incrementOne", [["box", [["box", "target"]]]], null]);
     });
 });
