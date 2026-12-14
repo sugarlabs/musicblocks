@@ -2360,6 +2360,10 @@ describe("setupRhythmActions", () => {
                 activity.logo._resetExportSteps = Logo.prototype._resetExportSteps.bind(
                     activity.logo
                 );
+                activity.logo.inputRequests = [];
+                activity.logo.cancelInputRequests = Logo.prototype.cancelInputRequests.bind(
+                    activity.logo
+                );
                 activity.logo.dispatchUnissuedSignals = Logo.prototype.dispatchUnissuedSignals.bind(
                     activity.logo
                 );

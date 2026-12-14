@@ -1054,7 +1054,19 @@ function setupActionBlocks(activity) {
                         return;
                     }
 
-                    if (tur.running) {
+                    // Input keeps ownership until answered, including at the end of a stack.
+                    if (
+                        tur._inputRequest &&
+                        tur._inputRequest.runGeneration === logo.runGeneration
+                    ) {
+                        logo.runFromBlock(logo, turtle, logo.actions[args[1]], false, receivedArg, {
+                            blk: logo.actions[args[1]],
+                            flow: false,
+                            arg: receivedArg,
+                            independent: true,
+                            resetClock: !tur.running
+                        });
+                    } else if (tur.running) {
                         const queueBlock = new Queue(logo.actions[args[1]], 1, blk);
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);

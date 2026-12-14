@@ -983,6 +983,25 @@ describe("ActionBlocks", () => {
     });
 
     describe("ListenBlock - tur.running branch (line 1082-1096)", () => {
+        test("defers the listener while the final input is waiting", () => {
+            logo.runGeneration = 3;
+            logo.actions.testAction = 22;
+            logo.runFromBlock = jest.fn();
+            activity.turtles.ithTurtle = jest.fn(() => ({
+                running: false,
+                _inputRequest: { runGeneration: 3 }
+            }));
+            activity.registeredBlocks.listen.flow(["event1", "testAction"], logo, 0, 10, [7]);
+            logo.setTurtleListener.mock.calls[0][2]({});
+            expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 22, false, [7], {
+                blk: 22,
+                flow: false,
+                arg: [7],
+                independent: true,
+                resetClock: true
+            });
+        });
+
         test("queues block when turtle is running", () => {
             const block = activity.registeredBlocks["listen"];
             logo.actions["testAction"] = [];
