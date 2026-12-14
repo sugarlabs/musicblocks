@@ -4719,6 +4719,236 @@ describe("Logo parseArg", () => {
     });
 
     describe("error and edge cases", () => {
+        test("evaluates detached dectofrac blocks normally in status matrix mode", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [null, 1],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            const result = logo.parseArg(logo, 0, 0, null, null);
+
+            expect(result).toBe("0.5");
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("returns painter color for detached hue blocks in status matrix mode", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [null],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                }
+            ];
+
+            const result = logo.parseArg(logo, 0, 0, null, null);
+
+            expect(result).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("evaluates dectofrac and hue normally when the parent block no longer exists", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [99, 2],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [99],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 0, null, null)).toBe("0.5");
+            expect(logo.parseArg(logo, 0, 1, null, null)).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("evaluates dectofrac and hue normally with undefined parent connections", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [undefined, 2],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [undefined],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 0, null, null)).toBe("0.5");
+            expect(logo.parseArg(logo, 0, 1, null, null)).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("evaluates dectofrac and hue normally when the parent entry is null", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                null,
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [0, 2],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [0],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 1, null, null)).toBe("0.5");
+            expect(logo.parseArg(logo, 0, 3, null, null)).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("evaluates dectofrac and hue normally when the parent entry is undefined", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                undefined,
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [0, 2],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [0],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 1, null, null)).toBe("0.5");
+            expect(logo.parseArg(logo, 0, 3, null, null)).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
+        test("registers dectofrac and hue when print is parent block zero", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                { name: "print" },
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [0, 3],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [0],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            logo.parseArg(logo, 0, 1, null, null);
+            logo.parseArg(logo, 0, 2, null, null);
+
+            expect(logo.statusFields).toEqual([
+                [1, "dectofrac"],
+                [2, "color"]
+            ]);
+        });
+
+        test("evaluates dectofrac and hue normally with a non-print parent", () => {
+            logo.inStatusMatrix = true;
+            logo.blockList = [
+                { name: "start" },
+                {
+                    name: "dectofrac",
+                    value: null,
+                    connections: [0, 3],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "hue",
+                    value: null,
+                    connections: [0],
+                    protoblock: { parameter: false, dockTypes: ["numberout"] },
+                    isValueBlock: () => false
+                },
+                {
+                    name: "number",
+                    value: 0.5,
+                    protoblock: { parameter: false },
+                    isValueBlock: () => true
+                }
+            ];
+
+            expect(logo.parseArg(logo, 0, 1, null, null)).toBe("0.5");
+            expect(logo.parseArg(logo, 0, 2, null, null)).toBe(75);
+            expect(logo.statusFields).toEqual([]);
+        });
+
         test("dectofrac with null child block shows NOINPUTERRORMSG and sets value to 0", () => {
             logo.blockList = [
                 { name: "print", connections: [null, 1] },

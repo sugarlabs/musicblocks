@@ -1329,12 +1329,17 @@ class Logo {
             firstDockType === "textout" ||
             firstDockType === "booleanout"
         ) {
+            const parentId = currentBlock.connections?.[0];
+            const isInPrintStatusMatrix =
+                logo.inStatusMatrix &&
+                parentId !== null &&
+                parentId !== undefined &&
+                parentId in logo.blockList &&
+                logo.blockList[parentId]?.name === "print";
+
             switch (blockName) {
                 case "dectofrac":
-                    if (
-                        logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
-                    ) {
+                    if (isInPrintStatusMatrix) {
                         logo.statusFields.push([blk, "dectofrac"]);
                     } else {
                         const cblk = currentBlock.connections[1];
@@ -1355,10 +1360,7 @@ class Logo {
                     break;
 
                 case "hue":
-                    if (
-                        logo.inStatusMatrix &&
-                        logo.blockList[currentBlock.connections[0]].name === "print"
-                    ) {
+                    if (isInPrintStatusMatrix) {
                         logo.statusFields.push([blk, "color"]);
                     } else {
                         currentBlock.value = tur.painter.color;
