@@ -563,7 +563,7 @@ describe("LanguageBox Class", () => {
             expect(warnSpy).toHaveBeenCalled();
             expect(mockActivity.storage.languagePreference).toBe("es");
             expect(mockActivity.textMsg).toHaveBeenCalledWith(
-                "Actualice su navegador para cambiar su preferencia de idioma."
+                "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
             );
 
             getItemSpy.mockRestore();
@@ -586,7 +586,7 @@ describe("LanguageBox Class", () => {
                 expect(warnSpy).toHaveBeenCalled();
                 expect(mockActivity.storage.languagePreference).toBe("es");
                 expect(mockActivity.textMsg).toHaveBeenCalledWith(
-                    "Actualice su navegador para cambiar su preferencia de idioma."
+                    "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
                 );
             } finally {
                 if (originalDescriptor) {
