@@ -1697,4 +1697,26 @@ describe("processLilypondNotes - seven-note custom modes", () => {
         expect(logo.notationNotes[0]).not.toContain("\\key ");
         expect(lilypond.freygish).toBe("");
     });
+
+    test.each([
+        ["seven notes needing double flats", ["do", "re", "mi", "fa", "sol", "la", "ti"]],
+        [
+            "chromatic scale",
+            ["do", "di", "re", "ri", "mi", "fa", "fi", "sol", "si", "la", "li", "ti"]
+        ]
+    ])("writes no key for a saved mode with %s", (name, solfege) => {
+        getScaleAndHalfSteps.mockReturnValueOnce([
+            ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"],
+            solfege.concat(Array(12 - solfege.length).fill(""))
+        ]);
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", "C", "saved mode"] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, 0);
+        expect(logo.notationNotes[0]).not.toContain("\\key ");
+        expect(lilypond.freygish).toBe("");
+    });
 });
