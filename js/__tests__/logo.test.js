@@ -2946,26 +2946,30 @@ describe("Logo runLogoCommands", () => {
         expect(logo.stopTurtle).toBe(true);
     });
 
-    test("a delayed prior startup cannot dispatch while a fresh request prepares", () => {
-        const dispatches = [];
-        jest.spyOn(logo._timerManager, "setGuardedTimeout").mockImplementation(fn => {
-            dispatches.push(fn);
-        });
-        logo.runFromBlock = jest.fn();
-        logo.blockList = [
-            { name: "start", value: 0, connections: [] },
-            { name: "status", connections: [] }
-        ];
-        mockActivity.blocks.stackList = [0, 1];
-        logo.runLogoCommands();
-        logo.runFromBlock.mockClear();
-        logo.blockList.push({ name: "multisample", value: {}, trash: false });
-        logo.synth.registerMultisample = jest.fn(() => "voice");
-        logo.synth.loadSynth = jest.fn(() => new Promise(() => {}));
-        logo.runLogoCommands();
-        dispatches[0]();
-        expect(logo.runFromBlock).not.toHaveBeenCalled();
-    });
+    test.each([null, 0])(
+        "a delayed prior startup cannot dispatch while stack %s prepares",
+        start => {
+            const dispatches = [];
+            jest.spyOn(logo._timerManager, "setGuardedTimeout").mockImplementation(fn => {
+                dispatches.push(fn);
+            });
+            logo.runFromBlock = jest.fn();
+            logo.blockList = [
+                { name: "start", value: 0, connections: [] },
+                { name: "status", connections: [] }
+            ];
+            mockActivity.blocks.stackList = [0, 1];
+            logo.runLogoCommands();
+            logo.runFromBlock.mockClear();
+            logo.blockList.push({ name: "multisample", value: {}, trash: false });
+            logo.synth.registerMultisample = jest.fn(() => "voice");
+            logo.synth.loadSynth = jest.fn(() => new Promise(() => {}));
+            logo.runLogoCommands(start);
+            expect(logo.synth.loadSynth).toHaveBeenCalledWith(0, "voice");
+            dispatches[0]();
+            expect(logo.runFromBlock).not.toHaveBeenCalled();
+        }
+    );
 
     test("Stop prevents synchronous notation dispatch", () => {
         logo.runningLilypond = true;
