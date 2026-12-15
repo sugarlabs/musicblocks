@@ -620,6 +620,98 @@ class ProjectStorage {
         }
     }
 
+    async exportBackup() {
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        const projectsTable = (this.data && this.data.Projects) || {};
+        const projects = [];
+        for (const id of Object.keys(projectsTable)) {
+            const entry = projectsTable[id];
+            if (!entry || typeof entry !== "object") continue;
+            projects.push({
+                ProjectName: entry.ProjectName ?? this.defaultProjectName,
+                ProjectData: entry.ProjectData ?? null,
+                ProjectImage: entry.ProjectImage ?? null,
+                DateLastModified:
+                    typeof entry.DateLastModified === "number" &&
+                    Number.isFinite(entry.DateLastModified)
+                        ? entry.DateLastModified
+                        : Date.now()
+            });
+        }
+        return {
+            format: "musicblocks-planet-backup",
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            projects
+        };
+    }
+
+    async importBackup(backup) {
+        if (
+            !backup ||
+            typeof backup !== "object" ||
+            backup.format !== "musicblocks-planet-backup" ||
+            backup.version !== 1 ||
+            !Array.isArray(backup.projects)
+        ) {
+            throw new Error("Invalid Music Blocks backup file");
+        }
+        if (this.data === null && this.dataLoaded) {
+            await this.dataLoaded;
+        }
+        if (!this.data || typeof this.data !== "object") {
+            this.data = {};
+        }
+        if (!this.data.Projects || typeof this.data.Projects !== "object") {
+            this.data.Projects = {};
+        }
+
+        let imported = 0;
+        let skipped = 0;
+        for (const entry of backup.projects) {
+            if (
+                !entry ||
+                typeof entry !== "object" ||
+                typeof entry.ProjectName !== "string" ||
+                entry.ProjectName.trim() === "" ||
+                entry.ProjectData === undefined ||
+                entry.ProjectData === null
+            ) {
+                skipped++;
+                continue;
+            }
+            const newId = this.generateID();
+            const modified =
+                typeof entry.DateLastModified === "number" &&
+                Number.isFinite(entry.DateLastModified)
+                    ? entry.DateLastModified
+                    : Date.now();
+            const image =
+                typeof entry.ProjectImage === "string" && entry.ProjectImage.trim().length > 0
+                    ? entry.ProjectImage
+                    : null;
+            this.data.Projects[newId] = {
+                ProjectName: entry.ProjectName,
+                ProjectData: entry.ProjectData,
+                ProjectImage: image,
+                PublishedData: null,
+                GitRepoData: null,
+                commitDrafts: [],
+                cachedCommits: [],
+                pendingRepoCreation: null,
+                DateLastModified: modified
+            };
+            imported++;
+        }
+
+        if (imported > 0) {
+            await this.save();
+        }
+        return { imported, skipped };
+    }
+
     async init() {
         // don't use Planet's localStorage, use IndexedDB if available to allow bigger projects.
         this.LocalStorage = localforage;

@@ -1723,4 +1723,102 @@ describe("ProjectStorage", () => {
             expect(storage.data.Projects["xyz"].ProjectName).toBe("Precious Project");
         });
     });
+
+    describe("exportBackup and importBackup", () => {
+        it("exports all projects in a versioned backup payload", async () => {
+            storage.data = {
+                CurrentProject: "p1",
+                Projects: {
+                    p1: {
+                        ProjectName: "Song One",
+                        ProjectData: [["block1"]],
+                        ProjectImage: "data:image/png;base64,AAA",
+                        DateLastModified: 12345
+                    },
+                    p2: {
+                        ProjectName: "Song Two",
+                        ProjectData: [["block2"]],
+                        ProjectImage: null,
+                        DateLastModified: 67890
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            const backup = await storage.exportBackup();
+            expect(backup.format).toBe("musicblocks-planet-backup");
+            expect(backup.version).toBe(1);
+            expect(typeof backup.exportedAt).toBe("string");
+            expect(backup.projects).toHaveLength(2);
+            expect(backup.projects[0]).toEqual({
+                ProjectName: "Song One",
+                ProjectData: [["block1"]],
+                ProjectImage: "data:image/png;base64,AAA",
+                DateLastModified: 12345
+            });
+        });
+
+        it("imports valid projects without overwriting existing ones or switching CurrentProject", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = {
+                CurrentProject: "existing1",
+                Projects: {
+                    existing1: {
+                        ProjectName: "Existing",
+                        ProjectData: "existing-data",
+                        ProjectImage: null,
+                        DateLastModified: 500
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+
+            const result = await storage.importBackup({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Imported Song",
+                        ProjectData: [["imported"]],
+                        ProjectImage: "data:image/png;base64,BBB",
+                        DateLastModified: 1111
+                    },
+                    { ProjectName: "", ProjectData: "invalid-empty-name" },
+                    { ProjectName: "Missing Data" }
+                ]
+            });
+
+            expect(result).toEqual({ imported: 1, skipped: 2 });
+            expect(storage.data.CurrentProject).toBe("existing1");
+            expect(Object.keys(storage.data.Projects)).toHaveLength(2);
+            const importedEntry = Object.values(storage.data.Projects).find(
+                p => p.ProjectName === "Imported Song"
+            );
+            expect(importedEntry).toBeDefined();
+            expect(importedEntry.ProjectData).toEqual([["imported"]]);
+            expect(importedEntry.ProjectImage).toBe("data:image/png;base64,BBB");
+            expect(importedEntry.DateLastModified).toBe(1111);
+            expect(saveSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("rejects invalid backup payloads", async () => {
+            await expect(storage.importBackup(null)).rejects.toThrow(
+                "Invalid Music Blocks backup file"
+            );
+            await expect(
+                storage.importBackup({ format: "wrong", version: 1, projects: [] })
+            ).rejects.toThrow("Invalid Music Blocks backup file");
+            await expect(
+                storage.importBackup({
+                    format: "musicblocks-planet-backup",
+                    version: 2,
+                    projects: []
+                })
+            ).rejects.toThrow("Invalid Music Blocks backup file");
+        });
+    });
 });

@@ -433,4 +433,101 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1", true);
         });
     });
+
+    describe("exportBackup and importBackupFile", () => {
+        it("exports a JSON backup file when projects exist", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest.fn().mockResolvedValue({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                exportedAt: "2026-12-16T00:00:00.000Z",
+                projects: [{ ProjectName: "Project 1", ProjectData: "data1" }]
+            });
+            const createObjectURL = jest.fn(() => "blob:backup-url");
+            const revokeObjectURL = jest.fn();
+            global.URL.createObjectURL = createObjectURL;
+            global.URL.revokeObjectURL = revokeObjectURL;
+
+            const clickSpy = jest
+                .spyOn(HTMLAnchorElement.prototype, "click")
+                .mockImplementation(() => {});
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(true);
+            expect(createObjectURL).toHaveBeenCalledTimes(1);
+            expect(clickSpy).toHaveBeenCalledTimes(1);
+            expect(revokeObjectURL).toHaveBeenCalledWith("blob:backup-url");
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Exported 1 project(s).",
+                false
+            );
+            clickSpy.mockRestore();
+        });
+
+        it("notifies and skips download when there are no projects to export", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest.fn().mockResolvedValue({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                exportedAt: "2026-12-16T00:00:00.000Z",
+                projects: []
+            });
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(false);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "No local projects to export.",
+                false
+            );
+        });
+
+        it("imports a backup file and refreshes LocalPlanet", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 0 });
+            const updateSpy = jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 2, skipped: 0 });
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledTimes(1);
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Imported 2 project(s).",
+                false
+            );
+        });
+
+        it("shows an error toast when importing invalid JSON", async () => {
+            jest.spyOn(console, "error").mockImplementation();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest.fn();
+
+            const file = {
+                text: jest.fn().mockResolvedValue("not valid json")
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toBeNull();
+            expect(mockPlanet.ProjectStorage.importBackup).not.toHaveBeenCalled();
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Failed to import backup file.",
+                true
+            );
+        });
+    });
 });
