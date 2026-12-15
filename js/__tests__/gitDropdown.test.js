@@ -1414,6 +1414,30 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(gitDropdown._diffProjects(note(1, 4), note(1, 4)).edited).toBe(false);
         });
 
+        test("ignores the hidden blocks the loader adds to the end of a stack", () => {
+            const start = [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]];
+            const plain = [
+                start,
+                [1, "forward", 0, 0, [0, 2, null]],
+                [2, ["number", { value: 9 }], 0, 0, [1]]
+            ];
+            const loaded = [
+                start,
+                [1, "forward", 0, 0, [0, 2, 3]],
+                [2, ["number", { value: 9 }], 0, 0, [1]],
+                [3, "hidden", 0, 0, [1, null]]
+            ];
+            const spaced = [
+                start,
+                [1, "forward", 0, 0, [0, 4, null]],
+                [4, "vspace", 0, 0, [1, 2]],
+                [2, ["number", { value: 9 }], 0, 0, [4]]
+            ];
+
+            expect(gitDropdown._diffProjects(plain, loaded).edited).toBe(false);
+            expect(gitDropdown._diffProjects(plain, spaced).edited).toBe(false);
+        });
+
         test("sees saved widget data like Phrase Maker cells, but not collapsing", () => {
             const matrix = args => [[0, ["matrix", { collapsed: false, ...args }], 0, 0, [null]]];
 
@@ -1516,6 +1540,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(gitDropdown._parseProjectData("[null]")).toBeNull();
             expect(gitDropdown._parseProjectData([])).toBeNull();
             expect(gitDropdown._parseProjectData({ blocks: [] })).toBeNull();
+            expect(gitDropdown._parseProjectData("[[0, null], [1, [null, {}]]]")).toBeNull();
+            expect(
+                gitDropdown._parseProjectData([[0, ["start", {}], 0, 0, [null]]])
+            ).not.toBeNull();
 
             respond({ "new-sha": project({ notes: 2 }), "old-sha": "[null]" });
             gitDropdown._renderHistoryPanel([

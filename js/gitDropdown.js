@@ -1940,8 +1940,14 @@ class GitDropdownUI {
             }
         }
         if (!Array.isArray(blocks)) return null;
-        // Something like [null] isn't a project, and comparing it would show a false change
-        return blocks.some(block => Array.isArray(block) && block.length >= 2) ? blocks : null;
+        // Something like [null] or [[0, null]] isn't a project, and comparing it
+        // would show a false change
+        const hasName = block => {
+            if (!Array.isArray(block) || block.length < 2) return false;
+            const name = Array.isArray(block[1]) ? block[1][0] : block[1];
+            return typeof name === "string" && name !== "";
+        };
+        return blocks.some(hasName) ? blocks : null;
     }
 
     /**
@@ -1990,7 +1996,11 @@ class GitDropdownUI {
             const kids = Array.isArray(block[4]) ? block[4].slice(1).map(describe) : [];
             const name = nameOf(block);
             if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) {
-                return kids.filter(kid => kid !== null);
+                // Stands in for whatever hangs off it, so a hidden block the
+                // loader adds at the end of a stack looks the same as none
+                const real = kids.filter(kid => kid !== null);
+                if (real.length === 0) return null;
+                return real.length === 1 ? real[0] : real;
             }
             return [name, argsOf(block), ...kids];
         };
@@ -1999,7 +2009,7 @@ class GitDropdownUI {
         const addStack = block => {
             const stack = describe(block[0]);
             // A hidden block on its own adds nothing
-            if (stack && stack.length > 0) stacks.push(JSON.stringify(stack));
+            if (stack !== null) stacks.push(JSON.stringify(stack));
         };
         for (const block of byId.values()) {
             if (isTop(block)) addStack(block);
