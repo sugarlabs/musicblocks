@@ -2044,7 +2044,19 @@ class Logo {
             Object.assign(this, intent);
         }
         this.synth.releaseMultisamples?.();
-        const request = { owners: [] };
+        const previous = this._executionRequest;
+        // A selected stack restarts just its own turtle during ordinary playback.
+        // The other turtles' callbacks keep the same playback token.
+        const preserveOtherTurtles =
+            startHere !== null &&
+            startHere !== undefined &&
+            !this._exportingNotation &&
+            (!previous || (previous.started && previous.owners.length === 0));
+        const request = {
+            owners: [],
+            preserveOtherTurtles,
+            playback: preserveOtherTurtles ? previous?.playback : {}
+        };
         this._executionRequest = request;
         this._runLogoCommands(startHere, env, request);
     }
@@ -2151,13 +2163,10 @@ class Logo {
                 )
                 .map(block => (["status", "oscilloscope"].includes(block.name) ? 0 : block.value));
         }
-        participants = [...new Set(participants)].filter(
-            turtle => turtle >= 0 && !this.turtles.ithTurtle(turtle).inTrash
-        );
-        request.participants = participants.map(index => ({
-            index,
-            turtle: this.turtles.ithTurtle(index)
-        }));
+        request.participants = [...new Set(participants)]
+            .filter(index => index >= 0)
+            .map(index => ({ index, turtle: this.turtles.ithTurtle(index) }))
+            .filter(({ turtle }) => turtle && !turtle.inTrash);
         for (const block of this.blockList) {
             if (!block || block.name !== "multisample" || block.trash) continue;
             try {
@@ -2183,8 +2192,12 @@ class Logo {
                 // Opaque values remain recoverable and fail only on actual use.
             }
         }
-        const pairs = participants.flatMap(turtle =>
-            request.owners.map(owner => ({ turtle, owner }))
+        if (request.owners.length > 0 && request.preserveOtherTurtles) {
+            request.preserveOtherTurtles = false;
+            request.playback = {};
+        }
+        const pairs = request.participants.flatMap(({ index }) =>
+            request.owners.map(owner => ({ turtle: index, owner }))
         );
         if (pairs.length === 0) {
             this._startLogoCommands(startHere, env, request);
@@ -2243,7 +2256,7 @@ class Logo {
 
         this._checkingCompletionState = false;
         this._exportNotationFinished = false;
-        this._startBlocksPending = false;
+        if (!request.preserveOtherTurtles) this._startBlocksPending = false;
 
         for (const turtle of this.turtles.turtleList) {
             turtle.embeddedGraphicsPending = 0;
@@ -2489,11 +2502,12 @@ class Logo {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
             // Whether a start or drum stack will be launched after the delay.
-            const hasMainStack = startBlocks.some(
-                blk =>
-                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
-                    !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
-            );
+            const hasMainStack = startBlocks.some(blk => {
+                const block = this.blockList[blk];
+                if (["status", "oscilloscope"].includes(block.name)) return false;
+                const tur = this.turtles.ithTurtle(block.value);
+                return tur && !tur.inTrash;
+            });
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (this.stopTurtle || this._executionRequest !== request) return;
@@ -2532,15 +2546,17 @@ class Logo {
                 }
             }
 
+            const playback = request.playback;
             this._timerManager.setGuardedTimeout(
                 () => {
-                    if (this._executionRequest !== request) return;
+                    if (this.stopTurtle || this._executionRequest?.playback !== playback) return;
                     this._startBlocksPending = false;
                     let showedStopButton = false;
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
-                        if (this.stopTurtle || this._executionRequest !== request) return;
+                        if (this.stopTurtle || this._executionRequest?.playback !== playback)
+                            return;
                         if (
                             !["status", "oscilloscope"].includes(
                                 this.blockList[startBlocks[b]].name
@@ -2720,7 +2736,7 @@ class Logo {
      */
     runFromBlock(logo, turtle, blk, isflow, receivedArg) {
         if (logo.stopTurtle) return;
-        const request = this._executionRequest;
+        const playback = logo._executionRequest?.playback;
         this._runningBlock = blk;
         // eslint-disable-next-line eqeqeq
         if (blk == null) return;
@@ -2766,7 +2782,7 @@ class Logo {
                 const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
-                    if (logo._executionRequest !== request) return;
+                    if (logo._executionRequest?.playback !== playback) return;
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
                     if (logo.stopTurtle || (tur2 && tur2.runGeneration !== generation)) {
                         return;
@@ -2781,7 +2797,7 @@ class Logo {
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
-                        if (logo._executionRequest !== request) return;
+                        if (logo._executionRequest?.playback !== playback) return;
                         if (logo.synth.transport.isAvailable) {
                             const tur2 = logo.activity.turtles.ithTurtle(turtle);
                             tur2._transportTime = logo.synth.transport.seconds;
@@ -3305,6 +3321,7 @@ class Logo {
                     if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
+                        const playback = request?.playback;
                         logo._timerManager.setGuardedTimeout(
                             () =>
                                 logo.runFromBlockNow(
@@ -3319,7 +3336,7 @@ class Logo {
                             () =>
                                 logo.stopTurtle ||
                                 tur.runGeneration !== generation ||
-                                logo._executionRequest !== request
+                                logo._executionRequest?.playback !== playback
                         );
                         if (profilingEnabled) {
                             Logo._recordBlockTiming(logo, blk, profilingStart);
