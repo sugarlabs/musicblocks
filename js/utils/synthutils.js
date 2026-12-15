@@ -962,7 +962,8 @@ function Synth() {
         }
 
         let frequency;
-        if (t && !t.isEDO && t.noteLabels && t.ratios) {
+        const usesRatioTable = t && !t.isEDO && t.noteLabels && t.ratios;
+        if (usesRatioTable) {
             // For JI/Pythagorean: compute from A0 reference, not 12-EDO Tone.Frequency
             const startParsed = parseNoteString(startingPitch);
             frequency = pitchToFrequency(startParsed[0], startParsed[1], 0, "C major", temperament);
@@ -1052,6 +1053,18 @@ function Synth() {
                 if (note !== key) {
                     delete this.noteFrequencies[key];
                 }
+            }
+        }
+
+        // The tonic comes from a ratio table rooted on C, but the scale is built from it in
+        // pure intervals. Where the table has a wolf (just intonation's D to A is 40/27, not
+        // 3/2), that moves A, and every other note with it, off the table's A4 = 440 Hz.
+        const a = this.noteFrequencies["A"];
+        if (usesRatioTable && a) {
+            const scale = pitchToFrequency("A", a[0], 0, "C major", temperament) / a[1];
+            for (const note in this.noteFrequencies) {
+                const [octave, noteFrequency] = this.noteFrequencies[note];
+                this.noteFrequencies[note] = [octave, noteFrequency * scale];
             }
         }
 
