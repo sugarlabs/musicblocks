@@ -80,9 +80,18 @@ class GitDropdownUI {
         // Only the newest moments get a "what changed" line, to keep fetches low
         this._MAX_CHANGE_SUMMARIES = 10;
         this._HIDDEN_BLOCKS = new Set(["hidden", "hiddennoflow", "vspace"]);
-        // Blocks with these top docks stack like pieces of the program. Other
-        // blocks plug into a slot (numbers, pitch names, math) and aren't counted.
-        this._STACK_DOCKS = new Set(["out", "unavailable", "caseout"]);
+        // Saved with start and drum blocks, but they only track where the mouse
+        // ended up, so running the project doesn't count as an edit.
+        this._TURTLE_STATE = new Set([
+            "id",
+            "xcor",
+            "ycor",
+            "heading",
+            "color",
+            "shade",
+            "pensize",
+            "grey"
+        ]);
     }
 
     init(activity) {
@@ -1298,7 +1307,10 @@ class GitDropdownUI {
             wrap.appendChild(stop);
         });
 
-        this._changeSummaryPromise = this._fillChangeSummaries(changeTargets);
+        this._changeSummaryPromise = this._fillChangeSummaries(changeTargets).then(() => {
+            // A summary line makes its stop taller, so the path has to follow
+            if (wrap.isConnected) requestAnimationFrame(() => this._drawTimeTravelPath(wrap));
+        });
 
         // last stop — start flag (always shown; "Go back to this version" restores to origin)
         {
@@ -1611,6 +1623,8 @@ class GitDropdownUI {
         path.setAttribute("stroke-dasharray", "4 22");
         svg.appendChild(path);
 
+        svg.classList.add("git-tt-path");
+        wrap.querySelectorAll(":scope > .git-tt-path").forEach(old => old.remove());
         wrap.insertBefore(svg, wrap.firstChild);
     }
 
@@ -1895,24 +1909,25 @@ class GitDropdownUI {
         if (commit.projectData) return this._parseProjectData(commit.projectData);
 
         const sha = commit.sha;
-        if (!sha || this._isOffline() || typeof fetch !== "function") return null;
+        if (!sha) return null;
+        // Versions loaded earlier still work offline
+        if (this._commitDataCache.has(sha)) return this._commitDataCache.get(sha);
+        if (this._isOffline() || typeof fetch !== "function") return null;
 
-        if (!this._commitDataCache.has(sha)) {
-            const repoName = this._getRepoName();
-            const request = fetch(
-                `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(sha)}`
-            )
-                .then(res => (res.ok ? res.json() : null))
-                .then(data => this._parseProjectData(data))
-                .catch(() => null)
-                .then(blocks => {
-                    // Don't keep a failure, so the next open can try again
-                    if (!blocks) this._commitDataCache.delete(sha);
-                    return blocks;
-                });
-            this._commitDataCache.set(sha, request);
-        }
-        return this._commitDataCache.get(sha);
+        const repoName = this._getRepoName();
+        const request = fetch(
+            `${this._BASE_URL}/getProjectDataAtCommit?repoName=${encodeURIComponent(repoName)}&sha=${encodeURIComponent(sha)}`
+        )
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => this._parseProjectData(data))
+            .catch(() => null)
+            .then(blocks => {
+                // Don't keep a failure, so the next open can try again
+                if (!blocks) this._commitDataCache.delete(sha);
+                return blocks;
+            });
+        this._commitDataCache.set(sha, request);
+        return request;
     }
 
     _parseProjectData(data) {
@@ -1930,22 +1945,11 @@ class GitDropdownUI {
     }
 
     /**
-     * Whether a block counts as one piece of the program. Blocks that plug
-     * into another block's slot are left out, so adding a note counts the
-     * note and its pitch, not the numbers inside them.
-     */
-    _isCountedBlock(name) {
-        const proto = this.activity?.blocks?.protoBlockDict?.[name];
-        const dock = proto && Array.isArray(proto.dockTypes) ? proto.dockTypes[0] : null;
-        // Unknown blocks (e.g. from a plugin that isn't loaded) are still counted
-        return !dock || this._STACK_DOCKS.has(dock);
-    }
-
-    /**
      * Counts the blocks in a saved project by name and lists its action names.
-     * Also builds a signature of every block, its value and what it connects
-     * to, so edits that keep the same blocks (like a new pitch) still show up.
-     * Positions aren't part of it, since moving blocks around changes nothing.
+     * Also builds a signature of each stack, with every block's saved values
+     * and what's plugged into it in order, so edits that keep the same blocks
+     * (like a new pitch, or 1/4 turned into 4/1) still show up. Positions
+     * aren't part of it, since moving blocks around changes nothing.
      *
      * @param {Array} blocks  saved project, one [id, name, x, y, connections] per block
      * @returns {{counts: Map<string, number>, actions: Set<string>, signature: string}}
@@ -1963,21 +1967,51 @@ class GitDropdownUI {
             const value = Array.isArray(block[1]) ? block[1][1] : null;
             return value && typeof value === "object" ? value.value : value;
         };
+        const argsOf = block => {
+            const args = Array.isArray(block[1]) ? block[1][1] : null;
+            if (!args || typeof args !== "object") return args ?? null;
+            const name = nameOf(block);
+            const turtle = name === "start" || name === "drum";
+            const kept = {};
+            for (const key of Object.keys(args).sort()) {
+                if (key === "collapsed" || (turtle && this._TURTLE_STATE.has(key))) continue;
+                kept[key] = args[key];
+            }
+            return kept;
+        };
 
-        const parts = [];
+        // Each block with what's connected below it, in slot order. Hidden
+        // blocks are skipped but what hangs off them is kept.
+        const seen = new Set();
+        const describe = id => {
+            const block = byId.get(id);
+            if (!block || seen.has(id)) return null;
+            seen.add(id);
+            const kids = Array.isArray(block[4]) ? block[4].slice(1).map(describe) : [];
+            const name = nameOf(block);
+            if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) {
+                return kids.filter(kid => kid !== null);
+            }
+            return [name, argsOf(block), ...kids];
+        };
+        const isTop = block => !Array.isArray(block[4]) || !byId.has(block[4][0]);
+        const stacks = [];
+        const addStack = block => {
+            const stack = describe(block[0]);
+            // A hidden block on its own adds nothing
+            if (stack && stack.length > 0) stacks.push(JSON.stringify(stack));
+        };
+        for (const block of byId.values()) {
+            if (isTop(block)) addStack(block);
+        }
+        // Anything left over (a broken link) is still compared
+        for (const block of byId.values()) {
+            if (!seen.has(block[0])) addStack(block);
+        }
+
         for (const block of byId.values()) {
             const name = nameOf(block);
             if (typeof name !== "string" || this._HIDDEN_BLOCKS.has(name)) continue;
-
-            const links = Array.isArray(block[4])
-                ? block[4].map(id => {
-                      const other = byId.get(id);
-                      return other ? nameOf(other) : null;
-                  })
-                : [];
-            parts.push(JSON.stringify([name, valueOf(block) ?? null, links]));
-
-            if (!this._isCountedBlock(name)) continue;
             counts.set(name, (counts.get(name) || 0) + 1);
 
             if (name === "action" && Array.isArray(block[4])) {
@@ -1988,7 +2022,7 @@ class GitDropdownUI {
                 }
             }
         }
-        return { counts, actions, signature: parts.sort().join("\n") };
+        return { counts, actions, signature: stacks.sort().join("\n") };
     }
 
     /**

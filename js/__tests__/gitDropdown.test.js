@@ -1381,16 +1381,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             });
         });
 
-        test("counts a note and its pitch, not the value blocks plugged into them", () => {
-            mockActivity.blocks.protoBlockDict = {
-                start: { dockTypes: ["unavailable", "in", "unavailable"] },
-                newnote: { dockTypes: ["out", "numberin", "in", "in"] },
-                pitch: { dockTypes: ["out", "solfegein", "anyin", "in"] },
-                divide: { dockTypes: ["numberout", "anyin", "anyin"] },
-                number: { dockTypes: ["numberout"] },
-                solfege: { dockTypes: ["solfegeout"] },
-                vspace: { dockTypes: ["vspaceout", "vspacein"] }
-            };
+        test("counts every block, including the ones plugged into a slot", () => {
             const start = [0, ["start", { collapsed: false }], 100, 100, [null, null, null]];
             const note = [
                 [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, 5, null]],
@@ -1400,15 +1391,101 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 [5, "vspace", 0, 0, [1, 6]],
                 [6, "pitch", 0, 0, [5, 7, 8, null]],
                 [7, ["solfege", { value: "sol" }], 0, 0, [6]],
-                [8, ["number", { value: 4 }], 0, 0, [6]],
-                [9, "mystery", 0, 0, [null]]
+                [8, ["number", { value: 4 }], 0, 0, [6]]
             ];
 
             const diff = gitDropdown._diffProjects([start], [start, ...note]);
 
-            // newnote, pitch, and the unknown block, which is counted to be safe
-            expect(diff.added).toBe(3);
+            // everything but the hidden vspace
+            expect(diff.added).toBe(7);
             expect(diff.removed).toBe(0);
+        });
+
+        test("sees a note length flipped from 1/4 to 4/1", () => {
+            const note = (top, bottom) => [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]],
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, null]],
+                [2, "divide", 0, 0, [1, 3, 4]],
+                [3, ["number", { value: top }], 0, 0, [2]],
+                [4, ["number", { value: bottom }], 0, 0, [2]]
+            ];
+
+            expect(gitDropdown._diffProjects(note(1, 4), note(4, 1)).edited).toBe(true);
+            expect(gitDropdown._diffProjects(note(1, 4), note(1, 4)).edited).toBe(false);
+        });
+
+        test("sees saved widget data like Phrase Maker cells, but not collapsing", () => {
+            const matrix = args => [[0, ["matrix", { collapsed: false, ...args }], 0, 0, [null]]];
+
+            expect(
+                gitDropdown._diffProjects(
+                    matrix({ matrixCells: [[1, [2, 1], 0]] }),
+                    matrix({ matrixCells: [[1, [2, 1], 3]] })
+                ).edited
+            ).toBe(true);
+            expect(gitDropdown._diffProjects(matrix({}), matrix({ collapsed: true })).edited).toBe(
+                false
+            );
+        });
+
+        test("doesn't call it an edit when only the mouse moved by running the project", () => {
+            const start = mouse => [
+                [0, ["start", { id: 0, collapsed: false, heading: 0, ...mouse }], 0, 0, [null]]
+            ];
+
+            const ran = gitDropdown._diffProjects(
+                start({ xcor: 0, ycor: 0 }),
+                start({ xcor: 120, ycor: -40, heading: 90 })
+            );
+            expect(ran.edited).toBe(false);
+            expect(gitDropdown._diffProjects(start({}), start({ muted: true })).edited).toBe(true);
+        });
+
+        test("keeps versions it already loaded when the connection drops", async () => {
+            respond({ "new-sha": project({ notes: 3 }), "old-sha": project({ notes: 1 }) });
+            const history = [
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ];
+            gitDropdown._renderHistoryPanel(history);
+            await gitDropdown._changeSummaryPromise;
+            const calls = global.fetch.mock.calls.length;
+
+            gitDropdown._isOffline = jest.fn(() => true);
+            gitDropdown._renderHistoryPanel(history);
+            await gitDropdown._changeSummaryPromise;
+
+            expect(lines()[0]).toBe("+2 blocks");
+            expect(global.fetch.mock.calls.length).toBe(calls);
+        });
+
+        test("redraws the path once the summary lines are in", async () => {
+            const data = { "new-sha": project({ notes: 3 }), "old-sha": project({ notes: 1 }) };
+            // The versions arrive only after the panel is first drawn
+            let release;
+            const arrived = new Promise(resolve => (release = resolve));
+            global.fetch = jest.fn(async url => {
+                await arrived;
+                const sha = new URL(url, "http://x").searchParams.get("sha");
+                return { ok: true, status: 200, json: async () => data[sha] };
+            });
+            const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+            const spy = jest.spyOn(gitDropdown, "_drawTimeTravelPath");
+
+            gitDropdown._renderHistoryPanel([
+                { sha: "new-sha", message: "New", date: "2026-10-24T10:00:00Z" },
+                { sha: "old-sha", message: "Old", date: "2026-10-23T10:00:00Z" }
+            ]);
+            await nextFrame();
+            const firstDraws = spy.mock.calls.length;
+
+            release();
+            await gitDropdown._changeSummaryPromise;
+            await nextFrame();
+
+            expect(lines()[0]).toBe("+2 blocks");
+            expect(spy.mock.calls.length).toBe(firstDraws + 1);
+            spy.mockRestore();
         });
 
         test("says when blocks changed but nothing was added or removed", () => {
