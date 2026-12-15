@@ -1820,5 +1820,21 @@ describe("ProjectStorage", () => {
                 })
             ).rejects.toThrow("Invalid Music Blocks backup file");
         });
+
+        it("initializes storage.data if null and skips save when zero projects are imported", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = null;
+            storage.dataLoaded = Promise.resolve();
+
+            const result = await storage.importBackup({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [{ ProjectName: "" }]
+            });
+
+            expect(result).toEqual({ imported: 0, skipped: 1 });
+            expect(storage.data.Projects).toEqual({});
+            expect(saveSpy).not.toHaveBeenCalled();
+        });
     });
 });

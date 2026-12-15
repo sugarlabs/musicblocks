@@ -529,5 +529,77 @@ describe("LocalPlanet", () => {
                 true
             );
         });
+
+        it("shows an error toast when exportBackup rejects", async () => {
+            jest.spyOn(console, "error").mockImplementation();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest
+                .fn()
+                .mockRejectedValue(new Error("read failed"));
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(false);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Failed to export backup.",
+                true
+            );
+        });
+
+        it("notifies when backup contains no valid projects", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 0, skipped: 2 });
+            const updateSpy = jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 0, skipped: 2 });
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "No valid projects found in backup.",
+                true
+            );
+        });
+
+        it("wires export and import DOM controls during init()", async () => {
+            document.body.innerHTML += `
+                <button id="local-export-backup"></button>
+                <button id="local-import-backup"></button>
+                <input id="local-import-backup-input" type="file" />
+            `;
+            const exportSpy = jest.spyOn(localPlanet, "exportBackup").mockResolvedValue(true);
+            const importSpy = jest
+                .spyOn(localPlanet, "importBackupFile")
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            const inputEl = document.getElementById("local-import-backup-input");
+            const inputClickSpy = jest.spyOn(inputEl, "click").mockImplementation();
+
+            localPlanet.init();
+
+            document.getElementById("local-export-backup").click();
+            expect(exportSpy).toHaveBeenCalledTimes(1);
+
+            document.getElementById("local-import-backup").click();
+            expect(inputClickSpy).toHaveBeenCalledTimes(1);
+
+            const fakeFile = { text: jest.fn().mockResolvedValue("{}") };
+            Object.defineProperty(inputEl, "files", { value: [fakeFile], configurable: true });
+            inputEl.dispatchEvent(new Event("change"));
+            await Promise.resolve();
+
+            expect(importSpy).toHaveBeenCalledWith(fakeFile);
+        });
     });
 });
