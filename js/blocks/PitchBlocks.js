@@ -1685,16 +1685,7 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[0] === undefined) return;
 
-            const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1;
-
-            const listenerName = "_flat_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1);
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            Singer.PitchActions.setAccidental("flat" + " ♭", turtle, blk);
 
             return [args[0], 1];
         }
@@ -1725,16 +1716,7 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             if (args[0] === undefined) return;
 
-            const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
-            tur.singer.transposition += tur.singer.invertList.length > 0 ? -1 : 1;
-
-            const listenerName = "_sharp_" + turtle;
-            logo.setDispatchBlock(blk, turtle, listenerName);
-
-            const __listener = event =>
-                (tur.singer.transposition += tur.singer.invertList.length > 0 ? 1 : -1);
-
-            logo.setTurtleListener(turtle, listenerName, __listener);
+            Singer.PitchActions.setAccidental("sharp" + " ♯", turtle, blk);
 
             return [args[0], 1];
         }

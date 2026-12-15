@@ -164,6 +164,7 @@ describe("setupPitchBlocks", () => {
         global.Singer = {
             processPitch: jest.fn(),
             PitchActions: {
+                setAccidental: jest.fn(),
                 consonantStepSize: jest.fn(() => 1),
                 deltaPitch: jest.fn(() => 0),
                 setPitchNumberOffset: jest.fn(),
@@ -1712,18 +1713,19 @@ describe("setupPitchBlocks", () => {
                 }
             });
 
-            it("FlatBlock flow", () => {
-                const block = createdBlocks["flat"];
-                if (block && block.flow) {
-                    block.flow([], logo, 0, 10);
-                }
-            });
+            // Older projects still hold these blocks; they play what the accidental block does.
+            it.each([
+                ["flat", "flat ♭"],
+                ["sharp", "sharp ♯"]
+            ])("%s block flow sets the accidental", (name, accidental) => {
+                const setAccidental = global.Singer.PitchActions.setAccidental;
+                setAccidental.mockClear();
 
-            it("SharpBlock flow", () => {
-                const block = createdBlocks["sharp"];
-                if (block && block.flow) {
-                    block.flow([], logo, 0, 10);
-                }
+                expect(createdBlocks[name].flow([], logo, 0, 10)).toBeUndefined();
+                expect(setAccidental).not.toHaveBeenCalled();
+
+                expect(createdBlocks[name].flow([5], logo, 0, 10)).toEqual([5, 1]);
+                expect(setAccidental).toHaveBeenCalledWith(accidental, 0, 10);
             });
 
             it("AccidentalNameBlock arg", () => {
