@@ -6126,7 +6126,11 @@ class Blocks {
                         }
                     } else if (this.blockList[b].name === "storein") {
                         const nameIndex = this.blockList[b].connections[1];
-                        if (nameIndex !== null && this.blockList[nameIndex]) {
+                        if (
+                            nameIndex !== null &&
+                            this.blockList[nameIndex] &&
+                            ["text", "string", "number"].includes(this.blockList[nameIndex].name)
+                        ) {
                             const existingBoxName = toBoxNameString(
                                 this.blockList[nameIndex].value
                             );
@@ -6291,7 +6295,11 @@ class Blocks {
                 /** Make sure new storein, storein2, and namedbox names have palette entries. */
                 for (const b in storeinNames) {
                     const blkData = blockObjs[storeinNames[b]];
-                    if (!blkData || !Array.isArray(blkData[1])) {
+                    if (
+                        !blkData ||
+                        !Array.isArray(blkData[1]) ||
+                        !["text", "string", "number"].includes(blkData[1][0])
+                    ) {
                         continue;
                     }
                     const nameMeta = blkData[1][1];
@@ -6500,7 +6508,7 @@ class Blocks {
                     }
                 }
 
-                if (updatePalettes) {
+                if (updatePalettes && this.activity.palettes.activePalette === "boxes") {
                     this.activity.palettes.updatePalettes("boxes");
                 }
 
@@ -8031,7 +8039,11 @@ class Blocks {
                     let rawName = null;
                     if (myBlock.name === "storein") {
                         const c = myBlock.connections[1];
-                        if (c !== null && this.blockList[c]) {
+                        if (
+                            c !== null &&
+                            this.blockList[c] &&
+                            ["text", "string", "number"].includes(this.blockList[c].name)
+                        ) {
                             rawName = this.blockList[c].value;
                         }
                     } else if (myBlock.name === "storein2" || myBlock.name === "namedbox") {
@@ -8053,7 +8065,7 @@ class Blocks {
                     }
                 }
 
-                if (updatePalettes) {
+                if (updatePalettes && this.activity.palettes.activePalette === "boxes") {
                     this.activity.palettes.updatePalettes("boxes");
                 }
 

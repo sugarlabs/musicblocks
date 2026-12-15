@@ -4584,6 +4584,7 @@ describe("Blocks Foundation", () => {
         describe("Boxes palette registration during load", () => {
             beforeEach(() => {
                 global.isUnsafeObjectKey = require("../utils/utils-logic").isUnsafeObjectKey;
+                mockActivity.palettes.activePalette = "boxes";
             });
 
             afterEach(() => {
@@ -4764,6 +4765,7 @@ describe("Blocks Foundation", () => {
                 blocks.protoBlockDict = {
                     storein: { style: "twoarg", expandable: false, hasCapability: () => false },
                     number: { style: "value", hasCapability: () => false },
+                    modename: { style: "value", hasCapability: () => false },
                     namedbox: { style: "value", hasCapability: () => false }
                 };
                 blocks.newStorein2Block = jest.fn();
@@ -4775,19 +4777,25 @@ describe("Blocks Foundation", () => {
                 const blockObjs = [
                     [0, "storein", 0, 0, [null, 1, null, null]],
                     [1, ["number", { value: 42 }], 0, 0, [0]],
-                    [2, ["namedbox", { value: NaN }], 0, 0, [null]],
-                    [3, ["namedbox", { value: { bad: true } }], 0, 0, [null]]
+                    [2, "storein", 0, 0, [null, 3, null, null]],
+                    [3, ["number", { value: 0 }], 0, 0, [2]],
+                    [4, "storein", 0, 0, [null, 5, null, null]],
+                    [5, ["modename", { value: "major" }], 0, 0, [4]],
+                    [6, ["namedbox", { value: NaN }], 0, 0, [null]],
+                    [7, ["namedbox", { value: { bad: true } }], 0, 0, [null]]
                 ];
 
                 blocks.loadNewBlocks(blockObjs);
 
-                expect(blocks.newStorein2Block).toHaveBeenCalledTimes(1);
+                expect(blocks.newStorein2Block).toHaveBeenCalledTimes(2);
                 expect(blocks.newStorein2Block).toHaveBeenCalledWith("42");
-                expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+                expect(blocks.newStorein2Block).toHaveBeenCalledWith("0");
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(2);
                 expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("42");
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
                 expect(mockActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
 
-                // Verify cleanupAfterLoad also normalizes numeric names and skips non-finite/objects
+                // Verify cleanupAfterLoad also normalizes numeric names (including 0) and skips empty/non-literal/non-finite/objects
                 const cleanupBlocks = new Blocks(mockActivity);
                 cleanupBlocks._loadCounter = 1;
                 cleanupBlocks.blocksToCollapse = [];
@@ -4795,6 +4803,11 @@ describe("Blocks Foundation", () => {
                 cleanupBlocks.blockList = [
                     { name: "storein", trash: false, connections: [null, 1, null, null] },
                     { name: "number", trash: false, value: 42, connections: [0] },
+                    { name: "storein", trash: false, connections: [null, 3, null, null] },
+                    { name: "number", trash: false, value: 0, connections: [2] },
+                    { name: "storein", trash: false, connections: [null, 5, null, null] },
+                    { name: "modename", trash: false, value: "major", connections: [4] },
+                    { name: "namedbox", trash: false, privateData: "", connections: [] },
                     { name: "namedbox", trash: false, privateData: Infinity, connections: [] },
                     { name: "namedbox", trash: false, privateData: { bad: true }, connections: [] }
                 ];
@@ -4810,11 +4823,56 @@ describe("Blocks Foundation", () => {
 
                 await cleanupBlocks.cleanupAfterLoad();
 
-                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledTimes(1);
+                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledTimes(2);
                 expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledWith("42");
-                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledWith("0");
+                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledTimes(2);
                 expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledWith("42");
+                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledWith("0");
                 expect(mockActivity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+            });
+
+            it("preserves an unrelated open palette instead of switching it to boxes", async () => {
+                mockActivity.palettes.activePalette = "number";
+
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [];
+                blocks.protoBlockDict = {
+                    namedbox: { style: "value", hasCapability: () => false }
+                };
+                blocks.newStorein2Block = jest.fn();
+                blocks.newNamedboxBlock = jest.fn();
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._processOneBlock = jest.fn();
+                blocks.customTemperamentDefined = true;
+
+                blocks.loadNewBlocks([[0, ["namedbox", { value: "score" }], 0, 0, [null]]]);
+
+                expect(blocks.newStorein2Block).toHaveBeenCalledWith("score");
+                expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+                expect(mockActivity.palettes.updatePalettes).not.toHaveBeenCalled();
+
+                const cleanupBlocks = new Blocks(mockActivity);
+                cleanupBlocks._loadCounter = 1;
+                cleanupBlocks.blocksToCollapse = [];
+                cleanupBlocks.protoBlockDict = {};
+                cleanupBlocks.blockList = [
+                    { name: "namedbox", trash: false, privateData: "score", connections: [] }
+                ];
+                cleanupBlocks._findDrumURLs = jest.fn();
+                cleanupBlocks.updateBlockPositions = jest.fn();
+                cleanupBlocks._cleanupStacks = jest.fn();
+                cleanupBlocks.actionMetadata = jest.fn();
+                cleanupBlocks.newNameddoBlock = jest.fn();
+                cleanupBlocks.newStorein2Block = jest.fn();
+                cleanupBlocks.newNamedboxBlock = jest.fn();
+                cleanupBlocks._rebuildSpatialGrid = jest.fn();
+
+                await cleanupBlocks.cleanupAfterLoad();
+
+                expect(cleanupBlocks.newStorein2Block).toHaveBeenCalledWith("score");
+                expect(cleanupBlocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+                expect(mockActivity.palettes.updatePalettes).not.toHaveBeenCalled();
             });
 
             it("registers custom variables matching translated box1/box2 labels in non-English locales", async () => {
