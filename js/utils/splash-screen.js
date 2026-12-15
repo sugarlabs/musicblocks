@@ -43,6 +43,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         const container = document.getElementById("loading-media");
+        if (!container) return;
         let content;
         if (typeof THIS_IS_TURTLE_BLOCKS !== "undefined" && THIS_IS_TURTLE_BLOCKS) {
             const splashSrc =
@@ -64,8 +65,13 @@ document.addEventListener("DOMContentLoaded", function () {
     loadL10nSplashScreen();
 
     requirejs(["utils/utils"], function (_) {
-        setTimeout(function () {
+        if (window._loadingComplete) return;
+        window.loadingTimeoutId = setTimeout(function () {
+            window.loadingTimeoutId = null;
             const loadingText = document.getElementById("loadingText");
+            if (window._loadingComplete || !loadingText) {
+                return;
+            }
             const rawTexts =
                 typeof LOADING_TEXTS !== "undefined" && Array.isArray(LOADING_TEXTS)
                     ? LOADING_TEXTS
@@ -89,6 +95,11 @@ document.addEventListener("DOMContentLoaded", function () {
             };
 
             window.intervalId = setInterval(function () {
+                if (window._loadingComplete) {
+                    clearInterval(window.intervalId);
+                    window.intervalId = null;
+                    return;
+                }
                 loadingText.textContent = getTranslatedText(rawTexts[index]);
                 index = (index + 1) % rawTexts.length;
             }, 1500);

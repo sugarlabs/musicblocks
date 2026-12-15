@@ -360,8 +360,17 @@ class ProjectManager {
     }
 
     showContents() {
+        window._loadingComplete = true;
+        if (window.loadingTimeoutId) {
+            clearTimeout(window.loadingTimeoutId);
+            window.loadingTimeoutId = null;
+        }
         clearInterval(window.intervalId);
-        document.getElementById("loadingText").textContent = _("Loading Complete!");
+        window.intervalId = null;
+        const initialLoadingText = document.getElementById("loadingText");
+        if (initialLoadingText) {
+            initialLoadingText.textContent = _("Loading Complete!");
+        }
 
         setTimeout(() => {
             const loadingText = document.getElementById("loadingText");
