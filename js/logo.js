@@ -390,6 +390,7 @@ class Logo {
         this._syncCounter = 0;
         this._YIELD_AFTER_SYNC_RUNS = 1000;
         this._EXPORT_YIELD_AFTER_SYNC_RUNS = 100; // Sync yield threshold during exports.
+        this._resetExportSteps();
         this._MAX_ITERATIONS = 1000000;
         this._iterationBudget = this._MAX_ITERATIONS + 1;
 
@@ -1490,9 +1491,10 @@ class Logo {
      *     [beats per measure, note value per beat].
      * @param {{note: number, drums: Object<string, number>}} [volume] - The volume (0 to 100)
      *     the note's pitches play at, and each of its drums.
+     * @param {string} [key] - The key at the time of the note, e.g. "F major".
      * @returns {void}
      */
-    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume) {
+    notationMIDI(note, drum, duration, turtle, bpm, instrument, meter, volume, key) {
         if (!this._midiData[turtle]) {
             this._midiData[turtle] = [];
         }
@@ -1504,7 +1506,8 @@ class Logo {
             instrument,
             drum: drums,
             meter,
-            volume
+            volume,
+            key
         });
     }
 
@@ -1635,15 +1638,7 @@ class Logo {
         tur.endOfClampSignals = {};
         tur.butNotThese = {};
 
-        tur.runGeneration += 1;
-        if (tur.delayTimeout !== null) {
-            this._timerManager.clearTimeout(tur.delayTimeout);
-            tur.delayTimeout = null;
-        }
-        if (tur._transportEventId !== null) {
-            this.synth.transport.clear(tur._transportEventId);
-            tur._transportEventId = null;
-        }
+        this._invalidateTurtleRun(tur);
         delete this.stepQueue[turtle];
 
         if (tur.running) {
@@ -1669,6 +1664,27 @@ class Logo {
     }
 
     /**
+     * Advances a turtle's runGeneration and cancels any pending delay timer
+     * or Tone.Transport event so stale callbacks from an earlier run cannot
+     * execute into a replacement run.
+     *
+     * @param {Object} tur - Turtle instance.
+     * @returns {void}
+     */
+    _invalidateTurtleRun(tur) {
+        if (!tur) return;
+        tur.runGeneration += 1;
+        if (tur.delayTimeout !== null) {
+            this._timerManager.clearTimeout(tur.delayTimeout);
+            tur.delayTimeout = null;
+        }
+        if (tur._transportEventId !== null && this.synth.transport.isAvailable) {
+            this.synth.transport.clear(tur._transportEventId);
+            tur._transportEventId = null;
+        }
+    }
+
+    /**
      * Initialises a turtle.
      *
      * @param turtle
@@ -1686,7 +1702,11 @@ class Logo {
         this.notation.pickupPoint[turtle] = null;
         this.notation.pickupPOW2[turtle] = false;
 
-        this.turtles.ithTurtle(turtle).initTurtle(this._exportingNotation);
+        const tur = this.turtles.ithTurtle(turtle);
+        if (tur) {
+            this._invalidateTurtleRun(tur);
+            tur.initTurtle(this._exportingNotation);
+        }
     }
 
     /**
@@ -1800,6 +1820,7 @@ class Logo {
 
         // Prevent stale timeout from firing cleanup on next run.
         this._lastNoteTimeout = null;
+        this._resetExportSteps();
 
         // clearAll() above also cancels the delayed launch of the start blocks.
         this._startBlocksPending = false;
@@ -1842,8 +1863,9 @@ class Logo {
             const stopPromise = this.synth.stopRecording();
             if (this.sample && stopPromise && typeof stopPromise.then === "function") {
                 stopPromise.then(url => {
-                    if (url && this.sample) {
-                        this.sample.recordingURL = url;
+                    const recordedURL = (this.synth && this.synth.audioDataURL) || url;
+                    if (recordedURL && this.sample) {
+                        this.sample.recordingURL = recordedURL;
                         if (this.sample._playbackBtn && this.sample._playbackBtn.classList) {
                             this.sample._playbackBtn.classList.remove("disabled");
                         }
@@ -2041,6 +2063,7 @@ class Logo {
         this.runGeneration += 1;
 
         this._syncCounter = 0;
+        this._resetExportSteps();
         this._iterationBudget = this._MAX_ITERATIONS + 1;
 
         this.blocks.unhighlightAll();
@@ -2121,8 +2144,26 @@ class Logo {
         }
 
         // Each turtle needs to keep its own wait time and music states.
+        // When starting a specific stack (startHere != null), only invalidate
+        // that stack's turtle so other running turtles keep playing.
+        let targetTurtle = null;
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null && this.turtles.turtleCount() > 0) {
+            targetTurtle = 0;
+            while (
+                this.turtles.getTurtle(targetTurtle).inTrash &&
+                targetTurtle < this.turtles.getTurtleCount()
+            ) {
+                ++targetTurtle;
+            }
+            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+                targetTurtle = this.blockList[startHere].value;
+            }
+        }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.initTurtle(turtle);
+            if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
+                this.initTurtle(turtle);
+            }
         }
 
         this.inPitchDrumMatrix = false;
@@ -2269,19 +2310,7 @@ class Logo {
             this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
             // eslint-disable-next-line eqeqeq
         } else if (startHere != null) {
-            // If a block to start from was passed, find its associated
-            // turtle, i.e., which turtle should we use?
-            let turtle = 0;
-            while (
-                this.turtles.getTurtle(turtle).inTrash &&
-                turtle < this.turtles.getTurtleCount()
-            ) {
-                ++turtle;
-            }
-
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                turtle = this.blockList[startHere].value;
-            }
+            const turtle = targetTurtle !== null ? targetTurtle : 0;
 
             const tur = this.turtles.ithTurtle(turtle);
 
@@ -2326,14 +2355,23 @@ class Logo {
                 }
             }
 
+            const turtleGenerations = new Map();
+            for (let b = 0; b < startBlocksLength; b++) {
+                if (!["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name)) {
+                    const turtle = this.blockList[startBlocks[b]].value;
+                    if (!turtleGenerations.has(turtle)) {
+                        const tur = this.turtles.ithTurtle(turtle);
+                        if (tur) {
+                            turtleGenerations.set(turtle, tur.runGeneration);
+                        }
+                    }
+                }
+            }
+
             this._timerManager.setGuardedTimeout(
                 () => {
                     this._startBlocksPending = false;
-                    if (delayStart !== 0) {
-                        // Launching status/oscilloscope block would have hidden the
-                        // Stop Button so show it again.
-                        this.onRunTurtle();
-                    }
+                    let showedStopButton = false;
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
@@ -2344,6 +2382,13 @@ class Logo {
                         ) {
                             const turtle = this.blockList[startBlocks[b]].value;
                             const tur = this.turtles.ithTurtle(turtle);
+                            if (
+                                !tur ||
+                                (turtleGenerations.has(turtle) &&
+                                    tur.runGeneration !== turtleGenerations.get(turtle))
+                            ) {
+                                continue;
+                            }
 
                             tur.queue = [];
                             tur.parentFlowQueue = [];
@@ -2352,6 +2397,12 @@ class Logo {
                             tur.actionBoundaries = [];
 
                             if (!tur.inTrash) {
+                                if (delayStart !== 0 && !showedStopButton) {
+                                    // Launching status/oscilloscope block would have hidden the
+                                    // Stop Button so show it again.
+                                    this.onRunTurtle();
+                                    showedStopButton = true;
+                                }
                                 tur.running = true;
                                 this.runFromBlock(this, turtle, startBlocks[b], 0, env);
                             }
@@ -2386,6 +2437,88 @@ class Logo {
         return this.runningLilypond || this.runningAbc || this.runningMxml || this.runningMIDI;
     }
 
+    _resetExportSteps() {
+        this._exportSteps = [];
+        this._exportClock = {};
+        this._exportTime = 0;
+        this._exportStepsPending = false;
+    }
+
+    /**
+     * Queues the next block of a turtle during a notation export at the time
+     * it would run at when the project plays: after the waits it has taken
+     * since its last step and never before its notes end. Steps run earliest
+     * first, so voices meet each other's events, names and syncs where they
+     * do when the project plays.
+     *
+     * @param {number} turtle - Index of the turtle.
+     * @param {number} blk - Index of the block to run.
+     * @param {number} isflow
+     * @param {*} receivedArg
+     * @returns {void}
+     */
+    _queueExportStep(turtle, blk, isflow, receivedArg) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const time = Math.max(
+            tur.singer.turtleTime,
+            (this._exportClock[turtle] || 0) + tur.waitTime / 1000
+        );
+        this._exportClock[turtle] = time;
+        tur.doWait(0);
+
+        const steps = this._exportSteps;
+        let i = steps.length;
+        while (i > 0 && steps[i - 1].time > time) i--;
+        steps.splice(i, 0, {
+            time,
+            turtle,
+            blk,
+            isflow,
+            receivedArg,
+            generation: tur.runGeneration
+        });
+
+        if (!this._exportStepsPending) this._scheduleExportSteps();
+    }
+
+    _scheduleExportSteps() {
+        const generation = this.runGeneration;
+        this._exportStepsPending = true;
+        this._timerManager.setGuardedTimeout(
+            () => this._runExportSteps(),
+            0,
+            () => this.stopTurtle || this.runGeneration !== generation
+        );
+    }
+
+    /**
+     * Runs up to _EXPORT_YIELD_AFTER_SYNC_RUNS queued export steps, then
+     * yields to the browser if any are left.
+     *
+     * @returns {void}
+     */
+    _runExportSteps() {
+        let count = this._EXPORT_YIELD_AFTER_SYNC_RUNS;
+        try {
+            while (count-- > 0 && this._exportSteps.length > 0 && !this.stopTurtle) {
+                const step = this._exportSteps.shift();
+                if (this.turtles.ithTurtle(step.turtle).runGeneration === step.generation) {
+                    this._exportTime = step.time;
+                    this.runFromBlockNow(
+                        this,
+                        step.turtle,
+                        step.blk,
+                        step.isflow,
+                        step.receivedArg
+                    );
+                }
+            }
+        } finally {
+            this._exportStepsPending = false;
+            if (this._exportSteps.length > 0 && !this.stopTurtle) this._scheduleExportSteps();
+        }
+    }
+
     /**
      * Schedules execution of block `blk` after the turtle's current delay.
      *
@@ -2413,20 +2546,9 @@ class Logo {
         this.receivedArg = receivedArg;
         const tur = logo.turtles.ithTurtle(turtle);
 
-        // Synchronous fast path for notation exports; yield every 100 transitions.
+        // Notation exports skip the delays but keep the order the project plays in.
         if (logo._exportingNotation) {
-            logo._syncCounter++;
-            if (logo._syncCounter >= logo._EXPORT_YIELD_AFTER_SYNC_RUNS) {
-                logo._syncCounter = 0;
-                const generation = tur.runGeneration;
-                logo._timerManager.setGuardedTimeout(
-                    () => logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg),
-                    0,
-                    () => logo.stopTurtle || tur.runGeneration !== generation
-                );
-            } else {
-                logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
-            }
+            logo._queueExportStep(turtle, blk, isflow, receivedArg);
             return;
         }
 
@@ -2459,17 +2581,20 @@ class Logo {
                     tur._transportTime + delay / 1000,
                     logo.synth.transport.seconds
                 );
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur._transportEventId = logo.synth.transport.schedule(audioContextTime => {
                     const tur2 = logo.activity.turtles.ithTurtle(turtle);
+                    if (logo.stopTurtle || (tur2 && tur2.runGeneration !== generation)) {
+                        return;
+                    }
                     tur2._transportTime = logo.synth.transport.getSecondsAtTime(audioContextTime);
                     tur2._transportEventId = null;
                     tur2.delayParameters = null;
-                    if (!logo.stopTurtle) {
-                        logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
-                    }
+                    logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                 }, transportTime);
             } else {
+                const generation = tur.runGeneration;
                 tur.delayParameters = { blk: blk, flow: isflow, arg: receivedArg };
                 tur.delayTimeout = logo._timerManager.setGuardedTimeout(
                     () => {
@@ -2482,7 +2607,7 @@ class Logo {
                         logo.runFromBlockNow(logo, turtle, blk, isflow, receivedArg);
                     },
                     delay,
-                    () => logo.stopTurtle
+                    () => logo.stopTurtle || tur.runGeneration !== generation
                 );
             }
         }
@@ -3076,7 +3201,7 @@ class Logo {
         // ensured that the turtle is really finished running
         // yet. Hence the timeout.
         const __checkCompletionState = () => {
-            if (logo._exportNotationFinished) {
+            if (logo._exportNotationFinished || logo._exportSteps.length > 0) {
                 return;
             }
 

@@ -284,10 +284,27 @@ const setupActivityRecorder = activityInstance => {
             start.classList.remove("recording");
 
             const showAlert = message => {
-                if (window.MBDialog && typeof window.MBDialog.alert === "function") {
-                    window.MBDialog.alert(message, _("Save recording"));
-                } else {
-                    alert(message);
+                try {
+                    if (window.MBDialog && typeof window.MBDialog.alert === "function") {
+                        Promise.resolve(window.MBDialog.alert(message, _("Save recording"))).catch(
+                            alertError => {
+                                if (
+                                    typeof ErrorHandler !== "undefined" &&
+                                    ErrorHandler.recoverable
+                                ) {
+                                    ErrorHandler.recoverable(alertError, {
+                                        operation: "saveRecordingAlert"
+                                    });
+                                }
+                            }
+                        );
+                    } else {
+                        alert(message);
+                    }
+                } catch (alertError) {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(alertError, { operation: "saveRecordingAlert" });
+                    }
                 }
             };
 
@@ -315,38 +332,58 @@ const setupActivityRecorder = activityInstance => {
             cleanupStreams({ preserveDisplayStream: activeMode === "screen" });
 
             const finalizeSave = filename => {
-                if (filename === null || filename === undefined || filename.trim() === "") {
-                    showAlert(_("File save canceled"));
+                try {
+                    if (filename === null || filename === undefined || filename.trim() === "") {
+                        showAlert(_("File save canceled"));
+                        return;
+                    }
+
+                    try {
+                        const url = URL.createObjectURL(blob);
+                        const downloadLink = document.createElement("a");
+                        downloadLink.href = url;
+                        downloadLink.download = `${filename}.webm`;
+                        document.body.appendChild(downloadLink);
+                        downloadLink.click();
+                        URL.revokeObjectURL(url);
+                        document.body.removeChild(downloadLink);
+
+                        that.textMsg(_("Recording stopped. File saved."));
+                    } catch (saveError) {
+                        if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                            ErrorHandler.recoverable(saveError, { operation: "saveRecordingFile" });
+                        }
+                        showAlert(_("Could not save recording."));
+                    }
+                } finally {
                     flag = 0;
                     isExecuting = false;
                     recording();
-                    return;
                 }
-
-                const url = URL.createObjectURL(blob);
-                const downloadLink = document.createElement("a");
-                downloadLink.href = url;
-                downloadLink.download = `${filename}.webm`;
-                document.body.appendChild(downloadLink);
-                downloadLink.click();
-                URL.revokeObjectURL(url);
-                document.body.removeChild(downloadLink);
-
-                that.textMsg(_("Recording stopped. File saved."));
-                flag = 0;
-                isExecuting = false;
-                recording();
             };
 
             // Single save flow: prefer MBDialog, fall back to native prompt
             if (window.MBDialog && typeof window.MBDialog.prompt === "function") {
-                window.MBDialog.prompt({
-                    title: _("Save recording"),
-                    message: _("Filename:"),
-                    defaultValue: _("recording"),
-                    okText: _("Save"),
-                    cancelText: _("Cancel")
-                }).then(result => finalizeSave(result));
+                const handlePromptFailure = error => {
+                    if (typeof ErrorHandler !== "undefined" && ErrorHandler.recoverable) {
+                        ErrorHandler.recoverable(error, { operation: "saveRecordingPrompt" });
+                    }
+                    finalizeSave(null);
+                };
+
+                try {
+                    Promise.resolve(
+                        window.MBDialog.prompt({
+                            title: _("Save recording"),
+                            message: _("Filename:"),
+                            defaultValue: _("recording"),
+                            okText: _("Save"),
+                            cancelText: _("Cancel")
+                        })
+                    ).then(result => finalizeSave(result), handlePromptFailure);
+                } catch (error) {
+                    handlePromptFailure(error);
+                }
             } else {
                 const filename = window.prompt(_("Enter file name"));
                 finalizeSave(filename);

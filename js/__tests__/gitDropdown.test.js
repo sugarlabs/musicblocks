@@ -1353,6 +1353,220 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
     });
 
+    // ── 7. SVG Icon Rendering ────────────────────────────────────────────────
+    describe("SVG icon rendering (_parseSVG)", () => {
+        afterEach(() => {
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
+        });
+
+        test("returns an SVG element, not a string or plain HTML element", () => {
+            const svgStr =
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">' +
+                '<path d="M210.3,56.34l-80-24"/></svg>';
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el).toBeInstanceOf(Element);
+            expect(el.tagName.toLowerCase()).toBe("svg");
+            expect(el.namespaceURI).toBe("http://www.w3.org/2000/svg");
+        });
+
+        test("preserves SVG child elements as real DOM nodes", () => {
+            const svgStr =
+                '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/>' +
+                '<path d="M12 9v4l3 2"/></svg>';
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el.children.length).toBe(2);
+            expect(el.children[0].tagName.toLowerCase()).toBe("circle");
+            expect(el.children[1].tagName.toLowerCase()).toBe("path");
+        });
+
+        test("preserves SVG attributes on the returned element", () => {
+            const svgStr =
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white">' +
+                "<path/></svg>";
+            const el = gitDropdown._parseSVG(svgStr);
+
+            expect(el.getAttribute("viewBox")).toBe("0 0 256 256");
+            expect(el.getAttribute("fill")).toBe("white");
+        });
+
+        test("each node icon in the rendered history panel is an SVG DOM element", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(3);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.tagName.toLowerCase()).toBe("svg");
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+
+        test("Undo and Go back button icons are each SVG DOM elements", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const clearBtn = document.querySelector(".git-tt-clear-btn");
+            expect(clearBtn).not.toBeNull();
+            const clearSvg = clearBtn.querySelector("svg");
+            expect(clearSvg).not.toBeNull();
+            expect(clearSvg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+
+            const goBtns = document.querySelectorAll(".git-tt-go-btn");
+            expect(goBtns.length).toBeGreaterThanOrEqual(1);
+            goBtns.forEach(btn => {
+                const svg = btn.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+
+        test("exercises all seven rotating icon variants", () => {
+            const commits = Array.from({ length: 8 }, (_, i) => ({
+                sha: `sha-${i}`,
+                message: `Commit ${i}`,
+                date: new Date(2026, 9, 24 - i).toISOString()
+            }));
+            gitDropdown._renderHistoryPanel(commits);
+
+            const nodes = document.querySelectorAll(".git-tt-node");
+            expect(nodes.length).toBe(9);
+            nodes.forEach(node => {
+                const svg = node.querySelector("svg");
+                expect(svg).not.toBeNull();
+                expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+            });
+        });
+    });
+
+    // ── 8. Dropdown Items Rendering ───────────────────────────────────────────
+    describe("History panel dropdown items", () => {
+        afterEach(() => {
+            const closeBtn = document.querySelector(".git-tt-frame .wftButton.close");
+            if (closeBtn) closeBtn.click();
+        });
+
+        test("renders the correct number of stops (commits + origin flag)", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const stops = document.querySelectorAll(".git-tt-stop");
+            expect(stops.length).toBe(3);
+        });
+
+        test("displays all commit messages in order", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Intro", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const msgs = [...document.querySelectorAll(".git-tt-msg")];
+            expect(msgs[0].textContent).toContain("Chorus");
+            expect(msgs[1].textContent).toContain("Verse");
+            expect(msgs[2].textContent).toContain("Intro");
+        });
+
+        test("marks the first (newest) commit as 'now' with YOU ARE HERE badge", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            const nowStops = document.querySelectorAll(".now-stop");
+            expect(nowStops.length).toBe(1);
+            expect(nowStops[0].querySelector(".git-tt-you-here").textContent).toBe("YOU ARE HERE");
+        });
+
+        test("shows 'Undo my changes' on the current commit and 'Go back' on others", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" }
+            ]);
+
+            expect(document.querySelectorAll(".git-tt-clear-btn").length).toBe(1);
+            expect(document.querySelectorAll(".git-tt-go-btn").length).toBeGreaterThanOrEqual(1);
+        });
+
+        test("renders the origin flag with 'Where your project started'", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const flags = document.querySelectorAll(".git-tt-flag-note");
+            expect(flags.length).toBe(1);
+            expect(flags[0].textContent).toBe("The very beginning");
+        });
+
+        test("filters out infrastructure commits (metaData/projectData)", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Add metaData.json", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Add projectData.json", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const msgs = [...document.querySelectorAll(".git-tt-msg")].map(el => el.textContent);
+            expect(msgs.some(m => m.includes("Chorus"))).toBe(true);
+            expect(msgs.some(m => m.includes("metaData"))).toBe(false);
+            expect(msgs.some(m => m.includes("projectData"))).toBe(false);
+        });
+
+        test("shows 'Sync Pending' badge on offline draft commits", () => {
+            gitDropdown._renderHistoryPanel([
+                {
+                    sha: null,
+                    message: "Offline save",
+                    date: "2026-10-25T10:00:00Z",
+                    _pending: true
+                },
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const badges = document.querySelectorAll(".git-tt-sync-pending-badge");
+            expect(badges.length).toBe(1);
+            expect(badges[0].textContent).toContain("Sync Pending");
+        });
+
+        test("shows 'Latest' badge on the first non-pending commit", () => {
+            gitDropdown._renderHistoryPanel([
+                {
+                    sha: null,
+                    message: "Offline save",
+                    date: "2026-10-25T10:00:00Z",
+                    _pending: true
+                },
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" }
+            ]);
+
+            const badges = document.querySelectorAll(".git-tt-latest-badge");
+            expect(badges.length).toBe(1);
+            expect(badges[0].textContent).toBe("Latest");
+        });
+
+        test("alternates stops between left and right sides", () => {
+            gitDropdown._renderHistoryPanel([
+                { sha: "sha-1", message: "Chorus", date: "2026-10-24T10:00:00Z" },
+                { sha: "sha-2", message: "Verse", date: "2026-10-23T10:00:00Z" },
+                { sha: "sha-3", message: "Intro", date: "2026-10-22T10:00:00Z" }
+            ]);
+
+            const stops = document.querySelectorAll(".git-tt-stop");
+            expect(stops[0].classList.contains("right")).toBe(true);
+            expect(stops[1].classList.contains("left")).toBe(true);
+            expect(stops[2].classList.contains("right")).toBe(true);
+        });
+    });
+
     describe("Git dialog and toast translations", () => {
         const identity = global._;
         let toast;

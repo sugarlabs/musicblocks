@@ -38,6 +38,23 @@
  */
 
 const SamplerUI = {
+    _formatRecordedSampleName(url) {
+        if (
+            typeof SamplerBlocks !== "undefined" &&
+            typeof SamplerBlocks.formatRecordedSampleName === "function"
+        ) {
+            return SamplerBlocks.formatRecordedSampleName(url);
+        }
+        if (typeof url === "string" && url.startsWith("data:")) {
+            let hash = 2166136261;
+            for (let i = 0; i < url.length; i++) {
+                hash ^= url.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return `Recorded Audio ${(hash >>> 0).toString(16).padStart(8, "0")}`;
+        }
+        return `Recorded Audio ${url}`;
+    },
     /**
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
@@ -160,6 +177,7 @@ const SamplerUI = {
                 }
 
                 if (tunerOn) {
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -233,8 +251,10 @@ const SamplerUI = {
             };
 
             let tunerOn = false;
+            let tunerAttempt = 0;
 
             const stopTuner = () => {
+                tunerAttempt++;
                 if (tunerOn) {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();
@@ -625,15 +645,21 @@ const SamplerUI = {
                     }
                     try {
                         const url = await this.activity.logo.synth.stopRecording();
-                        if (url) {
-                            this.recordingURL = url;
+                        const recordedURL =
+                            (this.activity &&
+                                this.activity.logo &&
+                                this.activity.logo.synth &&
+                                this.activity.logo.synth.audioDataURL) ||
+                            url;
+                        if (recordedURL) {
+                            this.recordingURL = recordedURL;
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
-                                this.sampleData = url;
-                                this.sampleName = `Recorded Audio ${url}`;
+                                this.sampleData = recordedURL;
+                                this.sampleName = SamplerUI._formatRecordedSampleName(recordedURL);
                                 this._isRecordedSample = true;
                             }
                             if (this._playbackBtn && this._playbackBtn.classList) {
@@ -663,17 +689,14 @@ const SamplerUI = {
                 stopTuner();
                 const img = this._playbackBtn.getElementsByTagName("img")[0];
                 if (!this.playback) {
-                    if (
-                        this.activity &&
-                        this.activity.logo &&
-                        this.activity.logo.synth &&
-                        this.activity.logo.synth.audioURL
-                    ) {
-                        this.recordingURL = this.activity.logo.synth.audioURL;
+                    const synth = this.activity && this.activity.logo && this.activity.logo.synth;
+                    const recordedURL = synth && (synth.audioDataURL || synth.audioURL);
+                    if (recordedURL) {
+                        this.recordingURL = recordedURL;
                     }
                     if (this.recordingURL) {
                         this.sampleData = this.recordingURL;
-                        this.sampleName = `Recorded Audio ${this.recordingURL}`;
+                        this.sampleName = SamplerUI._formatRecordedSampleName(this.recordingURL);
                         this._isRecordedSample = true;
                         // Selecting a recording invalidates any file read still in flight.
                         this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
@@ -725,6 +748,7 @@ const SamplerUI = {
 
                 if (!tunerOn) {
                     tunerOn = true;
+                    const attempt = ++tunerAttempt;
 
                     const samplerCanvas = docByClass("samplerCanvas")[0];
                     if (samplerCanvas) {
@@ -797,10 +821,37 @@ const SamplerUI = {
 
                     this.widgetWindow.getWidgetBody().appendChild(tunerContainer);
 
-                    await this.tuner.startTuner(this.pitchName);
-                    activity.textMsg(_("Tuner started."), 3000);
+                    try {
+                        await this.tuner.startTuner(this.pitchName);
+                        if (attempt === tunerAttempt) {
+                            activity.textMsg(_("Tuner started."), 3000);
+                        }
+                    } catch (err) {
+                        // A new start attempt has begun, so don't change the current tuner state.
+                        if (attempt !== tunerAttempt) {
+                            return;
+                        }
+                        // If the microphone is not available, close the tuner so it can start fresh next time.
+                        if (err && err.name === "NotAllowedError") {
+                            activity.errorMsg(_("Microphone access denied."));
+                        } else {
+                            activity.errorMsg(
+                                _("Microphone access failed: %s").replace(
+                                    /%s/g,
+                                    (err && err.message) || ""
+                                )
+                            );
+                        }
+                        tunerOn = false;
+                        tunerContainer.remove();
+                        this.tunerSegments = [];
+                        if (samplerCanvas) {
+                            samplerCanvas.style.display = "block";
+                        }
+                    }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -834,6 +885,7 @@ const SamplerUI = {
                 const tunerContainer = docById("tunerContainer");
                 if (tunerContainer) {
                     tunerContainer.remove();
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
