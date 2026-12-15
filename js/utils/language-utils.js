@@ -58,6 +58,9 @@ function normalizeLanguageCode(language) {
     // A one-character subtag starts an extension or private use (-u-, -x-), so
     // nothing from there on names a script or region.
     const [base, ...subtags] = language.replace(/-[a-z0-9](-.*)?$/i, "").split("-");
+    if (base.toLowerCase() === "en" && subtags.some(tag => tag.toLowerCase() === "gb")) {
+        return "en_GB";
+    }
     if (base.toLowerCase() === "zh") {
         const traditional = subtags.some(tag => TRADITIONAL_CHINESE_SUBTAGS.has(tag.toLowerCase()));
         return traditional ? "zh_TW" : "zh_CN";

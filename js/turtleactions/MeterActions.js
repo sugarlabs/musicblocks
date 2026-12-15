@@ -93,11 +93,13 @@ function setupMeterActions(activity) {
             // The meter wheel caps the beat count at 16, and the Rhythm
             // Ruler counts off one timeout per beat — an unbounded count
             // (a power block can produce 1e308, which is finite) would
-            // hang the tab there. Counts outside 1..16 fall back to the
-            // default meter; in-range counts go through the shared
-            // clamp utility.
+            // hang the tab there. Fractional counts and counts outside
+            // 1..16 fall back to the default meter; in-range counts go
+            // through the shared clamp utility.
             const beatsPerMeasure =
-                beatCount < 1 || beatCount > 16 ? 4 : clampNumber(beatCount, 1, 16, 4);
+                !Number.isInteger(beatCount) || beatCount < 1 || beatCount > 16
+                    ? 4
+                    : clampNumber(beatCount, 1, 16, 4);
             let noteValuePerBeat =
                 !Number.isFinite(noteValue) || noteValue <= 0 ? 4 : 1 / noteValue;
             // 1 / noteValue overflows to Infinity for a denormal note

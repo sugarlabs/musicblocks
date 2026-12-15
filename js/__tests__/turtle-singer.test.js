@@ -29,6 +29,7 @@ global.saveMeterState = saveMeterState;
 global.restoreMeterState = restoreMeterState;
 
 const Singer = require("../turtle-singer");
+const { frequencyToPitch: realFrequencyToPitch } = require("../utils/musicutils-pitch");
 const setupRhythmActions = require("../turtleactions/RhythmActions");
 
 const mockGlobals = {
@@ -1245,6 +1246,28 @@ describe("killAllVoices lifecycle safety", () => {
     });
 });
 
+const NOTE_HISTORY_CASES = [
+    ["both notes set", ["G4", 4], ["F4", 4]],
+    ["no notes played yet", null, null],
+    ["only a last note", ["G4", 4], null]
+];
+
+// Counted flows: one that plays notes, one that plays nothing, and one that
+// reports an error part way through and then returns normally.
+const countedFlows = (singer, errorMsg) => ({
+    "steps up to B4": () => {
+        singer.lastNotePlayed = ["B4", 4];
+        singer.previousNotePlayed = ["A4", 4];
+    },
+    "plays nothing": () => {},
+    "reports an error and returns": () => {
+        singer.lastNotePlayed = ["A4", 4];
+        errorMsg("counting failed");
+    }
+});
+
+const NOTE_HISTORY_FLOWS = ["steps up to B4", "plays nothing", "reports an error and returns"];
+
 describe("numberOfNotes — state restoration and tally logic", () => {
     let turtleMock;
     let activityMock;
@@ -1309,6 +1332,53 @@ describe("numberOfNotes — state restoration and tally logic", () => {
         expect(turtleMock.painter.doSetXY).toHaveBeenCalledWith(10, 20);
         expect(turtleMock.painter.doSetHeading).toHaveBeenCalledWith(90);
         expect(turtleMock.painter.penState).toBe(true);
+    });
+
+    describe.each(NOTE_HISTORY_CASES)("note history with %s", (_label, last, previous) => {
+        test.each(NOTE_HISTORY_FLOWS)(
+            "should restore lastNotePlayed and previousNotePlayed when the counted flow %s",
+            flow => {
+                turtleMock.singer.lastNotePlayed = last;
+                turtleMock.singer.previousNotePlayed = previous;
+                const errorMsg = jest.fn();
+                logoMock.runFromBlockNow = jest.fn(countedFlows(turtleMock.singer, errorMsg)[flow]);
+
+                Singer.numberOfNotes(logoMock, 0, 123);
+
+                expect(logoMock.runFromBlockNow).toHaveBeenCalled();
+                expect(turtleMock.singer.lastNotePlayed).toEqual(last);
+                expect(turtleMock.singer.previousNotePlayed).toEqual(previous);
+            }
+        );
+    });
+
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        turtleMock.singer.lastNotePlayed = ["G4", 4];
+        turtleMock.singer.lastNoteTransposition = 0;
+        turtleMock.singer.lastNoteScalarTransposition = 0;
+        logoMock.runFromBlockNow = jest.fn(() => {
+            turtleMock.singer.lastNotePlayed = ["G4", 4];
+            turtleMock.singer.lastNoteTransposition = 2;
+            turtleMock.singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(turtleMock.singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(turtleMock.singer.lastNoteTransposition).toBe(0);
+        expect(turtleMock.singer.lastNoteScalarTransposition).toBe(0);
+    });
+
+    test("should leave the note history alone for an empty clamp", () => {
+        turtleMock.singer.lastNotePlayed = ["G4", 4];
+        turtleMock.singer.previousNotePlayed = null;
+        logoMock.runFromBlockNow = jest.fn();
+
+        expect(Singer.numberOfNotes(logoMock, 0, null)).toBe(0);
+
+        expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
+        expect(turtleMock.singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(turtleMock.singer.previousNotePlayed).toBeNull();
     });
 
     test("should restore pen state when pen starts down and keep pen up during position restore", () => {
@@ -1881,6 +1951,53 @@ describe("noteCounter regression behavior", () => {
         expect(singer.previousTurtleTime).toBe(originalPrevTime);
     });
 
+    describe.each(NOTE_HISTORY_CASES)("note history with %s", (_label, last, previous) => {
+        test.each(NOTE_HISTORY_FLOWS)(
+            "should restore lastNotePlayed and previousNotePlayed when the counted flow %s",
+            flow => {
+                singer.lastNotePlayed = last;
+                singer.previousNotePlayed = previous;
+                const errorMsg = jest.fn();
+                activityMock.logo.runFromBlockNow = jest.fn(countedFlows(singer, errorMsg)[flow]);
+
+                Singer.noteCounter(logoMock, 0, 1);
+
+                expect(activityMock.logo.runFromBlockNow).toHaveBeenCalled();
+                expect(singer.lastNotePlayed).toEqual(last);
+                expect(singer.previousNotePlayed).toEqual(previous);
+            }
+        );
+    });
+
+    test("should restore the last note's transposition after counting a transposed note", () => {
+        singer.lastNotePlayed = ["G4", 4];
+        singer.lastNoteTransposition = 0;
+        singer.lastNoteScalarTransposition = 0;
+        activityMock.logo.runFromBlockNow = jest.fn(() => {
+            singer.lastNotePlayed = ["G4", 4];
+            singer.lastNoteTransposition = 2;
+            singer.lastNoteScalarTransposition = 1;
+        });
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(singer.lastNoteTransposition).toBe(0);
+        expect(singer.lastNoteScalarTransposition).toBe(0);
+    });
+
+    test("should leave the note history alone for an empty clamp", () => {
+        singer.lastNotePlayed = ["G4", 4];
+        singer.previousNotePlayed = null;
+        activityMock.logo.runFromBlockNow = jest.fn();
+
+        expect(Singer.noteCounter(logoMock, 0, null)).toBe(0);
+
+        expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+        expect(singer.lastNotePlayed).toEqual(["G4", 4]);
+        expect(singer.previousNotePlayed).toBeNull();
+    });
+
     test("should push and pop justCounting correctly", () => {
         const originalLength = singer.justCounting.length;
         Singer.noteCounter(logoMock, 0, 1);
@@ -2416,6 +2533,130 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         const allEvents = getScheduledEvents();
         expect(allEvents).toHaveLength(2);
         expect(activityMock.logo.synth.trigger.mock.calls[1][6]).toBe(true);
+    });
+
+    test("a tie spanning a tempo change schedules one sound with both tempo durations", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+        singer.bpm.push(60);
+        seedNoteBlock(singer, "note2", "C", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.75);
+        expect(turtleMock.doWait).toHaveBeenCalledWith(0.75);
+        expect(activityMock.logo.dispatchTurtleSignals).toHaveBeenCalledWith(
+            0,
+            0.75,
+            "note2",
+            0.25
+        );
+    });
+
+    test("staccato across a tempo change uses its onset tempo", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        singer.staccato = [32];
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        singer.bpm.push(60);
+        seedNoteBlock(singer, "note2", "C", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(1 / 32);
+        expect(turtleMock.doWait).toHaveBeenCalledWith(0.75);
+    });
+
+    test("a mismatched tied note schedules its graphics after the pending note", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+        seedNoteBlock(singer, "note2", "D", 4, 4);
+        singer.inNoteBlock = ["note2"];
+        Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+        expect(activityMock.logo.dispatchTurtleSignals).toHaveBeenCalledWith(0, 0.5, "note2", 0.25);
+    });
+
+    test.each(["C", "D"])(
+        "a sustained note crossing two tempo changes and ending on %s",
+        lastPitch => {
+            Singer.RhythmActions.doTie(0, "outerTie");
+            for (const [blk, bpm] of [
+                ["note1", 120],
+                ["note2", 60],
+                ["note3", 90]
+            ]) {
+                seedNoteBlock(singer, blk, blk === "note3" ? lastPitch : "C");
+                if (blk === "note2") {
+                    Object.assign(activityMock.blocks.blockList, {
+                        note2: {
+                            name: "newnote",
+                            abcTempoContinuation: true,
+                            connections: ["before", null, null, "after"]
+                        },
+                        before: { name: "hidden", connections: ["tempo1", "note2"] },
+                        after: { name: "hidden", connections: ["note2", "tempo2"] },
+                        tempo1: { name: "setbpm3" },
+                        tempo2: { name: "setbpm3", connections: ["after", null, null, "endTempo"] },
+                        endTempo: { name: "hidden", connections: ["tempo2", "note3"] },
+                        note3: { name: "newnote" }
+                    });
+                }
+                singer.bpm.push(bpm);
+                singer.inNoteBlock = [blk];
+                Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+            }
+
+            const expected = lastPitch === "C" ? 1 / 4 + 1 / 2 + 1 / 3 : 1 / 4 + 1 / 2;
+            expect(getScheduledEvents()).toHaveLength(1);
+            expect(getScheduledEvents()[0].beatValue).toBeCloseTo(expected);
+            expect(singer.turtleTime).toBeCloseTo(expected);
+        }
+    );
+
+    test("ordinary ties separated by tempo blocks retain pairwise playback", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const blk of ["note1", "note2", "note3", "note4"]) {
+            seedNoteBlock(singer, blk, "C", 4, 4);
+        }
+        Object.assign(activityMock.blocks.blockList, {
+            note2: { name: "newnote", connections: ["before", null, null, "after"] },
+            before: { name: "hidden", connections: ["tempo1", "note2"] },
+            after: { name: "hidden", connections: ["note2", "tempo2"] },
+            tempo1: { name: "setbpm3" },
+            tempo2: { name: "setbpm3", connections: ["after", null, null, "endTempo"] },
+            endTempo: { name: "hidden", connections: ["tempo2", "note3"] },
+            note3: { name: "newnote" }
+        });
+        for (const blk of ["note1", "note2", "note3", "note4"]) {
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        expect(getScheduledEvents()).toHaveLength(2);
+        expect(getScheduledEvents().map(event => event.beatValue)).toEqual([0.5, 0.5]);
+    });
+
+    test("tie cleanup uses the tempo saved with its deferred note", () => {
+        let cleanup;
+        activityMock.logo.setTurtleListener = jest.fn((_, __, listener) => {
+            cleanup = listener;
+        });
+        Singer.RhythmActions.doTie(0, "outerTie");
+        seedNoteBlock(singer, "note1", "C", 4, 4);
+        singer.inNoteBlock = ["note1"];
+        Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+        singer.bpm.push(60);
+        cleanup();
+
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.25);
+        expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
@@ -2983,6 +3224,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
         turtleMock.singer.bpm = [90];
         turtleMock.singer.synthVolume = { piano: [50, 20] };
 
+        turtleMock.singer.keySignature = "F major";
+
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
 
         expect(activityMock.logo.notationMIDI).toHaveBeenCalledWith(
@@ -2993,7 +3236,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            { note: 20, drums: {} }
+            { note: 20, drums: {} },
+            "F major"
         );
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith(["C4"], 4, 0, -1, []);
     });
@@ -3048,10 +3292,75 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            expect.any(Object)
+            expect.any(Object),
+            "C major"
         );
         // The other notations read frequencies themselves.
         expect(activityMock.logo.updateNotation).toHaveBeenCalledWith([450], 4, 0, -1, []);
+    });
+
+    test("applies harmonic partial to a Hertz frequency", () => {
+        const blk = "harmonicHertzBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["A"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [39] };
+        turtleMock.singer.noteHertz = { [blk]: [450] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [1] };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[0, 1]];
+        turtleMock.singer.suppressOutput = false;
+
+        const savedFrequencyToPitch = global.frequencyToPitch;
+        global.frequencyToPitch = realFrequencyToPitch;
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.frequencyToPitch = savedFrequencyToPitch;
+        }
+
+        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(900);
+    });
+
+    test("applies harmonic partial to a cents-derived frequency", () => {
+        const blk = "harmonicCentsBlk";
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["A"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [50] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [1] };
+        turtleMock.singer.instrumentNames = ["piano"];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.bpm = [90];
+        turtleMock.singer.inHarmonic = ["harmonicBlk"];
+        turtleMock.singer.partials = [[0, 1]];
+        turtleMock.singer.suppressOutput = false;
+
+        const savedGetNote = global.getNote;
+        const savedFrequencyToPitch = global.frequencyToPitch;
+        const savedPitchToFrequency = global.pitchToFrequency;
+
+        global.frequencyToPitch = realFrequencyToPitch;
+        global.getNote = jest.fn((pitch, octave) => [pitch, octave]);
+        global.pitchToFrequency = jest.fn((pitch, octave, cents) => {
+            return 440 * Math.pow(2, cents / 1200);
+        });
+
+        try {
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        } finally {
+            global.getNote = savedGetNote;
+            global.frequencyToPitch = savedFrequencyToPitch;
+            global.pitchToFrequency = savedPitchToFrequency;
+        }
+
+        expect(activityMock.logo.synth.trigger.mock.calls[0][1]).toBe(904);
     });
 
     test("does not add a courtesy natural to a hertz note in a chord with its sharp", () => {
@@ -3174,7 +3483,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
 
@@ -3241,7 +3551,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
 
@@ -3270,7 +3581,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 90,
                 "piano",
                 [4, 4],
-                { note: 100, drums: {} }
+                { note: 100, drums: {} },
+                "C major"
             );
         });
     });
@@ -3313,7 +3625,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
                 recorded,
                 "piano",
                 [6, 8],
-                expect.any(Object)
+                expect.any(Object),
+                "C major"
             );
         }
     );
@@ -3374,7 +3687,8 @@ describe("processNote notation and MIDI emission guards against non-positive dur
             90,
             "piano",
             [4, 4],
-            { note: 70, drums: { "kick drum": 90, "snare drum": DEFAULTVOLUME } }
+            { note: 70, drums: { "kick drum": 90, "snare drum": DEFAULTVOLUME } },
+            "C major"
         );
     });
 
