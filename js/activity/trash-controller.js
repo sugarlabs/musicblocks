@@ -81,6 +81,40 @@ class TrashController {
     }
 
     /**
+     * Permanently clears all trashed blocks and previews from the trash can
+     * and hides the trash panel.
+     */
+    emptyTrash() {
+        const activity = this.activity;
+        if (this._isTrashEmpty()) {
+            activity.textMsg(_("Trash can is empty."), 3000);
+            return;
+        }
+
+        activity.blocks.trashStacks.length = 0;
+        if (activity.blocks.trashPreviews) {
+            Object.keys(activity.blocks.trashPreviews).forEach(key => {
+                delete activity.blocks.trashPreviews[key];
+            });
+        }
+
+        this._hideTrashPreviewPopup();
+        if (this._trashViewClickHandler) {
+            document.removeEventListener("click", this._trashViewClickHandler);
+            this._trashViewClickHandler = null;
+        }
+        if (window.jQuery) {
+            window.jQuery("#trashView .tooltipped").tooltip("remove");
+        }
+        const trashView = document.getElementById("trashView");
+        if (trashView) {
+            trashView.classList.add("hidden");
+        }
+
+        activity.textMsg(_("Trash emptied."), 3000);
+    }
+
+    /**
      * Restores a specific block (and its drag group) from the trash by id.
      * @param {number} blockId
      */
@@ -311,8 +345,31 @@ class TrashController {
         restoreLastIcon.setAttribute("aria-label", _("Restore last item"));
         restoreAllIcon.setAttribute("aria-label", _("Restore all items"));
 
+        const emptyTrashIcon = document.createElement("button");
+        emptyTrashIcon.id = "emptyTrashIcon";
+        emptyTrashIcon.type = "button";
+        emptyTrashIcon.classList.add("restore-control", "empty-trash-icon", "tooltipped");
+        emptyTrashIcon.setAttribute("data-tooltip", _("Empty trash"));
+        emptyTrashIcon.setAttribute("data-position", "bottom");
+        emptyTrashIcon.setAttribute("aria-label", _("Empty trash"));
+        const emptyTrashIconInner = document.createElement("i");
+        emptyTrashIconInner.className = "material-icons md-48";
+        emptyTrashIconInner.textContent = "delete_forever";
+        emptyTrashIcon.appendChild(emptyTrashIconInner);
+        emptyTrashIcon.addEventListener("click", () => {
+            if (
+                typeof window !== "undefined" &&
+                typeof window.confirm === "function" &&
+                !window.confirm(_("Permanently empty the trash?"))
+            ) {
+                return;
+            }
+            this.emptyTrash();
+        });
+
         buttonContainer.appendChild(restoreLastIcon);
         buttonContainer.appendChild(restoreAllIcon);
+        buttonContainer.appendChild(emptyTrashIcon);
         trashView.appendChild(buttonContainer);
 
         // Render trash items
@@ -454,6 +511,7 @@ const setupTrashController = activity => {
 
     activity.restoreTrash = () => controller.restoreTrash();
     activity.restoreTrashPop = () => controller.restoreLastFromTrash();
+    activity.emptyTrash = () => controller.emptyTrash();
     activity._restoreTrashById = blockId => controller.restoreTrashById(blockId);
     activity._renderTrashView = () => controller.renderTrashView();
     activity._showTrashPreviewPopup = (imgSrc, event) =>

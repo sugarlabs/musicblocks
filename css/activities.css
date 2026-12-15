@@ -469,7 +469,8 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 }
 
 #restoreLastIcon,
-#restoreAllIcon {
+#restoreAllIcon,
+#emptyTrashIcon {
     display: flex;
     align-items: center;
     justify-content: center;

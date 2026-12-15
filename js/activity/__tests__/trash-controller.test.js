@@ -424,10 +424,12 @@ describe("TrashController.renderTrashView", () => {
         expect(trashView.querySelectorAll(".trash-item").length).toBe(2);
         expect(document.getElementById("restoreLastIcon")).not.toBeNull();
         expect(document.getElementById("restoreAllIcon")).not.toBeNull();
+        expect(document.getElementById("emptyTrashIcon")).not.toBeNull();
         expect(document.getElementById("restoreLastIcon").dataset.tooltip).toBe(
             "Restore last item"
         );
         expect(document.getElementById("restoreAllIcon").dataset.tooltip).toBe("Restore all items");
+        expect(document.getElementById("emptyTrashIcon").dataset.tooltip).toBe("Empty trash");
     });
 
     test("initializes restore controls with the standard toolbar tooltip", () => {
@@ -555,6 +557,7 @@ describe("setupTrashController", () => {
         expect(activity.trashController).toBe(controller);
         expect(typeof activity.restoreTrash).toBe("function");
         expect(typeof activity.restoreTrashPop).toBe("function");
+        expect(typeof activity.emptyTrash).toBe("function");
         expect(typeof activity._restoreTrashById).toBe("function");
         expect(typeof activity._renderTrashView).toBe("function");
         expect(typeof activity._showTrashPreviewPopup).toBe("function");
@@ -582,5 +585,70 @@ describe("setupTrashController", () => {
         activity._restoreTrashById("blk1");
 
         expect(spy).toHaveBeenCalledWith("blk1");
+    });
+});
+
+describe("TrashController.emptyTrash", () => {
+    test("notifies the user when the trash is already empty", () => {
+        const activity = makeActivity();
+        const controller = new TrashController(activity);
+
+        controller.emptyTrash();
+
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash can is empty.", 3000);
+    });
+
+    test("clears trashStacks and trashPreviews, hides trashView, and notifies user", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blk2 = makeBlock();
+        activity.blocks.trashStacks = ["blk1", "blk2"];
+        activity.blocks.trashPreviews = {
+            blk1: "data:image/svg+xml;utf8,<svg/>",
+            blk2: "data:image/svg+xml;utf8,<svg/>"
+        };
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        controller.emptyTrash();
+
+        expect(activity.blocks.trashStacks).toEqual([]);
+        expect(activity.blocks.trashPreviews).toEqual({});
+        expect(document.getElementById("trashView").classList.contains("hidden")).toBe(true);
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash emptied.", 3000);
+    });
+
+    test("emptyTrash button prompts for confirmation and aborts when canceled", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(false);
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        document.getElementById("emptyTrashIcon").click();
+
+        expect(confirmSpy).toHaveBeenCalledWith("Permanently empty the trash?");
+        expect(activity.blocks.trashStacks).toEqual(["blk1"]);
+        confirmSpy.mockRestore();
+    });
+
+    test("emptyTrash button empties trash when confirmed", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
+        const controller = new TrashController(activity);
+        controller.renderTrashView();
+
+        document.getElementById("emptyTrashIcon").click();
+
+        expect(confirmSpy).toHaveBeenCalledWith("Permanently empty the trash?");
+        expect(activity.blocks.trashStacks).toEqual([]);
+        expect(activity.blocks.trashPreviews).toEqual({});
+        expect(activity.textMsg).toHaveBeenCalledWith("Trash emptied.", 3000);
+        confirmSpy.mockRestore();
     });
 });
