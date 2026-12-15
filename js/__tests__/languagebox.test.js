@@ -561,9 +561,39 @@ describe("LanguageBox Class", () => {
             languageBox._language = "es";
             expect(() => languageBox.hide()).not.toThrow();
             expect(warnSpy).toHaveBeenCalled();
+            expect(mockActivity.storage.languagePreference).toBe("es");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                "Actualice su navegador para cambiar su preferencia de idioma."
+            );
 
             getItemSpy.mockRestore();
             warnSpy.mockRestore();
+        });
+
+        it("should not throw when window.localStorage getter throws SecurityError", () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            const originalDescriptor = Object.getOwnPropertyDescriptor(global, "localStorage");
+            Object.defineProperty(global, "localStorage", {
+                configurable: true,
+                get() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(warnSpy).toHaveBeenCalled();
+                expect(mockActivity.storage.languagePreference).toBe("es");
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Actualice su navegador para cambiar su preferencia de idioma."
+                );
+            } finally {
+                if (originalDescriptor) {
+                    Object.defineProperty(global, "localStorage", originalDescriptor);
+                }
+                warnSpy.mockRestore();
+            }
         });
     });
 });
