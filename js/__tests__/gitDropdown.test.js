@@ -734,8 +734,9 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
     describe("Time Travel path", () => {
-        // A fake panel: stops stacked 100px tall with a 72px gap, node on alternating sides
-        const panel = count => {
+        // A fake panel: stops stacked 100px tall (or the given heights) with a
+        // 72px gap, node on alternating sides. The panel can sit anywhere on screen.
+        const panel = (count, { heights = [], left = 0, top: wrapTop = 0 } = {}) => {
             const wrap = document.createElement("div");
             const rect = (left, top, width, height) => () => ({
                 left,
@@ -745,20 +746,33 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 right: left + width,
                 bottom: top + height
             });
-            wrap.getBoundingClientRect = rect(0, 0, 500, count * 172);
+            let top = wrapTop + 36;
             for (let i = 0; i < count; i++) {
+                const height = heights[i] ?? 100;
                 const stop = document.createElement("div");
                 stop.className = "git-tt-stop";
-                const top = 36 + i * 172;
-                stop.getBoundingClientRect = rect(0, top, 500, 100);
+                stop.getBoundingClientRect = rect(left, top, 500, height);
                 const node = document.createElement("div");
                 node.className = "git-tt-node";
-                node.getBoundingClientRect = rect(i % 2 ? 10 : 426, top + 18, 64, 64);
+                node.getBoundingClientRect = rect(left + (i % 2 ? 10 : 426), top + 18, 64, 64);
                 stop.appendChild(node);
                 wrap.appendChild(stop);
+                top += height + 72;
             }
+            wrap.getBoundingClientRect = rect(left, wrapTop, 500, top - wrapTop);
             return wrap;
         };
+        // every number in the path, as [x, y] pairs per curve
+        const curves = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .split("M ")
+                .filter(seg => seg.trim())
+                .map(seg => {
+                    const n = seg.replace("C", "").trim().split(/\s+/).map(Number);
+                    return [0, 2, 4, 6].map(i => [n[i], n[i + 1]]);
+                });
         const segments = wrap =>
             wrap
                 .querySelector("path")
@@ -786,6 +800,38 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 [136, 172, 172, 208],
                 [308, 344, 344, 380]
             ]);
+        });
+
+        test("measures from the panel, wherever it is and however tall each stop is", () => {
+            // stops of 100, 160 and 60px, in a panel 40px from the left and 200px down
+            const wrap = panel(3, { heights: [100, 160, 60], left: 40, top: 200 });
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // bottom of stop 1 (136) to top of stop 2 (208), then bottom of the
+            // tall stop 2 (368) to top of stop 3 (440), all inside the panel
+            expect(curves(wrap)).toEqual([
+                [
+                    [360, 136],
+                    [360, 172],
+                    [140, 172],
+                    [140, 208]
+                ],
+                [
+                    [140, 368],
+                    [140, 404],
+                    [360, 404],
+                    [360, 440]
+                ]
+            ]);
+        });
+
+        test("draws nothing for an empty panel", () => {
+            const wrap = panel(0);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
         });
 
         test("draws nothing for a single stop", () => {
