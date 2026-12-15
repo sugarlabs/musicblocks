@@ -1416,25 +1416,35 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
         test("ignores the hidden blocks the loader adds to the end of a stack", () => {
             const start = [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]];
+            // newnote is one of the blocks the loader gives a hidden next block
             const plain = [
                 start,
-                [1, "forward", 0, 0, [0, 2, null]],
-                [2, ["number", { value: 9 }], 0, 0, [1]]
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, null]],
+                [2, ["number", { value: 4 }], 0, 0, [1]]
             ];
             const loaded = [
                 start,
-                [1, "forward", 0, 0, [0, 2, 3]],
-                [2, ["number", { value: 9 }], 0, 0, [1]],
+                [1, ["newnote", { collapsed: false }], 0, 0, [0, 2, null, 3]],
+                [2, ["number", { value: 4 }], 0, 0, [1]],
                 [3, "hidden", 0, 0, [1, null]]
-            ];
-            const spaced = [
-                start,
-                [1, "forward", 0, 0, [0, 4, null]],
-                [4, "vspace", 0, 0, [1, 2]],
-                [2, ["number", { value: 9 }], 0, 0, [4]]
             ];
 
             expect(gitDropdown._diffProjects(plain, loaded).edited).toBe(false);
+        });
+
+        test("ignores a vspace between two flow blocks", () => {
+            const plain = [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 1, null]],
+                [1, "forward", 0, 0, [0, 2, null]],
+                [2, ["number", { value: 9 }], 0, 0, [1]]
+            ];
+            const spaced = [
+                [0, ["start", { collapsed: false }], 100, 100, [null, 4, null]],
+                [4, "vspace", 0, 0, [0, 1]],
+                [1, "forward", 0, 0, [4, 2, null]],
+                [2, ["number", { value: 9 }], 0, 0, [1]]
+            ];
+
             expect(gitDropdown._diffProjects(plain, spaced).edited).toBe(false);
         });
 
