@@ -471,8 +471,9 @@ const _MAJOR_FIFTHS = new Map([
     ["Gb", -6],
     ["Cb", -7],
     // No one writes a major key on these, but the modes below them are ordinary:
-    // G# minor carries five sharps, A# minor seven, Fb lydian seven flats. The
-    // range check at the end throws out the majors again.
+    // G# minor carries five sharps, A# minor seven, E# phrygian seven, B# locrian
+    // seven, Fb lydian seven flats. The range check at the end throws out the
+    // majors again.
     ["G#", 8],
     ["D#", 9],
     ["A#", 10],

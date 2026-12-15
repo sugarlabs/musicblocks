@@ -1422,6 +1422,9 @@ describe("saveMxmlOutput - key signature", () => {
 
     it("stays where it was for a key that cannot be written without double accidentals", () => {
         expect(fifthsIn(["key", "G#", "major", note("C4")])).toBe("0");
+        expect(fifthsIn(["key", "E#", "major", note("C4")])).toBe("0");
+        expect(fifthsIn(["key", "B#", "major", note("C4")])).toBe("0");
+        expect(fifthsIn(["key", "B#", "phrygian", note("C4")])).toBe("0");
     });
 
     it("defaults to C when nothing staged a key", () => {
