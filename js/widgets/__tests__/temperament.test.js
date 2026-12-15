@@ -713,6 +713,44 @@ describe("TemperamentWidget basic tests", () => {
         expect(afterEdit).toBe(466.16);
     });
 
+    test("_save writes 1/3-comma meantone as ratios, not as 19 EDO", () => {
+        jest.useFakeTimers();
+        global.Singer.clearPitchToFrequencyCache = jest.fn();
+        setupSaveMocks();
+        global.isCustomTemperament = jest.fn(() => false);
+        global.rationalToFraction = jest.fn(r => [r, 1]);
+        widget.activity.blocks.findUniqueTemperamentName = jest.fn(name => name);
+        widget.inTemperament = "1/3 comma meantone";
+        widget.typeOfEdit = "nonequal";
+
+        // Two of its 19 pitches: C, and the pure minor third E♭ (6/5), which
+        // 19 EDO would write as 2^(5/19) instead.
+        widget.ratios = [1, 1.2];
+        widget.frequencies = ["261.63", "313.96"];
+        widget.cents = [0, 315.64];
+        widget.pitchNumber = 2;
+        widget.powerBase = 2;
+        widget.ratiosNotesPair = [
+            [1, ["C", 4]],
+            [1.2, ["E♭", 4]]
+        ];
+
+        widget._save();
+        jest.advanceTimersByTime(500);
+        jest.useRealTimers();
+
+        const stack = widget.activity.blocks.loadNewBlocks.mock.calls[1][0];
+        const defines = stack.filter(block => block[1] === "definefrequency");
+        expect(defines).toHaveLength(2);
+        // Each pitch is startingPitch / (numerator/denominator): a divide of the
+        // ratio, never the power block of the equal-temperament branch.
+        expect(stack.some(block => Array.isArray(block[1]) && block[1][0] === "power")).toBe(false);
+        const divisors = stack
+            .filter(block => Array.isArray(block[1]) && block[1][0] === "divide")
+            .map(block => stack[block[4][1]][1][1].value);
+        expect(divisors).toContain(1.2);
+    });
+
     test("init sets up widget correctly", () => {
         const mockWidgetWindow = {
             clear: jest.fn(),
