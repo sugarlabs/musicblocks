@@ -1244,6 +1244,33 @@ describe("saveMxmlOutput notation markers", () => {
         });
     });
 
+    describe("clef", () => {
+        const clefOf = staged => {
+            const clefs = parseScore(exportVoice(staged)).getElementsByTagName("clef");
+            return Array.from(clefs).map(clef =>
+                ["sign", "line", "clef-octave-change"]
+                    .map(tag => clef.getElementsByTagName(tag)[0]?.textContent ?? "")
+                    .join(" ")
+                    .trim()
+            );
+        };
+
+        it.each([
+            ["treble for a voice around octave 4", ["C4", "G4", "B3"], "G 2"],
+            ["bass for a voice around octave 3", ["C3", "G3", "D4"], "F 4"],
+            ["bass an octave down for a voice around octave 2", ["C2", "G2", "C1"], "F 4 -1"],
+            ["bass for notes with a courtesy natural", ["F3♮", "C3♮"], "F 4"],
+            ["treble for a voice that ignores its rests", ["R", "C4", "R"], "G 2"],
+            ["bass for a note given in Hertz", [130.81], "F 4"]
+        ])("is %s", (_name, pitches, expected) => {
+            expect(clefOf(pitches.map(pitch => note(pitch)))).toEqual([expected]);
+        });
+
+        it("stays the same when the meter changes", () => {
+            expect(clefOf([note("C3", 1), "meter", 3, 4, note("D3")])).toEqual(["F 4", "F 4"]);
+        });
+    });
+
     it("still ties and slurs notes that carry markup", () => {
         // A note split across a barline is staged as the note, its markup, then "tie".
         const doc = parseScore(
