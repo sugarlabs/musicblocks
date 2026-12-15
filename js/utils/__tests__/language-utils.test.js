@@ -88,6 +88,10 @@ describe("normalizeLanguageCode", () => {
         ["pt-BR", "pt"],
         ["fr-CA", "fr"],
         ["en-US", "en"],
+        ["en-GB", "en_GB"],
+        ["en-Latn-GB", "en_GB"],
+        ["en-gb-u-nu-latn", "en_GB"],
+        ["en-US-x-gb", "en"],
         ["ja-JP", "ja"]
     ])("maps the browser language %s onto %s, a locale file that exists", (tag, locale) => {
         expect(normalizeLanguageCode(tag)).toBe(locale);

@@ -52,8 +52,7 @@ beforeAll(() => {
     };
     global.ABCJS = { parseOnly: jest.fn(() => [{ header: {} }]) };
     global.ensureABCJS = jest.fn().mockResolvedValue(undefined);
-    global.extractProjectDataFromHTML = jest.fn();
-    global.unescapeHTML = jest.fn(x => x);
+    global.parseProjectFileData = require("../utils/utils").parseProjectFileData;
     global.isSafeUrl = jest.fn(url => /^https?:\/\//i.test(url));
     global.doSVG = jest.fn(() => "<svg></svg>");
     global.base64Encode = jest.fn(x => x);
@@ -1127,6 +1126,23 @@ describe("prepareExport", () => {
         expect(result[0][1]).toEqual(["notename", { value: "F", manualAccidental: "♮" }]);
     });
 
+    it("preserves imported sustained-note continuation when saving", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList = [
+            {
+                name: "newnote",
+                trash: false,
+                collapsed: true,
+                abcTempoContinuation: true,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => false
+            }
+        ];
+        const result = JSON.parse(new ProjectManager(activity).prepareExport());
+        expect(result[0][1]).toEqual(["newnote", { collapsed: true, abcTempoContinuation: true }]);
+    });
+
     it("exports namedbox with privateData", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
@@ -1560,6 +1576,62 @@ describe("prepareExport", () => {
         });
     });
 
+    describe("custom chord", () => {
+        const minor7 = [
+            [0, 0],
+            [1, 1],
+            [4, 0],
+            [5, 1]
+        ];
+
+        const exportChords = (...values) => {
+            const activity = makeActivity();
+            activity.blocks.blockList = values.map(value => ({
+                name: "chordname",
+                trash: false,
+                value,
+                container: { x: 0, y: 0 },
+                connections: [null],
+                isValueBlock: () => true
+            }));
+            return JSON.parse(new ProjectManager(activity).prepareExport()).map(b => b[1]);
+        };
+
+        beforeEach(() => {
+            global.CHORDVALUES = [
+                [
+                    [0, 0],
+                    [2, 0],
+                    [4, 0]
+                ],
+                minor7
+            ];
+        });
+
+        afterEach(() => {
+            delete global.CHORDVALUES;
+        });
+
+        it("saves the custom chord with its chord name block", () => {
+            expect(exportChords("custom")).toEqual([
+                ["chordname", { value: "custom", customChord: minor7 }]
+            ]);
+        });
+
+        it("leaves a built-in chord as just its name", () => {
+            expect(exportChords("triad (root position)")).toEqual([
+                ["chordname", { value: "triad (root position)" }]
+            ]);
+        });
+
+        it("saves a copy, not the live chord", () => {
+            const [[, args]] = exportChords("custom");
+            CHORDVALUES[1][0][1] = 7;
+
+            expect(args.customChord[0]).toEqual([0, 0]);
+        });
+    });
+
     it("remaps connections to dense indices", () => {
         const activity = makeActivity();
         activity.blocks.blockList = [
@@ -1662,6 +1734,18 @@ describe("saveLocally", () => {
         activity.blocks.runAfterLoad.mock.calls[0][0]();
 
         expect(storage["SESSIONMy Project"]).toBe("[full]");
+    });
+
+    it.each([null, undefined])("skips saving when the blocks are %p", blocks => {
+        const storage = { "currentProject": "My Project", "SESSIONMy Project": "[saved]" };
+        const activity = makeActivity({ storage, canvas: { width: 100 } });
+        activity.blocks = blocks;
+        const pm = new ProjectManager(activity);
+        pm.prepareExport = jest.fn(() => "[]");
+
+        expect(() => pm.saveLocally()).not.toThrow();
+        expect(pm.prepareExport).not.toHaveBeenCalled();
+        expect(storage["SESSIONMy Project"]).toBe("[saved]");
     });
 });
 
@@ -2452,6 +2536,26 @@ describe("prepareExport additional block types", () => {
         });
     });
 
+    it("exports temperament1 without a name block under the name it was registered as", () => {
+        const activity = makeActivity();
+        activity.blocks.customTemperamentDefined = true;
+        activity.blocks.blockList = [
+            {
+                name: "temperament1",
+                trash: false,
+                value: null,
+                privateData: "custom1",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null, null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1].customName).toBe("custom1");
+    });
+
     it("exports temperament1 with connected name block", () => {
         const activity = makeActivity();
         activity.blocks.customTemperamentDefined = true;
@@ -2912,7 +3016,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         ["an object", '{"name":"equal","pitchNumber":12}'],
         ["a list of numbers", "[1,2,3]"],
         ["a list with one empty list", "[[]]"],
-        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]'],
+        ["a JSON string containing html", '"html"']
     ])("change handler rejects %s and leaves the project alone", async (_label, rawData) => {
         origFileReader = global.FileReader;
         class MockFR {
@@ -2967,7 +3072,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
 
         const activity = makeActivity();
         const handlers = captureHandlers(activity);
@@ -2979,9 +3083,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.advanceTimersByTime(200);
 
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot find project data in this HTML file."
-        );
+        expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find project data in this file.");
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
@@ -3397,6 +3499,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         handlers.change();
         jest.advanceTimersByTime(200);
 
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([], true);
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(global.ErrorHandler.capture).toHaveBeenCalledWith(loadError, {
             operation: "loadProjectFromFile"
@@ -3875,7 +3978,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
@@ -3891,9 +3993,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.advanceTimersByTime(200);
 
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot find project data in this HTML file."
-        );
+        expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find project data in this file.");
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
@@ -4030,7 +4130,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         ["an object", '{"name":"equal","pitchNumber":12}'],
         ["a list of numbers", "[1,2,3]"],
         ["a list with one empty list", "[[]]"],
-        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]'],
+        ["a JSON string containing html", '"html"']
     ])("drop handler rejects %s and leaves the project alone", async (_label, rawData) => {
         origFileReader = global.FileReader;
         class MockFR {

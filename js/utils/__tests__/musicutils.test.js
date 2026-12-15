@@ -1424,19 +1424,35 @@ describe("cents calculations", () => {
     });
 
     describe("pitchToFrequency cents with non-12 EDO", () => {
+        // A cent is 1/1200 of an octave in every temperament, not a hundredth of a step:
+        // A4 + 50 cents is 440 * 2^(50/1200) Hz in 19 and 31 EDO as in 12 EDO.
         it("handles non-zero cents with 19-EDO", () => {
-            // A4 in 19-EDO = pitchNumber 76 (4 * 19)
             const result = pitchToFrequency("A", 4, 50, "C", "equal19");
-            const expected = A0 * Math.pow(2, 1 / (19 * 100)) ** (76 * 100 + 50);
-            expect(result).toBeCloseTo(expected, 4);
+            expect(result).toBeCloseTo(440 * Math.pow(2, 50 / 1200), 4);
         });
 
         it("handles non-zero cents with 31-EDO", () => {
-            // A4 in 31-EDO = pitchNumber 124 (4 * 31)
             const result = pitchToFrequency("A", 4, 50, "C", "equal31");
-            const expected = A0 * Math.pow(2, 1 / (31 * 100)) ** (124 * 100 + 50);
-            expect(result).toBeCloseTo(expected, 4);
+            expect(result).toBeCloseTo(440 * Math.pow(2, 50 / 1200), 4);
         });
+
+        it.each(["equal5", "equal17", "equal19", "equal31"])(
+            "plays back the cents frequencyToPitch measured in %s",
+            temperament => {
+                for (const hz of [271.3, 452.9, 600]) {
+                    const [note, octave, cents] = frequencyToPitch(hz, temperament);
+                    // frequencyToPitch drops less than half a cent.
+                    expect(
+                        Math.abs(
+                            1200 *
+                                Math.log2(
+                                    pitchToFrequency(note, octave, cents, "C", temperament) / hz
+                                )
+                        )
+                    ).toBeLessThan(0.51);
+                }
+            }
+        );
 
         it("handles negative cents", () => {
             const result = pitchToFrequency("A", 4, -30, "C");
@@ -1690,7 +1706,11 @@ describe("modeMapper", () => {
     it.each([
         ["D", "major pentatonic", ["d", "major"]],
         ["B", "minor pentatonic", ["b", "minor"]],
-        ["B", "minyo", ["b", "minor"]]
+        ["B", "minyo", ["b", "minor"]],
+        ["E", "harmonic minor", ["e", "minor"]],
+        ["D", "harmonic minor", ["d", "minor"]],
+        ["B", "melodic minor", ["b", "minor"]],
+        ["A♭", "melodic minor", ["a♭", "minor"]]
     ])("should map %s %s to its parent key %j", (key, mode, expected) => {
         expect(modeMapper(key, mode)).toEqual(expected);
     });
@@ -1731,6 +1751,34 @@ describe("getSharpFlatPreference", () => {
         expect(getSharpFlatPreference("F# major")).toBe("sharp");
         expect(getSharpFlatPreference("Bb major")).toBe("flat");
     });
+
+    it.each(["harmonic minor", "melodic minor"])(
+        "should give %s the preference of the natural minor on the same tonic",
+        mode => {
+            for (const tonic of ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe(
+                    getSharpFlatPreference(`${tonic} minor`)
+                );
+            }
+            for (const tonic of ["E♭", "A♭", "B♭"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe("flat");
+            }
+        }
+    );
+
+    it.each([
+        ["B♭ melodic minor", "C", -2, "B♭", 3],
+        ["G melodic minor", "D", 1, "E♭", 4],
+        ["A♭ harmonic minor", "D", 1, "E♭", 4],
+        ["A♭ melodic minor", "C", 1, "D♭", 4]
+    ])(
+        "should spell a transposed note in %s with flats, as in its minor",
+        (ks, note, t, out, octave) => {
+            const [name, oct] = getNote(note, 4, t, ks, false, null, null, "equal");
+            expect(name).toBe(out);
+            expect(oct).toBe(octave);
+        }
+    );
 });
 
 describe("getCustomNote", () => {

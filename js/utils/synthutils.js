@@ -1309,7 +1309,8 @@ function Synth() {
         }
 
         let frequency;
-        if (t && !t.isEDO && t.noteLabels && t.ratios) {
+        const usesRatioTable = t && !t.isEDO && t.noteLabels && t.ratios;
+        if (usesRatioTable) {
             // For JI/Pythagorean: compute from A0 reference, not 12-EDO Tone.Frequency
             const startParsed = parseNoteString(startingPitch);
             frequency = pitchToFrequency(startParsed[0], startParsed[1], 0, "C major", temperament);
@@ -1399,6 +1400,18 @@ function Synth() {
                 if (note !== key) {
                     delete this.noteFrequencies[key];
                 }
+            }
+        }
+
+        // The tonic comes from a ratio table rooted on C, but the scale is built from it in
+        // pure intervals. Where the table has a wolf (just intonation's D to A is 40/27, not
+        // 3/2), that moves A, and every other note with it, off the table's A4 = 440 Hz.
+        const a = this.noteFrequencies["A"];
+        if (usesRatioTable && a) {
+            const scale = pitchToFrequency("A", a[0], 0, "C major", temperament) / a[1];
+            for (const note in this.noteFrequencies) {
+                const [octave, noteFrequency] = this.noteFrequencies[note];
+                this.noteFrequencies[note] = [octave, noteFrequency * scale];
             }
         }
 
@@ -3211,9 +3224,10 @@ function Synth() {
                         isCurrent
                     );
                     break;
-                case 4:
+                case 4: // noise
                     this._trackVoice(turtle, tempSynth);
-                    tempSynth.triggerAttackRelease("c2", beatValue, Tone.now() + future);
+                    // A NoiseSynth has no pitch: it takes (duration, time).
+                    tempSynth.triggerAttackRelease(beatValue, Tone.now() + future);
                     break;
                 case 0: // default synth
                 default:
@@ -3648,6 +3662,28 @@ function Synth() {
         }
     };
 
+    const _blobToDataURL = blob =>
+        new Promise(resolve => {
+            if (typeof FileReader === "undefined" || !blob || typeof blob !== "object") {
+                resolve(null);
+                return;
+            }
+            try {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    resolve(typeof reader.result === "string" ? reader.result : null);
+                };
+                reader.onerror = () => {
+                    logRecordingDebug("Error converting recording blob to data URL:", reader.error);
+                    resolve(null);
+                };
+                reader.readAsDataURL(blob);
+            } catch (e) {
+                logRecordingDebug("Error reading recording blob as data URL:", e);
+                resolve(null);
+            }
+        });
+
     /**
      * Stops Recording (Sampler microphone capture)
      * @function
@@ -3674,6 +3710,7 @@ function Synth() {
 
         _disposeRecordingPlayer();
         _revokeRecordingURL();
+        this.audioDataURL = null;
 
         const currentRecorder = this.micRecorder;
         const currentMic = this.mic;
@@ -3709,9 +3746,11 @@ function Synth() {
                         logRecordingDebug("Error creating recording URL:", e);
                     }
                 }
+                const sessionAudioDataURL = await _blobToDataURL(blob);
                 if (currentSession === this._recordingSessionId) {
                     this.recording = blob;
                     this.audioURL = sessionAudioURL;
+                    this.audioDataURL = sessionAudioDataURL;
                     return this.audioURL;
                 }
                 if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
@@ -3738,7 +3777,8 @@ function Synth() {
     this.playRecording = async (onEnded, isCurrent = null) => {
         if (isCurrent && !isCurrent()) return;
         _disposeRecordingPlayer();
-        if (!this.audioURL) {
+        const recordingSrc = this.audioURL || this.audioDataURL;
+        if (!recordingSrc) {
             if (typeof onEnded === "function") {
                 onEnded();
             }
@@ -3773,7 +3813,7 @@ function Synth() {
             this.player.onended = handleEnded;
         }
         try {
-            await this.player.load(this.audioURL);
+            await this.player.load(recordingSrc);
         } catch (error) {
             if (isCurrent && !isCurrent()) return;
             throw error;
@@ -3934,6 +3974,7 @@ function Synth() {
     this.noteFrequencies = {};
     this.startingPitch = "C4";
     this.audioURL = null;
+    this.audioDataURL = null;
     this.player = null;
     this.recording = null;
     this.startingPitchOctave = 4;

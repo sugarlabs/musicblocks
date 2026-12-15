@@ -353,6 +353,46 @@ describe("FlowBlocks integration", () => {
         }
     });
 
+    test.each(["sequential", "first exits first", "second exits first"])(
+        "DuplicateBlock queues the shared body for both turtles (%s)",
+        order => {
+            const duplicate = getBlock("duplicatenotes");
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, null] },
+                1: { name: "note", connections: [0, 2] },
+                2: { name: "note", connections: [1, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(2);
+            logo.connectionStore[1] = {};
+
+            const enter = turtle => {
+                duplicate.flow([2, 1], logo, turtle, 0, []);
+                expect(turtles[turtle].queue.map(({ blk, count }) => [blk, count])).toEqual([
+                    [2, 2],
+                    [1, 2]
+                ]);
+                return logo.setTurtleListener.mock.lastCall[2];
+            };
+
+            const finishFirst = enter(0);
+            if (order === "sequential") {
+                finishFirst();
+                enter(1)();
+            } else {
+                const finishSecond = enter(1);
+                const secondExitsFirst = order === "second exits first";
+                (secondExitsFirst ? finishSecond : finishFirst)();
+                expect(activity.blocks.blockList[1].connections[1]).toBeNull();
+                expect(logo.connectionStore[secondExitsFirst ? 0 : 1][0]).toHaveLength(2);
+                (secondExitsFirst ? finishFirst : finishSecond)();
+            }
+
+            expect(activity.blocks.blockList[1].connections[1]).toBe(2);
+            expect(activity.blocks.blockList[2].connections[0]).toBe(1);
+            expect(logo.connectionStore).toEqual({ 0: {}, 1: {} });
+        }
+    );
+
     test("DuplicateBlock releases lock even when critical section throws", () => {
         const block = getBlock("duplicatenotes");
         const blk = 0;
@@ -377,6 +417,37 @@ describe("FlowBlocks integration", () => {
         // The critical guarantee: lock is released even after an error
         expect(logo.connectionStoreLock).toBe(false);
     });
+
+    test.each([
+        [2, 1],
+        [1, 0.5]
+    ])(
+        "DuplicateBlock handles recursive completion with outer factor %i",
+        (outerFactor, remainingFactor) => {
+            activity.blocks.blockList = {
+                0: { name: "duplicatenotes", connections: [null, null, 1, 2] },
+                1: { name: "if", connections: [0, null, null, null] },
+                2: { name: "hidden", connections: [0, null] }
+            };
+            activity.blocks.findBottomBlock.mockReturnValue(1);
+
+            // A recursive Action re-enters the same clamp on the same turtle.
+            getBlock("duplicatenotes").flow([outerFactor, 1], logo, 0, 0, []);
+            getBlock("duplicatenotes").flow([2, 1], logo, 0, 0, []);
+            expect(turtles[0].singer.duplicateFactor).toBe(outerFactor * 2);
+
+            // Both signals dispatch the most recent listener and unwind the inner factor.
+            const [[, , outerSignal], [, , innerSignal]] = logo.setDispatchBlock.mock.calls;
+            expect(outerSignal).toBe(innerSignal);
+            const finish = logo.setTurtleListener.mock.lastCall[2];
+            finish();
+            expect(logo.connectionStore[0]).toEqual({});
+            finish();
+            expect(turtles[0].singer.duplicateFactor).toBe(remainingFactor);
+            expect(turtles[0].singer.inDuplicate).toBe(false);
+            expect(logo.connectionStoreLock).toBe(false);
+        }
+    );
 
     test("DuplicateBlock listener releases lock when restoration throws", () => {
         const block = getBlock("duplicatenotes");

@@ -1141,6 +1141,150 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain('shortInstrumentName = "aab"');
     });
 
+    test("should generate non-empty short names for two-character instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "do" },
+            1: { name: "re" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "do"');
+        expect(result).toContain('shortInstrumentName = "re"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate one-character names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "A" },
+            1: { name: "A" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        expect(result).toContain('shortInstrumentName = "A"');
+        expect(result).toContain('shortInstrumentName = "Ao"');
+        expect(result).not.toContain('shortInstrumentName = ""');
+    });
+
+    test("should generate unique non-empty short names for duplicate full instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Piano" },
+            1: { name: "Piano" },
+            2: { name: "Piano" },
+            3: { name: "do" },
+            4: { name: "do" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Pi", "Pia", "Pian", "do", "dof"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should generate unique non-empty short names for empty or blank instrument names", () => {
+        activity.turtles.turtleList = {
+            0: { name: "" },
+            1: { name: "" },
+            2: { name: "   " }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["mo", "br", "mol"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(3);
+
+        const origTranslate = global._;
+        global._ = jest.fn(() => "");
+        try {
+            activity.logo.notationOutput = "";
+            activity.turtles.turtleList = {
+                0: { name: "" },
+                1: { name: "" }
+            };
+            activity.logo.notation.notationStaging = {
+                0: ["note"],
+                1: ["note"]
+            };
+            const translatedEmpty = saveLilypondOutput(activity);
+            const fallbackShortNames = Array.from(
+                translatedEmpty.matchAll(/shortInstrumentName = "([^"]*)"/g),
+                m => m[1]
+            );
+            expect(fallbackShortNames).toEqual(["vo", "voi"]);
+            expect(new Set(fallbackShortNames).size).toBe(2);
+        } finally {
+            global._ = origTranslate;
+        }
+    });
+
+    test("should reach full instrument name on prefix collisions", () => {
+        activity.turtles.turtleList = {
+            0: { name: "Capybara" },
+            1: { name: "Cat" },
+            2: { name: "aa_bb" },
+            3: { name: "aa_b" },
+            4: { name: "a_b" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"],
+            2: ["note"],
+            3: ["note"],
+            4: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["Ca", "Cat", "ab", "aab", "a_b"]);
+        expect(new Set(shortNames).size).toBe(5);
+    });
+
+    test("should run numeric fallback when the complete instrument name is already occupied", () => {
+        // Turtle 0 ("a_b") claims short name "ab" via underscore initials.
+        // Turtle 1 ("ab") then finds its entire name "ab" already in occupiedShortNames,
+        // forcing the numeric fallback loop to append suffix 1 -> "ab1".
+        activity.turtles.turtleList = {
+            0: { name: "a_b" },
+            1: { name: "ab" }
+        };
+        activity.logo.notation.notationStaging = {
+            0: ["note"],
+            1: ["note"]
+        };
+        const result = saveLilypondOutput(activity);
+        const shortNames = Array.from(
+            result.matchAll(/shortInstrumentName = "([^"]*)"/g),
+            m => m[1]
+        );
+        expect(shortNames).toEqual(["ab", "ab1"]);
+        expect(shortNames.every(name => name.length > 0)).toBe(true);
+        expect(new Set(shortNames).size).toBe(2);
+    });
+
     test("should spell out digits and drop punctuation in voice identifiers", () => {
         activity.turtles.turtleList = {
             0: { name: "Voice 1" },
@@ -1261,6 +1405,31 @@ describe("saveLilypondOutput - drum staff numbering", () => {
 
         expect(result).toContain('shortInstrumentName = "d1"');
     });
+
+    it.each([1, 2, 3])("plays the drum staff as drums in MIDI above %i melodic staves", n => {
+        const result = saveLilypondOutput(build(n));
+
+        // "drums" is LilyPond's name for the MIDI percussion channel;
+        // "snare drum" is not a LilyPond MIDI instrument.
+        expect(result.match(/midiInstrument = "[^"]*"/g)).toEqual([
+            ...Array(n).fill('midiInstrument = "acoustic grand"'),
+            'midiInstrument = "drums"'
+        ]);
+    });
+
+    it("plays every drum staff as drums in MIDI when two turtles play drums", () => {
+        const activity = build(2);
+        activity.logo.notation.notationDrumStaging[0] = [[["sn"], 4, 0, null, 0, -1, false]];
+        const result = saveLilypondOutput(activity);
+
+        expect(result).toContain("drumtwo = {");
+        expect(result.match(/midiInstrument = "[^"]*"/g)).toEqual([
+            'midiInstrument = "acoustic grand"',
+            'midiInstrument = "acoustic grand"',
+            'midiInstrument = "drums"',
+            'midiInstrument = "drums"'
+        ]);
+    });
 });
 
 describe("processLilypondNotes - fractional tuplets", () => {
@@ -1367,5 +1536,78 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
 
         const second = saveLilypondOutput(activity);
         expect(second).toBe(first);
+    });
+});
+
+describe("processLilypondNotes - custom modes in any key", () => {
+    const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
+        "../utils/musicutils-pitchscale"
+    );
+    const { NOTESSHARP } = jest.requireActual("../utils/musicutils-constants");
+
+    beforeEach(() => {
+        getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
+        global.NOTESSHARP = NOTESSHARP;
+    });
+
+    afterEach(() => {
+        getScaleAndHalfSteps.mockReset();
+        delete global.NOTESSHARP;
+    });
+
+    const exportKey = (key, mode) => {
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", key, mode] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, "0");
+        return { notes: logo.notationNotes["0"], modes: lilypond.freygish };
+    };
+
+    it("writes a harmonic minor key in a sharp key", () => {
+        const { notes, modes } = exportKey("F♯", "harmonic minor");
+        expect(notes).toContain("\\key fis \\harmonic_minor");
+        expect(modes).toContain(
+            "harmonic_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        );
+    });
+
+    it("spells a custom mode with sharps where flats repeat a letter", () => {
+        const { notes, modes } = exportKey("G", "chinese");
+        expect(notes).toContain("\\key g \\chinese");
+        expect(modes).toContain(
+            "chinese = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,NATURAL) )"
+        );
+    });
+
+    it("defines a custom mode the same way whatever the key", () => {
+        for (const mode of [
+            "harmonic minor",
+            "natural minor",
+            "minor pentatonic",
+            "whole tone",
+            "chinese"
+        ]) {
+            const onC = exportKey("C", mode).modes;
+            for (const key of ["F♯", "C♯", "G♯", "D♯", "A♯", "B♭", "G"]) {
+                expect(exportKey(key, mode).modes).toBe(onC);
+            }
+        }
+    });
+
+    it("leaves out the key of a saved mode that reaches past the octave in 12-EDO", () => {
+        // A 24-EDO mode, as a saved project loads it: in 12-EDO its last note
+        // lands one step past B, where there is no note name.
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["quarter tone"] = [6, 2, 2, 4, 4, 4, 1, 1];
+        try {
+            const { notes, modes } = exportKey("C", "quarter tone");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["quarter tone"];
+        }
     });
 });

@@ -407,22 +407,23 @@ function setupRhythmActions(activity) {
                     // so don't count it again when it is replayed.
                     const saveNoteCount = tur.singer.notesPlayed;
                     const saveTallyNotes = tur.singer.tallyNotes;
+                    const bpmFactor =
+                        tur.singer.tieNoteExtras[8] ??
+                        TONEBPM /
+                            (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
                     Singer.processNote(
                         activity,
                         tur.singer.tieNoteExtras[7], // rawDurationValue
                         tur.singer.tieNoteExtras[6], // isOsc
                         saveBlk,
-                        turtle
+                        turtle,
+                        undefined,
+                        bpmFactor
                     );
 
                     tur.singer.notesPlayed = saveNoteCount;
                     tur.singer.tallyNotes = saveTallyNotes;
-
-                    // compute bpmFactor locally (same logic as Singer.processNote)
-                    const bpmFactor =
-                        TONEBPM /
-                        (tur.singer.bpm.length > 0 ? last(tur.singer.bpm) : Singer.masterBPM);
 
                     if (!tur.singer.suppressOutput) {
                         const rawDuration = tur.singer.tieNoteExtras[7];

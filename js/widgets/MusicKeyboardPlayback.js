@@ -138,7 +138,9 @@ const MusicKeyboardPlayback = {
 
                 if (!this.keyboardShown) {
                     cell = this._mkbEl("cells-0");
-                    cell.style.backgroundColor = platformColor.selectorBackground;
+                    if (cell !== null) {
+                        cell.style.backgroundColor = platformColor.selectorBackground;
+                    }
                 }
 
                 this._stopOrCloseClicked = false;
@@ -187,17 +189,21 @@ const MusicKeyboardPlayback = {
 
                     if (!this.keyboardShown) {
                         cell = this._mkbEl("cells-" + counter);
-                        cell.style.backgroundColor = platformColor.selectorBackground;
+                        if (cell !== null) {
+                            cell.style.backgroundColor = platformColor.selectorBackground;
+                        }
                     }
 
                     if (this.keyboardShown && selectedNotes[counter - 1].objId[0] !== null) {
                         for (let i = 0; i < selectedNotes[counter - 1].noteOctave.length; i++) {
                             eleid = selectedNotes[counter - 1].objId[i];
                             ele = this._mkbEl(eleid);
-                            if (eleid.includes("blackRow")) {
-                                ele.style.backgroundColor = "black";
-                            } else {
-                                ele.style.backgroundColor = "white";
+                            if (ele !== null) {
+                                if (eleid.includes("blackRow")) {
+                                    ele.style.backgroundColor = "black";
+                                } else {
+                                    ele.style.backgroundColor = "white";
+                                }
                             }
                         }
                     }
