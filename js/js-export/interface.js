@@ -409,7 +409,7 @@ class JSInterface {
                 if (typeof arg === "string" && props["type"] === "number") {
                     const trimmed = arg.trim();
                     const parsed = trimmed === "" ? NaN : Number(trimmed);
-                    if (Number.isFinite(parsed)) {
+                    if (!Number.isNaN(parsed)) {
                         arg = parsed;
                     } else {
                         const error = 'TypeMismatch error: expected "number" but found "string"';
@@ -436,8 +436,8 @@ class JSInterface {
 
             switch (props["type"]) {
                 case "number":
-                    if (!Number.isFinite(arg)) {
-                        const error = `TypeMismatch error: expected finite "number" but found "${arg}"`;
+                    if (Number.isNaN(arg)) {
+                        const error = `TypeMismatch error: expected "number" but found "${arg}"`;
                         JSEditor.logConsole(error, "maroon");
                         throw error;
                     }

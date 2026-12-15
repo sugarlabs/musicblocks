@@ -225,18 +225,34 @@ describe("JSInterface", () => {
                 }
             );
 
-            it.each(["NaN", "Infinity", "-Infinity", "+Infinity", "  Infinity  "])(
-                "throws on non-finite numeric string %j when number expected",
+            it("throws on NaN numeric string when number expected", () => {
+                expect(() => JSInterface.validateArgs("testMethod", ["NaN"])).toThrow(
+                    'TypeMismatch error: expected "number" but found "string"'
+                );
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    'TypeMismatch error: expected "number" but found "string"',
+                    "maroon"
+                );
+            });
+
+            it.each(["Infinity", "+Infinity", "  Infinity  "])(
+                "clamps positive infinity string %j to maximum",
                 input => {
-                    expect(() => JSInterface.validateArgs("testMethod", [input])).toThrow(
-                        'TypeMismatch error: expected "number" but found "string"'
-                    );
+                    expect(JSInterface.validateArgs("testMethod", [input])[0]).toBe(100);
+                    expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
                     expect(JSEditor.logConsole).toHaveBeenCalledWith(
-                        'TypeMismatch error: expected "number" but found "string"',
-                        "maroon"
+                        'Infinity in "testMethod" reset to 100'
                     );
                 }
             );
+
+            it("clamps negative infinity string to minimum", () => {
+                expect(JSInterface.validateArgs("testMethod", ["-Infinity"])[0]).toBe(0);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    '-Infinity in "testMethod" reset to 0'
+                );
+            });
         });
 
         describe("string to boolean coercion", () => {
@@ -301,16 +317,23 @@ describe("JSInterface", () => {
                 );
             });
 
-            it.each([NaN, Infinity, -Infinity])(
-                "throws on non-finite number %p when multiple types include number",
-                input => {
-                    const expectedError = `TypeMismatch error: expected finite "number" but found "${input}"`;
-                    expect(() => JSInterface.validateArgs("testMethod", [input])).toThrow(
-                        expectedError
-                    );
-                    expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
-                }
-            );
+            it("throws on NaN when multiple types include number", () => {
+                const expectedError = 'TypeMismatch error: expected "number" but found "NaN"';
+
+                expect(() => JSInterface.validateArgs("testMethod", [NaN])).toThrow(expectedError);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
+            });
+
+            it.each([
+                [Infinity, 100],
+                [-Infinity, 0]
+            ])("clamps %p when multiple types include number", (input, expected) => {
+                expect(JSInterface.validateArgs("testMethod", [input])[0]).toBe(expected);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    `${input} in "testMethod" reset to ${expected}`
+                );
+            });
         });
 
         describe("number constraints", () => {
@@ -338,17 +361,24 @@ describe("JSInterface", () => {
                 expect(JSInterface.validateArgs("testMethod", [50])[0]).toBe(50);
             });
 
-            it.each([NaN, Infinity, -Infinity])(
-                "throws on non-finite number %p before range clamping",
-                input => {
-                    const expectedError = `TypeMismatch error: expected finite "number" but found "${input}"`;
-                    expect(() => JSInterface.validateArgs("testMethod", [input])).toThrow(
-                        expectedError
-                    );
-                    expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
-                    expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
-                }
-            );
+            it("throws on NaN before range clamping", () => {
+                const expectedError = 'TypeMismatch error: expected "number" but found "NaN"';
+
+                expect(() => JSInterface.validateArgs("testMethod", [NaN])).toThrow(expectedError);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
+            });
+
+            it.each([
+                [Infinity, 100],
+                [-Infinity, 0]
+            ])("clamps %p to %p", (input, expected) => {
+                expect(JSInterface.validateArgs("testMethod", [input])[0]).toBe(expected);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    `${input} in "testMethod" reset to ${expected}`
+                );
+            });
         });
 
         describe("integer constraint", () => {
@@ -370,17 +400,24 @@ describe("JSInterface", () => {
                 expect(JSInterface.validateArgs("testMethod", [4])[0]).toBe(4);
             });
 
-            it.each([NaN, Infinity, -Infinity])(
-                "throws on non-finite number %p before integer flooring",
-                input => {
-                    const expectedError = `TypeMismatch error: expected finite "number" but found "${input}"`;
-                    expect(() => JSInterface.validateArgs("testMethod", [input])).toThrow(
-                        expectedError
-                    );
-                    expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
-                    expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
-                }
-            );
+            it("throws on NaN before integer flooring", () => {
+                const expectedError = 'TypeMismatch error: expected "number" but found "NaN"';
+
+                expect(() => JSInterface.validateArgs("testMethod", [NaN])).toThrow(expectedError);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(expectedError, "maroon");
+            });
+
+            it.each([
+                [Infinity, 100],
+                [-Infinity, 0]
+            ])("clamps %p to %p before integer flooring", (input, expected) => {
+                expect(JSInterface.validateArgs("testMethod", [input])[0]).toBe(expected);
+                expect(JSEditor.logConsole).toHaveBeenCalledTimes(1);
+                expect(JSEditor.logConsole).toHaveBeenCalledWith(
+                    `${input} in "testMethod" reset to ${expected}`
+                );
+            });
         });
 
         describe("function async constraint", () => {
