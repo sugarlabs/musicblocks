@@ -316,4 +316,31 @@ describe("MusicKeyboardPlayback", () => {
         expect(keyboard.playingNow).toBe(false);
         expect(keyboard._createTable).toHaveBeenCalled();
     });
+
+    test("unequal-duration chord clears shorter key highlight when its duration ends", () => {
+        const selectedNotes = [
+            {
+                noteOctave: ["C4", "E4"],
+                objId: ["whiteRow0", "whiteRow1"],
+                duration: [1 / 4, 1 / 2],
+                voice: ["piano", "piano"],
+                blockNumber: [null, null]
+            }
+        ];
+        const keyboard = makeKeyboard(() => selectedNotes);
+
+        keyboard.playAll();
+        expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("lightgrey");
+        expect(document.getElementById("whiteRow1").style.backgroundColor).toBe("lightgrey");
+        expect(keyboard._chordTimeouts.length).toBeGreaterThan(0);
+
+        // At 120 bpm, 1/4 = 500 ms and 1/2 = 1000 ms.
+        jest.advanceTimersByTime(500);
+        expect(document.getElementById("whiteRow0").style.backgroundColor).toBe("white");
+        expect(document.getElementById("whiteRow1").style.backgroundColor).toBe("lightgrey");
+
+        jest.advanceTimersByTime(500);
+        expect(document.getElementById("whiteRow1").style.backgroundColor).toBe("white");
+        expect(keyboard.playingNow).toBe(false);
+    });
 });

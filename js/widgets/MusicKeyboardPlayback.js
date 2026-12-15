@@ -97,6 +97,34 @@ const MusicKeyboardPlayback = {
             playButtonCell.setAttribute("aria-label", isPlaying ? _("Stop") : _("Play"));
         };
 
+        const resetKeyHighlight = eleid => {
+            if (!eleid) return;
+            const ele = this._mkbEl(eleid);
+            if (ele !== null) {
+                ele.style.backgroundColor = eleid.includes("blackRow") ? "black" : "white";
+            }
+        };
+
+        const scheduleKeyUnhighlights = (chord, durationInSeconds) => {
+            if (!this.keyboardShown || chord.objId[0] === null) return;
+            const maxDuration = Math.max(...durationInSeconds);
+            if (!Array.isArray(this._chordTimeouts)) {
+                this._chordTimeouts = [];
+            }
+            for (let i = 0; i < chord.noteOctave.length; i++) {
+                const toneDuration = durationInSeconds[i];
+                if (toneDuration < maxDuration) {
+                    const eleid = chord.objId[i];
+                    const id = this._setWidgetTimeout(() => {
+                        if (!this._stopOrCloseClicked) {
+                            resetKeyHighlight(eleid);
+                        }
+                    }, toneDuration * 1000);
+                    this._chordTimeouts.push(id);
+                }
+            }
+        };
+
         /**
          * Plays the selected musical notes.
          * If no notes are selected, the function returns early.
@@ -151,6 +179,7 @@ const MusicKeyboardPlayback = {
                     beatDuration => (beatDuration * 60 * 4) / this.bpm
                 );
                 this._playChord(notes, durationInSeconds, selectedNotes[0].voice);
+                scheduleKeyUnhighlights(selectedNotes[0], durationInSeconds);
                 const maxDuration = Math.max(...durationInSeconds);
                 this.playOne(1, maxDuration, playButtonCell);
             } else {
@@ -196,15 +225,7 @@ const MusicKeyboardPlayback = {
 
                     if (this.keyboardShown && selectedNotes[counter - 1].objId[0] !== null) {
                         for (let i = 0; i < selectedNotes[counter - 1].noteOctave.length; i++) {
-                            eleid = selectedNotes[counter - 1].objId[i];
-                            ele = this._mkbEl(eleid);
-                            if (ele !== null) {
-                                if (eleid.includes("blackRow")) {
-                                    ele.style.backgroundColor = "black";
-                                } else {
-                                    ele.style.backgroundColor = "white";
-                                }
-                            }
+                            resetKeyHighlight(selectedNotes[counter - 1].objId[i]);
                         }
                     }
 
@@ -237,6 +258,7 @@ const MusicKeyboardPlayback = {
                         );
 
                         this._playChord(notes, durationInSeconds, selectedNotes[counter].voice);
+                        scheduleKeyUnhighlights(selectedNotes[counter], durationInSeconds);
                     }
 
                     maxDuration = Math.max(
@@ -247,6 +269,16 @@ const MusicKeyboardPlayback = {
 
                     this.playOne(counter + 1, maxDuration, playButtonCell);
                 } else {
+                    if (
+                        this.keyboardShown &&
+                        counter > 0 &&
+                        selectedNotes[counter - 1] &&
+                        selectedNotes[counter - 1].objId[0] !== null
+                    ) {
+                        for (let i = 0; i < selectedNotes[counter - 1].noteOctave.length; i++) {
+                            resetKeyHighlight(selectedNotes[counter - 1].objId[i]);
+                        }
+                    }
                     this._updatePlayButtonIcon(playButtonCell, false);
                     this.playingNow = false;
                     if (!this.keyboardShown) {

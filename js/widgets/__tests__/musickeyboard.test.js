@@ -2325,7 +2325,13 @@ describe("MusicKeyboard core logic", () => {
                 voice: index === 50 ? "kick drum" : index < 50 ? "piano" : "guitar",
                 blockNumber: index
             }));
-            keyboard._save();
+            const prevSolfegeTable = global.SOLFEGECONVERSIONTABLE;
+            global.SOLFEGECONVERSIONTABLE = { C: "do", E: "mi", G: "sol", B: "ti" };
+            try {
+                keyboard._save();
+            } finally {
+                global.SOLFEGECONVERSIONTABLE = prevSolfegeTable;
+            }
 
             return { activity, loadNewBlocks };
         };
@@ -3367,5 +3373,70 @@ describe("MusicKeyboard recorded note values follow the tempo", () => {
 
         expect(keyboard._notesPlayed).toHaveLength(1);
         expect(keyboard._notesPlayed[0]).toMatchObject({ noteOctave: "C4", duration: 0.25 });
+    });
+
+    test("_save preserves individual durations for unequal-duration chords and keeps equal chords grouped", () => {
+        const loadNewBlocks = jest.fn();
+        const activity = {
+            blocks: { blockList: [], loadNewBlocks },
+            textMsg: jest.fn()
+        };
+        const keyboard = new MusicKeyboard(activity);
+
+        keyboard._notesPlayed = [
+            {
+                startTime: 1000,
+                noteOctave: "C4",
+                objId: "whiteRow0",
+                duration: 0.25,
+                voice: "piano",
+                blockNumber: null
+            },
+            {
+                startTime: 1000,
+                noteOctave: "E4",
+                objId: "whiteRow2",
+                duration: 0.5,
+                voice: "piano",
+                blockNumber: null
+            },
+            {
+                startTime: 3000,
+                noteOctave: "G4",
+                objId: "whiteRow4",
+                duration: 0.25,
+                voice: "piano",
+                blockNumber: null
+            },
+            {
+                startTime: 3000,
+                noteOctave: "B4",
+                objId: "whiteRow6",
+                duration: 0.25,
+                voice: "piano",
+                blockNumber: null
+            }
+        ];
+
+        const prevSolfegeTable = global.SOLFEGECONVERSIONTABLE;
+        global.SOLFEGECONVERSIONTABLE = { C: "do", E: "mi", G: "sol", B: "ti" };
+        try {
+            keyboard._save();
+        } finally {
+            global.SOLFEGECONVERSIONTABLE = prevSolfegeTable;
+        }
+
+        expect(loadNewBlocks).toHaveBeenCalledTimes(1);
+        const stack = loadNewBlocks.mock.calls[0][0];
+        const newnotes = stack.filter(b => b[1] === "newnote");
+        expect(newnotes).toHaveLength(3);
+
+        const durations = newnotes.map(nn => {
+            const divide = stack.find(b => b[0] === nn[4][1]);
+            const num = stack.find(b => b[0] === divide[4][1])[1][1].value;
+            const den = stack.find(b => b[0] === divide[4][2])[1][1].value;
+            return num / den;
+        });
+        expect(durations).toEqual([0.25, 0.5, 0.25]);
     });
 });

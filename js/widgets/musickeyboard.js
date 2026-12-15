@@ -1385,6 +1385,23 @@ function MusicKeyboard(activity) {
             let prevId = 8;
             let endOfStackIdx, id;
 
+            const groupChordByDuration = note => {
+                const groups = [];
+                const byDuration = new Map();
+                for (let j = 0; j < note.noteOctave.length; j++) {
+                    const dur =
+                        note.duration[j] !== undefined ? note.duration[j] : note.duration[0];
+                    let group = byDuration.get(dur);
+                    if (!group) {
+                        group = { duration: dur, notes: [] };
+                        byDuration.set(dur, group);
+                        groups.push(group);
+                    }
+                    group.notes.push(note.noteOctave[j]);
+                }
+                return groups;
+            };
+
             for (let noteGrp = 0; noteGrp < newNotes.length; noteGrp++) {
                 const selectedNotesGrp = newNotes[noteGrp];
                 const isLast = noteGrp === newNotes.length - 1;
@@ -1394,181 +1411,182 @@ function MusicKeyboard(activity) {
                 if (currentSelectedNotes[selectedNotesGrp[0]].noteOctave[0] === "drumnull") {
                     voice = DEFAULTVOICE;
                 }
-                const next = isLast
-                    ? null
-                    : id + 3 + this.findLen(selectedNotesGrp, currentSelectedNotes);
 
                 newStack.push(
                     [id, "settimbre", 0, 0, [prevId, id + 1, id + 3, id + 2]],
                     [id + 1, ["voicename", { value: voice }], 0, 0, [id]],
-                    [id + 2, "hidden", 0, 0, [id, next]]
+                    [id + 2, "hidden", 0, 0, [id, null]]
                 );
 
                 prevId = id + 2;
                 endOfStackIdx = id;
+                let isFirstInTimbre = true;
+
+                const emitNewNote = (noteWidth, emitBody) => {
+                    const idx = newStack.length;
+                    newStack.push([idx, "newnote", 0, 0, [endOfStackIdx, idx + 2, idx + 1, null]]);
+                    const n = newStack[idx][4].length;
+                    if (isFirstInTimbre) {
+                        newStack[endOfStackIdx][4][n - 2] = idx;
+                        isFirstInTimbre = false;
+                    } else {
+                        newStack[endOfStackIdx][4][n - 1] = idx;
+                    }
+                    endOfStackIdx = idx;
+
+                    const delta = 5;
+                    newStack.push([idx + 1, "vspace", 0, 0, [idx, idx + delta]]);
+                    newStack.push([idx + 2, "divide", 0, 0, [idx, idx + 3, idx + 4]]);
+                    const obj = toFraction(noteWidth);
+                    newStack.push([idx + 3, ["number", { value: obj[0] }], 0, 0, [idx + 2]]);
+                    newStack.push([idx + 4, ["number", { value: obj[1] }], 0, 0, [idx + 2]]);
+
+                    emitBody(idx + delta, idx + 1);
+                };
 
                 for (let i = 0; i < selectedNotesGrp.length; i++) {
                     const note = currentSelectedNotes[selectedNotesGrp[i]];
 
-                    // Add the Note block and its value
-                    const idx = newStack.length;
-                    newStack.push([idx, "newnote", 0, 0, [endOfStackIdx, idx + 2, idx + 1, null]]);
-                    const n = newStack[idx][4].length;
-                    if (i === 0) {
-                        // the action block
-                        newStack[endOfStackIdx][4][n - 2] = idx;
-                    } else {
-                        // the previous note block
-                        newStack[endOfStackIdx][4][n - 1] = idx;
-                    }
-
-                    endOfStackIdx = idx;
-
-                    const delta = 5;
-
-                    // Add a vspace to prevent divide block from obscuring the pitch block.
-                    newStack.push([idx + 1, "vspace", 0, 0, [idx, idx + delta]]);
-
-                    // note value is saved as a fraction
-                    newStack.push([idx + 2, "divide", 0, 0, [idx, idx + 3, idx + 4]]);
-                    const maxWidth = Math.max.apply(Math, note.duration);
-
-                    const obj = toFraction(maxWidth);
-                    newStack.push([idx + 3, ["number", { value: obj[0] }], 0, 0, [idx + 2]]);
-                    newStack.push([idx + 4, ["number", { value: obj[1] }], 0, 0, [idx + 2]]);
-
-                    let thisBlock = idx + delta;
-
-                    // We need to point to the previous note or pitch block.
-                    let previousBlock = idx + 1; // Note block
-
-                    // The last connection in last pitch block is null.
-                    const lastConnection = null;
-
                     if (note.noteOctave[0] === "R") {
-                        newStack.push([
-                            thisBlock + 1,
-                            "rest2",
-                            0,
-                            0,
-                            [previousBlock, lastConnection]
-                        ]);
+                        emitNewNote(note.duration[0], (thisBlock, previousBlock) => {
+                            newStack.push([thisBlock + 1, "rest2", 0, 0, [previousBlock, null]]);
+                        });
                     } else if (note.noteOctave[0] === "drumnull") {
-                        newStack.push([
-                            thisBlock,
-                            "playdrum",
-                            0,
-                            0,
-                            [previousBlock, thisBlock + 1, lastConnection]
-                        ]);
-                        newStack.push([
-                            thisBlock + 1,
-                            [
-                                "drumname",
-                                {
-                                    value: note.voice[0]
-                                }
-                            ],
-                            0,
-                            0,
-                            [thisBlock]
-                        ]);
+                        emitNewNote(note.duration[0], (thisBlock, previousBlock) => {
+                            newStack.push([
+                                thisBlock,
+                                "playdrum",
+                                0,
+                                0,
+                                [previousBlock, thisBlock + 1, null]
+                            ]);
+                            newStack.push([
+                                thisBlock + 1,
+                                [
+                                    "drumname",
+                                    {
+                                        value: note.voice[0]
+                                    }
+                                ],
+                                0,
+                                0,
+                                [thisBlock]
+                            ]);
+                        });
                     } else {
-                        for (let j = 0; j < note.noteOctave.length; j++) {
-                            if (j > 0) {
-                                if (typeof note.noteOctave[j - 1] === "string") {
-                                    thisBlock = previousBlock + 3;
-                                } else {
-                                    thisBlock = previousBlock + 2;
+                        const groups = groupChordByDuration(note);
+                        for (let g = 0; g < groups.length; g++) {
+                            const group = groups[g];
+                            emitNewNote(group.duration, (initBlock, initPrev) => {
+                                let thisBlock = initBlock;
+                                let previousBlock = initPrev;
+                                const lastConnection = null;
+                                for (let j = 0; j < group.notes.length; j++) {
+                                    if (j > 0) {
+                                        if (typeof group.notes[j - 1] === "string") {
+                                            thisBlock = previousBlock + 3;
+                                        } else {
+                                            thisBlock = previousBlock + 2;
+                                        }
+                                        const n = newStack[previousBlock][4].length;
+                                        newStack[previousBlock][4][n - 1] = thisBlock;
+                                    }
+                                    if (typeof group.notes[j] === "string") {
+                                        newStack.push([
+                                            thisBlock,
+                                            "pitch",
+                                            0,
+                                            0,
+                                            [
+                                                previousBlock,
+                                                thisBlock + 1,
+                                                thisBlock + 2,
+                                                lastConnection
+                                            ]
+                                        ]);
+                                        if (["#", "b", "♯", "♭"].includes(group.notes[j][1])) {
+                                            newStack.push([
+                                                thisBlock + 1,
+                                                [
+                                                    "solfege",
+                                                    {
+                                                        value:
+                                                            SOLFEGECONVERSIONTABLE[
+                                                                group.notes[j][0]
+                                                            ] + group.notes[j][1]
+                                                    }
+                                                ],
+                                                0,
+                                                0,
+                                                [thisBlock]
+                                            ]);
+                                            newStack.push([
+                                                thisBlock + 2,
+                                                [
+                                                    "number",
+                                                    {
+                                                        value: group.notes[j][
+                                                            group.notes[j].length - 1
+                                                        ]
+                                                    }
+                                                ],
+                                                0,
+                                                0,
+                                                [thisBlock]
+                                            ]);
+                                        } else {
+                                            newStack.push([
+                                                thisBlock + 1,
+                                                [
+                                                    "solfege",
+                                                    {
+                                                        value: SOLFEGECONVERSIONTABLE[
+                                                            group.notes[j][0]
+                                                        ]
+                                                    }
+                                                ],
+                                                0,
+                                                0,
+                                                [thisBlock]
+                                            ]);
+                                            newStack.push([
+                                                thisBlock + 2,
+                                                [
+                                                    "number",
+                                                    {
+                                                        value: group.notes[j][
+                                                            group.notes[j].length - 1
+                                                        ]
+                                                    }
+                                                ],
+                                                0,
+                                                0,
+                                                [thisBlock]
+                                            ]);
+                                        }
+                                    } else {
+                                        newStack.push([
+                                            thisBlock,
+                                            "hertz",
+                                            0,
+                                            0,
+                                            [previousBlock, thisBlock + 1, lastConnection]
+                                        ]);
+                                        newStack.push([
+                                            thisBlock + 1,
+                                            ["number", { value: group.notes[j] }],
+                                            0,
+                                            0,
+                                            [thisBlock]
+                                        ]);
+                                    }
+                                    previousBlock = thisBlock;
                                 }
-                                const n = newStack[previousBlock][4].length;
-                                newStack[previousBlock][4][n - 1] = thisBlock;
-                            }
-                            if (typeof note.noteOctave[j] === "string") {
-                                newStack.push([
-                                    thisBlock,
-                                    "pitch",
-                                    0,
-                                    0,
-                                    [previousBlock, thisBlock + 1, thisBlock + 2, lastConnection]
-                                ]);
-                                if (["#", "b", "♯", "♭"].includes(note.noteOctave[j][1])) {
-                                    newStack.push([
-                                        thisBlock + 1,
-                                        [
-                                            "solfege",
-                                            {
-                                                value:
-                                                    SOLFEGECONVERSIONTABLE[note.noteOctave[j][0]] +
-                                                    note.noteOctave[j][1]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                    newStack.push([
-                                        thisBlock + 2,
-                                        [
-                                            "number",
-                                            {
-                                                value: note.noteOctave[j][
-                                                    note.noteOctave[j].length - 1
-                                                ]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                } else {
-                                    newStack.push([
-                                        thisBlock + 1,
-                                        [
-                                            "solfege",
-                                            {
-                                                value: SOLFEGECONVERSIONTABLE[note.noteOctave[j][0]]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                    newStack.push([
-                                        thisBlock + 2,
-                                        [
-                                            "number",
-                                            {
-                                                value: note.noteOctave[j][
-                                                    note.noteOctave[j].length - 1
-                                                ]
-                                            }
-                                        ],
-                                        0,
-                                        0,
-                                        [thisBlock]
-                                    ]);
-                                }
-                            } else {
-                                newStack.push([
-                                    thisBlock,
-                                    "hertz",
-                                    0,
-                                    0,
-                                    [previousBlock, thisBlock + 1, lastConnection]
-                                ]);
-                                newStack.push([
-                                    thisBlock + 1,
-                                    ["number", { value: note.noteOctave[j] }],
-                                    0,
-                                    0,
-                                    [thisBlock]
-                                ]);
-                            }
-                            previousBlock = thisBlock;
+                            });
                         }
                     }
                 }
+                newStack[id + 2][4][1] = isLast ? null : newStack.length;
             }
             this.activity.blocks.loadNewBlocks(newStack);
         }
