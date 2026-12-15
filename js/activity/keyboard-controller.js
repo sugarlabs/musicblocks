@@ -197,6 +197,7 @@ class KeyboardController {
         const KEYCODE_UP = 38;
         const KEYCODE_DOWN = 40;
         const DEL = 46;
+        const F = 70;
         const V = 86;
         const lilypondModal = document.getElementById("lilypondModal");
         const samplerPrompt = document.getElementById("samplerPrompt");
@@ -290,6 +291,30 @@ class KeyboardController {
                         activity.blocksContainer.x -= activity.canvas.width / 10;
                         activity.stageDirty = true;
                     }
+            }
+        } else if (
+            (event.ctrlKey || event.metaKey) &&
+            !event.altKey &&
+            !event.shiftKey &&
+            event.keyCode === F
+        ) {
+            if (
+                activity.searchWidget &&
+                activity.searchWidget.style &&
+                activity.searchWidget.style.visibility === "visible"
+            ) {
+                event.preventDefault();
+                if (typeof activity.searchWidget.focus === "function") {
+                    activity.searchWidget.focus();
+                }
+            } else if (!disableKeys && !this._hasOpenWidget()) {
+                event.preventDefault();
+                if (
+                    activity.searchController &&
+                    typeof activity.searchController.showSearchWidget === "function"
+                ) {
+                    activity.searchController.showSearchWidget();
+                }
             }
         } else if (
             (event.ctrlKey &&

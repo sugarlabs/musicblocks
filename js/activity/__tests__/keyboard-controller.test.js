@@ -950,4 +950,59 @@ describe("KeyboardController", () => {
             }).not.toThrow();
         });
     });
+
+    describe("block search shortcut (Ctrl+F / Cmd+F)", () => {
+        const KEYCODE_F = 70;
+
+        it("opens the search widget on Ctrl+F and Cmd+F when keys are enabled", () => {
+            for (const modifier of ["ctrlKey", "metaKey"]) {
+                const activity = makeActivity();
+                activity.searchController = { showSearchWidget: jest.fn() };
+                const controller = createController(activity);
+                const event = makeEvent({ keyCode: KEYCODE_F, [modifier]: true });
+
+                controller.__keyPressed(event);
+
+                expect(event.preventDefault).toHaveBeenCalledTimes(1);
+                expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
+            }
+        });
+
+        it("focuses the search input instead of toggling when searchWidget is already visible", () => {
+            const activity = makeActivity();
+            activity.searchWidget.style.visibility = "visible";
+            activity.searchWidget.focus = jest.fn();
+            activity.searchController = { showSearchWidget: jest.fn() };
+            const controller = createController(activity);
+            const event = makeEvent({ keyCode: KEYCODE_F, ctrlKey: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchWidget.focus).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+        });
+
+        it("ignores Ctrl+F when disableKeys is active or a widget window is open", () => {
+            const activity = makeActivity();
+            activity.isInputON = true;
+            activity.searchController = { showSearchWidget: jest.fn() };
+            const controller = createController(activity);
+            const inputEvent = makeEvent({ keyCode: KEYCODE_F, ctrlKey: true });
+
+            controller.__keyPressed(inputEvent);
+
+            expect(inputEvent.preventDefault).not.toHaveBeenCalled();
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+
+            activity.isInputON = false;
+            global.window.widgetWindows.openWindows = { tempo: true };
+            const widgetEvent = makeEvent({ keyCode: KEYCODE_F, metaKey: true });
+
+            controller.__keyPressed(widgetEvent);
+
+            expect(widgetEvent.preventDefault).not.toHaveBeenCalled();
+            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+        });
+    });
 });
