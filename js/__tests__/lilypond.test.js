@@ -1611,3 +1611,90 @@ describe("processLilypondNotes - custom modes in any key", () => {
         }
     });
 });
+describe("processLilypondNotes - seven-note custom modes", () => {
+    const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
+        "../utils/musicutils-pitchscale"
+    );
+    const { NOTESSHARP } = jest.requireActual("../utils/musicutils-constants");
+
+    beforeEach(() => {
+        getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
+        global.NOTESSHARP = NOTESSHARP;
+    });
+
+    afterEach(() => {
+        getScaleAndHalfSteps.mockReset();
+        delete global.NOTESSHARP;
+    });
+
+    const exportKey = (key, mode) => {
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", key, mode] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, 0);
+        return [logo.notationNotes[0], lilypond.freygish];
+    };
+
+    test.each([
+        [
+            "hungarian",
+            "\nhungarian = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) " +
+                "(4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )\n"
+        ],
+        [
+            "romanian minor",
+            "\nromanian_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) " +
+                "(4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )\n"
+        ],
+        [
+            "enigmatic",
+            "\nenigmatic = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL) (3 . ,SHARP) " +
+                "(4 . ,SHARP) (5 . ,SHARP) (6 . ,NATURAL) )\n"
+        ]
+    ])("writes the %s key in every key", (mode, definition) => {
+        const keys = [
+            "C",
+            "C♯",
+            "D♭",
+            "D",
+            "D♯",
+            "E♭",
+            "E",
+            "F",
+            "F♯",
+            "G♭",
+            "G",
+            "G♯",
+            "A♭",
+            "A",
+            "A♯",
+            "B♭",
+            "B"
+        ];
+        for (const key of keys) {
+            const [notes, freygish] = exportKey(key, mode);
+            expect(notes).toContain("\\key ");
+            expect(notes).toContain("\\" + mode.replace(/ /g, "_") + "\n");
+            expect(freygish).toBe(definition);
+        }
+    });
+
+    test("writes no key for a saved mode reaching the octave", () => {
+        getScaleAndHalfSteps.mockReturnValueOnce([
+            ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"],
+            ["do", "", "re", "", "mi", "", "fa", "", "sol", "", "la", "", "ti"]
+        ]);
+        const lilypond = { freygish: "" };
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: { notationStaging: { 0: ["key", "C", "saved mode"] } },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes(lilypond, logo, 0);
+        expect(logo.notationNotes[0]).not.toContain("\\key ");
+        expect(lilypond.freygish).toBe("");
+    });
+});
