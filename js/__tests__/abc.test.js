@@ -287,6 +287,24 @@ describe("processABCNotes - Control Strings", () => {
         expect(logo.notationNotes["0"]).toBe("B,4 (C4 D4) ");
     });
 
+    it("should leave out a slur with no notes in it", () => {
+        const note = pitch => [[pitch], 4, 0, null, null, -1, false];
+        logo.notation.notationStaging["0"] = [
+            note("C4"),
+            "begin slur",
+            "end slur",
+            note("D4"),
+            "begin slur",
+            "begin slur",
+            "end slur",
+            note("E4"),
+            note("F4"),
+            "end slur"
+        ];
+        processABCNotes(logo, "0");
+        expect(logo.notationNotes["0"].replace("| ", "")).toBe("C4 D4 (E4 F4) ");
+    });
+
     it("should handle nested slurs with consecutive begin slur markers", () => {
         logo.notation.notationStaging["0"] = [
             "begin slur",

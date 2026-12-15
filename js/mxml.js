@@ -149,6 +149,27 @@ const _entryLength = entry =>
     Array.isArray(entry) ? 1 : 1 + (MXML_MARKER_ARGUMENTS.get(entry) || 0);
 
 /**
+ * Counts the slurs that end and begin between two notes. A slur that does both there covers
+ * no notes, so it is left out.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @param {number} start - index of the first entry after a note, or 0
+ * @returns {{ended: number, begun: number}}
+ */
+const _slursUntilNextNote = (notes, start) => {
+    let ended = 0,
+        begun = 0;
+    for (const marker of _markersUntilNextNote(notes, start)) {
+        if (marker === "begin slur") {
+            begun++;
+        } else if (marker === "end slur") {
+            if (begun > 0) begun--;
+            else ended++;
+        }
+    }
+    return { ended, begun };
+};
+
+/**
  * Whether each staged note is accented, played as a harmonic, or starts or ends a slur. The
  * staging is in the order the blocks ran, so the blocks around a note are read here, before
  * nested notes are taken apart into voices and their markers are moved. A slur starts on the
@@ -174,8 +195,8 @@ const _noteScopes = notes => {
             scopes.set(entry, {
                 accent: accents > 0,
                 harmonic: harmonics > 0,
-                slurStart: _markersUntilNextNote(notes, previous + 1).includes("begin slur"),
-                slurStop: _markersUntilNextNote(notes, i + 1).includes("end slur")
+                slurStart: _slursUntilNextNote(notes, previous + 1).begun > 0,
+                slurStop: _slursUntilNextNote(notes, i + 1).ended > 0
             });
             previous = i;
         }
