@@ -91,12 +91,50 @@ class TrashController {
             return;
         }
 
+        const trashedStacks = Array.from(activity.blocks.trashStacks);
+        const disposedIds = new Set(trashedStacks);
+        if (
+            typeof activity.blocks.findDragGroup === "function" &&
+            Array.isArray(activity.blocks.dragGroup)
+        ) {
+            for (const stackId of trashedStacks) {
+                activity.blocks.findDragGroup(stackId);
+                for (const blk of activity.blocks.dragGroup) {
+                    disposedIds.add(blk);
+                }
+            }
+        }
+
+        if (activity.blocks.trashPositions) {
+            Object.keys(activity.blocks.trashPositions).forEach(key => {
+                delete activity.blocks.trashPositions[key];
+            });
+        }
+
         activity.blocks.trashStacks.length = 0;
         if (activity.blocks.trashPreviews) {
             Object.keys(activity.blocks.trashPreviews).forEach(key => {
                 delete activity.blocks.trashPreviews[key];
             });
         }
+
+        if (typeof activity.blocks.disposeBlock === "function") {
+            for (const blk of disposedIds) {
+                activity.blocks.disposeBlock(blk);
+            }
+        }
+
+        const pruneTrashHistory = history => {
+            if (!Array.isArray(history)) return;
+            for (let i = history.length - 1; i >= 0; i--) {
+                const entry = history[i];
+                if (entry && entry.type === "trash" && disposedIds.has(entry.blockId)) {
+                    history.splice(i, 1);
+                }
+            }
+        };
+        pruneTrashHistory(activity.blocks.actionHistory);
+        pruneTrashHistory(activity.blocks.redoActionHistory);
 
         this._hideTrashPreviewPopup();
         if (this._trashViewClickHandler) {

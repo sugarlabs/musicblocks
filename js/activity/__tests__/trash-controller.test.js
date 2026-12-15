@@ -651,4 +651,41 @@ describe("TrashController.emptyTrash", () => {
         expect(activity.textMsg).toHaveBeenCalledWith("Trash emptied.", 3000);
         confirmSpy.mockRestore();
     });
+
+    test("emptyTrash disposes trashed blocks, clears trashPositions, and prunes trash history", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blkChild = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.trashPositions = {
+            blk1: { x: 10, y: 20 },
+            blkChild: { x: 10, y: 40 }
+        };
+        activity.blocks.dragGroup = [];
+        activity.blocks.findDragGroup = jest.fn(() => {
+            activity.blocks.dragGroup = ["blk1", "blkChild"];
+        });
+        activity.blocks.disposeBlock = jest.fn();
+        activity.blocks.actionHistory = [
+            { type: "move", blockId: "other" },
+            { type: "trash", blockId: "blk1", from: null }
+        ];
+        activity.blocks.redoActionHistory = [
+            { type: "trash", blockId: "blk1", from: null },
+            { type: "value_change", blockId: "other" }
+        ];
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.blocks.findDragGroup).toHaveBeenCalledWith("blk1");
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blk1");
+        expect(activity.blocks.disposeBlock).toHaveBeenCalledWith("blkChild");
+        expect(activity.blocks.trashPositions).toEqual({});
+        expect(activity.blocks.actionHistory).toEqual([{ type: "move", blockId: "other" }]);
+        expect(activity.blocks.redoActionHistory).toEqual([
+            { type: "value_change", blockId: "other" }
+        ]);
+    });
 });
