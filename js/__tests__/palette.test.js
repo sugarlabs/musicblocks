@@ -3048,7 +3048,7 @@ describe("Palettes Class", () => {
                 defaults: ["score"],
                 staticLabels: ["score"]
             };
-            const numericNamedbox = { name: "namedbox", defaults: ["0"], staticLabels: ["0"] };
+            const numericNamedbox = { name: "namedbox", defaults: [0], staticLabels: [0] };
 
             boxesPalette.protoList = [
                 builtInBox,
@@ -3064,7 +3064,7 @@ describe("Palettes Class", () => {
                 { blkname: "storein2", modname: "store in2 store in box", label: "store in box" },
                 { blkname: "storein2", modname: "store in2 score", label: "store in score" },
                 { blkname: "namedbox", modname: "score", label: "score" },
-                { blkname: "namedbox", modname: "0", label: "0" }
+                { blkname: "namedbox", modname: 0, label: "0" }
             ];
             mockActivity.blocks.protoBlockDict = {
                 namedbox: builtInBox,

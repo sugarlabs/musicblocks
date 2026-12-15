@@ -2292,7 +2292,7 @@ class Palette {
             } else if (
                 protoblock?.name === "namedbox" &&
                 modelBlock.blkname === "namedbox" &&
-                modelBlock.modname === name &&
+                String(modelBlock.modname) === String(name) &&
                 !(name === "namedbox" && modelBlock.label === _("box"))
             ) {
                 this.model.blocks.splice(i, 1);

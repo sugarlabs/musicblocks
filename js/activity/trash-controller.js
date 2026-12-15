@@ -260,7 +260,6 @@ class TrashController {
                           : null;
                 if (
                     boxName !== null &&
-                    boxName.length > 0 &&
                     !["__proto__", "constructor", "prototype"].includes(boxName) &&
                     !["box", "box1", "box2", _("box")].includes(boxName)
                 ) {

@@ -455,14 +455,16 @@ describe("TrashController.restoreTrashById", () => {
         const controller = new TrashController(activity);
         controller.restoreTrashById("startId");
 
-        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(3);
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(4);
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("counter");
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("0");
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("score");
-        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(3);
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(4);
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("counter");
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("");
         expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
     });
 
