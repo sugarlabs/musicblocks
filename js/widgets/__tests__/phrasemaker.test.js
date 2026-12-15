@@ -2033,11 +2033,14 @@ describe("PhraseMaker Widget", () => {
         phraseMaker._headcols = [];
         phraseMaker._labelcols = [];
         phraseMaker._blockMap = {};
+        phraseMaker._outputAsTuplet = [[3, 4]];
 
         phraseMaker.init(mockActivity);
 
         expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
         expect(phraseMaker.isInitial).toBe(false);
+        // _save reads these by column, so the last run's would give the new notes its values.
+        expect(phraseMaker._outputAsTuplet).toEqual([]);
     });
 
     test("init shows the Export button only outside beginner mode", () => {

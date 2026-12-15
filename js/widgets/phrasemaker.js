@@ -623,6 +623,7 @@ class PhraseMaker {
         widgetWindow.show();
 
         this._notesToPlay = [];
+        this._outputAsTuplet = [];
         this._matrixHasTuplets = false;
         this._loadDrumSynthsForRows(turtleIndex);
 
