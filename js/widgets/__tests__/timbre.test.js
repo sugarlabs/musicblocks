@@ -775,6 +775,148 @@ describe("TimbreWidget", () => {
             expect(timbre.activity.logo.synth.createSynth).toHaveBeenCalled();
             expect(timbre._playNote).toHaveBeenCalledWith("G4", 1 / 8);
         });
+
+        test("synth panel renders accessible radio labels and updates numeric readout live on input", () => {
+            timbre._recordUndo = jest.fn();
+            timbre._synth();
+
+            const radioGroup = jsdomDocument.querySelector('#synth0 [role="radiogroup"]');
+            expect(radioGroup).not.toBeNull();
+            expect(radioGroup.getAttribute("aria-label")).toBe("Synthesizer");
+
+            const amLabel = jsdomDocument.querySelector('label[for="synthRadioAM"]');
+            expect(amLabel).not.toBeNull();
+            expect(amLabel.textContent).toBe("AM synth");
+            const amRadio = jsdomDocument.getElementById("synthRadioAM");
+            amRadio.checked = true;
+            amRadio.onclick({ target: amRadio });
+
+            const slider = jsdomDocument.getElementById("myRangeS0");
+            const span = jsdomDocument.getElementById("myspanS0");
+            const sliderLabel = jsdomDocument.querySelector('label[for="myRangeS0"]');
+            expect(sliderLabel.textContent).toBe("harmonicity");
+            expect(slider.getAttribute("aria-label")).toBe("harmonicity");
+
+            slider.value = "42";
+            slider.dispatchEvent(new jsdomDocument.defaultView.Event("input", { bubbles: true }));
+
+            expect(span.textContent).toBe("42");
+            expect(slider.getAttribute("aria-valuetext")).toBe("42");
+            expect(timbre._recordUndo).not.toHaveBeenCalled();
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
+
+        test("oscillator panel associates labels and updates partials readout live on input", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            timbre.oscParams = ["sine", 6];
+            timbre._oscillator(false);
+
+            const select = jsdomDocument.getElementById("selOsc1");
+            const selectLabel = jsdomDocument.querySelector('label[for="selOsc1"]');
+            expect(selectLabel.textContent).toBe("type");
+            expect(select.getAttribute("aria-label")).toBe("type");
+
+            const slider = jsdomDocument.getElementById("myRangeO0");
+            const span = jsdomDocument.getElementById("myspanO0");
+            const sliderLabel = jsdomDocument.querySelector('label[for="myRangeO0"]');
+            expect(sliderLabel.textContent).toBe("partials");
+            expect(slider.getAttribute("aria-label")).toBe("partials");
+            expect(slider.getAttribute("aria-valuetext")).toBe("6");
+
+            slider.value = "14";
+            slider.dispatchEvent(new jsdomDocument.defaultView.Event("input", { bubbles: true }));
+
+            expect(span.textContent).toBe("14");
+            expect(slider.getAttribute("aria-valuetext")).toBe("14");
+        });
+
+        test("envelope panel labels ADSR sliders for screen readers and updates readouts live on input", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            timbre.ENVs = [1, 50, 60, 1];
+            timbre._recordUndo = jest.fn();
+            timbre._envelope(false);
+
+            const expectedNames = ["Attack", "Decay", "Sustain", "Release"];
+            expectedNames.forEach((name, idx) => {
+                const slider = jsdomDocument.getElementById("myRange" + idx);
+                expect(slider.getAttribute("aria-label")).toBe(name);
+            });
+            const circles = jsdomDocument.querySelectorAll(".circle");
+            circles.forEach(circle => {
+                expect(circle.getAttribute("aria-hidden")).toBe("true");
+            });
+
+            const attackSlider = jsdomDocument.getElementById("myRange0");
+            const attackSpan = jsdomDocument.getElementById("myspan0");
+            attackSlider.value = "37";
+            attackSlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+
+            expect(attackSpan.textContent).toBe("37");
+            expect(attackSlider.getAttribute("aria-valuetext")).toBe("37");
+            expect(timbre._recordUndo).not.toHaveBeenCalled();
+            expect(timbre._playNote).not.toHaveBeenCalled();
+        });
+
+        test("filter panel creates accessible select, rolloff radio labels, and frequency slider", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            const filterButtonCell = jsdomDocument.createElement("div");
+            filterButtonCell.id = "filterButtonCell";
+            jsdomDocument.body.appendChild(filterButtonCell);
+            timbre.fil = [1];
+            timbre.filterParams = ["lowpass", -12, 392];
+            timbre._filter();
+
+            expect(jsdomDocument.querySelector('label[for="sel0"]').textContent).toBe("type");
+            expect(jsdomDocument.getElementById("sel0").getAttribute("aria-label")).toBe("type");
+            expect(jsdomDocument.querySelector('label[for="radio1"]').textContent).toBe("-24");
+            expect(jsdomDocument.querySelector('label[for="myRangeF0"]').textContent).toBe(
+                "frequency"
+            );
+            expect(jsdomDocument.getElementById("myRangeF0").getAttribute("aria-label")).toBe(
+                "frequency"
+            );
+        });
+
+        test("effects panel binds clickable radio labels and formats live slider readouts on input", () => {
+            timbre.tremoloEffect = [1];
+            timbre.tremoloParams = [10, 50];
+            timbre.vibratoEffect = [2];
+            timbre.vibratoParams = [5, 16];
+            timbre._effects();
+
+            const radioGroup = jsdomDocument.querySelector('#effect0 [role="radiogroup"]');
+            expect(radioGroup.getAttribute("aria-label")).toBe("Effects");
+            const vibratoLabel = jsdomDocument.querySelector('label[for="effectRadioVibrato"]');
+            expect(vibratoLabel.textContent).toBe("vibrato");
+
+            const vibratoRadio = jsdomDocument.getElementById("effectRadioVibrato");
+            vibratoRadio.checked = true;
+            vibratoRadio.onclick({ target: vibratoRadio });
+
+            const intensitySlider = jsdomDocument.getElementById("myRangeFx0");
+            const rateSlider = jsdomDocument.getElementById("myRangeFx1");
+            expect(jsdomDocument.querySelector('label[for="myRangeFx0"]').textContent).toBe(
+                "intensity"
+            );
+            expect(intensitySlider.getAttribute("aria-label")).toBe("intensity");
+            expect(rateSlider.getAttribute("aria-label")).toBe("rate");
+
+            intensitySlider.value = "12.345";
+            intensitySlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+            expect(jsdomDocument.getElementById("myspanFx0").textContent).toBe("12.35");
+            expect(intensitySlider.getAttribute("aria-valuetext")).toBe("12.35");
+
+            rateSlider.value = "12.5";
+            rateSlider.dispatchEvent(
+                new jsdomDocument.defaultView.Event("input", { bubbles: true })
+            );
+            expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/8");
+            expect(rateSlider.getAttribute("aria-valuetext")).toBe("1/8");
+        });
     });
 
     describe("init / toolbar buttons", () => {
@@ -950,6 +1092,68 @@ describe("TimbreWidget", () => {
             const res2 = await timbre.clampConnectionVspace(1, 0, null);
             expect(res1).toBeUndefined();
             expect(res2).toBeUndefined();
+        });
+
+        test("Space toggles _play on widget body and range sliders, skips interactive controls, and cleans up on close", () => {
+            const widgetBody = jsdomDocument.createElement("div");
+            mockWidgetWindow.getWidgetBody.mockReturnValue(widgetBody);
+            jsdomDocument.body.appendChild(widgetBody);
+
+            try {
+                timbre.init(mockActivity);
+                expect(widgetBody.tabIndex).toBe(-1);
+
+                const rangeSlider = jsdomDocument.createElement("input");
+                rangeSlider.type = "range";
+                const button = jsdomDocument.createElement("button");
+                const select = jsdomDocument.createElement("select");
+                const radio = jsdomDocument.createElement("input");
+                radio.type = "radio";
+                const textInput = jsdomDocument.createElement("input");
+                textInput.type = "text";
+                const roleBtn = jsdomDocument.createElement("div");
+                roleBtn.setAttribute("role", "button");
+                widgetBody.append(rangeSlider, button, select, radio, textInput, roleBtn);
+
+                const dispatchSpace = (target, extra = {}) => {
+                    const event = new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true,
+                        ...extra
+                    });
+                    target.dispatchEvent(event);
+                    return event;
+                };
+
+                // Triggers on widgetBody and range slider
+                const ev1 = dispatchSpace(widgetBody);
+                expect(ev1.defaultPrevented).toBe(true);
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                const ev2 = dispatchSpace(rangeSlider);
+                expect(ev2.defaultPrevented).toBe(true);
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Ignores auto-repeat
+                dispatchSpace(rangeSlider, { repeat: true });
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Does not hijack native Space controls
+                [button, select, radio, textInput, roleBtn].forEach(el => {
+                    const ev = dispatchSpace(el);
+                    expect(ev.defaultPrevented).toBe(false);
+                });
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+
+                // Removes keydown listener on close
+                mockWidgetWindow.onclose();
+                dispatchSpace(widgetBody);
+                expect(timbre._play).toHaveBeenCalledTimes(2);
+            } finally {
+                widgetBody.remove();
+            }
         });
     });
 

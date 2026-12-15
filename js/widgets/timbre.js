@@ -243,14 +243,53 @@ class TimbreWidget {
         const w = window.innerWidth;
         this._cellScale = w / 1200;
 
-        widgetWindow.getWidgetBody().append(this.timbreTableDiv);
-        widgetWindow.getWidgetBody().style.height = "500px";
-        widgetWindow.getWidgetBody().style.width = "600px";
-        widgetWindow.getWidgetBody().style.overflowY = "auto";
+        const widgetBody = widgetWindow.getWidgetBody();
+        widgetBody.append(this.timbreTableDiv);
+        widgetBody.style.height = "500px";
+        widgetBody.style.width = "600px";
+        widgetBody.style.overflowY = "auto";
+        widgetBody.tabIndex = -1;
+        this._widgetBody = widgetBody;
+
+        this._keyHandler = event => {
+            if (event.key !== " " && event.code !== "Space" && event.keyCode !== 32) {
+                return;
+            }
+            const target = event.target;
+            const tag = target && target.tagName ? target.tagName.toUpperCase() : "";
+            const type = target && typeof target.type === "string" ? target.type.toLowerCase() : "";
+            const isTextOrNativeSpaceControl =
+                tag === "TEXTAREA" ||
+                tag === "SELECT" ||
+                tag === "BUTTON" ||
+                tag === "A" ||
+                (target && target.isContentEditable) ||
+                (target && target.getAttribute && target.getAttribute("role") === "button") ||
+                (tag === "INPUT" && type !== "range");
+            if (isTextOrNativeSpaceControl) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) {
+                this._play();
+            }
+        };
+        if (typeof widgetBody.addEventListener === "function") {
+            widgetBody.addEventListener("keydown", this._keyHandler);
+        }
 
         widgetWindow.onclose = () => {
             this._playing = false;
             this._clearWidgetTimers();
+            if (
+                this._widgetBody &&
+                typeof this._widgetBody.removeEventListener === "function" &&
+                this._keyHandler
+            ) {
+                this._widgetBody.removeEventListener("keydown", this._keyHandler);
+                this._keyHandler = null;
+            }
             // Clean up all event listeners
             this._cleanupEventListeners();
             this._undoStack = [];
