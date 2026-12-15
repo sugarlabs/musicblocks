@@ -832,6 +832,31 @@ describe("saveLilypondOutput", () => {
         );
     });
 
+    test("should write every level of nested drums as a drum voice", () => {
+        const drum = name => [[name], 4, 0, null, 0, -1, false];
+        activity.logo.notation.notationDrumStaging = {
+            0: [
+                "voice four",
+                drum("hh"),
+                "voice four",
+                drum("hh"),
+                "voice three",
+                drum("cb"),
+                "voice two",
+                drum("sn"),
+                "voice one",
+                drum("bd"),
+                "one voice"
+            ]
+        };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceFour hh4 } \\new DrumVoice { \\voiceFour hh4 } " +
+                "\\new DrumVoice { \\voiceThree cb4 } \\new DrumVoice { \\voiceTwo sn4 } " +
+                "\\new DrumVoice { \\voiceOne bd4 } >> \\oneVoice"
+        );
+    });
+
     test("should keep drum voices out of the guitar tablature", () => {
         activity.logo.notation.notationDrumStaging = {
             0: [[["sn"], 4, 0, null, 0, -1, false]]
