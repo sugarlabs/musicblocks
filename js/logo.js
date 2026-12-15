@@ -1521,7 +1521,7 @@ class Logo {
         const lengths = tiedNoteLengths(durationTime);
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(...arguments);
+            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum);
             return;
         }
 
@@ -1533,7 +1533,7 @@ class Logo {
             }
             // Rests aren't tied, so a drum without a pitch is only struck on the first part.
             const struck = i > 0 && isRest ? [] : drum;
-            this.notation.doUpdateNotation(note, 1 / length, turtle, insideChord, struck, false);
+            this.notation.doUpdateNotation(note, 1 / length, turtle, insideChord, struck, i > 0);
         });
     }
 

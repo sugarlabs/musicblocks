@@ -5650,6 +5650,27 @@ describe("Logo updateNotation", () => {
             expect(stage(["C4"], 0, 9 / 4)).toEqual({ pieces: [2, 1 / 4], ties: 1 });
         });
 
+        test.each([
+            ["just under two dots on a breve", 447 / 128, true],
+            ["just over two dots on a breve", 449 / 128, false],
+            ["5/8 with rounding noise", 5 / 8 + 1e-9, true],
+            ["slightly more than 5/8", 5 / 8 + 1e-7, false]
+        ])("decides whether to split a length of %s", (_name, length, isSplit) => {
+            // 16/4, so the note doesn't cross a barline
+            Object.assign(singer, { beatsPerMeasure: 16, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 0, length);
+            expect(pieces.length > 1).toBe(isSplit);
+            expect(ties).toBe(pieces.length - 1);
+            expect(pieces.reduce((sum, piece) => sum + piece, 0)).toBeCloseTo(length, 8);
+        });
+
+        test("marks every part after the first as a continuation", () => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 0, 21 / 32);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => call[5])).toEqual([false, true, true]);
+        });
+
         test("ties the notes of each part cut at a barline", () => {
             // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
             Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });

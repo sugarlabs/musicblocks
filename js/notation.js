@@ -137,9 +137,11 @@ class Notation {
      * @param turtle
      * @param insideChord
      * @param drum
+     * @param {boolean} [isContinuation=false] - true for the later parts of a note written
+     *     as several, which don't repeat its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, isContinuation = false) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -155,7 +157,7 @@ class Notation {
             obj[2],
             obj[3],
             insideChord,
-            tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
+            !isContinuation && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null
         ]);
 
