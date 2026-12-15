@@ -9,6 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
+/* global _ */
 /* exported isPlayOnlyScreenSize */
 
 // Shared across the DOMContentLoaded listener below and the Jest tests;
@@ -19,6 +20,8 @@ function isPlayOnlyScreenSize(width, height) {
 
 document.addEventListener("DOMContentLoaded", function () {
     let persistentNotification = null;
+    let compactEdit = false;
+    const modeToggle = document.getElementById("compactModeToggle");
 
     function showPersistentNotification() {
         if (!persistentNotification) {
@@ -54,34 +57,72 @@ document.addEventListener("DOMContentLoaded", function () {
     function togglePlayOnlyMode() {
         const isSmallScreen = isPlayOnlyScreenSize(window.innerWidth, window.innerHeight);
         const body = document.body;
+        if (!isSmallScreen) {
+            compactEdit = false;
+        }
+        body.classList.toggle("compact-screen", isSmallScreen);
+        body.classList.toggle("compact-edit", isSmallScreen && compactEdit);
+        const label = compactEdit ? "Play" : "edit";
+        modeToggle.setAttribute("data-i18n", label);
+        modeToggle.textContent = typeof _ === "function" ? _(label) : label;
 
-        if (isSmallScreen) {
+        if (isSmallScreen && !compactEdit) {
             // Enable play-only mode
+            if (!body.classList.contains("play-only") && document.getElementById("palette")) {
+                window.ActivityContext?.getActivity()?.palettes?.resetKeyboardNavigation({
+                    closeMenus: true,
+                    blur: true
+                });
+            }
             body.classList.add("play-only");
             showPersistentNotification();
 
             // Hide certain elements
-            hideElementById("Show/hide blocks");
-            hideElementById("Expand/collapse blocks");
-            hideElementById("Decrease block size");
-            hideElementById("Increase block size");
+            hideElementById("showHideBlocksButton");
+            hideElementById("expandCollapseBlocksButton");
+            hideElementById("decreaseBlockSizeButton");
+            hideElementById("increaseBlockSizeButton");
             hideElementById("grid");
             hideElementById("palette");
+            hideElementById("contextWheelDiv");
         } else {
             // Disable play-only mode
             body.classList.remove("play-only");
             removePersistentNotification();
 
-            showElementById("Show/hide blocks");
-            showElementById("Expand/collapse blocks");
-            showElementById("Decrease block size");
-            showElementById("Increase block size");
+            showElementById("showHideBlocksButton");
+            showElementById("expandCollapseBlocksButton");
+            showElementById("decreaseBlockSizeButton");
+            showElementById("increaseBlockSizeButton");
             showElementById("grid");
             showElementById("palette");
         }
     }
 
     togglePlayOnlyMode();
+
+    modeToggle.addEventListener("click", function (event) {
+        event.stopPropagation();
+        compactEdit = !compactEdit;
+        togglePlayOnlyMode();
+    });
+
+    modeToggle.addEventListener("keydown", function (event) {
+        if (event.key === " " || event.key === "Enter") {
+            event.stopPropagation();
+        }
+        if (event.key === " ") {
+            event.preventDefault();
+        }
+    });
+
+    modeToggle.addEventListener("keyup", function (event) {
+        if (event.key === " ") {
+            event.preventDefault();
+            event.stopPropagation();
+            modeToggle.click();
+        }
+    });
 
     window.addEventListener("resize", togglePlayOnlyMode);
 });

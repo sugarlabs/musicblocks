@@ -61,10 +61,10 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
     let originalInnerHeight;
 
     const ids = [
-        "Show/hide blocks",
-        "Expand/collapse blocks",
-        "Decrease block size",
-        "Increase block size",
+        "showHideBlocksButton",
+        "expandCollapseBlocksButton",
+        "decreaseBlockSizeButton",
+        "increaseBlockSizeButton",
         "grid",
         "palette"
     ];
@@ -76,6 +76,9 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
         originalInnerHeight = window.innerHeight;
 
         document.body.innerHTML = ids.map(id => `<div id="${id}"></div>`).join("");
+        const toggle = document.createElement("button");
+        toggle.id = "compactModeToggle";
+        document.body.appendChild(toggle);
         document.body.classList.remove("play-only");
 
         addEventListenerSpy = jest
@@ -100,7 +103,7 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
             value: originalInnerHeight,
             configurable: true
         });
-        document.body.classList.remove("play-only");
+        document.body.classList.remove("play-only", "compact-screen", "compact-edit");
         document.getElementById("persistentNotification")?.remove();
     });
 
@@ -165,5 +168,64 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
         expect(document.getElementById("persistentNotification")).toBeNull();
         expect(document.getElementById("grid").style.display).toBe("");
         expect(document.getElementById("palette").style.display).toBe("");
+    });
+
+    test("switches between compact Play and Edit modes", () => {
+        Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
+
+        require("../play-only-mode");
+        domContentLoadedCallback();
+
+        const toggle = document.getElementById("compactModeToggle");
+        expect(document.body.classList.contains("play-only")).toBe(true);
+        expect(toggle.textContent).toBe("edit");
+
+        toggle.click();
+
+        expect(document.body.classList.contains("play-only")).toBe(false);
+        expect(document.body.classList.contains("compact-edit")).toBe(true);
+        expect(toggle.textContent).toBe("Play");
+
+        toggle.click();
+
+        expect(document.body.classList.contains("play-only")).toBe(true);
+        expect(document.body.classList.contains("compact-edit")).toBe(false);
+        expect(toggle.textContent).toBe("edit");
+    });
+
+    test("contains compact mode keyboard events and activates Space on keyup", () => {
+        Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
+
+        require("../play-only-mode");
+        domContentLoadedCallback();
+
+        const toggle = document.getElementById("compactModeToggle");
+        const enterDown = new KeyboardEvent("keydown", { key: "Enter", bubbles: true });
+        const spaceDown = new KeyboardEvent("keydown", {
+            key: " ",
+            bubbles: true,
+            cancelable: true
+        });
+        const spaceUp = new KeyboardEvent("keyup", {
+            key: " ",
+            bubbles: true,
+            cancelable: true
+        });
+        const parentKeydown = jest.fn();
+        const parentKeyup = jest.fn();
+        document.body.addEventListener("keydown", parentKeydown);
+        document.body.addEventListener("keyup", parentKeyup);
+
+        toggle.dispatchEvent(enterDown);
+        toggle.dispatchEvent(spaceDown);
+        toggle.dispatchEvent(spaceUp);
+
+        expect(parentKeydown).not.toHaveBeenCalled();
+        expect(parentKeyup).not.toHaveBeenCalled();
+        expect(spaceDown.defaultPrevented).toBe(true);
+        expect(spaceUp.defaultPrevented).toBe(true);
+        expect(document.body.classList.contains("compact-edit")).toBe(true);
     });
 });
