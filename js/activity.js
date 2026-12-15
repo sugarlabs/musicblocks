@@ -2201,6 +2201,10 @@ class Activity {
                 this._changeBlockVisibility();
             }
 
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+            }
+
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);

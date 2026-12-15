@@ -1522,6 +1522,37 @@ class Palettes {
             this.updatePalettes("action");
         }
     }
+
+    clearCustomBoxPrototypes() {
+        const boxesPalette = this.dict["boxes"];
+        const protoBlockDict = this.activity?.blocks?.protoBlockDict;
+        if (!protoBlockDict) {
+            return;
+        }
+
+        let blockRemoved = false;
+        for (const key of Object.keys(protoBlockDict)) {
+            let boxName = null;
+            if (key.startsWith("yourStorein2_")) {
+                boxName = key.slice("yourStorein2_".length);
+            } else if (key.startsWith("myBox_")) {
+                boxName = key.slice("myBox_".length);
+            } else {
+                continue;
+            }
+
+            const protoBlock = protoBlockDict[key];
+            if (boxesPalette && typeof boxesPalette.remove === "function") {
+                boxesPalette.remove(protoBlock, boxName);
+            }
+            delete protoBlockDict[key];
+            blockRemoved = true;
+        }
+
+        if (blockRemoved && boxesPalette && this.activePalette === "boxes") {
+            this.updatePalettes("boxes");
+        }
+    }
 }
 
 // Kind of a model, but it only keeps a list of SVGs
@@ -2236,17 +2267,33 @@ class Palette {
         }
 
         for (let i = 0; i < this.model.blocks.length; i++) {
+            const modelBlock = this.model.blocks[i];
             if (
                 ["nameddo", "nameddoArg", "namedcalc", "namedcalcArg"].includes(
-                    this.model.blocks[i].blkname
+                    modelBlock.blkname
                 ) &&
-                this.model.blocks[i].modname === name
+                modelBlock.modname === name
             ) {
                 this.model.blocks.splice(i, 1);
                 break;
             } else if (
-                ["storein"].includes(this.model.blocks[i].blkname) &&
-                this.model.blocks[i].modname === `${_("store in")} ${name}`
+                ["storein"].includes(modelBlock.blkname) &&
+                modelBlock.modname === `${_("store in")} ${name}`
+            ) {
+                this.model.blocks.splice(i, 1);
+                break;
+            } else if (
+                protoblock?.name === "storein2" &&
+                modelBlock.blkname === "storein2" &&
+                modelBlock.modname === `store in2 ${name}`
+            ) {
+                this.model.blocks.splice(i, 1);
+                break;
+            } else if (
+                protoblock?.name === "namedbox" &&
+                modelBlock.blkname === "namedbox" &&
+                modelBlock.modname === name &&
+                !(name === "namedbox" && modelBlock.label === _("box"))
             ) {
                 this.model.blocks.splice(i, 1);
                 break;

@@ -394,6 +394,96 @@ describe("TrashController.restoreTrashById", () => {
         const controller = new TrashController(activity);
         expect(() => controller.restoreTrashById("blk1")).not.toThrow();
     });
+
+    test("re-registers custom box prototypes for restored storein, storein2, and namedbox blocks", () => {
+        const activity = makeActivity();
+        activity.blocks.protoBlockDict = {};
+        activity.blocks.newStorein2Block = jest.fn();
+        activity.blocks.newNamedboxBlock = jest.fn();
+        activity.palettes.activePalette = "boxes";
+
+        const start = makeBlock({ name: "start", connections: [null, "store1", null] });
+        start.value = 0;
+        activity.turtles.getTurtle.mockReturnValue({
+            inTrash: true,
+            container: { visible: false },
+            companionTurtle: null
+        });
+        const storein = makeBlock({
+            name: "storein",
+            connections: ["startId", "txtId", null, "s2"]
+        });
+        const txt = makeBlock({ name: "text", connections: ["store1"] });
+        txt.value = "counter";
+        const storeNum = makeBlock({ name: "storein", connections: ["s2", "numId", null, null] });
+        const num = makeBlock({ name: "number", connections: ["storeNumId"] });
+        num.value = 0;
+        const storein2 = { ...makeBlock({ name: "storein2" }), privateData: "score" };
+        const namedboxDup = { ...makeBlock({ name: "namedbox" }), privateData: "score" };
+        const builtInBox1 = { ...makeBlock({ name: "namedbox" }), privateData: "box1" };
+        const unsafeBox = { ...makeBlock({ name: "namedbox" }), privateData: "__proto__" };
+        const emptyBox = { ...makeBlock({ name: "namedbox" }), privateData: "" };
+
+        Object.assign(activity.blocks.blockList, {
+            startId: start,
+            store1: storein,
+            txtId: txt,
+            storeNumId: storeNum,
+            numId: num,
+            s2: storein2,
+            nb1: namedboxDup,
+            nbBuiltIn: builtInBox1,
+            nbUnsafe: unsafeBox,
+            nbEmpty: emptyBox
+        });
+        activity.blocks.trashStacks = ["startId"];
+        activity.blocks.findDragGroup.mockImplementation(() => {
+            activity.blocks.dragGroup = [
+                "startId",
+                "store1",
+                "txtId",
+                "storeNumId",
+                "numId",
+                "s2",
+                "nb1",
+                "nbBuiltIn",
+                "nbUnsafe",
+                "nbEmpty"
+            ];
+        });
+
+        const controller = new TrashController(activity);
+        controller.restoreTrashById("startId");
+
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(3);
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("counter");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("score");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(3);
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("counter");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+        expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+    });
+
+    test("does not switch an unrelated open palette when restoring custom box blocks from trash", () => {
+        const activity = makeActivity();
+        activity.blocks.protoBlockDict = {};
+        activity.blocks.newStorein2Block = jest.fn();
+        activity.blocks.newNamedboxBlock = jest.fn();
+        activity.palettes.activePalette = "number";
+
+        const namedbox = { ...makeBlock({ name: "namedbox" }), privateData: "tempo" };
+        activity.blocks.blockList.nb1 = namedbox;
+        activity.blocks.trashStacks = ["nb1"];
+
+        const controller = new TrashController(activity);
+        controller.restoreTrashById("nb1");
+
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("tempo");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("tempo");
+        expect(activity.palettes.updatePalettes).not.toHaveBeenCalled();
+    });
 });
 
 // ---------------------------------------------------------------------------
