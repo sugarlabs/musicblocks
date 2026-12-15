@@ -59,7 +59,9 @@ describe("JavaScript editor Play", () => {
         openJavaScriptEditor();
         cy.get("#editorConsole").should("contain.text", "duplicatenotes");
         pressEditorPlay();
-        cy.get("#editorConsole").should("contain.text", "Error");
+        cy.get("#editorConsole")
+            .should("contain.text", "No valid blocks could be generated")
+            .and("contain.text", "duplicatenotes");
 
         cy.window().then(win => expect(liveBlockNames(win)).to.deep.eq(before));
         cy.reload();

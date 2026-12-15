@@ -856,6 +856,7 @@ describe("JSEditor", () => {
                 }
             };
             const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+            const track = (...stacks) => new Map(stacks.map(blk => [blk, String(blk)]));
 
             const convert = editor => {
                 global.ast2blocklist_config = { loaded: true };
@@ -877,7 +878,7 @@ describe("JSEditor", () => {
 
                 editor._generateCode();
 
-                expect(editor._codeStacks).toEqual([0, 4]);
+                expect(editor._codeStacks).toEqual(track(0, 4));
             });
 
             test("_generateCode lists the stacks it kept as blocks", () => {
@@ -904,7 +905,7 @@ describe("JSEditor", () => {
                     stack("start", [null, null]),
                     stack("newnote", [null, null, null, null])
                 );
-                editor._codeStacks = [0];
+                editor._codeStacks = track(0);
 
                 await convert(editor);
 
@@ -927,7 +928,7 @@ describe("JSEditor", () => {
                     stack("start", [5, null]),
                     stack("text", [null])
                 );
-                editor._codeStacks = [0, 1, 2, 9];
+                editor._codeStacks = track(0, 1, 2, 9);
 
                 await convert(editor);
 
@@ -939,15 +940,15 @@ describe("JSEditor", () => {
                 const editor = createEditor();
                 const { blocks } = editor.activity;
                 place(blocks, stack("start", [null, null]));
-                editor._codeStacks = [0];
+                editor._codeStacks = track(0);
 
                 await convert(editor);
-                expect(editor._codeStacks).toEqual([1]);
+                expect(editor._codeStacks).toEqual(track(1));
 
                 await convert(editor);
                 expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(blocks.blockList[1]);
                 expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(1);
-                expect(editor._codeStacks).toEqual([2]);
+                expect(editor._codeStacks).toEqual(track(2));
             });
 
             test("_codeToBlocks loads after trashed actions leave the palette", async () => {
@@ -960,18 +961,20 @@ describe("JSEditor", () => {
                     stack("action", [null, null, null, null]),
                     stack("start", [null, null])
                 );
-                editor._codeStacks = [0, 1, 2];
+                editor._codeStacks = track(0, 1, 2);
 
-                const converting = convert(editor);
-                await Promise.resolve();
-                await Promise.resolve();
-                jest.advanceTimersByTime(199);
-                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
-                jest.advanceTimersByTime(1);
-                await converting;
+                try {
+                    const converting = convert(editor);
+                    jest.advanceTimersByTime(199);
+                    await Promise.resolve();
+                    expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+                    jest.advanceTimersByTime(1);
+                    await converting;
 
-                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
-                jest.useRealTimers();
+                    expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                } finally {
+                    jest.useRealTimers();
+                }
             });
 
             test("_codeToBlocks gives actions and calls back their names", async () => {
@@ -1026,7 +1029,7 @@ describe("JSEditor", () => {
                     blocks.blockList[1].trash = true;
                     blocks.blockList[2].trash = true;
                 });
-                editor._codeStacks = [0];
+                editor._codeStacks = track(0);
 
                 await convert(editor);
 
@@ -1042,7 +1045,7 @@ describe("JSEditor", () => {
                 const editor = createEditor();
                 const { blocks } = editor.activity;
                 place(blocks, stack("start", [null, null]));
-                editor._codeStacks = [0];
+                editor._codeStacks = track(0);
 
                 const first = convert(editor);
                 expect(editor._codeToBlocks()).toBe(first);
@@ -1074,7 +1077,7 @@ describe("JSEditor", () => {
                 global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 1 });
                 await converting;
 
-                expect(editor._codeStacks).toEqual([1]);
+                expect(editor._codeStacks).toEqual(track(1));
                 expect(global.pubsub._listeners.finishedLoading).toEqual([]);
                 expect(global.pubsub._listeners.loadFailed).toEqual([]);
             });
@@ -1094,6 +1097,98 @@ describe("JSEditor", () => {
                 expect(document.getElementById("editorConsole").textContent).toContain(
                     "load broke"
                 );
+            });
+
+            test("_codeToBlocks puts the stacks back when its load fails", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = track(0);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    const firstBlock = this.blockList.length;
+                    place(this, stack("start", [null, null]));
+                    global.pubsub.emit("loadFailed", {
+                        token: 7,
+                        firstBlock,
+                        error: new Error("load broke")
+                    });
+                    return 7;
+                });
+
+                await expect(converting).rejects.toThrow("load broke");
+
+                expect(blocks.blockList.map(block => block.trash)).toEqual([false, true]);
+                expect(editor._codeStacks).toEqual(track(0));
+            });
+
+            test("_codeToBlocks puts the stacks back when its load throws", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn();
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = track(0);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(() => {
+                    throw new Error("first chunk broke");
+                });
+
+                await expect(converting).rejects.toThrow("first chunk broke");
+
+                expect(editor.activity._restoreTrashById).toHaveBeenCalledWith(0);
+                expect(global.pubsub._listeners.finishedLoading).toEqual([]);
+                expect(global.pubsub._listeners.loadFailed).toEqual([]);
+            });
+
+            test("_codeToBlocks keeps stacks changed after the code was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, 1]), stack("newnote", [0, null, null, null]));
+                editor._codeStacks = track(0);
+                blocks.findDragGroup.mockImplementation(function () {
+                    this.dragGroup = [0, 1];
+                });
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks still lists the stacks kept as blocks", async () => {
+                const editor = createEditor();
+                JSGenerate.skippedStacks = [
+                    { blk: 0, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' }
+                ];
+                editor._generateCode();
+                global.ast2blocklist_config = { loaded: true };
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue([]);
+
+                await expect(editor._codeToBlocks()).rejects.toThrow("No valid blocks");
+
+                const text = document.getElementById("editorConsole").textContent;
+                expect(text).toContain('start (CANNOT PROCESS "duplicatenotes" BLOCK)');
+                expect(text).toContain("No valid blocks could be generated from the code.");
+            });
+
+            test("_resetCode waits for a conversion in flight", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, null]));
+                editor._codeStacks = track(0);
+                const converting = convert(editor);
+                JSGenerate.convertedStacks = [0];
+
+                const resetting = editor._resetCode();
+                await converting;
+                expect(editor._codeStacks).toEqual(track(1));
+                await resetting;
+
+                expect(editor._codeStacks).toEqual(track(0));
             });
         });
 

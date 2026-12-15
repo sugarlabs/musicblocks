@@ -7066,6 +7066,7 @@ class Blocks {
                                 this._advanceLoadQueue(loadToken, e);
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
+                                    firstBlock,
                                     error: e
                                 });
                                 throw e;

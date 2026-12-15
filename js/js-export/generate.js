@@ -354,10 +354,10 @@ class JSGenerate {
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
 
         // A stack with a block JavaScript can't express is left out, not the whole program.
+        const stacks = [];
         const addStack = (blk, name, getAST) => {
             try {
-                JSGenerate.AST["body"].splice(JSGenerate.convertedStacks.length, 0, getAST());
-                JSGenerate.convertedStacks.push(blk);
+                stacks.push({ blk, name, ast: getAST() });
             } catch (e) {
                 console.error("CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:", e);
                 JSGenerate.skippedStacks.push({
@@ -385,6 +385,24 @@ class JSGenerate {
             JSGenerate.startTrees.forEach((tree, i) =>
                 addStack(JSGenerate.startBlocks[i], null, () => ASTUtils.getMouseAST(tree))
             );
+
+            // A stack calling a left out action stays as blocks with it, so the code calls
+            // only what it defines.
+            for (let i = 0; i < JSGenerate.skippedStacks.length; i++) {
+                const { name } = JSGenerate.skippedStacks[i];
+                if (name === null) continue;
+                const id = ASTUtils._getActionIdentifier(name);
+                for (const stack of stacks.filter(({ ast }) => JSGenerate._calls(ast, id))) {
+                    stacks.splice(stacks.indexOf(stack), 1);
+                    JSGenerate.skippedStacks.push({
+                        blk: stack.blk,
+                        name: stack.name,
+                        error: `CALLS "${name}" WHICH IS KEPT AS BLOCKS`
+                    });
+                }
+            }
+            JSGenerate.AST["body"].splice(0, 0, ...stacks.map(({ ast }) => ast));
+            JSGenerate.convertedStacks = stacks.map(({ blk }) => blk);
         } catch (e) {
             JSGenerate.generateFailed = true;
             console.error("CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:", e);
@@ -405,6 +423,20 @@ class JSGenerate {
             AST["body"].splice(0, 0, ASTUtils.getMouseAST([]));
             JSGenerate.code = astring.generate(AST);
         }
+    }
+
+    /**
+     * Whether an Abstract Syntax Tree calls the action with the given identifier.
+     *
+     * @static
+     * @param {Object} node - Abstract Syntax Tree node
+     * @param {String} id - action identifier
+     * @returns {Boolean}
+     */
+    static _calls(node, id) {
+        if (node === null || typeof node !== "object") return false;
+        if (node.type === "CallExpression" && node.callee.name === id) return true;
+        return Object.values(node).some(child => JSGenerate._calls(child, id));
     }
 
     /**

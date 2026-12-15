@@ -180,9 +180,12 @@ describe("JSGenerate Class", () => {
     });
 
     test("should map each action's identifier back to its name", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        ASTUtils.setActionNames.mockImplementationOnce(RealASTUtils.setActionNames);
+        ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
         JSGenerate.actionBlocks = [0, 5];
         JSGenerate.actionTrees = [[], []];
-        JSGenerate.actionNames = ["chorus 2", "verse"];
+        JSGenerate.actionNames = ["chorus 2", "chorus_2"];
 
         ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
         astring.generate.mockReturnValue("code");
@@ -191,11 +194,46 @@ describe("JSGenerate Class", () => {
 
         expect(JSGenerate.actionIdentifiers).toEqual(
             new Map([
-                ["chorus_2", "chorus 2"],
-                ["verse", "verse"]
+                ["chorus_2_2", "chorus 2"],
+                ["chorus_2", "chorus_2"]
             ])
         );
         ASTUtils.getMethodAST.mockReset();
+        ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+    });
+
+    test("should keep a stack that calls a left out action as blocks with it", () => {
+        const call = name => ({
+            type: "CallExpression",
+            callee: { type: "Identifier", name },
+            arguments: []
+        });
+        JSGenerate.actionBlocks = [0, 5, 9];
+        JSGenerate.actionTrees = [[], [], []];
+        JSGenerate.actionNames = ["chorus", "verse", "bridge"];
+        JSGenerate.startBlocks = [12, 20];
+        JSGenerate.startTrees = [[], []];
+
+        ASTUtils.getMethodAST.mockImplementation(name => {
+            if (name === "chorus") throw new Error('CANNOT PROCESS "show" BLOCK');
+            return { type: "Method", body: [call(name === "verse" ? "chorus" : "mouse")] };
+        });
+        ASTUtils.getMouseAST
+            .mockReturnValueOnce({ type: "Mouse", body: [{ argument: call("verse") }] })
+            .mockReturnValueOnce({ type: "Mouse", body: [call("bridge")] });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.convertedStacks).toEqual([9, 20]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 0, name: "chorus", error: 'CANNOT PROCESS "show" BLOCK' },
+            { blk: 5, name: "verse", error: 'CALLS "chorus" WHICH IS KEPT AS BLOCKS' },
+            { blk: 12, name: null, error: 'CALLS "verse" WHICH IS KEPT AS BLOCKS' }
+        ]);
+        expect(JSGenerate.AST.body).toHaveLength(2);
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
     });
 
     test("should print stacks tree", () => {

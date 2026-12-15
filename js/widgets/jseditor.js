@@ -55,8 +55,10 @@ class JSEditor {
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** start and action stacks the code stands for, replaced when it is converted */
-        this._codeStacks = [];
+        /** start and action stacks the code stands for, with their blocks when it was made */
+        this._codeStacks = new Map();
+        /** stacks the code leaves out, which stay as blocks */
+        this._skippedStacks = [];
         /** action names by the JavaScript identifiers the code calls them by */
         this._actionNames = new Map();
         /** conversion in flight, so a second press waits on it instead of loading twice */
@@ -452,7 +454,7 @@ class JSEditor {
         generateBtn.style.background = "#2196f3";
         generateBtn.style.cursor = "pointer";
         generateBtn.textContent = "autorenew";
-        generateBtn.onclick = this._generateCode.bind(this);
+        generateBtn.onclick = this._resetCode.bind(this);
         menuLeft.appendChild(generateBtn);
         generateTooltip(generateBtn, _("Reset Code"));
 
@@ -1043,6 +1045,7 @@ class JSEditor {
      */
     async _convertCode() {
         JSEditor.clearConsole();
+        this._logSkippedStacks();
 
         try {
             if (!window.ast2blocklist_config && window.ast2blocklist_config_ready) {
@@ -1091,53 +1094,51 @@ class JSEditor {
             this._restoreActionNames(blockList);
 
             const { blocks } = this.activity;
-            const replaced = this._codeStacks.filter(blk => this._isCodeStack(blk));
-            const inReplaced = new Set(
-                replaced.flatMap(blk => {
-                    blocks.findDragGroup(blk);
-                    return blocks.dragGroup;
-                })
-            );
-            const others = blocks.blockList.filter(
-                block => block && !block.trash && !inReplaced.has(block.blockIndex)
-            );
-            for (const blk of replaced) {
-                blocks.sendStackToTrash(blocks.blockList[blk]);
+            const replaced = [...this._codeStacks.keys()].filter(blk => this._isCodeStack(blk));
+            const current = this._trackStacks(replaced);
+            if (replaced.some(blk => current.get(blk) !== this._codeStacks.get(blk))) {
+                throw new Error(
+                    _(
+                        "The blocks changed after this code was made. Press Reset Code to make it again."
+                    )
+                );
             }
-            // Trashing an action takes its loose calls with it, which the code doesn't stand for.
-            for (const block of others.filter(block => block.trash)) {
-                block.trash = false;
-                block.show();
-            }
+            await this._trashStacks(replaced);
 
             // Wait for blocks to be loaded and fully processed before
             // returning. loadNewBlocks processes blocks in async chunks, so
-            // we must wait for the "finishedLoading" pubsub event of this
-            // load which fires after all blocks are ready.
-            const { firstBlock } = await new Promise((resolve, reject) => {
-                // A trashed action leaves the palette late, so load its namesake after that.
-                setTimeout(
-                    () => {
-                        let loadToken = null;
-                        const settle = (payload, done) => {
-                            if (loadToken !== null && payload?.token !== loadToken) return;
-                            pubsub.off("finishedLoading", onLoad);
-                            pubsub.off("loadFailed", onFail);
-                            done();
-                        };
-                        const onLoad = payload => settle(payload, () => resolve(payload));
-                        const onFail = payload => settle(payload, () => reject(payload.error));
-                        pubsub.on("finishedLoading", onLoad);
-                        pubsub.on("loadFailed", onFail);
-                        loadToken = blocks.loadNewBlocks(blockList);
-                    },
-                    100 * replaced.filter(blk => blocks.blockList[blk].name === "action").length
-                );
+            // we must wait for the "finishedLoading" or "loadFailed" pubsub
+            // event of this load.
+            const { firstBlock, error } = await new Promise(resolve => {
+                let loadToken = null;
+                const settle = payload => {
+                    if (loadToken !== null && payload.token !== loadToken) return;
+                    pubsub.off("finishedLoading", settle);
+                    pubsub.off("loadFailed", settle);
+                    resolve(payload);
+                };
+                pubsub.on("finishedLoading", settle);
+                pubsub.on("loadFailed", settle);
+                const next = blocks.blockList.length;
+                try {
+                    loadToken = blocks.loadNewBlocks(blockList);
+                } catch (e) {
+                    settle({ firstBlock: next, error: e });
+                }
             });
-
-            this._codeStacks = [...blockList.keys()]
+            const loaded = [...blockList.keys()]
                 .map(i => firstBlock + i)
                 .filter(blk => this._isCodeStack(blk));
+
+            if (error) {
+                // Put the stacks back as they were, so trying again finds them.
+                await this._trashStacks(loaded);
+                for (const blk of replaced) {
+                    this.activity._restoreTrashById(blk);
+                }
+                throw error;
+            }
+            this._codeStacks = this._trackStacks(loaded);
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1156,7 +1157,8 @@ class JSEditor {
     _generateCode() {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
-        this._codeStacks = JSGenerate.convertedStacks;
+        this._codeStacks = this._trackStacks(JSGenerate.convertedStacks);
+        this._skippedStacks = JSGenerate.skippedStacks;
         this._actionNames = JSGenerate.actionIdentifiers;
         this._jar.updateCode(this._code);
         this._setLinesCount(this._code);
@@ -1167,12 +1169,81 @@ class JSEditor {
         this._showingHelp = false;
 
         JSEditor.clearConsole();
-        for (const { name, error } of JSGenerate.skippedStacks) {
+        this._logSkippedStacks();
+    }
+
+    /**
+     * Triggered when the "Reset Code" button is pressed. Waits for a conversion in flight, so
+     * the code is made from the blocks it leaves.
+     *
+     * @returns {Promise<void>}
+     */
+    async _resetCode() {
+        await this._conversion?.catch(() => {});
+        this._generateCode();
+    }
+
+    /**
+     * Lists the stacks the code leaves out, which stay as blocks.
+     *
+     * @returns {void}
+     */
+    _logSkippedStacks() {
+        for (const { name, error } of this._skippedStacks) {
             JSEditor.logConsole(
                 `${_("Kept as blocks, not in the code:")} ${name ?? _("start")} (${error})`,
                 "darkorange"
             );
         }
+    }
+
+    /**
+     * Records the blocks of each stack, to tell later whether a stack has changed.
+     *
+     * @param {Number[]} stacks - top blocks of the stacks
+     * @returns {Map<Number, String>} blocks of each stack by its top block
+     */
+    _trackStacks(stacks) {
+        const { blocks } = this.activity;
+        return new Map(
+            stacks.map(blk => {
+                blocks.findDragGroup(blk);
+                return [blk, blocks.dragGroup.join()];
+            })
+        );
+    }
+
+    /**
+     * Trashes stacks, but not the loose calls that trashing an action takes along.
+     *
+     * @param {Number[]} stacks - top blocks of the stacks
+     * @returns {Promise<void>} resolves once their actions have left the palette
+     */
+    _trashStacks(stacks) {
+        const { blocks } = this.activity;
+        const inStacks = new Set(
+            stacks.flatMap(blk => {
+                blocks.findDragGroup(blk);
+                return blocks.dragGroup;
+            })
+        );
+        const others = blocks.blockList.filter(
+            block => block && !block.trash && !inStacks.has(block.blockIndex)
+        );
+        for (const blk of stacks) {
+            blocks.sendStackToTrash(blocks.blockList[blk]);
+        }
+        for (const block of others.filter(block => block.trash)) {
+            block.trash = false;
+            block.show();
+        }
+        // A trashed action leaves the palette late, so a namesake loads after that.
+        return new Promise(resolve =>
+            setTimeout(
+                resolve,
+                100 * stacks.filter(blk => blocks.blockList[blk].name === "action").length
+            )
+        );
     }
 
     /**
