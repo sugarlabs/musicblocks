@@ -464,10 +464,20 @@ class AbcExporter {
         }
     }
 
-    __decorations() {
+    /**
+     * The marks written before a note. A rest isn't played, so it has none.
+     *
+     * @param {Array} pitches - the note's pitches, ["R"] for a rest.
+     * @param {boolean} staccato
+     * @returns {string}
+     */
+    __decorations(pitches, staccato) {
+        if (pitches[0] === "R") return "";
+
         return (
             (this.articulationDepth > 0 ? "!accent!" : "") +
-            (this.harmonicsDepth > 0 ? "!open!" : "")
+            (this.harmonicsDepth > 0 ? "!open!" : "") +
+            (staccato ? "." : "")
         );
     }
 
@@ -701,10 +711,7 @@ class AbcExporter {
                 const pitches =
                     tupletNotes[NOTATIONNOTE].length > 0 ? tupletNotes[NOTATIONNOTE] : ["R"];
 
-                this.parts.push(this.__decorations());
-                if (tupletNotes[NOTATIONSTACCATO]) {
-                    this.parts.push(".");
-                }
+                this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
 
                 if (pitches.length > 1) {
                     this.parts.push("[");
@@ -817,10 +824,7 @@ class AbcExporter {
         } else {
             if (obj[NOTATIONINSIDECHORD] <= 0) {
                 this.__beginNote();
-                this.parts.push(this.__decorations());
-                if (obj[NOTATIONSTACCATO]) {
-                    this.parts.push(".");
-                }
+                this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
 
                 if (notes.length > 1) {
                     this.parts.push("[");
@@ -844,10 +848,7 @@ class AbcExporter {
                     this.staging[i - 1][NOTATIONINSIDECHORD] !== obj[NOTATIONINSIDECHORD]
                 ) {
                     this.__beginNote();
-                    this.parts.push(this.__decorations());
-                    if (obj[NOTATIONSTACCATO]) {
-                        this.parts.push(".");
-                    }
+                    this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
                     this.parts.push("[");
                 }
 
