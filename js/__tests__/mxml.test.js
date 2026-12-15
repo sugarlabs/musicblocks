@@ -1266,6 +1266,12 @@ describe("saveMxmlOutput notation markers", () => {
             expect(clefOf(pitches.map(pitch => note(pitch)))).toEqual([expected]);
         });
 
+        it("counts every pitch of a chord", () => {
+            const chord = note("C2");
+            chord[0] = ["C2", "G3", "C3"];
+            expect(clefOf([chord])).toEqual(["F 4"]);
+        });
+
         it("stays the same when the meter changes", () => {
             expect(clefOf([note("C3", 1), "meter", 3, 4, note("D3")])).toEqual(["F 4", "F 4"]);
         });
