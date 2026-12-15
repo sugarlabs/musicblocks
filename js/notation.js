@@ -226,23 +226,12 @@ class Notation {
      * @returns {void}
      */
     notationVoices(turtle, arg) {
-        switch (arg) {
-            case 1:
-                this._notationStaging[turtle].push("voice one");
-                break;
-            case 2:
-                this._notationStaging[turtle].push("voice two");
-                break;
-            case 3:
-                this._notationStaging[turtle].push("voice three");
-                break;
-            case 4:
-                this._notationStaging[turtle].push("voice four");
-                break;
-            default:
-                this._notationStaging[turtle].push("one voice");
-                break;
-        }
+        const markers = { 1: "voice one", 2: "voice two", 3: "voice three", 4: "voice four" };
+        const marker = markers[arg] || "one voice";
+
+        this._notationStaging[turtle].push(marker);
+        // The drum staff has the same notes, so it needs the same voices.
+        this._notationDrumStaging[turtle].push(marker);
 
         this._pickupPoint[turtle] = null;
     }

@@ -252,6 +252,17 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toContain("one voice");
         });
 
+        it("should add the voices to the drum staging too", () => {
+            const turtle = "turtle1";
+            for (const arg of [1, 2, 3, 4, 0]) {
+                notation.notationVoices(turtle, arg);
+            }
+
+            const markers = ["voice one", "voice two", "voice three", "voice four", "one voice"];
+            expect(notation._notationStaging[turtle]).toEqual(markers);
+            expect(notation._notationDrumStaging[turtle]).toEqual(markers);
+        });
+
         it("should set key using notationKey", () => {
             const turtle = "turtle1";
             const key = "C";

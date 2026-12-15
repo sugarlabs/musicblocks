@@ -811,6 +811,27 @@ describe("saveLilypondOutput", () => {
         expect(result).toContain("<bd sn>4 bd4");
     });
 
+    test("should write the drums of nested notes as simultaneous drum voices", () => {
+        const nested = (inner, outer, next) => [
+            "voice two",
+            [[inner], 4, 0, null, 0, -1, false],
+            "voice one",
+            [[outer], 2, 0, null, 0, -1, false],
+            "one voice",
+            [[next], 2, 0, null, 0, -1, false]
+        ];
+        activity.logo.notation.notationStaging = { 0: nested("E4", "C4", "D4") };
+        activity.logo.notation.notationDrumStaging = { 0: nested("sn", "bd", "bd") };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceTwo e'4 } \\new Voice { \\voiceOne c'2 } >> \\oneVoice d'2"
+        );
+        // A DrumStaff does not accept a plain Voice.
+        expect(result).toContain(
+            "<< { \\voiceTwo sn4 } \\new DrumVoice { \\voiceOne bd2 } >> \\oneVoice bd2"
+        );
+    });
+
     test("should keep drum voices out of the guitar tablature", () => {
         activity.logo.notation.notationDrumStaging = {
             0: [[["sn"], 4, 0, null, 0, -1, false]]

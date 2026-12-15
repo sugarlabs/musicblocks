@@ -246,6 +246,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     let targetDuration = 0;
     let tupletDuration = 0;
     let multivoice = false;
+    // A DrumStaff does not accept a plain Voice.
+    const voiceContext = lilypond.isDrumStaff ? "DrumVoice" : "Voice";
     let key;
     let mode;
     let note;
@@ -519,7 +521,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 }
                 case "voice one":
                     if (multivoice) {
-                        logo.notationNotes[turtle] += "}\n\\new Voice { \\voiceOne ";
+                        logo.notationNotes[turtle] += "}\n\\new " + voiceContext + " { \\voiceOne ";
                     } else {
                         logo.notationNotes[turtle] += "<< { \\voiceOne ";
                         multivoice = true;
@@ -527,7 +529,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "voice two":
                     if (multivoice) {
-                        logo.notationNotes[turtle] += "}\n\\new Voice { \\voiceTwo ";
+                        logo.notationNotes[turtle] += "}\n\\new " + voiceContext + " { \\voiceTwo ";
                     } else {
                         logo.notationNotes[turtle] += "<< { \\voiceTwo ";
                         multivoice = true;
@@ -535,7 +537,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "voice three":
                     if (multivoice) {
-                        logo.notationNotes[turtle] += "}\n\\new Voice { \\voiceThree ";
+                        logo.notationNotes[turtle] +=
+                            "}\n\\new " + voiceContext + " { \\voiceThree ";
                     } else {
                         logo.notationNotes[turtle] += "<< { \\voiceThree ";
                         multivoice = true;
@@ -543,7 +546,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                     break;
                 case "voice four":
                     if (multivoice) {
-                        logo.notationNotes[turtle] += "}\n\\new Voice { \\voiceFour ";
+                        logo.notationNotes[turtle] +=
+                            "}\n\\new " + voiceContext + " { \\voiceFour ";
                     } else {
                         logo.notationNotes[turtle] += "<< { \\voiceFour ";
                         multivoice = true;
@@ -900,6 +904,7 @@ const saveLilypondOutput = function (activity) {
             }
 
             lilypondState.freygish = "";
+            lilypondState.isDrumStaff = tNumber > startDrums - 1;
             processLilypondNotes(lilypondState, activity.logo, t, clonedStaging);
             // A voice ending on a repeat bar must not also get a final bar.
             const endsOnRepeat = activity.logo.notationNotes[t].trimEnd().endsWith('\\bar ":|."');
