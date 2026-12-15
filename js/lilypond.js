@@ -150,6 +150,27 @@ const customModeSteps = (noteNames, solfege) => {
     return steps;
 };
 
+const sevenNoteModeSteps = solfege => {
+    const semitones = solfege
+        .map((step, ii) => (step === "" ? null : ii))
+        .filter(step => step !== null);
+    const alterations = semitones.map((step, ii) => step - [0, 2, 4, 5, 7, 9, 11][ii]);
+    if (
+        semitones.length !== 7 ||
+        semitones.some(step => step >= 12) ||
+        alterations.some(alteration => Math.abs(alteration) > 1)
+    ) {
+        return null;
+    }
+
+    return alterations
+        .map((alteration, ii) => {
+            const name = alteration < 0 ? "FLAT" : alteration > 0 ? "SHARP" : "NATURAL";
+            return "(" + ii + " . ," + name + ") ";
+        })
+        .join("");
+};
+
 const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.notationStaging) => {
     // obj = [instructions] or
     // obj = [note, duration, dotCount, tupletValue, roundDown, insideChord, staccato]
@@ -487,7 +508,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                             const scaleOnC = getScaleAndHalfSteps("C " + mode);
                             const steps =
                                 customModeSteps(scaleOnC[0], scaleOnC[1]) ??
-                                customModeSteps(NOTESSHARP, scaleOnC[1]);
+                                customModeSteps(NOTESSHARP, scaleOnC[1]) ??
+                                sevenNoteModeSteps(scaleOnC[1]);
                             if (steps !== null) {
                                 lilypond.freygish +=
                                     "\n" + mode.replace(/ /g, "_") + " = #`(" + steps + ")\n";
