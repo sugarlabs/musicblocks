@@ -896,19 +896,37 @@ describe("saveMxmlOutput", () => {
     });
 
     it("should write the courtesy natural once when the chord is tied over a barline", () => {
-        // A note split at a barline is staged as the note, "tie", then the rest of it.
+        // A half-note chord on beat 4 of 4/4 crosses the barline, so it is staged as two
+        // quarters, one on each side, joined by "tie".
         const chord = [["F4♮", "F♯4"], 4, 0, null, null, -1, false, null];
         const output = saveMxmlOutput({
-            notation: { notationStaging: { 0: [chord, "tie", chord] } }
+            notation: {
+                notationStaging: {
+                    0: [
+                        "meter",
+                        4,
+                        4,
+                        [["C4"], 2, 1, null, null, -1, false, null],
+                        chord,
+                        "tie",
+                        chord
+                    ]
+                }
+            }
         });
 
-        const notes = output.match(/<note>[\s\S]*?<\/note>/g);
-        const naturals = notes.filter(n => n.includes("<step>F</step>") && !n.includes("<alter>"));
-        expect(naturals).toHaveLength(2);
-        expect(naturals[0]).toContain('<tie type="start"/>');
-        expect(naturals[0]).toContain("<accidental>natural</accidental>");
-        expect(naturals[1]).toContain('<tie type="stop"/>');
-        expect(naturals[1]).not.toContain("<accidental>");
+        const measures = output.match(/<measure[\s\S]*?<\/measure>/g);
+        expect(measures).toHaveLength(2);
+        const naturalIn = measure =>
+            measure
+                .match(/<note>[\s\S]*?<\/note>/g)
+                .filter(n => n.includes("<step>F</step>") && !n.includes("<alter>"));
+        const [first] = naturalIn(measures[0]);
+        const [continuation] = naturalIn(measures[1]);
+        expect(first).toContain('<tie type="start"/>');
+        expect(first).toContain("<accidental>natural</accidental>");
+        expect(continuation).toContain('<tie type="stop"/>');
+        expect(continuation).not.toContain("<accidental>");
     });
 });
 
