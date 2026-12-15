@@ -33,7 +33,9 @@ global.console = {
     warn: jest.fn()
 };
 const ASTUtils = {
-    BAREBONE_AST: { type: "Program", body: [] },
+    get BAREBONE_AST() {
+        return { type: "Program", body: [] };
+    },
     getMethodAST: jest.fn(),
     getMouseAST: jest.fn(),
     setActionNames: jest.fn(),
@@ -63,6 +65,8 @@ describe("JSGenerate Class", () => {
         JSGenerate.AST = { type: "Program", body: [] };
         JSGenerate.code = "";
         JSGenerate.generateFailed = false;
+        JSGenerate.convertedStacks = [];
+        JSGenerate.skippedStacks = [];
     });
 
     test("should generate correct AST structure", () => {
@@ -86,23 +90,92 @@ describe("JSGenerate Class", () => {
         expect(JSGenerate.generateFailed).toBe(false);
     });
 
-    test("should handle code generation failure", () => {
+    test("should leave out a stack whose AST can't be generated and keep the rest", () => {
+        JSGenerate.actionBlocks = [5];
         JSGenerate.actionTrees = [[["action", null, null]]];
         JSGenerate.actionNames = ["action1"];
+        JSGenerate.startBlocks = [1];
         JSGenerate.startTrees = [[["start", null, null]]];
 
-        ASTUtils.getMethodAST.mockImplementation(() => {
+        ASTUtils.getMethodAST.mockImplementationOnce(() => {
             throw new Error("Failed to generate AST");
         });
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("mouse code");
 
         JSGenerate.generateCode();
 
-        expect(JSGenerate.generateFailed).toBe(true);
+        expect(JSGenerate.generateFailed).toBe(false);
         expect(console.error).toHaveBeenCalledWith(
             "CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:",
             expect.any(Error)
         );
-        expect(JSGenerate.code).toBe(astring.generate(ASTUtils.BAREBONE_AST));
+        expect(JSGenerate.AST.body).toEqual([{ type: "Mouse" }]);
+        expect(JSGenerate.code).toBe("mouse code");
+        expect(JSGenerate.convertedStacks).toEqual([1]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 5, name: "action1", error: "Failed to generate AST" }
+        ]);
+    });
+
+    test("should not stand in an empty mouse for a stack it can't convert", () => {
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["duplicatenotes", [2], []]]];
+
+        ASTUtils.getMouseAST.mockImplementationOnce(() => {
+            throw 'CANNOT PROCESS "duplicatenotes" BLOCK';
+        });
+        astring.generate.mockReturnValue("MusicBlocks.run();");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.generateFailed).toBe(false);
+        expect(ASTUtils.getMouseAST).not.toHaveBeenCalledWith([]);
+        expect(JSGenerate.AST.body).toEqual([]);
+        expect(JSGenerate.convertedStacks).toEqual([]);
+        expect(JSGenerate.skippedStacks).toEqual([
+            { blk: 1, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' }
+        ]);
+    });
+
+    test("should keep actions in code order ahead of mice", () => {
+        JSGenerate.actionBlocks = [7, 9];
+        JSGenerate.actionTrees = [[["a", null, null]], [["b", null, null]]];
+        JSGenerate.actionNames = ["first", "second"];
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["start", null, null]]];
+
+        ASTUtils.getMethodAST.mockImplementation(name => ({ type: "Method", name }));
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.AST.body).toEqual([
+            { type: "Method", name: "first" },
+            { type: "Method", name: "second" },
+            { type: "Mouse" }
+        ]);
+        expect(JSGenerate.convertedStacks).toEqual([7, 9, 1]);
+        expect(JSGenerate.skippedStacks).toEqual([]);
+        ASTUtils.getMethodAST.mockReset();
+    });
+
+    test("should convert no stacks when the code can't be written out", () => {
+        JSGenerate.startBlocks = [1];
+        JSGenerate.startTrees = [[["start", null, null]]];
+
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate
+            .mockImplementationOnce(() => {
+                throw new Error("Invalid AST");
+            })
+            .mockReturnValueOnce("fallback code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.generateFailed).toBe(true);
+        expect(JSGenerate.convertedStacks).toEqual([]);
     });
 
     test("should print stacks tree", () => {
@@ -143,6 +216,25 @@ describe("JSGenerate Class", () => {
         JSGenerate.generateStacksTree();
 
         expect(JSGenerate.actionNames).toEqual([]);
+        expect(JSGenerate.actionBlocks).toEqual([]);
+    });
+
+    test("should keep action blocks in step with their names past an unnamed action", () => {
+        globalActivity.blocks.stackList = [1, 4];
+        globalActivity.blocks.blockList = {
+            1: { name: "action", trash: false, connections: [null, 2, 3] },
+            2: { name: "text", value: null, connections: [1] },
+            3: { name: "hidden", connections: [1, null] },
+            4: { name: "action", trash: false, connections: [null, 5, 6] },
+            5: { name: "text", value: "chorus", connections: [4] },
+            6: { name: "hidden", connections: [4, null] }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.actionBlocks).toEqual([4]);
+        expect(JSGenerate.actionNames).toEqual(["chorus"]);
+        expect(JSGenerate.actionTrees).toHaveLength(1);
     });
 
     test("should handle invalid block connections", () => {

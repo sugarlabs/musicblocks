@@ -55,8 +55,8 @@ class JSEditor {
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** trashsignal listener registered while converting code to blocks */
-        this._trashSignalListener = null;
+        /** start and action stacks the code stands for, replaced when it is converted */
+        this._codeStacks = [];
 
         // setup editor window styles
         this._currentStyle = 0;
@@ -660,6 +660,7 @@ class JSEditor {
 
         this._jar = new CodeJar(codebox, highlight);
 
+        this.widgetWindow.getWidgetBody().append(this._editor);
         this._generateCode();
 
         this._jar.updateCode(this._code);
@@ -673,8 +674,6 @@ class JSEditor {
             if (!this._showingHelp) this._code = code;
             this._setLinesCount(this._code);
         });
-
-        this.widgetWindow.getWidgetBody().append(this._editor);
 
         this.widgetWindow.takeFocus();
 
@@ -1073,7 +1072,9 @@ class JSEditor {
             if (!blockList || blockList.length === 0) {
                 throw new Error(_("No valid blocks could be generated from the code."));
             }
-            const activity = this.activity;
+            const { blocks } = this.activity;
+            const replaced = this._codeStacks.filter(blk => this._isCodeStack(blk));
+            const firstNewBlock = blocks.blockList.length;
             // Wait for blocks to be trashed, loaded, and fully processed
             // before returning. loadNewBlocks processes blocks in async
             // chunks, so we must wait for the "finishedLoading" pubsub
@@ -1085,23 +1086,22 @@ class JSEditor {
                 };
                 pubsub.on("finishedLoading", __afterLoad);
 
-                const __listener = () => {
-                    activity.blocks.loadNewBlocks(blockList);
-                    activity.stage.removeEventListener("trashsignal", __listener, false);
-                    this._trashSignalListener = null;
-                };
-                if (this._trashSignalListener) {
-                    activity.stage.removeEventListener(
-                        "trashsignal",
-                        this._trashSignalListener,
-                        false
-                    );
+                for (const blk of replaced) {
+                    blocks.sendStackToTrash(blocks.blockList[blk]);
                 }
-                this._trashSignalListener = __listener;
-                activity.stage.addEventListener("trashsignal", __listener, false);
-                // Clear the canvas but leave the JS editor open
-                activity.sendAllToTrash(false, false, false);
+                // A trashed action leaves the palette late, so load its namesake after that.
+                setTimeout(
+                    () => blocks.loadNewBlocks(blockList),
+                    100 * replaced.filter(blk => blocks.blockList[blk].name === "action").length
+                );
             });
+
+            this._codeStacks = [];
+            for (let blk = firstNewBlock; blk < blocks.blockList.length; blk++) {
+                if (this._isCodeStack(blk)) {
+                    this._codeStacks.push(blk);
+                }
+            }
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1120,6 +1120,7 @@ class JSEditor {
     _generateCode() {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
+        this._codeStacks = JSGenerate.convertedStacks;
         this._jar.updateCode(this._code);
         this._setLinesCount(this._code);
         const helpBtn = docById("js_editor_help_btn");
@@ -1127,6 +1128,30 @@ class JSEditor {
             helpBtn.style.color = "white";
         }
         this._showingHelp = false;
+
+        JSEditor.clearConsole();
+        for (const { name, error } of JSGenerate.skippedStacks) {
+            JSEditor.logConsole(
+                `${_("Kept as blocks, not in the code:")} ${name ?? _("start")} (${error})`,
+                "darkorange"
+            );
+        }
+    }
+
+    /**
+     * Whether blk is the top of a live start or action stack, the kind the code stands for.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {Boolean}
+     */
+    _isCodeStack(blk) {
+        const block = this.activity.blocks.blockList[blk];
+        return (
+            Boolean(block) &&
+            !block.trash &&
+            block.connections[0] === null &&
+            ["start", "action"].includes(block.name)
+        );
     }
 
     /**

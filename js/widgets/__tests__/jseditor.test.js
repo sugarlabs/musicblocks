@@ -47,7 +47,9 @@ global.acorn = {
 // Mock JSGenerate
 global.JSGenerate = {
     run: jest.fn(),
-    code: 'console.log("hello");'
+    code: 'console.log("hello");',
+    convertedStacks: [],
+    skippedStacks: []
 };
 
 // Mock MusicBlocks
@@ -150,6 +152,8 @@ beforeEach(() => {
     // Reset mocks
     jest.clearAllMocks();
     global.JSGenerate.code = 'console.log("hello");';
+    global.JSGenerate.convertedStacks = [];
+    global.JSGenerate.skippedStacks = [];
     global.acorn.parse = jest.fn();
     global.AST2BlockList.toBlockList.mockReset();
     global.AST2BlockList.toBlockList.mockReturnValue(["blocks"]);
@@ -184,6 +188,10 @@ function createMockActivity() {
                 dict: {}
             },
             moveBlock: jest.fn(),
+            blockList: [],
+            sendStackToTrash: jest.fn(block => {
+                block.trash = true;
+            }),
             loadNewBlocks: jest.fn(() => {
                 // Simulate the real loadNewBlocks → cleanupAfterLoad chain
                 // which emits "finishedLoading" once all blocks are processed.
@@ -824,6 +832,122 @@ describe("JSEditor", () => {
                 "No valid blocks could be generated from the code."
             );
             expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+        });
+
+        describe("replacing the stacks the code stands for", () => {
+            const stack = (name, connections) => ({ name, trash: false, connections });
+
+            const convert = editor => {
+                global.ast2blocklist_config = { loaded: true };
+                window.ast2blocklist_config_ready = Promise.resolve(global.ast2blocklist_config);
+                acorn.parse.mockReturnValue(ast);
+                AST2BlockList.toBlockList.mockReturnValue([[0, "start", 200, 200, [null, null]]]);
+                editor.activity.blocks.loadNewBlocks.mockImplementation(() => {
+                    editor.activity.blocks.blockList.push(stack("start", [null, null]));
+                    global.pubsub.emit("finishedLoading");
+                });
+                return editor._codeToBlocks();
+            };
+
+            test("_generateCode remembers the stacks in the code", () => {
+                const editor = createEditor();
+                JSGenerate.convertedStacks = [0, 4];
+
+                editor._generateCode();
+
+                expect(editor._codeStacks).toEqual([0, 4]);
+            });
+
+            test("_generateCode lists the stacks it kept as blocks", () => {
+                const editor = createEditor();
+                JSGenerate.skippedStacks = [
+                    { blk: 0, name: null, error: 'CANNOT PROCESS "duplicatenotes" BLOCK' },
+                    { blk: 3, name: "chorus", error: 'CANNOT PROCESS "show" BLOCK' }
+                ];
+
+                editor._generateCode();
+
+                const text = document.getElementById("editorConsole").textContent;
+                expect(text).toContain('start (CANNOT PROCESS "duplicatenotes" BLOCK)');
+                expect(text).toContain('chorus (CANNOT PROCESS "show" BLOCK)');
+            });
+
+            test("_codeToBlocks trashes only the stacks the code was made from", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.blockList.push(
+                    stack("start", [null, null]),
+                    stack("matrix", [null, null, null]),
+                    stack("start", [null, null]),
+                    stack("newnote", [null, null, null, null])
+                );
+                editor._codeStacks = [0];
+
+                await convert(editor);
+
+                expect(editor.activity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(blocks.sendStackToTrash).toHaveBeenCalledTimes(1);
+                expect(blocks.sendStackToTrash).toHaveBeenCalledWith(blocks.blockList[0]);
+                expect(blocks.blockList.slice(1, 4).map(block => block.trash)).toEqual([
+                    false,
+                    false,
+                    false
+                ]);
+            });
+
+            test("_codeToBlocks skips code stacks that are gone or no longer on top", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.blockList.push(
+                    { ...stack("start", [null, null]), trash: true },
+                    stack("start", [5, null]),
+                    stack("text", [null])
+                );
+                editor._codeStacks = [0, 1, 2, 9];
+
+                await convert(editor);
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            });
+
+            test("_codeToBlocks replaces its own blocks when run again", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.blockList.push(stack("start", [null, null]));
+                editor._codeStacks = [0];
+
+                await convert(editor);
+                expect(editor._codeStacks).toEqual([1]);
+
+                await convert(editor);
+                expect(blocks.sendStackToTrash).toHaveBeenLastCalledWith(blocks.blockList[1]);
+                expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(1);
+                expect(editor._codeStacks).toEqual([2]);
+            });
+
+            test("_codeToBlocks loads after trashed actions leave the palette", async () => {
+                jest.useFakeTimers();
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.blockList.push(
+                    stack("action", [null, null, null, null]),
+                    stack("action", [null, null, null, null]),
+                    stack("start", [null, null])
+                );
+                editor._codeStacks = [0, 1, 2];
+
+                const converting = convert(editor);
+                await Promise.resolve();
+                await Promise.resolve();
+                jest.advanceTimersByTime(199);
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+                jest.advanceTimersByTime(1);
+                await converting;
+
+                expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+                jest.useRealTimers();
+            });
         });
 
         test("_runCode does nothing when _showingHelp is true", async () => {
