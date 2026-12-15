@@ -1321,26 +1321,32 @@ describe("BlockDragController", () => {
         });
 
         it("preserves arguments when inserting into an occupied arg-clamp slot with a later empty slot", async () => {
+            // makeblock (argument-like): [0: parentArg, 1: blockName, 2: arg0, 3: arg1, 4: null (empty)]
             const target = {
                 name: "makeblock",
                 trash: false,
                 container: { x: 0, y: 0 },
                 docks: [
-                    [0, -20, "in"],
-                    [0, 0, "numberin"],
-                    [0, 20, "numberin"],
-                    [0, 40, "numberin"]
+                    [0, -40, "anyout"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"]
                 ],
-                connections: [null, 1, 2, null],
-                argClampSlots: [1, 1, 1],
+                connections: [null, 1, 2, 3, null],
+                argClampSlots: [1, 3, 1],
                 isArgClamp: () => true,
-                isArgumentLikeBlock: () => false,
+                isArgumentLikeBlock: () => true,
                 isInlineCollapsible: () => false,
                 isNoHitBlock: () => false,
                 updateArgSlots: jest.fn(),
                 highlight: jest.fn(),
                 unhighlight: jest.fn()
             };
+
+            const blockName = makeMovingArg({ value: "myBlock" });
+            blockName.connections = [0];
+            blockName.container = { x: 900, y: 900 };
 
             const firstOccupant = makeMovingArg({ value: "first" });
             firstOccupant.connections = [0];
@@ -1351,19 +1357,20 @@ describe("BlockDragController", () => {
             secondOccupant.container = { x: 2000, y: 2000 };
 
             const moving = makeMovingArg({ value: "new" });
-            moving.container = { x: 0, y: 0 };
+            moving.container = { x: 0, y: 40 };
 
-            const blocks = makeBlocks([target, firstOccupant, secondOccupant, moving]);
+            const blocks = makeBlocks([target, blockName, firstOccupant, secondOccupant, moving]);
             blocks._getBlockSize = jest.fn(() => 2);
 
-            await blocks.blockMoved(3);
+            await blocks.blockMoved(4);
 
-            expect(target.connections).toEqual([null, 1, 3, 2]);
+            expect(target.connections).toEqual([null, 1, 2, 4, 3]);
+            expect(blockName.connections[0]).toBe(0);
             expect(firstOccupant.connections[0]).toBe(0);
             expect(secondOccupant.connections[0]).toBe(0);
             expect(moving.connections[0]).toBe(0);
 
-            expect(target.argClampSlots).toEqual([1, 2, 1]);
+            expect(target.argClampSlots).toEqual([1, 2, 3]);
             expect(target.updateArgSlots).toHaveBeenCalledWith(target.argClampSlots);
         });
 
