@@ -857,6 +857,27 @@ describe("saveLilypondOutput", () => {
         );
     });
 
+    test("should keep the rests of nested notes without drums simultaneous", () => {
+        const nestedRests = [
+            "voice two",
+            [["R"], 4, 0, null, 0, -1, false],
+            "voice one",
+            [["R"], 2, 0, null, 0, -1, false],
+            "one voice"
+        ];
+        activity.logo.notation.notationDrumStaging = {
+            0: [...nestedRests, [["bd"], 2, 0, null, 0, -1, false]]
+        };
+        expect(saveLilypondOutput(activity).replace(/\s+/g, " ")).toContain(
+            "<< { \\voiceTwo r4 } \\new DrumVoice { \\voiceOne r2 } >> \\oneVoice bd2"
+        );
+
+        // Voice markers and rests alone do not make a drum staff.
+        activity.logo.notation.notationDrumStaging = { 0: nestedRests };
+        activity.logo.notationOutput = "";
+        expect(saveLilypondOutput(activity)).not.toContain("\\drummode {");
+    });
+
     test("should keep drum voices out of the guitar tablature", () => {
         activity.logo.notation.notationDrumStaging = {
             0: [[["sn"], 4, 0, null, 0, -1, false]]
