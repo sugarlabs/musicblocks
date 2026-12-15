@@ -177,6 +177,7 @@ const SamplerUI = {
                 }
 
                 if (tunerOn) {
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -250,8 +251,10 @@ const SamplerUI = {
             };
 
             let tunerOn = false;
+            let tunerAttempt = 0;
 
             const stopTuner = () => {
+                tunerAttempt++;
                 if (tunerOn) {
                     activity.textMsg(_("Tuner stopped."), 3000);
                     this.tuner.stopTuner();
@@ -745,6 +748,7 @@ const SamplerUI = {
 
                 if (!tunerOn) {
                     tunerOn = true;
+                    const attempt = ++tunerAttempt;
 
                     const samplerCanvas = docByClass("samplerCanvas")[0];
                     if (samplerCanvas) {
@@ -817,10 +821,37 @@ const SamplerUI = {
 
                     this.widgetWindow.getWidgetBody().appendChild(tunerContainer);
 
-                    await this.tuner.startTuner(this.pitchName);
-                    activity.textMsg(_("Tuner started."), 3000);
+                    try {
+                        await this.tuner.startTuner(this.pitchName);
+                        if (attempt === tunerAttempt) {
+                            activity.textMsg(_("Tuner started."), 3000);
+                        }
+                    } catch (err) {
+                        // A new start attempt has begun, so don't change the current tuner state.
+                        if (attempt !== tunerAttempt) {
+                            return;
+                        }
+                        // If the microphone is not available, close the tuner so it can start fresh next time.
+                        if (err && err.name === "NotAllowedError") {
+                            activity.errorMsg(_("Microphone access denied."));
+                        } else {
+                            activity.errorMsg(
+                                _("Microphone access failed: %s").replace(
+                                    /%s/g,
+                                    (err && err.message) || ""
+                                )
+                            );
+                        }
+                        tunerOn = false;
+                        tunerContainer.remove();
+                        this.tunerSegments = [];
+                        if (samplerCanvas) {
+                            samplerCanvas.style.display = "block";
+                        }
+                    }
                 } else {
                     activity.textMsg(_("Tuner stopped."), 3000);
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
@@ -854,6 +885,7 @@ const SamplerUI = {
                 const tunerContainer = docById("tunerContainer");
                 if (tunerContainer) {
                     tunerContainer.remove();
+                    tunerAttempt++;
                     this.tuner.stopTuner();
                     tunerOn = false;
                 }
