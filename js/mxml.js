@@ -661,7 +661,8 @@ class MusicXMLExporter {
         this.indent++;
         if (isChordNote) this.add("<chord/>");
 
-        if (part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R") {
+        const isRest = part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R";
+        if (isRest) {
             this.add("<rest/>");
         } else if (part.isPercussion) {
             // A notehead needs a line to sit on. Readers do not
@@ -710,38 +711,43 @@ class MusicXMLExporter {
             this.indent--;
             this.add("</time-modification>");
         }
-        this.indent--;
+        const hasArticulations = !isRest && (marks.accent || Boolean(obj[6]));
+        const hasTechnical = !isRest && marks.harmonic;
+        const hasNotations =
+            marks.tieStop ||
+            marks.tieStart ||
+            hasArticulations ||
+            hasTechnical ||
+            marks.slurStart ||
+            marks.slurStop;
 
-        this.add("<notations>");
-        this.indent++;
-        // <tie> only sets playback; notation programs draw the tie from <tied>.
-        if (marks.tieStop) this.add('<tied type="stop"/>');
-        if (marks.tieStart) this.add('<tied type="start"/>');
-        this.add("<articulations>");
-        this.indent++;
-        if (marks.accent) this.add("<accent/>");
-        if (obj[6]) this.add('<staccato placement="below"/>');
-        this.indent--;
-        this.add("</articulations>");
-        if (marks.harmonic) {
-            this.add("<technical>");
+        if (hasNotations) {
+            this.add("<notations>");
             this.indent++;
-            this.add("<harmonic/>");
+            // <tie> only sets playback; notation programs draw the tie from <tied>.
+            if (marks.tieStop) this.add('<tied type="stop"/>');
+            if (marks.tieStart) this.add('<tied type="start"/>');
+            if (hasArticulations) {
+                this.add("<articulations>");
+                this.indent++;
+                if (marks.accent) this.add("<accent/>");
+                if (obj[6]) this.add('<staccato placement="below"/>');
+                this.indent--;
+                this.add("</articulations>");
+            }
+            if (hasTechnical) {
+                this.add("<technical>");
+                this.indent++;
+                this.add("<harmonic/>");
+                this.indent--;
+                this.add("</technical>");
+            }
+            if (marks.slurStart) this.add('<slur type="start"/>');
+            if (marks.slurStop) this.add('<slur type="stop"/>');
             this.indent--;
-            this.add("</technical>");
+            this.add("</notations>");
         }
         this.indent--;
-        if (marks.slurStart) {
-            this.indent++;
-            this.add('<slur type="start"/>');
-            this.indent--;
-        }
-        if (marks.slurStop) {
-            this.indent++;
-            this.add('<slur type="stop"/>');
-            this.indent--;
-        }
-        this.add("</notations>");
         this.add("</note>");
     }
 
