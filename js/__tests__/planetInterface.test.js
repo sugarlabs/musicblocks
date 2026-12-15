@@ -411,7 +411,7 @@ describe("PlanetInterface", () => {
 
         expect(planetInterface.closePlanet).toHaveBeenCalledTimes(1);
         expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
-        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 });
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith({ whatever: 1 }, false);
     });
 
     test("loadProjectFromData reports failure when a deferred active load fails", () => {

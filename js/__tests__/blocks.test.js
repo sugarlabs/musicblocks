@@ -7516,11 +7516,15 @@ describe("Spatial grid indexing", () => {
                 { type: "trash", blockId: 0 },
                 { type: "trash", blockId: 1 },
                 { type: "trash", blockId: 2 },
-                { type: "move", blockId: 0 }
+                { type: "move", blockId: 0 },
+                { type: "move", blockId: 3, from: { parent: 1000 } },
+                { type: "value_change", blockId: "1001" },
+                { type: "move", blockId: 4 }
             ];
 
             trimBlocks.redoActionHistory = [
-                { type: "trash", blockId: 0 },
+                { type: "trash", blockId: "0" },
+                { type: "move", blockId: 5, displaced: 1 },
                 { type: "trash", blockId: 2 }
             ];
             trimBlocks.trashPreviews = {
@@ -7541,7 +7545,7 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.trashStacks[99]).toBe(101);
             expect(trimBlocks.actionHistory).toEqual([
                 { type: "trash", blockId: 2 },
-                { type: "move", blockId: 0 }
+                { type: "move", blockId: 4 }
             ]);
 
             expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 2 }]);
@@ -7559,7 +7563,7 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
         });
 
-        it("keeps retained trash history restorable after trimming", () => {
+        it("keeps retained trash history restorable after trimming", async () => {
             const trimBlocks = new Blocks(mockActivity);
 
             trimBlocks.trashStacks = Array.from({ length: 101 }, (_, index) => index);
@@ -7576,7 +7580,7 @@ describe("Spatial grid indexing", () => {
             expect(trimBlocks.trashStacks).toHaveLength(100);
             expect(trimBlocks.trashStacks).toContain(100);
 
-            trimBlocks.undoAction();
+            await trimBlocks.undoAction();
 
             expect(trimBlocks.activity._restoreTrashById).toHaveBeenCalledWith(100);
             expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 100 }]);

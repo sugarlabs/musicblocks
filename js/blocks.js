@@ -8568,15 +8568,22 @@ class Blocks {
                     delete this.trashPreviews[removed];
                 }
 
-                this.actionHistory = this.actionHistory.filter(
-                    action => action.type !== "trash" || action.blockId !== removed
-                );
-                this.redoActionHistory = this.redoActionHistory.filter(
-                    action => action.type !== "trash" || action.blockId !== removed
-                );
-
                 this.findDragGroup(removed);
                 const evictedGroup = Array.from(this.dragGroup);
+                // Bulk trash records string IDs; undo/redo can record numbers.
+                // Move history also references dock parents and displaced blocks.
+                const evictedIds = new Set([removed, ...evictedGroup].map(String));
+                const isStillRestorable = action =>
+                    ![
+                        action.blockId,
+                        action.bottom,
+                        action.displaced,
+                        action.from?.parent,
+                        action.to?.parent
+                    ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
+
+                this.actionHistory = this.actionHistory.filter(isStillRestorable);
+                this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
 
                 for (let i = 0; i < evictedGroup.length; i++) {
                     this.disposeBlock(evictedGroup[i]);
