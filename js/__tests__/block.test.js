@@ -3211,6 +3211,33 @@ describe("Block Foundation", () => {
             expect(block.getAccessibleLabel()).toBe("myCustomFunction, value: 42");
         });
 
+        it("getAccessibleLabel and the workspace region use translated text", () => {
+            const originalTranslate = global._;
+            const translations = {
+                "%s block": "bloque %s",
+                "%s, value: %s": "%s, valor: %s",
+                "Workspace Blocks": "Bloques del área de trabajo"
+            };
+            global._ = jest.fn(key => translations[key] || key);
+            try {
+                expect(block.getAccessibleLabel()).toBe("bloque forward");
+                block.value = 100;
+                expect(block.getAccessibleLabel()).toBe("forward, valor: 100");
+
+                document.body.innerHTML = '<div id="canvasContainer"></div>';
+                expect(Block.getAccessibleContainer().getAttribute("aria-label")).toBe(
+                    "Bloques del área de trabajo"
+                );
+            } finally {
+                global._ = originalTranslate;
+            }
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a value as written", () => {
+            block.value = "$& costs %s";
+            expect(block.getAccessibleLabel()).toBe("forward, value: $& costs %s");
+        });
+
         it("getAccessibleLabel does not announce data URLs in values", () => {
             block.value = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
             expect(block.getAccessibleLabel()).toBe("forward block");
