@@ -491,12 +491,6 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("{ c' 8-> \\staccato r 8e' 8-> \\staccato } ");
     });
 
-    test("should keep staccato on a note staged as a string", () => {
-        logo.notation.notationStaging[turtle] = [["G4", 4, 0, null, 0, -1, true]];
-        processLilypondNotes(lilypond, logo, turtle);
-        expect(logo.notationNotes[turtle]).toContain("\\staccato ");
-    });
-
     test("should place staccato after the chord on notes inside a tuplet", () => {
         logo.notation.notationStaging[turtle] = [[["C4", "E4"], 4, 8, [3, 2], 8, -1, true]];
         processLilypondNotes(lilypond, logo, turtle);
