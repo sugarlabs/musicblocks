@@ -51,6 +51,8 @@ class JSGenerate {
     static convertedStacks = [];
     /** stacks left out of the code because they can't be written in JavaScript */
     static skippedStacks = [];
+    /** action names by the JavaScript identifiers the code calls them by */
+    static actionIdentifiers = new Map();
 
     /**
      * Generates a tree representation of the "start" and "action" block stacks.
@@ -347,6 +349,7 @@ class JSGenerate {
         JSGenerate.generateFailed = false;
         JSGenerate.convertedStacks = [];
         JSGenerate.skippedStacks = [];
+        JSGenerate.actionIdentifiers = new Map();
 
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
 
@@ -369,6 +372,9 @@ class JSGenerate {
             ASTUtils.setActionNames(
                 JSGenerate.actionNames,
                 ASTUtils.getBoxNames([...JSGenerate.actionTrees, ...JSGenerate.startTrees])
+            );
+            JSGenerate.actionIdentifiers = new Map(
+                JSGenerate.actionNames.map(name => [ASTUtils._getActionIdentifier(name), name])
             );
             ASTUtils.setStoppingActions(JSGenerate.actionNames, JSGenerate.actionTrees);
             JSGenerate.actionTrees.forEach((tree, i) =>

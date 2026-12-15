@@ -57,6 +57,10 @@ class JSEditor {
         this._codeBck = null;
         /** start and action stacks the code stands for, replaced when it is converted */
         this._codeStacks = [];
+        /** action names by the JavaScript identifiers the code calls them by */
+        this._actionNames = new Map();
+        /** conversion in flight, so a second press waits on it instead of loading twice */
+        this._conversion = null;
 
         // setup editor window styles
         this._currentStyle = 0;
@@ -1023,9 +1027,21 @@ class JSEditor {
     /**
      * Update the blocks on canvas based on the JS code in editor.
      *
-     * @returns {Void}
+     * @returns {Promise<void>}
      */
-    async _codeToBlocks() {
+    _codeToBlocks() {
+        this._conversion ??= this._convertCode().finally(() => {
+            this._conversion = null;
+        });
+        return this._conversion;
+    }
+
+    /**
+     * Converts the code in the editor and puts its stacks in place of the ones it was made from.
+     *
+     * @returns {Promise<void>}
+     */
+    async _convertCode() {
         JSEditor.clearConsole();
 
         try {
@@ -1072,36 +1088,56 @@ class JSEditor {
             if (!blockList || blockList.length === 0) {
                 throw new Error(_("No valid blocks could be generated from the code."));
             }
+            this._restoreActionNames(blockList);
+
             const { blocks } = this.activity;
             const replaced = this._codeStacks.filter(blk => this._isCodeStack(blk));
-            const firstNewBlock = blocks.blockList.length;
-            // Wait for blocks to be trashed, loaded, and fully processed
-            // before returning. loadNewBlocks processes blocks in async
-            // chunks, so we must wait for the "finishedLoading" pubsub
-            // event which fires after all blocks are ready.
-            await new Promise(resolve => {
-                const __afterLoad = () => {
-                    pubsub.off("finishedLoading", __afterLoad);
-                    resolve();
-                };
-                pubsub.on("finishedLoading", __afterLoad);
+            const inReplaced = new Set(
+                replaced.flatMap(blk => {
+                    blocks.findDragGroup(blk);
+                    return blocks.dragGroup;
+                })
+            );
+            const others = blocks.blockList.filter(
+                block => block && !block.trash && !inReplaced.has(block.blockIndex)
+            );
+            for (const blk of replaced) {
+                blocks.sendStackToTrash(blocks.blockList[blk]);
+            }
+            // Trashing an action takes its loose calls with it, which the code doesn't stand for.
+            for (const block of others.filter(block => block.trash)) {
+                block.trash = false;
+                block.show();
+            }
 
-                for (const blk of replaced) {
-                    blocks.sendStackToTrash(blocks.blockList[blk]);
-                }
+            // Wait for blocks to be loaded and fully processed before
+            // returning. loadNewBlocks processes blocks in async chunks, so
+            // we must wait for the "finishedLoading" pubsub event of this
+            // load which fires after all blocks are ready.
+            const { firstBlock } = await new Promise((resolve, reject) => {
                 // A trashed action leaves the palette late, so load its namesake after that.
                 setTimeout(
-                    () => blocks.loadNewBlocks(blockList),
+                    () => {
+                        let loadToken = null;
+                        const settle = (payload, done) => {
+                            if (loadToken !== null && payload?.token !== loadToken) return;
+                            pubsub.off("finishedLoading", onLoad);
+                            pubsub.off("loadFailed", onFail);
+                            done();
+                        };
+                        const onLoad = payload => settle(payload, () => resolve(payload));
+                        const onFail = payload => settle(payload, () => reject(payload.error));
+                        pubsub.on("finishedLoading", onLoad);
+                        pubsub.on("loadFailed", onFail);
+                        loadToken = blocks.loadNewBlocks(blockList);
+                    },
                     100 * replaced.filter(blk => blocks.blockList[blk].name === "action").length
                 );
             });
 
-            this._codeStacks = [];
-            for (let blk = firstNewBlock; blk < blocks.blockList.length; blk++) {
-                if (this._isCodeStack(blk)) {
-                    this._codeStacks.push(blk);
-                }
-            }
+            this._codeStacks = [...blockList.keys()]
+                .map(i => firstBlock + i)
+                .filter(blk => this._isCodeStack(blk));
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1121,6 +1157,7 @@ class JSEditor {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
         this._codeStacks = JSGenerate.convertedStacks;
+        this._actionNames = JSGenerate.actionIdentifiers;
         this._jar.updateCode(this._code);
         this._setLinesCount(this._code);
         const helpBtn = docById("js_editor_help_btn");
@@ -1135,6 +1172,25 @@ class JSEditor {
                 `${_("Kept as blocks, not in the code:")} ${name ?? _("start")} (${error})`,
                 "darkorange"
             );
+        }
+    }
+
+    /**
+     * Gives actions and their calls back the names the code was made with, which may not be
+     * JavaScript identifiers, so stacks left as blocks still find them.
+     *
+     * @param {Array} blockList - blocks converted from the code
+     * @returns {void}
+     */
+    _restoreActionNames(blockList) {
+        for (const [, block, , , connections] of blockList) {
+            const named =
+                block === "action"
+                    ? blockList[connections[1]]?.[1][1]
+                    : ["nameddo", "nameddoArg"].includes(block[0]) && block[1];
+            if (named && this._actionNames.has(named.value)) {
+                named.value = this._actionNames.get(named.value);
+            }
         }
     }
 

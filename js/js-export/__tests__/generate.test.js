@@ -40,7 +40,8 @@ const ASTUtils = {
     getMouseAST: jest.fn(),
     setActionNames: jest.fn(),
     setStoppingActions: jest.fn(),
-    getBoxNames: jest.fn(() => [])
+    getBoxNames: jest.fn(() => []),
+    _getActionIdentifier: jest.fn(name => name.replace(/ /g, "_"))
 };
 const astring = {
     generate: jest.fn()
@@ -176,6 +177,25 @@ describe("JSGenerate Class", () => {
 
         expect(JSGenerate.generateFailed).toBe(true);
         expect(JSGenerate.convertedStacks).toEqual([]);
+    });
+
+    test("should map each action's identifier back to its name", () => {
+        JSGenerate.actionBlocks = [0, 5];
+        JSGenerate.actionTrees = [[], []];
+        JSGenerate.actionNames = ["chorus 2", "verse"];
+
+        ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.actionIdentifiers).toEqual(
+            new Map([
+                ["chorus_2", "chorus 2"],
+                ["verse", "verse"]
+            ])
+        );
+        ASTUtils.getMethodAST.mockReset();
     });
 
     test("should print stacks tree", () => {
