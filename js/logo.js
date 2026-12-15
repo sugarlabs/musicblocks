@@ -88,6 +88,34 @@ const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 const NOTATION_TOLERANCE = 1e-9;
 
 /**
+ * Splits a length that no single note can show, such as 5/8, into the notes that are tied
+ * together to write it, longest first: 1/2 and 1/8. Lengths that are one note, dotted or not,
+ * and lengths that aren't made of 128th notes, such as triplets, are returned whole.
+ * @param {number} time - the length in whole notes
+ * @returns {number[]} lengths that add up to `time`
+ */
+const tiedNoteLengths = time => {
+    let left = Math.round(time * 128);
+    // A breve with two dots, 448 of them, is the longest note there is.
+    if (left > 448 || Math.abs(time * 128 - left) > 1e-6) return [time];
+
+    const lengths = [];
+    while (left > 0) {
+        let longest = 0;
+        for (let plain = 256; plain >= 1; plain /= 2) {
+            for (const length of [plain, plain * 1.5, plain * 1.75]) {
+                if (Number.isInteger(length) && length <= left) {
+                    longest = Math.max(longest, length);
+                }
+            }
+        }
+        lengths.push(longest / 128);
+        left -= longest;
+    }
+    return lengths.length > 1 ? lengths : [time];
+};
+
+/**
  * @class
  * @classdesc Queue entry for managing running blocks.
  */
@@ -1420,6 +1448,9 @@ class Logo {
      * barlines is written whole instead.  Recursion stops when
      * `split` is false, which all recursive calls pass explicitly.
      *
+     * A length that no single note can show, such as 5/8, is then written as
+     * tied notes (see tiedNoteLengths).
+     *
      * @param {string[]} note - Pitch names (e.g. `["G4"]`), or `["R"]` for a
      *     rest.
      * @param {number} duration - Reciprocal note duration (e.g. 4 for a
@@ -1428,7 +1459,7 @@ class Logo {
      * @param {boolean} insideChord - Whether this note is part of a chord.
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
-     *     `false` to write the note directly without further splitting.
+     *     `false` for a note that has already been cut at the barlines.
      * @returns {void}
      */
     updateNotation(note, duration, turtle, insideChord, drum, split) {
@@ -1484,10 +1515,26 @@ class Logo {
                 }
                 this.updateNotation(note, obj[1] / obj[0], turtle, insideChord, drum, false);
             });
-        } else {
+            return;
+        }
+
+        const lengths = tiedNoteLengths(durationTime);
+        if (lengths.length === 1) {
             // .. otherwise proceed as normal
             this.notation.doUpdateNotation(...arguments);
+            return;
         }
+
+        const isRest = note[0] === "R";
+        lengths.forEach((length, i) => {
+            if (i > 0 && !isRest) {
+                this.notation.notationInsertTie(turtle);
+                this.notation.notationDrumStaging[turtle].push("tie");
+            }
+            // Rests aren't tied, so a drum without a pitch is only struck on the first part.
+            const struck = i > 0 && isRest ? [] : drum;
+            this.notation.doUpdateNotation(note, 1 / length, turtle, insideChord, struck, false);
+        });
     }
 
     /**
