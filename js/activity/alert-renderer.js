@@ -241,7 +241,8 @@ class AlertRenderer {
             if (!normalized) {
                 return "";
             }
-            return normalized.length > 24 ? normalized.slice(0, 21) + "..." : normalized;
+            const codePoints = Array.from(normalized);
+            return codePoints.length > 24 ? codePoints.slice(0, 21).join("") + "..." : normalized;
         };
 
         const explicit = formatLabel(text);

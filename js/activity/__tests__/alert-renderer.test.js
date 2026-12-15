@@ -702,6 +702,24 @@ describe("AlertRenderer NOINPUTERRORMSG handling (#6843)", () => {
         expect(renderedLabel).toBe("Missing input: a very long custom bl...");
         expect(activity.errorMsgText.text).toBe("noinput (a very long custom bl...)");
         expect(activity.errorTextContent.textContent).toBe("noinput (a very long custom bl...)");
+
+        // Truncation must follow Unicode code points so surrogate pairs are not split
+        const exact24WithEmoji = "x".repeat(23) + "🎵";
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", exact24WithEmoji);
+        expect(activity.errorArtwork.noinput.labelText.text).toBe(
+            `Missing input: ${exact24WithEmoji}`
+        );
+        expect(activity.errorMsgText.text).toBe(`noinput (${exact24WithEmoji})`);
+        expect(activity.errorTextContent.textContent).toBe(`noinput (${exact24WithEmoji})`);
+
+        const emojiAtBoundary = "x".repeat(20) + "🎵label";
+        const expectedEmojiTruncated = "x".repeat(20) + "🎵...";
+        renderer.showErrorMsg(global.NOINPUTERRORMSG, "block-note", emojiAtBoundary);
+        expect(activity.errorArtwork.noinput.labelText.text).toBe(
+            `Missing input: ${expectedEmojiTruncated}`
+        );
+        expect(activity.errorMsgText.text).toBe(`noinput (${expectedEmojiTruncated})`);
+        expect(activity.errorTextContent.textContent).toBe(`noinput (${expectedEmojiTruncated})`);
     });
 
     test("retains pending label when error fires before artwork image loads and clears it on hide", () => {
