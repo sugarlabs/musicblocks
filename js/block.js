@@ -5680,6 +5680,7 @@ class Block {
                 !ownerDock ||
                 !FLOW_DOCK_TYPES.has(ownerDock[2])
             ) {
+                //.TRANS: where a moved block will go, e.g., after note block
                 return _formatMessage(_("after %s"), targetLabel);
             }
             let bodyCount = 0;
@@ -5695,11 +5696,13 @@ class Block {
             }
             if (bodyCount > 1) {
                 return _formatMessage(
+                    //.TRANS: where a moved block will go, e.g., inside if then else block, section 2, at the start
                     _("inside %s, section %s, at the start"),
                     targetLabel,
                     String(bodyIndex)
                 );
             }
+            //.TRANS: where a moved block will go, e.g., inside repeat block, at the start
             return _formatMessage(_("inside %s, at the start"), targetLabel);
         }
 
@@ -5737,6 +5740,7 @@ class Block {
                 );
             if (insertsBelow) {
                 return _formatMessage(
+                    //.TRANS: where a moved block will go, e.g., argument 3 of calculate block, below number 4
                     _("argument %s of %s, below %s"),
                     String(argNum + 1),
                     targetLabel,
@@ -5744,12 +5748,14 @@ class Block {
                 );
             }
             return _formatMessage(
+                //.TRANS: where a moved block will go, e.g., argument 1 of repeat block, replacing number 4
                 _("argument %s of %s, replacing %s"),
                 String(argNum),
                 targetLabel,
                 occupantLabel
             );
         }
+        //.TRANS: where a moved block will go, e.g., argument 1 of repeat block
         return _formatMessage(_("argument %s of %s"), String(argNum), targetLabel);
     }
 
@@ -5809,6 +5815,7 @@ class Block {
         let pickupMsg;
         if (belowCount === 0) {
             pickupMsg = _formatMessage(
+                //.TRANS: said when a block is picked up to move with the keyboard, e.g., Picked up forward block. ...
                 _(
                     "Picked up %s. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
                 ),
@@ -5816,6 +5823,7 @@ class Block {
             );
         } else if (belowCount === 1) {
             pickupMsg = _formatMessage(
+                //.TRANS: e.g., Picked up forward block and 1 block below. ...
                 _(
                     "Picked up %s and 1 block below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
                 ),
@@ -5823,6 +5831,7 @@ class Block {
             );
         } else {
             pickupMsg = _formatMessage(
+                //.TRANS: e.g., Picked up forward block and 2 blocks below. ...
                 _(
                     "Picked up %s and %s blocks below. Use the arrow keys to choose a place, Enter to drop, Escape to cancel."
                 ),
@@ -5881,6 +5890,7 @@ class Block {
             this._announceScreenReader(_("Moved to its own stack."), { interrupt: true });
         } else if (targetLabel) {
             this._announceScreenReader(
+                //.TRANS: said after a keyboard move, e.g., Dropped forward block: after right block.
                 _formatMessage(_("Dropped %s: %s."), this.getAccessibleLabel(), targetLabel),
                 { interrupt: true }
             );
