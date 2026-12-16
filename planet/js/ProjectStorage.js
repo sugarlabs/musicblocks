@@ -720,8 +720,10 @@ class ProjectStorage {
                 typeof entry.ProjectImage === "string" && entry.ProjectImage.trim().length > 0
                     ? entry.ProjectImage
                     : null;
+            const projectName =
+                entry.ProjectName.trim().length > 0 ? entry.ProjectName : this.defaultProjectName;
             this.data.Projects[newId] = {
-                ProjectName: entry.ProjectName,
+                ProjectName: projectName,
                 ProjectData: entry.ProjectData,
                 ProjectImage: image,
                 PublishedData: null,

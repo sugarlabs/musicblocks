@@ -525,8 +525,33 @@ describe("LocalPlanet", () => {
             expect(result).toBeNull();
             expect(mockPlanet.ProjectStorage.importBackup).not.toHaveBeenCalled();
             expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
-                "Failed to import backup file.",
+                "Failed to import backup file. Please select a Music Blocks backup (.json) file.",
                 true
+            );
+        });
+
+        it("mentions skipped count in toast on partial import", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 1 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            await localPlanet.importBackupFile(file);
+
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Imported 2 project(s) (1 skipped).",
+                false
             );
         });
 

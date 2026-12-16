@@ -256,14 +256,25 @@ class LocalPlanet {
             }
             this.updateProjects();
             if (result.imported > 0) {
-                this._notify(_("Imported {n} project(s).").replace("{n}", String(result.imported)));
+                const msg =
+                    result.skipped > 0
+                        ? _("Imported {n} project(s) ({s} skipped).")
+                              .replace("{n}", String(result.imported))
+                              .replace("{s}", String(result.skipped))
+                        : _("Imported {n} project(s).").replace("{n}", String(result.imported));
+                this._notify(msg);
             } else {
                 this._notify(_("No valid projects found in backup."), true);
             }
             return result;
         } catch (e) {
             console.error("[LocalPlanet] Failed to import backup:", e);
-            this._notify(_("Failed to import backup file."), true);
+            this._notify(
+                _(
+                    "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                ),
+                true
+            );
             return null;
         }
     }

@@ -1809,7 +1809,7 @@ describe("ProjectStorage", () => {
             expect(importedEntry.ProjectImage).toBe("data:image/png;base64,BBB");
             expect(importedEntry.DateLastModified).toBe(1111);
             const blankEmptyEntry = Object.values(storage.data.Projects).find(
-                p => p.ProjectName === ""
+                p => p.ProjectName === storage.defaultProjectName
             );
             expect(blankEmptyEntry).toBeDefined();
             expect(blankEmptyEntry.ProjectData).toBeNull();
