@@ -1182,6 +1182,14 @@ describe("saveMxmlOutput notation markers", () => {
         expect(doc.querySelectorAll('part[id="D1"] note')).toHaveLength(2);
     });
 
+    it("repeats the drum part after a custom mode called markup", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice(["key", "C", "markup", "begin repeat", hit]));
+
+        expect(doc.querySelectorAll('part[id="P1"] repeat')).toHaveLength(2);
+        expect(doc.querySelectorAll('part[id="D1"] repeat')).toHaveLength(2);
+    });
+
     it("keeps the text of a voice with only drum hits on its drum part", () => {
         const hit = [["R"], 4, 0, null, null, false, false, ["snare drum"]];
         const doc = parseScore(exportVoice([hit, "markdown", "hit", hit]));

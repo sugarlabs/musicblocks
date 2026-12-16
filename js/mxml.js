@@ -797,17 +797,15 @@ class MusicXMLExporter {
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
             const drumNotes = [];
-            for (let i = 0; i < notes.length; i++) {
+            for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
                 const entry = notes[i];
-                if (hasPitches && (entry === "markup" || entry === "markdown")) {
-                    // The pitched part already has this text, so it isn't written twice.
-                    i++;
-                } else if (Array.isArray(entry)) {
+                if (Array.isArray(entry)) {
                     const drumEntry = entry.slice();
                     drumEntry[0] = entry[MXML_DRUM] || ["R"];
                     drumNotes.push(drumEntry);
-                } else {
-                    drumNotes.push(entry);
+                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                    // The pitched part already has the text, so it isn't written twice.
+                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
                 }
             }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });

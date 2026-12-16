@@ -1423,6 +1423,10 @@ describe("saveAbcOutput - forever repeats", () => {
         );
     });
 
+    it("repeats after a custom mode called markup", () => {
+        expect(notesOf(["key", "C", "markup", "begin repeat", note("C4")])).toMatch(/\|: C4 :\|$/);
+    });
+
     it("starts the repeat where the forever starts", () => {
         expect(notesOf([note("C4"), "begin repeat", note("G4")])).toBe("C4 |: G4 :|");
     });

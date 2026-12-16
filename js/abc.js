@@ -239,9 +239,11 @@ class AbcExporter {
         // forever with no notes after it has nothing to repeat.
         let repeatStart = -1;
         for (let i = 0; i < this.staging.length; i++) {
-            if (this.staging[i] === "begin repeat") repeatStart = i;
-            // The entry after one of these is text, whatever it says.
-            if (this.staging[i] === "markup" || this.staging[i] === "markdown") i++;
+            const entry = this.staging[i];
+            if (entry === "begin repeat") repeatStart = i;
+            // What follows one of these is its text, or its key and mode, whatever it says.
+            if (entry === "key") i += 2;
+            if (entry === "markup" || entry === "markdown") i++;
         }
         this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
             ? repeatStart
