@@ -1532,6 +1532,8 @@ class Logo {
      * @returns {void}
      */
     runWithoutNotation(turtle, run) {
+        const tur = this.turtles.ithTurtle(turtle);
+        const generation = tur.runGeneration;
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
         this._midiData[turtle] = [];
@@ -1539,7 +1541,10 @@ class Logo {
         try {
             run();
         } finally {
-            this.notation.restoreStaging(turtle, staging);
+            // If the stack restarted this turtle, its notation starts over.
+            if (tur.runGeneration === generation) {
+                this.notation.restoreStaging(turtle, staging);
+            }
             if (midi === undefined) {
                 delete this._midiData[turtle];
             } else {
@@ -3344,9 +3349,14 @@ class Logo {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
-                    // A calculated action must finish before its Calculate returns.
+                    // A calculated action must finish before its Calculate returns, and a
+                    // counted stack before its count is read.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
+                    if (
+                        logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS &&
+                        tur.calculating === 0 &&
+                        tur.singer.justCounting.length === 0
+                    ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(

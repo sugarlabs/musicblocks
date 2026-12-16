@@ -4771,6 +4771,42 @@ describe("Logo runCalculation", () => {
     });
 });
 
+describe("Logo counted runs", () => {
+    let logo;
+    let turtle0;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle0 = createMockTurtle({ running: true });
+        const activity = createMockActivity(turtle0);
+        logo = new Logo(activity);
+        activity.logo = logo;
+        const first = makeFlowBlock("print");
+        first.connections = [null, 1];
+        const last = makeFlowBlock("print");
+        last.connections = [0, null];
+        logo.blockList = [first, last];
+        logo._syncCounter = logo._YIELD_AFTER_SYNC_RUNS - 1;
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test.each([
+        ["runs the whole stack while counting", [true], 1, 0],
+        ["still yields otherwise", [], 0, 1]
+    ])("%s when the engine is due to yield", (_label, justCounting, ran, yields) => {
+        turtle0.singer.justCounting = justCounting;
+        const yieldSpy = jest
+            .spyOn(logo._timerManager, "setGuardedTimeout")
+            .mockImplementation(() => {});
+
+        logo.runFromBlockNow(logo, 0, 0, true, [], 0);
+
+        expect(logo.blockList[1].protoblock.flow).toHaveBeenCalledTimes(ran);
+        expect(yieldSpy).toHaveBeenCalledTimes(yields);
+    });
+});
+
 // ─── Logo clearTurtleRun ──────────────────────────────────────────────────────
 
 describe("Logo clearTurtleRun", () => {
@@ -5702,6 +5738,15 @@ describe("Logo runWithoutNotation", () => {
 
         expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
         expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("leaves the notation empty when the stack restarts the turtle", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationSwing(0);
+            logo.initTurtle(0);
+        });
+
+        expect(logo.notation.notationStaging[0]).toEqual([]);
     });
 
     test("puts the notation back for nested runs and for a stack that throws", () => {
