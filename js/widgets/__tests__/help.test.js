@@ -1959,12 +1959,32 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
 
         // 600px breakpoint must enforce definite frame bounds, remove 70vh cap with viewport fallback, and center #helpBodyDiv
         const frame600Decls = getSelectorDecls(
-            /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/g,
+            /(?:^|[}\s])#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/gm,
             media600Css
         );
         expect(getCssProperty(frame600Decls, "min-width")).toMatch(/^0\s*!important$/);
         expect(getCssProperty(frame600Decls, "min-height")).toMatch(/^0\s*!important$/);
         expect(getCssProperty(frame600Decls, "max-width")).toMatch(/^100vw\s*!important$/);
+
+        const playOnlyTopDecls = getSelectorDecls(
+            /body\.play-only\s+#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/g,
+            media600Css
+        );
+        expect(getCssProperty(playOnlyTopDecls, "top")).toMatch(
+            /^max\(0px,\s*calc\(var\(--help-toolbar-bottom,\s*64px\)\s*-\s*64px\)\)\s*!important$/
+        );
+
+        const playOnlyFallbackMatch = media600Css.match(
+            /body\.play-only\s+#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame:where\(([\s\S]*?)\)\s*\{([^}]*)\}/
+        );
+        expect(playOnlyFallbackMatch).not.toBeNull();
+        expect(playOnlyFallbackMatch[1]).toMatch(/\.wfWinBody\[style\*="display:\s*none"\]/);
+        expect(getCssProperty(playOnlyFallbackMatch[2], "height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
+        expect(getCssProperty(playOnlyFallbackMatch[2], "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
+        );
 
         const frameFallbackMatch = media600Css.match(
             /\.windowFrame\.help-widget-frame:where\(([\s\S]*?)\)\s*\{([^}]*)\}/
@@ -2080,10 +2100,43 @@ describe("mobile help frame toolbar bounds synchronization (#5083)", () => {
         expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("112px");
         expect(frame.style.top).toBe("112px");
 
-        // Resizing above 600px clears the mobile custom property
+        // Resizing above 600px clears the mobile custom property and restores desktop minWidth/centering once
+        frame.style.minWidth = "0px";
+        mockWidgetWindow.sendToCenter.mockClear();
         window.innerWidth = 1024;
         mockWidgetWindow.onresize();
         expect(frame.style.getPropertyValue("--help-toolbar-bottom")).toBe("");
+        expect(frame.style.minWidth).toBe("470px");
+        expect(mockWidgetWindow.sendToCenter).toHaveBeenCalledTimes(1);
+
+        // Subsequent desktop-to-desktop resizes do not forcibly re-center user-positioned dialogs
+        mockWidgetWindow.sendToCenter.mockClear();
+        window.innerWidth = 1280;
+        mockWidgetWindow.onresize();
+        expect(mockWidgetWindow.sendToCenter).not.toHaveBeenCalled();
+    });
+
+    test("centers with viewport bounds via setPosition when returning from mobile to desktop with measured layout", () => {
+        const originalInnerHeight = window.innerHeight;
+        window.innerWidth = 375;
+        window.innerHeight = 667;
+
+        const activity = createMockActivity();
+        new HelpWidget(activity, false);
+        const frame = mockWidgetWindow.getWidgetFrame();
+        frame.style.minWidth = "0px";
+        frame.getBoundingClientRect = jest.fn(() => ({ width: 470, height: 500 }));
+        mockWidgetWindow.setPosition = jest.fn();
+
+        window.innerWidth = 1280;
+        window.innerHeight = 800;
+        mockWidgetWindow.onresize();
+
+        expect(frame.style.minWidth).toBe("470px");
+        expect(mockWidgetWindow.setPosition).toHaveBeenCalledWith(405, 182);
+        expect(mockWidgetWindow.sendToCenter).not.toHaveBeenCalled();
+
+        window.innerHeight = originalInnerHeight;
     });
 
     test("falls back to 64px when _getToolbarBottom is missing or invalid and guards closed/missing frames", () => {

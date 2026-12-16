@@ -46,6 +46,7 @@ class HelpWidget {
         this._keydownHandler = null;
         this._usesCustomCard = !!customCard || !!blockHelpName;
         this._standaloneBlockHelp = false;
+        this._mobileBoundsActive = false;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help", false);
         //widgetWindow.getWidgetBody().style.overflowY = "auto";
@@ -138,6 +139,31 @@ class HelpWidget {
             window.innerWidth <= 600;
         if (!isMobile) {
             frame.style.removeProperty("--help-toolbar-bottom");
+            if (this._mobileBoundsActive) {
+                this._mobileBoundsActive = false;
+                if (!this.widgetWindow?._maximized) {
+                    if (!frame.style.minWidth || frame.style.minWidth === "0px") {
+                        frame.style.minWidth = "470px";
+                    }
+                    const fRect = frame.getBoundingClientRect?.();
+                    if (
+                        typeof this.widgetWindow?.setPosition === "function" &&
+                        typeof window.innerHeight === "number" &&
+                        window.innerHeight > 0 &&
+                        fRect &&
+                        fRect.width > 0 &&
+                        fRect.height > 0
+                    ) {
+                        const navHeight = document.querySelector("nav")?.offsetHeight ?? 64;
+                        this.widgetWindow.setPosition(
+                            Math.max(0, (window.innerWidth - fRect.width) / 2),
+                            (window.innerHeight - fRect.height + navHeight) / 2
+                        );
+                    } else {
+                        this.widgetWindow?.sendToCenter?.();
+                    }
+                }
+            }
             return;
         }
         const rawBottom =
@@ -147,6 +173,7 @@ class HelpWidget {
         const toolbarBottom = Number.isFinite(rawBottom) && rawBottom >= 0 ? rawBottom : 64;
         frame.style.setProperty("--help-toolbar-bottom", `${toolbarBottom}px`);
         frame.style.top = `${toolbarBottom}px`;
+        this._mobileBoundsActive = true;
     }
 
     /**

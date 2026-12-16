@@ -2373,6 +2373,19 @@ table {
         max-height: calc(100vh - var(--help-toolbar-bottom, 64px)) !important;
     }
 
+    body.play-only #floatingWindows > .windowFrame.help-widget-frame {
+        top: max(0px, calc(var(--help-toolbar-bottom, 64px) - 64px)) !important;
+    }
+
+    body.play-only
+        #floatingWindows
+        > .windowFrame.help-widget-frame:where(
+            :not(:has(> .wfWinBody[style*="display: none"], > .wfWinBody[style*="display:none"]))
+        ) {
+        height: calc(100vh - var(--help-toolbar-bottom, 64px)) !important;
+        max-height: calc(100vh - var(--help-toolbar-bottom, 64px)) !important;
+    }
+
     #floatingWindows > .windowFrame.help-widget-frame > .wfWinBody {
         height: calc(100% - 56px);
         max-height: calc(100vh - var(--help-toolbar-bottom, 64px) - 56px);
