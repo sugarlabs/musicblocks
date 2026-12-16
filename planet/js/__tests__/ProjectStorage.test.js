@@ -1805,7 +1805,7 @@ describe("ProjectStorage", () => {
                 p => p.ProjectName === "Imported Song"
             );
             expect(importedEntry).toBeDefined();
-            expect(importedEntry.ProjectData).toEqual([["imported"]]);
+            expect(importedEntry.ProjectData).toBe(JSON.stringify([["imported"]]));
             expect(importedEntry.ProjectImage).toBe("data:image/png;base64,BBB");
             expect(importedEntry.DateLastModified).toBe(1111);
             const blankEmptyEntry = Object.values(storage.data.Projects).find(
@@ -1814,6 +1814,36 @@ describe("ProjectStorage", () => {
             expect(blankEmptyEntry).toBeDefined();
             expect(blankEmptyEntry.ProjectData).toBeNull();
             expect(saveSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("strips non-data-URL ProjectImage values and continues save() when BackupStorageKey hits quota", async () => {
+            storage.data = { CurrentProject: "p1", Projects: {} };
+            await storage.importBackup({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    {
+                        ProjectName: "Remote Image",
+                        ProjectData: [["a"]],
+                        ProjectImage: "https://example.com/tracker.png"
+                    }
+                ]
+            });
+            const inserted = Object.values(storage.data.Projects).find(
+                p => p.ProjectName === "Remote Image"
+            );
+            expect(inserted.ProjectImage).toBeNull();
+
+            // Simulate BackupStorageKey failing on quota while LocalStorageKey succeeds
+            jest.spyOn(console, "warn").mockImplementation();
+            const origSet = storage.set.bind(storage);
+            jest.spyOn(storage, "set").mockImplementation((key, val) => {
+                if (key === storage.BackupStorageKey) {
+                    return Promise.reject(new Error("QuotaExceededError"));
+                }
+                return origSet(key, val);
+            });
+            await expect(storage.save()).resolves.toBeUndefined();
         });
 
         it("avoids ID collisions and rolls back inserted entries if save() rejects", async () => {

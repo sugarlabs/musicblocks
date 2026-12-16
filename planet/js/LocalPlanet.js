@@ -247,9 +247,22 @@ class LocalPlanet {
         if (!file || !storage || typeof storage.importBackup !== "function") {
             return null;
         }
+        let parsed;
         try {
             const rawText = await file.text();
-            const parsed = JSON.parse(rawText);
+            parsed = JSON.parse(rawText);
+        } catch (e) {
+            console.error("[LocalPlanet] Failed to read/parse backup:", e);
+            this._notify(
+                _(
+                    "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                ),
+                true
+            );
+            return null;
+        }
+
+        try {
             const result = await storage.importBackup(parsed);
             if (storage.data && storage.data.Projects) {
                 this.ProjectTable = storage.data.Projects;
@@ -269,12 +282,13 @@ class LocalPlanet {
             return result;
         } catch (e) {
             console.error("[LocalPlanet] Failed to import backup:", e);
-            this._notify(
-                _(
-                    "Failed to import backup file. Please select a Music Blocks backup (.json) file."
-                ),
-                true
-            );
+            const message =
+                e && e.message === "Invalid Music Blocks backup file"
+                    ? _(
+                          "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                      )
+                    : _("Failed to save imported projects. Storage may be full.");
+            this._notify(message, true);
             return null;
         }
     }

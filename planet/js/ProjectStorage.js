@@ -498,9 +498,15 @@ class ProjectStorage {
             this._saveInProgress = true;
             try {
                 // Write backup of current persisted data before overwriting primary.
+                // Best-effort: if the backup slot hits quota, do not block saving
+                // the primary library or locking out startup recovery.
                 const existing = await this.get(this.LocalStorageKey);
                 if (existing !== null) {
-                    await this.set(this.BackupStorageKey, existing);
+                    try {
+                        await this.set(this.BackupStorageKey, existing);
+                    } catch (backupErr) {
+                        console.warn("[ProjectStorage] Failed to update backup:", backupErr);
+                    }
                 }
 
                 await this.set(this.LocalStorageKey, this.data);
@@ -648,22 +654,33 @@ class ProjectStorage {
         };
     }
 
-    _isValidBackupProjectData(data) {
-        if (data === null || Array.isArray(data)) {
-            return true;
+    _normalizeBackupProjectData(data) {
+        if (data === null) {
+            return null;
+        }
+        if (Array.isArray(data)) {
+            return JSON.stringify(data);
         }
         if (typeof data !== "string") {
-            return false;
+            return undefined;
         }
         if (data === "undefined" || data === "null" || data.trim() === "") {
-            return true;
+            return data;
         }
         try {
             const parsed = JSON.parse(data);
-            return parsed === null || Array.isArray(parsed);
+            return parsed === null || Array.isArray(parsed) ? data : undefined;
         } catch {
-            return false;
+            return undefined;
         }
+    }
+
+    _sanitizeBackupImage(image) {
+        if (typeof image !== "string") {
+            return null;
+        }
+        const trimmed = image.trim();
+        return /^data:image\/[a-z0-9.+-]+(?:;|,)/i.test(trimmed) ? trimmed : null;
     }
 
     async importBackup(backup) {
@@ -679,6 +696,11 @@ class ProjectStorage {
         if (this.data === null && this.dataLoaded) {
             await this.dataLoaded;
         }
+        // Drain any already-queued save before mutating this.data.Projects so an
+        // earlier save cannot persist uncommitted entries if this import's save fails.
+        if (this._saveQueue) {
+            await this._saveQueue;
+        }
         if (!this.data || typeof this.data !== "object") {
             this.data = {};
         }
@@ -690,12 +712,12 @@ class ProjectStorage {
         let skipped = 0;
         const insertedIds = [];
         for (const entry of backup.projects) {
-            if (
-                !entry ||
-                typeof entry !== "object" ||
-                typeof entry.ProjectName !== "string" ||
-                !this._isValidBackupProjectData(entry.ProjectData)
-            ) {
+            if (!entry || typeof entry !== "object" || typeof entry.ProjectName !== "string") {
+                skipped++;
+                continue;
+            }
+            const normalizedData = this._normalizeBackupProjectData(entry.ProjectData);
+            if (normalizedData === undefined) {
                 skipped++;
                 continue;
             }
@@ -716,15 +738,12 @@ class ProjectStorage {
                 Number.isFinite(entry.DateLastModified)
                     ? entry.DateLastModified
                     : Date.now();
-            const image =
-                typeof entry.ProjectImage === "string" && entry.ProjectImage.trim().length > 0
-                    ? entry.ProjectImage
-                    : null;
+            const image = this._sanitizeBackupImage(entry.ProjectImage);
             const projectName =
                 entry.ProjectName.trim().length > 0 ? entry.ProjectName : this.defaultProjectName;
             this.data.Projects[newId] = {
                 ProjectName: projectName,
-                ProjectData: entry.ProjectData,
+                ProjectData: normalizedData,
                 ProjectImage: image,
                 PublishedData: null,
                 GitRepoData: null,
