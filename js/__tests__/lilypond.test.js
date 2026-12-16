@@ -1605,6 +1605,24 @@ describe("processLilypondNotes - custom modes in any key", () => {
         expect(modes).toContain(definition);
     });
 
+    it.each(["major", "hungarian"])("clears a %s key before a mode that has no key", mode => {
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: {
+                notationStaging: {
+                    0: ["key", "D", mode, "key", "C", "bebop", "key", "D", "bebop"]
+                }
+            },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes({ freygish: "" }, logo, "0");
+        // Once: after that there is no key left to clear.
+        expect(logo.notationNotes["0"].match(/\\key .*/g)).toEqual([
+            "\\key d \\" + mode,
+            "\\key c \\major"
+        ]);
+    });
+
     it("leaves out the key of a mode that has more than seven notes", () => {
         const { notes, modes } = exportKey("C", "bebop");
         expect(notes).not.toContain("\\key");

@@ -277,6 +277,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
     let tupletDuration = 0;
     let multivoice = false;
     let key;
+    let hasKey = false;
     let mode;
     let note;
     let notes;
@@ -477,7 +478,8 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                 case "tie":
                     logo.notationNotes[turtle] += "~";
                     break;
-                case "key":
+                case "key": {
+                    let wroteKey = false;
                     key = staging[turtle][i + 1]
                         .toLowerCase()
                         .replace(FLAT, "es")
@@ -501,6 +503,7 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                         ].includes(mode)
                     ) {
                         logo.notationNotes[turtle] += " \\key " + key + " \\" + mode + "\n";
+                        wroteKey = true;
                     } else {
                         const currentEDO = getCurrentEDO(logo.synth.inTemperament);
                         if (currentEDO !== 12) {
@@ -526,11 +529,18 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                     "\n" + mode.replace(/ /g, "_") + " = #`(" + steps + ")\n";
                                 logo.notationNotes[turtle] +=
                                     " \\key " + key + " \\" + mode.replace(/ /g, "_") + "\n";
+                                wroteKey = true;
                             }
                         }
                     }
+                    // A mode without a signature would otherwise keep the one before it.
+                    if (hasKey && !wroteKey) {
+                        logo.notationNotes[turtle] += " \\key c \\major\n";
+                    }
+                    hasKey = wroteKey;
                     i += 2;
                     break;
+                }
                 case "meter":
                     logo.notationNotes[turtle] +=
                         " \\time " + staging[turtle][i + 1] + "/" + staging[turtle][i + 2] + "\n";
