@@ -127,6 +127,9 @@ describe("PR and stale workflow migration", () => {
         expect(conflictYaml).toMatch(/^\s*workflow_dispatch:/m);
         expect(conflictYaml).toMatch(/^\s*actions:\s*read\b/m);
         expect(conflictYaml).toContain("id: auto-rebase-check");
+        expect(conflictYaml).toMatch(
+            /-\s*name:\s*Label conflicting PRs\s*\r?\n\s*if:\s*steps\.auto-rebase-check\.outputs\.should_run == 'true'/
+        );
     });
 
     it("separates read-only pull_request validation from success-gated write label sync", () => {
@@ -137,7 +140,7 @@ describe("PR and stale workflow migration", () => {
             /check-pr-category:\s*\r?\n\s*if:\s*github\.event_name == 'pull_request'[\s\S]*?permissions:\s*\r?\n\s*contents:\s*read\s*\r?\n\s*pull-requests:\s*read/
         );
         expect(categoryYaml).toMatch(
-            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?concurrency:[\s\S]*?cancel-in-progress:\s*false[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
+            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?concurrency:[\s\S]*?cancel-in-progress:\s*false[\s\S]*?queue:\s*max[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
         );
     });
 });
@@ -254,6 +257,107 @@ describe("conflict-check.yml Auto Rebase coordination", () => {
 });
 
 describe("pr-category-check.yml head consistency", () => {
+    it("skips label sync when a first-time contributor PR description fails validation", async () => {
+        const listLabelsForRepo = jest.fn();
+        const addLabels = jest.fn();
+        const { core } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Resolve PR and sync category labels",
+            {
+                context: {
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {
+                        workflow_run: {
+                            pull_requests: [{ number: 803 }],
+                            head_sha: "head-1"
+                        }
+                    }
+                },
+                github: {
+                    paginate: jest.fn(),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({
+                                data: {
+                                    number: 803,
+                                    state: "open",
+                                    author_association: "FIRST_TIME_CONTRIBUTOR",
+                                    head: { sha: "head-1" },
+                                    body: "## Category\n- [x] Feature\n"
+                                }
+                            })
+                        },
+                        issues: {
+                            listLabelsForRepo,
+                            addLabels
+                        }
+                    }
+                }
+            }
+        );
+
+        expect(core.info).toHaveBeenCalledWith(
+            expect.stringContaining("failed first-time contributor project link validation")
+        );
+        expect(core.setOutput).not.toHaveBeenCalled();
+        expect(listLabelsForRepo).not.toHaveBeenCalled();
+        expect(addLabels).not.toHaveBeenCalled();
+    });
+
+    it("skips label sync when a first-time contributor PR is missing screenshot media", async () => {
+        const listLabelsForRepo = jest.fn();
+        const addLabels = jest.fn();
+        const { core } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Resolve PR and sync category labels",
+            {
+                context: {
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {
+                        workflow_run: {
+                            pull_requests: [{ number: 804 }],
+                            head_sha: "head-1"
+                        }
+                    }
+                },
+                github: {
+                    paginate: jest.fn(),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({
+                                data: {
+                                    number: 804,
+                                    state: "open",
+                                    author_association: "FIRST_TIME_CONTRIBUTOR",
+                                    head: { sha: "head-1" },
+                                    body: [
+                                        "## MusicBlocks Project Link",
+                                        "https://musicblocks.sugarlabs.org/index.html?repo=demo&run=True",
+                                        "## MusicBlocks Project Screenshot or Screen-Recording",
+                                        "None yet",
+                                        "## Category",
+                                        "- [x] Feature"
+                                    ].join("\n")
+                                }
+                            })
+                        },
+                        issues: {
+                            listLabelsForRepo,
+                            addLabels
+                        }
+                    }
+                }
+            }
+        );
+
+        expect(core.info).toHaveBeenCalledWith(
+            expect.stringContaining("failed first-time contributor screenshot validation")
+        );
+        expect(core.setOutput).not.toHaveBeenCalled();
+        expect(listLabelsForRepo).not.toHaveBeenCalled();
+        expect(addLabels).not.toHaveBeenCalled();
+    });
+
     it("skips ambiguous PR fallback matches when multiple open PRs match head", async () => {
         const pullsGet = jest.fn();
         const { core } = await runWorkflowScript(

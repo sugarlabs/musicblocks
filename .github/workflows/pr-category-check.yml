@@ -169,6 +169,7 @@ jobs:
     concurrency:
       group: pr-category-label-sync-${{ github.event.workflow_run.head_repository.full_name || github.repository }}-${{ github.event.workflow_run.head_branch || github.event.workflow_run.head_sha || github.event.workflow_run.id }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pull-requests: write
@@ -235,6 +236,44 @@ jobs:
               return;
             }
             const prBody = pr.body || '';
+            const authorAssociation = (pr.author_association || '').toUpperCase();
+            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR') {
+              const SEP = "(?:[&?](?:amp;)?)";
+              const QCHAR = "[^#\\s<>\`\"'\\[\\]()]";
+              const PARAM_END = "(?:&(?:amp;)?|[#\\s<>\`\"'\\[\\]()]|[.,;:](?=[\\s<>\`\"'\\[\\]()]|$)|$)";
+              const projectUrlPattern = new RegExp(
+                "https?://musicblocks\\.sugarlabs\\.org/index\\.html\\?" +
+                  "(?=(?:" + QCHAR + "*" + SEP + ")?(?:repo|id)=[^&?#\\s<>\`\"'\\[\\]()]+)" +
+                  "(?=(?:" + QCHAR + "*" + SEP + ")?run=true(?=" + PARAM_END + "))" +
+                  QCHAR + "*",
+                "i"
+              );
+              const cleanBody = prBody.replace(/<!--[\s\S]*?-->/g, '');
+              if (!projectUrlPattern.test(cleanBody)) {
+                core.info(`PR #${prNumber} failed first-time contributor project link validation; skipping label sync.`);
+                return;
+              }
+              const screenshotMatch = prBody.match(/##\s*MusicBlocks Project Screenshot or Screen-Recording(?:\s*\[[^\]\r\n]*\])?\s*[\r\n]+([\s\S]*?)(?=\n##\s|\s*$)/i);
+              const screenshotRaw = screenshotMatch ? screenshotMatch[1] : '';
+              const screenshotContent = screenshotRaw
+                .replace(/<!--[\s\S]*?-->/g, '')
+                .replace(/---/g, '')
+                .trim();
+              const mediaPattern = new RegExp(
+                [
+                  '!\\[[\\s\\S]*?\\]\\([^\\s)]+\\)',
+                  'https?:\\/\\/(?:github\\.com\\/user-attachments\\/assets\\/|user-images\\.githubusercontent\\.com\\/)[^\\s<>"\'`()\\[\\]]+',
+                  '<\\s*(?:img|video)\\b[^>]*\\bsrc\\s*=\\s*(?:"[^"\\s>]+"|\'[^\'\\s>]+\'|[^"\'\\s>]+)[^>]*>',
+                  '<\\s*video\\b[\\s\\S]*?<\\s*source\\b[^>]*\\bsrc\\s*=\\s*(?:"[^"\\s>]+"|\'[^\'\\s>]+\'|[^"\'\\s>]+)',
+                  'https?:\\/\\/[^\\s<>"\'`()\\[\\]]+\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mov)\\b',
+                ].join('|'),
+                'i'
+              );
+              if (!mediaPattern.test(screenshotContent)) {
+                core.info(`PR #${prNumber} failed first-time contributor screenshot validation; skipping label sync.`);
+                return;
+              }
+            }
             const categories = [
               { label: 'bug fix',       color: 'D73A4A', description: 'Fixes a bug or incorrect behavior',                       displayName: 'Bug Fix',          pattern: /-\s*\[x\]\s*Bug Fix/i },
               { label: 'feature',       color: '9333EA', description: 'Adds new functionality',                                  displayName: 'Feature',          pattern: /-\s*\[x\]\s*Feature/i },
