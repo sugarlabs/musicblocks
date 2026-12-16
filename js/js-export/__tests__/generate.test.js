@@ -586,6 +586,60 @@ describe("JSGenerate Class", () => {
         expect(tree[1][3][0][1][0]).toBe("box_box1");
     });
 
+    test("should wrap text values that look like box or boolean argument tags", () => {
+        globalActivity.blocks.stackList = [1];
+        const valueProtoblock = { style: "value" };
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "print",
+                connections: [1, 3, 4],
+                protoblock: { style: "command", args: 1 }
+            },
+            3: {
+                name: "text",
+                value: "box_score",
+                connections: [2],
+                protoblock: valueProtoblock
+            },
+            4: {
+                name: "print",
+                connections: [2, 5, 6],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "text",
+                value: "bool_true",
+                connections: [4],
+                protoblock: valueProtoblock
+            },
+            6: {
+                name: "print",
+                connections: [4, 7, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            7: {
+                name: "text",
+                value: "hello_world",
+                connections: [6],
+                protoblock: valueProtoblock
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.startTrees[0]).toEqual([
+            ["print", [{ literal: "box_score" }], null],
+            ["print", [{ literal: "bool_true" }], null],
+            ["print", ["hello_world"], null]
+        ]);
+    });
+
     test("should export a do block with a text name as a call to that action", () => {
         globalActivity.blocks.stackList = [1];
         globalActivity.blocks.blockList = {

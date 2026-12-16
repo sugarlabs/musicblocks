@@ -115,6 +115,25 @@ class ASTUtils {
     }
 
     /**
+     * Returns the value of a plain argument wrapped by JSGenerate so it cannot
+     * be read as a box or boolean tag, or undefined if the argument is not wrapped.
+     *
+     * @static
+     * @param {*} arg - argument from a stack tree
+     * @returns {String|undefined} wrapped literal value
+     */
+    static _getWrappedLiteral(arg) {
+        if (
+            arg !== null &&
+            typeof arg === "object" &&
+            Object.prototype.hasOwnProperty.call(arg, "literal")
+        ) {
+            return arg.literal;
+        }
+        return undefined;
+    }
+
+    /**
      * Returns the name of every box the given stack trees store into.
      *
      * @static
@@ -128,12 +147,13 @@ class ASTUtils {
             if (typeof node[0] === "string") {
                 if (node[0].startsWith("storein2_")) {
                     names.push(node[0].slice("storein2_".length));
-                } else if (
-                    node[0] === "storein" &&
-                    Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
-                ) {
-                    names.push(node[1][0]);
+                } else if (node[0] === "storein" && Array.isArray(node[1])) {
+                    const wrapped = ASTUtils._getWrappedLiteral(node[1][0]);
+                    if (typeof node[1][0] === "string") {
+                        names.push(node[1][0]);
+                    } else if (wrapped !== undefined) {
+                        names.push(wrapped);
+                    }
                 }
             }
             node.forEach(walk);
@@ -565,8 +585,13 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
+        const wrapped = ASTUtils._getWrappedLiteral(args[0]);
         const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+            wrapped !== undefined
+                ? wrapped
+                : typeof args[0] === "string" && args[0].startsWith("box_")
+                  ? args[0].slice(4)
+                  : args[0];
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
         if (!ASTUtils._isValidIdentifier(identifier)) {
@@ -925,7 +950,13 @@ class ASTUtils {
                     value: null
                 });
             } else if (typeof arg === "object") {
-                if (JSInterface.isGetter(arg[0])) {
+                const wrapped = ASTUtils._getWrappedLiteral(arg);
+                if (wrapped !== undefined) {
+                    ASTs.push({
+                        type: "Literal",
+                        value: wrapped
+                    });
+                } else if (JSInterface.isGetter(arg[0])) {
                     ASTs.push(ASTUtils._getGetAST(JSInterface.getGetterName(arg[0])));
                 } else {
                     ASTs.push(

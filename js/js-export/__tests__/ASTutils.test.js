@@ -390,6 +390,31 @@ describe("ASTUtils", () => {
                 }
             });
         });
+
+        it("should keep the full name of a wrapped literal box target", () => {
+            const args = [{ literal: "box_testIdentifier" }, 1];
+            const result = ASTUtils._getIncrementStmntAST(args, true);
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: {
+                        type: "Identifier",
+                        name: "box_testIdentifier"
+                    },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: {
+                            type: "Identifier",
+                            name: "box_testIdentifier"
+                        },
+                        right: ASTUtils._getArgsAST([1])[0],
+                        operator: "+"
+                    }
+                }
+            });
+        });
     });
 
     describe("_getMethodDefAST", () => {
@@ -652,6 +677,21 @@ describe("ASTUtils", () => {
                 {
                     type: "Identifier",
                     name: "testBox"
+                }
+            ]);
+        });
+
+        it("should keep a wrapped literal that looks like a box or boolean tag as a string", () => {
+            const args = [{ literal: "box_score" }, { literal: "bool_true" }];
+            const result = ASTUtils._getArgsAST(args);
+            expect(result).toEqual([
+                {
+                    type: "Literal",
+                    value: "box_score"
+                },
+                {
+                    type: "Literal",
+                    value: "bool_true"
                 }
             ]);
         });
@@ -1109,6 +1149,11 @@ describe("ASTUtils", () => {
                     [["print", ["storein"]]]
                 ];
                 expect(ASTUtils.getBoxNames(trees)).toEqual(["pitch", "count"]);
+            });
+
+            it("finds a box stored through a wrapped text name", () => {
+                const trees = [[["storein", [{ literal: "box_score" }, 5]]]];
+                expect(ASTUtils.getBoxNames(trees)).toEqual(["box_score"]);
             });
         });
     });

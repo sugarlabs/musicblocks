@@ -157,6 +157,13 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push("box_" + arg.privateData);
+                            } else if (
+                                typeof arg.value === "string" &&
+                                (arg.value.startsWith("box_") || arg.value.startsWith("bool_"))
+                            ) {
+                                // Do not let plain text that looks like a namedbox or
+                                // boolean tag be read as one by ASTUtils._getArgsAST.
+                                args.push({ literal: arg.value });
                             } else {
                                 args.push(arg.value);
                             }
