@@ -842,7 +842,10 @@ class BlockDragController {
                             }
                         }
 
-                        if (emptyConnection === null) {
+                        const grew = emptyConnection === null;
+                        const prevEmptySlotSize = grew ? null : slotList[emptySlot];
+
+                        if (grew) {
                             slotList.push(1);
                             if (blocks.blockList[newBlock].name !== "makeblock") {
                                 blocks._newLocalArgBlock(slotList.length);
@@ -866,6 +869,18 @@ class BlockDragController {
                         newConnection += 1;
                         /** Set its slot size too. */
                         slotList[si + 1] = size;
+
+                        if (move) {
+                            move.argClampInsert = {
+                                dropSlot: ci,
+                                insertedSlot: newConnection,
+                                emptyConnection,
+                                slotIndex: si + 1,
+                                emptySlot,
+                                grew,
+                                prevEmptySlotSize
+                            };
+                        }
 
                         blocks.blockList[newBlock].updateArgSlots(slotList);
                     }

@@ -1788,6 +1788,510 @@ describe("Blocks Foundation", () => {
                 expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
                 expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
             });
+
+            describe("arg-clamp occupied-slot insertion undo/redo", () => {
+                const makeArg = (blockIndex, value, size, parent, x = 1000, y = 1000) => ({
+                    blockIndex,
+                    name: "number",
+                    protoblock: { style: "arg", staticLabels: [String(value)] },
+                    size,
+                    value,
+                    text: { text: String(value) },
+                    trash: false,
+                    inCollapsed: false,
+                    collapsed: false,
+                    container: { x, y },
+                    docks: [[0, 0, "numberout"]],
+                    connections: [parent],
+                    isArgBlock: () => true,
+                    isArgumentLikeBlock: () => false,
+                    isArgClamp: () => false,
+                    isArgFlowClampBlock: () => false,
+                    isTwoArgBlock: () => false,
+                    isExpandableBlock: () => false,
+                    isNoteContainer: () => false,
+                    isCollapsible: () => false,
+                    isInlineCollapsible: () => false,
+                    isNoHitBlock: () => false,
+                    highlight: jest.fn(),
+                    unhighlight: jest.fn()
+                });
+
+                const makeArgClamp = ({
+                    name,
+                    argumentLike,
+                    hasBottomFlow,
+                    connections,
+                    argClampSlots
+                }) => {
+                    const clamp = {
+                        blockIndex: 0,
+                        name,
+                        protoblock: {
+                            style: hasBottomFlow ? "argclamp" : "argclamparg",
+                            staticLabels: [name]
+                        },
+                        trash: false,
+                        inCollapsed: false,
+                        collapsed: false,
+                        container: { x: 0, y: 0 },
+                        connections,
+                        argClampSlots,
+                        isArgBlock: () => false,
+                        isArgumentLikeBlock: () => argumentLike,
+                        isArgClamp: () => true,
+                        isArgFlowClampBlock: () => hasBottomFlow,
+                        isTwoArgBlock: () => false,
+                        isExpandableBlock: () => true,
+                        isNoteContainer: () => false,
+                        isCollapsible: () => false,
+                        isInlineCollapsible: () => false,
+                        isNoHitBlock: () => false,
+                        highlight: jest.fn(),
+                        unhighlight: jest.fn(),
+                        updateArgSlots: jest.fn(slots => {
+                            clamp.argClampSlots = slots;
+                            clamp.size = 2 + slots.reduce((sum, s) => sum + s, 0);
+                            const docks = [[0, -40, hasBottomFlow ? "out" : "anyout"]];
+                            if (argumentLike) {
+                                docks.push([0, 0, "textin"]);
+                            }
+                            for (let i = 0; i < slots.length; i++) {
+                                docks.push([0, 40 * (i + 1), "anyin"]);
+                            }
+                            if (hasBottomFlow) {
+                                docks.push([0, 40 * (slots.length + 1), "in"]);
+                            }
+                            clamp.docks = docks;
+                        })
+                    };
+                    clamp.updateArgSlots(argClampSlots);
+                    return clamp;
+                };
+
+                const setupRealArgClampDocking = () => {
+                    dockForReal();
+                    blocks._newLocalArgBlock = jest.fn();
+                    blocks.adjustDocks = jest.fn(blk => {
+                        const parent = blocks.blockList[blk];
+                        if (!parent || !parent.docks) return;
+                        for (let i = 1; i < parent.connections.length; i++) {
+                            const childIdx = parent.connections[i];
+                            if (childIdx !== null && parent.docks[i]) {
+                                const child = blocks.blockList[childIdx];
+                                child.container = {
+                                    x: parent.container.x + parent.docks[i][0] - child.docks[0][0],
+                                    y: parent.container.y + parent.docks[i][1] - child.docks[0][1]
+                                };
+                            }
+                        }
+                    });
+                };
+
+                it("restores shifted arguments and slot sizes across Insert -> Undo -> Redo -> Undo on makeblock", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const inserted = makeArg(4, 99, 4, null, 0, 40);
+                    blocks.blockList = [clamp, blockName, arg0, arg1, inserted];
+                    setupRealArgClampDocking();
+
+                    // Insert 99 into occupied slot 0 (connections[2])
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(4);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                    expect(blockName.connections[0]).toBe(0);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBe(0);
+
+                    // Undo -> [1, 2, empty]
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(blockName.connections[0]).toBe(0);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBeNull();
+                    expect(inserted.container).toEqual({ x: 300, y: 300 });
+
+                    // Redo -> [1, 99, 2]
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBe(0);
+
+                    // Second Undo -> [1, 2, empty]
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBeNull();
+                });
+
+                it("preserves trailing bottomFlow across Insert -> Undo -> Redo -> Undo on doArg with a later empty slot", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, null, 4],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(0, 160, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    const inserted = makeArg(5, 99, 4, null, 0, 40);
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow, inserted];
+                    setupRealArgClampDocking();
+
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(5);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+                    expect(blocks._newLocalArgBlock).not.toHaveBeenCalled();
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBeNull();
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                    expect(inserted.connections[0]).toBe(0);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+                });
+
+                it("shrinks and re-grows a full doArg cleanly across Insert -> Undo -> Redo -> Undo while preserving bottomFlow", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, 4],
+                        argClampSlots: [1, 2]
+                    });
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(0, 120, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    // Drop onto last occupied argument arg1 (connections[3] at y = 80)
+                    const inserted = makeArg(5, 99, 3, null, 0, 80);
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow, inserted];
+                    setupRealArgClampDocking();
+
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(5);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 5, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+
+                    // Undo shrinks back to 2 argument slots and pulls bottomFlow back to index 4 (y = 120)
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(inserted.connections[0]).toBeNull();
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 120 });
+
+                    // Redo drops onto original dropSlot (connections[3]), re-growing without bouncing off bottomFlow
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 5, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                    expect(inserted.connections[0]).toBe(0);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 160 });
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(inserted.connections[0]).toBeNull();
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(bottomFlow.container).toEqual({ x: 0, y: 120 });
+                });
+
+                it("restores nameddoArg with a null trailing bottomFlow across Insert -> Undo -> Redo -> Undo", async () => {
+                    const clamp = makeArgClamp({
+                        name: "nameddoArg",
+                        argumentLike: false,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, null],
+                        argClampSlots: [1, 2]
+                    });
+                    const arg0 = makeArg(1, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(2, 2, 2, 0, 1100, 1100);
+                    // Drop onto arg0 (connections[1] at y = 40)
+                    const inserted = makeArg(3, 99, 3, null, 0, 40);
+                    blocks.blockList = [clamp, arg0, arg1, inserted];
+                    setupRealArgClampDocking();
+
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(3);
+
+                    expect(clamp.connections).toEqual([null, 1, 3, 2, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBe(0);
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBeNull();
+
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 3, 2, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2]);
+                    expect(inserted.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(inserted.connections[0]).toBeNull();
+                });
+
+                it("restores same-clamp argument reordering across Reorder -> Undo -> Redo -> Undo", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, 4],
+                        argClampSlots: [1, 2, 3]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    // Drag arg2 from connections[4] (y = 120) onto arg0 at connections[2] (y = 40)
+                    const arg2 = makeArg(4, 3, 3, 0, 0, 40);
+                    blocks.blockList = [clamp, blockName, arg0, arg1, arg2];
+                    setupRealArgClampDocking();
+
+                    blocks.dragStartX = 0;
+                    blocks.dragStartY = 120;
+                    await blocks.blockMoved(4);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(arg2.connections[0]).toBe(0);
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(arg2.connections[0]).toBe(0);
+
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(arg2.connections[0]).toBe(0);
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(arg2.connections[0]).toBe(0);
+                });
+
+                it("restores real Block updateArgSlots, SVG dock coordinates, and bottomFlow position on full doArg Insert -> Undo -> Redo -> Undo", async () => {
+                    const RealBlock = require("../block");
+                    const RealProtoBlock = require("../protoblocks");
+                    const { SVG } = require("../blockfactory");
+
+                    const hadSvg = Object.prototype.hasOwnProperty.call(global, "SVG");
+                    const prevSvg = global.SVG;
+                    const hadPlatformColor = Object.prototype.hasOwnProperty.call(
+                        global,
+                        "platformColor"
+                    );
+                    const prevPlatformColor = global.platformColor;
+
+                    global.SVG = SVG;
+                    if (!global.platformColor) {
+                        global.platformColor = { strokeColor: "#000000", fillColor: "#eeeeee" };
+                    }
+
+                    try {
+                        const realBlocks = new Blocks(mockActivity);
+                        realBlocks._getNearbyBlocks = () => realBlocks.blockList.map((_b, i) => i);
+                        realBlocks.activity.turtles = { running: () => false };
+                        realBlocks.activity.refreshCanvas = jest.fn();
+                        realBlocks._newLocalArgBlock = jest.fn();
+                        realBlocks.scheduleCheckBounds = jest.fn();
+
+                        const doArgProto = new RealProtoBlock("doArg");
+                        doArgProto.argClampOneArgBlock();
+                        doArgProto.setCapability("argumentLike");
+
+                        const clamp = new RealBlock(doArgProto, realBlocks);
+                        clamp.blockIndex = 0;
+                        clamp.container = { x: 0, y: 0 };
+                        clamp.regenerateArtwork = jest.fn();
+                        clamp.highlight = jest.fn();
+                        clamp.unhighlight = jest.fn();
+                        clamp.updateArgSlots([1, 2]);
+                        clamp.connections = [null, 1, 2, 3, 4];
+
+                        const actionName = makeArg(1, "act", 1, 0, 0, 0);
+                        const arg0 = makeArg(2, 1, 1, 0, 0, 0);
+                        const arg1 = makeArg(3, 2, 2, 0, 0, 0);
+                        const bottomFlow = {
+                            ...flow(0, 0, [0, null]),
+                            blockIndex: 4,
+                            size: 1,
+                            isTwoArgBooleanBlock: () => false,
+                            isClampBlock: () => false
+                        };
+                        for (const arg of [actionName, arg0, arg1]) {
+                            arg.isTwoArgBooleanBlock = () => false;
+                            arg.isClampBlock = () => false;
+                        }
+
+                        const inserted = makeArg(5, 99, 3, null, 300, 300);
+                        inserted.isTwoArgBooleanBlock = () => false;
+                        inserted.isClampBlock = () => false;
+
+                        realBlocks.blockList = [
+                            clamp,
+                            actionName,
+                            arg0,
+                            arg1,
+                            bottomFlow,
+                            inserted
+                        ];
+                        realBlocks.adjustDocks(0, true);
+
+                        const initialDocks = clamp.docks.map(d => [...d]);
+                        const initialBottomPos = { ...bottomFlow.container };
+                        expect(initialDocks).toHaveLength(5);
+                        expect(initialDocks[4][2]).toBe("in");
+
+                        // Drop inserted block onto last occupied argument arg1 (connections[3]) using its real SVG dock coordinates
+                        realBlocks.dragStartX = 300;
+                        realBlocks.dragStartY = 300;
+                        inserted.container = {
+                            x: clamp.container.x + clamp.docks[3][0] - inserted.docks[0][0],
+                            y: clamp.container.y + clamp.docks[3][1] - inserted.docks[0][1]
+                        };
+                        await realBlocks.blockMoved(5);
+
+                        const afterInsertDocks = clamp.docks.map(d => [...d]);
+                        const afterInsertBottomPos = { ...bottomFlow.container };
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 5, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                        expect(afterInsertDocks).toHaveLength(6);
+                        expect(afterInsertDocks[5][2]).toBe("in");
+                        expect(afterInsertDocks[5][1]).toBeGreaterThan(initialDocks[4][1]);
+                        expect(afterInsertBottomPos.y).toBeGreaterThan(initialBottomPos.y);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(inserted.connections[0]).toBe(0);
+
+                        // Undo restores original connections, slot sizes, real SVG docks, and bottomFlow position
+                        await realBlocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2]);
+                        expect(clamp.docks).toEqual(initialDocks);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(bottomFlow.container).toEqual(initialBottomPos);
+                        expect(inserted.connections[0]).toBeNull();
+                        expect(inserted.container).toEqual({ x: 300, y: 300 });
+
+                        // Redo replays insertion using real SVG docks and restores grown dock layout & bottomFlow position
+                        await realBlocks.redoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 5, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2, 3]);
+                        expect(clamp.docks).toEqual(afterInsertDocks);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(bottomFlow.container).toEqual(afterInsertBottomPos);
+                        expect(inserted.connections[0]).toBe(0);
+
+                        // Second Undo returns cleanly to initial state
+                        await realBlocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2]);
+                        expect(clamp.docks).toEqual(initialDocks);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(bottomFlow.container).toEqual(initialBottomPos);
+                        expect(inserted.connections[0]).toBeNull();
+                    } finally {
+                        if (hadSvg) {
+                            global.SVG = prevSvg;
+                        } else {
+                            delete global.SVG;
+                        }
+                        if (hadPlatformColor) {
+                            global.platformColor = prevPlatformColor;
+                        } else {
+                            delete global.platformColor;
+                        }
+                    }
+                });
+            });
         });
 
         it("should successfully undo and redo a block trash", async () => {

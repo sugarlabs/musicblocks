@@ -8411,40 +8411,73 @@ class Blocks {
          * @param {number} x
          * @param {number} y
          * @param {number|null} filler
+         * @param {boolean} [undoArgClampInsert=false]
          * @private
          * @returns {Promise}
          */
-        this._moveStack = async (action, dock, x, y, filler = null) => {
+        this._moveStack = async (action, dock, x, y, filler = null, undoArgClampInsert = false) => {
             const { blockId: blk, bottom = null } = action;
             const parent = this.blockList[blk].connections[0];
             const parentBlock = this.blockList[parent];
             const container = parentBlock ? this.insideExpandableBlock(blk) : null;
             if (parentBlock) {
-                const next = bottom === null ? filler : last(this.blockList[bottom].connections);
-                parentBlock.connections[parentBlock.connections.indexOf(blk)] = next;
-                this.blockList[blk].connections[0] = null;
-                if (next !== null) {
-                    this.blockList[next].connections[0] = parent;
-                }
-                if (bottom !== null) {
-                    this.blockList[bottom].connections.splice(-1, 1, null);
-                }
-                if (parentBlock.name === "action" && filler !== null) {
-                    const name = this.blockList[blk].value;
-                    const restored = this.blockList[filler].value;
-                    const { hasReturn, hasArgs } = this.actionMetadata(parent);
-                    const palette = this.activity.palettes.dict["action"];
-                    const proto = palette.protoList.find(
-                        p => p.name === "nameddo" && p.staticLabels[0] === name
-                    );
-                    if (proto) {
-                        palette.remove(proto, name);
+                const insert = undoArgClampInsert ? action.argClampInsert : null;
+                if (
+                    insert &&
+                    action.to &&
+                    parentBlock.isArgClamp() &&
+                    parent === action.to.parent &&
+                    parentBlock.connections[insert.insertedSlot] === blk &&
+                    insert.emptyConnection < parentBlock.connections.length &&
+                    (insert.grew || insert.emptySlot < parentBlock.argClampSlots.length)
+                ) {
+                    this.blockList[blk].connections[0] = null;
+                    for (let i = insert.insertedSlot; i < insert.emptyConnection; i++) {
+                        parentBlock.connections[i] = parentBlock.connections[i + 1];
                     }
-                    delete this.protoBlockDict["myDo_" + name];
-                    this.newNameddoBlock(restored, hasReturn, hasArgs);
-                    this.renameNameddos(name, restored);
-                    this.renameDos(name, restored);
-                    this.activity.palettes.updatePalettes("action");
+                    if (insert.grew) {
+                        parentBlock.connections.pop();
+                    } else {
+                        parentBlock.connections[insert.emptyConnection] = null;
+                    }
+                    const slotList = parentBlock.argClampSlots;
+                    for (let i = insert.slotIndex; i < insert.emptySlot; i++) {
+                        slotList[i] = slotList[i + 1];
+                    }
+                    if (insert.grew) {
+                        slotList.pop();
+                    } else {
+                        slotList[insert.emptySlot] = insert.prevEmptySlotSize;
+                    }
+                    parentBlock.updateArgSlots(slotList);
+                } else {
+                    const next =
+                        bottom === null ? filler : last(this.blockList[bottom].connections);
+                    parentBlock.connections[parentBlock.connections.indexOf(blk)] = next;
+                    this.blockList[blk].connections[0] = null;
+                    if (next !== null) {
+                        this.blockList[next].connections[0] = parent;
+                    }
+                    if (bottom !== null) {
+                        this.blockList[bottom].connections.splice(-1, 1, null);
+                    }
+                    if (parentBlock.name === "action" && filler !== null) {
+                        const name = this.blockList[blk].value;
+                        const restored = this.blockList[filler].value;
+                        const { hasReturn, hasArgs } = this.actionMetadata(parent);
+                        const palette = this.activity.palettes.dict["action"];
+                        const proto = palette.protoList.find(
+                            p => p.name === "nameddo" && p.staticLabels[0] === name
+                        );
+                        if (proto) {
+                            palette.remove(proto, name);
+                        }
+                        delete this.protoBlockDict["myDo_" + name];
+                        this.newNameddoBlock(restored, hasReturn, hasArgs);
+                        this.renameNameddos(name, restored);
+                        this.renameDos(name, restored);
+                        this.activity.palettes.updatePalettes("action");
+                    }
                 }
                 this.addDefaultBlock(container, blk);
                 this.adjustDocks(this.findTopBlock(parent), true);
@@ -8542,7 +8575,8 @@ class Blocks {
                     action.from,
                     action.oldX,
                     action.oldY,
-                    action.displaced
+                    action.displaced,
+                    Boolean(action.argClampInsert)
                 );
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
@@ -8595,7 +8629,11 @@ class Blocks {
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
-                await this._moveStack(action, action.to, action.newX, action.newY);
+                const targetDock =
+                    action.argClampInsert && action.to
+                        ? { parent: action.to.parent, slot: action.argClampInsert.dropSlot }
+                        : action.to;
+                await this._moveStack(action, targetDock, action.newX, action.newY);
                 this.activity.refreshCanvas();
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];

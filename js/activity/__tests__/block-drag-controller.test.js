@@ -2330,5 +2330,71 @@ describe("BlockDragController", () => {
             expect(blocks.dragStartX).toBeUndefined();
             expect(blocks.dragStartY).toBeUndefined();
         });
+
+        it("records argClampInsert metadata when inserting into an occupied arg-clamp slot", async () => {
+            const target = {
+                name: "makeblock",
+                trash: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "anyout"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"]
+                ],
+                connections: [null, 1, 2, 3, null],
+                argClampSlots: [1, 3, 1],
+                isArgClamp: () => true,
+                isArgumentLikeBlock: () => true,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            };
+            const blockName = makeMovingArg({
+                value: "myBlock",
+                extra: { connections: [0], container: { x: 900, y: 900 } }
+            });
+            const arg0 = makeMovingArg({
+                value: "first",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "second",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const moving = makeMovingArg({
+                value: "new",
+                extra: { container: { x: 0, y: 40 } }
+            });
+
+            const blocks = makeBlocks([target, blockName, arg0, arg1, moving]);
+            blocks._getBlockSize = jest.fn(() => 2);
+            blocks.dragStartX = 300;
+            blocks.dragStartY = 300;
+            blocks.actionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+
+            await blocks.blockMoved(4);
+
+            expect(blocks.actionHistory).toEqual([
+                expect.objectContaining({
+                    blockId: 4,
+                    from: { parent: null, slot: null },
+                    to: { parent: 0, slot: 3 },
+                    argClampInsert: {
+                        dropSlot: 2,
+                        insertedSlot: 3,
+                        emptyConnection: 4,
+                        slotIndex: 1,
+                        emptySlot: 2,
+                        grew: false,
+                        prevEmptySlotSize: 1
+                    }
+                })
+            ]);
+        });
     });
 });
