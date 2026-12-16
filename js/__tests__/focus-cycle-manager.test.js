@@ -210,6 +210,64 @@ describe("FocusCycleManager module", () => {
             manager.dispose();
         });
 
+        test("Tab and Shift+Tab step through all visible canvas controls before leaving controls zone", () => {
+            const topControls = document.createElement("div");
+            topControls.id = "buttoncontainerTOP";
+            const makeBtn = (id, width = 48, visibility = "visible") => {
+                const btn = document.createElement("div");
+                btn.id = id;
+                btn.className = "tooltipped";
+                btn.setAttribute("tabindex", "0");
+                btn.style.visibility = visibility;
+                Object.defineProperty(btn, "offsetWidth", { configurable: true, value: width });
+                topControls.appendChild(btn);
+                return btn;
+            };
+            const collapse = makeBtn("Collapse");
+            makeBtn("Expand", 48, "hidden");
+            const clear = makeBtn("Clear");
+            const grid = makeBtn("Grid");
+            const icon = document.createElement("img");
+            grid.appendChild(icon);
+            document.body.appendChild(topControls);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._currentZone = "palette";
+            manager._keyboardMode = true;
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(collapse);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(clear);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(grid);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+
+            // Reverse Shift+Tab enters at last visible control and steps backward
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(grid);
+
+            expect(manager._zoneOf(icon)).toBe("controls");
+
+            pressTab(true);
+            expect(document.activeElement).toBe(clear);
+            pressTab(true);
+            expect(document.activeElement).toBe(collapse);
+            pressTab(true);
+            expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+
         test("non-Tab keys are ignored", () => {
             const manager = new FocusCycleManager();
             manager.init();
