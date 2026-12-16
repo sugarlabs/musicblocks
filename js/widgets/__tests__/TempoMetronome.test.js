@@ -633,5 +633,27 @@ describe("TempoMetronome", () => {
             expect(trigger).not.toHaveBeenCalled();
             expect(onComplete).toHaveBeenCalledTimes(1);
         });
+
+        test("reads meter from the BPM row owner in BPMTurtles when different from turtleList[0]", () => {
+            const turtle0 = { singer: { beatsPerMeasure: 4, noteValuePerBeat: 4 } };
+            const turtle1 = { singer: { beatsPerMeasure: 6, noteValuePerBeat: 8 } };
+            const act = {
+                turtles: { turtleList: [turtle0, turtle1] },
+                logo: { synth: { trigger } }
+            };
+            tempo.BPMs = [120];
+            tempo.BPMTurtles = [turtle1];
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            expect(trigger).toHaveBeenCalledTimes(1);
+
+            jest.advanceTimersByTime(250 * 5 + 1);
+            expect(trigger).toHaveBeenCalledTimes(6);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            jest.advanceTimersByTime(250);
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
     });
 });

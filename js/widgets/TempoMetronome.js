@@ -233,7 +233,8 @@ class TempoMetronome {
             this.activity = activity;
         }
         const act = this.activity;
-        const rawBeats = act?.turtles?.turtleList?.[0]?.singer?.beatsPerMeasure;
+        const singer = this.BPMTurtles?.[0]?.singer || act?.turtles?.turtleList?.[0]?.singer;
+        const rawBeats = singer?.beatsPerMeasure;
         const beats =
             Number.isFinite(rawBeats) && rawBeats > 0
                 ? Math.min(16, Math.max(1, Math.round(rawBeats)))
@@ -250,7 +251,7 @@ class TempoMetronome {
             Number.isFinite(rawBeatValue) && rawBeatValue > 0 ? rawBeatValue : 0.25;
         const bpm =
             Number.isFinite(rowBpm) && rowBpm > 0 ? rowBpm * (rowBeatValue / 0.25) : masterBpm;
-        const rawNoteValue = act?.turtles?.turtleList?.[0]?.singer?.noteValuePerBeat;
+        const rawNoteValue = singer?.noteValuePerBeat;
         const noteValue = Number.isFinite(rawNoteValue) && rawNoteValue > 0 ? rawNoteValue : 4;
         const intervalMs = (60 / bpm) * (4 / noteValue) * 1000;
 
