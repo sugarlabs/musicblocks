@@ -1460,9 +1460,11 @@ class Logo {
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
      *     `false` for a note that has already been cut at the barlines.
+     * @param {boolean} [isContinuation=false] - true for the parts of a note after
+     *     its first, which don't start the note again.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, isContinuation = false) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1471,6 +1473,9 @@ class Logo {
         if (split == undefined) split = true;
 
         const tur = this.turtles.ithTurtle(turtle);
+        const isRest = note[0] === "R";
+        // Rests aren't tied, so a drum without a pitch is only struck on the first part.
+        const drumOfPart = i => (i > 0 && isRest ? [] : drum);
 
         // Check to see if this note straddles a measure boundary
         const durationTime = 1 / duration;
@@ -1508,12 +1513,20 @@ class Logo {
                 .filter(obj => obj[0] > 0);
 
             fractions.forEach((obj, i) => {
-                if (i > 0 && note[0] !== "R") {
+                if (i > 0 && !isRest) {
                     // Don't tie rests
                     this.notation.notationInsertTie(turtle);
                     this.notation.notationDrumStaging[turtle].push("tie");
                 }
-                this.updateNotation(note, obj[1] / obj[0], turtle, insideChord, drum, false);
+                this.updateNotation(
+                    note,
+                    obj[1] / obj[0],
+                    turtle,
+                    insideChord,
+                    drumOfPart(i),
+                    false,
+                    i > 0
+                );
             });
             return;
         }
@@ -1521,19 +1534,30 @@ class Logo {
         const lengths = tiedNoteLengths(durationTime);
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum);
+            this.notation.doUpdateNotation(
+                note,
+                duration,
+                turtle,
+                insideChord,
+                drum,
+                isContinuation
+            );
             return;
         }
 
-        const isRest = note[0] === "R";
         lengths.forEach((length, i) => {
             if (i > 0 && !isRest) {
                 this.notation.notationInsertTie(turtle);
                 this.notation.notationDrumStaging[turtle].push("tie");
             }
-            // Rests aren't tied, so a drum without a pitch is only struck on the first part.
-            const struck = i > 0 && isRest ? [] : drum;
-            this.notation.doUpdateNotation(note, 1 / length, turtle, insideChord, struck, i > 0);
+            this.notation.doUpdateNotation(
+                note,
+                1 / length,
+                turtle,
+                insideChord,
+                drumOfPart(i),
+                isContinuation || i > 0
+            );
         });
     }
 
