@@ -419,6 +419,8 @@ class CallGraphAnalyzer {
      */
     _findActionDefinitions(blocks, unnamedDefs = null) {
         const actionDefs = new Map();
+        const discoveryOrder = new Map();
+        let discoveryIndex = 0;
 
         for (const [id, block] of blocks.entries()) {
             if (block.trash || block.name !== "action") {
@@ -446,6 +448,7 @@ class CallGraphAnalyzer {
                 continue;
             }
 
+            discoveryOrder.set(id, discoveryIndex++);
             if (actionDefs.has(actionName)) {
                 const existing = actionDefs.get(actionName);
                 existing.isDuplicate = true;
@@ -471,6 +474,12 @@ class CallGraphAnalyzer {
                     duplicateBlockIds: []
                 });
             }
+        }
+
+        // Promoted copies are appended after empty duplicates recorded
+        // meanwhile; restore source (discovery) order for determinism.
+        for (const def of actionDefs.values()) {
+            def.duplicateBlockIds.sort((a, b) => discoveryOrder.get(a) - discoveryOrder.get(b));
         }
 
         return actionDefs;

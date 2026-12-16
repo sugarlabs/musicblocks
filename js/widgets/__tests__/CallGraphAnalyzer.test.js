@@ -516,6 +516,46 @@ describe("CallGraphAnalyzer", () => {
         expect(result.summary.duplicateActionsCount).toBe(1);
     });
 
+    // 17f. Alternating populated/empty duplicates keep duplicateBlockIds in source order
+    test("17f. preserves source order of duplicateBlockIds across alternating bodies", () => {
+        const blocks = [
+            // A (5): populated, overwritten by C.
+            { id: 5, name: "action", connections: [null, 6, 7], trash: false },
+            { id: 6, name: "text", value: "chorus", connections: [5], trash: false },
+            { id: 7, name: "forward", connections: [5, null], trash: false },
+            // B (8): empty.
+            { id: 8, name: "action", connections: [null, 9, null], trash: false },
+            { id: 9, name: "text", value: "chorus", connections: [8], trash: false },
+            // C (11): populated, the active definition (last non-empty).
+            { id: 11, name: "action", connections: [null, 12, 13], trash: false },
+            { id: 12, name: "text", value: "chorus", connections: [11], trash: false },
+            {
+                id: 13,
+                name: "nameddo",
+                privateData: "bridge",
+                connections: [11, null],
+                trash: false
+            },
+            // D (14): empty trailing duplicate.
+            { id: 14, name: "action", connections: [null, 15, null], trash: false },
+            { id: 15, name: "text", value: "chorus", connections: [14], trash: false },
+            { id: 17, name: "action", connections: [null, 18, 19], trash: false },
+            { id: 18, name: "text", value: "bridge", connections: [17], trash: false },
+            { id: 19, name: "back", connections: [17, null], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(11);
+        expect(node.duplicateBlockIds).toEqual([5, 8, 14]);
+        expect(node.isIncomplete).toBe(false);
+        expect(result.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "action:chorus", target: "action:bridge" })
+            ])
+        );
+    });
+
     // 18. Large workspace behavior
     test("18. efficiently analyzes a large workspace with 60 blocks", () => {
         const blocks = [];
