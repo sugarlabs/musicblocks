@@ -688,4 +688,62 @@ describe("TrashController.emptyTrash", () => {
             { type: "value_change", blockId: "other" }
         ]);
     });
+
+    test("emptyTrash removes move, restore, and value_change entries referencing disposed blocks while preserving unrelated ops", () => {
+        const activity = makeActivity();
+        activity.blocks.blockList.blk1 = makeBlock();
+        activity.blocks.blockList.blkChild = makeBlock();
+        activity.blocks.trashStacks = ["blk1"];
+        activity.blocks.trashPreviews = { blk1: "data:image/svg+xml;utf8,<svg/>" };
+        activity.blocks.dragGroup = [];
+        activity.blocks.findDragGroup = jest.fn(() => {
+            activity.blocks.dragGroup = ["blk1", "blkChild"];
+        });
+        activity.blocks.disposeBlock = jest.fn();
+        activity.blocks.actionHistory = [
+            { type: "move", blockId: "other", oldX: 10, oldY: 20, newX: 30, newY: 40 },
+            {
+                type: "move",
+                blockId: "blk1",
+                bottom: "blkChild",
+                from: null,
+                to: null,
+                oldX: 0,
+                oldY: 0,
+                newX: 50,
+                newY: 60
+            },
+            { type: "value_change", blockId: "blkChild", oldValue: 1, newValue: 2 },
+            { type: "trash", blockId: "blk1", from: null },
+            {
+                type: "move",
+                blockId: "liveNeighbour",
+                from: { block: "blk1", connection: 1 },
+                to: { block: "liveParent", connection: 1 },
+                displaced: "blkChild"
+            }
+        ];
+        activity.blocks.redoActionHistory = [
+            { type: "move", blockId: "blk1", from: null, to: null },
+            { type: "restore", blockId: "blk1" },
+            { type: "move", blockId: "other2", to: { block: "blkChild", connection: 0 } }
+        ];
+
+        const controller = new TrashController(activity);
+        controller.emptyTrash();
+
+        expect(activity.blocks.actionHistory).toEqual([
+            { type: "move", blockId: "other", oldX: 10, oldY: 20, newX: 30, newY: 40 },
+            {
+                type: "move",
+                blockId: "liveNeighbour",
+                from: null,
+                to: { block: "liveParent", connection: 1 },
+                displaced: null
+            }
+        ]);
+        expect(activity.blocks.redoActionHistory).toEqual([
+            { type: "move", blockId: "other2", to: null }
+        ]);
+    });
 });

@@ -128,8 +128,28 @@ class TrashController {
             if (!Array.isArray(history)) return;
             for (let i = history.length - 1; i >= 0; i--) {
                 const entry = history[i];
-                if (entry && entry.type === "trash" && disposedIds.has(entry.blockId)) {
+                if (!entry) continue;
+                const referencesDisposedPrimary =
+                    disposedIds.has(entry.blockId) ||
+                    (entry.bottom !== undefined &&
+                        entry.bottom !== null &&
+                        disposedIds.has(entry.bottom));
+                if (referencesDisposedPrimary) {
                     history.splice(i, 1);
+                    continue;
+                }
+                if (entry.from && disposedIds.has(entry.from.block)) {
+                    entry.from = null;
+                }
+                if (entry.to && disposedIds.has(entry.to.block)) {
+                    entry.to = null;
+                }
+                if (
+                    entry.displaced !== undefined &&
+                    entry.displaced !== null &&
+                    disposedIds.has(entry.displaced)
+                ) {
+                    entry.displaced = null;
                 }
             }
         };
