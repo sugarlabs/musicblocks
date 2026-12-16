@@ -8456,29 +8456,24 @@ class Blocks {
         };
 
         /**
-         * Validate that a recorded arg-clamp insertion target is still eligible
-         * for deterministic Redo before detaching or restoring the block.
+         * Classify whether a recorded arg-clamp insertion target is eligible for
+         * deterministic Redo before detaching or restoring the block.
+         * Returns "ok" when valid, "temporary" when the target or block is only
+         * temporarily unavailable (e.g., collapsed or in trash), and "permanent"
+         * when the target can no longer be replayed.
          * @param {number} blk - Block index being redone.
          * @param {number} parentId - Target arg-clamp parent block index.
          * @param {number} slot - Target occupied drop slot index.
          * @param {boolean} [allowTrashedBlock=false] - True for palette restore Redo before untrash.
          * @private
-         * @returns {boolean}
+         * @returns {"ok"|"temporary"|"permanent"}
          */
-        this._canRedoArgClampTarget = (blk, parentId, slot, allowTrashedBlock = false) => {
+        this._classifyRedoArgClampTarget = (blk, parentId, slot, allowTrashedBlock = false) => {
             const myBlock = this.blockList[blk];
             const targetParent = this.blockList[parentId];
             if (
                 !myBlock ||
-                (!allowTrashedBlock && myBlock.trash) ||
                 !targetParent ||
-                targetParent.trash ||
-                targetParent.inCollapsed ||
-                (typeof targetParent.isCollapsible === "function" &&
-                    targetParent.isCollapsible() &&
-                    typeof targetParent.isInlineCollapsible === "function" &&
-                    !targetParent.isInlineCollapsible() &&
-                    targetParent.collapsed) ||
                 parentId === blk ||
                 !targetParent.isArgClamp() ||
                 !targetParent.docks ||
@@ -8493,16 +8488,7 @@ class Blocks {
                 !myBlock.docks ||
                 !myBlock.docks[0]
             ) {
-                return false;
-            }
-            const start =
-                typeof targetParent.isInlineCollapsible === "function" &&
-                targetParent.isInlineCollapsible() &&
-                targetParent.collapsed
-                    ? targetParent.connections.length - 1
-                    : 1;
-            if (slot < start) {
-                return false;
+                return "permanent";
             }
             const isNoHitAt = idx => {
                 const childId = targetParent.connections[idx];
@@ -8518,11 +8504,48 @@ class Blocks {
                     slot === 1 &&
                     isNoHitAt(1)) ||
                 (targetParent.name === "action" && slot === 2 && isNoHitAt(2));
-            if (blockedByNoHit) {
-                return false;
+            if (
+                blockedByNoHit ||
+                !this._testConnectionType(myBlock.docks[0][2], targetParent.docks[slot][2])
+            ) {
+                return "permanent";
             }
-            return this._testConnectionType(myBlock.docks[0][2], targetParent.docks[slot][2]);
+            const nonInlineCollapsed =
+                typeof targetParent.isCollapsible === "function" &&
+                targetParent.isCollapsible() &&
+                typeof targetParent.isInlineCollapsible === "function" &&
+                !targetParent.isInlineCollapsible() &&
+                targetParent.collapsed;
+            const inlineStart =
+                typeof targetParent.isInlineCollapsible === "function" &&
+                targetParent.isInlineCollapsible() &&
+                targetParent.collapsed
+                    ? targetParent.connections.length - 1
+                    : 1;
+            if (
+                (!allowTrashedBlock && myBlock.trash) ||
+                targetParent.trash ||
+                targetParent.inCollapsed ||
+                nonInlineCollapsed ||
+                slot < inlineStart
+            ) {
+                return "temporary";
+            }
+            return "ok";
         };
+
+        /**
+         * Validate that a recorded arg-clamp insertion target is currently eligible
+         * for deterministic Redo before detaching or restoring the block.
+         * @param {number} blk - Block index being redone.
+         * @param {number} parentId - Target arg-clamp parent block index.
+         * @param {number} slot - Target occupied drop slot index.
+         * @param {boolean} [allowTrashedBlock=false] - True for palette restore Redo before untrash.
+         * @private
+         * @returns {boolean}
+         */
+        this._canRedoArgClampTarget = (blk, parentId, slot, allowTrashedBlock = false) =>
+            this._classifyRedoArgClampTarget(blk, parentId, slot, allowTrashedBlock) === "ok";
 
         /**
          * Take the stack a move history entry is about (its block down to its
@@ -8799,7 +8822,8 @@ class Blocks {
 
             const action = this.redoActionHistory.pop();
             this.isUndoingOrRedoing = true;
-            let redoSucceeded = true;
+            let redoFailure = null;
+            let actionToPush = action;
 
             if (action.type === "move") {
                 if (action.argClampInsert && action.to) {
@@ -8811,29 +8835,49 @@ class Blocks {
                         parent: targetParentId,
                         slot: action.argClampInsert.dropSlot
                     };
-                    const docked = await this._moveStack(
-                        action,
-                        targetDock,
-                        action.newX,
-                        action.newY,
-                        null,
-                        false,
-                        true
+                    const targetStatus = this._classifyRedoArgClampTarget(
+                        action.blockId,
+                        targetParentId,
+                        action.argClampInsert.dropSlot
                     );
-                    const targetParent = this.blockList[targetParentId];
-                    const movedBlock = this.blockList[action.blockId];
-                    redoSucceeded = Boolean(
-                        docked &&
-                        targetParent &&
-                        movedBlock &&
-                        movedBlock.connections[0] === targetParentId &&
-                        targetParent.connections[action.argClampInsert.insertedSlot] ===
-                            action.blockId
-                    );
+                    if (targetStatus !== "ok") {
+                        redoFailure = targetStatus;
+                    } else {
+                        this._lastRedoArgClampInsert = null;
+                        const docked = await this._moveStack(
+                            action,
+                            targetDock,
+                            action.newX,
+                            action.newY,
+                            null,
+                            false,
+                            true
+                        );
+                        const replayedInsert = this._lastRedoArgClampInsert;
+                        this._lastRedoArgClampInsert = null;
+                        const targetParent = this.blockList[targetParentId];
+                        const movedBlock = this.blockList[action.blockId];
+                        const inserted = Boolean(
+                            docked &&
+                            replayedInsert &&
+                            replayedInsert.parent === targetParentId &&
+                            replayedInsert.dropSlot === action.argClampInsert.dropSlot &&
+                            replayedInsert.insertedSlot === action.argClampInsert.insertedSlot &&
+                            targetParent &&
+                            movedBlock &&
+                            movedBlock.connections[0] === targetParentId &&
+                            targetParent.connections[replayedInsert.insertedSlot] === action.blockId
+                        );
+                        if (inserted) {
+                            actionToPush = { ...action, argClampInsert: replayedInsert };
+                        } else {
+                            redoFailure = "permanent";
+                        }
+                    }
                 } else {
                     await this._moveStack(action, action.to, action.newX, action.newY);
                 }
-                if (redoSucceeded) {
+                if (redoFailure === null) {
                     this.activity.refreshCanvas();
                 }
             } else if (action.type === "trash") {
@@ -8844,16 +8888,16 @@ class Blocks {
                     const targetParentId = action.argClampInsert.parent;
                     const targetParent = this.blockList[targetParentId];
                     const restoredBlock = this.blockList[action.blockId];
-                    if (
-                        !this._canRedoArgClampTarget(
-                            action.blockId,
-                            targetParentId,
-                            action.argClampInsert.dropSlot,
-                            true
-                        )
-                    ) {
-                        redoSucceeded = false;
+                    const targetStatus = this._classifyRedoArgClampTarget(
+                        action.blockId,
+                        targetParentId,
+                        action.argClampInsert.dropSlot,
+                        true
+                    );
+                    if (targetStatus !== "ok") {
+                        redoFailure = targetStatus;
                     } else {
+                        this._lastRedoArgClampInsert = null;
                         this.activity._restoreTrashById(action.blockId);
                         const docked = await this._dockStack(
                             action.blockId,
@@ -8863,16 +8907,23 @@ class Blocks {
                             },
                             true
                         );
-                        redoSucceeded = Boolean(
+                        const replayedInsert = this._lastRedoArgClampInsert;
+                        this._lastRedoArgClampInsert = null;
+                        const inserted = Boolean(
                             docked &&
+                            replayedInsert &&
+                            replayedInsert.parent === targetParentId &&
+                            replayedInsert.dropSlot === action.argClampInsert.dropSlot &&
+                            replayedInsert.insertedSlot === action.argClampInsert.insertedSlot &&
                             restoredBlock.connections[0] === targetParentId &&
-                            targetParent.connections[action.argClampInsert.insertedSlot] ===
-                                action.blockId
+                            targetParent.connections[replayedInsert.insertedSlot] === action.blockId
                         );
-                        if (redoSucceeded) {
+                        if (inserted) {
+                            actionToPush = { ...action, argClampInsert: replayedInsert };
                             this.activity.refreshCanvas();
                         } else {
                             this.sendStackToTrash(restoredBlock, false);
+                            redoFailure = "permanent";
                         }
                     }
                 } else {
@@ -8901,10 +8952,18 @@ class Blocks {
                 }
             }
 
-            if (redoSucceeded) {
-                this.actionHistory.push(action);
-            } else {
+            if (redoFailure === null) {
+                this.actionHistory.push(actionToPush);
+            } else if (redoFailure === "temporary") {
                 this.redoActionHistory.push(action);
+                if (this.activity && typeof this.activity.textMsg === "function") {
+                    this.activity.textMsg(
+                        _("Cannot redo right now: target block is unavailable."),
+                        3000
+                    );
+                }
+            } else if (this.activity && typeof this.activity.textMsg === "function") {
+                this.activity.textMsg(_("Cannot redo: target block is no longer valid."), 3000);
             }
             this.isUndoingOrRedoing = false;
         };

@@ -2475,6 +2475,8 @@ describe("BlockDragController", () => {
 
             await blocks.blockMoved(4);
 
+            expect(emptyTarget.connections).toEqual([null, 1, 2, 3, 4]);
+            expect(intoEmpty.connections[0]).toBe(0);
             expect(blocks._pendingArgClampInsert).toBeNull();
         });
     });

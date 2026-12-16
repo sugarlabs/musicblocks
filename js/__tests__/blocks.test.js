@@ -2618,7 +2618,7 @@ describe("Blocks Foundation", () => {
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(1);
 
-                    // Target clamp is trashed before Redo
+                    // Target clamp is trashed before Redo (temporary failure: stays retryable)
                     clamp.trash = true;
                     await blocks.redoAction();
 
@@ -2626,15 +2626,16 @@ describe("Blocks Foundation", () => {
                     expect(blocks.redoActionHistory).toHaveLength(1);
                     expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
                     expect(arg2.connections[0]).toBe(0);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
 
-                    // Target dropSlot is no longer occupied before Redo
+                    // Target dropSlot is no longer occupied before Redo (permanent failure: dropped so stack isn't blocked)
                     clamp.trash = false;
                     clamp.connections[2] = null;
                     arg0.connections[0] = null;
                     await blocks.redoAction();
 
                     expect(blocks.actionHistory).toHaveLength(0);
-                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory).toHaveLength(0);
                     expect(clamp.connections).toEqual([null, 1, null, 3, 4]);
                     expect(arg2.connections[0]).toBe(0);
                 });
@@ -2703,11 +2704,297 @@ describe("Blocks Foundation", () => {
                     await blocks.redoAction();
 
                     expect(blocks.actionHistory).toHaveLength(0);
-                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory).toHaveLength(0);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
                     expect(originClamp.connections).toEqual([null, 5, 6, 7]);
                     expect(movedArg.connections[0]).toBe(4);
                     expect(targetClamp.connections).toEqual([null, 1, 2, 3]);
                     expect(targetClamp.argClampSlots).toEqual([1, 2]);
+                });
+
+                it("updates move Redo metadata when actual replay growth differs from the original drop", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, null, 4],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(0, 160, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    const inserted = makeArg(5, 99, 3, null, 0, 40);
+                    const extraArg = makeArg(6, 77, 1, null, 900, 900);
+                    blocks.blockList = [
+                        clamp,
+                        actionName,
+                        arg0,
+                        arg1,
+                        bottomFlow,
+                        inserted,
+                        extraArg
+                    ];
+                    setupRealArgClampDocking();
+
+                    // Original insert reuses empty slot 4 (grew: false)
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(5);
+                    expect(blocks.actionHistory[0].argClampInsert.grew).toBe(false);
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+
+                    // Undo restores [1, 2, empty]
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+
+                    // Fill slot 4 before Redo so Redo must grow (grew: true) instead of reusing slot 4
+                    clamp.connections[4] = 6;
+                    extraArg.connections[0] = 0;
+
+                    await blocks.redoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 6, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2, 1]);
+                    expect(blocks.actionHistory[0].argClampInsert).toEqual({
+                        parent: 0,
+                        dropSlot: 2,
+                        insertedSlot: 3,
+                        emptyConnection: 6,
+                        slotIndex: 1,
+                        emptySlot: 3,
+                        grew: true,
+                        prevEmptySlotSize: null
+                    });
+
+                    // Subsequent Undo must use the actual replayed growth metadata and preserve extraArg + bottomFlow
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 6, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(extraArg.connections[0]).toBe(0);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(inserted.connections[0]).toBeNull();
+                });
+
+                it("updates palette restore Redo metadata when the empty connection boundary shifts before Redo", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, null, 4],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    clamp.container = { x: 400, y: 0 };
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(400, 160, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    const extraArg = makeArg(5, 88, 3, null, 900, 900);
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow, extraArg];
+
+                    await withPaletteTestEnv([4], async palette => {
+                        // Original palette insert reuses empty slot 4 (emptyConnection: 4, emptySlot: 2)
+                        palette._makeBlockFromProtoblock(
+                            { name: "number", defaults: [99] },
+                            true,
+                            "number",
+                            null,
+                            400,
+                            40
+                        );
+                        const fromPalette = blocks.blockList[6];
+                        expect(blocks.actionHistory[0].argClampInsert.emptyConnection).toBe(4);
+                        expect(clamp.connections).toEqual([null, 1, 2, 6, 3, 4]);
+
+                        await blocks.undoAction();
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                        expect(fromPalette.trash).toBe(true);
+
+                        // Shift the empty slot to index 5 with extraArg (size 3) occupying slot 4
+                        clamp.connections = [null, 1, 2, 3, 5, null, 4];
+                        extraArg.connections[0] = 0;
+                        clamp.updateArgSlots([1, 2, 3, 1]);
+
+                        await blocks.redoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 6, 3, 5, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 4, 2, 3]);
+                        expect(blocks.actionHistory[0].argClampInsert).toEqual({
+                            parent: 0,
+                            dropSlot: 2,
+                            insertedSlot: 3,
+                            emptyConnection: 5,
+                            slotIndex: 1,
+                            emptySlot: 3,
+                            grew: false,
+                            prevEmptySlotSize: 1
+                        });
+
+                        // Subsequent Undo restores using emptyConnection: 5 without overwriting extraArg
+                        await blocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 5, null, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2, 3, 1]);
+                        expect(extraArg.connections[0]).toBe(0);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(fromPalette.connections[0]).toBeNull();
+                        expect(fromPalette.trash).toBe(true);
+                    });
+                });
+
+                it("retries temporary Redo failures after recovery and drops permanent failures without blocking later Redo entries", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const inserted = makeArg(4, 99, 4, null, 0, 40);
+                    const otherBlock = flow(100, 100, [null, null]);
+                    otherBlock.blockIndex = 5;
+                    blocks.blockList = [clamp, blockName, arg0, arg1, inserted, otherBlock];
+                    setupRealArgClampDocking();
+
+                    // Insert 99 onto occupied slot 2, then Undo
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(4);
+                    await blocks.undoAction();
+
+                    // 1) Temporary failure: target parent is inside a collapsed block
+                    clamp.inCollapsed = true;
+                    blocks.activity.textMsg.mockClear();
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+                    expect(inserted.connections[0]).toBeNull();
+
+                    // Expanding restores eligibility and Redo succeeds
+                    clamp.inCollapsed = false;
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory).toHaveLength(0);
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+                    expect(inserted.connections[0]).toBe(0);
+
+                    // Undo back, then place an older valid move underneath on redoActionHistory
+                    await blocks.undoAction();
+                    blocks.redoActionHistory.unshift({
+                        type: "move",
+                        blockId: 5,
+                        oldX: 100,
+                        oldY: 100,
+                        newX: 250,
+                        newY: 250,
+                        from: { parent: null, slot: null },
+                        to: { parent: null, slot: null },
+                        bottom: 5
+                    });
+
+                    // 2) Permanent failure: target clamp is missing/disposed
+                    blocks.blockList[0] = null;
+                    blocks.activity.textMsg.mockClear();
+                    await blocks.redoAction();
+
+                    // Permanently invalid action is dropped instead of blocking the older entry
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory[0].blockId).toBe(5);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+
+                    // Subsequent Redo cleanly replays the unblocked entry
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory).toHaveLength(0);
+                    expect(otherBlock.container).toEqual({ x: 250, y: 250 });
+                });
+
+                it("syncs replay metadata when a skipped earlier clamp insertion changes a later insertion's growth behavior", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, null, 4],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(0, 160, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    const argA = makeArg(5, 99, 3, null, 0, 40);
+                    const argB = makeArg(6, 77, 4, null, 0, 80);
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow, argA, argB];
+                    setupRealArgClampDocking();
+
+                    // Action 1: insert argA onto arg0 (reuses empty slot 4, grew: false)
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(5);
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                    expect(blocks.actionHistory[0].argClampInsert.grew).toBe(false);
+
+                    // Action 2: insert argB onto argA at connections[3] (clamp full -> grew: true)
+                    blocks.dragStartX = 350;
+                    blocks.dragStartY = 350;
+                    await blocks.blockMoved(6);
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 6, 3, 4]);
+                    expect(blocks.actionHistory[1].argClampInsert.grew).toBe(true);
+
+                    // Undo both -> clamp back to [null, 1, 2, 3, null, 4], redoActionHistory = [Action 2, Action 1]
+                    await blocks.undoAction();
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+
+                    // Action 1's block is disposed -> Redo 1 permanently drops Action 1
+                    blocks.blockList[5] = null;
+                    await blocks.redoAction();
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    // Redo 2 replays Action 2 onto connections[3] (now arg1) where slot 4 is empty -> grew: false
+                    await blocks.redoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 6, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 4]);
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.actionHistory[0].argClampInsert).toEqual({
+                        parent: 0,
+                        dropSlot: 3,
+                        insertedSlot: 4,
+                        emptyConnection: 4,
+                        slotIndex: 2,
+                        emptySlot: 2,
+                        grew: false,
+                        prevEmptySlotSize: 1
+                    });
+
+                    // Undoing Action 2 uses the replayed grew: false metadata and preserves the pre-existing empty slot
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(argB.connections[0]).toBeNull();
                 });
 
                 it("does not push a failed palette arg-clamp Redo onto actionHistory or leave the block untrashed", async () => {

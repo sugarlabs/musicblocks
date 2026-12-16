@@ -381,6 +381,8 @@ class BlockDragController {
         // Record position changes for undo/redo
         if (!blocks.isUndoingOrRedoing) {
             blocks._pendingArgClampInsert = null;
+        } else if (forcedTarget) {
+            blocks._lastRedoArgClampInsert = null;
         }
         let move = null;
         if (blocks.dragStartX !== undefined && blocks.dragStartY !== undefined) {
@@ -921,17 +923,17 @@ class BlockDragController {
                         /** Set its slot size too. */
                         slotList[si + 1] = size;
 
+                        const argClampInsert = {
+                            parent: newBlock,
+                            dropSlot: ci,
+                            insertedSlot: newConnection,
+                            emptyConnection,
+                            slotIndex: si + 1,
+                            emptySlot,
+                            grew,
+                            prevEmptySlotSize
+                        };
                         if (!blocks.isUndoingOrRedoing) {
-                            const argClampInsert = {
-                                parent: newBlock,
-                                dropSlot: ci,
-                                insertedSlot: newConnection,
-                                emptyConnection,
-                                slotIndex: si + 1,
-                                emptySlot,
-                                grew,
-                                prevEmptySlotSize
-                            };
                             if (move) {
                                 move.argClampInsert = argClampInsert;
                             } else {
@@ -953,6 +955,8 @@ class BlockDragController {
                                     };
                                 }
                             }
+                        } else if (forcedTarget) {
+                            blocks._lastRedoArgClampInsert = argClampInsert;
                         }
 
                         blocks.blockList[newBlock].updateArgSlots(slotList);
