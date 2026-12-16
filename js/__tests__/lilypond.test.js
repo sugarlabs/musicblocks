@@ -1624,6 +1624,19 @@ describe("processLilypondNotes - custom modes in any key", () => {
         }
     });
 
+    it("does not let a saved mode take a built-in Lilypond scale name", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["ma-jor"] = [2, 1, 3, 1, 1, 3, 1];
+        try {
+            const { notes, modes } = exportKey("C", "ma-jor");
+            expect(notes).toContain("\\key c \\major_two\n");
+            expect(modes).toContain("major_two = #`(");
+            expect(modes).not.toContain("\nmajor = #`(");
+        } finally {
+            delete MUSICALMODES["ma-jor"];
+        }
+    });
+
     it("gives saved modes that differ only by a space or underscore their own names", () => {
         const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
         MUSICALMODES["my mode"] = [2, 2, 1, 2, 2, 2, 1];

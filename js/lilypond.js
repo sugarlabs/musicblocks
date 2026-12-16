@@ -92,9 +92,26 @@ const modeIdentifier = (lilypond, mode) => {
             .replace(/[^\p{L}_]/gu, "")
             .replace(/_+/g, "_")
             .replace(/^_|_$/g, "") || "mode";
+    // Lilypond already defines these scale names, and the header defines
+    // meter, so a saved mode landing on one of them would replace it.
+    const reserved = [
+        "major",
+        "minor",
+        "ionian",
+        "dorian",
+        "phrygian",
+        "lydian",
+        "mixolydian",
+        "aeolian",
+        "locrian",
+        "meter"
+    ];
     let identifier = base;
     let count = 2;
-    while ([...lilypond.modeIdentifiers.values()].includes(identifier)) {
+    while (
+        reserved.includes(identifier) ||
+        [...lilypond.modeIdentifiers.values()].includes(identifier)
+    ) {
         identifier = base + "_" + toWords(count);
         count++;
     }
