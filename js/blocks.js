@@ -8843,6 +8843,14 @@ class Blocks {
                     if (targetStatus !== "ok") {
                         redoFailure = targetStatus;
                     } else {
+                        const movedBlockBefore = this.blockList[action.blockId];
+                        const actualFrom = this.dockOf(movedBlockBefore);
+                        const actualOldX = movedBlockBefore.container
+                            ? movedBlockBefore.container.x
+                            : action.oldX;
+                        const actualOldY = movedBlockBefore.container
+                            ? movedBlockBefore.container.y
+                            : action.oldY;
                         this._lastRedoArgClampInsert = null;
                         const docked = await this._moveStack(
                             action,
@@ -8869,7 +8877,13 @@ class Blocks {
                             targetParent.connections[replayedInsert.insertedSlot] === action.blockId
                         );
                         if (inserted) {
-                            actionToPush = { ...action, argClampInsert: replayedInsert };
+                            actionToPush = {
+                                ...action,
+                                from: actualFrom,
+                                oldX: actualOldX,
+                                oldY: actualOldY,
+                                argClampInsert: replayedInsert
+                            };
                         } else {
                             redoFailure = "permanent";
                         }

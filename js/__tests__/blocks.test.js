@@ -2620,13 +2620,19 @@ describe("Blocks Foundation", () => {
 
                     // Target clamp is trashed before Redo (temporary failure: stays retryable)
                     clamp.trash = true;
+                    blocks.activity.textMsg.mockClear();
                     await blocks.redoAction();
 
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(1);
                     expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
                     expect(arg2.connections[0]).toBe(0);
-                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledTimes(1);
+                    expect(blocks.activity.textMsg).toHaveBeenNthCalledWith(
+                        1,
+                        "Cannot redo right now: target block is unavailable.",
+                        3000
+                    );
 
                     // Target dropSlot is no longer occupied before Redo (permanent failure: dropped so stack isn't blocked)
                     clamp.trash = false;
@@ -2636,6 +2642,12 @@ describe("Blocks Foundation", () => {
 
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(0);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledTimes(2);
+                    expect(blocks.activity.textMsg).toHaveBeenNthCalledWith(
+                        2,
+                        "Cannot redo: target block is no longer valid.",
+                        3000
+                    );
                     expect(clamp.connections).toEqual([null, 1, null, 3, 4]);
                     expect(arg2.connections[0]).toBe(0);
                 });
@@ -2700,12 +2712,17 @@ describe("Blocks Foundation", () => {
 
                     // Mark the occupant at targetClamp's last connection as a no-hit block before Redo
                     targetArg1.isNoHitBlock = () => true;
+                    blocks.activity.textMsg.mockClear();
 
                     await blocks.redoAction();
 
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(0);
-                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledTimes(1);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(
+                        "Cannot redo: target block is no longer valid.",
+                        3000
+                    );
                     expect(originClamp.connections).toEqual([null, 5, 6, 7]);
                     expect(movedArg.connections[0]).toBe(4);
                     expect(targetClamp.connections).toEqual([null, 1, 2, 3]);
@@ -2881,7 +2898,11 @@ describe("Blocks Foundation", () => {
 
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(1);
-                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledTimes(1);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(
+                        "Cannot redo right now: target block is unavailable.",
+                        3000
+                    );
                     expect(inserted.connections[0]).toBeNull();
 
                     // Expanding restores eligibility and Redo succeeds
@@ -2916,7 +2937,11 @@ describe("Blocks Foundation", () => {
                     expect(blocks.actionHistory).toHaveLength(0);
                     expect(blocks.redoActionHistory).toHaveLength(1);
                     expect(blocks.redoActionHistory[0].blockId).toBe(5);
-                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(expect.any(String), 3000);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledTimes(1);
+                    expect(blocks.activity.textMsg).toHaveBeenCalledWith(
+                        "Cannot redo: target block is no longer valid.",
+                        3000
+                    );
 
                     // Subsequent Redo cleanly replays the unblocked entry
                     await blocks.redoAction();
@@ -2995,6 +3020,61 @@ describe("Blocks Foundation", () => {
                     expect(clamp.argClampSlots).toEqual([1, 2, 1]);
                     expect(bottomFlow.connections[0]).toBe(0);
                     expect(argB.connections[0]).toBeNull();
+                });
+
+                it("updates move Redo source dock metadata when an earlier skipped insertion shifts the block's starting slot", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 0, 0);
+                    const arg0 = makeArg(2, 1, 1, 0, 0, 40);
+                    const arg1 = makeArg(3, 2, 2, 0, 0, 80);
+                    const argA = makeArg(4, 99, 3, null, 0, 40);
+                    blocks.blockList = [clamp, blockName, arg0, arg1, argA];
+                    setupRealArgClampDocking();
+
+                    // Action 1: insert argA onto arg0 (slot 2) -> arg1 shifts from slot 3 to slot 4
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(4);
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+
+                    // Action 2: move arg1 from slot 4 onto occupied arg0 (slot 2)
+                    blocks.dragStartX = arg1.container.x;
+                    blocks.dragStartY = arg1.container.y;
+                    arg1.container = { x: 0, y: 40 };
+                    await blocks.blockMoved(3);
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(blocks.actionHistory[1].from).toEqual({ parent: 0, slot: 4 });
+
+                    // Undo both -> clamp returns to [null, 1, 2, 3, null] with arg1 at slot 3
+                    await blocks.undoAction();
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(arg1.connections[0]).toBe(0);
+
+                    // Action 1 becomes permanently invalid -> Redo 1 drops it
+                    blocks.blockList[4] = null;
+                    await blocks.redoAction();
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    // Redo 2 replays Action 2 with arg1 starting from actual slot 3 (not stale slot 4)
+                    await blocks.redoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.actionHistory[0].from).toEqual({ parent: 0, slot: 3 });
+
+                    // Undo Action 2 restores arg1 to its actual source slot 3, not stale slot 4
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
                 });
 
                 it("does not push a failed palette arg-clamp Redo onto actionHistory or leave the block untrashed", async () => {
