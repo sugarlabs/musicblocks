@@ -98,8 +98,13 @@ class TempoControls {
             const obj = rationalToFraction(beatValue);
             const beat = obj[0] + "/" + obj[1];
             // Round a fractional limit to 2 places, as the BPM blocks do: the maximum
-            // for a beat value of 300 reads 0.83, not 0.8333333333333334.
-            const shown = limit => Math.round(limit * 100) / 100;
+            // for a beat value of 300 reads 0.83, not 0.8333333333333334. A limit too
+            // small for 2 places (0.0025 for a beat value of 100000) keeps 2 significant
+            // figures instead, so the message never names a maximum or minimum of 0.
+            const shown = limit => {
+                const rounded = Math.round(limit * 100) / 100;
+                return rounded === 0 && limit > 0 ? Number(limit.toPrecision(2)) : rounded;
+            };
             msg = tooFast
                 ? _("maximum") +
                   " " +

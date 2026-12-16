@@ -399,6 +399,28 @@ describe("TempoControls", () => {
             );
         });
 
+        test("_bpmRangeError keeps a limit too small for 2 decimal places visible", () => {
+            // A beat value of 100000 allows 0.000075 to 0.0025 BPM; rounding those
+            // limits to 2 places would report both ends of the range as 0.
+            tempo.beatValues = [100000];
+
+            tempo._bpmRangeError(0, "unused", false);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "100000/1 beats per minute must be greater than 0.000075",
+                null,
+                null,
+                3000
+            );
+
+            tempo._bpmRangeError(0, "unused", true);
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "maximum 100000/1 beats per minute is 0.0025",
+                null,
+                null,
+                3000
+            );
+        });
+
         test("_bpmRangeError gives the widget's message for quarter notes", () => {
             tempo.beatValues = [0.25];
 
