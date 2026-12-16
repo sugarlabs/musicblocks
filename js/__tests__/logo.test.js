@@ -1403,6 +1403,26 @@ describe("Logo doStopTurtles", () => {
         );
     });
 
+    test("doStopTurtles restores painter.wrap baseline and clears _wrapStack", () => {
+        turtle.painter.wrap = true;
+        turtle.painter._wrapStack = [null, false];
+        const wrapListener = jest.fn();
+        turtle.listeners = { _wrap_0_10: wrapListener };
+
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBeNull();
+        expect(turtle.painter._wrapStack).toEqual([]);
+        expect(turtle.listeners).toEqual({});
+
+        turtle.painter.wrap = false;
+        turtle.painter._wrapStack = [true];
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBe(true);
+        expect(turtle.painter._wrapStack).toEqual([]);
+    });
+
     test("unhighlights all blocks on stop when blocks are visible", () => {
         mockActivity.blocks.visible = true;
         mockActivity.blocks.unhighlightAll = jest.fn();

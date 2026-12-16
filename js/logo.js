@@ -1918,6 +1918,13 @@ class Logo {
         this.stepQueue = {};
         for (const turtle of this.turtles.turtleList) {
             turtle.unhighlightQueue = [];
+            if (turtle.painter) {
+                turtle.painter.wrap =
+                    Array.isArray(turtle.painter._wrapStack) && turtle.painter._wrapStack.length > 0
+                        ? turtle.painter._wrapStack[0]
+                        : null;
+                turtle.painter._wrapStack = [];
+            }
             if (turtle.singer) {
                 turtle.singer._unhighlightTimers = {};
                 turtle.singer.tie = false;

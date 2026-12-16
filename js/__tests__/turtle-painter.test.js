@@ -152,6 +152,8 @@ describe("Painter Class", () => {
             painter._svgOutput = '<path d="M 0 0 ';
             painter.color = 75;
             painter.stroke = 12;
+            painter.wrap = true;
+            painter._wrapStack = [null, false];
 
             painter.reset();
 
@@ -163,6 +165,8 @@ describe("Painter Class", () => {
             expect(painter._svgOutput).toContain('<path d="M 0 0 ');
             expect(painter.color).toBe(75);
             expect(painter.stroke).toBe(12);
+            expect(painter.wrap).toBeNull();
+            expect(painter._wrapStack).toEqual([]);
         });
 
         test("should initialize value to DEFAULTVALUE (50)", () => {
