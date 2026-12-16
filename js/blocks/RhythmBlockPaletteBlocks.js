@@ -1167,7 +1167,11 @@ function setupRhythmBlockPaletteBlocks(activity) {
                                 ? logo.addingNotesToTuplet[turtle]
                                 : logo.addingNotesToTuplet;
                         if (!addingNotes) {
-                            tRhythms.push(["notes", 0]);
+                            const paramIndex =
+                                Array.isArray(tParams) && tParams.length > 0
+                                    ? tParams.length - 1
+                                    : 0;
+                            tRhythms.push(["notes", paramIndex]);
                             if (
                                 typeof logo.addingNotesToTuplet === "object" &&
                                 logo.addingNotesToTuplet !== null
@@ -1182,7 +1186,7 @@ function setupRhythmBlockPaletteBlocks(activity) {
                     }
                 } else {
                     tParams.push([1, noteBeatValue]);
-                    const obj = ["simple", 0];
+                    const obj = ["simple", tParams.length - 1];
                     for (let i = 0; i < arg0; i++) {
                         obj.push((1 / arg1) * activity.turtles.ithTurtle(turtle).singer.beatFactor);
                     }

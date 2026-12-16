@@ -859,6 +859,52 @@ describe("Utility Functions (logic-only)", () => {
             delete global.TEMPERAMENT[customEdoName];
             Synth.inTemperament = originalInTemp;
         });
+
+        describe("in a ratio temperament", () => {
+            let originalInTemp;
+
+            beforeEach(() => {
+                originalInTemp = Synth.inTemperament;
+            });
+
+            afterEach(() => {
+                Synth.inTemperament = originalInTemp;
+                temperamentChanged("equal", "C4");
+            });
+
+            it.each([
+                ["just intonation", "D4"],
+                ["just intonation", "G4"],
+                ["just intonation", "Ab4"],
+                ["Pythagorean", "C#4"],
+                ["Pythagorean", "Ab4"]
+            ])("should keep A4 at 440 Hz in %s starting on %s", (temperament, startingPitch) => {
+                Synth.inTemperament = temperament;
+                temperamentChanged(temperament, startingPitch);
+                expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            });
+
+            it("should tune just intonation on D as pure intervals from a D a fifth below A", () => {
+                Synth.inTemperament = "just intonation";
+                temperamentChanged("just intonation", "D4");
+                expect(_getFrequency("D4", false)).toBeCloseTo(440 / 1.5, 6);
+                expect(_getFrequency("F#4", false)).toBeCloseTo((440 / 1.5) * 1.25, 6);
+
+                temperamentChanged("just intonation", "C4");
+                expect(_getFrequency("C4", false)).toBeCloseTo(264, 6);
+            });
+
+            it("should leave 1/4 comma meantone on D where its table puts it", () => {
+                const temperament = "1/4 comma meantone";
+                Synth.inTemperament = temperament;
+                temperamentChanged(temperament, "D4");
+                expect(_getFrequency("D4", false)).toBeCloseTo(
+                    pitchToFrequency("D", 4, 0, "C major", temperament),
+                    4
+                );
+                expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            });
+        });
     });
 
     describe("resume", () => {
@@ -2131,6 +2177,7 @@ describe("Utility Functions (logic-only)", () => {
 
         it("releases recording resources during synth teardown", () => {
             Synth.audioURL = "blob:recording-url";
+            Synth.audioDataURL = "data:audio/wav;base64,Zm9v";
             Synth.player = {
                 stop: jest.fn(),
                 dispose: jest.fn()
@@ -2141,6 +2188,189 @@ describe("Utility Functions (logic-only)", () => {
             expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url");
             expect(Synth.player).toBeNull();
             expect(Synth.audioURL).toBeNull();
+            expect(Synth.audioDataURL).toBe("data:audio/wav;base64,Zm9v");
+        });
+
+        it("converts recorded blob to persistent data URL and preserves it after disposeAllInstruments", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    this.result = `data:${blob.type || "audio/wav"};base64,dGVzdC1hdWRpbw==`;
+                    if (typeof this.onload === "function") {
+                        this.onload();
+                    }
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["test-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                await Synth.stopRecording();
+
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGVzdC1hdWRpbw==");
+
+                Synth.disposeAllInstruments();
+
+                expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url");
+                expect(Synth.audioURL).toBeNull();
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGVzdC1hdWRpbw==");
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith(
+                    "data:audio/wav;base64,dGVzdC1hdWRpbw=="
+                );
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("supports async FileReader.readAsDataURL completion", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    setTimeout(() => {
+                        this.result = `data:${blob.type || "audio/wav"};base64,YXN5bmMtYXVkaW8=`;
+                        if (typeof this.onload === "function") {
+                            this.onload();
+                        }
+                    }, 0);
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["async-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                await Synth.stopRecording();
+
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,YXN5bmMtYXVkaW8=");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("retains blob playback when FileReader.onerror fires", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL() {
+                    this.error = new Error("Read failed");
+                    if (typeof this.onerror === "function") {
+                        this.onerror();
+                    }
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["error-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                const result = await Synth.stopRecording();
+
+                expect(result).toBe("blob:recording-url");
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBeNull();
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith("blob:recording-url");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("retains blob playback when FileReader.readAsDataURL throws", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL() {
+                    throw new Error("readAsDataURL threw");
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["throw-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                const result = await Synth.stopRecording();
+
+                expect(result).toBe("blob:recording-url");
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBeNull();
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith("blob:recording-url");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("prevents stale FileReader completion from an earlier session from overwriting a newer take", async () => {
+            const originalFileReader = global.FileReader;
+            const originalCreateObjectURL = global.URL.createObjectURL;
+            const readers = [];
+            let blobCounter = 0;
+            global.URL.createObjectURL = jest.fn(() => `blob:recording-url-${++blobCounter}`);
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    readers.push({ reader: this, blob });
+                }
+            };
+            try {
+                await Synth.startRecording();
+                const blob1 = new Blob(["take-1"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(blob1),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                const stopTake1Promise = Synth.stopRecording();
+                await Promise.resolve();
+
+                // Start a second recording before take 1's FileReader finishes
+                await Synth.startRecording();
+                const blob2 = new Blob(["take-2"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(blob2),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                const stopTake2Promise = Synth.stopRecording();
+                await Promise.resolve();
+
+                // Complete take 2 first
+                readers[1].reader.result = "data:audio/wav;base64,dGFrZS0y";
+                readers[1].reader.onload();
+                await stopTake2Promise;
+
+                expect(Synth.audioURL).toBe("blob:recording-url-2");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGFrZS0y");
+
+                // Now complete stale take 1; it must not overwrite take 2
+                readers[0].reader.result = "data:audio/wav;base64,dGFrZS0x";
+                readers[0].reader.onload();
+                const staleResult = await stopTake1Promise;
+
+                expect(staleResult).toBeNull();
+                expect(Synth.audioURL).toBe("blob:recording-url-2");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGFrZS0y");
+                expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url-1");
+            } finally {
+                global.FileReader = originalFileReader;
+                global.URL.createObjectURL = originalCreateObjectURL;
+            }
         });
 
         it("disposes previous mic and micRecorder before creating new ones on startRecording", async () => {
@@ -5736,6 +5966,17 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
                 global.instruments[testTurtle]["noise1"].triggerAttackRelease
             ).toHaveBeenCalled();
 
+            // A noise synth has no pitch, so the note value is its duration and
+            // the start time comes second, as Tone.NoiseSynth expects.
+            global.instruments[testTurtle]["noise1"].triggerAttackRelease.mockClear();
+            const realNow = Tone.now.getMockImplementation();
+            Tone.now.mockImplementation(() => 100);
+            await synth.trigger(testTurtle, "C4", 0.25, "noise1", null, null, false, 0.5);
+            Tone.now.mockImplementation(realNow);
+            const noiseArgs =
+                global.instruments[testTurtle]["noise1"].triggerAttackRelease.mock.calls[0];
+            expect(noiseArgs).toEqual([0.25, 100.5]);
+
             // 6. Suspended audio context triggering watchdog timer
             Tone.context.state = "suspended";
             window.hasShownAudioWarning = false;
@@ -5989,8 +6230,9 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             const url = await synth.stopRecording();
             expect(url).toBe("blob:http://localhost/mock-rec");
 
-            // playRecording when no audioURL
+            // playRecording when no audioURL or audioDataURL
             synth.audioURL = null;
+            synth.audioDataURL = null;
             const onEndedNoUrl = jest.fn();
             await synth.playRecording(onEndedNoUrl);
             expect(onEndedNoUrl).toHaveBeenCalled();

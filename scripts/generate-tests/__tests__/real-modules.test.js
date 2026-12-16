@@ -96,9 +96,9 @@ describe("real modules: committed expected plans", () => {
                 hasRestParam: false,
                 isAsync: false,
                 isGenerator: false,
-                returns: 5,
+                returns: 6,
                 throws: 0,
-                branches: 6
+                branches: 8
             }
         ]);
         expect(plan.jsdoc.map(d => d.target)).toEqual([

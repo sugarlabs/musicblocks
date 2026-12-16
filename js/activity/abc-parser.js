@@ -368,7 +368,7 @@ function _shareTempoChanges(organizedStaffs) {
  *
  * @param {number} blockId - Current block ID counter.
  * @param {object} staff - The staff object from the parsed tune.
- * @param {string} title - The tune title (lowercased).
+ * @param {string} title - The tune title as written.
  * @param {string} instruction - The instrument name (lowercased).
  * @param {number} voiceNumber - The voice number shown on the imported turtle.
  * @returns {{ startBlock: Array, newBlockId: number }}
@@ -650,7 +650,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                             (isSpacerRest ? 1 : (tuplets[voiceIdx]?.multiplier ?? 1)),
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift
                     );
                 }
                 let nextId = noteId;
@@ -669,7 +670,8 @@ function _processVoice(voice, blockId, staff, voiceNumber, staffRecord, voiceIdx
                         change.duration - elapsed,
                         staffRecord.keySignature,
                         actionBlock,
-                        accidentals
+                        accidentals,
+                        octaveShift
                     );
                     if (tie && elapsed > 0) {
                         actionBlock[noteStart][1][1].abcTempoContinuation = true;
@@ -852,7 +854,7 @@ const setupActivityAbcParser = activityInstance => {
         const voiceBlocks = [];
         let blockId = 0;
         let voiceNumber = 0;
-        const title = (tune.metaText?.title ?? "title").toString().toLowerCase();
+        const title = (tune.metaText?.title ?? "title").toString();
         const instruction = (tune.metaText?.instruction ?? "guitar").toString().toLowerCase();
         const tempo = _tempoOf(tune.metaText?.tempo);
 

@@ -52,8 +52,7 @@ beforeAll(() => {
     };
     global.ABCJS = { parseOnly: jest.fn(() => [{ header: {} }]) };
     global.ensureABCJS = jest.fn().mockResolvedValue(undefined);
-    global.extractProjectDataFromHTML = jest.fn();
-    global.unescapeHTML = jest.fn(x => x);
+    global.parseProjectFileData = require("../utils/utils").parseProjectFileData;
     global.isSafeUrl = jest.fn(url => /^https?:\/\//i.test(url));
     global.doSVG = jest.fn(() => "<svg></svg>");
     global.base64Encode = jest.fn(x => x);
@@ -2457,6 +2456,26 @@ describe("prepareExport additional block types", () => {
         });
     });
 
+    it("exports temperament1 without a name block under the name it was registered as", () => {
+        const activity = makeActivity();
+        activity.blocks.customTemperamentDefined = true;
+        activity.blocks.blockList = [
+            {
+                name: "temperament1",
+                trash: false,
+                value: null,
+                privateData: "custom1",
+                collapsed: false,
+                container: { x: 0, y: 0 },
+                connections: [null, null],
+                isValueBlock: () => false
+            }
+        ];
+        const pm = new ProjectManager(activity);
+        const result = JSON.parse(pm.prepareExport());
+        expect(result[0][1][1].customName).toBe("custom1");
+    });
+
     it("exports temperament1 with connected name block", () => {
         const activity = makeActivity();
         activity.blocks.customTemperamentDefined = true;
@@ -2917,7 +2936,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         ["an object", '{"name":"equal","pitchNumber":12}'],
         ["a list of numbers", "[1,2,3]"],
         ["a list with one empty list", "[[]]"],
-        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]'],
+        ["a JSON string containing html", '"html"']
     ])("change handler rejects %s and leaves the project alone", async (_label, rawData) => {
         origFileReader = global.FileReader;
         class MockFR {
@@ -2972,7 +2992,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
 
         const activity = makeActivity();
         const handlers = captureHandlers(activity);
@@ -2984,9 +3003,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.advanceTimersByTime(200);
 
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot find project data in this HTML file."
-        );
+        expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find project data in this file.");
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
@@ -3402,6 +3419,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         handlers.change();
         jest.advanceTimersByTime(200);
 
+        expect(activity.blocks.loadNewBlocks).toHaveBeenCalledWith([], true);
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
         expect(global.ErrorHandler.capture).toHaveBeenCalledWith(loadError, {
             operation: "loadProjectFromFile"
@@ -3880,7 +3898,6 @@ describe("_setupFileHandlers inner callbacks", () => {
             readAsArrayBuffer() {}
         }
         global.FileReader = MockFR;
-        global.extractProjectDataFromHTML.mockImplementationOnce(() => null);
         jest.spyOn(window, "scroll").mockImplementation(() => {});
 
         const activity = makeActivity();
@@ -3896,9 +3913,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         jest.advanceTimersByTime(200);
 
         expect(activity.errorMsg).toHaveBeenCalledTimes(1);
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot find project data in this HTML file."
-        );
+        expect(activity.errorMsg).toHaveBeenCalledWith("Cannot find project data in this file.");
         expect(global.ErrorHandler.capture).not.toHaveBeenCalled();
         expect(activity.sendAllToTrash).not.toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
@@ -4035,7 +4050,8 @@ describe("_setupFileHandlers inner callbacks", () => {
         ["an object", '{"name":"equal","pitchNumber":12}'],
         ["a list of numbers", "[1,2,3]"],
         ["a list with one empty list", "[[]]"],
-        ["a list of lists that are not blocks", '[["name","age"],["a",1]]']
+        ["a list of lists that are not blocks", '[["name","age"],["a",1]]'],
+        ["a JSON string containing html", '"html"']
     ])("drop handler rejects %s and leaves the project alone", async (_label, rawData) => {
         origFileReader = global.FileReader;
         class MockFR {

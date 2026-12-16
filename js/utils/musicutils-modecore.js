@@ -697,6 +697,12 @@ var modeMapper = (key, mode) => {
         case "natural minor":
             mode = "minor";
             break;
+        // Harmonic and melodic minor are written with the key signature of the
+        // natural minor on the same tonic; only the raised notes get accidentals.
+        case "harmonic minor":
+        case "melodic minor":
+            mode = "minor";
+            break;
         case "major pentatonic":
             mode = "major";
             break;

@@ -29,6 +29,7 @@ describe("setupIntervalsActions", () => {
         global._ = x => x;
         global.NOINPUTERRORMSG = "NOINPUT";
         global.NANERRORMSG = "Not a number.";
+        global.isUnsafeObjectKey = key => ["__proto__", "constructor", "prototype"].includes(key);
 
         // Mock temperament globals only for this test
         global.isCustomTemperament = jest.fn(() => false);
@@ -100,6 +101,7 @@ describe("setupIntervalsActions", () => {
                 semitoneIntervals: [],
                 ratioIntervals: [],
                 noteDirection: 1,
+                inDefineMode: false,
                 defineMode: []
             }
         };
@@ -1319,6 +1321,39 @@ describe("setupIntervalsActions", () => {
 
         expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(MUSICALMODES.custom).toEqual([4, 3, 5]);
+    });
+
+    test("defineMode rejects __proto__ without touching MUSICALMODES", () => {
+        let listener;
+        logo.setTurtleListener.mockImplementation((_, __, fn) => (listener = fn));
+
+        Singer.IntervalsActions.defineMode("__proto__", 0, "blk");
+
+        expect(activity.errorMsg).toHaveBeenCalledWith("Invalid mode name.", "blk");
+        expect(turtle.singer.inDefineMode).toBe(false);
+        expect(logo.setDispatchBlock).not.toHaveBeenCalled();
+        // If a listener had been registered, running it would re-point
+        // the registry's prototype; assert the invariant either way.
+        if (listener !== undefined) {
+            turtle.singer.defineMode.push(0, 2, 4, 5, 7, 9, 11);
+            listener();
+        }
+        expect(Object.getPrototypeOf(global.MUSICALMODES)).toBe(Object.prototype);
+        expect(Object.prototype.hasOwnProperty.call(global.MUSICALMODES, "__proto__")).toBe(false);
+        expect(Object.keys(global.MUSICALMODES).sort()).toEqual(["custom", "major", "minor"]);
+    });
+
+    test("defineMode rejects constructor with an error and stores nothing", () => {
+        Singer.IntervalsActions.defineMode("constructor", 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Invalid mode name.", "blk");
+        expect(turtle.singer.inDefineMode).toBe(false);
+        expect(logo.setTurtleListener).not.toHaveBeenCalled();
+    });
+
+    test("defineMode rejects an unsafe name regardless of case", () => {
+        Singer.IntervalsActions.defineMode("__PROTO__", 0, "blk");
+        expect(activity.errorMsg).toHaveBeenCalledWith("Invalid mode name.", "blk");
+        expect(turtle.singer.inDefineMode).toBe(false);
     });
 
     test("defineMode calculates the same steps after ignoring a repeated pitch", () => {
