@@ -192,6 +192,7 @@ function createMockActivity() {
             moveBlock: jest.fn(),
             blockList: [],
             dragGroup: [],
+            isLoading: jest.fn(() => false),
             findDragGroup: jest.fn(function (blk) {
                 this.dragGroup = [blk];
             }),
@@ -859,15 +860,20 @@ describe("JSEditor", () => {
                     blocks.blockList.push(block);
                 }
             };
-            const settled = () => new Promise(resolve => setTimeout(resolve, 0));
-            // Stands in for what a stack exports as, which changes with its blocks.
+            // Lets the conversion get past waiting for loads and trashing to its own load.
+            const settled = async () => {
+                await new Promise(resolve => setTimeout(resolve, 0));
+                await new Promise(resolve => setTimeout(resolve, 0));
+            };
+            // Stands in for what a stack exports as, which changes with its blocks and values.
+            const exportOf = (blocks, blk) => {
+                const block = blocks.blockList[blk];
+                if (!block) return undefined;
+                const inner = block.connections.slice(1).filter(c => c !== null);
+                return `${block.name}:${block.value}(${inner.map(c => exportOf(blocks, c))})`;
+            };
             const exported = (blocks, ...stacks) =>
-                new Map(
-                    stacks.map(blk => {
-                        const block = blocks.blockList[blk];
-                        return [blk, block && `${block.name} ${block.connections}`];
-                    })
-                );
+                new Map(stacks.map(blk => [blk, exportOf(blocks, blk)]));
             const keys = map => [...map.keys()];
 
             afterEach(() => {
@@ -880,8 +886,9 @@ describe("JSEditor", () => {
                     JSGenerate.stackASTs = exported(
                         blocks,
                         ...blocks.blockList
+                            .filter(block => ["start", "action"].includes(block.name))
                             .map(block => block.blockIndex)
-                            .filter(blk => editor._isCodeStack(blk))
+                            .filter(blk => editor._isLiveRoot(blk))
                     );
                 });
                 global.ast2blocklist_config = { loaded: true };
@@ -953,10 +960,9 @@ describe("JSEditor", () => {
                 place(
                     blocks,
                     { ...stack("start", [null, null]), trash: true },
-                    stack("start", [5, null]),
-                    stack("text", [null])
+                    stack("start", [5, null])
                 );
-                editor._codeStacks = exported(blocks, 0, 1, 2, 9);
+                editor._codeStacks = exported(blocks, 0, 1, 9);
 
                 await convert(editor);
 
@@ -996,10 +1002,9 @@ describe("JSEditor", () => {
 
                 try {
                     const converting = convert(editor);
-                    jest.advanceTimersByTime(199);
-                    await Promise.resolve();
+                    await jest.advanceTimersByTimeAsync(199);
                     expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
-                    jest.advanceTimersByTime(1);
+                    await jest.advanceTimersByTimeAsync(1);
                     await converting;
 
                     expect(blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
@@ -1191,6 +1196,68 @@ describe("JSEditor", () => {
 
                 expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
                 expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks keeps stacks with a value changed after the code was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                place(blocks, stack("start", [null, 1]), {
+                    ...stack("number", [0]),
+                    value: 4
+                });
+                editor._codeStacks = exported(blocks, 0);
+                blocks.blockList[1].value = 5;
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+                expect(blocks.loadNewBlocks).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks replaces the loose blocks it made when run again", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    const firstBlock = this.blockList.length;
+                    place(this, stack("start", [null, null]), stack("print", [null, null, null]));
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock });
+                    return 7;
+                });
+                const blockList = [
+                    [0, "start", 0, 0, [null, null]],
+                    [1, "print", 0, 0, [null, null, null]]
+                ];
+                const twice = async () => {
+                    const loadNewBlocks = blocks.loadNewBlocks.getMockImplementation();
+                    const converting = convert(editor, blockList);
+                    blocks.loadNewBlocks.mockImplementation(loadNewBlocks);
+                    await converting;
+                };
+
+                await twice();
+                expect(keys(editor._codeStacks)).toEqual([0, 1]);
+                await twice();
+
+                expect(keys(editor._codeStacks)).toEqual([2, 3]);
+                expect(blocks.blockList.filter(block => !block.trash)).toHaveLength(2);
+            });
+
+            test("_codeToBlocks waits for queued loads before reading the blocks", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                let loading = true;
+                blocks.isLoading.mockImplementation(() => loading);
+                JSGenerate.run.mockClear();
+
+                const converting = convert(editor);
+                await settled();
+                expect(JSGenerate.run).not.toHaveBeenCalled();
+
+                loading = false;
+                global.pubsub.emit("finishedLoading", { token: 3 });
+                await converting;
+
+                expect(JSGenerate.run).toHaveBeenCalledTimes(2);
             });
 
             test("_codeToBlocks still lists the stacks kept as blocks", async () => {

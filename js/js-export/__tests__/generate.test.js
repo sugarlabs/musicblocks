@@ -240,6 +240,38 @@ describe("JSGenerate Class", () => {
         ASTUtils.getMouseAST.mockReset();
     });
 
+    test("should snapshot a stack the same when another action shifts its identifiers", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        ASTUtils.setActionNames.mockImplementation(RealASTUtils.setActionNames);
+        ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+        ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+        ASTUtils.getMouseAST.mockImplementation(() => ({
+            type: "CallExpression",
+            callee: { type: "Identifier", name: RealASTUtils._getActionIdentifier("chorus 2") },
+            arguments: []
+        }));
+        astring.generate.mockReturnValue("code");
+        JSGenerate.startBlocks = [12];
+        JSGenerate.startTrees = [[]];
+        const snapshot = actionNames => {
+            JSGenerate.actionBlocks = actionNames.map((name, i) => i);
+            JSGenerate.actionTrees = actionNames.map(() => []);
+            JSGenerate.actionNames = actionNames;
+            JSGenerate.generateCode();
+            return JSGenerate.stackASTs.get(12);
+        };
+
+        const before = snapshot(["chorus 2"]);
+        const after = snapshot(["chorus 2", "chorus_2"]);
+
+        expect(RealASTUtils._getActionIdentifier("chorus 2")).toBe("chorus_2_2");
+        expect(after).toBe(before);
+        ASTUtils.setActionNames.mockReset();
+        ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
+    });
+
     test("should keep a stack that runs a left out action on each note as blocks", () => {
         const onEveryNote = name => ({
             type: "CallExpression",

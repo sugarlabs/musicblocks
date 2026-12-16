@@ -55,7 +55,7 @@ class JSEditor {
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** start and action stacks the code stands for, with what they exported as then */
+        /** stacks the code stands for, with what they exported as then */
         this._codeStacks = new Map();
         /** stacks the code leaves out, which stay as blocks */
         this._skippedStacks = [];
@@ -1094,7 +1094,8 @@ class JSEditor {
             this._restoreActionNames(blockList);
 
             const { blocks } = this.activity;
-            const replaced = [...this._codeStacks.keys()].filter(blk => this._isCodeStack(blk));
+            await this._whenIdle();
+            const replaced = [...this._codeStacks.keys()].filter(blk => this._isLiveRoot(blk));
             JSGenerate.run();
             if (replaced.some(blk => JSGenerate.stackASTs.get(blk) !== this._codeStacks.get(blk))) {
                 throw new Error(
@@ -1132,7 +1133,7 @@ class JSEditor {
             });
             const loaded = [...blockList.keys()]
                 .map(i => firstBlock + i)
-                .filter(blk => blk < endBlock && this._isCodeStack(blk));
+                .filter(blk => blk < endBlock && this._isLiveRoot(blk));
 
             blocks.trashStacks.push(...replaced);
             if (error) {
@@ -1143,6 +1144,7 @@ class JSEditor {
                 }
                 throw error;
             }
+            await this._whenIdle();
             JSGenerate.run();
             this._codeStacks = new Map(loaded.map(blk => [blk, JSGenerate.stackASTs.get(blk)]));
         } catch (e) {
@@ -1257,19 +1259,34 @@ class JSEditor {
     }
 
     /**
-     * Whether blk is the top of a live start or action stack, the kind the code stands for.
+     * Whether blk is the top of a live stack.
      *
      * @param {Number} blk - Block index in blocks.blockList
      * @returns {Boolean}
      */
-    _isCodeStack(blk) {
+    _isLiveRoot(blk) {
         const block = this.activity.blocks.blockList[blk];
-        return (
-            Boolean(block) &&
-            !block.trash &&
-            block.connections[0] === null &&
-            ["start", "action"].includes(block.name)
-        );
+        return Boolean(block) && !block.trash && block.connections[0] === null;
+    }
+
+    /**
+     * Waits for every load in the queue to end, so the blocks read next are whole.
+     *
+     * @returns {Promise<void>}
+     */
+    async _whenIdle() {
+        const { blocks } = this.activity;
+        while (blocks.isLoading()) {
+            await new Promise(resolve => {
+                const done = () => {
+                    pubsub.off("finishedLoading", done);
+                    pubsub.off("loadFailed", done);
+                    resolve();
+                };
+                pubsub.on("finishedLoading", done);
+                pubsub.on("loadFailed", done);
+            });
+        }
     }
 
     /**
