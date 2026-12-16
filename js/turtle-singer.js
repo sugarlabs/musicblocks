@@ -24,7 +24,7 @@
     temperamentHasRatios, isEquallyTempered, isNonEDO,
    noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
-   getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
+   EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
    noteToFrequency, getTemperament,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
    edoTranspositionCents,
@@ -42,7 +42,8 @@
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents
     js/utils/musicutils-constants.js
-        FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP
+        FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
+        EQUIVALENTNATURALS
     js/utils/musicutils-rhythm.js
         saveMeterState, restoreMeterState
     js/utils/utils.js
@@ -90,9 +91,12 @@ const spellNote = note => {
 };
 
 // Whether two spelled notes sound the same. With twelve notes to the octave E♯ plays as F;
-// in an EDO such as 19 they are different pitches, so only the same spelling matches.
+// in an EDO such as 19, or a custom temperament, they can be different pitches, so only the
+// same spelling matches.
 const soundTheSame = (a, octaveA, b, octaveB, twelveTone) =>
-    twelveTone ? a[1] + 12 * octaveA === b[1] + 12 * octaveB : a[0] === b[0] && octaveA === octaveB;
+    twelveTone
+        ? a[1] + SEMITONES * octaveA === b[1] + SEMITONES * octaveB
+        : a[0] === b[0] && octaveA === octaveB;
 
 const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed, twelveTone) => {
     if (transformed) return [resolvedNote, resolvedOctave];
@@ -124,6 +128,16 @@ const getOctaveInterval = activity => {
         ? temperament.pitchNumber
         : 12;
 };
+
+/**
+ * Whether the temperament has twelve notes to the octave with the usual names. A custom one
+ * can have twelve too, but it names and tunes each of them itself.
+ * @param {Object} activity - The activity object containing synth information.
+ * @returns {boolean}
+ */
+const isTwelveTone = activity =>
+    getOctaveInterval(activity) === SEMITONES &&
+    !isCustomTemperament(activity.logo?.synth?.inTemperament || "equal");
 
 /**
  * Resolves active audio effects (vibrato, distortion, tremolo, phaser, chorus)
@@ -1850,7 +1864,7 @@ class Singer {
                     noteObj[0],
                     noteObj[1],
                     !writingNotation(activity.logo) || pitchTransform !== 0 || ratio !== 1,
-                    getOctaveInterval(activity) === 12
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2080,7 +2094,7 @@ class Singer {
                     noteObj[0],
                     noteObj[1],
                     !writingNotation(activity.logo) || pitchTransform !== 0,
-                    getOctaveInterval(activity) === 12
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2482,17 +2496,18 @@ class Singer {
                     ) {
                         match = false;
                     } else {
-                        // Compare tied chords in an order-independent way, by the pitch each
-                        // note sounds, so E♯4 still ties to F4 when an export keeps the spelling.
-                        const twelveTone = getOctaveInterval(activity) === 12;
+                        // Compare tied chords in an order-independent way. With twelve notes to
+                        // the octave getNote plays E♯ as F, so E♯4 still ties to F4 when an
+                        // export keeps the spelling. F♯ and G♭ stay apart, as it keeps both.
+                        const twelveTone = isTwelveTone(activity);
                         const normalizeChord = chord =>
                             chord
                                 .map(p => {
                                     const spelled = spellNote(p[0]);
                                     if (spelled === null) return `${p[0]}:${p[1]}:${p[2]}`;
-                                    return twelveTone
-                                        ? `${spelled[1] + 12 * p[1]}:${p[2]}`
-                                        : `${spelled[0]}:${p[1]}:${p[2]}`;
+                                    const [name, semitone] = spelled;
+                                    const played = (twelveTone && EQUIVALENTNATURALS[name]) || name;
+                                    return `${played}:${semitone + SEMITONES * p[1]}:${p[2]}`;
                                 })
                                 .sort();
 

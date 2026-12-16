@@ -84,6 +84,7 @@ global.NOTESTEP = musicUtilsConstants.NOTESTEP;
 global.SOLFATTRS = musicUtilsConstants.SOLFATTRS;
 global.ACCIDENTALVALUES = musicUtilsConstants.ACCIDENTALVALUES;
 global.ACCIDENTAL_SEMITONE_MAP = musicUtilsConstants.ACCIDENTAL_SEMITONE_MAP;
+global.EQUIVALENTNATURALS = musicUtilsConstants.EQUIVALENTNATURALS;
 global.getInterval = musicUtils.getInterval;
 global.edoTransposition = musicUtils.edoTransposition;
 global.edoTranspositionCents = musicUtils.edoTranspositionCents;
@@ -3087,6 +3088,37 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         );
     });
 
+    test.each([
+        ["E♯", 4, "F", 4, "equal", true],
+        ["B♯", 3, "C", 4, "just intonation", true],
+        ["B♯", 4, "C", 4, "equal", false],
+        ["F♯", 4, "G♭", 4, "equal", false],
+        ["F♯", 4, "G♭", 4, "just intonation", false],
+        ["E♯", 4, "F", 4, "custom1", false],
+        ["E♯", 4, "E♯", 4, "custom1", true]
+    ])(
+        "tie of %s%i to %s%i in %s matches: %s",
+        (first, octave1, second, octave2, temperament, ok) => {
+            activityMock.logo.synth.inTemperament = temperament;
+            global.isCustomTemperament.mockImplementation(musicUtils.isCustomTemperament);
+            try {
+                Singer.RhythmActions.doTie(0, "outerTie");
+
+                seedNoteBlock(singer, "note1", first, octave1, 4);
+                singer.inNoteBlock = ["note1"];
+                Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
+
+                seedNoteBlock(singer, "note2", second, octave2, 4);
+                singer.inNoteBlock = ["note2"];
+                Singer.processNote(activityMock, 4, false, "note2", 0, jest.fn());
+            } finally {
+                global.isCustomTemperament.mockReset();
+            }
+
+            expect(activityMock.errorMsg).toHaveBeenCalledTimes(ok ? 0 : 1);
+        }
+    );
+
     test("pitch mismatch inside nested tie emits user warning and plays both notes without loss", () => {
         let outerCleanupListener;
         activityMock.logo.setTurtleListener = jest.fn((_, __, cb) => {
@@ -4163,6 +4195,29 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             expect(stageNotation("E♯", "F♯ major", false, 4, settings)).toEqual([expected]);
         } finally {
             Object.assign(global, saved);
+            Singer.clearPitchToFrequencyCache();
+        }
+    });
+
+    test.each([
+        ["just intonation", "E♯4"],
+        ["custom", "F4"]
+    ])("in %s E♯ is written as %s", (temperament, expected) => {
+        const saved = {
+            frequencyToPitch: global.frequencyToPitch,
+            pitchToFrequency: global.pitchToFrequency
+        };
+        global.frequencyToPitch = realFrequencyToPitch;
+        global.pitchToFrequency = musicUtils.pitchToFrequency;
+        global.isCustomTemperament.mockImplementation(musicUtils.isCustomTemperament);
+        Singer.clearPitchToFrequencyCache();
+        activityMock.logo.runningLilypond = true;
+        activityMock.logo.synth.inTemperament = temperament;
+        try {
+            expect(stageNotation("E♯", "F♯ major")).toEqual([expected]);
+        } finally {
+            Object.assign(global, saved);
+            global.isCustomTemperament.mockReset();
             Singer.clearPitchToFrequencyCache();
         }
     });
