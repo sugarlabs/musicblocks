@@ -2728,22 +2728,15 @@ class Palette {
                     );
                 }
 
-                const pendingArgClampInsert = this.activity.blocks._pendingArgClampInsert;
-                this.activity.blocks._pendingArgClampInsert = null;
-
                 // Add block creation to the undo history
                 if (
                     this.activity.blocks.actionHistory &&
                     !this.activity.blocks.isUndoingOrRedoing
                 ) {
-                    const restoreAction = {
+                    this.activity.blocks.actionHistory.push({
                         type: "restore",
                         blockId: newBlock
-                    };
-                    if (pendingArgClampInsert && pendingArgClampInsert.blockId === newBlock) {
-                        restoreAction.argClampInsert = pendingArgClampInsert.insert;
-                    }
-                    this.activity.blocks.actionHistory.push(restoreAction);
+                    });
                     this.activity.blocks.redoActionHistory = [];
                 }
             }
