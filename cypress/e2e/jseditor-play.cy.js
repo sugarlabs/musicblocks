@@ -30,6 +30,25 @@ const openJavaScriptEditor = () => {
     );
 };
 
+const editCode = (from, to) =>
+    cy.get("#editor_container .editor").then($code => {
+        const code = $code[0];
+        code.textContent = code.textContent.replace(from, to);
+        code.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    });
+
+const liveSolfege = win =>
+    win.ActivityContext.getActivity()
+        .blocks.blockList.filter(block => block && !block.trash && block.name === "solfege")
+        .map(block => block.value)
+        .sort();
+
+const savedProjects = win =>
+    Object.keys(win.localStorage)
+        .filter(key => /^SESSION(?!_TIMESTAMP|IMAGE)/.test(key))
+        .map(key => win.localStorage.getItem(key))
+        .join();
+
 const pressEditorPlay = () =>
     cy.get(".windowFrame .wfbWidget span.material-icons").contains("play_arrow").click();
 
@@ -79,6 +98,7 @@ describe("JavaScript editor Play", () => {
             "contain.text",
             "Code executed successfully!"
         );
+        editCode('"sol"', '"la"');
         pressEditorPlay();
         cy.get("#editorConsole", { timeout: 20000 }).should(
             "contain.text",
@@ -89,9 +109,15 @@ describe("JavaScript editor Play", () => {
             expect(names.filter(name => name === "start")).to.have.length(1);
             expect(names).to.include.members(["matrix", "rhythm2", "hiddennoflow"]);
         };
+        const checkEdit = win => expect(liveSolfege(win)).to.deep.eq(["la", "mi"]);
         waitForBlocks(check);
+        cy.window().then(checkEdit);
+        cy.window({ timeout: 30000 }).should(win =>
+            expect(savedProjects(win)).to.contain('{"value":"la"}')
+        );
         cy.reload();
         cy.waitForAppReady();
         waitForBlocks(check);
+        cy.window().then(checkEdit);
     });
 });

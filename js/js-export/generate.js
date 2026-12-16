@@ -53,6 +53,10 @@ class JSGenerate {
     static skippedStacks = [];
     /** action names by the JavaScript identifiers the code calls them by */
     static actionIdentifiers = new Map();
+    /** Abstract Syntax Tree of each stack in the code as JSON, by its top block */
+    static stackASTs = new Map();
+    /** methods that run an action named by a string argument on each note or beat */
+    static EVENT_METHODS = ["onEveryNoteDo", "onEveryBeatDo", "onStrongBeatDo", "onWeakBeatDo"];
 
     /**
      * Generates a tree representation of the "start" and "action" block stacks.
@@ -350,6 +354,7 @@ class JSGenerate {
         JSGenerate.convertedStacks = [];
         JSGenerate.skippedStacks = [];
         JSGenerate.actionIdentifiers = new Map();
+        JSGenerate.stackASTs = new Map();
 
         JSGenerate.AST = ASTUtils.BAREBONE_AST;
 
@@ -391,8 +396,7 @@ class JSGenerate {
             for (let i = 0; i < JSGenerate.skippedStacks.length; i++) {
                 const { name } = JSGenerate.skippedStacks[i];
                 if (name === null) continue;
-                const id = ASTUtils._getActionIdentifier(name);
-                for (const stack of stacks.filter(({ ast }) => JSGenerate._calls(ast, id))) {
+                for (const stack of stacks.filter(({ ast }) => JSGenerate._calls(ast, name))) {
                     stacks.splice(stacks.indexOf(stack), 1);
                     JSGenerate.skippedStacks.push({
                         blk: stack.blk,
@@ -403,6 +407,9 @@ class JSGenerate {
             }
             JSGenerate.AST["body"].splice(0, 0, ...stacks.map(({ ast }) => ast));
             JSGenerate.convertedStacks = stacks.map(({ blk }) => blk);
+            JSGenerate.stackASTs = new Map(
+                stacks.map(({ blk, ast }) => [blk, JSON.stringify(ast)])
+            );
         } catch (e) {
             JSGenerate.generateFailed = true;
             console.error("CANNOT GENERATE ABSTRACT SYNTAX TREE\nError:", e);
@@ -419,6 +426,7 @@ class JSGenerate {
 
         if (JSGenerate.generateFailed) {
             JSGenerate.convertedStacks = [];
+            JSGenerate.stackASTs = new Map();
             const AST = ASTUtils.BAREBONE_AST;
             AST["body"].splice(0, 0, ASTUtils.getMouseAST([]));
             JSGenerate.code = astring.generate(AST);
@@ -426,17 +434,26 @@ class JSGenerate {
     }
 
     /**
-     * Whether an Abstract Syntax Tree calls the action with the given identifier.
+     * Whether an Abstract Syntax Tree calls the named action, directly or on each note or beat.
      *
      * @static
      * @param {Object} node - Abstract Syntax Tree node
-     * @param {String} id - action identifier
+     * @param {String} name - action name
+     * @param {String} id - identifier the code calls the action by
      * @returns {Boolean}
      */
-    static _calls(node, id) {
+    static _calls(node, name, id = ASTUtils._getActionIdentifier(name)) {
         if (node === null || typeof node !== "object") return false;
-        if (node.type === "CallExpression" && node.callee.name === id) return true;
-        return Object.values(node).some(child => JSGenerate._calls(child, id));
+        if (node.type === "CallExpression") {
+            if (node.callee.name === id) return true;
+            if (
+                JSGenerate.EVENT_METHODS.includes(node.callee.property?.name) &&
+                node.arguments.some(arg => arg.value === name)
+            ) {
+                return true;
+            }
+        }
+        return Object.values(node).some(child => JSGenerate._calls(child, name, id));
     }
 
     /**

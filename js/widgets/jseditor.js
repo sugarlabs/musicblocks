@@ -55,7 +55,7 @@ class JSEditor {
         this._code = null;
         /** actual code backup up when help is shown */
         this._codeBck = null;
-        /** start and action stacks the code stands for, with their blocks when it was made */
+        /** start and action stacks the code stands for, with what they exported as then */
         this._codeStacks = new Map();
         /** stacks the code leaves out, which stay as blocks */
         this._skippedStacks = [];
@@ -1095,8 +1095,8 @@ class JSEditor {
 
             const { blocks } = this.activity;
             const replaced = [...this._codeStacks.keys()].filter(blk => this._isCodeStack(blk));
-            const current = this._trackStacks(replaced);
-            if (replaced.some(blk => current.get(blk) !== this._codeStacks.get(blk))) {
+            JSGenerate.run();
+            if (replaced.some(blk => JSGenerate.stackASTs.get(blk) !== this._codeStacks.get(blk))) {
                 throw new Error(
                     _(
                         "The blocks changed after this code was made. Press Reset Code to make it again."
@@ -1109,7 +1109,11 @@ class JSEditor {
             // returning. loadNewBlocks processes blocks in async chunks, so
             // we must wait for the "finishedLoading" or "loadFailed" pubsub
             // event of this load.
-            const { firstBlock, error } = await new Promise(resolve => {
+            const {
+                firstBlock,
+                endBlock = firstBlock + blockList.length,
+                error
+            } = await new Promise(resolve => {
                 let loadToken = null;
                 const settle = payload => {
                     if (loadToken !== null && payload.token !== loadToken) return;
@@ -1123,13 +1127,14 @@ class JSEditor {
                 try {
                     loadToken = blocks.loadNewBlocks(blockList);
                 } catch (e) {
-                    settle({ firstBlock: next, error: e });
+                    settle({ firstBlock: next, endBlock: blocks.blockList.length, error: e });
                 }
             });
             const loaded = [...blockList.keys()]
                 .map(i => firstBlock + i)
-                .filter(blk => this._isCodeStack(blk));
+                .filter(blk => blk < endBlock && this._isCodeStack(blk));
 
+            blocks.trashStacks.push(...replaced);
             if (error) {
                 // Put the stacks back as they were, so trying again finds them.
                 await this._trashStacks(loaded);
@@ -1138,7 +1143,8 @@ class JSEditor {
                 }
                 throw error;
             }
-            this._codeStacks = this._trackStacks(loaded);
+            JSGenerate.run();
+            this._codeStacks = new Map(loaded.map(blk => [blk, JSGenerate.stackASTs.get(blk)]));
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1157,7 +1163,7 @@ class JSEditor {
     _generateCode() {
         JSGenerate.run(true);
         this._code = JSGenerate.code;
-        this._codeStacks = this._trackStacks(JSGenerate.convertedStacks);
+        this._codeStacks = JSGenerate.stackASTs;
         this._skippedStacks = JSGenerate.skippedStacks;
         this._actionNames = JSGenerate.actionIdentifiers;
         this._jar.updateCode(this._code);
@@ -1198,29 +1204,16 @@ class JSEditor {
     }
 
     /**
-     * Records the blocks of each stack, to tell later whether a stack has changed.
-     *
-     * @param {Number[]} stacks - top blocks of the stacks
-     * @returns {Map<Number, String>} blocks of each stack by its top block
-     */
-    _trackStacks(stacks) {
-        const { blocks } = this.activity;
-        return new Map(
-            stacks.map(blk => {
-                blocks.findDragGroup(blk);
-                return [blk, blocks.dragGroup.join()];
-            })
-        );
-    }
-
-    /**
-     * Trashes stacks, but not the loose calls that trashing an action takes along.
+     * Trashes stacks, but not the loose calls that trashing an action takes along. The stacks
+     * are kept out of Undo and out of the user's trash, which drops its oldest stacks past a
+     * limit.
      *
      * @param {Number[]} stacks - top blocks of the stacks
      * @returns {Promise<void>} resolves once their actions have left the palette
      */
     _trashStacks(stacks) {
         const { blocks } = this.activity;
+        const actions = stacks.filter(blk => blocks.blockList[blk].name === "action").length;
         const inStacks = new Set(
             stacks.flatMap(blk => {
                 blocks.findDragGroup(blk);
@@ -1230,20 +1223,18 @@ class JSEditor {
         const others = blocks.blockList.filter(
             block => block && !block.trash && !inStacks.has(block.blockIndex)
         );
+        const userTrash = blocks.trashStacks.splice(0);
         for (const blk of stacks) {
-            blocks.sendStackToTrash(blocks.blockList[blk]);
+            blocks.sendStackToTrash(blocks.blockList[blk], false);
+            blocks.trashStacks.length = 0;
         }
+        blocks.trashStacks.push(...userTrash);
         for (const block of others.filter(block => block.trash)) {
             block.trash = false;
             block.show();
         }
         // A trashed action leaves the palette late, so a namesake loads after that.
-        return new Promise(resolve =>
-            setTimeout(
-                resolve,
-                100 * stacks.filter(blk => blocks.blockList[blk].name === "action").length
-            )
-        );
+        return new Promise(resolve => setTimeout(resolve, 100 * actions));
     }
 
     /**

@@ -232,6 +232,46 @@ describe("JSGenerate Class", () => {
             { blk: 12, name: null, error: 'CALLS "verse" WHICH IS KEPT AS BLOCKS' }
         ]);
         expect(JSGenerate.AST.body).toHaveLength(2);
+        expect([...JSGenerate.stackASTs.keys()]).toEqual([9, 20]);
+        expect(JSGenerate.stackASTs.get(20)).toBe(
+            JSON.stringify({ type: "Mouse", body: [call("bridge")] })
+        );
+        ASTUtils.getMethodAST.mockReset();
+        ASTUtils.getMouseAST.mockReset();
+    });
+
+    test("should keep a stack that runs a left out action on each note as blocks", () => {
+        const onEveryNote = name => ({
+            type: "CallExpression",
+            callee: {
+                type: "MemberExpression",
+                object: { type: "Identifier", name: "mouse" },
+                property: { type: "Identifier", name: "onEveryNoteDo" }
+            },
+            arguments: [{ type: "Literal", value: name }]
+        });
+        JSGenerate.actionBlocks = [0];
+        JSGenerate.actionTrees = [[]];
+        JSGenerate.actionNames = ["chorus"];
+        JSGenerate.startBlocks = [12, 20];
+        JSGenerate.startTrees = [[], []];
+
+        ASTUtils.getMethodAST.mockImplementation(() => {
+            throw new Error('CANNOT PROCESS "duplicatenotes" BLOCK');
+        });
+        ASTUtils.getMouseAST
+            .mockReturnValueOnce({ type: "Mouse", body: [onEveryNote("chorus")] })
+            .mockReturnValueOnce({ type: "Mouse", body: [onEveryNote("verse")] });
+        astring.generate.mockReturnValue("code");
+
+        JSGenerate.generateCode();
+
+        expect(JSGenerate.convertedStacks).toEqual([20]);
+        expect(JSGenerate.skippedStacks[1]).toEqual({
+            blk: 12,
+            name: null,
+            error: 'CALLS "chorus" WHICH IS KEPT AS BLOCKS'
+        });
         ASTUtils.getMethodAST.mockReset();
         ASTUtils.getMouseAST.mockReset();
     });
