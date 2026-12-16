@@ -453,6 +453,37 @@ describe("CallGraphAnalyzer", () => {
         expect(node.duplicateBlockIds).toContain(10);
     });
 
+    // 17e. Every duplicate is empty, so none of them registers a runnable Action
+    test("17e. keeps the last duplicate incomplete when every definition is empty", () => {
+        const blocks = [
+            // Three "chorus" definitions, none with a body. Logo.runLogoCommands
+            // skips empty bodies, so no runnable Action is registered for the name.
+            { id: 10, name: "action", connections: [null, 11, null], trash: false },
+            { id: 11, name: "text", value: "chorus", connections: [10], trash: false },
+
+            { id: 20, name: "action", connections: [null, 21, null], trash: false },
+            { id: 21, name: "text", value: "chorus", connections: [20], trash: false },
+
+            { id: 30, name: "action", connections: [null, 31, null], trash: false },
+            { id: 31, name: "text", value: "chorus", connections: [30], trash: false }
+        ];
+
+        const result = CallGraphAnalyzer.analyze(blocks, { includeRoots: false });
+        expect(result.summary.totalActions).toBe(1);
+        expect(result.summary.duplicateActionsCount).toBe(1);
+
+        // The fallback keeps the last definition, which is what the runtime
+        // would have reached last, but it still has no body.
+        const node = result.nodes.find(n => n.id === "action:chorus");
+        expect(node.blockId).toBe(30);
+        expect(node.isIncomplete).toBe(true);
+        expect(node.duplicateBlockIds).toEqual(expect.arrayContaining([10, 20]));
+
+        // No body means no outgoing calls, and nothing is reported as missing.
+        expect(result.edges.filter(edge => edge.source === "action:chorus")).toHaveLength(0);
+        expect(result.summary.missingTargetsCount).toBe(0);
+    });
+
     // 18. Large workspace behavior
     test("18. efficiently analyzes a large workspace with 60 blocks", () => {
         const blocks = [];
