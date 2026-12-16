@@ -250,7 +250,9 @@ describe("ServerInterface", () => {
                 expect.objectContaining({
                     repoName: "123",
                     like: true
-                })
+                }),
+                "POST",
+                true
             );
             expect(callback).toHaveBeenCalledWith({ success: true, likes: 1 });
         });
@@ -372,7 +374,10 @@ describe("ServerInterface", () => {
     });
 
     describe("endpoint methods", () => {
-        it("aborts a stalled visibility request and reports failure", async () => {
+        it.each([
+            ["visibility", "PUT", "VISIBILITY_UPDATE_FAILED"],
+            ["like", "POST", "LIKE_FAILED"]
+        ])("aborts a stalled %s request and reports failure", async (action, method, error) => {
             jest.useFakeTimers();
             server.getKey = jest.fn().mockReturnValue("owner-key");
             const callback = jest.fn();
@@ -387,15 +392,18 @@ describe("ServerInterface", () => {
             );
 
             try {
-                const request = server.toggleProjectVisibility("project", false, callback);
+                const request =
+                    action === "like"
+                        ? server.likeProject("project", true, callback)
+                        : server.toggleProjectVisibility("project", false, callback);
                 jest.advanceTimersByTime(server.RequestTimeout);
                 await request;
 
-                expect(global.fetch.mock.calls[0][1].method).toBe("PUT");
+                expect(global.fetch.mock.calls[0][1].method).toBe(method);
                 expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
                 expect(callback).toHaveBeenCalledWith({
                     success: false,
-                    error: "VISIBILITY_UPDATE_FAILED"
+                    error
                 });
             } finally {
                 global.fetch = originalFetch;
@@ -515,6 +523,38 @@ describe("ServerInterface", () => {
             );
             expect(server._get).not.toHaveBeenCalledWith(expect.stringContaining("&topic="));
             expect(callback).toHaveBeenCalled();
+        });
+
+        it.each(["2026-10-01T10:00:00Z", null, undefined])(
+            "keeps newer cached metadata and its version when an overlap returns %s",
+            updatedAt => {
+                const fresh = {
+                    ProjectLastUpdated: "2026-10-01T12:00:00Z",
+                    ProjectName: "New title",
+                    ProjectData: "new blocks"
+                };
+                mockPlanet.GlobalPlanet = { cache: { song: fresh } };
+                const result = server._normaliseProjectList({
+                    data: [{ repoName: "song", projectName: "Old title", updatedAt }]
+                });
+                expect(mockPlanet.GlobalPlanet.cache.song).toBe(fresh);
+                expect(result.data).toEqual([["song", fresh.ProjectLastUpdated]]);
+            }
+        );
+
+        it("uses the newest version for both rows when two pages overlap", () => {
+            mockPlanet.GlobalPlanet = { cache: {} };
+            const result = server._normaliseProjectList({
+                data: [
+                    { repoName: "song", updatedAt: 3 },
+                    { repoName: "song", updatedAt: 2 }
+                ]
+            });
+            expect(result.data).toEqual([
+                ["song", 3],
+                ["song", 3]
+            ]);
+            expect(mockPlanet.GlobalPlanet.cache.song.ProjectLastUpdated).toBe(3);
         });
 
         it("should pre-populate GlobalPlanet.cache and overwrite when updatedAt changes", () => {
@@ -654,8 +694,107 @@ describe("ServerInterface", () => {
     });
 
     describe("updated gallery", () => {
+        it("rejects a late pre-edit download and bypasses stale unversioned data", async () => {
+            mockPlanet.GlobalPlanet = { cache: { repo: { ProjectLastUpdated: "v1" } } };
+            let respond;
+            let started;
+            const fetching = new Promise(resolve => {
+                started = resolve;
+            });
+            jest.spyOn(server, "_get")
+                .mockImplementationOnce(() => {
+                    started();
+                    return new Promise(resolve => {
+                        respond = resolve;
+                    });
+                })
+                .mockResolvedValueOnce({ content: "fresh" });
+            const first = jest.fn();
+            const pending = server.downloadProject("repo", first);
+            await fetching;
+            await server.refreshProjectGallery("repo");
+            respond({ content: "obsolete" });
+            await pending;
+            expect(first).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+            expect(mockCacheManager.cacheProject).toHaveBeenCalledTimes(1);
+            expect(mockCacheManager.cacheProject).toHaveBeenCalledWith("repo", null);
+
+            mockCacheManager.getProject.mockResolvedValue("obsolete");
+            const second = jest.fn();
+            await server.downloadProject("repo", second);
+            expect(second).toHaveBeenCalledWith({ success: true, data: "fresh" });
+            expect(mockCacheManager.getProject).toHaveBeenCalledTimes(1);
+        });
+
+        afterEach(() => {
+            document.getElementById("global-projects")?.remove();
+        });
+
+        it("keeps an edit successful when the gallery was removed during offline startup", async () => {
+            mockPlanet.GlobalPlanet = { cache: { repo: {} }, refreshProjects: jest.fn() };
+            jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            const callback = jest.fn();
+            await server.editProject("repo", "key", [], "Update", callback);
+            expect(callback).toHaveBeenCalledWith({ success: true });
+            expect(mockPlanet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
+            expect(mockCacheManager.deleteMetadata).toHaveBeenCalledWith("repo");
+        });
+
+        it("does not report a failed save when gallery rendering throws", async () => {
+            document.body.innerHTML = '<div id="global-projects"></div>';
+            mockPlanet.GlobalPlanet = {
+                cache: {},
+                refreshProjects: jest.fn(() => {
+                    throw new Error("Gallery unavailable");
+                })
+            };
+            jest.spyOn(server, "_post").mockResolvedValue({ success: true });
+            const callback = jest.fn();
+            await server.editProject("repo", "key", [], "Update", callback);
+            expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledTimes(1);
+            expect(callback).toHaveBeenCalledWith({ success: true });
+        });
+
+        it("waits for metadata invalidation before refreshing a toolbar edit", async () => {
+            document.body.innerHTML = '<div id="global-projects"></div>';
+            const repo = {
+                ProjectName: "Song",
+                ProjectImage: "cover.png",
+                ProjectData: "old blocks",
+                ProjectLastUpdated: "old"
+            };
+            mockPlanet.GlobalPlanet = { cache: { repo }, refreshProjects: jest.fn() };
+            let finish;
+            mockCacheManager.deleteMetadata.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        finish = resolve;
+                    })
+            );
+            server.cacheInitialized = true;
+            const pending = server.refreshProjectGallery("repo");
+            await Promise.resolve();
+            expect(mockCacheManager.deleteMetadata).toHaveBeenCalledWith("repo");
+            expect(mockPlanet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
+            finish(true);
+            await pending;
+            expect(mockPlanet.GlobalPlanet.cache.repo).toMatchObject({
+                ProjectName: "Song",
+                ProjectImage: "cover.png",
+                ProjectData: null,
+                ProjectLastUpdated: null
+            });
+            expect(mockPlanet.GlobalPlanet.cache.repo).not.toBe(repo);
+            expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledWith({
+                preserveCards: true
+            });
+            expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
+        });
+
         it.each([
             ["RECENT", "updatedAt"],
+            ["CREATED", "createdAt"],
             ["LIKED", "likes"],
             ["DOWNLOADED", "downloads"],
             ["ALPHABETICAL", "projectName"]
@@ -730,6 +869,7 @@ describe("ServerInterface", () => {
         });
 
         it.each([true, false])("refreshes only after a successful edit (%s)", async success => {
+            document.body.innerHTML = '<div id="global-projects"></div>';
             const cached = { ProjectLastUpdated: "old" };
             mockPlanet.GlobalPlanet = { cache: { repo: cached }, refreshProjects: jest.fn() };
             jest.spyOn(server, "_post").mockResolvedValue(
@@ -744,10 +884,12 @@ describe("ServerInterface", () => {
             );
             expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success }));
             if (success) {
-                expect(mockPlanet.GlobalPlanet.cache.repo).toBeUndefined();
+                expect(mockPlanet.GlobalPlanet.cache.repo.ProjectData).toBeNull();
                 expect(mockPlanet.GlobalPlanet.refreshProjects).toHaveBeenCalledTimes(1);
                 expect(mockCacheManager.cacheProject).toHaveBeenCalledWith("repo", null);
+                expect(mockCacheManager.deleteMetadata).toHaveBeenCalledWith("repo");
             } else {
+                expect(mockCacheManager.deleteMetadata).not.toHaveBeenCalled();
                 expect(mockPlanet.GlobalPlanet.cache.repo).toBe(cached);
                 expect(mockPlanet.GlobalPlanet.refreshProjects).not.toHaveBeenCalled();
             }

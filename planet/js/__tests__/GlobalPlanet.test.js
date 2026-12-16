@@ -167,6 +167,70 @@ describe("GlobalPlanet", () => {
     });
 
     describe("refreshProjects", () => {
+        it.each([true, false])("restores pagination after overlapping refreshes (%s)", more => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 48;
+            gp.loadButtonShown = more;
+            gp.refreshProjects({ preserveCards: true });
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            calls[0][4]({ success: true, data: [] });
+            expect(gp.loadButtonShown).toBe(more);
+            expect(gp.cards[0].id).toBe("saved");
+            expect(gp.index).toBe(48);
+        });
+
+        it("allows retrying a page interrupted by a failed background refresh", () => {
+            gp.cards = [{ id: "saved", cleanup: jest.fn() }];
+            gp.index = 24;
+            gp.loadMoreProjects();
+            gp.refreshProjects({ preserveCards: true });
+            const calls = mockPlanet.ServerInterface.downloadProjectList.mock.calls;
+            calls[1][4]({ success: false });
+            expect(gp.loadButtonShown).toBe(true);
+            gp.loadMoreProjects();
+            expect(calls[2].slice(2, 4)).toEqual([24, 49]);
+        });
+
+        it.each(["", "drums"])("keeps loaded pages if an edit refresh fails (%s)", query => {
+            gp.oldSearchString = query;
+            gp.index = 48;
+            gp.loadButtonShown = true;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            const grid = document.getElementById("global-projects");
+            grid.textContent = "Saved song";
+            gp.refreshProjects({ preserveCards: true });
+            const api = mockPlanet.ServerInterface;
+            const request = query ? api.searchProjects : api.downloadProjectList;
+            expect(request.mock.calls[0].slice(2, 4)).toEqual([0, 25]);
+            expect(grid.textContent).toBe("Saved song");
+            request.mock.calls[0][4]({ success: false });
+            expect(gp.cards).toEqual([card]);
+            expect(card.cleanup).not.toHaveBeenCalled();
+            expect(grid.textContent).toBe("Saved song");
+            expect(gp.index).toBe(48);
+            expect(gp.loadButtonShown).toBe(true);
+            expect(document.getElementById("global-load").style.display).toBe("none");
+        });
+
+        it("replaces the previous pages only when the new first page arrives", () => {
+            gp.index = 48;
+            const card = { id: "saved", cleanup: jest.fn() };
+            gp.cards = [card];
+            gp.refreshProjects({ preserveCards: true });
+            expect(card.cleanup).not.toHaveBeenCalled();
+            gp.cache.updated = { ProjectLastUpdated: 3 };
+            mockPlanet.ServerInterface.downloadProjectList.mock.calls[0][4]({
+                success: true,
+                data: [["updated", 3]]
+            });
+            expect(card.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards.map(item => item.id)).toEqual(["updated"]);
+            expect(gp.index).toBe(gp.page);
+        });
+
         it("should reset index and clean up existing cards", () => {
             gp.index = 50;
             gp.cards = [{ cleanup: jest.fn() }];
@@ -234,6 +298,41 @@ describe("GlobalPlanet", () => {
     });
 
     describe("render", () => {
+        it("refetches stale display metadata for an owned project without a timestamp", () => {
+            gp.searchMode = "USER_PROJECTS";
+            gp.cache.repo = { visible: 1, ProjectLastUpdated: null, metadataStale: true };
+            gp.addProjects([["repo", null]]);
+            expect(mockPlanet.ServerInterface.getProjectDetails).toHaveBeenCalledWith(
+                "repo",
+                expect.any(Function)
+            );
+        });
+
+        it("replaces an overlapping card in place only for a newer version", () => {
+            gp.cache = { repo: { ProjectLastUpdated: 2 }, other: {} };
+            gp.render([
+                ["repo", 2],
+                ["other", 1]
+            ]);
+            const [original, other] = gp.cards;
+            original.ProjectData = gp.cache.repo;
+            original.element = document.createElement("div");
+            gp.render([["repo", 2]]);
+            expect(original.cleanup).not.toHaveBeenCalled();
+            gp.cache.repo = { ProjectLastUpdated: 3 };
+            gp.render([["repo", 3]]);
+            expect(original.cleanup).toHaveBeenCalledTimes(1);
+            expect(gp.cards).toHaveLength(2);
+            expect(gp.cards[1]).toBe(other);
+            const replacement = gp.cards[0];
+            expect(replacement.init).toHaveBeenCalledWith("repo");
+            expect(replacement.render).toHaveBeenCalledWith(original.element);
+            replacement.ProjectData = gp.cache.repo;
+            gp.cache.repo = { ProjectLastUpdated: 1 };
+            gp.render([["repo", 1]]);
+            expect(gp.cards[0]).toBe(replacement);
+        });
+
         it("keeps backend order and removes duplicates within and across pages", () => {
             gp.cache = { older: {}, newer: {}, third: {} };
             gp.render([

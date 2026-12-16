@@ -44,9 +44,11 @@ class GlobalPlanet {
         this.page = 24;
         this.sortBy = null;
         this.cache = {};
+        this.pendingLikes = new Set();
         this.loadCount = 0;
         this.cards = [];
         this.loadButtonShown = true;
+        this._morePending = false;
         this.searching = false;
         this.searchString = "";
         this.oldSearchString = "";
@@ -126,31 +128,48 @@ class GlobalPlanet {
         this.refreshProjects();
     }
 
-    refreshProjects() {
+    refreshProjects({ preserveCards = false } = {}) {
         const Planet = this.Planet;
         const requestId = ++this._requestId;
-
-        this.index = 0;
-        this._cleanupCards();
-        document.getElementById("global-projects").innerHTML = "";
+        const keepExisting = preserveCards && this.cards.length > 0;
+        const hadMore = this.loadButtonShown || this._morePending;
+        const reset = () => {
+            this.index = 0;
+            this._cleanupCards();
+            document.getElementById("global-projects").innerHTML = "";
+        };
+        if (!keepExisting) reset();
         this.showLoading();
-        this.hideLoadMore();
+        this.hideLoadMore(keepExisting && hadMore);
 
+        const onPage = data => {
+            if (requestId !== this._requestId) return;
+            this._morePending = false;
+            if (keepExisting) {
+                if (!data.success) {
+                    this.hideLoading();
+                    if (hadMore) this.showLoadMore();
+                    return;
+                }
+                reset();
+            }
+            this.afterRefreshProjects(data, requestId);
+        };
         if (this.oldSearchString !== "") {
             Planet.ServerInterface.searchProjects(
                 this.oldSearchString,
                 this.sortBy,
-                this.index,
-                this.index + this.page + 1,
-                data => this.afterRefreshProjects(data, requestId)
+                0,
+                this.page + 1,
+                onPage
             );
         } else {
             Planet.ServerInterface.downloadProjectList(
                 this.searchMode,
                 this.sortBy,
-                this.index,
-                this.index + this.page + 1,
-                data => this.afterRefreshProjects(data, requestId)
+                0,
+                this.page + 1,
+                onPage
             );
         }
     }
@@ -160,7 +179,7 @@ class GlobalPlanet {
         const requestId = this._requestId;
 
         this.showLoading();
-        this.hideLoadMore();
+        this.hideLoadMore(true);
 
         if (this.oldSearchString !== "") {
             Planet.ServerInterface.searchProjects(
@@ -244,6 +263,7 @@ class GlobalPlanet {
             if (this.cache.hasOwnProperty(data[i][0])) {
                 const visibility = Number(this.cache[data[i][0]].visible);
                 if (
+                    this.cache[data[i][0]].metadataStale ||
                     (this.searchMode === "USER_PROJECTS" && visibility !== 0 && visibility !== 1) ||
                     this.cache[data[i][0]].ProjectLastUpdated !== data[i][1]
                 )
@@ -432,11 +452,25 @@ class GlobalPlanet {
             });
         }
 
-        const renderedIds = new Set(this.cards.map(card => card.id));
+        const renderedIds = new Map(this.cards.map((card, index) => [card.id, index]));
         data = data.filter(([repoName]) => {
-            if (renderedIds.has(repoName)) return false;
-            renderedIds.add(repoName);
-            return true;
+            if (!renderedIds.has(repoName)) {
+                renderedIds.set(repoName, null);
+                return true;
+            }
+            const index = renderedIds.get(repoName);
+            if (index === null) return false;
+            const card = this.cards[index];
+            const updatedAt = this.cache[repoName]?.ProjectLastUpdated;
+            const previous = card.ProjectData?.ProjectLastUpdated;
+            if (updatedAt && (!previous || updatedAt > previous)) {
+                const replacement = new GlobalCard(this.Planet);
+                replacement.init(repoName);
+                card.cleanup();
+                replacement.render(card.element);
+                this.cards[index] = replacement;
+            }
+            return false;
         });
 
         if (data.length === 0) {
@@ -445,6 +479,7 @@ class GlobalPlanet {
                 this.afterAddProjects();
                 if (requestId === this._requestId) this.loadMoreProjects();
             } else {
+                this.hideLoadMore();
                 if (this.cards.length === 0) {
                     if (this.batchHasOfflineError) this.throwOfflineError();
                     else this.throwNoProjectsError();
@@ -528,13 +563,15 @@ class GlobalPlanet {
         document.getElementById("global-load").style.display = "block";
     }
 
-    hideLoadMore() {
+    hideLoadMore(temporary = false) {
+        this._morePending = temporary;
         document.getElementById("load-more-projects").style.display = "none";
         this.loadButtonShown = false;
         this._detachScrollObserver();
     }
 
     showLoadMore() {
+        this._morePending = false;
         const l = document.getElementById("load-more-projects");
         if (l) {
             l.style.display = "block";
