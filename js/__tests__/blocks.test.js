@@ -3077,6 +3077,65 @@ describe("Blocks Foundation", () => {
                     expect(arg1.connections[0]).toBe(0);
                 });
 
+                it("updates ordinary move Redo source dock metadata after a skipped growth insertion removes its recorded slot", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3],
+                        argClampSlots: [1, 2]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 0, 0);
+                    const arg0 = makeArg(2, 1, 1, 0, 0, 40);
+                    const arg1 = makeArg(3, 2, 2, 0, 0, 80);
+                    const argA = makeArg(4, 99, 3, null, 0, 40);
+                    blocks.blockList = [clamp, blockName, arg0, arg1, argA];
+                    setupRealArgClampDocking();
+
+                    // Action 1: growth insert argA onto arg0 (slot 2) -> arg1 shifts from slot 3 to slot 4
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(4);
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+
+                    // Action 2: ordinary move drags arg1 out of slot 4 to loose canvas
+                    blocks.dragStartX = arg1.container.x;
+                    blocks.dragStartY = arg1.container.y;
+                    arg1.container = { x: 400, y: 400 };
+                    await blocks.blockMoved(3);
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, null]);
+                    expect(arg1.connections[0]).toBeNull();
+                    expect(blocks.actionHistory[1].argClampInsert).toBeUndefined();
+                    expect(blocks.actionHistory[1].from).toEqual({ parent: 0, slot: 4 });
+
+                    // Undo both -> clamp shrinks back to 4 connections (slot 4 removed; arg1 at slot 3)
+                    await blocks.undoAction();
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(arg1.connections[0]).toBe(0);
+
+                    // Action 1 becomes permanently invalid -> Redo 1 discards it
+                    blocks.blockList[4] = null;
+                    await blocks.redoAction();
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    // Redo 2 replays the ordinary move and refreshes source dock to actual slot 3
+                    await blocks.redoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, null]);
+                    expect(arg1.connections[0]).toBeNull();
+                    expect(arg1.container).toEqual({ x: 400, y: 400 });
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.actionHistory[0].from).toEqual({ parent: 0, slot: 3 });
+
+                    // Undo Action 2 re-docks arg1 into its actual pre-Redo slot 3 instead of missing slot 4
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3]);
+                    expect(clamp.argClampSlots).toEqual([1, 2]);
+                    expect(arg1.connections[0]).toBe(0);
+                });
+
                 it("does not push a failed palette arg-clamp Redo onto actionHistory or leave the block untrashed", async () => {
                     const clamp = makeArgClamp({
                         name: "makeblock",
@@ -3117,6 +3176,82 @@ describe("Blocks Foundation", () => {
                         expect(fromPalette.trash).toBe(true);
                         expect(fromPalette.connections[0]).toBeNull();
                         expect(blocks.activity._restoreTrashById).not.toHaveBeenCalled();
+                    });
+                });
+
+                it("does not record an ordinary move Redo as succeeded when a skipped palette restore leaves the block in Trash", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    clamp.container = { x: 400, y: 0 };
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    blocks.blockList = [clamp, blockName, arg0, arg1];
+
+                    await withPaletteTestEnv([4], async palette => {
+                        // Action 1: palette-origin arg-clamp insert creates block 4 at slot 3
+                        palette._makeBlockFromProtoblock(
+                            { name: "number", defaults: [99] },
+                            true,
+                            "number",
+                            null,
+                            400,
+                            40
+                        );
+                        const fromPalette = blocks.blockList[4];
+                        expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+
+                        // Action 2: ordinary move drags block 4 out to loose canvas
+                        blocks.dragStartX = fromPalette.container.x;
+                        blocks.dragStartY = fromPalette.container.y;
+                        fromPalette.container = { x: 800, y: 400 };
+                        await blocks.blockMoved(4);
+                        expect(fromPalette.connections[0]).toBeNull();
+                        expect(blocks.actionHistory).toHaveLength(2);
+                        expect(blocks.actionHistory[1].type).toBe("move");
+                        expect(blocks.actionHistory[1].argClampInsert).toBeUndefined();
+
+                        // Undo both -> block 4 returns to Trash
+                        await blocks.undoAction();
+                        await blocks.undoAction();
+                        expect(fromPalette.trash).toBe(true);
+                        expect(blocks.actionHistory).toHaveLength(0);
+                        expect(blocks.redoActionHistory).toHaveLength(2);
+
+                        // Action 1 becomes permanently invalid -> Redo 1 drops it, leaving block 4 in Trash
+                        clamp.connections[2] = null;
+                        await blocks.redoAction();
+                        expect(blocks.actionHistory).toHaveLength(0);
+                        expect(blocks.redoActionHistory).toHaveLength(1);
+                        expect(fromPalette.trash).toBe(true);
+
+                        // Redo 2 must not succeed or move the trashed block
+                        blocks.moveBlock.mockClear();
+                        blocks.activity.textMsg.mockClear();
+                        await blocks.redoAction();
+                        expect(blocks.actionHistory).toHaveLength(0);
+                        expect(blocks.redoActionHistory).toHaveLength(1);
+                        expect(fromPalette.trash).toBe(true);
+                        expect(blocks.moveBlock).not.toHaveBeenCalled();
+                        expect(blocks.activity.textMsg).toHaveBeenCalledTimes(1);
+                        expect(blocks.activity.textMsg).toHaveBeenCalledWith(
+                            "Cannot redo right now: target block is unavailable.",
+                            3000
+                        );
+
+                        // Restoring block 4 from Trash allows the queued move Redo to succeed
+                        blocks.activity._restoreTrashById(4);
+                        expect(fromPalette.trash).toBe(false);
+                        await blocks.redoAction();
+                        expect(blocks.actionHistory).toHaveLength(1);
+                        expect(blocks.redoActionHistory).toHaveLength(0);
+                        expect(fromPalette.container).toEqual({ x: 800, y: 400 });
+                        expect(blocks.actionHistory[0].from).toEqual({ parent: null, slot: null });
                     });
                 });
             });

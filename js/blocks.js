@@ -8889,7 +8889,44 @@ class Blocks {
                         }
                     }
                 } else {
-                    await this._moveStack(action, action.to, action.newX, action.newY);
+                    const movedBlockBefore = this.blockList[action.blockId];
+                    if (!movedBlockBefore) {
+                        redoFailure = "permanent";
+                    } else if (movedBlockBefore.trash) {
+                        redoFailure = "temporary";
+                    } else {
+                        const parent = movedBlockBefore.connections
+                            ? movedBlockBefore.connections[0]
+                            : null;
+                        const parentBlock =
+                            parent !== null && parent !== undefined ? this.blockList[parent] : null;
+                        const slot =
+                            parent !== null &&
+                            parent !== undefined &&
+                            parentBlock &&
+                            parentBlock.connections
+                                ? parentBlock.connections.indexOf(action.blockId)
+                                : null;
+                        const actualFrom =
+                            parent === null || parent === undefined
+                                ? { parent: null, slot: null }
+                                : slot >= 0
+                                  ? { parent, slot }
+                                  : action.from;
+                        const actualOldX = movedBlockBefore.container
+                            ? movedBlockBefore.container.x
+                            : action.oldX;
+                        const actualOldY = movedBlockBefore.container
+                            ? movedBlockBefore.container.y
+                            : action.oldY;
+                        await this._moveStack(action, action.to, action.newX, action.newY);
+                        actionToPush = {
+                            ...action,
+                            from: actualFrom,
+                            oldX: actualOldX,
+                            oldY: actualOldY
+                        };
+                    }
                 }
                 if (redoFailure === null) {
                     this.activity.refreshCanvas();
