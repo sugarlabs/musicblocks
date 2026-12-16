@@ -880,6 +880,45 @@ describe("_create2Ddrag", () => {
 
                 expect(sc.selectedBlocks).toEqual([block]);
                 expect(sc.selectionArea.style.display).toBe("none");
+                expect(sc.selectionModeOn).toBe(true);
+                expect(activity.blocks.setSelection).toHaveBeenCalledWith(true);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        test("preserves selection mode when the frame runs before mouseup", () => {
+            jest.useFakeTimers();
+
+            try {
+                const rafCallbacks = [];
+                global.requestAnimationFrame = jest.fn(cb => rafCallbacks.push(cb));
+
+                const activity = makeActivity();
+                setupSelectionController(activity);
+                const sc = activity.selectionController;
+                const block = makeBlock({ x: 20, y: 20 });
+
+                activity.blocks.blockList = [block];
+                activity._create2Ddrag();
+
+                sc.isSelecting = true;
+                sc.isDragging = true;
+                sc.startX = 10;
+                sc.startY = 10;
+
+                activity._listeners.mousemove[0]({
+                    clientX: 50,
+                    clientY: 50
+                });
+
+                rafCallbacks[0]();
+                activity._listeners.mouseup[0]({});
+
+                expect(sc.selectedBlocks).toEqual([block]);
+                expect(sc.selectionArea.style.display).toBe("none");
+                expect(sc.selectionModeOn).toBe(true);
+                expect(activity.blocks.setSelection).toHaveBeenCalledWith(true);
             } finally {
                 jest.useRealTimers();
             }

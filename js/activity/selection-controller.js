@@ -131,7 +131,7 @@ class SelectionController {
                     !activity.turtles.running()
                 ) {
                     this._dragSelectRafPending = true;
-                    const updateSelection = (finalize = false) => {
+                    const updateSelection = () => {
                         if (pendingSelectionUpdate !== updateSelection) return;
                         pendingSelectionUpdate = null;
                         this._dragSelectRafPending = false;
@@ -139,12 +139,6 @@ class SelectionController {
                         this.setSelectionMode(true);
                         this.drawSelectionArea();
                         this.selectedBlocks = this.selectBlocksInDragArea();
-
-                        if (finalize && !this.selectionModeOn) {
-                            const selectedBlocks = this.selectedBlocks;
-                            this.setSelectionMode(true);
-                            this.selectedBlocks = selectedBlocks;
-                        }
 
                         this.unhighlightSelectedBlocks(true, true);
                         activity.blocks.setSelectedBlocks(this.selectedBlocks);
@@ -160,9 +154,20 @@ class SelectionController {
             if (!this.isSelecting) return;
 
             // Apply the last pending selection before clearing the drag coordinates.
-            if (this.isDragging && pendingSelectionUpdate) {
-                pendingSelectionUpdate(true);
+            if (this.isDragging) {
+                if (pendingSelectionUpdate) {
+                    pendingSelectionUpdate();
+                }
+
+                if (this.selectedBlocks.length > 0 && !this.selectionModeOn) {
+                    const selectedBlocks = this.selectedBlocks;
+                    this.setSelectionMode(true);
+                    this.selectedBlocks = selectedBlocks;
+                }
             }
+
+            pendingSelectionUpdate = null;
+            this._dragSelectRafPending = false;
 
             this.isDragging = false;
             this.selectionArea.style.display = "none";
