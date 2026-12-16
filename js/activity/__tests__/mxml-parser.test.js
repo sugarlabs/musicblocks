@@ -1400,6 +1400,32 @@ describe("Test 12: Tempo", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it("keeps quarter notes and tempo aligned after a divisions change in voice two", async () => {
+        const note = (voice, duration) =>
+            `<note><rest/><duration>${duration}</duration><voice>${voice}</voice></note>`;
+        const xml =
+            '<score-partwise><part id="P1"><measure number="1">' +
+            "<attributes><divisions>4</divisions></attributes>" +
+            note(1, 4).repeat(2) +
+            "<backup><duration>8</duration></backup>" +
+            note(2, 4) +
+            "<attributes><divisions>8</divisions></attributes>" +
+            note(2, 8) +
+            '</measure><measure number="2">' +
+            note(1, 8) +
+            '<sound tempo="90"/>' +
+            note(1, 8) +
+            "<backup><duration>16</duration></backup>" +
+            note(2, 8).repeat(2) +
+            "</measure></part></score-partwise>";
+        const { blocks } = await parseAndCapture(xml);
+        expect(noteValues(blocks).map(([n, d]) => n / d)).toEqual(Array(8).fill(0.25));
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const changes = blocks.filter(b => blockName(b) === "setbpm3");
+        expect(changes).toHaveLength(2);
+        changes.forEach((change, i) => expect(notes[4 * i + 3][4][0]).toBe(change[0] + 5));
+    });
+
     it("applies divisions from their position in the measure and carries them forward", async () => {
         const pitch = (step, duration) =>
             `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${duration}</duration></note>`;
