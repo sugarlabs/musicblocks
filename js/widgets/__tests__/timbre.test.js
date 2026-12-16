@@ -879,6 +879,26 @@ describe("TimbreWidget", () => {
             );
         });
 
+        test("_updateFilters syncs frequency slider value, readout span, and aria-valuetext", () => {
+            jest.spyOn(timbre, "_update").mockImplementation();
+            const filterButtonCell = jsdomDocument.createElement("div");
+            filterButtonCell.id = "filterButtonCell";
+            jsdomDocument.body.appendChild(filterButtonCell);
+            timbre.fil = [1];
+            timbre.filterParams = ["lowpass", -12, 392];
+            timbre._filter();
+
+            instrumentsFilters[0][timbre.instrumentName] = [
+                { filterType: "highpass", filterRolloff: -24, filterFrequency: 880 }
+            ];
+            timbre._updateFilters();
+
+            const freqSlider = jsdomDocument.getElementById("myRangeF0");
+            expect(freqSlider.value).toBe("880");
+            expect(freqSlider.getAttribute("aria-valuetext")).toBe("880");
+            expect(jsdomDocument.getElementById("myspanF0").textContent).toBe("880");
+        });
+
         test("effects panel binds clickable radio labels and formats live slider readouts on input", () => {
             timbre.tremoloEffect = [1];
             timbre.tremoloParams = [10, 50];
@@ -916,6 +936,38 @@ describe("TimbreWidget", () => {
             );
             expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/8");
             expect(rateSlider.getAttribute("aria-valuetext")).toBe("1/8");
+        });
+
+        test("effects panel initializes Vibrato defaults with aria-valuetext 5 and 1/16 when no vibrato block exists", async () => {
+            const originalDelayExecution = global.delayExecution;
+            global.delayExecution = jest.fn(() => Promise.resolve());
+            timbre.blockNo = 0;
+            timbre.activity = {
+                blocks: {
+                    blockList: [{ connections: [null, null, 0] }],
+                    loadNewBlocks: jest.fn()
+                },
+                logo: { synth: { createSynth: jest.fn() } }
+            };
+            timbre.clampConnectionVspace = jest.fn();
+            timbre.vibratoEffect = [];
+            timbre.vibratoParams = [];
+
+            try {
+                timbre._effects();
+                const vibratoRadio = jsdomDocument.getElementById("effectRadioVibrato");
+                vibratoRadio.checked = true;
+                await vibratoRadio.onclick({ target: vibratoRadio });
+
+                const intensitySlider = jsdomDocument.getElementById("myRangeFx0");
+                const rateSlider = jsdomDocument.getElementById("myRangeFx1");
+                expect(intensitySlider.getAttribute("aria-valuetext")).toBe("5");
+                expect(jsdomDocument.getElementById("myspanFx0").textContent).toBe("5");
+                expect(rateSlider.getAttribute("aria-valuetext")).toBe("1/16");
+                expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/16");
+            } finally {
+                global.delayExecution = originalDelayExecution;
+            }
         });
     });
 
@@ -1151,6 +1203,40 @@ describe("TimbreWidget", () => {
                 mockWidgetWindow.onclose();
                 dispatchSpace(widgetBody);
                 expect(timbre._play).toHaveBeenCalledTimes(2);
+            } finally {
+                widgetBody.remove();
+            }
+        });
+
+        test("reinitializing on the same widgetBody removes the previous _keyHandler so Space triggers _play once", () => {
+            const widgetBody = jsdomDocument.createElement("div");
+            mockWidgetWindow.getWidgetBody.mockReturnValue(widgetBody);
+            jsdomDocument.body.appendChild(widgetBody);
+
+            try {
+                timbre.init(mockActivity);
+                timbre.init(mockActivity);
+
+                widgetBody.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                mockWidgetWindow.onclose();
+                widgetBody.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
             } finally {
                 widgetBody.remove();
             }
@@ -2324,6 +2410,7 @@ describe("TimbreWidget", () => {
                     expect.any(Object)
                 );
                 expect(range.value).toBe("6");
+                expect(range.getAttribute("aria-valuetext")).toBe("6");
                 expect(span.textContent).toBe("6");
                 range.remove();
                 span.remove();
@@ -2417,7 +2504,9 @@ describe("TimbreWidget", () => {
                 expect(timbre._update).toHaveBeenCalledWith(0, 4, 1);
                 expect(timbre._update).toHaveBeenCalledWith(0, 1, 2);
                 expect(range0.value).toBe("8");
+                expect(range0.getAttribute("aria-valuetext")).toBe("8");
                 expect(range1.value).toBe("25");
+                expect(range1.getAttribute("aria-valuetext")).toBe("1/4");
                 expect(span1.textContent).toBe("1/4");
                 expect(
                     global.instrumentsEffects[0][timbre.instrumentName]["vibratoIntensity"]
@@ -3400,6 +3489,12 @@ describe("TimbreWidget with a real DOM", () => {
 
         for (let f = 0; f < count; f++) {
             expect(jsdomDocument.getElementById("myRangeF" + f).value).toBe("392");
+            expect(
+                jsdomDocument.getElementById("myRangeF" + f).getAttribute("aria-valuetext")
+            ).toBe("392");
+            expect(
+                jsdomDocument.getElementById("myRangeF" + f).getAttribute("aria-valuetext")
+            ).toBe("392");
             expect(jsdomDocument.getElementById("myspanF" + f).textContent).toBe("392");
             expect(instrumentsFilters[0].custom[f].filterFrequency).toBe(392);
             const frequencyBlock = blockList[timbre.fil[f]].connections[3];

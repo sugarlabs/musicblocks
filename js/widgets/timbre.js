@@ -223,6 +223,29 @@ class TimbreWidget {
 
     /**
      * @private
+     * Removes any active keydown listener from the widget body.
+     * @param {Object} widgetBody
+     * @returns {void}
+     */
+    _detachKeyHandler(widgetBody) {
+        if (!this._keyHandler) {
+            return;
+        }
+        if (this._widgetBody && typeof this._widgetBody.removeEventListener === "function") {
+            this._widgetBody.removeEventListener("keydown", this._keyHandler);
+        }
+        if (
+            widgetBody &&
+            widgetBody !== this._widgetBody &&
+            typeof widgetBody.removeEventListener === "function"
+        ) {
+            widgetBody.removeEventListener("keydown", this._keyHandler);
+        }
+        this._keyHandler = null;
+    }
+
+    /**
+     * @private
      * Creates and configures the timbre widget window.
      * @param {Object} activity
      * @returns {Object} the created widgetWindow.
@@ -244,6 +267,7 @@ class TimbreWidget {
         this._cellScale = w / 1200;
 
         const widgetBody = widgetWindow.getWidgetBody();
+        this._detachKeyHandler(widgetBody);
         widgetBody.append(this.timbreTableDiv);
         widgetBody.style.height = "500px";
         widgetBody.style.width = "600px";
@@ -282,14 +306,7 @@ class TimbreWidget {
         widgetWindow.onclose = () => {
             this._playing = false;
             this._clearWidgetTimers();
-            if (
-                this._widgetBody &&
-                typeof this._widgetBody.removeEventListener === "function" &&
-                this._keyHandler
-            ) {
-                this._widgetBody.removeEventListener("keydown", this._keyHandler);
-                this._keyHandler = null;
-            }
+            this._detachKeyHandler(widgetBody);
             // Clean up all event listeners
             this._cleanupEventListeners();
             this._undoStack = [];
