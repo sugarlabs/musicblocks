@@ -134,7 +134,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
    inverse text in dark mode instead of inheriting light .wfbWidget text. */
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow > td.headcol td,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
-.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget.pm-widget-container td.active,
+.dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget table[id^="rulerCellTable"] td,
 .dark #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #editOctave .editMenus,
@@ -623,7 +623,7 @@ body.highcontrast #themedropdown.dropdown-content li > a:hover {
    white-on-cyan. */
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow > td.headcol td,
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #bottomRow td.pm-note-playing,
-.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget.pm-widget-container td.active,
+.highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget .pm-matrix-table td.active,
 .highcontrast #floatingWindows > .windowFrame > .wfWinBody .wfbWidget #pdmTable td.headcol,
 .highcontrast
     #floatingWindows

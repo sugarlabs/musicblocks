@@ -703,6 +703,7 @@ class PhraseMaker {
 
         const ptmTable = document.createElement("table");
         ptmTable.setAttribute("cellpadding", "0px");
+        ptmTable.classList?.add("pm-matrix-table");
         widgetWindow.getWidgetBody().append(ptmTable);
 
         let ptmTableRow, drumName, cellColor;
