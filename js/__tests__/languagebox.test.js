@@ -595,5 +595,32 @@ describe("LanguageBox Class", () => {
                 warnSpy.mockRestore();
             }
         });
+
+        it("should still show refresh message when both read and write throw SecurityError", () => {
+            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+                throw new DOMException("Access is denied", "SecurityError");
+            });
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(warnSpy).toHaveBeenCalledTimes(2);
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+                );
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+                warnSpy.mockRestore();
+            }
+        });
     });
 });

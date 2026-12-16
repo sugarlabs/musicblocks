@@ -373,7 +373,11 @@ class LanguageBox {
             }
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
-            this.activity.storage.languagePreference = this._language;
+            try {
+                this.activity.storage.languagePreference = this._language;
+            } catch (e) {
+                console.warn("Could not save language preference:", e);
+            }
 
             if (
                 (this._language === "ja" || this._language === "ja-kana") &&
