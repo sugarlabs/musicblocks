@@ -79,6 +79,17 @@ describe("Notation Class", () => {
             expect(notation.notationDrumStaging).toEqual(drumStaging);
         });
 
+        it("attaches MusicXML verses to the next note only", () => {
+            const turtle = "turtle1";
+            notation.notationMarkup(turtle, { lyric: "Hello" });
+            notation.notationMarkup(turtle, { lyric: "Hi" });
+            notation.doUpdateNotation(["C4"], 4, turtle, false, "");
+            notation.doUpdateNotation(["D4"], 4, turtle, false, "");
+            const staging = notation.notationStaging[turtle];
+            expect(staging[0][8]).toEqual(["Hello", "Hi"]);
+            expect(staging[1][8]).toBeUndefined();
+        });
+
         it("should queue markup for the next note using notationMarkup", () => {
             const turtle = "turtle1";
             notation.notationMarkup(turtle, 440.25);

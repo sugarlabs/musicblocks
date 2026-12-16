@@ -738,6 +738,17 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.blocks.activity._showCartesian).toHaveBeenCalled();
     });
 
+    test("MusicXML only takes lyrics from print blocks inside notes", () => {
+        logo.runningMxml = true;
+        const singer = { suppressOutput: true, inNoteBlock: [] };
+        activity.turtles.ithTurtle.mockReturnValue({ singer });
+        instances.PrintBlock.flow(["title"], logo, 0, "blk2");
+        expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
+        singer.inNoteBlock.push(1);
+        instances.PrintBlock.flow(["Hello"], logo, 0, "blk2");
+        expect(logo.notation.notationMarkup).toHaveBeenCalledWith(0, { lyric: "Hello" });
+    });
+
     test("real PrintBlock flow() calls textMsg", () => {
         instances["PrintBlock"].flow(["hello"], logo, 0, "blk2");
         expect(activity.textMsg).toHaveBeenCalledWith("hello");

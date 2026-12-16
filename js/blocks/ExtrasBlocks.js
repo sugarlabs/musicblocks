@@ -623,6 +623,10 @@ function setupExtrasBlocks(activity) {
                                     activity.textMsg(args[0].toString());
                                 }
                             }
+                        } else if (logo.runningMxml && tur.singer.inNoteBlock.length > 0) {
+                            // MusicXML import represents each verse as a print inside a note.
+                            const lyric = args[0].toString();
+                            if (lyric) logo.notation.notationMarkup(turtle, { lyric });
                         } else if (logo.runningLilypond) {
                             if (tur.singer.inNoteBlock.length > 0) {
                                 logo.notation.notationMarkup(turtle, args[0].toString());

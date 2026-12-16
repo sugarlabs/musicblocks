@@ -1465,6 +1465,29 @@ describe("saveMxmlOutput notation markers", () => {
         expect(closeNoteLine).toBe("            </note>");
     });
 
+    it("writes escaped lyrics once per chord and keeps verses in order", () => {
+        const chord = [...note("C4"), null, ["You & me", "<Hello>"]];
+        chord[0].push("E4");
+        const doc = parseScore(exportVoice([chord, note("D4")]));
+        const notes = doc.querySelectorAll("note");
+        expect(notes).toHaveLength(3);
+        expect(notes[0].querySelector('lyric[number="1"] text').textContent).toBe("You & me");
+        expect(notes[0].querySelector('lyric[number="2"] text').textContent).toBe("<Hello>");
+        expect(doc.querySelectorAll("lyric")).toHaveLength(2);
+    });
+
+    it("keeps a lyric on the pitched note in a voice that mixes notes and drums", () => {
+        // A pitched note that is also a snare hit, with a verse, followed by a plain drum hit.
+        const pitched = [["C4"], 4, 0, null, null, false, false, ["snare drum"], ["Hello"]];
+        const hit = [["R"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice([pitched, hit]));
+        const lyrics = doc.querySelectorAll("lyric");
+
+        expect(lyrics).toHaveLength(1);
+        expect(lyrics[0].querySelector("text").textContent).toBe("Hello");
+        expect(doc.querySelector('part[id="P1"] lyric text').textContent).toBe("Hello");
+    });
+
     it("writes markup above and print text below the note they follow", () => {
         // Notation.doUpdateNotation stages a note's markup right after that note.
         const doc = parseScore(
