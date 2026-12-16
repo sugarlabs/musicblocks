@@ -719,7 +719,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         });
 
         test("_restoreCommit loads project blocks into workspace", async () => {
-            const projectData = { blocks: [["start", [0, 0], null]] };
+            const projectData = [[0, "start", 0, 0, [null, null]]];
 
             await gitDropdown._restoreCommit({
                 sha: "target-sha-123",
@@ -729,6 +729,63 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-123");
+        });
+
+        test("_restoreCommit loads project blocks from a JSON string", async () => {
+            const projectData = [[0, "start", 0, 0, [null, null]]];
+
+            await gitDropdown._restoreCommit({
+                sha: "target-sha-json",
+                message: "Moment JSON",
+                projectData: JSON.stringify(projectData)
+            });
+
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("target-sha-json");
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is malformed JSON", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-1",
+                message: "Corrupt",
+                projectData: "{bad json"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is not an object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-2",
+                message: "Invalid",
+                projectData: "123"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData parses to null", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-3",
+                message: "Null",
+                projectData: "null"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        });
+
+        test("_restoreCommit keeps current blocks when projectData is a plain object", async () => {
+            await gitDropdown._restoreCommit({
+                sha: "bad-sha-4",
+                message: "Plain object",
+                projectData: "{}"
+            });
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
     });
 
@@ -861,12 +918,12 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         test("keeps the Time Travel position of each project", async () => {
             const drums = { ...guitar, projectId: "drums", repoName: "drum-beat" };
             useProject(guitar);
-            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: {} });
+            await gitDropdown._restoreCommit({ sha: "riff-sha", message: "Riff", projectData: [] });
             useProject(drums);
             await gitDropdown._restoreCommit({
                 sha: "groove-sha",
                 message: "Groove",
-                projectData: {}
+                projectData: []
             });
             useProject(guitar);
 
@@ -1667,7 +1724,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             await gitDropdown._restoreCommit({
                 sha: null,
                 message: "Add metaData.json",
-                projectData: { blocks: [] }
+                projectData: []
             });
 
             expect(toast).toHaveBeenCalledWith('[Traveled back to: "[Start point]"] ✔', "success");

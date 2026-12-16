@@ -1685,10 +1685,14 @@ class GitDropdownUI {
 
             if (!projectData) throw new Error("Could not find project data for this saved moment.");
 
+            const parsedProjectData =
+                typeof projectData === "string" ? JSON.parse(projectData) : projectData;
+            if (!Array.isArray(parsedProjectData)) {
+                throw new Error("Could not find valid project data for this saved moment.");
+            }
+
             this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(
-                typeof projectData === "string" ? JSON.parse(projectData) : projectData
-            );
+            this.activity.blocks.loadNewBlocks(parsedProjectData);
 
             this.onSaveLocally();
             const draftId =
