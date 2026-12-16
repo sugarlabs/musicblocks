@@ -13,10 +13,15 @@
    exported RequestManager
 */
 
-const resolveNumericOption = (value, defaultValue, allowZero = true) =>
-    typeof value === "number" && Number.isFinite(value) && (allowZero ? value >= 0 : value > 0)
-        ? value
-        : defaultValue;
+const resolveNumericOption = (value, defaultValue, { allowZero = true, integer = false } = {}) => {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return defaultValue;
+    }
+    if (integer && !Number.isInteger(value)) {
+        return defaultValue;
+    }
+    return (allowZero ? value >= 0 : value > 0) ? value : defaultValue;
+};
 
 /**
  * RequestManager - Handles rate limiting, request throttling, and retry logic
@@ -33,11 +38,17 @@ class RequestManager {
      */
     constructor(options = {}) {
         const opts = options && typeof options === "object" ? options : {};
-        this.minDelay = resolveNumericOption(opts.minDelay, 500, true);
-        this.maxRetries = resolveNumericOption(opts.maxRetries, 3, true);
-        this.baseRetryDelay = resolveNumericOption(opts.baseRetryDelay, 1000, true);
-        this.maxConcurrent = resolveNumericOption(opts.maxConcurrent, 3, false);
-        this.timeoutMs = resolveNumericOption(opts.timeoutMs, 30000, false);
+        this.minDelay = resolveNumericOption(opts.minDelay, 500, { allowZero: true });
+        this.maxRetries = resolveNumericOption(opts.maxRetries, 3, {
+            allowZero: true,
+            integer: true
+        });
+        this.baseRetryDelay = resolveNumericOption(opts.baseRetryDelay, 1000, { allowZero: true });
+        this.maxConcurrent = resolveNumericOption(opts.maxConcurrent, 3, {
+            allowZero: false,
+            integer: true
+        });
+        this.timeoutMs = resolveNumericOption(opts.timeoutMs, 30000, { allowZero: false });
 
         // Track pending requests to prevent duplicates
         this.pendingRequests = new Map();

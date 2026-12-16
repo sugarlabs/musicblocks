@@ -74,6 +74,28 @@ describe("RequestManager", () => {
             expect(nullRm.maxRetries).toBe(3);
         });
 
+        it("should reject fractional counts for maxConcurrent and maxRetries while allowing fractional durations", () => {
+            const rm = new RequestManager({
+                minDelay: 12.5,
+                baseRetryDelay: 0.5,
+                timeoutMs: 1500.5,
+                maxConcurrent: 1.5,
+                maxRetries: 2.5
+            });
+            expect(rm.minDelay).toBe(12.5);
+            expect(rm.baseRetryDelay).toBe(0.5);
+            expect(rm.timeoutMs).toBe(1500.5);
+            expect(rm.maxConcurrent).toBe(3);
+            expect(rm.maxRetries).toBe(3);
+
+            const subOneRm = new RequestManager({
+                maxConcurrent: 0.5,
+                maxRetries: 0.25
+            });
+            expect(subOneRm.maxConcurrent).toBe(3);
+            expect(subOneRm.maxRetries).toBe(3);
+        });
+
         it("should initialize empty pending requests", () => {
             expect(requestManager.pendingRequests.size).toBe(0);
         });
