@@ -53,6 +53,9 @@ global._ = jest.fn(str => str);
 global.last = jest.fn(array => array[array.length - 1]);
 global.getCurrentEDO = jest.fn(() => 12);
 global.plainUnwritableTuplets = require("../utils/musicutils-rhythm").plainUnwritableTuplets;
+const { PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES } = require("../utils/musicutils-constants");
+global.PITCH_COLLECTIONS = PITCH_COLLECTIONS;
+global.PITCH_COLLECTION_ALIASES = PITCH_COLLECTION_ALIASES;
 
 const { getLilypondHeader, processLilypondNotes, saveLilypondOutput } = require("../lilypond");
 
@@ -591,14 +594,14 @@ describe("processLilypondNotes", () => {
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("r4 ");
     });
-    test("should process custom key modes (freygish) correctly", () => {
+    test("should process saved key modes correctly", () => {
         getScaleAndHalfSteps.mockReturnValueOnce([
             ["C", "D", "E", "F", "G", "A", "B"],
             ["", "♭", "", "", "", "♭", ""]
         ]);
         logo.notation.notationStaging[turtle] = ["key", "C", "myCustomMode"];
         processLilypondNotes(lilypond, logo, turtle);
-        expect(logo.notationNotes[turtle]).toContain("\\myCustomMode");
+        expect(logo.notationNotes[turtle]).toContain("\\key c #`((0 . ,NATURAL)");
     });
     test("should insert newline after 8 notes", () => {
         const notesArray = [];
@@ -1482,7 +1485,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
                 notationNotes: {},
                 notation: {
                     notationStaging: {
-                        0: ["key", "C", "freygish", [["C4"], 4, 0, null, 0, -1, false]]
+                        0: ["key", "C", "byzantine", [["C4"], 4, 0, null, 0, -1, false]]
                     },
                     notationDrumStaging: {}
                 },
@@ -1499,7 +1502,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
         const bareSave = saveLilypondOutput;
         const result = bareSave(activity);
 
-        expect(result).toContain("freygish =");
+        expect(result).toContain("byzantine =");
         expect(global.freygish).toBeUndefined();
     });
 
@@ -1673,6 +1676,40 @@ describe("processLilypondNotes - custom modes in any key", () => {
             expect(modes).toBe("");
         } finally {
             delete MUSICALMODES["quarter tone"];
+        }
+    });
+
+    it("writes the steps of a saved mode in its key, whatever its name", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        const dorian =
+            "#`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )";
+        // "meter" is a name the header defines.
+        for (const name of ["my mode 1", "my-mode!", "meter"]) {
+            MUSICALMODES[name] = [2, 1, 2, 2, 2, 1, 2];
+            try {
+                const { notes, modes } = exportKey("D", name);
+                expect(notes).toContain(" \\key d " + dorian + "\n");
+                expect(modes).toBe("");
+            } finally {
+                delete MUSICALMODES[name];
+            }
+        }
+    });
+
+    it("keeps saved modes apart when their names differ only by an underscore", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["my mode"] = [2, 2, 1, 2, 2, 1, 2];
+        MUSICALMODES["my_mode"] = [2, 1, 2, 2, 1, 3, 1];
+        try {
+            expect(exportKey("C", "my mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+            );
+            expect(exportKey("C", "my_mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+            );
+        } finally {
+            delete MUSICALMODES["my mode"];
+            delete MUSICALMODES["my_mode"];
         }
     });
 });

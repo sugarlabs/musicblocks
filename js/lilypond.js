@@ -16,7 +16,7 @@
    DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps, NOTATIONTUPLETVALUE,
    NOTATIONNOTE, NOTATIONDURATION, NOTATIONROUNDDOWN, NOTATIONSTACCATO,
    NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets, NOTESSHARP,
-   NOTENAMES, NOTESTEP
+   NOTENAMES, NOTESTEP, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
  */
 
 /*
@@ -29,7 +29,7 @@
           getCurrentEDO, plainUnwritableTuplets
 
       - js/utils/musicutils-constants.js
-          NOTESSHARP, NOTENAMES, NOTESTEP
+          NOTESSHARP, NOTENAMES, NOTESTEP, PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES
      
      - js/utils/utils.js
          _, last
@@ -179,6 +179,11 @@ const sevenLetterNames = solfege => {
 
     return step === 7 ? names : null;
 };
+
+const isBuiltInMode = mode =>
+    [...Object.values(PITCH_COLLECTIONS), PITCH_COLLECTION_ALIASES].some(modes =>
+        Object.prototype.hasOwnProperty.call(modes, mode)
+    );
 
 const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.notationStaging) => {
     // obj = [instructions] or
@@ -525,10 +530,16 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 customModeSteps(NOTESSHARP, scaleOnC[1]) ??
                                 (lettered && customModeSteps(lettered, scaleOnC[1]));
                             if (steps !== null) {
-                                lilypond.freygish +=
-                                    "\n" + mode.replace(/ /g, "_") + " = #`(" + steps + ")\n";
-                                logo.notationNotes[turtle] +=
-                                    " \\key " + key + " \\" + mode.replace(/ /g, "_") + "\n";
+                                let scale = "#`(" + steps + ")";
+                                // A saved mode can have any name, such as "my mode 1", which
+                                // Lilypond can't read, or "my_mode" next to "my mode", so its
+                                // steps go in the key itself.
+                                if (isBuiltInMode(mode)) {
+                                    const name = mode.replace(/ /g, "_");
+                                    lilypond.freygish += "\n" + name + " = " + scale + "\n";
+                                    scale = "\\" + name;
+                                }
+                                logo.notationNotes[turtle] += " \\key " + key + " " + scale + "\n";
                                 wroteKey = true;
                             }
                         }
