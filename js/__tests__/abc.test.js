@@ -1010,7 +1010,7 @@ describe("processABCNotes - notation markers", () => {
             expect(notes.map(annotationsOf)).toEqual([["above:440"], []]);
         });
 
-        it("attaches markup to the tuplet it follows", () => {
+        it("attaches markup to the last note of the tuplet it follows", () => {
             const notes = parseNotes(
                 exportBody([
                     tupletNote("C4"),
@@ -1022,7 +1022,26 @@ describe("processABCNotes - notation markers", () => {
                 ])
             );
 
-            expect(notes.map(annotationsOf)).toEqual([["above:330"], [], [], []]);
+            expect(notes.map(annotationsOf)).toEqual([[], [], ["above:330"], []]);
+        });
+
+        it("keeps each text of a tuplet on its own note", () => {
+            const notes = parseNotes(
+                exportBody([
+                    tupletNote("C4"),
+                    "markdown",
+                    "a",
+                    tupletNote("D4"),
+                    tupletNote("E4"),
+                    "markdown",
+                    "b",
+                    "markdown",
+                    "c",
+                    note("F4")
+                ])
+            );
+
+            expect(notes.map(annotationsOf)).toEqual([["below:a"], [], ["below:b\nc"], []]);
         });
 
         it("attaches markup staged before any note to the first note", () => {

@@ -703,6 +703,10 @@ class AbcExporter {
         let k = 0;
 
         while (k < count) {
+            // Text staged after the tuplet belongs to its last note. The first note starts
+            // at the "(3:2" header, which __beginNote has already recorded.
+            if (k > 0) this.lastNoteStart = this.parts.length;
+
             const tupletNotes = this.staging[i + j];
 
             if (typeof tupletNotes[NOTATIONNOTE] === "object") {
