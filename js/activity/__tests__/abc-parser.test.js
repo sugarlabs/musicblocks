@@ -2151,6 +2151,18 @@ describe("Key and meter changes inside a tune", () => {
         expect(scoreOrder(blocks)).toEqual(["G4", "C♯5", "F♯5", "G5", "C5", "G♯5", "C♯4", "F♯4"]);
     });
 
+    test.each(["HP", "Hp"])("K:%s keeps the accidentals written after it", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key} =c ^g\nc f g a |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "F♯5", "G♯5", "A5"]);
+    });
+
+    test.each(["HP", "Hp"])("an accidental in K:%s lasts until the bar line", async key => {
+        const blocks = await parse(`X:1\nM:3/4\nL:1/4\nK:${key}\n=c c f | c =f f |]\n`);
+
+        expect(scoreOrder(blocks)).toEqual(["C5", "C5", "F♯5", "C♯5", "F5", "F5"]);
+    });
+
     test("a change to and from a bagpipe key", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nc f | [K:HP] c f | [K:C] c f |]\n");
 

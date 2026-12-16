@@ -100,9 +100,10 @@ function _adjustPitch(note, keySignature, inlineAccidental) {
         return bare + _ABC_ACCIDENTAL_SUFFIX[inlineAccidental];
     }
 
-    // Fall back to the key signature.
+    // Fall back to the key signature. Accidentals written in a bagpipe key's header, such as
+    // K:HP =c, come first, so they win over the key's own.
     const keyAccidentals = _ABC_BAGPIPE_KEYS.includes(keySignature.root)
-        ? _ABC_BAGPIPE_ACCIDENTALS
+        ? [...keySignature.accidentals, ..._ABC_BAGPIPE_ACCIDENTALS]
         : keySignature.accidentals;
     const ksa = keyAccidentals.find(acc => {
         const noteToCompare = _stripAbcAccidentalPrefix(acc.note);
