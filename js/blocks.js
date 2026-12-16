@@ -8400,6 +8400,131 @@ class Blocks {
         };
 
         /**
+         * Reverse an occupied arg-clamp insertion by detaching the inserted block,
+         * shifting displaced connections and slot sizes back up, and updating slots.
+         * @param {number} blk - Block index of the inserted argument.
+         * @param {Block} parentBlock - The arg-clamp block that received the insertion.
+         * @param {object} insert - Recorded argClampInsert metadata from history.
+         * @param {number} expectedParent - Parent block index recorded in history.
+         * @private
+         * @returns {boolean} true if the insertion was reversed
+         */
+        this._reverseArgClampInsert = (blk, parentBlock, insert, expectedParent) => {
+            if (
+                !insert ||
+                !parentBlock ||
+                !parentBlock.isArgClamp() ||
+                this.blockList[blk].connections[0] !== expectedParent ||
+                insert.insertedSlot < 0 ||
+                insert.slotIndex < 0 ||
+                parentBlock.connections[insert.insertedSlot] !== blk
+            ) {
+                return false;
+            }
+            const slotList = parentBlock.argClampSlots;
+            if (insert.grew) {
+                if (
+                    insert.insertedSlot >= parentBlock.connections.length ||
+                    insert.slotIndex >= slotList.length
+                ) {
+                    return false;
+                }
+                this.blockList[blk].connections[0] = null;
+                parentBlock.connections.splice(insert.insertedSlot, 1);
+                slotList.splice(insert.slotIndex, 1);
+            } else {
+                if (
+                    insert.emptyConnection < insert.insertedSlot ||
+                    insert.emptySlot < insert.slotIndex ||
+                    insert.emptyConnection >= parentBlock.connections.length ||
+                    insert.emptySlot >= slotList.length
+                ) {
+                    return false;
+                }
+                this.blockList[blk].connections[0] = null;
+                for (let i = insert.insertedSlot; i < insert.emptyConnection; i++) {
+                    parentBlock.connections[i] = parentBlock.connections[i + 1];
+                }
+                parentBlock.connections[insert.emptyConnection] = null;
+                for (let i = insert.slotIndex; i < insert.emptySlot; i++) {
+                    slotList[i] = slotList[i + 1];
+                }
+                slotList[insert.emptySlot] = insert.prevEmptySlotSize;
+            }
+            parentBlock.updateArgSlots(slotList);
+            return true;
+        };
+
+        /**
+         * Validate that a recorded arg-clamp insertion target is still eligible
+         * for deterministic Redo before detaching or restoring the block.
+         * @param {number} blk - Block index being redone.
+         * @param {number} parentId - Target arg-clamp parent block index.
+         * @param {number} slot - Target occupied drop slot index.
+         * @param {boolean} [allowTrashedBlock=false] - True for palette restore Redo before untrash.
+         * @private
+         * @returns {boolean}
+         */
+        this._canRedoArgClampTarget = (blk, parentId, slot, allowTrashedBlock = false) => {
+            const myBlock = this.blockList[blk];
+            const targetParent = this.blockList[parentId];
+            if (
+                !myBlock ||
+                (!allowTrashedBlock && myBlock.trash) ||
+                !targetParent ||
+                targetParent.trash ||
+                targetParent.inCollapsed ||
+                (typeof targetParent.isCollapsible === "function" &&
+                    targetParent.isCollapsible() &&
+                    typeof targetParent.isInlineCollapsible === "function" &&
+                    !targetParent.isInlineCollapsible() &&
+                    targetParent.collapsed) ||
+                parentId === blk ||
+                !targetParent.isArgClamp() ||
+                !targetParent.docks ||
+                !targetParent.connections ||
+                typeof slot !== "number" ||
+                slot < 1 ||
+                slot >= targetParent.connections.length ||
+                !targetParent.docks[slot] ||
+                targetParent.connections[slot] === null ||
+                targetParent.connections[slot] === undefined ||
+                targetParent.connections[slot] === blk ||
+                !myBlock.docks ||
+                !myBlock.docks[0]
+            ) {
+                return false;
+            }
+            const start =
+                typeof targetParent.isInlineCollapsible === "function" &&
+                targetParent.isInlineCollapsible() &&
+                targetParent.collapsed
+                    ? targetParent.connections.length - 1
+                    : 1;
+            if (slot < start) {
+                return false;
+            }
+            const isNoHitAt = idx => {
+                const childId = targetParent.connections[idx];
+                const child =
+                    childId !== null && childId !== undefined ? this.blockList[childId] : null;
+                return Boolean(
+                    child && typeof child.isNoHitBlock === "function" && child.isNoHitBlock()
+                );
+            };
+            const blockedByNoHit =
+                (slot === targetParent.connections.length - 1 && isNoHitAt(slot)) ||
+                (["backward", "status"].includes(targetParent.name) &&
+                    slot === 1 &&
+                    isNoHitAt(1)) ||
+                (targetParent.name === "action" && slot === 2 && isNoHitAt(2));
+            if (blockedByNoHit) {
+                return false;
+            }
+            return this._testConnectionType(myBlock.docks[0][2], targetParent.docks[slot][2]);
+        };
+
+        /**
          * Take the stack a move history entry is about (its block down to its
          * bottom) out of the stack it is docked in, then dock it onto dock or
          * leave it loose at x, y. The blocks below it close the gap, or filler
@@ -8412,45 +8537,37 @@ class Blocks {
          * @param {number} y
          * @param {number|null} filler
          * @param {boolean} [undoArgClampInsert=false]
+         * @param {boolean} [exactTarget=false]
          * @private
-         * @returns {Promise}
+         * @returns {Promise<boolean>}
          */
-        this._moveStack = async (action, dock, x, y, filler = null, undoArgClampInsert = false) => {
+        this._moveStack = async (
+            action,
+            dock,
+            x,
+            y,
+            filler = null,
+            undoArgClampInsert = false,
+            exactTarget = false
+        ) => {
             const { blockId: blk, bottom = null } = action;
-            const parent = this.blockList[blk].connections[0];
+            const myBlock = this.blockList[blk];
+            if (
+                exactTarget &&
+                (!dock || !this._canRedoArgClampTarget(blk, dock.parent, dock.slot))
+            ) {
+                return false;
+            }
+            const parent = myBlock.connections[0];
             const parentBlock = this.blockList[parent];
             const container = parentBlock ? this.insideExpandableBlock(blk) : null;
             if (parentBlock) {
                 const insert = undoArgClampInsert ? action.argClampInsert : null;
-                if (
+                if (!(
                     insert &&
                     action.to &&
-                    parentBlock.isArgClamp() &&
-                    parent === action.to.parent &&
-                    parentBlock.connections[insert.insertedSlot] === blk &&
-                    insert.emptyConnection < parentBlock.connections.length &&
-                    (insert.grew || insert.emptySlot < parentBlock.argClampSlots.length)
-                ) {
-                    this.blockList[blk].connections[0] = null;
-                    for (let i = insert.insertedSlot; i < insert.emptyConnection; i++) {
-                        parentBlock.connections[i] = parentBlock.connections[i + 1];
-                    }
-                    if (insert.grew) {
-                        parentBlock.connections.pop();
-                    } else {
-                        parentBlock.connections[insert.emptyConnection] = null;
-                    }
-                    const slotList = parentBlock.argClampSlots;
-                    for (let i = insert.slotIndex; i < insert.emptySlot; i++) {
-                        slotList[i] = slotList[i + 1];
-                    }
-                    if (insert.grew) {
-                        slotList.pop();
-                    } else {
-                        slotList[insert.emptySlot] = insert.prevEmptySlotSize;
-                    }
-                    parentBlock.updateArgSlots(slotList);
-                } else {
+                    this._reverseArgClampInsert(blk, parentBlock, insert, action.to.parent)
+                )) {
                     const next =
                         bottom === null ? filler : last(this.blockList[bottom].connections);
                     parentBlock.connections[parentBlock.connections.indexOf(blk)] = next;
@@ -8483,12 +8600,13 @@ class Blocks {
                 this.adjustDocks(this.findTopBlock(parent), true);
             }
 
-            if (!(await this._dockStack(blk, dock))) {
+            const docked = await this._dockStack(blk, dock, exactTarget);
+            if (!docked) {
                 this.moveBlock(blk, x, y);
             }
 
             if (!parentBlock) {
-                return;
+                return exactTarget ? docked : true;
             }
 
             if (parentBlock.isArgClamp()) {
@@ -8507,19 +8625,35 @@ class Blocks {
             }
             this.adjustExpandableClampBlock();
             this.adjustDocks(this.findTopBlock(parent), true);
+            return exactTarget ? docked : true;
         };
 
         /**
          * Dock a loose stack onto a connection, wherever that connection is now.
          * @param {number} blk
          * @param {{parent: number|null, slot: number|null}} dock
+         * @param {boolean} [exactTarget=false]
          * @private
          * @returns {Promise<boolean>} false when there is nothing to dock onto
          */
-        this._dockStack = async (blk, { parent, slot } = {}) => {
+        this._dockStack = async (blk, { parent, slot } = {}, exactTarget = false) => {
             const myBlock = this.blockList[blk];
             const parentBlock = this.blockList[parent];
-            if (!parentBlock || parentBlock.trash || !parentBlock.docks[slot] || myBlock.trash) {
+            if (
+                !myBlock ||
+                !parentBlock ||
+                parentBlock.trash ||
+                !parentBlock.docks[slot] ||
+                myBlock.trash
+            ) {
+                return false;
+            }
+            if (
+                exactTarget &&
+                (!myBlock.docks ||
+                    !myBlock.docks[0] ||
+                    !this._testConnectionType(myBlock.docks[0][2], parentBlock.docks[slot][2]))
+            ) {
                 return false;
             }
 
@@ -8528,6 +8662,10 @@ class Blocks {
                 parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
+            if (exactTarget) {
+                await this.blockMoved(blk, { parent, slot });
+                return myBlock.connections[0] === parent;
+            }
             await this.blockMoved(blk);
             return true;
         };
@@ -8584,7 +8722,41 @@ class Blocks {
                 await this._dockStack(action.blockId, action.from);
             } else if (action.type === "restore") {
                 const block = this.blockList[action.blockId];
-                if (block) this.sendStackToTrash(block);
+                if (block) {
+                    const insert = action.argClampInsert;
+                    if (insert && block.connections) {
+                        const parent = block.connections[0];
+                        const parentBlock = this.blockList[parent];
+                        const container = parentBlock
+                            ? this.insideExpandableBlock(action.blockId)
+                            : null;
+                        if (
+                            this._reverseArgClampInsert(
+                                action.blockId,
+                                parentBlock,
+                                insert,
+                                insert.parent
+                            )
+                        ) {
+                            this.addDefaultBlock(container, action.blockId);
+                            this.adjustDocks(this.findTopBlock(parent), true);
+                            this._adjustArgClampBlock([parent]);
+                            for (
+                                let clamp = container;
+                                clamp !== null;
+                                clamp = this.insideExpandableBlock(clamp)
+                            ) {
+                                this.clampBlocksToCheck.push([clamp, 0]);
+                                if (this.blockList[clamp].name === "ifthenelse") {
+                                    this.clampBlocksToCheck.push([clamp, 1]);
+                                }
+                            }
+                            this.adjustExpandableClampBlock();
+                            this.adjustDocks(this.findTopBlock(parent), true);
+                        }
+                    }
+                    this.sendStackToTrash(block);
+                }
             } else if (action.type === "value_change") {
                 const block = this.blockList[action.blockId];
                 if (block) {
@@ -8627,19 +8799,85 @@ class Blocks {
 
             const action = this.redoActionHistory.pop();
             this.isUndoingOrRedoing = true;
+            let redoSucceeded = true;
 
             if (action.type === "move") {
-                const targetDock =
-                    action.argClampInsert && action.to
-                        ? { parent: action.to.parent, slot: action.argClampInsert.dropSlot }
-                        : action.to;
-                await this._moveStack(action, targetDock, action.newX, action.newY);
-                this.activity.refreshCanvas();
+                if (action.argClampInsert && action.to) {
+                    const targetParentId =
+                        action.argClampInsert.parent !== undefined
+                            ? action.argClampInsert.parent
+                            : action.to.parent;
+                    const targetDock = {
+                        parent: targetParentId,
+                        slot: action.argClampInsert.dropSlot
+                    };
+                    const docked = await this._moveStack(
+                        action,
+                        targetDock,
+                        action.newX,
+                        action.newY,
+                        null,
+                        false,
+                        true
+                    );
+                    const targetParent = this.blockList[targetParentId];
+                    const movedBlock = this.blockList[action.blockId];
+                    redoSucceeded = Boolean(
+                        docked &&
+                        targetParent &&
+                        movedBlock &&
+                        movedBlock.connections[0] === targetParentId &&
+                        targetParent.connections[action.argClampInsert.insertedSlot] ===
+                            action.blockId
+                    );
+                } else {
+                    await this._moveStack(action, action.to, action.newX, action.newY);
+                }
+                if (redoSucceeded) {
+                    this.activity.refreshCanvas();
+                }
             } else if (action.type === "trash") {
                 const block = this.blockList[action.blockId];
                 if (block) this.sendStackToTrash(block);
             } else if (action.type === "restore") {
-                this.activity._restoreTrashById(action.blockId);
+                if (action.argClampInsert) {
+                    const targetParentId = action.argClampInsert.parent;
+                    const targetParent = this.blockList[targetParentId];
+                    const restoredBlock = this.blockList[action.blockId];
+                    if (
+                        !this._canRedoArgClampTarget(
+                            action.blockId,
+                            targetParentId,
+                            action.argClampInsert.dropSlot,
+                            true
+                        )
+                    ) {
+                        redoSucceeded = false;
+                    } else {
+                        this.activity._restoreTrashById(action.blockId);
+                        const docked = await this._dockStack(
+                            action.blockId,
+                            {
+                                parent: targetParentId,
+                                slot: action.argClampInsert.dropSlot
+                            },
+                            true
+                        );
+                        redoSucceeded = Boolean(
+                            docked &&
+                            restoredBlock.connections[0] === targetParentId &&
+                            targetParent.connections[action.argClampInsert.insertedSlot] ===
+                                action.blockId
+                        );
+                        if (redoSucceeded) {
+                            this.activity.refreshCanvas();
+                        } else {
+                            this.sendStackToTrash(restoredBlock, false);
+                        }
+                    }
+                } else {
+                    this.activity._restoreTrashById(action.blockId);
+                }
             } else if (action.type === "value_change") {
                 const block = this.blockList[action.blockId];
                 if (block) {
@@ -8663,7 +8901,11 @@ class Blocks {
                 }
             }
 
-            this.actionHistory.push(action);
+            if (redoSucceeded) {
+                this.actionHistory.push(action);
+            } else {
+                this.redoActionHistory.push(action);
+            }
             this.isUndoingOrRedoing = false;
         };
 

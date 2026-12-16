@@ -1412,7 +1412,7 @@ describe("Blocks Foundation", () => {
 
             // Let undo and redo dock through the real drag controller
             const dockForReal = () => {
-                blocks.blockMoved = blk => blocks.blockDragController.blockMoved(blk);
+                blocks.blockMoved = (...args) => blocks.blockDragController.blockMoved(...args);
                 blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
                 blocks.activity.turtles = { running: () => false };
             };
@@ -2290,6 +2290,467 @@ describe("Blocks Foundation", () => {
                             delete global.platformColor;
                         }
                     }
+                });
+
+                const withPaletteTestEnv = async (sizes, run) => {
+                    const { Palettes } = require("../palette");
+                    const savedGlobals = {};
+                    for (const key of [
+                        "LEADING",
+                        "DEFAULTPALETTE",
+                        "blockIsMacro",
+                        "getMacroExpansion"
+                    ]) {
+                        savedGlobals[key] = [
+                            Object.prototype.hasOwnProperty.call(global, key),
+                            global[key]
+                        ];
+                    }
+
+                    try {
+                        global.LEADING = 10;
+                        global.DEFAULTPALETTE = "default";
+                        global.blockIsMacro = jest.fn(() => false);
+                        global.getMacroExpansion = jest.fn(() => null);
+
+                        setupRealArgClampDocking();
+                        blocks.checkBounds = jest.fn();
+                        const pendingSizes = sizes.slice();
+                        blocks.makeBlock = jest.fn((_name, arg) => {
+                            const id = blocks.blockList.length;
+                            const size = pendingSizes.shift() || 1;
+                            blocks.blockList.push(makeArg(id, arg, size, null, 0, 0));
+                            return id;
+                        });
+                        blocks.sendStackToTrash = jest.fn(blk => {
+                            const p = blk.connections[0];
+                            if (p !== null) {
+                                const idx = blocks.blockList[p].connections.indexOf(blk.blockIndex);
+                                if (idx !== -1) {
+                                    blocks.blockList[p].connections[idx] = null;
+                                }
+                                blk.connections[0] = null;
+                            }
+                            blk.trash = true;
+                        });
+                        blocks.activity._restoreTrashById = jest.fn(id => {
+                            blocks.blockList[id].trash = false;
+                        });
+
+                        const paletteActivity = {
+                            ...blocks.activity,
+                            cellSize: 55,
+                            blocks
+                        };
+                        const palettes = new Palettes(paletteActivity);
+                        palettes.paletteWidth = 50;
+                        paletteActivity.palettes = palettes;
+                        palettes.add("number");
+
+                        await run(palettes.dict.number);
+                    } finally {
+                        for (const [key, [had, prev]] of Object.entries(savedGlobals)) {
+                            if (had) {
+                                global[key] = prev;
+                            } else {
+                                delete global[key];
+                            }
+                        }
+                    }
+                };
+
+                it("restores palette-created occupied arg-clamp insertions through real Palette -> BlockDragController -> Blocks Undo/Redo", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, null, 4],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    clamp.container = { x: 400, y: 0 };
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(400, 160, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow];
+
+                    await withPaletteTestEnv([4, 1], async palette => {
+                        // 1) Palette drop onto occupied arg0 (connections[2] at x = 400, y = 40)
+                        palette._makeBlockFromProtoblock(
+                            { name: "number", defaults: [99] },
+                            true,
+                            "number",
+                            null,
+                            400,
+                            40
+                        );
+
+                        const fromPalette = blocks.blockList[5];
+                        expect(blocks.actionHistory).toEqual([
+                            {
+                                type: "restore",
+                                blockId: 5,
+                                argClampInsert: {
+                                    parent: 0,
+                                    dropSlot: 2,
+                                    insertedSlot: 3,
+                                    emptyConnection: 4,
+                                    slotIndex: 1,
+                                    emptySlot: 2,
+                                    grew: false,
+                                    prevEmptySlotSize: 1
+                                }
+                            }
+                        ]);
+                        expect(blocks._pendingArgClampInsert).toBeNull();
+                        expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                        expect(fromPalette.connections[0]).toBe(0);
+                        expect(bottomFlow.connections[0]).toBe(0);
+
+                        // Undo restores [1, 2, empty], slot sizes [1, 2, 1], and trashes the palette block
+                        await blocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                        expect(arg1.connections[0]).toBe(0);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(fromPalette.connections[0]).toBeNull();
+                        expect(fromPalette.trash).toBe(true);
+                        expect(blocks.sendStackToTrash).toHaveBeenCalledWith(fromPalette);
+
+                        // Redo restores from trash and re-inserts into the occupied slot -> [1, 99, 2]
+                        await blocks.redoAction();
+
+                        expect(fromPalette.trash).toBe(false);
+                        expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 4, 2]);
+                        expect(fromPalette.connections[0]).toBe(0);
+                        expect(arg1.connections[0]).toBe(0);
+                        expect(bottomFlow.connections[0]).toBe(0);
+
+                        // Second Undo restores [1, 2, empty] again
+                        await blocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                        expect(clamp.argClampSlots).toEqual([1, 2, 1]);
+                        expect(fromPalette.connections[0]).toBeNull();
+                        expect(fromPalette.trash).toBe(true);
+
+                        // 2) Palette drop onto empty slot 4 (x = 400, y = 120): no argClampInsert metadata and standard Undo works
+                        palette._makeBlockFromProtoblock(
+                            { name: "number", defaults: [7] },
+                            true,
+                            "number",
+                            null,
+                            400,
+                            120
+                        );
+
+                        const intoEmpty = blocks.blockList[6];
+                        expect(blocks.actionHistory).toEqual([{ type: "restore", blockId: 6 }]);
+                        expect(blocks.actionHistory[0].argClampInsert).toBeUndefined();
+                        expect(blocks._pendingArgClampInsert).toBeNull();
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, 6, 4]);
+                        expect(intoEmpty.connections[0]).toBe(0);
+
+                        await blocks.undoAction();
+
+                        expect(clamp.connections).toEqual([null, 1, 2, 3, null, 4]);
+                        expect(arg0.connections[0]).toBe(0);
+                        expect(arg1.connections[0]).toBe(0);
+                        expect(bottomFlow.connections[0]).toBe(0);
+                        expect(intoEmpty.connections[0]).toBeNull();
+                        expect(intoEmpty.trash).toBe(true);
+                    });
+                });
+
+                it("removes only the inserted slot on growth Undo even when later slots exist", async () => {
+                    const clamp = makeArgClamp({
+                        name: "doArg",
+                        argumentLike: true,
+                        hasBottomFlow: true,
+                        connections: [null, 1, 2, 3, 4],
+                        argClampSlots: [1, 2]
+                    });
+                    const actionName = makeArg(1, "act", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const bottomFlow = {
+                        ...flow(0, 120, [0, null]),
+                        blockIndex: 4,
+                        size: 1
+                    };
+                    const argA = makeArg(5, 99, 3, null, 0, 40);
+                    const argB = makeArg(6, 77, 4, null, 0, 120);
+                    blocks.blockList = [clamp, actionName, arg0, arg1, bottomFlow, argA, argB];
+                    setupRealArgClampDocking();
+
+                    // First growth insert: insert argA onto occupied arg0 (connections[2])
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(5);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2]);
+                    expect(blocks.actionHistory[0].argClampInsert.grew).toBe(true);
+
+                    // Second growth insert adds another slot beyond the first insert's emptyConnection
+                    blocks.dragStartX = 350;
+                    blocks.dragStartY = 350;
+                    await blocks.blockMoved(6);
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 5, 3, 6, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 3, 2, 4]);
+                    expect(bottomFlow.connections[0]).toBe(0);
+
+                    // Drop the second history entry so Undo reverses the first growth insert while
+                    // connections.length exceeds insert.emptyConnection + 1
+                    blocks.actionHistory.pop();
+
+                    await blocks.undoAction();
+
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 6, 4]);
+                    expect(clamp.argClampSlots).toEqual([1, 2, 4]);
+                    expect(arg0.connections[0]).toBe(0);
+                    expect(arg1.connections[0]).toBe(0);
+                    expect(argB.connections[0]).toBe(0);
+                    expect(bottomFlow.connections[0]).toBe(0);
+                    expect(argA.connections[0]).toBeNull();
+                    expect(argA.container).toEqual({ x: 300, y: 300 });
+                });
+
+                it("targets the recorded parent and slot on Redo even when another compatible clamp overlaps", async () => {
+                    const distractor = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    distractor.blockIndex = 0;
+                    distractor.container = { x: 900, y: 900 };
+                    const dName = makeArg(1, "other", 1, 0, 900, 900);
+                    const dArg0 = makeArg(2, 10, 1, 0, 900, 940);
+                    const dArg1 = makeArg(3, 20, 2, 0, 900, 980);
+
+                    const target = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 5, 6, 7, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    target.blockIndex = 4;
+                    target.container = { x: 0, y: 0 };
+                    const tName = makeArg(5, "target", 1, 4, 0, 0);
+                    const tArg0 = makeArg(6, 1, 1, 4, 0, 40);
+                    const tArg1 = makeArg(7, 2, 2, 4, 0, 80);
+                    const inserted = makeArg(8, 99, 4, null, 0, 40);
+                    blocks.blockList = [
+                        distractor,
+                        dName,
+                        dArg0,
+                        dArg1,
+                        target,
+                        tName,
+                        tArg0,
+                        tArg1,
+                        inserted
+                    ];
+                    setupRealArgClampDocking();
+
+                    // Insert 99 into target's occupied slot 0 (connections[2] at x = 0, y = 40)
+                    blocks.dragStartX = 300;
+                    blocks.dragStartY = 300;
+                    await blocks.blockMoved(8);
+                    expect(target.connections).toEqual([null, 5, 6, 8, 7]);
+                    expect(inserted.connections[0]).toBe(4);
+
+                    // Undo returns 99 to loose coordinates
+                    await blocks.undoAction();
+                    expect(target.connections).toEqual([null, 5, 6, 7, null]);
+                    expect(inserted.connections[0]).toBeNull();
+
+                    // Place distractor (earlier in blockList) directly on top of target
+                    distractor.container = { x: 0, y: 0 };
+
+                    // Redo must still dock deterministically into target, not distractor
+                    await blocks.redoAction();
+
+                    expect(target.connections).toEqual([null, 5, 6, 8, 7]);
+                    expect(target.argClampSlots).toEqual([1, 4, 2]);
+                    expect(inserted.connections[0]).toBe(4);
+                    expect(distractor.connections).toEqual([null, 1, 2, 3, null]);
+                    expect(distractor.argClampSlots).toEqual([1, 2, 1]);
+                    expect(blocks.actionHistory).toHaveLength(1);
+                    expect(blocks.redoActionHistory).toHaveLength(0);
+                });
+
+                it("does not push a failed arg-clamp move Redo onto actionHistory or detach the block", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, 4],
+                        argClampSlots: [1, 2, 3]
+                    });
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    const arg2 = makeArg(4, 3, 3, 0, 0, 40);
+                    blocks.blockList = [clamp, blockName, arg0, arg1, arg2];
+                    setupRealArgClampDocking();
+
+                    // Reorder arg2 from slot 4 into occupied slot 2, then Undo
+                    blocks.dragStartX = 0;
+                    blocks.dragStartY = 120;
+                    await blocks.blockMoved(4);
+                    expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+
+                    await blocks.undoAction();
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(arg2.connections[0]).toBe(0);
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    // Target clamp is trashed before Redo
+                    clamp.trash = true;
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(clamp.connections).toEqual([null, 1, 2, 3, 4]);
+                    expect(arg2.connections[0]).toBe(0);
+
+                    // Target dropSlot is no longer occupied before Redo
+                    clamp.trash = false;
+                    clamp.connections[2] = null;
+                    arg0.connections[0] = null;
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(clamp.connections).toEqual([null, 1, null, 3, 4]);
+                    expect(arg2.connections[0]).toBe(0);
+                });
+
+                it("keeps the block in its original parent and slot when move Redo targets a no-hit block", async () => {
+                    const targetClamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3],
+                        argClampSlots: [1, 2]
+                    });
+                    targetClamp.blockIndex = 0;
+                    targetClamp.container = { x: 0, y: 0 };
+                    const targetName = makeArg(1, "target", 1, 0, 0, 0);
+                    const targetArg0 = makeArg(2, 1, 1, 0, 0, 40);
+                    const targetArg1 = makeArg(3, 2, 2, 0, 0, 80);
+
+                    const originClamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 5, 6, 7],
+                        argClampSlots: [1, 3]
+                    });
+                    originClamp.blockIndex = 4;
+                    originClamp.container = { x: 500, y: 0 };
+                    const originName = makeArg(5, "origin", 1, 4, 500, 0);
+                    const originArg0 = makeArg(6, 10, 1, 4, 500, 40);
+                    const movedArg = makeArg(7, 99, 3, 4, 0, 80);
+
+                    blocks.blockList = [
+                        targetClamp,
+                        targetName,
+                        targetArg0,
+                        targetArg1,
+                        originClamp,
+                        originName,
+                        originArg0,
+                        movedArg
+                    ];
+                    setupRealArgClampDocking();
+
+                    // Drag movedArg from originClamp slot 3 onto targetClamp's last occupied slot (connections[3])
+                    blocks.dragStartX = 500;
+                    blocks.dragStartY = 80;
+                    await blocks.blockMoved(7);
+
+                    expect(targetClamp.connections).toEqual([null, 1, 2, 3, 7]);
+                    expect(originClamp.connections).toEqual([null, 5, 6, null]);
+                    expect(movedArg.connections[0]).toBe(0);
+
+                    // Undo restores movedArg to originClamp slot 3
+                    await blocks.undoAction();
+
+                    expect(targetClamp.connections).toEqual([null, 1, 2, 3]);
+                    expect(targetClamp.argClampSlots).toEqual([1, 2]);
+                    expect(originClamp.connections).toEqual([null, 5, 6, 7]);
+                    expect(movedArg.connections[0]).toBe(4);
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+
+                    // Mark the occupant at targetClamp's last connection as a no-hit block before Redo
+                    targetArg1.isNoHitBlock = () => true;
+
+                    await blocks.redoAction();
+
+                    expect(blocks.actionHistory).toHaveLength(0);
+                    expect(blocks.redoActionHistory).toHaveLength(1);
+                    expect(originClamp.connections).toEqual([null, 5, 6, 7]);
+                    expect(movedArg.connections[0]).toBe(4);
+                    expect(targetClamp.connections).toEqual([null, 1, 2, 3]);
+                    expect(targetClamp.argClampSlots).toEqual([1, 2]);
+                });
+
+                it("does not push a failed palette arg-clamp Redo onto actionHistory or leave the block untrashed", async () => {
+                    const clamp = makeArgClamp({
+                        name: "makeblock",
+                        argumentLike: true,
+                        hasBottomFlow: false,
+                        connections: [null, 1, 2, 3, null],
+                        argClampSlots: [1, 2, 1]
+                    });
+                    clamp.container = { x: 400, y: 0 };
+                    const blockName = makeArg(1, "myBlock", 1, 0, 900, 900);
+                    const arg0 = makeArg(2, 1, 1, 0, 1000, 1000);
+                    const arg1 = makeArg(3, 2, 2, 0, 1100, 1100);
+                    blocks.blockList = [clamp, blockName, arg0, arg1];
+
+                    await withPaletteTestEnv([4], async palette => {
+                        palette._makeBlockFromProtoblock(
+                            { name: "number", defaults: [99] },
+                            true,
+                            "number",
+                            null,
+                            400,
+                            40
+                        );
+                        const fromPalette = blocks.blockList[4];
+                        expect(clamp.connections).toEqual([null, 1, 2, 4, 3]);
+
+                        await blocks.undoAction();
+                        expect(fromPalette.trash).toBe(true);
+                        expect(blocks.actionHistory).toHaveLength(0);
+                        expect(blocks.redoActionHistory).toHaveLength(1);
+
+                        // Target clamp becomes trashed before Redo
+                        clamp.trash = true;
+                        await blocks.redoAction();
+
+                        expect(blocks.actionHistory).toHaveLength(0);
+                        expect(blocks.redoActionHistory).toHaveLength(1);
+                        expect(fromPalette.trash).toBe(true);
+                        expect(fromPalette.connections[0]).toBeNull();
+                        expect(blocks.activity._restoreTrashById).not.toHaveBeenCalled();
+                    });
                 });
             });
         });

@@ -367,17 +367,21 @@ class BlockDragController {
 
     /**
      * Handle connections when blocks are moved.
-     * @param - thisBlock -new variable
+     * @param {number} thisBlock - Block index being moved.
+     * @param {{parent: number, slot: number}|null} [forcedTarget=null] - Optional exact target dock for deterministic redo.
      * @public
      * @returns {void}
      */
-    async blockMoved(thisBlock) {
+    async blockMoved(thisBlock, forcedTarget = null) {
         const blocks = this.blocks;
         if (typeof blocks.hideSnapIndicator === "function") {
             blocks.hideSnapIndicator();
         }
 
         // Record position changes for undo/redo
+        if (!blocks.isUndoingOrRedoing) {
+            blocks._pendingArgClampInsert = null;
+        }
         let move = null;
         if (blocks.dragStartX !== undefined && blocks.dragStartY !== undefined) {
             const myBlock = blocks.blockList[thisBlock];
@@ -566,8 +570,55 @@ class BlockDragController {
         /** Is the added block above or below? */
         let insertAfterDefault = true;
 
+        if (forcedTarget) {
+            const b = forcedTarget.parent;
+            const i = forcedTarget.slot;
+            const targetBlock = blocks.blockList[b];
+            if (
+                b !== thisBlock &&
+                targetBlock &&
+                !targetBlock.inCollapsed &&
+                !targetBlock.trash &&
+                !(
+                    typeof targetBlock.isCollapsible === "function" &&
+                    targetBlock.isCollapsible() &&
+                    typeof targetBlock.isInlineCollapsible === "function" &&
+                    !targetBlock.isInlineCollapsible() &&
+                    targetBlock.collapsed
+                )
+            ) {
+                const start =
+                    typeof targetBlock.isInlineCollapsible === "function" &&
+                    targetBlock.isInlineCollapsible() &&
+                    targetBlock.collapsed
+                        ? targetBlock.connections.length - 1
+                        : 1;
+                const blockedByNoHit =
+                    (i === targetBlock.connections.length - 1 &&
+                        targetBlock.connections[i] !== null &&
+                        blocks.blockList[targetBlock.connections[i]].isNoHitBlock()) ||
+                    (["backward", "status"].includes(targetBlock.name) &&
+                        i === 1 &&
+                        targetBlock.connections[1] !== null &&
+                        blocks.blockList[targetBlock.connections[1]].isNoHitBlock()) ||
+                    (targetBlock.name === "action" &&
+                        i === 2 &&
+                        targetBlock.connections[2] !== null &&
+                        blocks.blockList[targetBlock.connections[2]].isNoHitBlock());
+                if (
+                    i >= start &&
+                    i < targetBlock.connections.length &&
+                    i < targetBlock.docks.length &&
+                    !blockedByNoHit &&
+                    blocks._testConnectionType(blkType, targetBlock.docks[i][2])
+                ) {
+                    newBlock = b;
+                    newConnection = i;
+                }
+            }
+        }
         // Use spatial grid for O(1) neighbor lookup instead of full blockList scan
-        const nearby = blocks._getNearbyBlocks(x1, y1);
+        const nearby = forcedTarget ? [] : blocks._getNearbyBlocks(x1, y1);
 
         for (let bi = 0; bi < nearby.length; bi++) {
             const b = nearby[bi];
@@ -870,8 +921,9 @@ class BlockDragController {
                         /** Set its slot size too. */
                         slotList[si + 1] = size;
 
-                        if (move) {
-                            move.argClampInsert = {
+                        if (!blocks.isUndoingOrRedoing) {
+                            const argClampInsert = {
+                                parent: newBlock,
                                 dropSlot: ci,
                                 insertedSlot: newConnection,
                                 emptyConnection,
@@ -880,6 +932,27 @@ class BlockDragController {
                                 grew,
                                 prevEmptySlotSize
                             };
+                            if (move) {
+                                move.argClampInsert = argClampInsert;
+                            } else {
+                                const latestAction =
+                                    Array.isArray(blocks.actionHistory) &&
+                                    blocks.actionHistory.length > 0
+                                        ? blocks.actionHistory[blocks.actionHistory.length - 1]
+                                        : null;
+                                if (
+                                    latestAction &&
+                                    latestAction.type === "restore" &&
+                                    latestAction.blockId === thisBlock
+                                ) {
+                                    latestAction.argClampInsert = argClampInsert;
+                                } else {
+                                    blocks._pendingArgClampInsert = {
+                                        blockId: thisBlock,
+                                        insert: argClampInsert
+                                    };
+                                }
+                            }
                         }
 
                         blocks.blockList[newBlock].updateArgSlots(slotList);

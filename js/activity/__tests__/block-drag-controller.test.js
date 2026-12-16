@@ -2385,6 +2385,7 @@ describe("BlockDragController", () => {
                     from: { parent: null, slot: null },
                     to: { parent: 0, slot: 3 },
                     argClampInsert: {
+                        parent: 0,
                         dropSlot: 2,
                         insertedSlot: 3,
                         emptyConnection: 4,
@@ -2395,6 +2396,86 @@ describe("BlockDragController", () => {
                     }
                 })
             ]);
+        });
+
+        it("records pending argClampInsert metadata for palette-origin drops and clears it on empty-slot drops", async () => {
+            const makeTarget = connections => ({
+                name: "makeblock",
+                trash: false,
+                container: { x: 0, y: 0 },
+                docks: [
+                    [0, -40, "anyout"],
+                    [0, 0, "textin"],
+                    [0, 40, "numberin"],
+                    [0, 80, "numberin"],
+                    [0, 120, "numberin"]
+                ],
+                connections,
+                argClampSlots: [1, 3, 1],
+                isArgClamp: () => true,
+                isArgumentLikeBlock: () => true,
+                isInlineCollapsible: () => false,
+                isNoHitBlock: () => false,
+                updateArgSlots: jest.fn(),
+                highlight: jest.fn(),
+                unhighlight: jest.fn()
+            });
+
+            // 1) Palette drop (dragStartX/Y undefined) onto occupied slot 2
+            const occupiedTarget = makeTarget([null, 1, 2, 3, null]);
+            const blockName = makeMovingArg({
+                value: "myBlock",
+                extra: { connections: [0], container: { x: 900, y: 900 } }
+            });
+            const arg0 = makeMovingArg({
+                value: "first",
+                extra: { connections: [0], container: { x: 1000, y: 1000 } }
+            });
+            const arg1 = makeMovingArg({
+                value: "second",
+                extra: { connections: [0], container: { x: 1100, y: 1100 } }
+            });
+            const fromPalette = makeMovingArg({
+                value: "new",
+                extra: { container: { x: 0, y: 40 } }
+            });
+
+            const blocks = makeBlocks([occupiedTarget, blockName, arg0, arg1, fromPalette]);
+            blocks._getBlockSize = jest.fn(() => 2);
+            blocks.dragStartX = undefined;
+            blocks.dragStartY = undefined;
+            blocks.actionHistory = [];
+            blocks.isUndoingOrRedoing = false;
+
+            await blocks.blockMoved(4);
+
+            expect(blocks.actionHistory).toEqual([]);
+            expect(blocks._pendingArgClampInsert).toEqual({
+                blockId: 4,
+                insert: {
+                    parent: 0,
+                    dropSlot: 2,
+                    insertedSlot: 3,
+                    emptyConnection: 4,
+                    slotIndex: 1,
+                    emptySlot: 2,
+                    grew: false,
+                    prevEmptySlotSize: 1
+                }
+            });
+
+            // 2) Palette drop onto empty slot 4 clears pending metadata without recording new metadata
+            const emptyTarget = makeTarget([null, 1, 2, 3, null]);
+            const intoEmpty = makeMovingArg({
+                value: "emptyDrop",
+                extra: { container: { x: 0, y: 120 } }
+            });
+            blocks.blockList = [emptyTarget, blockName, arg0, arg1, intoEmpty];
+            blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
+
+            await blocks.blockMoved(4);
+
+            expect(blocks._pendingArgClampInsert).toBeNull();
         });
     });
 });
