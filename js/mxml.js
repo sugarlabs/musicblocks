@@ -1125,7 +1125,10 @@ class MusicXMLExporter {
                     pendingDirections = [];
                 };
                 // With nested forevers, only the innermost one ever repeats.
-                const repeatStart = notes.lastIndexOf("begin repeat");
+                let repeatStart = -1;
+                for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                    if (notes[i] === "begin repeat") repeatStart = i;
+                }
                 // A forward repeat waiting for the next measure to open.
                 let repeatPending = false;
                 // A repeat that starts mid-measure splits it. The second half is implicit and

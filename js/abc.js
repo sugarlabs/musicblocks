@@ -169,6 +169,8 @@ const lilypondDurationToAbcLengths = duration => {
  */
 const abcAnnotation = (text, placement) =>
     `"${placement}${String(text)
+        // Half of a surrogate pair can't be URI-encoded, which is how the file is saved.
+        .replace(/\p{Surrogate}/gu, "")
         .replace(/%/g, "\uFF05")
         .replace(/\\/g, "\uFF3C")
         .replace(/"/g, '\\"')
@@ -235,7 +237,12 @@ class AbcExporter {
         );
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
-        const repeatStart = this.staging.lastIndexOf("begin repeat");
+        let repeatStart = -1;
+        for (let i = 0; i < this.staging.length; i++) {
+            if (this.staging[i] === "begin repeat") repeatStart = i;
+            // The entry after one of these is text, whatever it says.
+            if (this.staging[i] === "markup" || this.staging[i] === "markdown") i++;
+        }
         this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
             ? repeatStart
             : -1;

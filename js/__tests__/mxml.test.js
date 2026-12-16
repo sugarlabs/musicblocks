@@ -1577,6 +1577,20 @@ describe("saveMxmlOutput - forever repeats", () => {
         expect(stepsOf(measures[0])).toEqual(["G", "E"]);
     });
 
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        const repeatsOf = staged =>
+            Array.from(exportVoice(staged).getElementsByTagName("repeat")).map(repeat =>
+                repeat.getAttribute("direction")
+            );
+
+        expect(repeatsOf([note("C4"), ...text, note("G4")])).toEqual([]);
+        expect(repeatsOf(["begin repeat", note("C4"), ...text, note("G4")])).toEqual([
+            "forward",
+            "backward"
+        ]);
+    });
+
     it("splits the measure where a forever starts mid-measure", () => {
         const measures = measuresOf(exportVoice([note("C4"), "begin repeat", note("G4")]));
 

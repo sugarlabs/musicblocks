@@ -1049,6 +1049,13 @@ describe("processABCNotes - notation markers", () => {
         });
     });
 
+    it("leaves half of a surrogate pair out of annotation text, so the file can be saved", () => {
+        const body = exportBody([note("C4"), "markdown", "a\uD83Cb \u{1F3B5}", note("D4")]);
+
+        expect(body).toContain('"_ab \u{1F3B5}"');
+        expect(() => encodeURIComponent(body)).not.toThrow();
+    });
+
     describe("decorations", () => {
         it("accents every note inside a relative-volume block, including nested ones", () => {
             const notes = parseNotes(
@@ -1406,6 +1413,14 @@ describe("saveAbcOutput - forever repeats", () => {
 
     it("wraps the notes after a forever in repeat bars", () => {
         expect(notesOf(["begin repeat", note("G4"), note("E4")])).toBe("|: G4 E4 :|");
+    });
+
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        expect(notesOf([note("C4"), ...text, note("G4")]).trim()).toBe('"_begin repeat"C4 G4');
+        expect(notesOf(["begin repeat", note("C4"), ...text, note("G4")])).toBe(
+            '|: "_begin repeat"C4 G4 :|'
+        );
     });
 
     it("starts the repeat where the forever starts", () => {
