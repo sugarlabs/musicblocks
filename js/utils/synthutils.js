@@ -1374,15 +1374,7 @@ function Synth() {
                 // Couldn't convert, so save what was recorded, named by its real format.
                 console.debug("Could not convert the recording to WAV:", e);
                 blob = recorded;
-                const mime = type.toLowerCase();
-                if (mime.includes("ogg")) {
-                    ext = ".ogg";
-                } else if (mime.includes("mp4")) {
-                    // Safari records mp4 (aac).
-                    ext = ".m4a";
-                } else {
-                    ext = ".webm";
-                }
+                ext = Synth.recordingExtension(type, "audio");
             }
             const url = URL.createObjectURL(blob);
             const t = text => (typeof window._ === "function" ? window._(text) : text);
@@ -3495,6 +3487,28 @@ function Synth() {
 
     return this;
 }
+
+// Audio-only MP4 and Ogg downloads use different suffixes from video recordings.
+Synth.recordingExtension = (type, kind) => {
+    const container = type.split(";")[0].trim().toLowerCase();
+    if (kind === "audio") {
+        if (container.endsWith("/mp4")) return ".m4a";
+        if (container.endsWith("/ogg")) return ".ogg";
+        return ".webm";
+    }
+    switch (container) {
+        case "video/mp4":
+            return ".mp4";
+        case "video/ogg":
+            return ".ogv";
+        case "video/webm":
+            return ".webm";
+        case "video/x-matroska":
+            return ".mkv";
+        default:
+            return "";
+    }
+};
 
 Synth.calculateInstrumentVolumeDb = calculateInstrumentVolumeDb;
 Synth.getCalibratedVolumeDb = calculateInstrumentVolumeDb;

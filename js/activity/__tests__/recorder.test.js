@@ -8,6 +8,7 @@ describe("recorder", () => {
         global.debugLog = jest.fn();
         global.ErrorHandler = { recoverable: jest.fn(), capture: jest.fn() };
         global._ = jest.fn(s => s);
+        global.Synth = require("../../utils/synthutils").Synth;
         global.console.warn = jest.fn();
 
         mockStart = {
@@ -72,6 +73,7 @@ describe("recorder", () => {
         delete global.debugLog;
         delete global.ErrorHandler;
         delete global._;
+        delete global.Synth;
         delete global.window;
         delete global.URL;
         delete global.Event;
@@ -292,6 +294,7 @@ describe("recorder", () => {
             ["video/mp4;codecs=avc1", "video/webm", "mp4"],
             ["video/webm;codecs=vp9", "", "webm"],
             ["", "video/mp4", "mp4"],
+            ["video/unknown", "video/webm", ""],
             ["", "", "webm"]
         ])(
             "downloads %s chunks with the matching file extension",
@@ -315,7 +318,7 @@ describe("recorder", () => {
                 expect(URL.createObjectURL).toHaveBeenCalledWith(
                     expect.objectContaining({ type: chunkType || recorderType || "video/webm" })
                 );
-                expect(link.download).toBe(`rehearsal.${extension}`);
+                expect(link.download).toBe(extension ? `rehearsal.${extension}` : "rehearsal");
                 expect(link.click).toHaveBeenCalledTimes(1);
             }
         );

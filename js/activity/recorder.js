@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global ErrorHandler, debugLog, _ */
+/* global Synth, ErrorHandler, debugLog, _ */
 
 /* exported doRecordButton, setupActivityRecorder */
 
@@ -321,14 +321,7 @@ const setupActivityRecorder = activityInstance => {
             // Create blob once and reuse throughout this function
             const type =
                 recordedChunks.find(chunk => chunk.type)?.type || recorderType || "video/webm";
-            const container = type.split(";")[0].trim().toLowerCase();
-            const extension =
-                {
-                    "video/mp4": ".mp4",
-                    "video/webm": ".webm",
-                    "video/ogg": ".ogv",
-                    "video/x-matroska": ".mkv"
-                }[container] || "";
+            const extension = Synth.recordingExtension(type, "video");
             const blob = new Blob(recordedChunks, { type });
 
             if (blob.size === 0) {
