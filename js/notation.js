@@ -112,6 +112,47 @@ class Notation {
      */
 
     /**
+     * Sets aside what a turtle has notated so far and starts it empty, for
+     * runs that only count or measure notes.
+     *
+     * @param turtle
+     * @returns {Object} what was set aside, for restoreStaging.
+     */
+    setStagingAside(turtle) {
+        const saved = {
+            _notationStaging: this._notationStaging[turtle],
+            _notationDrumStaging: this._notationDrumStaging[turtle],
+            _markup: this._markup[turtle],
+            _pickupPOW2: this._pickupPOW2[turtle],
+            _pickupPoint: this._pickupPoint[turtle]
+        };
+
+        this._notationStaging[turtle] = [];
+        this._notationDrumStaging[turtle] = [];
+        this._markup[turtle] = [];
+        this._pickupPoint[turtle] = null;
+
+        return saved;
+    }
+
+    /**
+     * Puts back what setStagingAside set aside, dropping anything notated since.
+     *
+     * @param turtle
+     * @param {Object} saved - what setStagingAside returned.
+     * @returns {void}
+     */
+    restoreStaging(turtle, saved) {
+        for (const store in saved) {
+            if (saved[store] === undefined) {
+                delete this[store][turtle];
+            } else {
+                this[store][turtle] = saved[store];
+            }
+        }
+    }
+
+    /**
      * Sets the notation markup.
      *
      * @param turtle

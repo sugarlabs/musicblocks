@@ -432,6 +432,49 @@ describe("Notation Class", () => {
         });
     });
 
+    describe("setStagingAside and restoreStaging", () => {
+        it("should drop everything notated in between", () => {
+            const turtle = "turtle1";
+            notation.notationPickup(turtle, 1 / 4);
+            notation.notationMarkup(turtle, "kept");
+
+            const saved = notation.setStagingAside(turtle);
+            notation.notationMarkup(turtle, "dropped");
+            notation.notationMeter(turtle, 3, 4);
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, ["kick drum"]);
+            notation.restoreStaging(turtle, saved);
+
+            expect(notation.notationStaging[turtle]).toEqual(["pickup", 4]);
+            expect(notation.notationDrumStaging[turtle]).toEqual([]);
+            expect(notation._markup[turtle]).toEqual(["kept"]);
+            expect(notation.pickupPOW2[turtle]).toBe(true);
+            expect(notation.pickupPoint[turtle]).toBe(0);
+        });
+
+        it("should start the turtle empty, so removing a tie cannot reach an earlier note", () => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["C4"], 4, turtle, -1, []);
+
+            const saved = notation.setStagingAside(turtle);
+            expect(notation.notationStaging[turtle]).toEqual([]);
+            notation.notationRemoveTie(turtle);
+            notation.restoreStaging(turtle, saved);
+
+            expect(notation.notationStaging[turtle]).toHaveLength(1);
+        });
+
+        it("should leave a turtle that had nothing notated without entries", () => {
+            const saved = notation.setStagingAside("turtle2");
+            notation.notationPickup("turtle2", 1 / 4);
+            notation.restoreStaging("turtle2", saved);
+
+            expect(notation.notationStaging).not.toHaveProperty("turtle2");
+            expect(notation.notationDrumStaging).not.toHaveProperty("turtle2");
+            expect(notation.pickupPOW2).not.toHaveProperty("turtle2");
+            expect(notation.pickupPoint).not.toHaveProperty("turtle2");
+        });
+    });
+
     describe("Edge Cases", () => {
         it("should handle empty or invalid input for notationPickup", () => {
             const turtle = "turtle1";

@@ -930,13 +930,15 @@ class Singer {
 
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        activity.logo.runFromBlockNow(
-            logo,
-            turtle,
-            cblk,
-            true,
-            actionArgs,
-            activity.turtles.getTurtle(turtle).queue.length
+        logo.runWithoutNotation(turtle, () =>
+            activity.logo.runFromBlockNow(
+                logo,
+                turtle,
+                cblk,
+                true,
+                actionArgs,
+                activity.turtles.getTurtle(turtle).queue.length
+            )
         );
 
         const [returnValue, noteCountErr] = rationalSum(tur.singer.notesPlayed, [
@@ -1041,13 +1043,15 @@ class Singer {
         tur.running = true;
         tur.singer.whichNoteToCount += tur.singer.inNoteBlock.length;
 
-        activity.logo.runFromBlockNow(
-            logo,
-            turtle,
-            cblk,
-            true,
-            actionArgs,
-            activity.turtles.getTurtle(turtle).queue.length
+        logo.runWithoutNotation(turtle, () =>
+            activity.logo.runFromBlockNow(
+                logo,
+                turtle,
+                cblk,
+                true,
+                actionArgs,
+                activity.turtles.getTurtle(turtle).queue.length
+            )
         );
         const returnValue = tur.singer.tallyNotes - saveState.tallyNotes;
 

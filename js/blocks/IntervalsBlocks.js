@@ -469,7 +469,9 @@ function setupIntervalsBlocks(activity) {
 
             try {
                 // Run the program from the specified block
-                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
+                logo.runWithoutNotation(turtle, () =>
+                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
+                );
 
                 if (
                     tur.singer.firstPitch.length > initialFirstPitchLength &&
@@ -607,7 +609,9 @@ function setupIntervalsBlocks(activity) {
             let distance = 0;
 
             try {
-                logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length);
+                logo.runWithoutNotation(turtle, () =>
+                    logo.runFromBlockNow(logo, turtle, cblk, true, actionArgs, tur.queue.length)
+                );
 
                 if (
                     tur.singer.firstPitch.length > initialFirstPitchLength &&

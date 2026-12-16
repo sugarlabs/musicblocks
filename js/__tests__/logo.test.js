@@ -5675,6 +5675,50 @@ describe("Logo notationMIDI", () => {
     });
 });
 
+describe("Logo runWithoutNotation", () => {
+    let logo;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        const activity = createMockActivity();
+        logo = new Logo(activity);
+        const Notation = jest.requireActual("../notation");
+        logo._notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: ["tie"] };
+        logo.notation.notationDrumStaging = { 0: [] };
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const note = name => logo.notationMIDI([name], null, 4, 0, 90, "piano");
+
+    test("drops what the stack notates and keeps what came before", () => {
+        note("C4");
+
+        logo.runWithoutNotation(0, () => {
+            note("G4");
+            logo.notation.notationSwing(0);
+        });
+
+        expect(logo._midiData[0].map(record => record.note)).toEqual([["C4"]]);
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+
+    test("puts the notation back for nested runs and for a stack that throws", () => {
+        expect(() =>
+            logo.runWithoutNotation(0, () => {
+                note("G4");
+                logo.runWithoutNotation(0, () => note("A4"));
+                expect(logo._midiData[0]).toHaveLength(1);
+                throw new Error("stack failed");
+            })
+        ).toThrow("stack failed");
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
+    });
+});
+
 // ─── Logo media ───────────────────────────────────────────────────────────────
 
 describe("Logo initMediaDevices", () => {
