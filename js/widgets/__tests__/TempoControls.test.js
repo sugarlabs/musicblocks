@@ -281,33 +281,53 @@ describe("TempoControls", () => {
             }
         );
 
-        test.each([251, 300, 1e9])(
-            "a beat value of %s counts as 250, so the BPM limits do not invert",
+        test.each([249, 250])(
+            "a beat value of %s at the cap boundary keeps whole BPM limits",
             beatValue => {
                 tempo.beatValues = [beatValue];
 
-                expect(tempo._beatValue(0)).toBe(250);
+                expect(tempo._beatValue(0)).toBe(beatValue);
                 expect(tempo._bpmLimits(0)).toEqual([1, 1]);
             }
         );
 
+        test.each([251, 300, 1e9])(
+            "a beat value of %s is kept, with fractional BPM limits that do not invert",
+            beatValue => {
+                tempo.beatValues = [beatValue];
+
+                expect(tempo._beatValue(0)).toBe(beatValue);
+                const [minBPM, maxBPM] = tempo._bpmLimits(0);
+                expect(minBPM).toBeCloseTo(7.5 / beatValue, 8);
+                expect(maxBPM).toBeCloseTo(250 / beatValue, 8);
+                expect(minBPM).toBeLessThan(maxBPM);
+            }
+        );
+
         test("speeding up a row with a beat value above 250 stays at the tempo cap", () => {
-            // 90 beats of 300 plays at the 1000 quarter-note cap, which is a BPM of 1
-            // counted in beats of 250; the row must not clamp to 0 or run past the cap.
+            // 90 beats of 300 plays at the 1000 quarter-note cap, which is a BPM of
+            // 250/300 counted in beats of 300; the row must not clamp to 0 or run
+            // past the cap, and one beat takes 72 seconds at that BPM.
             makeRow("setmasterbpm2", 90, 300);
-            tempo.BPMs[0] = 1;
+            tempo.BPMs[0] = 250 / 300;
 
-            tempo.speedUp(0, 1);
+            tempo.speedUp(0);
 
-            expect(tempo.BPMs[0]).toBe(1);
-            expect(numberBlock.value).toBe(1);
-            expect(Singer.masterBPM).toBe(1000);
+            expect(tempo.BPMs[0]).toBeCloseTo(250 / 300);
+            expect(numberBlock.value).toBeCloseTo(250 / 300);
+            expect(Singer.masterBPM).toBeCloseTo(1000);
+            expect(tempo._intervals[0]).toBeCloseTo(72000, 0);
             expect(activity.errorMsg).toHaveBeenLastCalledWith(
-                "maximum 300/1 beats per minute is 1",
+                "maximum 300/1 beats per minute is 0.83",
                 null,
                 null,
                 3000
             );
+
+            tempo.slowDown(0);
+
+            expect(tempo.BPMs[0]).toBeCloseTo(0.75);
+            expect(Singer.masterBPM).toBeCloseTo(900);
         });
 
         test("a row past the end of the beat values counts quarter notes", () => {
