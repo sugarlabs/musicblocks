@@ -590,5 +590,48 @@ describe("TempoMetronome", () => {
             expect(trigger).not.toHaveBeenCalled();
             expect(onComplete).not.toHaveBeenCalled();
         });
+
+        test("mutes _draw clicks while async loadSynth is pending", async () => {
+            let resolveLoad;
+            const loadSynth = jest.fn(
+                () =>
+                    new Promise(resolve => {
+                        resolveLoad = resolve;
+                    })
+            );
+            makeRows(1, -1);
+            tempo.countInEnabled = false;
+            tempo.activity = {
+                turtles: { running: () => false },
+                logo: { synth: { trigger, loadSynth } }
+            };
+
+            tempo.startCountIn(tempo.activity, jest.fn());
+            expect(tempo._countInPending).toBe(true);
+            tempo._draw();
+            expect(trigger).not.toHaveBeenCalled();
+
+            resolveLoad({});
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(trigger).toHaveBeenCalledTimes(1);
+        });
+
+        test("falls back to onComplete when async loadSynth resolves null", async () => {
+            const loadSynth = jest.fn(() => Promise.resolve(null));
+            const act = {
+                turtles: { turtleList: [{ singer: { beatsPerMeasure: 4 } }] },
+                logo: { synth: { trigger, loadSynth } }
+            };
+            const onComplete = jest.fn();
+
+            tempo.startCountIn(act, onComplete);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(tempo._countInPending).toBe(false);
+            expect(trigger).not.toHaveBeenCalled();
+            expect(onComplete).toHaveBeenCalledTimes(1);
+        });
     });
 });

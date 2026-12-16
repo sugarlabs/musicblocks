@@ -113,6 +113,7 @@ class TempoMetronome {
                 }
                 // Play a tone unless a count-in is active or count-in mode is muted during playback.
                 const muteClick =
+                    this._countInPending ||
                     this._countInTimer !== null ||
                     (this.countInEnabled &&
                         typeof this.activity?.turtles?.running === "function" &&
@@ -205,6 +206,7 @@ class TempoMetronome {
      */
     cancelCountIn() {
         this._countInToken = (this._countInToken || 0) + 1;
+        this._countInPending = false;
         if (this._countInTimer !== null && this._countInTimer !== undefined) {
             const timerManager = this.activity?.logo?._timerManager;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -226,6 +228,7 @@ class TempoMetronome {
     startCountIn(activity, onComplete) {
         this.cancelCountIn();
         const token = (this._countInToken = (this._countInToken || 0) + 1);
+        this._countInPending = true;
         if (activity) {
             this.activity = activity;
         }
@@ -271,6 +274,7 @@ class TempoMetronome {
         const step = () => {
             if (beat > beats) {
                 this._countInTimer = null;
+                this._countInPending = false;
                 if (typeof onComplete === "function") {
                     onComplete();
                 }
@@ -292,18 +296,24 @@ class TempoMetronome {
         };
 
         if (pendingLoads.length > 0) {
-            Promise.all(pendingLoads).then(
-                () => {
-                    if (token === this._countInToken) {
-                        step();
-                    }
-                },
-                () => {
-                    if (token === this._countInToken && typeof onComplete === "function") {
+            const fallback = () => {
+                if (token === this._countInToken) {
+                    this._countInPending = false;
+                    if (typeof onComplete === "function") {
                         onComplete();
                     }
                 }
-            );
+            };
+            Promise.all(pendingLoads).then(results => {
+                if (token !== this._countInToken) {
+                    return;
+                }
+                if (results.some(res => res === null)) {
+                    fallback();
+                    return;
+                }
+                step();
+            }, fallback);
         } else {
             step();
         }
