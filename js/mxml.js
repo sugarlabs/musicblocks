@@ -240,12 +240,17 @@ const _splitVoices = notes => {
 };
 
 /**
- * Escapes free text for a <words> element.
+ * Escapes free text for a <words> element. Characters that XML 1.0 doesn't allow, such as
+ * control characters, are left out, since one of them makes the whole file unreadable.
  * @param {string|number} text
  * @returns {string}
  */
 const _escapeWords = text =>
-    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    String(text)
+        .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
 /**
  * Reduces a tuplet note's staging fields to a MusicXML actual-notes/normal-notes pair.

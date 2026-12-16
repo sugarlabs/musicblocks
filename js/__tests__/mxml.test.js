@@ -1299,6 +1299,15 @@ describe("saveMxmlOutput notation markers", () => {
         expect(words[0].textContent).toBe("swing");
     });
 
+    it("leaves out characters that XML doesn't allow in markup text", () => {
+        const text = "a\u0000b\u0007c\u001Fd\uFFFFe\uD800f ド 🎵 ♯";
+        const doc = parseScore(exportVoice([note("C4"), "markdown", text]));
+
+        expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+        expect(doc.getElementsByTagName("words")[0].textContent).toBe("abcdef ド 🎵 ♯");
+        expect(doc.getElementsByTagName("step")[0].textContent).toBe("C");
+    });
+
     it("keeps markup text intact through XML escaping", () => {
         // Text that looks like a part id must be written as-is, and voice index 1 is still
         // written as part P1.

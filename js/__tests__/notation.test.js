@@ -104,6 +104,16 @@ describe("Notation Class", () => {
             expect(notation._markup[turtle]).toEqual([]);
         });
 
+        it("should drop queued markup when a new run starts its staging", () => {
+            const turtle = "turtle1";
+            // The last run was stopped before the note of this text was staged.
+            notation.notationMarkup(turtle, "left over");
+            notation.notationStaging = { [turtle]: [] };
+            notation.doUpdateNotation(["A4"], 4, turtle, false, "");
+            expect(notation.notationStaging[turtle]).toHaveLength(1);
+            expect(notation.notationStaging[turtle][0][0]).toEqual(["A4"]);
+        });
+
         it("should correctly return pickupPOW2 and pickupPoint", () => {
             expect(notation.pickupPOW2).toEqual({ turtle1: false });
             expect(notation.pickupPoint).toEqual({ turtle1: null });
