@@ -2927,6 +2927,13 @@ describe("widgetWindows", () => {
             expect(win._maximized).toBe(false);
         });
 
+        test("orders titlebar focus sequence as close, maximize, then minimize", () => {
+            const win = createTestWindow("Fullscreen Window", true);
+            const buttons = Array.from(win._drag.querySelectorAll('.wftButton[tabindex="0"]'));
+
+            expect(buttons).toEqual([win._closeButton, win._maxminButton, win._rollButton]);
+        });
+
         test("ignores repeated keydown events when activation key is held down", () => {
             const win = createTestWindow();
             win.onclose = jest.fn();
