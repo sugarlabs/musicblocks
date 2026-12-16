@@ -94,7 +94,7 @@ jobs:
               run: |
                   short="${GITHUB_SHA::7}"
                   for attempt in $(seq 1 20); do
-                      body=$(curl -fsS "${PAGE_URL%/}/js/turtledefs.js?check=${attempt}" || true)
+                      body=$(curl -fsS --connect-timeout 10 --max-time 15 "${PAGE_URL%/}/js/turtledefs.js?check=${attempt}" || true)
                       if [[ "$body" == *"-dev+${short}\";"* ]]; then
                           echo "${PAGE_URL} serves ${short}"
                           exit 0
