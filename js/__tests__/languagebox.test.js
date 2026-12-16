@@ -614,5 +614,28 @@ describe("LanguageBox Class", () => {
                 getItemSpy.mockRestore();
             }
         });
+
+        it("should show storage error when write throws after successful read", () => {
+            const getItemSpy = jest.spyOn(localStorage, "getItem").mockReturnValue("en");
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "languagePreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                languageBox._language = "es";
+                expect(() => languageBox.hide()).not.toThrow();
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
+                );
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
+            } finally {
+                mockActivity.storage = originalStorage;
+                getItemSpy.mockRestore();
+            }
+        });
     });
 });
