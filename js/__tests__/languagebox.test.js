@@ -553,25 +553,21 @@ describe("LanguageBox Class", () => {
         });
 
         it("should not throw when localStorage.getItem throws SecurityError", () => {
-            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
             const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
                 throw new DOMException("Access is denied", "SecurityError");
             });
 
             languageBox._language = "es";
             expect(() => languageBox.hide()).not.toThrow();
-            expect(warnSpy).toHaveBeenCalled();
             expect(mockActivity.storage.languagePreference).toBe("es");
             expect(mockActivity.textMsg).toHaveBeenCalledWith(
                 "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
             );
 
             getItemSpy.mockRestore();
-            warnSpy.mockRestore();
         });
 
         it("should not throw when window.localStorage getter throws SecurityError", () => {
-            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
             const originalDescriptor = Object.getOwnPropertyDescriptor(global, "localStorage");
             Object.defineProperty(global, "localStorage", {
                 configurable: true,
@@ -583,7 +579,6 @@ describe("LanguageBox Class", () => {
             try {
                 languageBox._language = "es";
                 expect(() => languageBox.hide()).not.toThrow();
-                expect(warnSpy).toHaveBeenCalled();
                 expect(mockActivity.storage.languagePreference).toBe("es");
                 expect(mockActivity.textMsg).toHaveBeenCalledWith(
                     "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
@@ -592,12 +587,10 @@ describe("LanguageBox Class", () => {
                 if (originalDescriptor) {
                     Object.defineProperty(global, "localStorage", originalDescriptor);
                 }
-                warnSpy.mockRestore();
             }
         });
 
-        it("should still show refresh message when both read and write throw SecurityError", () => {
-            const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+        it("should show storage error when both read and write throw SecurityError", () => {
             const getItemSpy = jest.spyOn(localStorage, "getItem").mockImplementation(() => {
                 throw new DOMException("Access is denied", "SecurityError");
             });
@@ -612,14 +605,13 @@ describe("LanguageBox Class", () => {
             try {
                 languageBox._language = "es";
                 expect(() => languageBox.hide()).not.toThrow();
-                expect(warnSpy).toHaveBeenCalledTimes(2);
-                expect(mockActivity.textMsg).toHaveBeenCalledWith(
-                    "<a href='#' class='language-link'>Actualice su navegador para cambiar su preferencia de idioma.</a>"
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                    "Could not save language preference."
                 );
+                expect(mockActivity.textMsg).not.toHaveBeenCalled();
             } finally {
                 mockActivity.storage = originalStorage;
                 getItemSpy.mockRestore();
-                warnSpy.mockRestore();
             }
         });
     });

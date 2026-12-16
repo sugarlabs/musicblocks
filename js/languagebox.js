@@ -354,11 +354,12 @@ class LanguageBox {
             gug: "Actualice su navegador para cambiar su preferencia de idioma.",
             ur: "اپنی زبان کی ترجیح کو تبدیل کرنے کے لئے اپنے براؤزر کو تازہ دم کریں۔"
         };
+        // Guard against SecurityError when localStorage is restricted or disabled.
         let savedLanguagePreference = null;
         try {
             savedLanguagePreference = localStorage.getItem("languagePreference");
         } catch (e) {
-            console.warn("Could not read language preference:", e);
+            // Fall back to null so language selection still proceeds.
         }
 
         if (savedLanguagePreference === this._language) {
@@ -373,10 +374,12 @@ class LanguageBox {
             }
             this.activity.textMsg(_("Music Blocks is already set to this language."));
         } else {
+            // Guard against SecurityError if activity.storage points to restricted storage.
             try {
                 this.activity.storage.languagePreference = this._language;
             } catch (e) {
-                console.warn("Could not save language preference:", e);
+                this.activity.errorMsg(_("Could not save language preference."));
+                return;
             }
 
             if (
