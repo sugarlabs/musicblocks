@@ -15,7 +15,8 @@
    _, toFraction, last, SHARP, FLAT, frequencyToPitch, NATURAL,
    DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps, NOTATIONTUPLETVALUE,
    NOTATIONNOTE, NOTATIONDURATION, NOTATIONROUNDDOWN, NOTATIONSTACCATO,
-   NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets, NOTESSHARP
+   NOTATIONDOTCOUNT, getCurrentEDO, plainUnwritableTuplets, NOTESSHARP,
+   NOTENAMES, NOTESTEP
  */
 
 /*
@@ -26,6 +27,9 @@
       - js/utils/musicutils.js
           toFraction, frequencyToPitch, NATURAL, DOUBLESHARP, DOUBLEFLAT, getScaleAndHalfSteps,
           getCurrentEDO, plainUnwritableTuplets
+
+      - js/utils/musicutils-constants.js
+          NOTESSHARP, NOTENAMES, NOTESTEP
      
      - js/utils/utils.js
          _, last
@@ -162,8 +166,9 @@ const sevenLetterNames = solfege => {
             continue;
         }
 
-        const letter = ["C", "D", "E", "F", "G", "A", "B"][step];
-        const alteration = ii - [0, 2, 4, 5, 7, 9, 11][step];
+        const letter = NOTENAMES[step];
+        // NOTESTEP counts from 1.
+        const alteration = ii - (NOTESTEP[letter] - 1);
         if (letter === undefined || ii > 11 || Math.abs(alteration) > 1) {
             return null;
         }

@@ -1543,16 +1543,20 @@ describe("processLilypondNotes - custom modes in any key", () => {
     const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
         "../utils/musicutils-pitchscale"
     );
-    const { NOTESSHARP } = jest.requireActual("../utils/musicutils-constants");
+    const { NOTESSHARP, NOTENAMES, NOTESTEP } = jest.requireActual("../utils/musicutils-constants");
 
     beforeEach(() => {
         getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
         global.NOTESSHARP = NOTESSHARP;
+        global.NOTENAMES = NOTENAMES;
+        global.NOTESTEP = NOTESTEP;
     });
 
     afterEach(() => {
         getScaleAndHalfSteps.mockReset();
         delete global.NOTESSHARP;
+        delete global.NOTENAMES;
+        delete global.NOTESTEP;
     });
 
     const exportKey = (key, mode) => {
