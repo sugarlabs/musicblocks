@@ -389,6 +389,115 @@ describe("JSGenerate Class", () => {
             );
         });
 
+        test("should print wrapped text values when running with printStacksTree", () => {
+            globalActivity.blocks.stackList = [1];
+            const valueProtoblock = { style: "value" };
+            globalActivity.blocks.blockList = {
+                1: {
+                    name: "start",
+                    trash: false,
+                    connections: [null, 2, null],
+                    protoblock: { style: "hat" }
+                },
+                2: {
+                    name: "print",
+                    connections: [1, 3, 4],
+                    protoblock: { style: "command", args: 1 }
+                },
+                3: {
+                    name: "text",
+                    value: "box_score",
+                    connections: [2],
+                    protoblock: valueProtoblock
+                },
+                4: {
+                    name: "print",
+                    connections: [2, 5, 6],
+                    protoblock: { style: "command", args: 1 }
+                },
+                5: {
+                    name: "text",
+                    value: "box_my box",
+                    connections: [4],
+                    protoblock: valueProtoblock
+                },
+                6: {
+                    name: "print",
+                    connections: [4, 7, null],
+                    protoblock: { style: "command", args: 1 }
+                },
+                7: {
+                    name: "text",
+                    value: "bool_true",
+                    connections: [6],
+                    protoblock: valueProtoblock
+                }
+            };
+
+            JSGenerate.run(true, false);
+
+            expect(JSGenerate.startTrees[0]).toEqual([
+                ["print", [{ literal: "box_score" }], null],
+                ["print", [{ literal: "box_my box" }], null],
+                ["print", [{ literal: "bool_true" }], null]
+            ]);
+
+            const printed = console.log.mock.calls.map(([message]) => String(message)).join("\n");
+            expect(printed).toContain("(box_score)");
+            expect(printed).toContain("(box_my box)");
+            expect(printed).toContain("(bool_true)");
+            expect(JSGenerate.generateFailed).toBe(false);
+        });
+
+        test("should print actual named boxes and booleans without wrapping them", () => {
+            globalActivity.blocks.stackList = [1];
+            window.BooleanBlock = class BooleanBlock {};
+            const booleanProtoblock = new window.BooleanBlock();
+            booleanProtoblock.style = "value";
+            globalActivity.blocks.blockList = {
+                1: {
+                    name: "start",
+                    trash: false,
+                    connections: [null, 2, null],
+                    protoblock: { style: "hat" }
+                },
+                2: {
+                    name: "print",
+                    connections: [1, 3, 4],
+                    protoblock: { style: "command", args: 1 }
+                },
+                3: {
+                    name: "namedbox",
+                    privateData: "score",
+                    connections: [2],
+                    protoblock: { style: "value" }
+                },
+                4: {
+                    name: "print",
+                    connections: [2, 5, null],
+                    protoblock: { style: "command", args: 1 }
+                },
+                5: {
+                    name: "boolean",
+                    value: true,
+                    connections: [4],
+                    protoblock: booleanProtoblock
+                }
+            };
+
+            JSGenerate.run(true, false);
+
+            expect(JSGenerate.startTrees[0]).toEqual([
+                ["print", ["box_score"], null],
+                ["print", ["bool_true"], null]
+            ]);
+
+            const printed = console.log.mock.calls.map(([message]) => String(message)).join("\n");
+            expect(printed).toContain("(box_score)");
+            expect(printed).toContain("(bool_true)");
+            expect(JSGenerate.generateFailed).toBe(false);
+        });
+
         test("should print only code when printCode is true", () => {
             JSGenerate.run(false, true);
 

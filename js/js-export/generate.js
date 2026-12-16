@@ -277,6 +277,11 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
+                    } else if (
+                        typeof arg === "object" &&
+                        Object.prototype.hasOwnProperty.call(arg, "literal")
+                    ) {
+                        str += arg.literal;
                     } else if (typeof arg === "object") {
                         str += arg[0] + PrintArgs(arg[1]);
                     } else {
