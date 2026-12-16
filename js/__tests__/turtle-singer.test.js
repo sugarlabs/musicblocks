@@ -78,6 +78,12 @@ global.keySignatureToMode = musicUtils.keySignatureToMode;
 global.getSavedCustomModes = musicUtils.getSavedCustomModes;
 global.SOLFEGENAMES1 = musicUtils.SOLFEGENAMES1;
 global.NOTENAMES1 = musicUtils.NOTENAMES1;
+const musicUtilsConstants = require("../utils/musicutils-constants");
+global.FIXEDSOLFEGE = musicUtilsConstants.FIXEDSOLFEGE;
+global.NOTESTEP = musicUtilsConstants.NOTESTEP;
+global.SOLFATTRS = musicUtilsConstants.SOLFATTRS;
+global.ACCIDENTALVALUES = musicUtilsConstants.ACCIDENTALVALUES;
+global.ACCIDENTAL_SEMITONE_MAP = musicUtilsConstants.ACCIDENTAL_SEMITONE_MAP;
 global.getInterval = musicUtils.getInterval;
 global.edoTransposition = musicUtils.edoTransposition;
 global.edoTranspositionCents = musicUtils.edoTranspositionCents;
@@ -4116,7 +4122,9 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         ["runningMxml", "fa#", "G major", "F♯4"],
         ["runningAbc", "mi♯", "F♯ major", "E♯4"],
         ["runningLilypond", "do♭", "G♭ major", "C♭4"],
-        ["runningMxml", "B♭♭", "F major", "B𝄫4"]
+        ["runningMxml", "B♭♭", "F major", "B𝄫4"],
+        ["runningLilypond", "F##", "C major", "F𝄪4"],
+        ["runningAbc", "solx", "C major", "G𝄪4"]
     ])("%s keeps %s as written in %s", (exporter, pitch, keySignature, expected) => {
         activityMock.logo[exporter] = true;
         expect(stageNotation(pitch, keySignature)).toEqual([expected]);

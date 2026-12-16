@@ -22,7 +22,8 @@
     pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp,
     getStepSizeDown, numberToPitch, pitchToNumber, rationalSum,
     temperamentHasRatios, isEquallyTempered, isNonEDO,
-   noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1, SOLFEGECONVERSIONTABLE,
+   noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
+   FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
    getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
    noteToFrequency, getTemperament,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
@@ -37,9 +38,11 @@
         DEFAULTVOLUME, TARGETBPM, TONEBPM
     js/utils/musicutils.js
         frequencyToPitch, pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp, getStepSizeDown,
-        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1,
+        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents
+    js/utils/musicutils-constants.js
+        FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP
     js/utils/musicutils-rhythm.js
         saveMeterState, restoreMeterState
     js/utils/utils.js
@@ -69,33 +72,21 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
 // E♯ rather than the F it plays.
 const writingNotation = logo => logo.runningLilypond || logo.runningAbc || logo.runningMxml;
 
-const NOTATION_LETTERS = { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B" };
-const NOTATION_ACCIDENTALS = {
-    "": ["", 0],
-    "♯": ["♯", 1],
-    "#": ["♯", 1],
-    "𝄪": ["𝄪", 2],
-    "x": ["𝄪", 2],
-    "##": ["𝄪", 2],
-    "♯♯": ["𝄪", 2],
-    "♭": ["♭", -1],
-    "b": ["♭", -1],
-    "𝄫": ["𝄫", -2],
-    "bb": ["𝄫", -2],
-    "♭♭": ["𝄫", -2]
-};
-const LETTER_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-
-// A note name as a letter with ♯, ♭, 𝄪 or 𝄫, and the semitone above C it sounds at;
+// A note name as a letter with ♯, ♭, 𝄪 or 𝄫, and the semitone it sounds at;
 // null for anything else, such as a rest.
 const spellNote = note => {
-    const match = /^(do|re|mi|fa|sol|la|ti|[A-G])(.*)$/u.exec(String(note));
-    if (match === null || !Object.prototype.hasOwnProperty.call(NOTATION_ACCIDENTALS, match[2])) {
-        return null;
-    }
-    const letter = NOTATION_LETTERS[match[1]] ?? match[1];
-    const [accidental, alteration] = NOTATION_ACCIDENTALS[match[2]];
-    return [letter + accidental, LETTER_SEMITONES[letter] + alteration];
+    const match = /^(do|re|mi|fa|sol|la|ti|[A-G])([#♯b♭x𝄪𝄫]*)$/u.exec(String(note));
+    if (match === null) return null;
+
+    const letter = FIXEDSOLFEGE[match[1]] ?? match[1];
+    const alteration = Array.from(match[2]).reduce(
+        (sum, symbol) => sum + ACCIDENTAL_SEMITONE_MAP[symbol],
+        0
+    );
+    if (Math.abs(alteration) > 2) return null;
+
+    const accidental = alteration === 0 ? "" : SOLFATTRS[ACCIDENTALVALUES.indexOf(alteration)];
+    return [letter + accidental, NOTESTEP[letter] + alteration];
 };
 
 // Whether two spelled notes sound the same. With twelve notes to the octave E♯ plays as F;
