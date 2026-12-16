@@ -605,10 +605,10 @@ describe("LanguageBox Class", () => {
             try {
                 languageBox._language = "es";
                 expect(() => languageBox.hide()).not.toThrow();
-                expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                expect(mockActivity.textMsg).toHaveBeenCalledWith(
                     "Could not save language preference."
                 );
-                expect(mockActivity.textMsg).not.toHaveBeenCalled();
+                expect(mockActivity.textMsg).toHaveBeenCalledTimes(1);
             } finally {
                 mockActivity.storage = originalStorage;
                 getItemSpy.mockRestore();

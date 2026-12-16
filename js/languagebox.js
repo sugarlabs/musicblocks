@@ -378,7 +378,7 @@ class LanguageBox {
             try {
                 this.activity.storage.languagePreference = this._language;
             } catch (e) {
-                this.activity.errorMsg(_("Could not save language preference."));
+                this.activity.textMsg(_("Could not save language preference."));
                 return;
             }
 
