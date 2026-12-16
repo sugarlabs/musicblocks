@@ -1830,6 +1830,24 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
         return out + source.slice(cursor);
     };
 
+    const getCssProperty = (declBlock, propName) => {
+        let value = null;
+        for (const rawDecl of declBlock.split(";")) {
+            const trimmed = rawDecl.trim();
+            if (!trimmed) continue;
+            const colonIdx = trimmed.indexOf(":");
+            if (colonIdx === -1) continue;
+            const name = trimmed.slice(0, colonIdx).trim().toLowerCase();
+            if (name === propName) {
+                value = trimmed
+                    .slice(colonIdx + 1)
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return value;
+    };
+
     const getArrowOffset = (source, arrowId, prop) => {
         const decls = getMatches(
             new RegExp(`(?:^|[}\\s])#${arrowId}\\s*\\{([^}]*)\\}`, "gm"),
@@ -1837,8 +1855,9 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
         ).map(m => m[1]);
         let value = null;
         for (const decl of decls) {
-            for (const m of getMatches(new RegExp(`\\b${prop}\\s*:\\s*([^;]+)`, "g"), decl)) {
-                value = m[1].trim();
+            const propValue = getCssProperty(decl, prop);
+            if (propValue !== null) {
+                value = propValue;
             }
         }
         return value;
@@ -1847,7 +1866,7 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
     const getSelectorDecls = (selectorPattern, source) =>
         getMatches(selectorPattern, source)
             .map(m => m[1])
-            .join("\n");
+            .join(";\n");
 
     const baseCss = stripMediaBlocks(css);
     const media600Css = getMediaBlocks(/@media[^{]*max-width\s*:\s*600px[^{]*\{/).join("\n");
@@ -1936,91 +1955,91 @@ describe("tour card and arrow stylesheet layout (#5083)", () => {
             /(?:^|[}\s])#helpBodyDiv\s*\{([^}]*)\}/gm,
             baseCss
         );
-        expect(baseHelpBodyDecls).toMatch(/\bflex-shrink\s*:\s*0/);
+        expect(getCssProperty(baseHelpBodyDecls, "flex-shrink")).toBe("0");
 
         // 600px breakpoint must enforce definite frame bounds, remove 70vh cap with viewport fallback, and center #helpBodyDiv
         const frame600Decls = getSelectorDecls(
             /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*\{([^}]*)\}/g,
             media600Css
         );
-        expect(frame600Decls).toMatch(/\bmin-width\s*:\s*0\s*!important/);
-        expect(frame600Decls).toMatch(/\bmin-height\s*:\s*0\s*!important/);
-        expect(frame600Decls).toMatch(/\bmax-width\s*:\s*100vw\s*!important/);
+        expect(getCssProperty(frame600Decls, "min-width")).toMatch(/^0\s*!important$/);
+        expect(getCssProperty(frame600Decls, "min-height")).toMatch(/^0\s*!important$/);
+        expect(getCssProperty(frame600Decls, "max-width")).toMatch(/^100vw\s*!important$/);
 
         const frameFallbackMatch = media600Css.match(
             /\.windowFrame\.help-widget-frame:where\(([\s\S]*?)\)\s*\{([^}]*)\}/
         );
         expect(frameFallbackMatch).not.toBeNull();
         expect(frameFallbackMatch[1]).toMatch(/\.wfWinBody\[style\*="display:\s*none"\]/);
-        expect(frameFallbackMatch[2]).toMatch(/\bwidth\s*:\s*100vw\s*!important/);
-        expect(frameFallbackMatch[2]).toMatch(
-            /\bheight\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important/
+        expect(getCssProperty(frameFallbackMatch[2], "width")).toMatch(/^100vw\s*!important$/);
+        expect(getCssProperty(frameFallbackMatch[2], "height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
         );
-        expect(frameFallbackMatch[2]).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important/
+        expect(getCssProperty(frameFallbackMatch[2], "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\)\s*!important$/
         );
 
         const body600Decls = getSelectorDecls(
             /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*>\s*\.wfWinBody\s*\{([^}]*)\}/g,
             media600Css
         );
-        expect(body600Decls).toMatch(/\bheight\s*:\s*calc\(100%\s*-\s*56px\)/);
-        expect(body600Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)/
+        expect(getCssProperty(body600Decls, "height")).toMatch(/^calc\(100%\s*-\s*56px\)$/);
+        expect(getCssProperty(body600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)$/
         );
-        expect(body600Decls).toMatch(/\bmin-height\s*:\s*0/);
+        expect(getCssProperty(body600Decls, "min-height")).toBe("0");
 
         const widget600Decls = getSelectorDecls(
             /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
             media600Css
         );
-        expect(widget600Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)\s*!important/
+        expect(getCssProperty(widget600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)\s*!important$/
         );
-        expect(widget600Decls).toMatch(/\bdisplay\s*:\s*flex/);
-        expect(widget600Decls).toMatch(/\bflex-direction\s*:\s*column/);
-        expect(widget600Decls).toMatch(/\bmin-height\s*:\s*0/);
+        expect(getCssProperty(widget600Decls, "display")).toBe("flex");
+        expect(getCssProperty(widget600Decls, "flex-direction")).toBe("column");
+        expect(getCssProperty(widget600Decls, "min-height")).toBe("0");
 
         const scroll600Decls = getSelectorDecls(
             /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
             media600Css
         );
-        expect(scroll600Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)/
+        expect(getCssProperty(scroll600Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*56px\)$/
         );
-        expect(scroll600Decls).toMatch(/\bflex\s*:\s*1\s+1\s+auto/);
-        expect(scroll600Decls).toMatch(/\bmin-height\s*:\s*0/);
+        expect(getCssProperty(scroll600Decls, "flex")).toMatch(/^1\s+1\s+auto$/);
+        expect(getCssProperty(scroll600Decls, "min-height")).toBe("0");
 
         const helpBody600Decls = getSelectorDecls(
             /(?:^|[}\s])#helpBodyDiv\s*\{([^}]*)\}/gm,
             media600Css
         );
-        expect(helpBody600Decls).toMatch(/\bmargin\s*:\s*auto/);
+        expect(getCssProperty(helpBody600Decls, "margin")).toBe("auto");
 
         // 320px breakpoint has a 48px title bar, so body/widget/scroll heights update in that scope
         const body320Decls = getSelectorDecls(
             /#floatingWindows\s*>\s*\.windowFrame\.help-widget-frame\s*>\s*\.wfWinBody\s*\{([^}]*)\}/g,
             media320Css
         );
-        expect(body320Decls).toMatch(/\bheight\s*:\s*calc\(100%\s*-\s*48px\)/);
-        expect(body320Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)/
+        expect(getCssProperty(body320Decls, "height")).toMatch(/^calc\(100%\s*-\s*48px\)$/);
+        expect(getCssProperty(body320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)$/
         );
 
         const widget320Decls = getSelectorDecls(
             /\.wfbWidget\.help-widget-body\s*\{([^}]*)\}/g,
             media320Css
         );
-        expect(widget320Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)\s*!important/
+        expect(getCssProperty(widget320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)\s*!important$/
         );
 
         const scroll320Decls = getSelectorDecls(
             /(?:^|[}\s])#helpScrollWrapper\s*\{([^}]*)\}/gm,
             media320Css
         );
-        expect(scroll320Decls).toMatch(
-            /\bmax-height\s*:\s*calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)/
+        expect(getCssProperty(scroll320Decls, "max-height")).toMatch(
+            /^calc\(100vh\s*-\s*var\(--help-toolbar-bottom,\s*64px\)\s*-\s*48px\)$/
         );
     });
 });
