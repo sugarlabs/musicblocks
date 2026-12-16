@@ -856,16 +856,18 @@ describe("Test 9: Degenerate input guards", () => {
         global._.mockImplementation(text => "translated:" + text);
         try {
             const activity = makeActivity();
-            await activity.parseMXML("not xml at all <<<");
+            const badXml = "not xml at all <<<";
+            await activity.parseMXML(badXml);
+
+            // Only the fixed text goes through _(); the parser's own detail is shown as is.
+            const parserDetail = new DOMParser()
+                .parseFromString(badXml, "application/xml")
+                .querySelector("parsererror").textContent;
+            expect(global._).toHaveBeenCalledTimes(1);
             expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file:");
-            const parseError = activity.errorMsg.mock.calls[0][0];
-            expect(parseError.startsWith("translated:Could not parse the MusicXML file: ")).toBe(
-                true
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "translated:Could not parse the MusicXML file: " + parserDetail
             );
-            // The parser's own detail is appended after the translated text, not translated.
-            expect(
-                parseError.slice("translated:Could not parse the MusicXML file: ".length).trim()
-            ).not.toBe("");
 
             await activity.parseMXML("<score-partwise></score-partwise>");
             expect(activity.errorMsg).toHaveBeenLastCalledWith(
