@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 global.GCD = require("../../utils/utils-logic.js").GCD;
+global._ = jest.fn(text => text);
 
 const { setupActivityMxmlParser } = require("../mxml-parser.js");
 
@@ -849,6 +850,24 @@ describe("Test 9: Degenerate input guards", () => {
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(result).toBeNull();
+    });
+
+    it("translates the import error messages", async () => {
+        global._.mockImplementation(text => "translated:" + text);
+        try {
+            const activity = makeActivity();
+            await activity.parseMXML("not xml at all <<<");
+            expect(activity.errorMsg.mock.calls[0][0]).toMatch(
+                /^translated:Could not parse the MusicXML file: /
+            );
+
+            await activity.parseMXML("<score-partwise></score-partwise>");
+            expect(activity.errorMsg).toHaveBeenLastCalledWith(
+                "translated:Could not find a part to import in this MusicXML file."
+            );
+        } finally {
+            global._.mockImplementation(text => text);
+        }
     });
 
     it("loads just the preamble, with settimbre's note dock left null, for a part with no notes", async () => {
