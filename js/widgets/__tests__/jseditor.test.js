@@ -1311,6 +1311,27 @@ describe("JSEditor", () => {
                 expect(blocks.trashStacks).toEqual([50, 51, 0, 1]);
             });
 
+            test("_codeToBlocks rolls back a block its failed load left half made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                editor.activity._restoreTrashById = jest.fn();
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("start", []));
+                    global.pubsub.emit("loadFailed", {
+                        token: 7,
+                        firstBlock: 0,
+                        endBlock: 1,
+                        error: new Error("image broke")
+                    });
+                    return 7;
+                });
+
+                await expect(converting).rejects.toThrow("image broke");
+
+                expect(blocks.blockList[0].trash).toBe(true);
+            });
+
             test("_codeToBlocks rolls back only the blocks its failed load made", async () => {
                 const editor = createEditor();
                 const { blocks } = editor.activity;

@@ -1259,14 +1259,15 @@ class JSEditor {
     }
 
     /**
-     * Whether blk is the top of a live stack.
+     * Whether blk is the top of a live stack, including a block a failed load left without
+     * connections.
      *
      * @param {Number} blk - Block index in blocks.blockList
      * @returns {Boolean}
      */
     _isLiveRoot(blk) {
         const block = this.activity.blocks.blockList[blk];
-        return Boolean(block) && !block.trash && block.connections[0] === null;
+        return Boolean(block) && !block.trash && (block.connections[0] ?? null) === null;
     }
 
     /**
