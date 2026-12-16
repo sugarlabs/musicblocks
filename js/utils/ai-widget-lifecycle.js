@@ -330,6 +330,11 @@ function createWidgetLifecycle(widget, isActive) {
                     try {
                         reply = await response.json();
                     } catch (parseError) {
+                        // Preserve explicit cancellation/timeout aborts so the outer
+                        // handler returns null on abort instead of a stale failure notice.
+                        if (parseError && parseError.name === "AbortError") {
+                            throw parseError;
+                        }
                         // A proxy's error page is not JSON, so there is no reason to show.
                         reply = null;
                     }

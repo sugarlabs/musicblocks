@@ -2206,6 +2206,16 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget._isProcessing).toBe(false);
             errorSpy.mockRestore();
         });
+
+        test("_getErrorReason falls back to reply.error when extractErrorReason is unavailable", () => {
+            delete debuggerWidget._lifecycle.extractErrorReason;
+
+            expect(
+                debuggerWidget._getErrorReason({ reply: { error: "  stale helper error  " } })
+            ).toBe("stale helper error");
+            expect(debuggerWidget._getErrorReason({ reply: { error: 42 } })).toBe("");
+            expect(debuggerWidget._getErrorReason(null)).toBe("");
+        });
     });
 
     describe("Window Scaling (_scale)", () => {

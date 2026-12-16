@@ -148,6 +148,35 @@ describe("ai-widget-lifecycle", () => {
             await assertion;
         });
 
+        it("aborts a stalled non-OK HTTP body read after timeout and returns the error value", async () => {
+            global.fetch.mockImplementation(
+                () =>
+                    new Promise(resolve => {
+                        const controller = lifecycle.pendingRequests.values().next().value;
+                        resolve({
+                            ok: false,
+                            status: 429,
+                            statusText: "Too Many Requests",
+                            json: () =>
+                                new Promise((_, reject) => {
+                                    controller.signal.addEventListener("abort", () => {
+                                        const error = new Error("aborted");
+                                        error.name = "AbortError";
+                                        reject(error);
+                                    });
+                                })
+                        });
+                    })
+            );
+
+            const promise = lifecycle.postJSON("http://localhost/api", {}, 1000, "timed out");
+
+            const assertion = expect(promise).resolves.toEqual({ error: "timed out" });
+            await Promise.resolve();
+            jest.advanceTimersByTime(1001);
+            await assertion;
+        });
+
         it("throws on timeout when throwOnError is set", async () => {
             global.fetch.mockImplementation(
                 () =>
@@ -236,19 +265,59 @@ describe("ai-widget-lifecycle", () => {
         errorSpy.mockRestore();
     });
 
-    it("returns errorMessage when a non-throwing request resolves with null JSON", async () => {
-        global.fetch.mockResolvedValue({
-            ok: true,
-            json: async () => null
+    it("preserves explicit cancellation when aborted while reading a non-OK response body", async () => {
+        let abortListenerAttached;
+        const ready = new Promise(resolve => {
+            abortListenerAttached = resolve;
         });
 
-        await expect(
-            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
-        ).resolves.toEqual({ error: "fallback error" });
+        global.fetch.mockImplementation(async () => {
+            const controller = lifecycle.pendingRequests.values().next().value;
+            return {
+                ok: false,
+                status: 429,
+                statusText: "Too Many Requests",
+                json: () =>
+                    new Promise((_, reject) => {
+                        controller.signal.addEventListener("abort", () => {
+                            const error = new Error("aborted");
+                            error.name = "AbortError";
+                            reject(error);
+                        });
+                        abortListenerAttached();
+                    })
+            };
+        });
+
+        const promise = lifecycle.postJSON("http://localhost/api", {}, null, "fallback error");
+        await ready;
+        lifecycle.abortPendingRequests();
+
+        await expect(promise).resolves.toBeNull();
+        expect(lifecycle.pendingRequests.size).toBe(0);
     });
 
-    it("extracts user-facing server error reasons from reply.error", () => {
-        expect(lifecycle.extractErrorReason({ reply: { error: "from error" } })).toBe("from error");
+    it.each([null, "text", 42, true])(
+        "returns errorMessage when a non-throwing request resolves with %p JSON",
+        async payload => {
+            global.fetch.mockResolvedValue({
+                ok: true,
+                json: async () => payload
+            });
+
+            await expect(
+                lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+            ).resolves.toEqual({ error: "fallback error" });
+        }
+    );
+
+    it("extracts trimmed user-facing server error reasons from reply.error", () => {
+        expect(lifecycle.extractErrorReason({ reply: { error: "  from error  " } })).toBe(
+            "from error"
+        );
+        expect(lifecycle.extractErrorReason({ reply: { error: "   " } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: { error: 123 } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: { error: {} } })).toBe("");
         expect(lifecycle.extractErrorReason({ reply: { detail: "Not Found" } })).toBe("");
         expect(lifecycle.extractErrorReason({ reply: null })).toBe("");
         expect(lifecycle.extractErrorReason(null)).toBe("");
