@@ -69,13 +69,17 @@ class TempoControls {
      */
     _bpmLimits(i) {
         const beatValue = this._beatValue(i);
+        const minBPM = (30 * 0.25) / beatValue;
+        const maxBPM = (1000 * 0.25) / beatValue;
         // Rounded to 1e-9 first, so float error in a whole limit (2000 for 1/8) can't move it.
+        // Only the whole limits are rounded: for a huge beat value the fractional limits are
+        // far below 1e-9, and rounding them would move the tempo outside 30 to 1000 (or to 0).
         const exact = value => Math.round(value * 1e9) / 1e9;
-        const minBPM = exact((30 * 0.25) / beatValue);
-        const maxBPM = exact((1000 * 0.25) / beatValue);
-        const wholeMin = Math.ceil(minBPM);
-        const wholeMax = Math.floor(maxBPM);
-        return wholeMin <= wholeMax ? [wholeMin, wholeMax] : [minBPM, maxBPM];
+        const wholeMin = Math.ceil(exact(minBPM));
+        const wholeMax = Math.floor(exact(maxBPM));
+        // wholeMax is 0 when no whole BPM fits, including beat values so large that both
+        // fractional limits round to 0 above; those rows keep the fractional limits.
+        return wholeMax >= 1 && wholeMin <= wholeMax ? [wholeMin, wholeMax] : [minBPM, maxBPM];
     }
 
     /**

@@ -291,16 +291,20 @@ describe("TempoControls", () => {
             }
         );
 
-        test.each([251, 300, 1e9])(
+        test.each([251, 300, 1e9, 1e12])(
             "a beat value of %s is kept, with fractional BPM limits that do not invert",
             beatValue => {
                 tempo.beatValues = [beatValue];
 
                 expect(tempo._beatValue(0)).toBe(beatValue);
                 const [minBPM, maxBPM] = tempo._bpmLimits(0);
-                expect(minBPM).toBeCloseTo(7.5 / beatValue, 8);
-                expect(maxBPM).toBeCloseTo(250 / beatValue, 8);
+                expect(minBPM).toBe(7.5 / beatValue);
+                expect(maxBPM).toBe(250 / beatValue);
                 expect(minBPM).toBeLessThan(maxBPM);
+                // Converted back, the limits are exactly the 30 to 1000 quarter-note range,
+                // even when the fractional BPM itself is far below 1e-9.
+                expect((minBPM * beatValue) / 0.25).toBeCloseTo(30);
+                expect((maxBPM * beatValue) / 0.25).toBeCloseTo(1000);
             }
         );
 
