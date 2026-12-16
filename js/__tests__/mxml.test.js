@@ -1051,6 +1051,34 @@ describe("saveMxmlOutput notation markers", () => {
         expect(measures.map(m => m.querySelector("beats").textContent)).toEqual(["4", "3"]);
     });
 
+    it("uses the new measure capacity after a mid-measure meter change", () => {
+        const doc = parseScore(
+            exportVoice([
+                "meter",
+                4,
+                4,
+                note("C4"),
+                "meter",
+                2,
+                4,
+                note("D4"),
+                note("E4"),
+                note("F4")
+            ])
+        );
+        const measures = measuresOf(doc);
+
+        expect(measures.map(stepsOf)).toEqual([["C"], ["D", "E"], ["F"]]);
+        expect(measures[1].querySelector("beats").textContent).toBe("2");
+        expect(measures[1].querySelector("beat-type").textContent).toBe("4");
+        expect(notesOf(doc).map(n => n.querySelector("duration").textContent)).toEqual([
+            "8",
+            "8",
+            "8",
+            "8"
+        ]);
+    });
+
     it("starts a new measure when only the beat value changes", () => {
         const doc = parseScore(exportVoice([note("C4"), "meter", 4, 8, note("D4", 8)]));
         const measures = measuresOf(doc);
