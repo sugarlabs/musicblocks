@@ -413,6 +413,14 @@ var buildScale = (keySignature, edo) => {
         scale.push(thisScale[ii % thisScale.length]);
     }
 
+    // The octave was looked up in thisScale, which need not hold the tonic: G♭ phrygian is
+    // spelled from NOTESSHARP (modeMapper maps it to D major) and ended on F♯; E♯ ended on F.
+    // Name it before the letter checks below, so they see the tonic's letter: E♯ chinese
+    // would otherwise end E E♯ instead of D𝄪 E♯.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
+
     // Make sure there are no repeated letter names for seven step scales
     if (scale.length < 9) {
         for (let i = 0; i < scale.length - 1; i++) {
@@ -522,6 +530,13 @@ var buildScale = (keySignature, edo) => {
             }
         }
     }
+
+    // The repair passes above can rename the octave again: a one-step custom mode
+    // (MUSICALMODES.custom = [12]) came back as C♯ D♭. Name it once more, after them.
+    if ((ii - idx) % thisScale.length === 0) {
+        scale[scale.length - 1] = myKeySignature;
+    }
+
     return [scale, halfSteps];
 };
 
