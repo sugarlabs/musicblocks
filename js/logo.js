@@ -1800,6 +1800,7 @@ class Logo {
     doStopTurtles() {
         this._stopTurtle = true;
         this.runGeneration += 1;
+        this.tempo?.cancelCountIn?.();
         this.turtles.markAllAsStopped();
         this._cancelSpeech();
 

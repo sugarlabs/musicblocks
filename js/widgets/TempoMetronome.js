@@ -269,9 +269,6 @@ class TempoMetronome {
 
         let beat = 1;
         const step = () => {
-            if (token !== this._countInToken) {
-                return;
-            }
             if (beat > beats) {
                 this._countInTimer = null;
                 if (typeof onComplete === "function") {
@@ -301,7 +298,11 @@ class TempoMetronome {
                         step();
                     }
                 },
-                () => {}
+                () => {
+                    if (token === this._countInToken && typeof onComplete === "function") {
+                        onComplete();
+                    }
+                }
             );
         } else {
             step();
