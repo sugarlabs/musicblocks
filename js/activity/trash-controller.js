@@ -118,6 +118,27 @@ class TrashController {
             });
         }
 
+        if (activity.turtles && Array.isArray(activity.turtles.turtleList)) {
+            for (const turtle of activity.turtles.turtleList) {
+                if (!turtle || turtle.startBlock === null || turtle.startBlock === undefined) {
+                    continue;
+                }
+                const startBlk = turtle.startBlock;
+                const matchesDisposed =
+                    disposedIds.has(startBlk) ||
+                    (typeof startBlk === "object" &&
+                        (disposedIds.has(startBlk.blockIndex) ||
+                            Array.from(disposedIds).some(
+                                id =>
+                                    activity.blocks.blockList &&
+                                    activity.blocks.blockList[id] === startBlk
+                            )));
+                if (matchesDisposed) {
+                    turtle.startBlock = null;
+                }
+            }
+        }
+
         if (typeof activity.blocks.disposeBlock === "function") {
             for (const blk of disposedIds) {
                 activity.blocks.disposeBlock(blk);
@@ -138,11 +159,11 @@ class TrashController {
                     history.splice(i, 1);
                     continue;
                 }
-                if (entry.from && disposedIds.has(entry.from.block)) {
-                    entry.from = null;
+                if (entry.from && disposedIds.has(entry.from.parent)) {
+                    entry.from = { parent: null, slot: null };
                 }
-                if (entry.to && disposedIds.has(entry.to.block)) {
-                    entry.to = null;
+                if (entry.to && disposedIds.has(entry.to.parent)) {
+                    entry.to = { parent: null, slot: null };
                 }
                 if (
                     entry.displaced !== undefined &&
@@ -412,6 +433,7 @@ class TrashController {
         emptyTrashIcon.setAttribute("aria-label", _("Empty trash"));
         const emptyTrashIconInner = document.createElement("i");
         emptyTrashIconInner.className = "material-icons md-48";
+        emptyTrashIconInner.setAttribute("aria-hidden", "true");
         emptyTrashIconInner.textContent = "delete_forever";
         emptyTrashIcon.appendChild(emptyTrashIconInner);
         emptyTrashIcon.addEventListener("click", () => {

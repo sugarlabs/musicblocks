@@ -718,32 +718,41 @@ describe("TrashController.emptyTrash", () => {
             {
                 type: "move",
                 blockId: "liveNeighbour",
-                from: { block: "blk1", connection: 1 },
-                to: { block: "liveParent", connection: 1 },
+                from: { parent: "blk1", slot: 1 },
+                to: { parent: "liveParent", slot: 1 },
                 displaced: "blkChild"
             }
         ];
         activity.blocks.redoActionHistory = [
             { type: "move", blockId: "blk1", from: null, to: null },
             { type: "restore", blockId: "blk1" },
-            { type: "move", blockId: "other2", to: { block: "blkChild", connection: 0 } }
+            { type: "move", blockId: "other2", to: { parent: "blkChild", slot: 0 } }
         ];
+        const liveStartBlock = makeBlock();
+        activity.turtles = {
+            turtleList: [
+                { startBlock: activity.blocks.blockList.blk1 },
+                { startBlock: liveStartBlock }
+            ]
+        };
 
         const controller = new TrashController(activity);
         controller.emptyTrash();
 
+        expect(activity.turtles.turtleList[0].startBlock).toBeNull();
+        expect(activity.turtles.turtleList[1].startBlock).toBe(liveStartBlock);
         expect(activity.blocks.actionHistory).toEqual([
             { type: "move", blockId: "other", oldX: 10, oldY: 20, newX: 30, newY: 40 },
             {
                 type: "move",
                 blockId: "liveNeighbour",
-                from: null,
-                to: { block: "liveParent", connection: 1 },
+                from: { parent: null, slot: null },
+                to: { parent: "liveParent", slot: 1 },
                 displaced: null
             }
         ]);
         expect(activity.blocks.redoActionHistory).toEqual([
-            { type: "move", blockId: "other2", to: null }
+            { type: "move", blockId: "other2", to: { parent: null, slot: null } }
         ]);
     });
 });
