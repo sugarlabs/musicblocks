@@ -226,8 +226,9 @@ class Notation {
      * @returns {void}
      */
     notationVoices(turtle, arg) {
-        const markers = { 1: "voice one", 2: "voice two", 3: "voice three", 4: "voice four" };
-        const marker = markers[arg] || "one voice";
+        // Lilypond has four voice styles, so notes nested deeper share the last one.
+        const markers = ["one voice", "voice one", "voice two", "voice three", "voice four"];
+        const marker = markers[Math.min(arg, 4)];
 
         this._notationStaging[turtle].push(marker);
         // The drum staff has the same notes, so it needs the same voices.

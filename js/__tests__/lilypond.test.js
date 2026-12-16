@@ -55,6 +55,7 @@ global.getCurrentEDO = jest.fn(() => 12);
 global.plainUnwritableTuplets = require("../utils/musicutils-rhythm").plainUnwritableTuplets;
 
 const { getLilypondHeader, processLilypondNotes, saveLilypondOutput } = require("../lilypond");
+const Notation = require("../notation");
 
 describe("getLilypondHeader", () => {
     test("should return the LilyPond header as a string", () => {
@@ -855,6 +856,28 @@ describe("saveLilypondOutput", () => {
                 "\\new DrumVoice { \\voiceThree cb4 } \\new DrumVoice { \\voiceTwo sn4 } " +
                 "\\new DrumVoice { \\voiceOne bd4 } >> \\oneVoice"
         );
+    });
+
+    test.each([4, 5, 6])("should close the voices of notes nested %d deep once", depth => {
+        const notation = new Notation(activity);
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        // The innermost note is staged first.
+        for (let level = depth; level > 0; level--) {
+            notation.notationVoices(0, level);
+            notation._notationStaging[0].push([["C4"], 4, 0, null, 0, -1, false]);
+            notation._notationDrumStaging[0].push([["sn"], 4, 0, null, 0, -1, false]);
+        }
+        notation.notationVoices(0, 0);
+        activity.logo.notation.notationStaging = { 0: notation._notationStaging[0] };
+        activity.logo.notation.notationDrumStaging = { 0: notation._notationDrumStaging[0] };
+
+        const result = saveLilypondOutput(activity);
+        const count = text => result.split(text).length - 1;
+        // Once for the melody and once for the drums.
+        expect(count("<< { \\voice")).toBe(2);
+        expect(count(">> \\oneVoice")).toBe(2);
+        expect(count("\\new DrumVoice {")).toBe(depth - 1);
     });
 
     test("should keep the rests of nested notes without drums simultaneous", () => {
