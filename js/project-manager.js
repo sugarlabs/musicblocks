@@ -35,6 +35,23 @@
 
 /* exported setupProjectManager, ProjectManager */
 
+/**
+ * Whether an ABCJS tune holds at least one note or rest to import.
+ * A tune with only headers (or nothing at all) would create no blocks.
+ * @param {object} tune - A tune from ABCJS.parseOnly().
+ * @returns {boolean}
+ */
+const _hasPlayableAbcNotes = tune =>
+    Boolean(
+        tune?.lines?.some(line =>
+            line.staff?.some(staff =>
+                staff.voices?.some(
+                    voice => Array.isArray(voice) && voice.some(el => el.el_type === "note")
+                )
+            )
+        )
+    );
+
 const _STANDARD_DURATIONS = [
     { value: "1/1", duration: 1 },
     { value: "1/2", duration: 0.5 },
@@ -344,6 +361,10 @@ class ProjectManager {
                 counter = 0;
             }
         };
+
+        if (this._loadAnimationIntervalId !== null) {
+            clearInterval(this._loadAnimationIntervalId);
+        }
 
         this._loadAnimationIntervalId = setInterval(changeText, 2000);
     }
@@ -1640,7 +1661,14 @@ class ProjectManager {
                         const tunebook = new ABCJS.parseOnly(abcData);
 
                         debugLog(tunebook);
-                        await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                        const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
+                        if (playableTunes.length === 0) {
+                            that.errorMsg(_("Choose an ABC file containing at least one note."));
+                            finishLoading();
+                            return;
+                        }
+
+                        await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -1812,6 +1840,7 @@ class ProjectManager {
             abcReader.onload = async event => {
                 that.loading = true;
                 document.body.style.cursor = "wait";
+                that.doLoadAnimation();
                 try {
                     let abcData = event.target.result;
                     abcData = abcData.replace(/\\/g, "");
@@ -1820,7 +1849,14 @@ class ProjectManager {
                     const tunebook = new ABCJS.parseOnly(abcData);
 
                     debugLog(tunebook);
-                    await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                    const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
+                    if (playableTunes.length === 0) {
+                        that.errorMsg(_("Choose an ABC file containing at least one note."));
+                        finishLoading();
+                        return;
+                    }
+
+                    await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });
