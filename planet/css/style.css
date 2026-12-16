@@ -735,20 +735,23 @@ a {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 0 10px;
-    height: 34px;
-    line-height: 34px;
+    padding: 0 8px;
+    height: 32px;
+    line-height: 32px;
+    min-width: 0;
     border-radius: 6px;
     border: 1px solid rgba(156, 204, 101, 0.55);
     color: inherit;
     text-transform: none;
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
 }
 
 .local-backup-btn i.left {
     margin-right: 2px;
     font-size: 18px;
-    line-height: 34px;
+    line-height: 32px;
+    width: auto;
 }
 
 .project-search-preview {
