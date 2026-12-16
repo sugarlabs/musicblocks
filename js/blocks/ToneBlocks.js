@@ -537,7 +537,7 @@ function setupToneBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["tremoloActive"] = true;
                 logo.timbre.tremoloEffect.push(blk);
                 logo.timbre.tremoloParams.push(last(tur.singer.tremoloFrequency));
@@ -598,7 +598,7 @@ function setupToneBlocks(activity) {
             Singer.ToneActions.doPhaser(args[0], args[1], args[2], turtle, blk);
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["phaserActive"] = true;
                 logo.timbre.phaserEffect.push(blk);
                 logo.timbre.phaserParams.push(last(tur.singer.rate));
@@ -669,7 +669,7 @@ function setupToneBlocks(activity) {
             Singer.ToneActions.doChorus(args[0], args[1], args[2], turtle, blk);
             const tur = activity.turtles.ithTurtle(turtle);
 
-            if (logo.inTimbre) {
+            if (logo.inTimbre && !logo.stopTurtle) {
                 instrumentsEffects[turtle][logo.timbre.instrumentName]["chorusActive"] = true;
                 logo.timbre.chorusEffect.push(blk);
                 logo.timbre.chorusParams.push(last(tur.singer.chorusRate));
