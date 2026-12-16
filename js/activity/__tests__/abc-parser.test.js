@@ -2141,6 +2141,32 @@ describe("Key and meter changes inside a tune", () => {
         expect(scoreOrder(blocks)).toEqual(notes);
     });
 
+    test.each(["HP", "Hp"])("the bagpipe key K:%s is imported as A mixolydian", async key => {
+        const blocks = await parse(`X:1\nM:4/4\nL:1/4\nK:${key}\nG c f g | =c ^g C F |]\n`);
+        const byId = new Map(blocks.map(b => [b[0], b]));
+        const keyBlock = blocksOfType(blocks, "setkey2")[0];
+
+        expect(byId.get(keyBlock[4][1])[1][1].value).toBe("A");
+        expect(byId.get(keyBlock[4][2])[1][1].value).toBe("mixolydian");
+        expect(scoreOrder(blocks)).toEqual(["G4", "C♯5", "F♯5", "G5", "C5", "G♯5", "C♯4", "F♯4"]);
+    });
+
+    test("a change to and from a bagpipe key", async () => {
+        const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nc f | [K:HP] c f | [K:C] c f |]\n");
+
+        expect(scoreOrder(blocks)).toEqual([
+            "C5",
+            "F5",
+            "K:A mixolydian",
+            "C♯5",
+            "F♯5",
+            "K:C major",
+            "C5",
+            "F5"
+        ]);
+        expectLinked(blocks);
+    });
+
     test("an inline [M:] becomes a meter block where it is written", async () => {
         const blocks = await parse("X:1\nM:4/4\nL:1/4\nK:C\nC D E F | [M:3/4] G A B |]\n");
 

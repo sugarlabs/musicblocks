@@ -59,6 +59,16 @@ const _ABC_MODE_MAP = {
 };
 
 /**
+ * ABC's two Highland bagpipe keys. Both sound F♯ and C♯, the notes of A mixolydian. K:Hp
+ * shows them in the key signature. K:HP doesn't, and abcjs lists no accidentals for it.
+ */
+const _ABC_BAGPIPE_KEYS = ["HP", "Hp"];
+const _ABC_BAGPIPE_ACCIDENTALS = [
+    { acc: "sharp", note: "f" },
+    { acc: "sharp", note: "c" }
+];
+
+/**
  * abcjs bar types for |:, :| and ::.
  */
 const _ABC_REPEAT_BARS = ["bar_left_repeat", "bar_right_repeat", "bar_dbl_repeat"];
@@ -91,7 +101,10 @@ function _adjustPitch(note, keySignature, inlineAccidental) {
     }
 
     // Fall back to the key signature.
-    const ksa = keySignature.accidentals.find(acc => {
+    const keyAccidentals = _ABC_BAGPIPE_KEYS.includes(keySignature.root)
+        ? _ABC_BAGPIPE_ACCIDENTALS
+        : keySignature.accidentals;
+    const ksa = keyAccidentals.find(acc => {
         const noteToCompare = _stripAbcAccidentalPrefix(acc.note);
         return noteToCompare.toLowerCase() === bare.toLowerCase();
     });
@@ -402,6 +415,9 @@ function _keyNamesOf(key) {
     // K:none has no key signature, which reads the same as C major.
     if (key.root === "none") {
         return { root: "C", mode: "major" };
+    }
+    if (_ABC_BAGPIPE_KEYS.includes(key.root)) {
+        return { root: "A", mode: "mixolydian" };
     }
     return {
         root: key.root + (_ABC_KEY_ACC_SUFFIX[key.acc] || ""),
