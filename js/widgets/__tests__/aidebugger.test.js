@@ -2185,6 +2185,27 @@ describe("AIDebuggerWidget", () => {
             expect(debuggerWidget._isProcessing).toBe(false);
             errorSpy.mockRestore();
         });
+
+        test("surfaces server reply error message on non-OK HTTP response", async () => {
+            global.fetch.mockResolvedValueOnce({
+                ok: false,
+                status: 429,
+                statusText: "Too Many Requests",
+                json: jest.fn().mockResolvedValue({ error: "Please wait before sending again." })
+            });
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+            debuggerWidget._sendToBackend("Prompt");
+
+            await flushPromises();
+
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("Please wait before sending again.");
+            expect(debuggerWidget.chatLog.textContent).toContain(
+                "Please wait before sending again."
+            );
+            expect(debuggerWidget._isProcessing).toBe(false);
+            errorSpy.mockRestore();
+        });
     });
 
     describe("Window Scaling (_scale)", () => {

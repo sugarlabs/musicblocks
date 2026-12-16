@@ -193,7 +193,65 @@ describe("ai-widget-lifecycle", () => {
 
         await expect(
             lifecycle.postJSON("http://localhost/api", {}, null, null, true)
-        ).rejects.toMatchObject({ reply: { error: "Please wait a little." } });
+        ).rejects.toMatchObject({ status: 429, reply: { error: "Please wait a little." } });
+    });
+
+    it("returns reply.error on non-OK JSON responses and falls back to errorMessage on FastAPI detail without throwOnError", async () => {
+        global.fetch.mockResolvedValueOnce({
+            ok: false,
+            status: 429,
+            statusText: "Too Many Requests",
+            json: async () => ({ error: "Please wait a little." })
+        });
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "Please wait a little." });
+
+        global.fetch.mockResolvedValueOnce({
+            ok: false,
+            status: 404,
+            statusText: "Not Found",
+            json: async () => ({ detail: "Not Found" })
+        });
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "fallback error" });
+    });
+
+    it("returns errorMessage without throwing SyntaxError on non-JSON HTTP error responses", async () => {
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        global.fetch.mockResolvedValue({
+            ok: false,
+            status: 502,
+            statusText: "Bad Gateway",
+            json: async () => {
+                throw new SyntaxError("Unexpected token '<'");
+            }
+        });
+
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "fallback error" });
+        expect(errorSpy).not.toHaveBeenCalled();
+        errorSpy.mockRestore();
+    });
+
+    it("returns errorMessage when a non-throwing request resolves with null JSON", async () => {
+        global.fetch.mockResolvedValue({
+            ok: true,
+            json: async () => null
+        });
+
+        await expect(
+            lifecycle.postJSON("http://localhost/api", {}, null, "fallback error")
+        ).resolves.toEqual({ error: "fallback error" });
+    });
+
+    it("extracts user-facing server error reasons from reply.error", () => {
+        expect(lifecycle.extractErrorReason({ reply: { error: "from error" } })).toBe("from error");
+        expect(lifecycle.extractErrorReason({ reply: { detail: "Not Found" } })).toBe("");
+        expect(lifecycle.extractErrorReason({ reply: null })).toBe("");
+        expect(lifecycle.extractErrorReason(null)).toBe("");
     });
 
     it("reads the open project's id, or undefined before Planet loads", () => {
