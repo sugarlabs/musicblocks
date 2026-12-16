@@ -377,6 +377,19 @@ describe("RhythmBlocks", () => {
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "osctime", 0, 5);
         });
 
+        test("preserves valid-subnormal duration 1e-308 without error", () => {
+            const block = getBlock("osctime");
+            block.flow([1e-308, true], logo, 0, 5, null);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                1e-308,
+                "osctime",
+                0,
+                5
+            );
+        });
+
         test.each([NaN, Infinity, -Infinity])(
             "reports NANERRORMSG and falls back to 1/4 for non-finite value %p",
             nonFinite => {
@@ -434,6 +447,25 @@ describe("RhythmBlocks", () => {
                 expect(turtle.singer.swingTarget).toEqual([]);
             }
         );
+
+        test("stores reciprocal of valid-subnormal input 1e-308 without error", () => {
+            let listener;
+            logo.setTurtleListener.mockImplementation((t, name, fn) => {
+                listener = fn;
+            });
+
+            const block = getBlock("newswing");
+            const result = block.flow([1e-308, true], logo, 0, 10);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(turtle.singer.swing).toEqual([1 / 1e-308]);
+            expect(turtle.singer.swingTarget).toEqual([null]);
+            expect(result).toEqual([true, 1]);
+
+            listener();
+            expect(turtle.singer.swing).toEqual([]);
+            expect(turtle.singer.swingTarget).toEqual([]);
+        });
     });
 
     describe("NewSwing2Block", () => {
@@ -565,6 +597,32 @@ describe("RhythmBlocks", () => {
                 );
             }
         );
+
+        test("forwards valid-subnormal 1e-308 in first swing argument without error", () => {
+            const block = getBlock("newswing2");
+            block.flow([1e-308, 1 / 16, true], logo, 0, 10);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                1e-308,
+                1 / 16,
+                0,
+                10
+            );
+        });
+
+        test("forwards valid-subnormal 1e-308 in second swing argument without error", () => {
+            const block = getBlock("newswing2");
+            block.flow([1 / 16, 1e-308, true], logo, 0, 10);
+
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(global.global.Singer.RhythmActions.addSwing).toHaveBeenCalledWith(
+                1 / 16,
+                1e-308,
+                0,
+                10
+            );
+        });
     });
 
     describe("SkipNotesBlock", () => {
@@ -1032,6 +1090,13 @@ describe("RhythmBlocks", () => {
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "note", 0, 5);
         });
 
+        test("preserves valid-subnormal duration 1e-308 without error", () => {
+            const block = getBlock("note");
+            block.flow([1e-308, 1], logo, 0, 5, null);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(1e-308, "note", 0, 5);
+        });
+
         test.each([NaN, Infinity, -Infinity])(
             "reports NANERRORMSG and falls back to 1/4 for non-finite duration %p",
             nonFinite => {
@@ -1090,6 +1155,19 @@ describe("RhythmBlocks", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Note value must be greater than 0.", 5);
             expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
                 1 / 4,
+                "newnote",
+                0,
+                5
+            );
+        });
+
+        test("preserves valid-subnormal duration 1e-308 without error", () => {
+            turtle.singer.inNoteBlock = [];
+            const block = getBlock("newnote");
+            block.flow([1e-308, 1], logo, 0, 5, null);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
+                1e-308,
                 "newnote",
                 0,
                 5
