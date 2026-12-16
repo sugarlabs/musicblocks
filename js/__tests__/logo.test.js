@@ -1110,6 +1110,303 @@ describe("Logo doBreak", () => {
         expect(tur.parentFlowQueue).toEqual([0]);
         expect(tur.queue[0].blk).toBe(3);
     });
+
+    test("handles queue entries with null parentBlk or null blk without throwing TypeError", () => {
+        const tur = {
+            queue: [
+                { blk: 0, parentBlk: null },
+                { blk: null, parentBlk: 0 },
+                { blk: null, parentBlk: null },
+                null
+            ],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([
+            { blk: 0, parentBlk: null },
+            { blk: null, parentBlk: 0 }
+        ]);
+    });
+
+    test("removes malformed entries before loop break and no-loop pop", () => {
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "print" }
+        ];
+
+        const loopTurtle = {
+            queue: [new Queue(9, 1, 99), null, new Queue(1, 1, 0)],
+            parentFlowQueue: [0]
+        };
+        logo.doBreak(loopTurtle);
+        expect(loopTurtle.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+
+        const noLoopTurtle = {
+            queue: [new Queue(2, 1, 1), undefined],
+            parentFlowQueue: []
+        };
+        logo.doBreak(noLoopTurtle);
+        expect(noLoopTurtle.queue).toEqual([]);
+    });
+
+    test("handles out-of-bounds or missing block indices without throwing", () => {
+        const tur = {
+            queue: [{ blk: 999, parentBlk: 888 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([]);
+    });
+
+    test("breaks repeat loop immediately, preserving post-loop blocks and dropping pending iteration blocks", () => {
+        Queue._pool.length = 0;
+        const postLoop = new Queue(9, 1, 99);
+        const ifEntry = new Queue(1, 1, 0);
+        const noteEntry = new Queue(2, 1, 1);
+        const tur = {
+            queue: [postLoop, ifEntry, noteEntry],
+            parentFlowQueue: [0, 1]
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+        expect(Queue._pool).toEqual(expect.arrayContaining([ifEntry, noteEntry]));
+        expect(tur.parentFlowQueue).toEqual([]);
+    });
+
+    test("dispatches endOfClampSignals for blocks dropped by immediate loop break", () => {
+        const signalSpy = jest.fn();
+        logo.stage = { dispatchEvent: signalSpy };
+        const tur = {
+            queue: [
+                { blk: 1, parentBlk: 0 },
+                { blk: 2, parentBlk: 1 }
+            ],
+            endOfClampSignals: {
+                2: ["end-of-clamp-signal"]
+            },
+            parentFlowQueue: []
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if" },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([]);
+        expect(signalSpy).toHaveBeenCalledWith("end-of-clamp-signal");
+    });
+
+    test("breaks forever loop identified by parentBlk and flushes from queue", () => {
+        const tur = {
+            queue: [{ blk: 1, parentBlk: 0 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "forever", connections: [null, 1] }, { name: "print" }];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue.length).toBe(0);
+    });
+
+    test("handles until-loop parent and enqueues child flow", () => {
+        const tur = { queue: [{ blk: 0, parentBlk: null }], parentFlowQueue: [] };
+        logo.blockList = [
+            { name: "until", connections: [null, 1, 2, 3] },
+            { name: "boolean" },
+            { name: "print" },
+            { name: "forward" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.parentFlowQueue).toEqual([0]);
+        expect(tur.queue[0].blk).toBe(3);
+    });
+
+    test("returns safely when turtle or turtle.queue is null or undefined", () => {
+        expect(() => logo.doBreak(null)).not.toThrow();
+        expect(() => logo.doBreak({})).not.toThrow();
+        expect(() => logo.doBreak({ queue: null })).not.toThrow();
+    });
+
+    test("preserves post-loop continuation whose parentBlk is repeat on Repeat 1 and final iteration", () => {
+        // Real RepeatBlock connections: [parent, countArg, bodyStart, postLoopOutflow]
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2, 4] },
+            { name: "number", value: 1 },
+            { name: "if", connections: [0, 3, 5, null] },
+            { name: "boolean", value: true },
+            { name: "print" },
+            { name: "stop" }
+        ];
+
+        // Repeat 1: body entry (count === 1) already popped before Stop runs, leaving only post-loop entry.
+        const repeatOneTurtle = {
+            queue: [new Queue(4, 1, 0)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(repeatOneTurtle);
+        expect(repeatOneTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+
+        // Repeat > 1 final iteration with an inner sibling still queued above the post-loop entry.
+        const finalIterTurtle = {
+            queue: [new Queue(4, 1, 0), new Queue(5, 1, 2)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(finalIterTurtle);
+        expect(finalIterTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+    });
+
+    describe("runtime runFromBlockNow integration", () => {
+        let mockActivity;
+        let turtle0;
+
+        beforeEach(() => {
+            setupLogoEnv();
+            turtle0 = createMockTurtle();
+            mockActivity = createMockActivity(turtle0);
+            logo = new Logo(mockActivity);
+            logo.turtleDelay = 0;
+            mockActivity.logo = logo;
+        });
+
+        const makeStep = (name, connections, onFlow) => ({
+            name,
+            connections,
+            isValueBlock: () => false,
+            isArgBlock: () => false,
+            protoblock: {
+                args: 0,
+                dockTypes: ["flow"],
+                flow: (args, lg, turIdx, blk) => (onFlow ? onFlow(lg, turIdx, blk) : null)
+            }
+        });
+
+        test("preserves post-loop continuation on Repeat 1 when Stop runs inside the body", () => {
+            const log = [];
+            // 0: start -> 1: repeat(1) [2: if -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 1]),
+                makeStep("if", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("inside");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("preserves post-loop continuation when breaking on final iteration of Repeat 2", () => {
+            const log = [];
+            let iter = 0;
+            // 0: start -> 1: repeat(2) [2: if(iter === 2) -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("if", [1, null, 3, 4], () => {
+                    iter += 1;
+                    return iter === 2 ? [3, 1] : null;
+                }),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push(`inside-${iter}`);
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["inside-1", "outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("breaking inner Repeat 1 keeps outer Repeat 2 and after-inner blocks running", () => {
+            const log = [];
+            // 0: start -> 1: repeat(2) [2: repeat(1) [3: stop] -> 4: afterInner] -> 5: afterOuter
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("repeat", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("afterInner");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterInner", "afterInner", "afterOuter"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("drops actionBoundaries from discarded inner actions while keeping outer action boundary for Return", () => {
+            const log = [];
+            // 0: start -> 1: do(outer) -> 9: afterOuterStart
+            // outer: 2: repeat(1) [3: do(inner) -> 6: skippedAfterInner] -> 7: return -> 8: skippedAfterReturn
+            // inner: 4: stop -> 5: skippedAfterStopInInner
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("do", [0, null, 2, 9], () => [2, 1]),
+                makeStep("repeat", [1, null, 3, 7], () => [3, 1]),
+                makeStep("do", [2, null, 4, 6], () => [4, 1]),
+                makeStep("stop", [3, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [4, null], () => {
+                    log.push("skippedAfterStopInInner");
+                }),
+                makeStep("print", [3, null], () => {
+                    log.push("skippedAfterInner");
+                }),
+                makeStep("return", [2, null], () => [null, 0, true]),
+                makeStep("print", [7, null], () => {
+                    log.push("skippedAfterReturn");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterOuter"]);
+            expect(turtle0.actionBoundaries).toEqual([]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+    });
 });
 
 // ─── Logo setDispatchBlock ────────────────────────────────────────────────────
