@@ -86,7 +86,7 @@ describe("processLilypondNotes", () => {
                 inTemperament: "equal"
             }
         };
-        lilypond = "";
+        lilypond = { freygish: "" };
     });
 
     test('should initialize notationNotes with "\\meter\n" and process staging commands', () => {
@@ -1608,6 +1608,49 @@ describe("processLilypondNotes - custom modes in any key", () => {
             expect(modes).toBe("");
         } finally {
             delete MUSICALMODES["quarter tone"];
+        }
+    });
+
+    it("spells out digits in a saved mode name", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["my mode 1"] = [2, 1, 2, 2, 2, 1, 2];
+        try {
+            const { notes, modes } = exportKey("C", "my mode 1");
+            expect(notes).toContain("\\key c \\my_mode_one\n");
+            expect(modes).toContain("my_mode_one = #`(");
+            expect(modes).not.toContain("my_mode_1");
+        } finally {
+            delete MUSICALMODES["my mode 1"];
+        }
+    });
+
+    it("gives saved modes that differ only by a space or underscore their own names", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["my mode"] = [2, 2, 1, 2, 2, 2, 1];
+        MUSICALMODES["my_mode"] = [2, 1, 2, 2, 1, 3, 1];
+        try {
+            const lilypond = { freygish: "" };
+            const logo = {
+                notationNotes: { 0: "" },
+                notation: {
+                    notationStaging: { 0: ["key", "C", "my mode", "key", "C", "my_mode"] }
+                },
+                synth: { inTemperament: "equal" }
+            };
+            processLilypondNotes(lilypond, logo, "0");
+            expect(logo.notationNotes["0"]).toContain("\\key c \\my_mode\n");
+            expect(logo.notationNotes["0"]).toContain("\\key c \\my_mode_two\n");
+            expect(lilypond.freygish).toContain(
+                "my_mode = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,NATURAL) " +
+                    "(4 . ,NATURAL) (5 . ,NATURAL) (6 . ,NATURAL) )"
+            );
+            expect(lilypond.freygish).toContain(
+                "my_mode_two = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) " +
+                    "(4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+            );
+        } finally {
+            delete MUSICALMODES["my mode"];
+            delete MUSICALMODES["my_mode"];
         }
     });
 });

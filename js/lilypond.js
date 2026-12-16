@@ -58,6 +58,51 @@ const escapeLilypondString = text => String(text).replace(/\\/g, "\\\\").replace
 
 const toLilypondString = text => '"' + escapeLilypondString(text) + '"';
 
+const NUMBERNAMES = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine"
+];
+
+const toWords = n => String(n).replace(/[0-9]/g, d => NUMBERNAMES[d]);
+
+// A saved mode name is not a Lilypond identifier: digits are spelled out and
+// spaces become underscores. Two names can still land on the same identifier
+// ("my mode" and "my_mode"), so later ones get a spelled-out count appended,
+// and a mode keeps its identifier for the whole export.
+const modeIdentifier = (lilypond, mode) => {
+    if (!lilypond.modeIdentifiers) {
+        lilypond.modeIdentifiers = new Map();
+    }
+
+    if (lilypond.modeIdentifiers.has(mode)) {
+        return lilypond.modeIdentifiers.get(mode);
+    }
+
+    const base =
+        toWords(mode)
+            .replace(/\s+/g, "_")
+            .replace(/[^\p{L}_]/gu, "")
+            .replace(/_+/g, "_")
+            .replace(/^_|_$/g, "") || "mode";
+    let identifier = base;
+    let count = 2;
+    while ([...lilypond.modeIdentifiers.values()].includes(identifier)) {
+        identifier = base + "_" + toWords(count);
+        count++;
+    }
+
+    lilypond.modeIdentifiers.set(mode, identifier);
+    return identifier;
+};
+
 /**
  * Reads the beat a tempo or a pickup is staged with. notation.js stages it as a Lilypond
  * duration (convertFactor() in js/utils/musicutils-rhythm.js), which is a sum of them when
@@ -511,10 +556,10 @@ const processLilypondNotes = (lilypond, logo, turtle, staging = logo.notation.no
                                 customModeSteps(NOTESSHARP, scaleOnC[1]) ??
                                 sevenNoteModeSteps(scaleOnC[1]);
                             if (steps !== null) {
-                                lilypond.freygish +=
-                                    "\n" + mode.replace(/ /g, "_") + " = #`(" + steps + ")\n";
+                                const identifier = modeIdentifier(lilypond, mode);
+                                lilypond.freygish += "\n" + identifier + " = #`(" + steps + ")\n";
                                 logo.notationNotes[turtle] +=
-                                    " \\key " + key + " \\" + mode.replace(/ /g, "_") + "\n";
+                                    " \\key " + key + " \\" + identifier + "\n";
                             }
                         }
                     }
@@ -792,21 +837,6 @@ const saveLilypondOutput = function (activity) {
     ];
 
     const CLEFS = ["treble", "bass", "bass_8", "percussion"];
-
-    const NUMBERNAMES = [
-        "zero",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine"
-    ];
-
-    const toWords = n => String(n).replace(/[0-9]/g, d => NUMBERNAMES[d]);
 
     // Lilypond identifiers may only contain letters and single underscores
     // between them, so digits are spelled out and everything else is
