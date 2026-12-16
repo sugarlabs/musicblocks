@@ -781,24 +781,30 @@ class MusicXMLExporter {
             const drums = [
                 ...new Set(notes.filter(Array.isArray).flatMap(entry => entry[MXML_DRUM] || []))
             ];
-            if (
-                drums.length === 0 ||
-                notes.some(
-                    entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
-                )
-            ) {
+            const hasPitches = notes.some(
+                entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
+            );
+            if (drums.length === 0 || hasPitches) {
                 parts.push({ id: `P${partNum}`, notes, isPercussion: false });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
-            const drumNotes = notes.map(entry => {
-                if (!Array.isArray(entry)) return entry;
-                const drumEntry = entry.slice();
-                drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                return drumEntry;
-            });
+            const drumNotes = [];
+            for (let i = 0; i < notes.length; i++) {
+                const entry = notes[i];
+                if (hasPitches && (entry === "markup" || entry === "markdown")) {
+                    // The pitched part already has this text, so it isn't written twice.
+                    i++;
+                } else if (Array.isArray(entry)) {
+                    const drumEntry = entry.slice();
+                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                    drumNotes.push(drumEntry);
+                } else {
+                    drumNotes.push(entry);
+                }
+            }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
 

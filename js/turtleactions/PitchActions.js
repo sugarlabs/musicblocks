@@ -400,12 +400,13 @@ function setupPitchActions(activity) {
 
             Singer.processPitch(activity, note, octave, cents, turtle, blk);
             if (tur.singer.inNoteBlock.length > 0) {
-                if (activity.logo.runningLilypond) {
+                const { runningLilypond, runningAbc, runningMxml } = activity.logo;
+                if (runningLilypond || runningAbc || runningMxml) {
                     let transformedHertz = hertz;
                     // processPitch applies all pitch transformations (transpose, scalar, invert, etc.)
                     // and stores the resulting pitch in the note block buffers.
                     // The original hertz input may not match the rendered pitch, so
-                    // Lilypond export must use the transformed pitch instead of raw input.
+                    // the exports must use the transformed pitch instead of raw input.
                     if (
                         blockId !== null &&
                         tur.singer.notePitches &&

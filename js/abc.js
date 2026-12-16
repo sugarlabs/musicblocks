@@ -644,7 +644,9 @@ class AbcExporter {
                     if (this.lastNoteStart === null) {
                         this.pendingAnnotations.push(annotation);
                     } else {
+                        // Step past it so a second text on the same note follows the first.
                         this.parts.splice(this.lastNoteStart, 0, annotation);
+                        this.lastNoteStart++;
                         if (this.prefixStart !== null) {
                             this.prefixStart++;
                         }

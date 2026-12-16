@@ -977,6 +977,25 @@ describe("processABCNotes - notation markers", () => {
             expect(notes.map(annotationsOf)).toEqual([["below:dolce"], []]);
         });
 
+        it("keeps two texts on one note in the order they were printed", () => {
+            const body = exportBody([
+                note("C4"),
+                "markdown",
+                "one",
+                "markdown",
+                "two",
+                note("D4"),
+                "markdown",
+                "three"
+            ]);
+            expect(body.indexOf('"_one"')).toBeGreaterThanOrEqual(0);
+            expect(body.indexOf('"_one"')).toBeLessThan(body.indexOf('"_two"'));
+            expect(parseNotes(body).map(n => (n.chord || []).map(c => c.name))).toEqual([
+                ["one\ntwo"],
+                ["three"]
+            ]);
+        });
+
         it("attaches markup to the chord it follows", () => {
             const notes = parseNotes(
                 exportBody([
