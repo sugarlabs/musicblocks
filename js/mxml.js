@@ -932,9 +932,11 @@ class MusicXMLExporter {
             this.add("</part>");
             this.indent--;
         } else {
-            // Readers print a mark from every part, so a tempo that another part has already
-            // marked at the same moment keeps only its <sound>, which still plays.
-            const markedTempoTimes = new Set();
+            // Readers keep one tempo for the whole score at each moment, and print a mark from
+            // every part. So the first part to set a tempo at a moment marks it; another part
+            // setting the same tempo then keeps only its <sound>, and one setting a different
+            // tempo is left out, so the printed mark and what plays always agree.
+            const markedTempos = new Map();
             parts.forEach(part => {
                 this.indent++;
                 this.add(`<part id="${part.id}">`);
@@ -1237,11 +1239,12 @@ class MusicXMLExporter {
                                 const tempo = { time: Math.round(elapsedWholeNotes * 1e6) };
                                 pendingTempo = tempo;
                                 pendingDirections.push(() => {
-                                    if (markedTempoTimes.has(tempo.time)) {
-                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
-                                    } else {
-                                        markedTempoTimes.add(tempo.time);
+                                    const marked = markedTempos.get(tempo.time);
+                                    if (marked === undefined) {
+                                        markedTempos.set(tempo.time, tempo.quarterBpm);
                                         this.addTempo(tempo.beat, tempo.bpm, tempo.quarterBpm);
+                                    } else if (marked === tempo.quarterBpm) {
+                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
                                     }
                                 });
                             }

@@ -1110,6 +1110,23 @@ describe("saveMxmlOutput notation markers", () => {
         expect(doc.querySelector('part[id="P2"] sound').getAttribute("tempo")).toBe("100");
     });
 
+    it("keeps the first part's tempo when two parts set different tempos at once", () => {
+        // A score has one tempo at a time, so the second part's 140 would play against a
+        // printed 100. It is left out, and both parts play the 100 that is printed.
+        const doc = parseScore(
+            exportVoices({
+                0: ["tempo", 100, "4", note("C4")],
+                1: ["tempo", 140, "4", note("E4")]
+            })
+        );
+
+        expect(metronomesOf(doc).map(mark => mark.perMinute)).toEqual(["100"]);
+        expect(
+            Array.from(doc.getElementsByTagName("sound")).map(s => s.getAttribute("tempo"))
+        ).toEqual(["100"]);
+        expect(doc.querySelector('part[id="P2"] sound')).toBeNull();
+    });
+
     it("prints a later tempo change set by a part that did not set the first tempo", () => {
         const doc = parseScore(
             exportVoices({
