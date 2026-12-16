@@ -1532,8 +1532,6 @@ class Logo {
      * @returns {void}
      */
     runWithoutNotation(turtle, run) {
-        const tur = this.turtles.ithTurtle(turtle);
-        const generation = tur.runGeneration;
         const staging = this.notation.setStagingAside(turtle);
         const midi = this._midiData[turtle];
         this._midiData[turtle] = [];
@@ -1541,10 +1539,7 @@ class Logo {
         try {
             run();
         } finally {
-            // If the stack restarted this turtle, its notation starts over.
-            if (tur.runGeneration === generation) {
-                this.notation.restoreStaging(turtle, staging);
-            }
+            this.notation.restoreStaging(turtle, staging);
             if (midi === undefined) {
                 delete this._midiData[turtle];
             } else {

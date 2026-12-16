@@ -127,22 +127,29 @@ class Notation {
             _pickupPoint: this._pickupPoint[turtle]
         };
 
-        this._notationStaging[turtle] = [];
+        const temporary = [];
+        this._notationStaging[turtle] = temporary;
         this._notationDrumStaging[turtle] = [];
         this._markup[turtle] = [];
         this._pickupPoint[turtle] = null;
 
-        return saved;
+        return { saved, temporary };
     }
 
     /**
      * Puts back what setStagingAside set aside, dropping anything notated since.
      *
      * @param turtle
-     * @param {Object} saved - what setStagingAside returned.
+     * @param {Object} aside - what setStagingAside returned.
      * @returns {void}
      */
-    restoreStaging(turtle, saved) {
+    restoreStaging(turtle, { saved, temporary }) {
+        // A turtle restarted in between has new staging, so its notation starts over.
+        if (this._notationStaging[turtle] !== temporary) {
+            this._markup[turtle] = [];
+            return;
+        }
+
         for (const store in saved) {
             if (saved[store] === undefined) {
                 delete this[store][turtle];

@@ -5743,10 +5743,18 @@ describe("Logo runWithoutNotation", () => {
     test("leaves the notation empty when the stack restarts the turtle", () => {
         logo.runWithoutNotation(0, () => {
             logo.notation.notationSwing(0);
+            logo.notation.notationMarkup(0, "counted");
             logo.initTurtle(0);
         });
 
         expect(logo.notation.notationStaging[0]).toEqual([]);
+        expect(logo.notation._markup[0]).toEqual([]);
+    });
+
+    test("keeps the notation when the turtle is stopped during the stack", () => {
+        logo.runWithoutNotation(0, () => logo._invalidateTurtleRun(logo.turtles.ithTurtle(0)));
+
+        expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 
     test("puts the notation back for nested runs and for a stack that throws", () => {
