@@ -695,6 +695,20 @@ describe("Test 7: Chords and voices within a part", () => {
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
 
+    it("uses the second voice tempo at beat zero after a fractional backup", async () => {
+        const note = "<note><rest/><duration>1</duration></note>";
+        const xml = scorePartwise(
+            '<sound tempo="60"/>' +
+                note.repeat(3) +
+                "<backup><duration>3</duration></backup>" +
+                '<direction><sound tempo="90"/></direction>' +
+                note.repeat(3),
+            "<divisions>5</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        expect(tempos(blocks)).toEqual([90, 90]);
+    });
+
     it("places a tempo from the second voice on the same beat in both stacks", async () => {
         const xml = scorePartwise(
             SIMPLE_NOTE("C", 4, "quarter") +

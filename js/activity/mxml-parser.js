@@ -871,10 +871,13 @@ function _tempoChanges(partEls) {
                     const length = Number(_text(child, "duration"));
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
                         const beats = length / divisions;
-                        offset =
-                            child.tagName === "backup"
-                                ? Math.max(0, offset - beats)
-                                : offset + beats;
+                        if (child.tagName === "backup") {
+                            // Fractional beats can leave a rounding residue at measure start.
+                            const remaining = offset - beats;
+                            offset = remaining <= 1e-10 ? 0 : remaining;
+                        } else {
+                            offset += beats;
+                        }
                     }
                     continue;
                 }
