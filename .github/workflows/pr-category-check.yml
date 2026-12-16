@@ -4,7 +4,7 @@ name: PR Category Check
 # Automatically applies matching GitHub labels to the PR.
 # Creates labels with custom colors if they don't exist yet.
 # Validates PR categories/links on pull_request (read-only native PR check, works on edits too)
-# and applies labels after successful CI / PR Category Check completion via workflow_run
+# and applies labels after successful PR Category Check completion via workflow_run
 # (write permissions scoped strictly to the trusted label-sync job, without pull_request_target).
 # No fork code is ever checked out or executed.
 
@@ -12,7 +12,7 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   workflow_run:
-    workflows: ["CI", "PR Category Check"]
+    workflows: ["PR Category Check"]
     types: [completed]
 
 permissions:
@@ -166,6 +166,9 @@ jobs:
     name: Sync PR Labels
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: pr-category-label-sync-${{ github.event.workflow_run.head_repository.full_name || github.repository }}-${{ github.event.workflow_run.head_branch || github.event.workflow_run.head_sha || github.event.workflow_run.id }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
@@ -186,34 +189,31 @@ jobs:
                   repo: context.repo.repo,
                   commit_sha: run.head_sha
                 });
-                let matched = prs.find(
-                  p =>
-                    p.state === 'open' &&
-                    p.head &&
-                    p.head.sha === run.head_sha &&
-                    p.head.repo &&
-                    p.head.repo.full_name === runHeadRepo &&
-                    (!run.head_branch || p.head.ref === run.head_branch)
-                );
+                const matchesRunHead = p =>
+                  p.state === 'open' &&
+                  p.head &&
+                  p.head.sha === run.head_sha &&
+                  p.head.repo &&
+                  p.head.repo.full_name === runHeadRepo &&
+                  (!run.head_branch || p.head.ref === run.head_branch);
+                let candidates = prs.filter(matchesRunHead);
                 const runHeadOwner = runHeadRepo.split('/')[0];
-                if (!matched && runHeadOwner && run.head_branch) {
+                if (candidates.length === 0 && runHeadOwner && run.head_branch) {
                   const { data: branchPrs } = await github.rest.pulls.list({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
                     state: 'open',
                     head: `${runHeadOwner}:${run.head_branch}`
                   });
-                  matched = branchPrs.find(
-                    p =>
-                      p.state === 'open' &&
-                      p.head &&
-                      p.head.sha === run.head_sha &&
-                      p.head.repo &&
-                      p.head.repo.full_name === runHeadRepo &&
-                      p.head.ref === run.head_branch
+                  candidates = branchPrs.filter(
+                    p => matchesRunHead(p) && p.head.ref === run.head_branch
                   );
                 }
-                if (matched) prNumber = matched.number;
+                if (candidates.length > 1) {
+                  core.warning(`Multiple open PRs matched ${runHeadRepo}@${run.head_branch} (${run.head_sha}); skipping ambiguous label sync.`);
+                  return;
+                }
+                if (candidates.length === 1) prNumber = candidates[0].number;
               }
             }
             if (!prNumber) {
@@ -256,6 +256,7 @@ jobs:
             core.setOutput('pr_number', prNumber);
             core.setOutput('additions', pr.additions || 0);
             core.setOutput('deletions', pr.deletions || 0);
+            core.setOutput('head_sha', (pr.head && pr.head.sha) || run.head_sha || '');
 
             // --- Step 2: Ensure labels exist with proper colors ---
             // Paginated to correctly handle repos with more than 100 labels.
@@ -336,13 +337,35 @@ jobs:
 
       - name: Apply PR size label
         if: success() && steps.pr-info.outputs.pr_number != ''
+        env:
+          PR_NUMBER: ${{ steps.pr-info.outputs.pr_number }}
+          ADDITIONS: ${{ steps.pr-info.outputs.additions }}
+          DELETIONS: ${{ steps.pr-info.outputs.deletions }}
+          EXPECTED_HEAD_SHA: ${{ steps.pr-info.outputs.head_sha }}
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prNumber  = Number('${{ steps.pr-info.outputs.pr_number }}');
-            const additions = Number('${{ steps.pr-info.outputs.additions }}');
-            const deletions = Number('${{ steps.pr-info.outputs.deletions }}');
+            const prNumber = Number(process.env.PR_NUMBER);
+            const additions = Number(process.env.ADDITIONS);
+            const deletions = Number(process.env.DELETIONS);
+            const expectedHeadSha = process.env.EXPECTED_HEAD_SHA || '';
             const totalChanges = additions + deletions;
+
+            const { data: currentPr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+            });
+            if (
+              !currentPr ||
+              currentPr.state !== 'open' ||
+              (expectedHeadSha && (!currentPr.head || currentPr.head.sha !== expectedHeadSha))
+            ) {
+              core.info(
+                `PR #${prNumber} state or head changed (${currentPr && currentPr.head && currentPr.head.sha} !== ${expectedHeadSha}); skipping size label.`
+              );
+              return;
+            }
 
             const sizeTiers = [
               { label: 'size/XS',  color: '3CBF00', description: 'Extra small: < 10 lines changed',    max: 9 },
@@ -421,10 +444,34 @@ jobs:
 
       - name: Apply PR area labels
         if: success() && steps.pr-info.outputs.pr_number != ''
+        env:
+          PR_NUMBER: ${{ steps.pr-info.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ steps.pr-info.outputs.head_sha }}
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
-            const prNumber = Number('${{ steps.pr-info.outputs.pr_number }}');
+            const prNumber = Number(process.env.PR_NUMBER);
+            const expectedHeadSha = process.env.EXPECTED_HEAD_SHA || '';
+            const matchesExpectedHead = async stage => {
+              const { data: currentPr } = await github.rest.pulls.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber,
+              });
+              if (
+                !currentPr ||
+                currentPr.state !== 'open' ||
+                (expectedHeadSha && (!currentPr.head || currentPr.head.sha !== expectedHeadSha))
+              ) {
+                core.info(
+                  `PR #${prNumber} state or head changed ${stage} (${currentPr && currentPr.head && currentPr.head.sha} !== ${expectedHeadSha}); skipping area labels.`
+                );
+                return false;
+              }
+              return true;
+            };
+
+            if (!(await matchesExpectedHead('before listing files'))) return;
 
             // Fetch all changed files (paginated)
             const files = await github.paginate(github.rest.pulls.listFiles, {
@@ -433,6 +480,7 @@ jobs:
               pull_number: prNumber,
               per_page: 100,
             });
+            if (!(await matchesExpectedHead('while listing files'))) return;
             const filePaths = files.map(f => f.filename);
 
             const areaMappings = [

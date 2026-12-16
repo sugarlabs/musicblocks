@@ -91,6 +91,9 @@ async function runWorkflowScript(filename, stepName, mocks) {
         RegExp,
         Error,
         Promise,
+        Set,
+        Infinity,
+        process: { env: mocks.env || {} },
         core,
         github: mocks.github,
         context: mocks.context
@@ -122,16 +125,326 @@ describe("PR and stale workflow migration", () => {
         expect(conflictYaml).toContain('workflows: ["Auto Rebase PRs"]');
         expect(conflictYaml).toMatch(/^\s*schedule:/m);
         expect(conflictYaml).toMatch(/^\s*workflow_dispatch:/m);
+        expect(conflictYaml).toMatch(/^\s*actions:\s*read\b/m);
+        expect(conflictYaml).toContain("id: auto-rebase-check");
     });
 
     it("separates read-only pull_request validation from success-gated write label sync", () => {
         const categoryYaml = readWorkflow("pr-category-check.yml");
+        expect(categoryYaml).toContain('workflows: ["PR Category Check"]');
+        expect(categoryYaml).not.toContain('workflows: ["CI"');
         expect(categoryYaml).toMatch(
             /check-pr-category:\s*\r?\n\s*if:\s*github\.event_name == 'pull_request'[\s\S]*?permissions:\s*\r?\n\s*contents:\s*read\s*\r?\n\s*pull-requests:\s*read/
         );
         expect(categoryYaml).toMatch(
-            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
+            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?concurrency:[\s\S]*?cancel-in-progress:\s*false[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
         );
+    });
+});
+
+describe("conflict-check.yml Auto Rebase coordination", () => {
+    it("skips scheduled conflict scan while Auto Rebase PRs is active", async () => {
+        const { core } = await runWorkflowScript(
+            "conflict-check.yml",
+            "Check whether Auto Rebase PRs is active",
+            {
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" }
+                },
+                github: {
+                    rest: {
+                        actions: {
+                            listWorkflowRuns: jest.fn().mockResolvedValue({
+                                data: {
+                                    workflow_runs: [
+                                        { id: 901, status: "in_progress", head_sha: "master-1" }
+                                    ]
+                                }
+                            })
+                        },
+                        repos: {
+                            getBranch: jest.fn()
+                        }
+                    }
+                }
+            }
+        );
+
+        expect(core.setOutput).toHaveBeenCalledWith("should_run", "false");
+    });
+
+    it("skips scheduled conflict scan while a recent master commit is awaiting Auto Rebase PRs", async () => {
+        const recentDate = new Date(Date.now() - 20 * 1000).toISOString();
+        const { core } = await runWorkflowScript(
+            "conflict-check.yml",
+            "Check whether Auto Rebase PRs is active",
+            {
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" }
+                },
+                github: {
+                    rest: {
+                        actions: {
+                            listWorkflowRuns: jest.fn().mockResolvedValue({
+                                data: {
+                                    workflow_runs: [
+                                        { id: 900, status: "completed", head_sha: "old-master" }
+                                    ]
+                                }
+                            })
+                        },
+                        repos: {
+                            getBranch: jest.fn().mockResolvedValue({
+                                data: {
+                                    commit: {
+                                        sha: "new-master",
+                                        commit: { committer: { date: recentDate } }
+                                    }
+                                }
+                            })
+                        }
+                    }
+                }
+            }
+        );
+
+        expect(core.setOutput).toHaveBeenCalledWith("should_run", "false");
+    });
+
+    it("allows conflict scan when Auto Rebase PRs is idle", async () => {
+        const oldDate = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        const { core } = await runWorkflowScript(
+            "conflict-check.yml",
+            "Check whether Auto Rebase PRs is active",
+            {
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" }
+                },
+                github: {
+                    rest: {
+                        actions: {
+                            listWorkflowRuns: jest.fn().mockResolvedValue({
+                                data: {
+                                    workflow_runs: [
+                                        { id: 900, status: "completed", head_sha: "master-1" }
+                                    ]
+                                }
+                            })
+                        },
+                        repos: {
+                            getBranch: jest.fn().mockResolvedValue({
+                                data: {
+                                    commit: {
+                                        sha: "master-1",
+                                        commit: { committer: { date: oldDate } }
+                                    }
+                                }
+                            })
+                        }
+                    }
+                }
+            }
+        );
+
+        expect(core.setOutput).toHaveBeenCalledWith("should_run", "true");
+    });
+});
+
+describe("pr-category-check.yml head consistency", () => {
+    it("skips ambiguous PR fallback matches when multiple open PRs match head", async () => {
+        const pullsGet = jest.fn();
+        const { core } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Resolve PR and sync category labels",
+            {
+                context: {
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {
+                        workflow_run: {
+                            pull_requests: [],
+                            head_sha: "shared-sha",
+                            head_branch: "fix/topic",
+                            head_repository: { full_name: "fork/musicblocks" }
+                        }
+                    }
+                },
+                github: {
+                    rest: {
+                        repos: {
+                            listPullRequestsAssociatedWithCommit: jest.fn().mockResolvedValue({
+                                data: [
+                                    {
+                                        number: 801,
+                                        state: "open",
+                                        head: {
+                                            sha: "shared-sha",
+                                            ref: "fix/topic",
+                                            repo: { full_name: "fork/musicblocks" }
+                                        }
+                                    },
+                                    {
+                                        number: 802,
+                                        state: "open",
+                                        head: {
+                                            sha: "shared-sha",
+                                            ref: "fix/topic",
+                                            repo: { full_name: "fork/musicblocks" }
+                                        }
+                                    }
+                                ]
+                            })
+                        },
+                        pulls: { get: pullsGet }
+                    }
+                }
+            }
+        );
+
+        expect(core.warning).toHaveBeenCalledWith(
+            expect.stringContaining("Multiple open PRs matched")
+        );
+        expect(pullsGet).not.toHaveBeenCalled();
+    });
+
+    it("skips size label when PR head moves after pr-info", async () => {
+        const addLabels = jest.fn();
+        const removeLabel = jest.fn();
+
+        await runWorkflowScript("pr-category-check.yml", "Apply PR size label", {
+            env: {
+                PR_NUMBER: "700",
+                ADDITIONS: "5",
+                DELETIONS: "2",
+                EXPECTED_HEAD_SHA: "head-1"
+            },
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
+            github: {
+                paginate: jest.fn(),
+                rest: {
+                    pulls: {
+                        get: jest.fn().mockResolvedValue({
+                            data: { state: "open", head: { sha: "head-2" } }
+                        })
+                    },
+                    issues: {
+                        listLabelsForRepo: jest.fn(),
+                        listLabelsOnIssue: jest.fn(),
+                        addLabels,
+                        removeLabel
+                    }
+                }
+            }
+        });
+
+        expect(addLabels).not.toHaveBeenCalled();
+        expect(removeLabel).not.toHaveBeenCalled();
+    });
+
+    it("skips area labels when PR head moves before listing files", async () => {
+        const listFiles = jest.fn();
+        const addLabels = jest.fn();
+        const removeLabel = jest.fn();
+
+        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+            env: { PR_NUMBER: "701", EXPECTED_HEAD_SHA: "head-1" },
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
+            github: {
+                paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+                rest: {
+                    pulls: {
+                        get: jest.fn().mockResolvedValue({
+                            data: { state: "open", head: { sha: "head-2" } }
+                        }),
+                        listFiles
+                    },
+                    issues: {
+                        listLabelsForRepo: jest.fn(),
+                        listLabelsOnIssue: jest.fn(),
+                        addLabels,
+                        removeLabel
+                    }
+                }
+            }
+        });
+
+        expect(listFiles).not.toHaveBeenCalled();
+        expect(addLabels).not.toHaveBeenCalled();
+        expect(removeLabel).not.toHaveBeenCalled();
+    });
+
+    it("skips area labels when PR head moves while listing files", async () => {
+        const listFiles = jest.fn().mockResolvedValue([{ filename: "js/activity.js" }]);
+        const addLabels = jest.fn();
+        const removeLabel = jest.fn();
+        const pullsGet = jest
+            .fn()
+            .mockResolvedValueOnce({ data: { state: "open", head: { sha: "head-1" } } })
+            .mockResolvedValueOnce({ data: { state: "open", head: { sha: "head-2" } } });
+
+        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+            env: { PR_NUMBER: "702", EXPECTED_HEAD_SHA: "head-1" },
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
+            github: {
+                paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+                rest: {
+                    pulls: {
+                        get: pullsGet,
+                        listFiles
+                    },
+                    issues: {
+                        listLabelsForRepo: jest.fn(),
+                        listLabelsOnIssue: jest.fn(),
+                        addLabels,
+                        removeLabel
+                    }
+                }
+            }
+        });
+
+        expect(listFiles).toHaveBeenCalledTimes(1);
+        expect(addLabels).not.toHaveBeenCalled();
+        expect(removeLabel).not.toHaveBeenCalled();
+    });
+
+    it("applies area labels when PR head still matches EXPECTED_HEAD_SHA", async () => {
+        const addLabels = jest.fn().mockResolvedValue({});
+        const removeLabel = jest.fn().mockResolvedValue({});
+
+        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+            env: { PR_NUMBER: "703", EXPECTED_HEAD_SHA: "head-1" },
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
+            github: {
+                paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+                rest: {
+                    pulls: {
+                        get: jest.fn().mockResolvedValue({
+                            data: { state: "open", head: { sha: "head-1" } }
+                        }),
+                        listFiles: jest.fn().mockResolvedValue([{ filename: "js/activity.js" }])
+                    },
+                    issues: {
+                        listLabelsForRepo: jest
+                            .fn()
+                            .mockResolvedValue([{ name: "area/javascript" }]),
+                        listLabelsOnIssue: jest.fn().mockResolvedValue([]),
+                        createLabel: jest.fn(),
+                        addLabels,
+                        removeLabel
+                    }
+                }
+            }
+        });
+
+        expect(addLabels).toHaveBeenCalledWith(
+            expect.objectContaining({
+                issue_number: 703,
+                labels: ["area/javascript"]
+            })
+        );
+        expect(removeLabel).not.toHaveBeenCalled();
     });
 });
 
@@ -540,5 +853,260 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(writtenJson["601"].sha).toBe("human-sha-2");
         expect(writtenJson["601"].actor).toBe("alice");
         expect(Date.parse(writtenJson["601"].pushedAt)).toBeGreaterThanOrEqual(now - 5000);
+    });
+
+    it("records intervening human commits in a bot-head range while tracking observedBotSha", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 80 * DAY_MS).toISOString();
+        const state = {
+            602: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks"
+            }
+        };
+
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const github = {
+            paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+            rest: {
+                pulls: {
+                    list: jest.fn().mockResolvedValue([
+                        {
+                            number: 602,
+                            state: "open",
+                            draft: false,
+                            created_at: oldPush,
+                            updated_at: oldPush,
+                            user: { login: "alice", type: "User" },
+                            head: {
+                                sha: "bot-sha-3",
+                                ref: "fix/test",
+                                repo: { full_name: "fork/musicblocks" }
+                            }
+                        }
+                    ]),
+                    listCommits: jest.fn().mockResolvedValue([
+                        {
+                            sha: "human-sha-1",
+                            author: { login: "alice", type: "User" },
+                            committer: { login: "alice", type: "User" }
+                        },
+                        {
+                            sha: "human-sha-2",
+                            author: { login: "alice", type: "User" },
+                            committer: { login: "alice", type: "User" }
+                        },
+                        {
+                            sha: "bot-sha-3",
+                            author: { login: "helper[bot]", type: "Bot" },
+                            committer: { login: "helper[bot]", type: "Bot" }
+                        }
+                    ])
+                },
+                git: {
+                    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref-sha" } } })
+                },
+                repos: {
+                    getContent: jest.fn().mockResolvedValue({
+                        data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                    }),
+                    getCommit: jest.fn().mockResolvedValue({
+                        data: {
+                            author: { login: "helper[bot]", type: "Bot" },
+                            committer: { login: "helper[bot]", type: "Bot" }
+                        }
+                    }),
+                    createOrUpdateFileContents
+                },
+                issues: {
+                    listEvents: jest.fn().mockResolvedValue([])
+                }
+            }
+        };
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = JSON.parse(
+            Buffer.from(createOrUpdateFileContents.mock.calls[0][0].content, "base64").toString(
+                "utf8"
+            )
+        );
+        expect(writtenJson["602"].sha).toBe("human-sha-2");
+        expect(writtenJson["602"].actor).toBe("alice");
+        expect(writtenJson["602"].observedBotSha).toBe("bot-sha-3");
+        expect(Date.parse(writtenJson["602"].pushedAt)).toBeGreaterThanOrEqual(now - 5000);
+    });
+
+    it("updates observedBotSha without resetting pushedAt for a verified bot-only range", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 80 * DAY_MS).toISOString();
+        const state = {
+            603: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks"
+            }
+        };
+
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const github = {
+            paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+            rest: {
+                pulls: {
+                    list: jest.fn().mockResolvedValue([
+                        {
+                            number: 603,
+                            state: "open",
+                            draft: false,
+                            created_at: oldPush,
+                            updated_at: oldPush,
+                            user: { login: "alice", type: "User" },
+                            head: {
+                                sha: "bot-sha-2",
+                                ref: "fix/test",
+                                repo: { full_name: "fork/musicblocks" }
+                            }
+                        }
+                    ]),
+                    listCommits: jest.fn().mockResolvedValue([
+                        {
+                            sha: "human-sha-1",
+                            author: { login: "alice", type: "User" },
+                            committer: { login: "alice", type: "User" }
+                        },
+                        {
+                            sha: "bot-sha-2",
+                            author: { login: "helper[bot]", type: "Bot" },
+                            committer: { login: "helper[bot]", type: "Bot" }
+                        }
+                    ])
+                },
+                git: {
+                    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref-sha" } } })
+                },
+                repos: {
+                    getContent: jest.fn().mockResolvedValue({
+                        data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                    }),
+                    getCommit: jest.fn().mockResolvedValue({
+                        data: {
+                            author: { login: "helper[bot]", type: "Bot" },
+                            committer: { login: "helper[bot]", type: "Bot" }
+                        }
+                    }),
+                    createOrUpdateFileContents
+                },
+                issues: {
+                    listEvents: jest.fn().mockResolvedValue([])
+                }
+            }
+        };
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = JSON.parse(
+            Buffer.from(createOrUpdateFileContents.mock.calls[0][0].content, "base64").toString(
+                "utf8"
+            )
+        );
+        expect(writtenJson["603"].sha).toBe("human-sha-1");
+        expect(writtenJson["603"].pushedAt).toBe(oldPush);
+        expect(writtenJson["603"].observedBotSha).toBe("bot-sha-2");
+    });
+
+    it("preserves existing state when commit range inspection fails for a bot head", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 80 * DAY_MS).toISOString();
+        const state = {
+            604: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks"
+            }
+        };
+
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const github = {
+            paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+            rest: {
+                pulls: {
+                    list: jest.fn().mockResolvedValue([
+                        {
+                            number: 604,
+                            state: "open",
+                            draft: false,
+                            created_at: oldPush,
+                            updated_at: oldPush,
+                            user: { login: "alice", type: "User" },
+                            head: {
+                                sha: "bot-sha-2",
+                                ref: "fix/test",
+                                repo: { full_name: "fork/musicblocks" }
+                            }
+                        }
+                    ]),
+                    listCommits: jest.fn().mockRejectedValue(new Error("API failure"))
+                },
+                git: {
+                    getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref-sha" } } })
+                },
+                repos: {
+                    getContent: jest.fn().mockResolvedValue({
+                        data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                    }),
+                    getCommit: jest.fn().mockResolvedValue({
+                        data: {
+                            author: { login: "helper[bot]", type: "Bot" },
+                            committer: { login: "helper[bot]", type: "Bot" }
+                        }
+                    }),
+                    createOrUpdateFileContents
+                },
+                issues: {
+                    listEvents: jest.fn().mockResolvedValue([])
+                }
+            }
+        };
+
+        const { core } = await runWorkflowScript(
+            "track-pr-push.yml",
+            "Record human push activity",
+            {
+                github,
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {}
+                }
+            }
+        );
+
+        expect(core.warning).toHaveBeenCalledWith(
+            expect.stringContaining("Could not inspect commit range for PR #604")
+        );
+        expect(createOrUpdateFileContents).not.toHaveBeenCalled();
     });
 });
