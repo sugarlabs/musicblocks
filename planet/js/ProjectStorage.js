@@ -648,6 +648,24 @@ class ProjectStorage {
         };
     }
 
+    _isValidBackupProjectData(data) {
+        if (data === null || Array.isArray(data)) {
+            return true;
+        }
+        if (typeof data !== "string") {
+            return false;
+        }
+        if (data === "undefined" || data === "null" || data.trim() === "") {
+            return true;
+        }
+        try {
+            const parsed = JSON.parse(data);
+            return parsed === null || Array.isArray(parsed);
+        } catch {
+            return false;
+        }
+    }
+
     async importBackup(backup) {
         if (
             !backup ||
@@ -670,19 +688,29 @@ class ProjectStorage {
 
         let imported = 0;
         let skipped = 0;
+        const insertedIds = [];
         for (const entry of backup.projects) {
             if (
                 !entry ||
                 typeof entry !== "object" ||
                 typeof entry.ProjectName !== "string" ||
-                entry.ProjectName.trim() === "" ||
-                entry.ProjectData === undefined ||
-                entry.ProjectData === null
+                !this._isValidBackupProjectData(entry.ProjectData)
             ) {
                 skipped++;
                 continue;
             }
-            const newId = this.generateID();
+            let newId = this.generateID();
+            let attempts = 0;
+            while (
+                Object.prototype.hasOwnProperty.call(this.data.Projects, newId) &&
+                attempts < 1000
+            ) {
+                newId = this.generateID();
+                attempts++;
+            }
+            if (Object.prototype.hasOwnProperty.call(this.data.Projects, newId)) {
+                newId = `${newId}_${Date.now()}_${imported}`;
+            }
             const modified =
                 typeof entry.DateLastModified === "number" &&
                 Number.isFinite(entry.DateLastModified)
@@ -703,11 +731,19 @@ class ProjectStorage {
                 pendingRepoCreation: null,
                 DateLastModified: modified
             };
+            insertedIds.push(newId);
             imported++;
         }
 
         if (imported > 0) {
-            await this.save();
+            try {
+                await this.save();
+            } catch (err) {
+                for (const id of insertedIds) {
+                    delete this.data.Projects[id];
+                }
+                throw err;
+            }
         }
         return { imported, skipped };
     }

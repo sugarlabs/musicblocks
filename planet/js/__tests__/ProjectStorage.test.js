@@ -1787,14 +1787,20 @@ describe("ProjectStorage", () => {
                         ProjectImage: "data:image/png;base64,BBB",
                         DateLastModified: 1111
                     },
-                    { ProjectName: "", ProjectData: "invalid-empty-name" },
+                    {
+                        ProjectName: "",
+                        ProjectData: null,
+                        DateLastModified: 2222
+                    },
+                    { ProjectName: "Broken Numeric", ProjectData: 42 },
+                    { ProjectName: "Broken JSON", ProjectData: "{bad" },
                     { ProjectName: "Missing Data" }
                 ]
             });
 
-            expect(result).toEqual({ imported: 1, skipped: 2 });
+            expect(result).toEqual({ imported: 2, skipped: 3 });
             expect(storage.data.CurrentProject).toBe("existing1");
-            expect(Object.keys(storage.data.Projects)).toHaveLength(2);
+            expect(Object.keys(storage.data.Projects)).toHaveLength(3);
             const importedEntry = Object.values(storage.data.Projects).find(
                 p => p.ProjectName === "Imported Song"
             );
@@ -1802,7 +1808,48 @@ describe("ProjectStorage", () => {
             expect(importedEntry.ProjectData).toEqual([["imported"]]);
             expect(importedEntry.ProjectImage).toBe("data:image/png;base64,BBB");
             expect(importedEntry.DateLastModified).toBe(1111);
+            const blankEmptyEntry = Object.values(storage.data.Projects).find(
+                p => p.ProjectName === ""
+            );
+            expect(blankEmptyEntry).toBeDefined();
+            expect(blankEmptyEntry.ProjectData).toBeNull();
             expect(saveSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("avoids ID collisions and rolls back inserted entries if save() rejects", async () => {
+            storage.data = {
+                CurrentProject: "dup1",
+                Projects: {
+                    dup1: {
+                        ProjectName: "Existing",
+                        ProjectData: [["existing"]],
+                        ProjectImage: null,
+                        DateLastModified: 500
+                    }
+                },
+                LikedProjects: {},
+                ReportedProjects: {},
+                DefaultCreatorName: "anonymous"
+            };
+            jest.spyOn(storage, "generateID")
+                .mockReturnValueOnce("dup1")
+                .mockReturnValueOnce("unique1")
+                .mockReturnValueOnce("unique1")
+                .mockReturnValueOnce("unique2");
+            jest.spyOn(storage, "save").mockRejectedValueOnce(new Error("disk full"));
+
+            await expect(
+                storage.importBackup({
+                    format: "musicblocks-planet-backup",
+                    version: 1,
+                    projects: [
+                        { ProjectName: "First", ProjectData: [["a"]] },
+                        { ProjectName: "Second", ProjectData: JSON.stringify([["b"]]) }
+                    ]
+                })
+            ).rejects.toThrow("disk full");
+
+            expect(Object.keys(storage.data.Projects)).toEqual(["dup1"]);
         });
 
         it("rejects invalid backup payloads", async () => {
