@@ -491,20 +491,6 @@ function _pitchToNoteName(pitchEl, interval = null) {
     return { name: step + suffix, octave };
 }
 
-// General MIDI kit pieces that REVERSE_DRUM_MIDI_MAP leaves out, each paired
-// with the nearest Music Blocks drum so a standard kit part doesn't send
-// them all to the kick.
-const _MXML_GM_DRUM_FALLBACK = {
-    35: "kick drum", // Acoustic Bass Drum
-    44: "hi hat", // Pedal Hi-Hat
-    46: "hi hat", // Open Hi-Hat
-    45: "tom tom", // Low Tom
-    48: "tom tom", // Hi-Mid Tom
-    51: "ride bell", // Ride Cymbal 1
-    57: "crash", // Crash Cymbal 2
-    59: "ride bell" // Ride Cymbal 2
-};
-
 // "Hi-Hat", "hi hat" and "HiHat" all name the same drum.
 const _drumKey = name => name.toLowerCase().replace(/[^a-z]/g, "");
 
@@ -568,10 +554,7 @@ function _buildInstrumentMap(doc) {
                 typeof REVERSE_DRUM_MIDI_MAP !== "undefined"
                     ? (REVERSE_DRUM_MIDI_MAP[gmKey] ?? [])
                     : [];
-            const mapped =
-                candidates.find(drum => _drumKey(drum) === key) ??
-                candidates[0] ??
-                _MXML_GM_DRUM_FALLBACK[gmKey];
+            const mapped = candidates.find(drum => _drumKey(drum) === key) ?? candidates[0];
             if (mapped) {
                 map.set(id, mapped);
                 continue;

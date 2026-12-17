@@ -1992,7 +1992,7 @@ describe("Test 15b: drum kits named by other programs", () => {
         ]);
     });
 
-    it("maps General MIDI kit pieces Music Blocks has no exact drum for to the nearest one", async () => {
+    it("maps General MIDI kit pieces to their own drum, or the nearest one", async () => {
         const { blocks } = await parseAndCapture(
             kitScore([
                 ["I36", "Acoustic Bass Drum", 36],
@@ -2002,7 +2002,7 @@ describe("Test 15b: drum kits named by other programs", () => {
             ])
         );
 
-        expect(drumNames(blocks)).toEqual(["kick drum", "hi hat", "ride bell", "tom tom"]);
+        expect(drumNames(blocks)).toEqual(["heavy kick", "cymbal open", "ride bell", "tom tom"]);
     });
 
     it("prefers a Music Blocks drum name over <midi-unpitched>", async () => {

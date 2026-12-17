@@ -254,11 +254,11 @@ describe("transcribeMidi", () => {
         expect(drumNames).toEqual(["kick drum", "snare drum"]);
     });
 
-    it("should map General MIDI kit pieces without a drum of their own to the nearest one", async () => {
+    it("should map General MIDI kit pieces to their own drum, or the nearest one", async () => {
         const { REVERSE_DRUM_MIDI_MAP } = require("../utils/musicutils-constants.js");
         global.getReverseDrumMidi = jest.fn(() => REVERSE_DRUM_MIDI_MAP);
-        // Acoustic Bass Drum, Open Hi-Hat, Ride Cymbal 1, Low Tom: each was a kick.
-        const notes = [35, 46, 51, 45].map((midi, i) => ({
+        // What MIDI export writes for four drums, then Ride Cymbal 1: each was a kick.
+        const notes = [35, 44, 45, 46, 51].map((midi, i) => ({
             name: "C2",
             midi,
             time: i * 0.5,
@@ -273,7 +273,13 @@ describe("transcribeMidi", () => {
         const drumNames = loadNewBlocksSpy.mock.calls[0][0]
             .filter(block => Array.isArray(block[1]) && block[1][0] === "drumname")
             .map(block => block[1][1].value);
-        expect(drumNames).toEqual(["kick drum", "hi hat", "ride bell", "tom tom"]);
+        expect(drumNames).toEqual([
+            "heavy kick",
+            "cymbal pedal",
+            "tom lo",
+            "cymbal open",
+            "ride bell"
+        ]);
     });
 
     it("should preserve a leading rest before a note", async () => {
