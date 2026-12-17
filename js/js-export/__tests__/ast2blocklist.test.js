@@ -2852,4 +2852,33 @@ describe("AST2BlockList Class", () => {
             expect.objectContaining({ prefix: "Unsupported statement: " })
         );
     });
+
+    test("should preserve all arguments and next_sibling on multi-argument nameddoArg calls", () => {
+        const code = `
+        let moveAndTurn = async (mouse, actionArgs = [null]) => {
+            await mouse.goForward(actionArgs[1]);
+            return mouse.ENDFLOW;
+        };
+        new Mouse(async mouse => {
+            await moveAndTurn(mouse, [null, 50, 90]);
+            await mouse.goForward(100);
+            return mouse.ENDMOUSE;
+        });
+        MusicBlocks.run();`;
+
+        const AST = acorn.parse(code, { ecmaVersion: 2020 });
+        const blockList = AST2BlockList.toBlockList(AST, config);
+        const callBlock = blockList.find(
+            b => Array.isArray(b[1]) && b[1][0] === "nameddoArg" && b[1][1]?.value === "moveAndTurn"
+        );
+        expect(callBlock).toBeDefined();
+        // [prev(start), arg1(50), arg2(90), next_sibling(forward)]
+        expect(callBlock[4]).toHaveLength(4);
+        const arg1 = blockList[callBlock[4][1]];
+        const arg2 = blockList[callBlock[4][2]];
+        const nextBlock = blockList[callBlock[4][3]];
+        expect(arg1[1]).toEqual(["number", { value: 50 }]);
+        expect(arg2[1]).toEqual(["number", { value: 90 }]);
+        expect(nextBlock[1]).toBe("forward");
+    });
 });

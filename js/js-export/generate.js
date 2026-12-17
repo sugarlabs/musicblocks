@@ -111,9 +111,10 @@ class JSGenerate {
              * Recursively generates a tree representation of the arguments starting with blk.
              *
              * @param {Object} blk - Block object
+             * @param {Number} [startIndex=1] - First connection index containing an argument
              * @returns {[*]} tree representation
              */
-            function ParseArg(blk) {
+            function ParseArg(blk, startIndex = 1) {
                 if (!blk || !blk.protoblock) {
                     return [];
                 }
@@ -123,10 +124,14 @@ class JSGenerate {
                     argLen -= 1;
                 } else if (blk.protoblock.style === "doubleclamp") {
                     argLen -= 2;
+                } else if (blk.protoblock.style === "argclamp" && Array.isArray(blk.connections)) {
+                    // Variadic argclamp blocks share a default protoblock.args, while extra
+                    // argument slots grow blk.connections ([parent, ...args, nextFlow]).
+                    argLen = Math.max(0, blk.connections.length - 2);
                 }
 
                 const args = [];
-                for (let i = 1; i <= argLen; i++) {
+                for (let i = startIndex; i <= argLen; i++) {
                     let arg = globalActivity.blocks.blockList[blk.connections[i]];
                     if (arg === undefined) {
                         args.push(null);
@@ -192,7 +197,7 @@ class JSGenerate {
              * @returns {?String} action name
              */
             function GetDoActionName(blk) {
-                if (blk.name !== "do") return null;
+                if (blk.name !== "do" && blk.name !== "doArg") return null;
                 const arg = globalActivity.blocks.blockList[blk.connections[1]];
                 if (arg === undefined || arg === null || arg.name !== "text") return null;
                 return typeof arg.value === "string" && arg.value !== "" ? arg.value : null;
@@ -212,12 +217,19 @@ class JSGenerate {
                     if (["storein2", "nameddo", "nameddoArg"].includes(nextBlk.name)) {
                         tree.push([nextBlk.name + "_" + nextBlk.privateData]);
                     } else if (doName !== null) {
-                        tree.push(["nameddo_" + doName]);
+                        tree.push([
+                            (nextBlk.name === "doArg" ? "nameddoArg_" : "nameddo_") + doName
+                        ]);
                     } else {
                         tree.push([nextBlk.name]);
                     }
 
-                    const args = doName !== null ? [] : ParseArg(nextBlk);
+                    let args;
+                    if (doName !== null) {
+                        args = nextBlk.name === "doArg" ? ParseArg(nextBlk, 2) : [];
+                    } else {
+                        args = ParseArg(nextBlk);
+                    }
                     last(tree).push(args.length === 0 ? null : args);
 
                     if (nextBlk.protoblock && nextBlk.protoblock.style === "clamp") {
