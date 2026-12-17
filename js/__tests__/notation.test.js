@@ -436,6 +436,19 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toEqual(["tie"]);
         });
 
+        it.each([
+            ["ties a drum", ["snare drum"], true],
+            ["doesn't tie the rest of a note without a drum", [], false],
+            ["doesn't tie the rest of a noise", ["noise1"], false]
+        ])("%s on the drum staff", (_name, drum, isTied) => {
+            const turtle = "turtle1";
+            notation.doUpdateNotation(["C4"], 2, turtle, false, drum);
+            notation.notationInsertDrumTie(turtle);
+            notation.doUpdateNotation(["C4"], 8, turtle, false, drum, true);
+            expect(notation._notationDrumStaging[turtle].indexOf("tie")).toBe(isTied ? 1 : -1);
+            expect(notation._notationDrumStaging[turtle]).toHaveLength(isTied ? 3 : 2);
+        });
+
         it("should remove tie", () => {
             const turtle = "turtle1";
             // Add an element first so we can pop it

@@ -1516,7 +1516,7 @@ class Logo {
                 if (i > 0 && !isRest) {
                     // Don't tie rests
                     this.notation.notationInsertTie(turtle);
-                    this.notation.notationDrumStaging[turtle].push("tie");
+                    this.notation.notationInsertDrumTie(turtle);
                 }
                 this.updateNotation(
                     note,
@@ -1548,7 +1548,7 @@ class Logo {
         lengths.forEach((length, i) => {
             if (i > 0 && !isRest) {
                 this.notation.notationInsertTie(turtle);
-                this.notation.notationDrumStaging[turtle].push("tie");
+                this.notation.notationInsertDrumTie(turtle);
             }
             this.notation.doUpdateNotation(
                 note,

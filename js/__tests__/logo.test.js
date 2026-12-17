@@ -25,7 +25,8 @@ global.Notation = jest.fn().mockImplementation(() => ({
     pickupPoint: {},
     pickupPOW2: {},
     doUpdateNotation: jest.fn(),
-    notationInsertTie: jest.fn()
+    notationInsertTie: jest.fn(),
+    notationInsertDrumTie: jest.fn()
 }));
 global.Synth = jest.fn().mockImplementation(() => ({
     newTone: jest.fn(),
@@ -5626,9 +5627,7 @@ describe("Logo updateNotation", () => {
         ])("ties the notes that make up a length of %s", (_name, length, pieces) => {
             Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
             expect(stage(["C4"], 0, length)).toEqual({ pieces, ties: pieces.length - 1 });
-            expect(logo.notation.notationDrumStaging[0]).toEqual(
-                new Array(pieces.length - 1).fill("tie")
-            );
+            expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(pieces.length - 1);
         });
 
         test.each([3 / 4, 7 / 8, 3 / 8, 7 / 16, 1 / 128, 1 / 6, 1 / 20, 1 / 7])(

@@ -468,6 +468,20 @@ class Notation {
     }
 
     /**
+     * Ties the last drum to the next one. A note without a drum is a rest on the
+     * drum staff, and rests aren't tied.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationInsertDrumTie(turtle) {
+        const staging = this._notationDrumStaging[turtle];
+        if (last(staging)[0][0] !== "R") {
+            staging.push("tie");
+        }
+    }
+
+    /**
      * Removes the last tie.
      *
      * @param turtle
