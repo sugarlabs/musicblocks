@@ -1152,4 +1152,91 @@ describe("CallGraphAnalyzer", () => {
             })
         ]);
     });
+
+    test("tracks action calls from listen and meter event/beat callback blocks", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1, null], trash: false },
+            // listen: connections[1] = event ("ping"), connections[2] = action ("onPing"), connections[3] = next
+            { id: 1, name: "listen", connections: [0, 2, 3, 4], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "text", value: "onPing", connections: [1], trash: false },
+            // everybeatdonew: connections[1] = action ("onBeat"), connections[2] = next
+            { id: 4, name: "everybeatdonew", connections: [1, 5, 6], trash: false },
+            { id: 5, name: "text", value: "onBeat", connections: [4], trash: false },
+            // onbeatdo: connections[1] = beat (1), connections[2] = action ("onStrong"), connections[3] = next
+            { id: 6, name: "onbeatdo", connections: [4, 7, 8, 9], trash: false },
+            { id: 7, name: "number", value: 1, connections: [6], trash: false },
+            { id: 8, name: "text", value: "onStrong", connections: [6], trash: false },
+            // offbeatdo: connections[1] = action ("onWeak"), connections[2] = next
+            { id: 9, name: "offbeatdo", connections: [6, 10, 11], trash: false },
+            { id: 10, name: "text", value: "onWeak", connections: [9], trash: false },
+            // everybeatdo: connections[1] = action ("onNote"), connections[2] = next
+            { id: 11, name: "everybeatdo", connections: [9, 12, null], trash: false },
+            { id: 12, name: "text", value: "onNote", connections: [11], trash: false },
+            // Action definitions
+            { id: 20, name: "action", connections: [null, 21, null, null], trash: false },
+            { id: 21, name: "text", value: "onPing", connections: [20], trash: false },
+            { id: 22, name: "action", connections: [null, 23, null, null], trash: false },
+            { id: 23, name: "text", value: "onBeat", connections: [22], trash: false },
+            { id: 24, name: "action", connections: [null, 25, null, null], trash: false },
+            { id: 25, name: "text", value: "onStrong", connections: [24], trash: false },
+            { id: 26, name: "action", connections: [null, 27, null, null], trash: false },
+            { id: 27, name: "text", value: "onWeak", connections: [26], trash: false },
+            { id: 28, name: "action", connections: [null, 29, null, null], trash: false },
+            { id: 29, name: "text", value: "onNote", connections: [28], trash: false }
+        ];
+
+        const res = CallGraphAnalyzer.analyze(blocks);
+        expect(res.summary.missingTargetsCount).toBe(0);
+        expect(res.summary.dynamicCallsCount).toBe(0);
+        expect(res.edges).toHaveLength(5);
+        expect(res.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ source: "start:0", target: "action:onPing" }),
+                expect.objectContaining({ source: "start:0", target: "action:onBeat" }),
+                expect.objectContaining({ source: "start:0", target: "action:onStrong" }),
+                expect.objectContaining({ source: "start:0", target: "action:onWeak" }),
+                expect.objectContaining({ source: "start:0", target: "action:onNote" })
+            ])
+        );
+    });
+
+    test("flags missing and dynamic targets in event/beat callback blocks", () => {
+        const blocks = [
+            { id: 0, name: "start", connections: [null, 1, null], trash: false },
+            // listen with missing action name
+            { id: 1, name: "listen", connections: [0, 2, 3, 4], trash: false },
+            { id: 2, name: "text", value: "ping", connections: [1], trash: false },
+            { id: 3, name: "text", value: "noSuchAction", connections: [1], trash: false },
+            // everybeatdonew with dynamic calc expression
+            { id: 4, name: "everybeatdonew", connections: [1, 5, null], trash: false },
+            { id: 5, name: "calc", connections: [4, 6], trash: false },
+            { id: 6, name: "text", value: "pickHandler", connections: [5], trash: false },
+            // Action definition for pickHandler
+            { id: 10, name: "action", connections: [null, 11, null, null], trash: false },
+            { id: 11, name: "text", value: "pickHandler", connections: [10], trash: false }
+        ];
+
+        const res = CallGraphAnalyzer.analyze(blocks);
+        expect(res.summary.missingTargetsCount).toBe(1);
+        expect(res.summary.dynamicCallsCount).toBe(1);
+        expect(res.edges).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    source: "start:0",
+                    target: "missing:noSuchAction",
+                    isMissing: true
+                }),
+                expect.objectContaining({
+                    source: "start:0",
+                    target: "dynamic:4",
+                    isDynamic: true
+                }),
+                expect.objectContaining({
+                    source: "start:0",
+                    target: "action:pickHandler"
+                })
+            ])
+        );
+    });
 });

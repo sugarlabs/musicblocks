@@ -13,7 +13,17 @@
 
 const ROOT_BLOCK_NAMES = new Set(["start", "drum", "status", "oscilloscope"]);
 const NAMED_CALL_TYPES = new Set(["nameddo", "namedcalc", "nameddoArg", "namedcalcArg"]);
-const ORDINARY_CALL_TYPES = new Set(["do", "calc", "doArg", "calcArg"]);
+const ORDINARY_CALL_ARG_INDEX = new Map([
+    ["do", 1],
+    ["calc", 1],
+    ["doArg", 1],
+    ["calcArg", 1],
+    ["listen", 2],
+    ["everybeatdonew", 1],
+    ["onbeatdo", 2],
+    ["offbeatdo", 1],
+    ["everybeatdo", 1]
+]);
 
 /**
  * Pure call-graph analyzer for MusicBlocks workspaces.
@@ -244,17 +254,17 @@ class CallGraphAnalyzer {
                 }
 
                 if (Array.isArray(block.connections)) {
-                    const isOrdinaryCall = ORDINARY_CALL_TYPES.has(block.name);
+                    const targetArgIndex = ORDINARY_CALL_ARG_INDEX.get(block.name);
                     for (let i = 1; i < block.connections.length; i++) {
                         const childId = block.connections[i];
                         if (childId === null || childId === undefined) {
                             continue;
                         }
 
-                        // For ordinary calls, connections[1] is the target name input block.
+                        // For ordinary calls, targetArgIndex is the target name input block.
                         // If it is a literal text block, skip queuing it as executable code.
                         // If it is an expression, queue it so nested calls (e.g. calc) are discovered.
-                        if (isOrdinaryCall && i === 1) {
+                        if (targetArgIndex !== undefined && i === targetArgIndex) {
                             const childBlock = blocks.get(childId);
                             if (
                                 childBlock &&
@@ -553,7 +563,7 @@ class CallGraphAnalyzer {
         if (!block || block.trash) {
             return false;
         }
-        return NAMED_CALL_TYPES.has(block.name) || ORDINARY_CALL_TYPES.has(block.name);
+        return NAMED_CALL_TYPES.has(block.name) || ORDINARY_CALL_ARG_INDEX.has(block.name);
     }
 
     /**
@@ -585,16 +595,17 @@ class CallGraphAnalyzer {
             };
         }
 
-        // Ordinary calls: do, calc, doArg, calcArg
+        // Ordinary calls: do, calc, doArg, calcArg, and event/beat callback blocks
+        const targetArgIndex = ORDINARY_CALL_ARG_INDEX.get(callBlock.name) ?? 1;
         if (
             !Array.isArray(callBlock.connections) ||
-            callBlock.connections[1] === null ||
-            callBlock.connections[1] === undefined
+            callBlock.connections[targetArgIndex] === null ||
+            callBlock.connections[targetArgIndex] === undefined
         ) {
             return { targetName: "", isMissing: true, isDynamic: false };
         }
 
-        const targetChildId = callBlock.connections[1];
+        const targetChildId = callBlock.connections[targetArgIndex];
         const targetChildBlock = blocks.get(targetChildId);
 
         if (!targetChildBlock || targetChildBlock.trash) {
