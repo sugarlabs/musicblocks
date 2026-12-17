@@ -1569,6 +1569,10 @@ class Logo {
         tur.unhighlightQueue = [];
         tur.parameterQueue = [];
         tur.actionBoundaries = [];
+        while (tur._backwardClampBoundaries && tur._backwardClampBoundaries.length > 0) {
+            const entry = tur._backwardClampBoundaries.pop();
+            this.stage.dispatchEvent(entry.listenerName);
+        }
         tur._backwardClampBoundaries = [];
 
         tur.singer.tieCarryOver = 0;
@@ -2523,7 +2527,11 @@ class Logo {
                 const signals = tur.endOfClampSignals[blk];
                 for (let s = signals.length - 1; s >= 0; s--) {
                     const signal = signals[s];
-                    if (typeof signal === "string" && signal.startsWith("_backward_")) {
+                    if (
+                        typeof signal === "string" &&
+                        signal.startsWith("_backward_") &&
+                        !signal.startsWith("_backward_action_")
+                    ) {
                         signals.splice(s, 1);
                         logo.stage.dispatchEvent(signal);
                     }

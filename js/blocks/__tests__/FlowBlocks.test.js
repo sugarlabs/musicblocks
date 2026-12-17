@@ -1368,7 +1368,7 @@ describe("BackwardBlock integration with Logo", () => {
                 [1, "backward", [0, 2, null]],
                 [2, "noteBefore", [1, 3]],
                 [3, "nameddo", [2, null], { privateData: "riff" }],
-                [10, "action", [null, null, null]],
+                [10, "action", [null, null, 11]],
                 [11, "noteInAction", [10, null]]
             ],
             { 2: 3, 11: 11 },
@@ -1380,10 +1380,62 @@ describe("BackwardBlock integration with Logo", () => {
         realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
 
         expect(executed).toEqual([
-            { blk: 11, name: "noteInAction", backward: [1] },
+            { blk: 11, name: "noteInAction", backward: [1, 10] },
             { blk: 2, name: "noteBefore", backward: [1] }
         ]);
         expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("NamedDoBlock inside backward runs connected multi-block action body in reverse without revisiting", () => {
+        const { realLogo, turtle, executed } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, 3]],
+                [2, "nameddo", [1, null], { privateData: "riff" }],
+                [3, "noteAfter", [1, null]],
+                [10, "action", [null, null, 11]],
+                [11, "noteA", [10, 12]],
+                [12, "noteB", [11, null]]
+            ],
+            { 2: 2, 11: 12 },
+            { 2: [2], 11: [11, 12] }
+        );
+        realLogo.actions = { riff: 11 };
+        realLogo.activity.blocks.findTopBlock.mockImplementation(blk =>
+            blk === 11 || blk === 12 ? 10 : blk
+        );
+
+        realLogo.runFromBlockNow(realLogo, 0, 1, 1, null, 0);
+
+        expect(executed).toEqual([
+            { blk: 12, name: "noteB", backward: [1, 10] },
+            { blk: 11, name: "noteA", backward: [1, 10] },
+            { blk: 3, name: "noteAfter", backward: [] }
+        ]);
+        expect(turtle.singer.backward).toEqual([]);
+    });
+
+    test("stopTurtleRun clears pending backward frames during terminal backward clamp", () => {
+        const { realLogo, turtle } = createLogoHarness(
+            [
+                [0, "start", [null, 1]],
+                [1, "backward", [0, 2, null]],
+                [2, "noteDo", [1, null]]
+            ],
+            { 2: 2 },
+            { 2: [2] }
+        );
+        const listenerName = "_backward_0_1";
+        realLogo.setTurtleListener(0, listenerName, () => turtle.singer.backward.pop());
+        turtle.singer.dropPendingNotes = jest.fn();
+        turtle._transportEventId = null;
+        turtle._backwardClampBoundaries = [{ boundary: 0, listenerName, runDepth: 0 }];
+        turtle.singer.backward.push(1);
+
+        realLogo.stopTurtleRun(0);
+
+        expect(turtle.singer.backward).toEqual([]);
+        expect(turtle._backwardClampBoundaries).toEqual([]);
     });
 
     test("repeat containing terminal backward with hidden head runs body in reverse each iteration", () => {
