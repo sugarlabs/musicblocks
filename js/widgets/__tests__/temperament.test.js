@@ -652,8 +652,7 @@ describe("TemperamentWidget basic tests", () => {
 
         expect(() => widget._save()).not.toThrow();
         expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("pitch 4 has no valid octave"),
-            3000
+            expect.stringContaining("pitch 4 has no valid octave")
         );
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });
@@ -1925,7 +1924,7 @@ describe("TemperamentWidget export tests", () => {
         const data = widget._temperamentExportData();
 
         expect(data).toBeNull();
-        expect(widget.activity.errorMsg).toHaveBeenCalledWith("No temperament to export.", 3000);
+        expect(widget.activity.errorMsg).toHaveBeenCalledWith("No temperament to export.");
     });
 
     test("_exportJson downloads JSON with exact schema fields", () => {
@@ -2045,8 +2044,7 @@ describe("TemperamentWidget import tests", () => {
         widget._importFile();
 
         expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-            expect.stringContaining("Invalid temperament name."),
-            3000
+            expect.stringContaining("Invalid temperament name.")
         );
         expect(global.addTemperamentToDictionary).not.toHaveBeenCalled();
     });

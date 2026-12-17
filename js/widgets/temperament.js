@@ -299,6 +299,7 @@ function TemperamentWidget() {
     };
 
     this.MAX_DIVISIONS = MAX_DIVISIONS;
+    this.MESSAGE_DURATION_MS = 3000;
     this.overDivisionCap = overDivisionCap;
     this.ratioToCents = ratioToCents;
     this.trustedKey = trustedKey;
@@ -1564,8 +1565,7 @@ function TemperamentWidget() {
                         _("Invalid temperament: %s. Skipping to next temperament.").replace(
                             /%s/g,
                             temperament
-                        ),
-                        3000
+                        )
                     );
                     continue;
                 }
@@ -1612,7 +1612,7 @@ function TemperamentWidget() {
             }
             const ratio = Number(raw);
             if (!isFinite(ratio)) {
-                this.activity.errorMsg(_("No temperament to export."), 3000);
+                this.activity.errorMsg(_("No temperament to export."));
                 return null;
             }
             ratios.push(ratio);
@@ -1777,7 +1777,7 @@ function TemperamentWidget() {
      */
     this._registerImportedTemperament = function (name, pitchNumber, ratios, startHz) {
         if (isUnsafeObjectKey(name)) {
-            this.activity.errorMsg(_("Invalid temperament name."), 3000);
+            this.activity.errorMsg(_("Invalid temperament name."));
             return false;
         }
 
@@ -1793,13 +1793,13 @@ function TemperamentWidget() {
                 ? Number(startHz)
                 : Number(this.frequencies[0]);
         if (!isFinite(resolvedHz) || resolvedHz <= 0) {
-            this.activity.errorMsg(_("Cannot import: no reference frequency."), 3000);
+            this.activity.errorMsg(_("Cannot import: no reference frequency."));
             return false;
         }
 
         const period = ratios[pitchNumber];
         if (!Number.isFinite(period) || period <= 1 || period > 1e6) {
-            this.activity.errorMsg(_("Invalid temperament: octave ratio out of range."), 3000);
+            this.activity.errorMsg(_("Invalid temperament: octave ratio out of range."));
             return false;
         }
 
@@ -1819,7 +1819,7 @@ function TemperamentWidget() {
 
         this._loadTemperament(name);
 
-        this.activity.textMsg(_("Temperament imported: ") + name, 3000);
+        this.activity.textMsg(_("Temperament imported: ") + name, this.MESSAGE_DURATION_MS);
         return true;
     };
 
@@ -1917,8 +1917,7 @@ function TemperamentWidget() {
             for (let i = 0; i < this.pitchNumber; i++) {
                 if (!parsedNotes[i] || !Number.isFinite(parsedNotes[i][1])) {
                     this.activity.errorMsg(
-                        _(`Cannot save temperament: pitch ${i + 1} has no valid octave.`),
-                        3000
+                        _(`Cannot save temperament: pitch ${i + 1} has no valid octave.`)
                     );
                     return;
                 }
@@ -2089,7 +2088,7 @@ function TemperamentWidget() {
         const that = this;
         setTimeout(() => {
             that.activity.blocks.loadNewBlocks(newStack);
-            that.activity.textMsg(_("New action block generated."), 3000);
+            that.activity.textMsg(_("New action block generated."), that.MESSAGE_DURATION_MS);
         }, 500);
 
         if (isCustom) {
@@ -2285,10 +2284,7 @@ function TemperamentWidget() {
         let t = getTemperament(this.inTemperament);
         // Ensure we have a valid temperament object
         if (!t || !t.pitchNumber) {
-            that.activity.errorMsg(
-                _("Invalid temperament. Falling back to equal temperament."),
-                3000
-            );
+            that.activity.errorMsg(_("Invalid temperament. Falling back to equal temperament."));
             t = getTemperament("equal");
         }
         this.pitchNumber = t.pitchNumber;
@@ -2350,8 +2346,7 @@ function TemperamentWidget() {
                         _("Invalid temperament interval data. Skipping note %s.").replace(
                             /%s/g,
                             i.toString()
-                        ),
-                        3000
+                        )
                     );
                     continue;
                 }
