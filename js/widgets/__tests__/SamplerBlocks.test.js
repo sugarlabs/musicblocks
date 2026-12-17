@@ -407,4 +407,36 @@ describe("SamplerBlocks", () => {
             global.activity = originalGlobalActivity;
         }
     });
+
+    test("__save falls back to global.activity.textMsg and completes safely with no target", () => {
+        global._ = s => s;
+        const originalGlobalActivity = global.activity;
+
+        try {
+            const widget = makeWidget();
+            widget._setWidgetTimeout = fn => fn();
+            widget._addSample = jest.fn();
+            widget.activity = {
+                logo: { synth: {} },
+                blocks: { loadNewBlocks: jest.fn() }
+            };
+            widget.sampleData = "data:audio/wav;base64,UklGRg==";
+            widget.sampleName = "piano.wav";
+            widget.samplePitch = "do";
+            widget.sampleOctave = "4";
+
+            global.activity = { textMsg: jest.fn() };
+            widget.__save();
+            expect(global.activity.textMsg).toHaveBeenCalledWith(
+                "A new sample block was generated.",
+                3000
+            );
+
+            delete global.activity;
+            expect(() => widget.__save()).not.toThrow();
+            expect(widget.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+        } finally {
+            global.activity = originalGlobalActivity;
+        }
+    });
 });
