@@ -82,17 +82,18 @@ const SamplerPitch = {
          * @returns {void}
          */
         this._parseSamplePitch = function () {
-            const first_part = this.samplePitch.substring(0, 2);
+            const sol = typeof this.samplePitch === "string" ? this.samplePitch : "";
+            const first_part = sol.substring(0, 2);
             if (first_part === "so") {
                 this.pitchCenter = 4;
             } else {
-                this.pitchCenter = SOLFEGENAMES.indexOf(first_part);
+                this._usePitch(first_part);
             }
 
-            const sol = this.samplePitch;
-
             let lev;
-            if (sol.indexOf(SHARP) !== -1) {
+            if (first_part !== "so" && !SOLFEGENAMES.includes(first_part)) {
+                lev = 0;
+            } else if (sol.indexOf(SHARP) !== -1) {
                 lev = 1;
             } else if (sol.indexOf(FLAT) !== -1) {
                 lev = -1;
@@ -108,7 +109,7 @@ const SamplerPitch = {
                 typeof this.sampleOctave === "string" && this.sampleOctave.trim() !== ""
                     ? Number(this.sampleOctave)
                     : this.sampleOctave;
-            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : 0;
         };
 
         /**
