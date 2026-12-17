@@ -22,23 +22,23 @@ function setupRhythmBlocks(activity) {
     const isPositiveFiniteReciprocal = val =>
         typeof val === "number" && Number.isFinite(val) && val > 0 && Number.isFinite(1 / val);
 
-    const resolveNoteValue = (raw, blk) => {
+    const resolveNoteValue = (raw, blk, fallback) => {
         if (raw === null || typeof raw !== "number") {
             activity.errorMsg(NOINPUTERRORMSG, blk);
-            return 1 / 4;
+            return fallback;
         }
         if (!Number.isFinite(raw)) {
             activity.errorMsg(NANERRORMSG, blk);
-            return 1 / 4;
+            return fallback;
         }
         if (raw <= 0) {
             activity.errorMsg(_("Note value must be greater than 0."), blk);
             const abs = Math.abs(raw);
-            return isPositiveFiniteReciprocal(abs) ? abs : 1 / 4;
+            return isPositiveFiniteReciprocal(abs) ? abs : fallback;
         }
         if (!Number.isFinite(1 / raw)) {
             activity.errorMsg(_("Note value must be greater than 0."), blk);
-            return 1 / 4;
+            return fallback;
         }
         return raw;
     };
@@ -212,7 +212,7 @@ function setupRhythmBlocks(activity) {
         flow(args, logo, turtle, blk, receivedArg) {
             if (args[1] === undefined) return;
 
-            const value = resolveNoteValue(args[0], blk);
+            const value = resolveNoteValue(args[0], blk, 200);
 
             // A rejected note queues no child flow, so its contents cannot
             // write into an enclosing note.
@@ -1154,7 +1154,7 @@ function setupRhythmBlocks(activity) {
             // Should never happen, but if it does, nothing to do
             if (args[1] === undefined) return;
 
-            const value = resolveNoteValue(args[0], blk);
+            const value = resolveNoteValue(args[0], blk, 4);
 
             // A rejected note queues no child flow, so its contents cannot
             // write into an enclosing note.
@@ -1223,7 +1223,7 @@ function setupRhythmBlocks(activity) {
             // Should never happen, but if it does, nothing to do
             if (args[1] === undefined) return;
 
-            const value = resolveNoteValue(args[0], blk);
+            const value = resolveNoteValue(args[0], blk, 1 / 4);
 
             const tur = activity.turtles.ithTurtle(turtle);
             if (tur.singer.inNoteBlock.length > 0) {

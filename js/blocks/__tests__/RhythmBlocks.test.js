@@ -351,7 +351,7 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([0, -0, 5e-324, -Number.MIN_VALUE])(
-            "falls back to 1/4 for zero or subnormal value %p",
+            "falls back to 200 ms for zero or subnormal value %p",
             invalid => {
                 const block = getBlock("osctime");
                 block.flow([invalid, true], logo, 0, 5, null);
@@ -361,7 +361,7 @@ describe("RhythmBlocks", () => {
                     5
                 );
                 expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                    1 / 4,
+                    200,
                     "osctime",
                     0,
                     5
@@ -391,14 +391,14 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([NaN, Infinity, -Infinity])(
-            "reports NANERRORMSG and falls back to 1/4 for non-finite value %p",
+            "reports NANERRORMSG and falls back to 200 ms for non-finite value %p",
             nonFinite => {
                 const block = getBlock("osctime");
                 block.flow([nonFinite, true], logo, 0, 5, null);
 
                 expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 5);
                 expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                    1 / 4,
+                    200,
                     "osctime",
                     0,
                     5
@@ -974,12 +974,7 @@ describe("RhythmBlocks", () => {
         test("flow uses default value when arg is null", () => {
             const block = getBlock("osctime");
             block.flow([null, 1], logo, 0, 5, null);
-            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                0.25,
-                "osctime",
-                0,
-                5
-            );
+            expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(200, "osctime", 0, 5);
         });
 
         test("flow queues no child flow when playNote rejects the note", () => {
@@ -1066,7 +1061,7 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([0, -0, 5e-324, -Number.MIN_VALUE])(
-            "rejects zero or subnormal-reciprocal duration %p and falls back to 1/4",
+            "rejects zero or subnormal-reciprocal duration %p and falls back to denominator 4",
             invalid => {
                 const block = getBlock("note");
                 block.flow([invalid, 1], logo, 0, 5, null);
@@ -1074,12 +1069,7 @@ describe("RhythmBlocks", () => {
                     "Note value must be greater than 0.",
                     5
                 );
-                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                    1 / 4,
-                    "note",
-                    0,
-                    5
-                );
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "note", 0, 5);
             }
         );
 
@@ -1098,17 +1088,12 @@ describe("RhythmBlocks", () => {
         });
 
         test.each([NaN, Infinity, -Infinity])(
-            "reports NANERRORMSG and falls back to 1/4 for non-finite duration %p",
+            "reports NANERRORMSG and falls back to denominator 4 for non-finite duration %p",
             nonFinite => {
                 const block = getBlock("note");
                 block.flow([nonFinite, 1], logo, 0, 5, null);
                 expect(activity.errorMsg).toHaveBeenCalledWith(global.NANERRORMSG, 5);
-                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(
-                    1 / 4,
-                    "note",
-                    0,
-                    5
-                );
+                expect(global.Singer.RhythmActions.playNote).toHaveBeenCalledWith(4, "note", 0, 5);
             }
         );
 
