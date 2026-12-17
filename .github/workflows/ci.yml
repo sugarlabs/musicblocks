@@ -373,34 +373,36 @@ jobs:
     # ----------------------------------------------------------------------
     # Single required check for branch protection and the merge queue
     # ----------------------------------------------------------------------
-    # Branch protection should require this one job instead of every job
-    # above. Job names can then change, and jobs can be added or made
-    # conditional, without anyone editing the repository settings.
+    # Branch protection can require this stable check name. Update `needs`
+    # here when the set of jobs that should block a merge changes.
     #
     # `if: always()` makes it run and report even when a job it needs
     # failed or was cancelled; without it the job would be skipped, and
     # GitHub counts a skipped required check as passing.
     #
-    # Left out on purpose:
-    #   - mutation: about 20 minutes and informational only.
-    #   - security: a newly published advisory can fail it on a PR that
-    #     changed nothing. Add it here once advisories only block PRs that
-    #     change dependencies.
+    # Mutation testing and the dependency audit report separately.
     ci-passed:
         name: CI passed
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-26.04
         timeout-minutes: 5
         if: always()
         needs: [commitlint, lint, build, test, e2e]
         steps:
-            - name: Check that every needed job passed or was skipped
+            - name: Check required job results
               env:
                   NEEDS: ${{ toJSON(needs) }}
               run: |
-                  echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-                  failed=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key) (\(.value.result))"] | join(", ")')
+                  jq -er 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  # Commitlint runs conditionally. The other jobs must run and pass.
+                  failed=$(jq -r '
+                    to_entries
+                    | map(select(.value.result != "success"))
+                    | map(select(.key != "commitlint" or .value.result != "skipped"))
+                    | map("\(.key) (\(.value.result))")
+                    | join(", ")
+                  ' <<< "$NEEDS")
                   if [ -n "$failed" ]; then
                     echo "::error title=CI did not pass::These jobs did not pass: $failed"
                     exit 1
                   fi
-                  echo "Every needed job passed or was skipped."
+                  echo "All required CI jobs passed."
