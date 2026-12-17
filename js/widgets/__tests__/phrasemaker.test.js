@@ -774,12 +774,39 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker.rowLabels).toEqual(["mi", "re♯"]);
     });
+    test("_sort tells D♯4 from E♭4 with the real frequency lookup in 31 EDO only", () => {
+        const { noteToFrequency } = require("../../utils/musicutils");
+        const sortRows = logo => {
+            phraseMaker.init = jest.fn();
+            phraseMaker.makeClickable = jest.fn();
+            phraseMaker.stylePhraseMaker = jest.fn();
+            phraseMaker.sorted = false;
+            phraseMaker.rowLabels = ["re♯", "mi♭"];
+            phraseMaker.rowArgs = [4, 4];
+            phraseMaker._rows = [{ cells: [] }, { cells: [] }];
+            phraseMaker._noteStored = ["D♯4", "E♭4"];
+            phraseMaker.columnBlocksMap = [[0], [1]];
+            phraseMaker._deps.noteToFrequency = noteToFrequency;
+            phraseMaker.activity = {
+                turtles: { ithTurtle: () => ({ singer: { keySignature: "C major" } }) },
+                logo: { tupletRhythms: [], ...logo }
+            };
+            phraseMaker._sort();
+            return phraseMaker.rowLabels;
+        };
+
+        expect(sortRows({ synth: { inTemperament: "equal31" } })).toEqual(["mi♭", "re♯"]);
+        expect(sortRows({ synth: { inTemperament: "equal" } })).toEqual(["re♯"]);
+        // Without a synth the rows sort as 12 EDO, as before.
+        expect(sortRows({})).toEqual(["re♯"]);
+    });
     test("_solfegeToLetter keeps the accidental and leaves other labels alone", () => {
         expect(PhraseMaker._solfegeToLetter("re♯")).toBe("D♯");
         expect(PhraseMaker._solfegeToLetter("sol")).toBe("G");
         expect(PhraseMaker._solfegeToLetter("ti𝄫")).toBe("B𝄫");
         expect(PhraseMaker._solfegeToLetter("B♯")).toBe("B♯");
         expect(PhraseMaker._solfegeToLetter("hertz")).toBe("hertz");
+        expect(PhraseMaker._solfegeToLetter("")).toBe("");
     });
     test("_sort orders arc before setxy using the secondary graphics list", () => {
         phraseMaker.init = jest.fn();
