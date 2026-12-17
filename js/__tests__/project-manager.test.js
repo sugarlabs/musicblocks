@@ -2860,6 +2860,50 @@ describe("_midiImportBlocks button handlers", () => {
         if (modal) document.body.removeChild(modal);
     });
 
+    it.each([false, true])(
+        "handles the MIDI import-confirmation result: rejected=%s",
+        async rejected => {
+            // Exercise the browser's AMD callback rather than Jest's CommonJS require.
+            const browser = {
+                module: { exports: {} },
+                document,
+                window,
+                require: global.amdRequire,
+                _: global._,
+                platformColor: global.platformColor,
+                transcribeMidi: global.transcribeMidi,
+                ErrorHandler: global.ErrorHandler
+            };
+            require("vm").runInNewContext(
+                require("fs").readFileSync(
+                    path.resolve(__dirname, "../project-manager.js"),
+                    "utf8"
+                ),
+                browser
+            );
+            const activity = makeActivity();
+            const pm = new browser.module.exports.ProjectManager(activity);
+            const midi = { tracks: [] };
+            const source = new Uint8Array([1, 2, 3]).buffer;
+            const error = new Error("Truncated MIDI track");
+            global.transcribeMidi.mockReturnValueOnce(
+                rejected ? Promise.reject(error) : Promise.resolve()
+            );
+            pm._midiImportBlocks(midi, source);
+            document.body.querySelector(".confirm-button").click();
+            expect(global.transcribeMidi).toHaveBeenCalledWith(midi, "100", source);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (rejected) {
+                expect(global.ErrorHandler.capture).toHaveBeenCalledWith(error, {
+                    operation: "midiImport"
+                });
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project from the file. Please check the file type."
+                );
+            } else expect(activity.errorMsg).not.toHaveBeenCalled();
+        }
+    );
+
     it("confirm button is present and has correct class", () => {
         const pm = new ProjectManager(makeActivity());
         pm._midiImportBlocks({ tracks: [] });
@@ -3978,15 +4022,16 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
-    it("change handler imports MIDI when .mid file selected", () => {
+    it.each(["change", "drop"])("%s handler preserves the original MIDI bytes", handler => {
         origFileReader = global.FileReader;
+        const source = new Uint8Array([1, 2, 3]).buffer;
         class MockFR {
             constructor() {
                 this.onload = null;
             }
             readAsText() {}
             readAsArrayBuffer() {
-                if (this.onload) this.onload({ target: { result: new ArrayBuffer(0) } });
+                if (this.onload) this.onload({ target: { result: source } });
             }
         }
         global.FileReader = MockFR;
@@ -3998,9 +4043,15 @@ describe("_setupFileHandlers inner callbacks", () => {
         pm._setupFileHandlers();
 
         activity.fileChooser.files = [{ name: "song.mid" }];
-        handlers.change();
+        if (handler === "change") handlers.change();
+        else
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files: activity.fileChooser.files }
+            });
 
-        expect(pm._midiImportBlocks).toHaveBeenCalled();
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source);
     });
 
     it("change handler handles midi reader error", () => {
