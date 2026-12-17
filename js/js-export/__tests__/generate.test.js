@@ -122,6 +122,57 @@ describe("JSGenerate Class", () => {
         );
     });
 
+    test("should print tagged bool and box args when run with printing on", () => {
+        window.BooleanBlock = class BooleanBlock {};
+        const booleanProtoblock = new window.BooleanBlock();
+        booleanProtoblock.style = "value";
+
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "print",
+                connections: [1, 3, 4, null],
+                protoblock: { style: "command", args: 2 }
+            },
+            3: {
+                name: "boolean",
+                value: "true",
+                connections: [2],
+                protoblock: booleanProtoblock
+            },
+            4: {
+                name: "namedbox",
+                privateData: "score",
+                connections: [2],
+                protoblock: { style: "value" }
+            }
+        };
+        ASTUtils.getMouseAST.mockReturnValue({ type: "Mouse" });
+        astring.generate.mockReturnValue("code");
+
+        expect(() => JSGenerate.run(true, false)).not.toThrow();
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(bool(true), box(score))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+
+        // A box name saved as a number is still a name, so it is tagged as text.
+        globalActivity.blocks.blockList[4].privateData = 1;
+        JSGenerate.generateStacksTree();
+        expect(JSGenerate.startTrees[0][0][1]).toEqual([
+            ["bool", true],
+            ["box", "1"]
+        ]);
+    });
+
     test("should handle empty start and action trees", () => {
         JSGenerate.startTrees = [];
         JSGenerate.actionTrees = [];
