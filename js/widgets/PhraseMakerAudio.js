@@ -18,6 +18,19 @@
 
 const PhraseMakerAudio = {
     /**
+     * Highlights a bottom note-value or tuplet cell during playback.
+     * @param {Object} pm - The PhraseMaker instance.
+     * @param {HTMLElement|undefined} cell - Cell to mark with selectorBackground.
+     */
+    _highlightBottomCell(pm, cell) {
+        if (!cell) return;
+        cell.style.backgroundColor = pm.platformColor.selectorBackground;
+        if (cell.classList) {
+            cell.classList.add("pm-note-playing");
+        }
+    },
+
+    /**
      * Retrieves or initializes the ManagedTimer instance for PhraseMaker.
      * @param {Object} pm - The PhraseMaker instance.
      * @returns {Object|null} The timer manager instance.
@@ -144,7 +157,7 @@ const PhraseMakerAudio = {
 
             // Highlight first note.
             const cell = row.cells[pm._colIndex];
-            cell.style.backgroundColor = pm.platformColor.selectorBackground;
+            this._highlightBottomCell(pm, cell);
 
             let tupletCell;
             // If we are in a tuplet, we don't update the column until
@@ -153,7 +166,7 @@ const PhraseMakerAudio = {
                 pm._spanCounter = 1;
                 row = pm._tupletNoteValueRow;
                 tupletCell = row.cells[pm._colIndex];
-                tupletCell.style.backgroundColor = pm.platformColor.selectorBackground;
+                this._highlightBottomCell(pm, tupletCell);
             } else {
                 pm._spanCounter = 0;
                 pm._colIndex += 1;
@@ -452,11 +465,11 @@ const PhraseMakerAudio = {
                 cell = row.cells[pm._colIndex];
 
                 if (cell !== undefined) {
-                    cell.style.backgroundColor = pm.platformColor.selectorBackground;
+                    this._highlightBottomCell(pm, cell);
                     if (cell.colSpan > 1) {
                         row = pm._tupletNoteValueRow;
                         tupletCell = row.cells[pm._notesCounter];
-                        tupletCell.style.backgroundColor = pm.platformColor.selectorBackground;
+                        this._highlightBottomCell(pm, tupletCell);
                     }
                 }
 
