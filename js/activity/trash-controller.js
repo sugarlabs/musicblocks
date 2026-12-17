@@ -179,7 +179,7 @@ class TrashController {
                 const uniqueName = activity.blocks.findUniqueActionName(oldName);
                 restoredBlock.trash = false;
 
-                if (uniqueName !== actionArg) {
+                if (uniqueName !== oldName) {
                     actionArg.value = uniqueName;
                     const translatedName = _(uniqueName);
                     label =
@@ -332,7 +332,7 @@ class TrashController {
 
             const img = document.createElement("img");
             img.src = imgSrc;
-            img.alt = "Block Icon";
+            img.alt = "";
             img.classList.add("trash-item-icon");
 
             const textNode = document.createTextNode(block.name);

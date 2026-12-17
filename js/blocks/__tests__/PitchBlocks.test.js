@@ -593,15 +593,16 @@ describe("setupPitchBlocks", () => {
             // Branch: lastNotePlayed with multi-digit and negative octaves
             turtles.ithTurtle(0).singer.lastNotePlayed = ["C10", 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("C", 10, expect.anything());
+            expect(global.pitchToNumber).toHaveBeenCalledWith("C", 10, expect.anything(), "equal");
 
             turtles.ithTurtle(0).singer.lastNotePlayed = ["A-1", 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("A", -1, expect.anything());
+            expect(global.pitchToNumber).toHaveBeenCalledWith("A", -1, expect.anything(), "equal");
 
             // Branch: lastNotePlayed is Hertz
             turtles.ithTurtle(0).singer.lastNotePlayed = [440, 0.5];
             expect(block.arg(logo, 0, 10)).toBeDefined();
+            expect(global.frequencyToPitch).toHaveBeenCalledWith(440, "equal");
 
             // Branch: lastNotePlayed null, check notePitches
             turtles.ithTurtle(0).singer.lastNotePlayed = null;
@@ -651,6 +652,34 @@ describe("setupPitchBlocks", () => {
             );
         });
 
+        it("MyPitchBlock reads and sets pitch numbers in the current temperament", () => {
+            // Pitch numbers count steps of the temperament in use, and so does
+            // the offset: in 19 EDO, C4 is pitch number 0 both ways.
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = [global.pitchToNumber, global.numberToPitch];
+            global.pitchToNumber = real.pitchToNumber;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["mypitch"];
+            const singer = turtles.ithTurtle(0).singer;
+            try {
+                logo.inStatusMatrix = false;
+                logo.synth.inTemperament = "equal19";
+                logo.synth.startingPitch = "C4";
+                singer.pitchNumberOffset = real.pitchToNumber("C", 4, "C major", "equal19");
+                singer.lastNotePlayed = ["C4", 4];
+                expect(block.arg(logo, 0, 10)).toBe(0);
+
+                block.setter(logo, 0, 0);
+                expect(singer.lastNotePlayed[0]).toBe("C4");
+                block.setter(logo, 19, 0);
+                expect(singer.lastNotePlayed[0]).toBe("C5");
+            } finally {
+                global.pitchToNumber = saved[0];
+                global.numberToPitch = saved[1];
+                logo.synth.inTemperament = "equal";
+            }
+        });
+
         it("MyPitchBlock gives G4 outside any note before a note has played", () => {
             const block = createdBlocks["mypitch"];
             const singer = turtles.ithTurtle(0).singer;
@@ -664,7 +693,7 @@ describe("setupPitchBlocks", () => {
 
             expect(block.arg(logo, 0, 10)).toBe(7);
             expect(global.getNote).not.toHaveBeenCalled();
-            expect(global.pitchToNumber).toHaveBeenCalledWith("G", 4, singer.keySignature);
+            expect(global.pitchToNumber).toHaveBeenCalledWith("G", 4, singer.keySignature, "equal");
         });
     });
 
@@ -1016,6 +1045,28 @@ describe("setupPitchBlocks", () => {
         });
     });
 
+    describe("OutputToolsBlocks pitch numbers", () => {
+        it("reads a pitch number in the current temperament", () => {
+            const real = jest.requireActual("../../utils/musicutils");
+            const saved = global.numberToPitch;
+            global.numberToPitch = real.numberToPitch;
+            const block = createdBlocks["outputtools"];
+            const tur = activity.turtles.ithTurtle(0);
+            try {
+                logo.synth.inTemperament = "equal19";
+                logo.synth.startingPitch = "C4";
+                tur.singer.pitchNumberOffset = real.pitchToNumber("C", 4, "C major", "equal19");
+                activity.blocks.blockList[10].connections[1] = 20;
+                activity.blocks.blockList[20] = { name: "number", value: 0 };
+                logo.parseArg.mockReturnValue(0);
+                expect(block.arg(logo, 0, 10)).toBe("C4");
+            } finally {
+                global.numberToPitch = saved;
+                logo.synth.inTemperament = "equal";
+            }
+        });
+    });
+
     describe("OutputToolsBlocks null-connection repro", () => {
         it("arg does not crash when the note input is unconnected", () => {
             const block = createdBlocks["outputtools"];
@@ -1140,6 +1191,68 @@ describe("setupPitchBlocks", () => {
             } finally {
                 tur.singer.keySignature = origKey;
                 global.buildScale = jest.fn(() => [["C", "D", "E", "F", "G", "A", "B"], []]);
+            }
+        });
+
+        it("gives E♯ and B♯ degrees their pitch numbers in StaffYToPitch", () => {
+            // NOTESSHARP and NOTESFLAT have no E♯ or B♯, so these degrees of C♯ major
+            // (and of E♯ major) returned -1 instead of 5 and 12.
+            const block = createdBlocks["ytopitch"];
+            global.buildScale = jest.fn(() => [
+                ["C♯", "D♯", "E♯", "F♯", "G♯", "A♯", "B♯", "C♯"],
+                [2, 2, 1, 2, 2, 2, 1]
+            ]);
+            activity.blocks.blockList[20] = { name: "pitchnumber" };
+            activity.blocks.blockList[30] = { value: 0 };
+            activity.blocks.blockList[10].connections = [20, 30];
+            try {
+                logo.parseArg.mockReturnValue(20); // E line
+                expect(block.arg(logo, 0, 10)).toBe(5);
+                logo.parseArg.mockReturnValue(60); // B line: B♯4 sounds as C5
+                expect(block.arg(logo, 0, 10)).toBe(12);
+            } finally {
+                global.buildScale = jest.fn(() => [["C", "D", "E", "F", "G", "A", "B"], []]);
+            }
+        });
+
+        it("reads any spelling of a degree for its pitch number in StaffYToPitch", () => {
+            const block = createdBlocks["ytopitch"];
+            const origBuildScale = global.buildScale;
+            const origGetCurrentEDO = global.getCurrentEDO;
+            const origGenerateNoteNames = global.generateNoteNames;
+            activity.blocks.blockList[20] = { name: "pitchnumber" };
+            activity.blocks.blockList[30] = { value: 0 };
+            activity.blocks.blockList[10].connections = [20, 30];
+            logo.parseArg.mockReturnValue(0); // the tonic's line
+            const pitchNumberOf = tonic => {
+                global.buildScale = jest.fn(() => [[tonic, "D", "E", "F", "G", "A", "B"], []]);
+                return block.arg(logo, 0, 10);
+            };
+            try {
+                // Double accidentals, in Unicode and repeated ASCII signs.
+                expect(pitchNumberOf("C𝄪")).toBe(2);
+                expect(pitchNumberOf("Cx")).toBe(2);
+                expect(pitchNumberOf("C##")).toBe(2);
+                expect(pitchNumberOf("E𝄫")).toBe(2);
+                // C♭ is just below C: the octave crosses with it.
+                expect(pitchNumberOf("C♭")).toBe(-1);
+                // A spelling that can't be read keeps the old not-found result.
+                expect(pitchNumberOf("H")).toBe(-1);
+
+                // Outside 12 EDO, a name the tuning's table leaves out is placed by its
+                // semitones. C♭ (-1) is a real position, two 19-EDO steps below C, not
+                // "not found", which used to land it on C.
+                logo.synth = { inTemperament: "equal19" };
+                global.getCurrentEDO = jest.fn().mockReturnValue(19);
+                global.generateNoteNames = jest.fn().mockReturnValue(Array(19).fill("?"));
+                expect(pitchNumberOf("C♭")).toBe(-2);
+                expect(pitchNumberOf("C𝄪")).toBe(3);
+                expect(pitchNumberOf("H")).toBe(0);
+            } finally {
+                global.buildScale = origBuildScale;
+                global.getCurrentEDO = origGetCurrentEDO;
+                global.generateNoteNames = origGenerateNoteNames;
+                logo.synth = undefined;
             }
         });
 

@@ -267,7 +267,7 @@ const _contentsEqual = (a, b) => {
     return membersOf(a).join(" ") === membersOf(b).join(" ");
 };
 
-const _noteContent = (noteEl, instrumentMap) => {
+const _noteContent = (noteEl, instrumentMap, interval = null) => {
     const unpitchedEl = noteEl.querySelector(":scope > unpitched");
     const pitchEl = noteEl.querySelector(":scope > pitch");
     const isRest =
@@ -277,10 +277,17 @@ const _noteContent = (noteEl, instrumentMap) => {
 
     if (isRest) return null;
     if (unpitchedEl !== null) return { type: "drum", name: _drumName(noteEl, instrumentMap) };
-    return { type: "pitch", ..._pitchToNoteName(pitchEl) };
+    return { type: "pitch", ..._pitchToNoteName(pitchEl, interval) };
 };
 
-function _firstEndingTieStopHasStaccato(partEl, measureEl, barlineEl, content, instrumentMap) {
+function _firstEndingTieStopHasStaccato(
+    partEl,
+    measureEl,
+    barlineEl,
+    content,
+    instrumentMap,
+    interval = null
+) {
     const measures = Array.from(partEl.querySelectorAll(":scope > measure"));
     const measureIndex = measures.indexOf(measureEl);
     for (let index = measureIndex; index < measures.length; index++) {
@@ -312,7 +319,7 @@ function _firstEndingTieStopHasStaccato(partEl, measureEl, barlineEl, content, i
             const hasTieStop = child.querySelector(':scope > tie[type="stop"]') !== null;
             return (
                 hasTieStop &&
-                _contentsEqual(_noteContent(child, instrumentMap), content) &&
+                _contentsEqual(_noteContent(child, instrumentMap, interval), content) &&
                 child.querySelector(":scope > notations > articulations > staccato") !== null
             );
         }
@@ -408,18 +415,75 @@ function _noteDuration(noteEl, divisions) {
     return [1, 4];
 }
 
+// Semitones above C of each step letter, for moving a spelled pitch by a
+// <transpose> interval.
+const _MXML_STEP_SEMITONES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const _MXML_STEPS = "CDEFGAB";
+
 /**
- * A <pitch> element's step+alter as a Music Blocks note name, and its octave.
+ * The interval a part's <transpose> puts between its written and sounding
+ * pitch, or null for none. A B-flat clarinet is written a major second above
+ * where it sounds (<diatonic>-1</diatonic><chromatic>-2</chromatic>), and
+ * Music Blocks plays what it reads, so the importer has to move the notes
+ * itself. <octave-change> folds into both counts; <diatonic> is optional, and
+ * without it the nearest number of steps for <chromatic> stands in.
+ * @param {Element|null} transposeEl - a MusicXML <transpose> element
+ * @returns {{diatonic: number, chromatic: number}|null}
+ */
+function _transposeInterval(transposeEl) {
+    if (transposeEl === null) return null;
+    const chromatic = Number(_text(transposeEl, "chromatic"));
+    if (!Number.isFinite(chromatic)) return null;
+    const diatonicText = _text(transposeEl, "diatonic");
+    const diatonic = Number.isInteger(Number(diatonicText ?? "x"))
+        ? Number(diatonicText)
+        : Math.round((chromatic * 7) / 12);
+    const octaveChange = Number(_text(transposeEl, "octave-change") ?? "0");
+    const octaves = Number.isInteger(octaveChange) ? octaveChange : 0;
+    if (diatonic === 0 && chromatic === 0 && octaves === 0) return null;
+    return { diatonic: diatonic + 7 * octaves, chromatic: chromatic + 12 * octaves };
+}
+
+/**
+ * The <transpose> in force for staff 1 of a measure's <attributes>, the only
+ * staff this importer reads (it stops at the first <backup>).
+ * @param {Element} attributesEl - a MusicXML <attributes> element
+ * @returns {Element|null}
+ */
+function _staffOneTranspose(attributesEl) {
+    for (const el of attributesEl.querySelectorAll(":scope > transpose")) {
+        const number = el.getAttribute("number");
+        if (number === null || number === "1") return el;
+    }
+    return null;
+}
+
+/**
+ * A <pitch> element's step+alter as a Music Blocks note name, and its octave,
+ * moved from written to sounding pitch when the part transposes.
  * @param {Element} pitchEl - a MusicXML <pitch> element
+ * @param {{diatonic: number, chromatic: number}|null} [interval] - from
+ *     _transposeInterval
  * @returns {{name: string, octave: number}}
  */
-function _pitchToNoteName(pitchEl) {
-    const step = _text(pitchEl, "step") ?? "C";
+function _pitchToNoteName(pitchEl, interval = null) {
+    let step = _text(pitchEl, "step") ?? "C";
     const alter = _text(pitchEl, "alter") ?? "0";
-    const octave = Number(_text(pitchEl, "octave") ?? "4");
+    let octave = Number(_text(pitchEl, "octave") ?? "4");
     // MusicXML defines <alter> as a decimal value, so equivalent integer
     // spellings such as "1.0" and "+1" must produce the same accidental.
-    const normalizedAlter = Number(alter);
+    let normalizedAlter = Number(alter);
+    if (interval !== null && step in _MXML_STEP_SEMITONES) {
+        // Move the letter by the diatonic steps, then make up the semitones
+        // with the accidental, so D written for a B-flat clarinet reads C
+        // and C reads B-flat, not A-sharp.
+        const semitones =
+            octave * 12 + _MXML_STEP_SEMITONES[step] + normalizedAlter + interval.chromatic;
+        const steps = octave * 7 + _MXML_STEPS.indexOf(step) + interval.diatonic;
+        step = _MXML_STEPS[((steps % 7) + 7) % 7];
+        octave = Math.floor(steps / 7);
+        normalizedAlter = semitones - (octave * 12 + _MXML_STEP_SEMITONES[step]);
+    }
     const suffix =
         Number.isInteger(normalizedAlter) && normalizedAlter in _MXML_ALTER_SUFFIX
             ? _MXML_ALTER_SUFFIX[normalizedAlter]
@@ -702,7 +766,20 @@ function _readKeySignature(keyEl) {
     const fifthsText = keyEl && _text(keyEl, "fifths");
     if (fifthsText === null || fifthsText === undefined || fifthsText.trim() === "") return null;
 
-    const fifths = Number(fifthsText);
+    // A transposing part writes its key signature at written pitch too (D major
+    // for a B-flat clarinet playing in C). An interval of d steps and c
+    // semitones moves a key 7c - 12d places round the circle of fifths.
+    // The <transpose> in force can sit in an earlier <attributes> than the
+    // key's own, so take the last one up to and including the key's.
+    let transposeEl = null;
+    const partEl = keyEl.closest("part");
+    for (const attributesEl of partEl ? partEl.querySelectorAll("measure > attributes") : []) {
+        transposeEl = _staffOneTranspose(attributesEl) ?? transposeEl;
+        if (attributesEl === keyEl.parentElement) break;
+    }
+    const interval = _transposeInterval(transposeEl);
+    const fifths =
+        Number(fifthsText) + (interval ? 7 * interval.chromatic - 12 * interval.diatonic : 0);
     const modeText = (_text(keyEl, "mode") ?? "major").toLowerCase();
     const offset = _MXML_MODE_FIFTHS_OFFSET[modeText] ?? 0;
     const majorTonicFifths = fifths - offset;
@@ -1459,12 +1536,158 @@ function _applyRepeats(
 }
 
 /**
- * Walks one <part>'s <measure> elements in document order, building a
- * note/rest/drum block chain. Stops processing a measure at the first
- * <backup> (a second voice sharing the part): multi-voice parts are a
- * follow-up PR, and taking only the first voice is the safe reading rather
- * than misinterpreting the backed-up time as forward motion. <chord/>-marked
- * notes (chord members after the first) join the note they sound with, one
+ * Separates a part with <backup> into one timed stream per voice. Each stream
+ * keeps the original measure attributes and barlines; gaps become <forward>
+ * elements so _processPart can make rests without changing its note builder.
+ * @param {Element} partEl - a MusicXML <part> element
+ * @returns {Element[]} one part per voice, or the original part if unsplit
+ */
+function _splitPartVoices(partEl) {
+    const measures = [...partEl.querySelectorAll(":scope > measure")];
+    if (!measures.some(measure => measure.querySelector(":scope > backup"))) return [partEl];
+
+    const appendForward = (measure, duration) => {
+        if (duration <= 0) return;
+        const forward = measure.ownerDocument.createElementNS(measure.namespaceURI, "forward");
+        const length = measure.ownerDocument.createElementNS(measure.namespaceURI, "duration");
+        length.textContent = String(duration);
+        forward.appendChild(length);
+        measure.appendChild(forward);
+    };
+
+    const voices = new Set();
+    let divisions = 1;
+    const timelines = measures.map(measure => {
+        const events = new Map();
+        const attributes = [];
+        const sectionVoices = [];
+        let sectionIndex = 0;
+        for (const child of measure.children) {
+            if (child.tagName === "backup") {
+                sectionIndex++;
+            } else if (child.tagName === "note" && !sectionVoices[sectionIndex]) {
+                sectionVoices[sectionIndex] =
+                    _text(child, "voice")?.trim() || String(sectionIndex + 1);
+            }
+        }
+        let cursor = 0;
+        let measureLength = 0;
+        let implicitVoice = 1;
+        let lastNoteStart = 0;
+
+        let order = 0;
+        for (const child of measure.children) {
+            const eventOrder = order++;
+            if (child.tagName === "backup") {
+                cursor -= Number(_text(child, "duration")) || 0;
+                implicitVoice++;
+                lastNoteStart = cursor;
+            } else if (child.tagName === "attributes") {
+                const divisionsText = _text(child, "divisions");
+                if (divisionsText !== null) divisions = Number(divisionsText);
+                attributes.push({ note: child, position: cursor, order: eventOrder });
+            } else if (child.tagName === "forward") {
+                cursor += Number(_text(child, "duration")) || 0;
+                measureLength = Math.max(measureLength, cursor);
+            } else if (child.tagName === "direction") {
+                const voice =
+                    _text(child, "voice")?.trim() ||
+                    sectionVoices[implicitVoice - 1] ||
+                    String(implicitVoice);
+                if (!events.has(voice)) events.set(voice, []);
+                events.get(voice).push({
+                    note: child,
+                    position: cursor,
+                    duration: 0,
+                    chord: false,
+                    order: eventOrder
+                });
+            } else if (child.tagName === "note") {
+                const voice =
+                    _text(child, "voice")?.trim() ||
+                    sectionVoices[implicitVoice - 1] ||
+                    String(implicitVoice);
+                const chord = child.querySelector(":scope > chord") !== null;
+                const grace = child.querySelector(":scope > grace") !== null;
+                const position = chord ? lastNoteStart : cursor;
+                const durationText = _text(child, "duration");
+                const fraction = _noteDuration(child, divisions);
+                const writtenDuration = durationText?.trim()
+                    ? Number(durationText)
+                    : (fraction[0] / fraction[1]) * divisions * 4;
+                const fallbackDuration = (fraction[0] / fraction[1]) * divisions * 4;
+                const duration = grace
+                    ? 0
+                    : Number.isFinite(writtenDuration) && writtenDuration > 0
+                      ? writtenDuration
+                      : fallbackDuration;
+                voices.add(voice);
+                if (!events.has(voice)) events.set(voice, []);
+                events
+                    .get(voice)
+                    .push({ note: child, position, duration, chord, order: eventOrder });
+                if (!chord) {
+                    lastNoteStart = position;
+                    cursor += duration;
+                    measureLength = Math.max(measureLength, cursor);
+                }
+            }
+        }
+
+        return { measure, events, attributes, measureLength };
+    });
+
+    if (voices.size === 0) return [partEl];
+
+    return [...voices].map(voice => {
+        const part = partEl.cloneNode(false);
+        for (const { measure, events, attributes, measureLength } of timelines) {
+            const voiceMeasure = measure.cloneNode(false);
+
+            const barlines = [...measure.querySelectorAll(":scope > barline")];
+            for (const barline of barlines) {
+                if (
+                    barline.getAttribute("location") === "left" ||
+                    barline.querySelector(':scope > repeat[direction="forward"]')
+                ) {
+                    voiceMeasure.appendChild(barline.cloneNode(true));
+                }
+            }
+
+            let position = 0;
+            const voiceEvents = [...attributes, ...(events.get(voice) || [])].sort(
+                (a, b) => a.position - b.position || a.order - b.order
+            );
+            for (const event of voiceEvents) {
+                if (event.position > position) {
+                    appendForward(voiceMeasure, event.position - position);
+                    position = event.position;
+                }
+                voiceMeasure.appendChild(event.note.cloneNode(true));
+                if (event.note.tagName === "note" && !event.chord) {
+                    position = Math.max(position, event.position + event.duration);
+                }
+            }
+            appendForward(voiceMeasure, measureLength - position);
+
+            for (const barline of barlines) {
+                if (
+                    barline.getAttribute("location") !== "left" &&
+                    !barline.querySelector(':scope > repeat[direction="forward"]')
+                ) {
+                    voiceMeasure.appendChild(barline.cloneNode(true));
+                }
+            }
+            part.appendChild(voiceMeasure);
+        }
+        return part;
+    });
+}
+
+/**
+ * Walks one voice's <measure> elements in document order, building a
+ * note/rest/drum block chain. <chord/>-marked notes join the note they sound
+ * with, one
  * pitch or playdrum block each inside its clamp, the same shape js/midi.js and
  * the ABC importer give a chord. A grace note (<grace/>, a <type> but no
  * <duration>) is skipped outright: it doesn't take up measure time, and
@@ -1519,6 +1742,7 @@ function _processPart(
     // beginning at A.
     let lastRepeatEnd = -1;
     let divisions = 1;
+    let interval = null;
     let prevId = chainPrevId;
     let producedNotes = false;
     let tieDuration = null;
@@ -1634,7 +1858,12 @@ function _processPart(
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
 
+            // A part can change instrument (and transposition) mid-piece, even
+            // mid-measure: a <transpose> holds from where it is written until
+            // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
+                const transposeEl = _staffOneTranspose(child);
+                if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));
                 const activeKey = deferredKey ?? currentKey;
                 if (key && (key.root !== activeKey.root || key.mode !== activeKey.mode)) {
@@ -1697,7 +1926,8 @@ function _processPart(
                                 measureEl,
                                 child,
                                 tieContent,
-                                instrumentMap
+                                instrumentMap,
+                                interval
                             );
                         emitNote(tieDuration, tieContent, tieLyrics, staccato);
                         firstEndingBodyTie = { index, duration, content };
@@ -1766,7 +1996,7 @@ function _processPart(
                 child.querySelector(":scope > notations > articulations > staccato") !== null;
             // A cue note shows another part's line during this one's rest
             // and MusicXML says it isn't played, but it still fills the time.
-            const content = _noteContent(child, instrumentMap);
+            const content = _noteContent(child, instrumentMap, interval);
 
             // The <chord/> notes that follow sound with this one (a triad, or a
             // kick and hi-hat on the same beat), so they join its content
@@ -1784,7 +2014,7 @@ function _processPart(
                     const nextUnpitched = next.querySelector(":scope > unpitched");
                     const member =
                         content.type === "pitch" && nextPitch !== null
-                            ? _pitchToNoteName(nextPitch)
+                            ? _pitchToNoteName(nextPitch, interval)
                             : content.type === "drum" && nextUnpitched !== null
                               ? { name: _drumName(next, instrumentMap) }
                               : null;
@@ -2058,18 +2288,21 @@ const setupActivityMxmlParser = activityInstance => {
 
         let blockId = 0;
         const allBlocks = [];
-        partEls.forEach((partEl, index) => {
-            const { blocks, nextBlockId } = _buildPartBlocks(
-                partEl,
-                blockId,
-                title,
-                `Voice ${index + 1}`,
-                tempoBpm,
-                tempoChanges,
-                instrumentMap
-            );
-            allBlocks.push(...blocks);
-            blockId = nextBlockId;
+        let voiceIndex = 0;
+        partEls.forEach(partEl => {
+            for (const voicePart of _splitPartVoices(partEl)) {
+                const { blocks, nextBlockId } = _buildPartBlocks(
+                    voicePart,
+                    blockId,
+                    title,
+                    `Voice ${++voiceIndex}`,
+                    tempoBpm,
+                    tempoChanges,
+                    instrumentMap
+                );
+                allBlocks.push(...blocks);
+                blockId = nextBlockId;
+            }
         });
 
         // Blocks.loadNewBlocks() resolves every connection by adding it to the

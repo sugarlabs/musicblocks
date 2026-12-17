@@ -118,6 +118,24 @@ var NOTESYMBOLS = {
  * @param {string} keySignature - The key signature string.
  * @returns {Array} An array containing the key and mode.
  */
+/**
+ * The tonic a Set Key block plays for a letter with a double accidental, which no key
+ * signature uses: the same pitch named as a key in NOTESSHARP (for 𝄪) or NOTESFLAT (for 𝄫),
+ * e.g. C𝄪 is D and F𝄫 is E♭. Null for anything else.
+ * @param {string} name - A tonic such as "C𝄪", "Fbb" or "Gx".
+ * @returns {string|null}
+ */
+var _enharmonicKeyForDoubleAccidental = name => {
+    const match = /^([A-G])(𝄪|x|##|♯♯|𝄫|bb|♭♭)$/u.exec(name);
+    if (match === null) {
+        return null;
+    }
+    const sharp = ["𝄪", "x", "##", "♯♯"].includes(match[2]);
+    const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]];
+    const pitchClass = (natural + (sharp ? 2 : -2) + 12) % 12;
+    return (sharp ? NOTESSHARP : NOTESFLAT)[pitchClass];
+};
+
 var keySignatureToMode = keySignature => {
     // Convert from "A Minor" to "A" and "MINOR"
     if (typeof keySignature !== "string" || keySignature.trim() === "") {
@@ -156,6 +174,14 @@ var keySignatureToMode = keySignature => {
     } else if (key === "F" + FLAT) {
         parts = keySignature.split(" ");
         key = "F" + FLAT;
+    } else if (key === "E" + SHARP) {
+        // Like B♯, C♭ and F♭: not in NOTESSHARP or NOTESFLAT, so it fell through to the
+        // "invalid key" branch below and E♯ major played C major.
+        parts = keySignature.split(" ");
+        key = "E" + SHARP;
+    } else if (_enharmonicKeyForDoubleAccidental(key) !== null) {
+        // C𝄪 major used to play C major too.
+        key = _enharmonicKeyForDoubleAccidental(key);
     } else if (SOLFEGENAMES1.includes(key)) {
         // This conversion will be a bit iffy depending upon the current mode.
 
@@ -808,6 +834,48 @@ var getNoteFromInterval = (pitch, interval, temperament) => {
 };
 
 /**
+ * Names a step of an equally tempered custom temperament the way getNote
+ * spells it: with the EDO's own names, counted from the starting pitch.
+ * The name stored on each step is the nearest 12-EDO pitch, which getNote
+ * reads as a different step outside 12 (in 10 steps, step 3 is stored as E
+ * and E is step 4), so Pitch Number played the wrong step or nothing.
+ * @param {string} temperament - A custom temperament.
+ * @param {number} steps - Its steps per octave.
+ * @param {string} [startPitch] - Its starting pitch, e.g. "C4".
+ * @param {number} pitchNumber - Steps above the starting pitch.
+ * @returns {Array|null} [name, octave], or null to use the stored names.
+ */
+const equalCustomPitch = (temperament, steps, startPitch, pitchNumber) => {
+    steps = Number(steps);
+    if (
+        !Number.isInteger(steps) ||
+        steps < 1 ||
+        steps === 12 ||
+        !Number.isInteger(pitchNumber) ||
+        !isEquallyTempered(temperament)
+    ) {
+        return null;
+    }
+    const names = generateNoteNames(steps);
+    const spell = name =>
+        typeof name === "string"
+            ? name.charAt(0).toUpperCase() +
+              name.slice(1).replaceAll("#", SHARP).replaceAll("b", FLAT)
+            : name;
+    let start = typeof startPitch === "string" ? parseNoteString(startPitch) : null;
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        const first = TEMPERAMENT[temperament]["0"];
+        start = Array.isArray(first) ? [first[1], Number(first[2])] : null;
+    }
+    if (start === null || !Number.isFinite(start[1]) || names.indexOf(spell(start[0])) === -1) {
+        return null;
+    }
+    const position = start[1] * steps + names.indexOf(spell(start[0])) + pitchNumber;
+    const index = ((position % steps) + steps) % steps;
+    return [names[index], (position - index) / steps];
+};
+
+/**
  * Convert a pitch number to a pitch name (note and octave).
  * @function
  * @param {number} i - The pitch number.
@@ -912,8 +980,14 @@ var numberToPitch = (i, temperament, startPitch, offset, activity) => {
             temperament = "equal";
         }
         const octaveLength = TEMPERAMENT[temperament]["pitchNumber"];
-        const pitchIdx = pitchNumber % octaveLength;
+        // A pitch number below the starting pitch counts down from the top of
+        // the octave below; % alone gave a negative step that isn't in the table.
+        const pitchIdx = ((pitchNumber % octaveLength) + octaveLength) % octaveLength;
         const octaveFactor = Math.floor(pitchNumber / octaveLength);
+        const edoPitch = equalCustomPitch(temperament, octaveLength, startPitch, pitchNumber);
+        if (edoPitch !== null) {
+            return edoPitch;
+        }
 
         pitchNumber = pitchIdx + "";
         if (TEMPERAMENT[temperament][pitchNumber] === undefined) {
@@ -1217,6 +1291,13 @@ const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
         }
     }
 
+    // 19 EDO writes E♯ and B♯ but not F♭ and C♭, the same pitches there: do♭ in C
+    // major is B♯, as the note C♭ is, not the 12-EDO B a step below it.
+    if (Math.abs(alteration) === 1) {
+        const slot = _edoEnharmonicSlot(names, letter + sign);
+        return slot === null ? null : slot[0];
+    }
+
     const natural = names.indexOf(letter);
     const single = names.indexOf(letter + sign);
     if (Math.abs(alteration) === 2 && natural !== -1 && single !== -1) {
@@ -1257,6 +1338,7 @@ function getNote(
     if (typeof noteArg === "number") {
         noteArg = noteArg.toString();
     }
+    const asWritten = [noteArg, octave, transposition, keySignature, movable, direction];
     if (temperament === undefined) {
         temperament = "equal";
     }
@@ -1646,6 +1728,7 @@ function getNote(
         note = getCustomNote(noteArg);
         const cleanNote = typeof note === "string" ? note.replace(/\(.*?\)/g, "") : note;
         let pitchNumber = null;
+        let fromOctave = null;
         // Ensure the temperament exists before accessing it
         if (TEMPERAMENT[temperament]) {
             for (const number in TEMPERAMENT[temperament]) {
@@ -1669,6 +1752,7 @@ function getNote(
                         } else {
                             pitchNumber = number;
                         }
+                        fromOctave = Number(ele[2]);
                         break;
                     }
                 }
@@ -1713,10 +1797,20 @@ function getNote(
             inOctave = inOctave + 1;
         }
         pitchNumber = pitchNumber + "";
-        if (TEMPERAMENT[temperament][pitchNumber].length > 3) {
-            note = TEMPERAMENT[temperament][pitchNumber][3];
+        const target = TEMPERAMENT[temperament][pitchNumber];
+        if (target.length > 3) {
+            note = target[3];
         } else {
-            note = TEMPERAMENT[temperament][pitchNumber][1];
+            note = target[1];
+        }
+        // Each step is stored with the octave of its own name, and a step's
+        // frequency is worked out from that octave (Synth.getCustomFrequency),
+        // so moving to a step whose name is in another octave moves the
+        // octave with it: in a temperament that starts on A4, three steps up
+        // from A4 is C5, not C4.
+        const toOctave = Number(target[2]);
+        if (Number.isFinite(fromOctave) && Number.isFinite(toOctave)) {
+            inOctave += toOctave - fromOctave;
         }
         octave = inOctave;
     } else {
@@ -1797,6 +1891,21 @@ function getNote(
         }
     }
 
+    // A 12-step custom temperament names its black keys as flats, but there a
+    // sharp is the same step and plays it (Synth.getCustomFrequency), so spell
+    // the note as 12 EDO does: F♯ a step above E in G major, not G♭.
+    if (
+        octaveLength === 12 &&
+        isCustomTemperament(temperament) &&
+        typeof note === "string" &&
+        note in EQUIVALENTSHARPS
+    ) {
+        const spelled = getNote(...asWritten, null);
+        if (spelled[0] === EQUIVALENTSHARPS[note] && spelled[1] === octave) {
+            note = spelled[0];
+        }
+    }
+
     if (octave < 1) {
         return [note, 1, transpositionCents];
     } else if (octave > 10) {
@@ -1807,6 +1916,7 @@ function getNote(
 }
 
 var MusicUtilsPitchScale = {
+    _enharmonicKeyForDoubleAccidental,
     NOTESYMBOLS,
     keySignatureToMode,
     getScaleAndHalfSteps,

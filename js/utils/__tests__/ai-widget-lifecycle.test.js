@@ -261,5 +261,95 @@ describe("ai-widget-lifecycle", () => {
             expect(onAgree).not.toHaveBeenCalled();
             expect(container.querySelector(".reflection-consent-banner")).toBeNull();
         });
+
+        it("sets region ARIA, button types, wrap layout, and outline visibility", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            const banner = container.querySelector(".ai-consent-banner");
+            const acceptBtn = banner.querySelector(".ai-consent-accept");
+            const declineBtn = banner.querySelector(".ai-consent-cancel");
+
+            expect(banner.classList.contains("reflection-consent-banner")).toBe(true);
+            expect(banner.getAttribute("role")).toBe("region");
+            const titleId = banner.getAttribute("aria-labelledby");
+            expect(titleId).toMatch(/^reflection-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`).textContent).toBe("Before we start");
+            expect(acceptBtn.type).toBe("button");
+            expect(acceptBtn.classList.contains("reflection-accept-btn")).toBe(true);
+            expect(acceptBtn.style.outline).toBe("2px solid transparent");
+            expect(acceptBtn.parentElement.style.flexWrap).toBe("wrap");
+            expect(declineBtn.type).toBe("button");
+            expect(declineBtn.classList.contains("reflection-cancel-btn")).toBe(true);
+            expect(declineBtn.style.outline).toBe("2px solid transparent");
+        });
+
+        it("defaults class prefix to ai when classPrefix is omitted", () => {
+            const banner = lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            const titleId = banner.getAttribute("aria-labelledby");
+            expect(banner.classList.contains("ai-consent-banner")).toBe(true);
+            expect(titleId).toMatch(/^ai-consent-title-\d+$/);
+            expect(banner.querySelector(`#${titleId}`)).not.toBeNull();
+        });
+
+        it("assigns unique title IDs across separate consent banners with the same prefix", () => {
+            const otherContainer = document.createElement("div");
+            const first = lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            const second = lifecycle.showConsentBanner(otherContainer, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(first.getAttribute("aria-labelledby")).not.toBe(
+                second.getAttribute("aria-labelledby")
+            );
+            expect(first.querySelector("div").id).toBe(first.getAttribute("aria-labelledby"));
+            expect(second.querySelector("div").id).toBe(second.getAttribute("aria-labelledby"));
+        });
+
+        it("replaces only banners with the same prefix when classPrefix is omitted", () => {
+            lifecycle.showConsentBanner(container, {
+                classPrefix: "reflection",
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+            lifecycle.showConsentBanner(container, {
+                text: "Send again to ",
+                url: "http://localhost:8000",
+                onAgree: jest.fn(),
+                onDecline: jest.fn()
+            });
+
+            expect(container.querySelectorAll(".reflection-consent-banner")).toHaveLength(1);
+            expect(container.querySelectorAll(".ai-consent-banner")).toHaveLength(2);
+        });
     });
 });

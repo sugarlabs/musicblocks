@@ -84,7 +84,7 @@ const _addPreviewDoneButtonPair = (divAppend, container, marginLeft, preview) =>
     doneDiv.textContent = _("done");
     divAppend.appendChild(previewDiv);
     divAppend.appendChild(doneDiv);
-    divAppend.style.textAlign = "center";
+    divAppend.classList.add("mb-text-center");
     divAppend.style.marginLeft = marginLeft;
     divAppend.style.height = "32px";
     divAppend.style.marginTop = "40px";
@@ -127,7 +127,7 @@ const _createDoneButton = (container, marginLeft) => {
     const divAppend = document.createElement("div");
     divAppend.id = "divAppend";
     divAppend.textContent = _("done");
-    divAppend.style.textAlign = "center";
+    divAppend.classList.add("mb-text-center");
     divAppend.style.paddingTop = "5px";
     if (marginLeft) {
         divAppend.style.marginLeft = marginLeft;
@@ -216,14 +216,21 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
  * Commits equal temperament ratio updates, recomputing frequencies, cents, and notes.
  * @param {TemperamentWidget} tw - The TemperamentWidget instance.
  * @param {number} pitchNumber - Number of pitches.
- * @param {string[]} compareRatios - Formatted ratio strings for temperament dictionary checking.
+ * @param {Array<number|string>} compareRatios - Ratios for temperament dictionary checking.
+ * @param {string} editType - Edit classification ("equal" or "nonequal").
+ * @param {number} [editDivisions] - Division count for full-octave equal edits.
  * @returns {void}
  */
-const _commitEqualEdit = (tw, pitchNumber, compareRatios) => {
+const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivisions) => {
     tw.ratios = tw.tempRatios.slice();
     const frequency = tw.frequencies[0];
     tw.frequencies = tw.computeFrequencies(tw.ratios, frequency, pitchNumber);
     tw.pitchNumber = pitchNumber;
+    tw.typeOfEdit = editType;
+    if (editDivisions !== undefined) {
+        tw.divisions = editDivisions;
+    }
+    tw.checkTemperament(compareRatios);
     for (let k = 0; k < pitchNumber; k++) {
         tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
         const f = Number(tw.frequencies[0]) * tw.ratios[k];
@@ -232,7 +239,6 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios) => {
         tw.intervals[k] = "";
         tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
     }
-    tw.checkTemperament(compareRatios);
     tw._visualizerView();
 };
 
@@ -641,7 +647,7 @@ const TemperamentUI = {
             td.textContent = editMenus[i];
             td.style.background = platformColor.selectorBackground;
             td.style.height = 30 + "px";
-            td.style.textAlign = "center";
+            td.classList.add("mb-text-center");
             td.style.fontWeight = "bold";
             menuItems.push(td);
             editOctaveTr.appendChild(td);
@@ -739,7 +745,6 @@ const TemperamentUI = {
 
         let pitchNumber = tw.pitchNumber;
         const ratio = [];
-        const compareRatios = [];
         tw.tempRatios = [];
 
         divAppend.addEventListener("click", function (event) {
@@ -752,6 +757,10 @@ const TemperamentUI = {
          * @returns {void}
          */
         tw.performEqualEdit = function (event) {
+            let compareRatios = [];
+            let editType;
+            let editDivisions;
+
             if (!docById("octaveIn")) return;
             // Number("") is 0, so a blank field must not pass as pitch 0.
             const toPitch = value => (String(value).trim() === "" ? NaN : Number(value));
@@ -789,8 +798,9 @@ const TemperamentUI = {
                     return a - b;
                 });
                 pitchNumber = tw.tempRatios.length;
-                tw.typeOfEdit = "equal";
-                tw.divisions = numDivs;
+                editType = "equal";
+                editDivisions = numDivs;
+                compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
                 pitchNumber = numDivs + Number(pitchNumber) - Math.abs(pitchNumber1 - pitchNumber2);
                 const angle1 =
@@ -807,11 +817,11 @@ const TemperamentUI = {
                     tw.tempRatios.splice(pitchNumber1 + 1 + i, 0, ratio[i]);
                     compareRatios[i] = tw.tempRatios[i].toFixed(2);
                 }
-                tw.typeOfEdit = "nonequal";
+                editType = "nonequal";
             }
 
             if (event.target.textContent === _("done")) {
-                _commitEqualEdit(tw, pitchNumber, compareRatios);
+                _commitEqualEdit(tw, pitchNumber, compareRatios, editType, editDivisions);
             } else if (event.target.textContent === _("preview")) {
                 _mountPreviewWheel(tw, pitchNumber, addDivision, "80px");
 
@@ -819,12 +829,11 @@ const TemperamentUI = {
                 const freq = tw.frequencies[0];
                 tw.eqTempHzs = tw.computeFrequencies(ratios, freq, pitchNumber);
                 tw.eqTempPitchNumber = pitchNumber;
-                tw.checkTemperament(compareRatios);
 
                 docById("done_").onclick = function () {
                     tw.eqTempPitchNumber = null;
                     tw.eqTempHzs = [];
-                    _commitEqualEdit(tw, pitchNumber, compareRatios);
+                    _commitEqualEdit(tw, pitchNumber, compareRatios, editType, editDivisions);
                 };
 
                 docById("preview").onclick = function () {

@@ -296,9 +296,9 @@ function setupPitchBlocks(activity) {
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             const obj = numberToPitch(
                 Math.floor(value) + tur.singer.pitchNumberOffset,
-                undefined,
-                undefined,
-                undefined,
+                logo.synth.inTemperament,
+                logo.synth.startingPitch,
+                tur.singer.pitchNumberOffset,
                 activity
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
@@ -326,8 +326,11 @@ function setupPitchBlocks(activity) {
                     if (typeof tur.singer.lastNotePlayed[0] === "string") {
                         obj = noteToObj(tur.singer.lastNotePlayed[0]);
                     } else {
-                        // Hertz?
-                        obj = frequencyToPitch(tur.singer.lastNotePlayed[0]);
+                        // Hertz: name it in the temperament it is counted in below.
+                        obj = frequencyToPitch(
+                            tur.singer.lastNotePlayed[0],
+                            logo.synth.inTemperament
+                        );
                     }
                 } else if (
                     tur.singer.inNoteBlock.length > 0 &&
@@ -352,8 +355,12 @@ function setupPitchBlocks(activity) {
                 }
 
                 value =
-                    pitchToNumber(obj[0], obj[1], tur.singer.keySignature) -
-                    tur.singer.pitchNumberOffset;
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        tur.singer.keySignature,
+                        logo.synth.inTemperament
+                    ) - tur.singer.pitchNumberOffset;
                 return value;
             }
         }
@@ -561,9 +568,9 @@ function setupPitchBlocks(activity) {
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
                             activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
-                            undefined,
-                            undefined,
-                            undefined,
+                            logo.synth.inTemperament,
+                            logo.synth.startingPitch,
+                            tur.singer.pitchNumberOffset,
                             activity
                         );
                         notePlayed = obj[0] + obj[1];
@@ -647,9 +654,9 @@ function setupPitchBlocks(activity) {
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
                                     foundNumber + tur.singer.pitchNumberOffset,
-                                    undefined,
-                                    undefined,
-                                    undefined,
+                                    logo.synth.inTemperament,
+                                    logo.synth.startingPitch,
+                                    tur.singer.pitchNumberOffset,
                                     activity
                                 );
                                 notePlayed = obj[0] + obj[1];
@@ -663,9 +670,9 @@ function setupPitchBlocks(activity) {
                             const obj = numberToPitch(
                                 activity.blocks.blockList[cblk1].value +
                                     tur.singer.pitchNumberOffset,
-                                undefined,
-                                undefined,
-                                undefined,
+                                logo.synth.inTemperament,
+                                logo.synth.startingPitch,
+                                tur.singer.pitchNumberOffset,
                                 activity
                             );
                             notePlayed = obj[0] + obj[1];
@@ -880,25 +887,45 @@ function setupPitchBlocks(activity) {
                 // Now that we have the note, look for its pitch number.
                 const temperament = logo?.synth?.inTemperament || "equal";
                 const currentEDO = getCurrentEDO(temperament);
+                // Semitones above C, from the letter and its accidentals, for spellings
+                // the note lists leave out (E♯, B♯, F𝄪 in C♯ or E♯ major). B♯ comes out
+                // as 12 and C♭ as -1, so the octave is right across C.
+                const semitonesOf = name => {
+                    const match = /^([A-G])((?:♯|♭|𝄪|𝄫|#|b|x)*)$/u.exec(name);
+                    if (match === null) {
+                        return null;
+                    }
+                    const steps = { "♯": 1, "#": 1, "♭": -1, "b": -1, "𝄪": 2, "x": 2, "𝄫": -2 };
+                    return Array.from(match[2]).reduce(
+                        (sum, accidental) => sum + steps[accidental],
+                        { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]]
+                    );
+                };
                 if (currentEDO === 12) {
                     lc = NOTESSHARP.indexOf(thisNote);
                     if (lc === -1) {
                         lc = NOTESFLAT.indexOf(thisNote);
+                    }
+                    if (lc === -1 && semitonesOf(thisNote) !== null) {
+                        lc = semitonesOf(thisNote);
                     }
                     return lc + 12 * o;
                 } else {
                     const edoNames = generateNoteNames(currentEDO);
                     lc = edoNames.indexOf(thisNote);
                     if (lc === -1) {
-                        lc = NOTESSHARP.indexOf(thisNote);
-                        if (lc === -1) {
-                            lc = NOTESFLAT.indexOf(thisNote);
+                        let semitones = NOTESSHARP.indexOf(thisNote);
+                        if (semitones === -1) {
+                            semitones = NOTESFLAT.indexOf(thisNote);
                         }
-                        if (lc !== -1) {
-                            lc = Math.round((lc / 12) * currentEDO);
+                        if (semitones === -1) {
+                            // null when the spelling can't be read. C♭ is -1 here, a
+                            // real position just below C, not "not found".
+                            semitones = semitonesOf(thisNote);
                         }
+                        lc = semitones === null ? 0 : Math.round((semitones / 12) * currentEDO);
                     }
-                    return (lc !== -1 ? lc : 0) + currentEDO * o;
+                    return lc + currentEDO * o;
                 }
             } else if (activity.blocks.blockList[cblk0].name === "nthmodalpitch") {
                 if (cblk1 === null) {

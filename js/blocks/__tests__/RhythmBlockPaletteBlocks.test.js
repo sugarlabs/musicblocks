@@ -262,6 +262,63 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             logo._timerManager.clearAll();
         });
 
+        it("shows a clear message for a note count below 1", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const tooSmall of [0, -1, 0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([tooSmall, 0.25], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Number of notes must be at least 1.",
+                    "blkRhythm"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkRhythm"
+                );
+                expect(logo._timerManager.activeTimeoutCount).toBe(3);
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows a clear message for a note value of 0 or less", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const tooSmall of [0, -0.25]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([2, tooSmall], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    "blkRhythm"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkRhythm"
+                );
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows the missing-input message for a NaN or Infinity note value", () => {
+            const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
+            activity.blocks.blockList["blkRhythm"] = { name: "rhythm", connections: [] };
+
+            for (const notFinite of [NaN, Infinity, -Infinity]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                rhythmBlock.flow([2, notFinite], logo, turtleIndex, "blkRhythm");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkRhythm");
+                logo._timerManager.clearAll();
+            }
+        });
+
         it("should process rhythm inside tuplet with legacy non-object state", () => {
             const rhythmBlock = DummyFlowBlock.createdBlocks["rhythm"];
             logo.inMatrix = false;
@@ -812,6 +869,63 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             logo._timerManager.clearAll();
         });
 
+        it("shows a clear message for a note count below 1", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const tooSmall of [0, -1, 0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([tooSmall, 0.5], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Number of notes must be at least 1.",
+                    "blkSTuplet"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkSTuplet"
+                );
+                expect(logo._timerManager.activeTimeoutCount).toBe(3);
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows a clear message for a note value of 0 or less", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const tooSmall of [0, -0.5]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([3, tooSmall], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Note value must be greater than 0.",
+                    "blkSTuplet"
+                );
+                expect(activity.errorMsg).not.toHaveBeenCalledWith(
+                    "No input provided",
+                    "blkSTuplet"
+                );
+                logo._timerManager.clearAll();
+            }
+        });
+
+        it("shows the missing-input message for a NaN or Infinity note value", () => {
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+
+            for (const notFinite of [NaN, Infinity, -Infinity]) {
+                activity.errorMsg.mockClear();
+                logo._timerManager = new ManagedTimer();
+                stupletBlock.flow([3, notFinite], logo, turtleIndex, "blkSTuplet");
+
+                expect(activity.errorMsg).toHaveBeenCalledWith("No input provided", "blkSTuplet");
+                logo._timerManager.clearAll();
+            }
+        });
+
         it("accepts the maximum note count", () => {
             const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
             activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
@@ -897,6 +1011,78 @@ describe("setupRhythmBlockPaletteBlocks", () => {
 
             expect(logo.tupletParams[turtleIndex].length).toBe(1);
             expect(logo.tupletRhythms[turtleIndex][0][0]).toBe("simple");
+        });
+
+        it("assigns distinct tupletParams indices across multiple simple tuplets in matrix mode", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = { [turtleIndex]: false };
+            logo.tupletParams = { [turtleIndex]: [] };
+            logo.tupletRhythms = { [turtleIndex]: [] };
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            stupletBlock.flow([5, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletParams[turtleIndex]).toEqual([
+                [1, 2],
+                [1, 4]
+            ]);
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([
+                ["simple", 0, 2, 2, 2],
+                ["simple", 1, 4, 4, 4, 4, 4]
+            ]);
+        });
+
+        it("assigns distinct tupletParams indices in matrix mode with legacy array state", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = false;
+            logo.tupletParams = [];
+            logo.tupletRhythms = [];
+
+            stupletBlock.flow([3, 0.5], logo, turtleIndex, "blkSTuplet");
+            stupletBlock.flow([5, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletParams).toEqual([
+                [1, 2],
+                [1, 4]
+            ]);
+            expect(logo.tupletRhythms).toEqual([
+                ["simple", 0, 2, 2, 2],
+                ["simple", 1, 4, 4, 4, 4, 4]
+            ]);
+        });
+
+        it("uses the active tupletParams index when inside a subsequent tuplet clamp", () => {
+            const turtle = activity.turtles.ithTurtle(turtleIndex);
+            turtle.singer.beatFactor = 1;
+            activity.blocks.blockList["blkSTuplet"] = { name: "stuplet" };
+            const stupletBlock = DummyFlowBlock.createdBlocks["stuplet"];
+
+            logo.inMatrix = true;
+            logo.tuplet = { [turtleIndex]: true };
+            logo.addingNotesToTuplet = { [turtleIndex]: false };
+            logo.tupletParams = {
+                [turtleIndex]: [
+                    [1, 2],
+                    [1, 4]
+                ]
+            };
+            logo.tupletRhythms = { [turtleIndex]: [] };
+
+            Singer.processNote.mockClear();
+            stupletBlock.flow([2, 0.25], logo, turtleIndex, "blkSTuplet");
+
+            expect(logo.tupletRhythms[turtleIndex]).toEqual([["notes", 1]]);
+            expect(Singer.processNote).toHaveBeenCalledTimes(2);
         });
 
         it("should process a simple tuplet outside matrix and outside tuplet clamp", () => {

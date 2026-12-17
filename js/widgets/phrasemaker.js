@@ -703,6 +703,7 @@ class PhraseMaker {
 
         const ptmTable = document.createElement("table");
         ptmTable.setAttribute("cellpadding", "0px");
+        ptmTable.classList?.add("pm-matrix-table");
         widgetWindow.getWidgetBody().append(ptmTable);
 
         let ptmTableRow, drumName, cellColor;
@@ -1083,7 +1084,7 @@ class PhraseMaker {
             cell.setAttribute("colspan", "1");
             cell.className = "headcol pm-lyrics-label";
             cell.style.backgroundColor = this.platformColor.lyricsLabelBackground;
-            cell.textContent = "Lyrics";
+            cell.textContent = this._("Lyrics");
 
             // Nested Table for Input Fields
             tempTable = document.createElement("table");
@@ -1235,6 +1236,35 @@ class PhraseMaker {
             this._rowMap[i] = i;
         }
 
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        const frame =
+            this.widgetWindow &&
+            (typeof this.widgetWindow.getWidgetFrame === "function"
+                ? this.widgetWindow.getWidgetFrame()
+                : this.widgetWindow._frame);
+        const activeInPhraseMaker = Boolean(
+            active &&
+            ((Array.isArray(this._lyricsInputs) && this._lyricsInputs.includes(active)) ||
+                (frame && typeof frame.contains === "function" && frame.contains(active)))
+        );
+        const externalEditableActive = Boolean(
+            active &&
+            !activeInPhraseMaker &&
+            (typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.isEditableElement === "function"
+                ? window.widgetWindows.isEditableElement(active)
+                : active.tagName === "INPUT" ||
+                  active.tagName === "TEXTAREA" ||
+                  active.isContentEditable)
+        );
+        const otherWindowLocksInput = Boolean(
+            typeof window !== "undefined" &&
+            window.widgetWindows &&
+            typeof window.widgetWindows.hasActiveInputLock === "function" &&
+            window.widgetWindows.hasActiveInputLock(this.widgetWindow)
+        );
+
         // Clean up lyrics input event listeners
         if (this._lyricsInputs && this._lyricsInputs.length > 0) {
             this._lyricsInputs.forEach(input => {
@@ -1243,6 +1273,10 @@ class PhraseMaker {
                 // The inputs are in the widget body which gets destroyed
             });
             this._lyricsInputs = [];
+        }
+
+        if (this.activity && !externalEditableActive && !otherWindowLocksInput) {
+            this.activity.isInputON = false;
         }
 
         if (this.activity && this.activity.logo && this.activity.logo.synth) {
@@ -1563,8 +1597,66 @@ class PhraseMaker {
      * @param {number} blockIndex - The index of the block.
      * @param {object} blk - The block object.
      */
+    /**
+     * Safely reads an argument block's value from a connection slot, returning
+     * a fallback when the argument block is detached or missing.
+     * @param {Object} block - The parent block object from blockList.
+     * @param {number} connIndex - Connection slot index (e.g. 1 or 2).
+     * @param {*} [fallback=0] - Value to use if the connection is empty.
+     * @returns {*} The argument value or fallback.
+     */
+    _getBlockArgValue(block, connIndex, fallback = 0) {
+        const argIdx = block && block.connections ? block.connections[connIndex] : null;
+        const argBlock =
+            argIdx !== null && argIdx !== undefined ? this.activity.blocks.blockList[argIdx] : null;
+        if (argBlock && argBlock.value !== undefined && argBlock.value !== null) {
+            return argBlock.value;
+        }
+        return fallback !== undefined ? fallback : 0;
+    }
+
+    /**
+     * Safely updates an argument block's text, numeric value, and cache when
+     * the connection slot is populated; no-ops if detached.
+     * @param {Object} block - The parent block object from blockList.
+     * @param {number} connIndex - Connection slot index (e.g. 1 or 2).
+     * @param {string} rawValue - The new string value selected in the wheel.
+     */
+    _updateBlockArgValue(block, connIndex, rawValue) {
+        const argIdx = block && block.connections ? block.connections[connIndex] : null;
+        const argBlock =
+            argIdx !== null && argIdx !== undefined ? this.activity.blocks.blockList[argIdx] : null;
+        if (!argBlock) return;
+        argBlock.text.text = rawValue;
+        argBlock.value = parseInt(rawValue, 10);
+
+        const z = argBlock.container.children.length - 1;
+        argBlock.container.setChildIndex(argBlock.text, z);
+        argBlock.updateCache();
+    }
+
+    /**
+     * Resolves a block index and its block object from either an explicit block
+     * id or `this.columnBlocksMap[blockIndex][0]`, returning null if missing.
+     * @param {number} blockIndex - Row index in the matrix.
+     * @param {number|null} blk - Optional explicit block id.
+     * @returns {{ thisBlock: (number|null), block: (Object|null) }}
+     */
+    _resolveBlock(blockIndex, blk) {
+        const rowBlocks = this.columnBlocksMap && this.columnBlocksMap[blockIndex];
+        const thisBlock = blk !== null && blk !== undefined ? blk : rowBlocks && rowBlocks[0];
+        if (thisBlock === null || thisBlock === undefined) {
+            return { thisBlock: null, block: null };
+        }
+        const block = this.activity.blocks.blockList[thisBlock] || null;
+        return { thisBlock, block };
+    }
+
     _createMatrixGraphics2PieSubmenu(blockIndex, blk) {
         // A wheel for modifying 2-arg graphics blocks
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         const arcRadiusLabel = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
@@ -1645,18 +1737,12 @@ class PhraseMaker {
             )
         );
 
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-
-        const blockLabel = this.activity.blocks.blockList[thisBlock].name;
-        const xblockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[1]]
-                .value;
-        const yblockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[2]]
-                .value;
+        const blockLabel = block.name;
+        const fallbackArgs = Array.isArray(this.rowArgs[blockIndex])
+            ? this.rowArgs[blockIndex]
+            : [0, 0];
+        const xblockLabelValue = this._getBlockArgValue(block, 1, fallbackArgs[0]);
+        const yblockLabelValue = this._getBlockArgValue(block, 2, fallbackArgs[1]);
 
         if (blockLabel === "arc") {
             this._blockLabelsWheel2.createWheel(arcAngleLabel);
@@ -1718,7 +1804,6 @@ class PhraseMaker {
 
         let __selectionChanged = async updatingArgs => {
             const thisBlockName = _blockNames[this._blockLabelsWheel.selectedNavItemIndex];
-            let argBlock, z;
             if (updatingArgs === undefined) {
                 // Creating a new block and removing the old one.
                 const newBlock = this.activity.blocks.blockList.length;
@@ -1735,27 +1820,9 @@ class PhraseMaker {
                 this._createMatrixGraphics2PieSubmenu(blockIndex, newBlock);
             } else {
                 // Just updating a block arg value
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[1];
-                this.activity.blocks.blockList[argBlock].text.text = this.xblockValue[0];
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.xblockValue[0], 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
-
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[2];
-                this.activity.blocks.blockList[argBlock].text.text = this.yblockValue[0];
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.yblockValue[0], 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
+                const currentBlock = this.activity.blocks.blockList[thisBlock];
+                this._updateBlockArgValue(currentBlock, 1, this.xblockValue[0]);
+                this._updateBlockArgValue(currentBlock, 2, this.yblockValue[0]);
             }
 
             // Update the stored values for this node.
@@ -1820,6 +1887,9 @@ class PhraseMaker {
      */
     _createMatrixGraphicsPieSubmenu(blockIndex, condition, blk) {
         // A wheel for modifying 1-arg blocks (graphics and hertz)
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         let valueLabel,
@@ -1935,15 +2005,8 @@ class PhraseMaker {
             )
         );
 
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-
-        let blockLabel = this.activity.blocks.blockList[thisBlock].name;
-        const blockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[1]]
-                .value;
+        let blockLabel = block.name;
+        const blockLabelValue = this._getBlockArgValue(block, 1, this.rowArgs[blockIndex]);
 
         if (condition === "graphicsblocks") {
             if (blockLabel === "forward" || blockLabel === "back") {
@@ -2015,7 +2078,7 @@ class PhraseMaker {
 
         let __selectionChanged = async updatingArgs => {
             let thisBlockName = "hertz";
-            let label, newBlock, argBlock, z;
+            let label, newBlock;
             if (condition === "graphicsblocks") {
                 label =
                     this._blockLabelsWheel.navItems[this._blockLabelsWheel.selectedNavItemIndex]
@@ -2045,16 +2108,8 @@ class PhraseMaker {
                 this._createMatrixGraphicsPieSubmenu(blockIndex, condition, newBlock);
             } else {
                 // Just updating a block arg value
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[1];
-                this.activity.blocks.blockList[argBlock].text.text = this.blockValue;
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.blockValue, 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
+                const currentBlock = this.activity.blocks.blockList[thisBlock];
+                this._updateBlockArgValue(currentBlock, 1, this.blockValue);
             }
 
             // Update the stored values for this node.
@@ -2805,7 +2860,7 @@ class PhraseMaker {
             }
 
             this.rowLabels.push(obj[1]);
-            this.rowArgs.push(Number(obj[2]));
+            this.rowArgs.push(Array.isArray(obj[2]) ? obj[2] : Number(obj[2]));
         }
 
         this._matrixHasTuplets = false; // Force regeneration of tuplet rows.
@@ -2857,11 +2912,11 @@ class PhraseMaker {
         const exportDocument = exportWindow.document;
 
         const title = exportDocument.createElement("title");
-        title.textContent = "Music Matrix";
+        title.textContent = this._("Music Matrix");
         exportDocument.head.appendChild(title);
 
         const w = exportDocument.createElement("H3");
-        w.textContent = "Music Matrix";
+        w.textContent = this._("Music Matrix");
 
         exportDocument.body.appendChild(w);
 
@@ -3031,7 +3086,7 @@ class PhraseMaker {
         downloadLink.style.cssText =
             "background: #C374E9; border-radius: 5%; padding: 0.3em; text-decoration: none; margin: 0.5em; color: white;";
         downloadLink.setAttribute("download", "");
-        downloadLink.textContent = "Download Matrix";
+        downloadLink.textContent = this._("Download Matrix");
         exportDocument.body.appendChild(downloadLink);
         exportDocument.getElementById("downloadb1").download = "MusicMatrix";
         exportDocument.getElementById("downloadb1").href = this._generateDataURI(uriData);
@@ -3826,14 +3881,16 @@ class PhraseMaker {
      * @private
      */
     async _tieNotes(mouseDownCell, mouseUpCell) {
-        let downCellId = null;
-        let upCellId = null;
-        if (mouseDownCell.id < mouseUpCell.id) {
-            downCellId = mouseDownCell.id;
-            upCellId = mouseUpCell.id;
-        } else {
-            downCellId = mouseUpCell.id;
-            upCellId = mouseDownCell.id;
+        const parsedDownId = parseInt(mouseDownCell?.id, 10);
+        const parsedUpId = parseInt(mouseUpCell?.id, 10);
+        if (Number.isNaN(parsedDownId) || Number.isNaN(parsedUpId)) {
+            return;
+        }
+        const downCellId = Math.min(parsedDownId, parsedUpId);
+        const upCellId = Math.max(parsedDownId, parsedUpId);
+        const rhythms = this.activity?.logo?.tupletRhythms;
+        if (!Array.isArray(rhythms) || downCellId < 0 || upCellId >= rhythms.length) {
+            return;
         }
 
         this._blockMapHelper = [];
@@ -3842,30 +3899,24 @@ class PhraseMaker {
             this._blockMapHelper.push([this._colBlocks[i], [i]]);
         }
         let j = i;
-        for (let i = downCellId; i <= upCellId; i++) {
-            this._blockMapHelper.push([this._colBlocks[i], [j]]);
+        for (let k = downCellId; k <= upCellId; k++) {
+            this._blockMapHelper.push([this._colBlocks[k], [j]]);
         }
         j++;
-        for (let i = parseInt(upCellId, 10) + 1; i < this.activity.logo.tupletRhythms.length; i++) {
-            this._blockMapHelper.push([this._colBlocks[i], [j]]);
+        for (let k = upCellId + 1; k < rhythms.length; k++) {
+            this._blockMapHelper.push([this._colBlocks[k], [j]]);
             j++;
         }
 
         let newNote = 0;
-        for (let i = downCellId; i <= upCellId; i++) {
-            newNote = newNote + 1 / parseFloat(this.activity.logo.tupletRhythms[i][2]);
+        for (let k = downCellId; k <= upCellId; k++) {
+            newNote = newNote + 1 / parseFloat(rhythms[k][2]);
         }
 
-        this.activity.logo.tupletRhythms = this.activity.logo.tupletRhythms
+        this.activity.logo.tupletRhythms = rhythms
             .slice(0, downCellId)
-            .concat([
-                [
-                    this.activity.logo.tupletRhythms[downCellId][0],
-                    this.activity.logo.tupletRhythms[downCellId][1],
-                    1 / newNote
-                ]
-            ])
-            .concat(this.activity.logo.tupletRhythms.slice(parseInt(upCellId, 10) + 1));
+            .concat([[rhythms[downCellId][0], rhythms[downCellId][1], 1 / newNote]])
+            .concat(rhythms.slice(upCellId + 1));
 
         await this._readjustNotesBlocks();
         this._syncMarkedBlocks();
@@ -4291,18 +4342,19 @@ class PhraseMaker {
             }
 
             const __mouseDownHandler = event => {
-                this._mouseDownCell = event.target;
+                this._mouseDownCell = event.currentTarget || event.target;
             };
 
             const __mouseUpHandler = event => {
-                this._mouseUpCell = event.target;
+                const targetCell = event.currentTarget || event.target;
+                this._mouseUpCell = targetCell;
                 if (this._mouseDownCell && this._mouseDownCell !== this._mouseUpCell) {
                     this._tieNotes(this._mouseDownCell, this._mouseUpCell);
                 } else if (this._mouseDownCell) {
-                    const nodes = Array.prototype.slice.call(event.target.parentElement.children);
+                    const nodes = Array.prototype.slice.call(targetCell.parentElement.children);
                     this._createpiesubmenu(
-                        nodes.indexOf(event.target),
-                        event.target.getAttribute("alt"),
+                        nodes.indexOf(targetCell),
+                        targetCell.getAttribute("alt"),
                         "rhythmnote"
                     );
                 }

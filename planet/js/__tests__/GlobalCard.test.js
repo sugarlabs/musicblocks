@@ -48,6 +48,7 @@ describe("GlobalCard", () => {
                 like: jest.fn()
             },
             GlobalPlanet: {
+                pendingLikes: new Set(),
                 cache: {
                     "test-id-1": {
                         ProjectName: "Test Project",
@@ -85,8 +86,6 @@ describe("GlobalCard", () => {
             expect(card.Planet).toBe(mockPlanet);
             expect(card.ProjectData).toBeNull();
             expect(card.id).toBeNull();
-            expect(card.likeTimeout).toBeNull();
-            expect(card.likePending).toBe(false);
             expect(card.clipboard).toBeNull();
         });
 
@@ -135,6 +134,25 @@ describe("GlobalCard", () => {
     });
 
     describe("render", () => {
+        it("replaces the old card with fresh metadata without moving its neighbours", () => {
+            card.init("test-id-1");
+            card.render();
+            const container = document.getElementById("global-projects");
+            const neighbour = document.createElement("div");
+            container.appendChild(neighbour);
+            mockPlanet.GlobalPlanet.cache["test-id-1"] = {
+                ...card.ProjectData,
+                ProjectName: "Updated project"
+            };
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            expect(container.children).toHaveLength(2);
+            expect(container.firstElementChild.textContent).toContain("Updated project");
+            expect(container.lastElementChild).toBe(neighbour);
+        });
+
         it("should render card into global-projects container", () => {
             card.init("test-id-1");
             card.render();
@@ -270,6 +288,46 @@ describe("GlobalCard", () => {
             card.init("test-id-1");
             card.render();
             expect(global.ClipboardJS).toHaveBeenCalled();
+        });
+
+        it("sanitizes malicious project IDs to prevent DOM XSS and selector injection", () => {
+            const xssId = 'evil"><img src="x" onerror="alert(1)"><div data-x="';
+            mockPlanet.GlobalPlanet.cache[xssId] = {
+                ProjectName: "Evil Project",
+                ProjectImage: "test-image.png",
+                ProjectIsMusicBlocks: 1,
+                ProjectLikes: 0,
+                ProjectTags: []
+            };
+            card.init(xssId);
+            card.render();
+
+            const container = document.getElementById("global-projects");
+            expect(container.querySelectorAll('img[src="x"]')).toHaveLength(0);
+            expect(container.querySelectorAll("[onerror]")).toHaveLength(0);
+            expect(document.getElementById(`global-project-title-${xssId}`).textContent).toBe(
+                "Evil Project"
+            );
+            const passedTarget = global.ClipboardJS.mock.calls[0][0];
+            expect(passedTarget).toBeInstanceOf(HTMLElement);
+            expect(passedTarget.classList.contains("copyshareurl")).toBe(true);
+        });
+
+        it("preserves regex replacement tokens like $& literally in project IDs", () => {
+            const dollarId = "proj$&1";
+            mockPlanet.GlobalPlanet.cache[dollarId] = {
+                ProjectName: "Dollar Project",
+                ProjectImage: "test-image.png",
+                ProjectIsMusicBlocks: 1,
+                ProjectLikes: 2,
+                ProjectTags: []
+            };
+            card.init(dollarId);
+            card.render();
+
+            expect(document.getElementById(`global-project-title-${dollarId}`).textContent).toBe(
+                "Dollar Project"
+            );
         });
 
         it("should render advanced options toggle as a button without inline onclick and attach click listener", () => {
@@ -571,14 +629,6 @@ describe("GlobalCard", () => {
     });
 
     describe("cleanup", () => {
-        it("should clear likeTimeout", () => {
-            jest.useFakeTimers();
-            card.likeTimeout = setTimeout(() => {}, 1000);
-            card.cleanup();
-            expect(card.likeTimeout).toBeNull();
-            jest.useRealTimers();
-        });
-
         it("should destroy clipboard and nullify references", () => {
             const mockClipboard = { destroy: jest.fn() };
             card.clipboard = mockClipboard;
@@ -618,16 +668,48 @@ describe("GlobalCard", () => {
             jest.useRealTimers();
         });
 
-        it("should do nothing when likePending is true", () => {
-            card.likePending = true;
+        it("sends one queued like even when a replacement card is clicked", () => {
+            card.render();
             card.like();
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            replacement.like();
             jest.advanceTimersByTime(1000);
-            expect(mockPlanet.ServerInterface.likeProject).not.toHaveBeenCalled();
+            expect(mockPlanet.ServerInterface.likeProject).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenCalledTimes(1);
         });
 
-        it("should set likePending to true and schedule server call", () => {
+        it.each([true, false])("settles an in-flight like after replacement (%s)", success => {
+            card.render();
             card.like();
-            expect(card.likePending).toBe(true);
+            jest.advanceTimersByTime(500);
+            const complete = mockPlanet.ServerInterface.likeProject.mock.calls[0][2];
+            const gallery = mockPlanet.GlobalPlanet;
+            gallery.cache[card.id] = { ...card.ProjectData, ProjectLikes: 8 };
+            card.cleanup();
+            const replacement = new GlobalCard(mockPlanet);
+            replacement.init("test-id-1");
+            replacement.render(card.element);
+            complete({ success, likes: 9 });
+            expect(gallery.pendingLikes.size).toBe(0);
+            expect(replacement.ProjectData.ProjectLikes).toBe(success ? 9 : 8);
+            expect(document.getElementById("global-project-likes-test-id-1").textContent).toBe(
+                success ? "9" : "8"
+            );
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", success);
+        });
+
+        it("rolls back a failed like after a refresh removes the card", () => {
+            card.render();
+            card.like();
+            card.cleanup();
+            document.getElementById("global-projects").replaceChildren();
+            jest.advanceTimersByTime(500);
+            mockPlanet.ServerInterface.likeProject.mock.calls[0][2]({ success: false });
+            expect(mockPlanet.ProjectStorage.like).toHaveBeenLastCalledWith("test-id-1", false);
+            expect(mockPlanet.GlobalPlanet.pendingLikes.size).toBe(0);
         });
 
         it("should call likeProject after 500ms delay", () => {

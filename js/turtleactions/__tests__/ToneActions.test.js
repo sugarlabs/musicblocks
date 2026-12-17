@@ -653,6 +653,70 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.delayTime).toEqual([]);
             expect(targetTurtle.singer.chorusDepth).toEqual([]);
         });
+
+        it.each([0, -2])("should reject non-positive chorusRate %p", rate => {
+            Singer.ToneActions.doChorus(rate, 2, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Chorus rate must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.chorusRate).toEqual([]);
+        });
+
+        it("should reject negative delayTime", () => {
+            Singer.ToneActions.doChorus(1.5, -1, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Chorus delay time must be greater than or equal to 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.delayTime).toEqual([]);
+        });
+
+        it("should accept delayTime of 0", () => {
+            Singer.ToneActions.doChorus(1.5, 0, 50, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.chorusRate).toEqual([1.5]);
+            expect(targetTurtle.singer.delayTime).toEqual([0]);
+            expect(targetTurtle.singer.chorusDepth).toEqual([0.5]);
+        });
+
+        it("should keep JS API listener stack balanced when nested chorus, phaser, or tremolo rejects", () => {
+            const mouse = Mouse.getMouseFromTurtle(targetTurtle);
+            mouse.MB.listeners = [];
+
+            // Outer tremolo registers its listener on mouse.MB.listeners
+            Singer.ToneActions.doTremolo(5, 50, 0);
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Inner rejected chorus, phaser, and tremolo push null placeholders for ENDFLOWCOMMAND
+            Singer.ToneActions.doChorus(0, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(0, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(0, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            // Non-finite (NaN) rejections also push null placeholders
+            Singer.ToneActions.doChorus(NaN, 2, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doPhaser(NaN, 3, 100, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+
+            Singer.ToneActions.doTremolo(NaN, 50, 0);
+            expect(mouse.MB.listeners.pop()).toBeNull();
+            expect(mouse.MB.listeners).toEqual(["_tremolo_0_undefined"]);
+        });
     });
 
     describe("doPhaser", () => {
@@ -712,6 +776,45 @@ describe("setupToneActions", () => {
             listenerCallbacks["_phaser_0_1"]();
             expect(targetTurtle.singer.rate).toEqual([]);
             expect(targetTurtle.singer.octaves).toEqual([]);
+            expect(targetTurtle.singer.baseFrequency).toEqual([]);
+        });
+
+        it.each([0, -1])("should reject non-positive phaser rate %p", rate => {
+            Singer.ToneActions.doPhaser(rate, 3, 100, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser rate must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.rate).toEqual([]);
+        });
+
+        it("should reject negative phaser octaves", () => {
+            Singer.ToneActions.doPhaser(2, -1, 100, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser octaves must be greater than or equal to 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.octaves).toEqual([]);
+        });
+
+        it("should accept phaser octaves of 0", () => {
+            Singer.ToneActions.doPhaser(2, 0, 100, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.stopTurtle).toBe(false);
+            expect(targetTurtle.singer.rate).toEqual([2]);
+            expect(targetTurtle.singer.octaves).toEqual([0]);
+            expect(targetTurtle.singer.baseFrequency).toEqual([100]);
+        });
+
+        it.each([0, -100])("should reject non-positive phaser baseFrequency %p", freq => {
+            Singer.ToneActions.doPhaser(2, 3, freq, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Phaser base frequency must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
             expect(targetTurtle.singer.baseFrequency).toEqual([]);
         });
     });
@@ -796,6 +899,16 @@ describe("setupToneActions", () => {
             listenerCallbacks["_tremolo_0_1"]();
             expect(targetTurtle.singer.tremoloFrequency).toEqual([]);
             expect(targetTurtle.singer.tremoloDepth).toEqual([]);
+        });
+
+        it.each([0, -5])("should reject non-positive tremolo frequency %p", freq => {
+            Singer.ToneActions.doTremolo(freq, 50, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Tremolo frequency must be greater than 0.",
+                1
+            );
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.tremoloFrequency).toEqual([]);
         });
     });
 
@@ -968,6 +1081,13 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.inHarmonic.length).toBe(0);
             expect(targetTurtle.singer.partials.length).toBe(0);
         });
+
+        it("should reject fractional harmonic values", () => {
+            Singer.ToneActions.doHarmonic(1.5, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Partial must be a whole number.", 1);
+            expect(activity.logo.stopTurtle).toBe(true);
+            expect(targetTurtle.singer.partials).toHaveLength(0);
+        });
     });
 
     describe("defFMSynth", () => {
@@ -993,6 +1113,21 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
             expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 10 for non-finite modulationIndex %p",
+            nonFinite => {
+                Singer.ToneActions.defFMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.FMSynthParams).toEqual([10]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "fmsynth",
+                    { modulationIndex: 10 }
+                );
+            }
+        );
 
         it("should handle negative modulationIndex", () => {
             Singer.ToneActions.defFMSynth(-10, 0, 1);
@@ -1053,6 +1188,21 @@ describe("setupToneActions", () => {
             expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
             expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
         });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "reports Missing input and falls back to 1 for non-finite harmonicity %p",
+            nonFinite => {
+                Singer.ToneActions.defAMSynth(nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.AMSynthParams).toEqual([1]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "amsynth",
+                    { harmonicity: 1 }
+                );
+            }
+        );
 
         it("should handle negative harmonicity", () => {
             Singer.ToneActions.defAMSynth(-5, 0, 1);
@@ -1130,6 +1280,57 @@ describe("setupToneActions", () => {
         it("should handle negative inputs correctly", () => {
             Singer.ToneActions.defDuoSynth(-10, -20, 0, 1);
             expect(activity.logo.timbre.duoSynthParams).toEqual([10, 20]);
+        });
+
+        it.each([NaN, Infinity, -Infinity])(
+            "falls back to finite defaults when Duo synth inputs are non-finite %p",
+            nonFinite => {
+                Singer.ToneActions.defDuoSynth(nonFinite, nonFinite, 0, 1);
+                expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+                expect(activity.logo.timbre.duoSynthParams).toEqual([10, 50]);
+                expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                    0,
+                    "default-voice",
+                    "duosynth",
+                    { vibratoRate: 10, vibratoAmount: 0.5 }
+                );
+            }
+        );
+
+        it("falls back only vibratoRate when vibratoRate is NaN and vibratoAmount is valid", () => {
+            Singer.ToneActions.defDuoSynth(NaN, 20, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+            expect(activity.logo.timbre.duoSynthParams).toEqual([10, 20]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 10, vibratoAmount: 0.2 }
+            );
+        });
+
+        it("falls back only vibratoAmount when vibratoAmount is Infinity and vibratoRate is valid", () => {
+            Singer.ToneActions.defDuoSynth(7, Infinity, 0, 1);
+            expect(activity.errorMsg).toHaveBeenCalledWith("Missing input", 1);
+            expect(activity.logo.timbre.duoSynthParams).toEqual([7, 50]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 7, vibratoAmount: 0.5 }
+            );
+        });
+
+        it("preserves zero inputs without falling back to defaults", () => {
+            Singer.ToneActions.defDuoSynth(0, 0, 0, 1);
+            expect(activity.errorMsg).not.toHaveBeenCalled();
+            expect(activity.logo.timbre.duoSynthParams).toEqual([0, 0]);
+            expect(activity.logo.synth.createSynth).toHaveBeenCalledWith(
+                0,
+                "default-voice",
+                "duosynth",
+                { vibratoRate: 0, vibratoAmount: 0 }
+            );
         });
 
         it("should show error and halt when oscillators exist", () => {

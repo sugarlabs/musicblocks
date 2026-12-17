@@ -214,7 +214,7 @@ class ModeWidget {
         labelCell.textContent = "\u00a0";
         labelCell.style.fontSize = "14px";
         labelCell.style.fontWeight = "bold";
-        labelCell.style.textAlign = "center";
+        labelCell.classList.add("mb-text-center");
         labelCell.style.padding = "6px 0";
         labelCell.style.verticalAlign = "middle";
         this._modeLabelCell = labelCell;
@@ -665,6 +665,14 @@ class ModeWidget {
             this.errorMsg(_("Invalid mode name."));
             return false;
         }
+        // The tonic is always selected, so a single-interval pattern means
+        // nothing else is on the wheel -- the state left behind by Clear.
+        // Saving it would register a note-less mode and generate a
+        // meaningless single-pitch action block.
+        if (pattern.length < 2) {
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
+            return false;
+        }
         const modes = getSavedCustomModes();
         const existing = modes.findIndex(m => m.name === name);
         // Refuse to overwrite a built-in mode; only registered customs may be updated.
@@ -708,13 +716,16 @@ class ModeWidget {
     _deleteCustomMode(name) {
         const modes = getSavedCustomModes();
         const filtered = modes.filter(m => m.name !== name);
-        this._saveCustomModesList(filtered);
+        if (!this._saveCustomModesList(filtered)) {
+            return false;
+        }
 
         delete MUSICALMODES[name];
         if (name !== name.toLowerCase()) {
             delete MUSICALMODES[name.toLowerCase()];
         }
         this._rebuildModeIndex();
+        return true;
     }
 
     _isValidEDO(edo) {
@@ -856,7 +867,9 @@ class ModeWidget {
                 this.errorMsg(_("Cannot delete a built-in mode."));
                 return;
             }
-            this._deleteCustomMode(name);
+            if (!this._deleteCustomMode(name)) {
+                return;
+            }
             this._selectedModeName = DEFAULTMODE;
             // Reset a modename block still referencing the deleted mode.
             if (this._modeBlock !== null) {
@@ -1595,6 +1608,12 @@ class ModeWidget {
         const edo = this._activeEDO;
         if (!pattern || pattern.length === 0) {
             this.errorMsg(_("No mode to export."));
+            return null;
+        }
+        // Same rule as _saveCustomMode(): import refuses a tonic-only
+        // pattern, so exporting one would write a file that can't be read back.
+        if (pattern.length < 2) {
+            this.errorMsg(_("A mode needs at least one note in addition to the tonic."));
             return null;
         }
         return { pattern, edo };
