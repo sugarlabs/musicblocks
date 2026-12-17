@@ -3249,6 +3249,16 @@ table {
 }
 
 #errorText {
+    position: fixed;
+    left: calc(50% + 5px);
+    right: auto;
+    transform: translateX(-50%);
+    width: fit-content;
+    min-width: 0;
+    max-width: calc(100vw - 34px);
+    margin-left: 0;
+    margin-right: 0;
+    box-sizing: border-box;
     border: 2px solid red;
     background-color: pink;
     color: var(--color-text-primary);

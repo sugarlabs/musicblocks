@@ -205,8 +205,30 @@ describe("AlertRenderer creation and caching", () => {
         expect(activity.stage.children.length).toBe(1);
 
         const container = activity.stage.children[0];
-        expect(container.x).toBe(500);
+        expect(container.x).toBe(17);
         expect(container.y).toBe(130);
+        expect(container.scaleX).toBeCloseTo(0.976);
+    });
+
+    test("createMsgContainer centers the 1000px box in the canvas", () => {
+        activity.canvas.width = 1280;
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(145);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+    });
+
+    test("createMsgContainer scales the box to fit a narrow canvas", () => {
+        activity.canvas.width = 800;
+        renderer.createMsgContainer("#ffffff", "#7a7a7a", jest.fn(), 130);
+
+        const container = activity.stage.children[0];
+        expect(container.x).toBe(17);
+        expect(container.scaleX).toBeCloseTo(0.776);
+        expect(container.scaleY).toBeCloseTo(0.776);
+        expect(container.x + 1000 * container.scaleX).toBeCloseTo(793);
     });
 
     test("clicking container hides it and clears error arrow", () => {
@@ -325,6 +347,19 @@ describe("AlertRenderer error message display logic", () => {
         expect(activity.errorMsgArrow).toBeNull();
     });
 
+    test("showErrorMsg draws the arrow behind the error box", () => {
+        const container = new global.createjs.Container();
+        activity.stage.addChild(container);
+        activity.errorMsgText = { parent: container, text: "" };
+
+        renderer.showErrorMsg("nomic", "block-1");
+
+        const boxIndex = activity.stage.children.indexOf(container);
+        const arrowIndex = activity.stage.children.indexOf(activity.errorMsgArrow);
+        expect(boxIndex).toBeGreaterThan(arrowIndex);
+        expect(boxIndex).toBe(activity.stage.children.length - 1);
+    });
+
     test("showErrorMsg displays specific artwork for NOMICERRORMSG", () => {
         renderer.showErrorMsg("nomic");
         expect(activity.errorArtwork.nomicrophone.visible).toBe(true);
@@ -340,6 +375,15 @@ describe("AlertRenderer error message display logic", () => {
         renderer.showErrorMsg("An unknown error occurred");
         expect(activity.errorText.classList.add).toHaveBeenCalledWith("show");
         expect(activity.errorTextContent.textContent).toBe("An unknown error occurred");
+    });
+
+    test("showErrorMsg re-centers the box for the current canvas width", () => {
+        activity.errorMsgText = { parent: new global.createjs.Container(), text: "" };
+        activity.canvas.width = 1280;
+        renderer.showErrorMsg("Random bounds must produce a finite range.");
+
+        expect(activity.errorMsgText.parent.x).toBe(145);
+        expect(activity.errorMsgText.parent.scaleX).toBe(1);
     });
 });
 

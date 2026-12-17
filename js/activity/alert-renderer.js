@@ -34,7 +34,7 @@ class AlertRenderer {
         const activity = this.activity;
         const container = new createjs.Container();
         activity.stage.addChild(container);
-        container.x = activity.canvas.width / 2;
+        this.positionMsgContainer(container);
         container.y = y;
         container.visible = false;
 
@@ -76,6 +76,20 @@ class AlertRenderer {
         };
 
         img.src = "data:image/svg+xml;base64," + window.btoa(base64Encode(svgData));
+    }
+
+    /**
+     * Centers a message container in the current canvas width.
+     * @param {object} container - The createjs Container to position.
+     */
+    positionMsgContainer(container) {
+        const canvasWidth = this.activity.canvas.width;
+        const msgWidth = 1000;
+        const margin = 12;
+        const scale = Math.min(1, Math.max(0, canvasWidth - margin * 2) / msgWidth);
+        container.scaleX = scale;
+        container.scaleY = scale;
+        container.x = (canvasWidth - msgWidth * scale) / 2 + 5;
     }
 
     /**
@@ -217,6 +231,7 @@ class AlertRenderer {
             return;
         }
 
+        this.positionMsgContainer(activity.errorMsgText.parent);
         activity.errorMsgText.parent.visible = true;
         activity.errorMsgText.text = msg;
         if (typeof activity.errorMsgText.parent.updateCache === "function") {
@@ -266,6 +281,10 @@ class AlertRenderer {
             head.x = toX;
             head.y = toY;
             head.rotation = angle;
+            activity.stage.setChildIndex(
+                activity.errorMsgText.parent,
+                activity.stage.children.length - 1
+            );
         }
 
         activity.errorText.classList.add("show");
