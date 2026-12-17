@@ -1179,33 +1179,67 @@ describe("stale.yml decision regressions", () => {
         );
     });
 
-    it("defers stale labeling when a post-cutoff PR has no recorded SHA yet", async () => {
-        const now = Date.now();
-        const postCutoffCreated = new Date(
-            Math.max(Date.parse("2026-10-30T00:00:00Z"), now - 61 * DAY_MS)
-        ).toISOString();
-        const pr = {
-            number: 510,
-            state: "open",
-            draft: false,
-            created_at: postCutoffCreated,
-            updated_at: postCutoffCreated,
-            user: { login: "contributor", type: "User" },
-            head: { sha: "untracked-sha" },
-            labels: []
-        };
-        const { github, spies } = createStaleGithub({
-            prs: [pr],
-            state: {}
-        });
+    it("defers stale labeling when a post-cutoff PR has no recorded SHA yet and labels the matching-SHA control", async () => {
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+        try {
+            const postCutoffCreated = "2026-10-30T00:00:00Z";
+            const untrackedPr = {
+                number: 510,
+                state: "open",
+                draft: false,
+                created_at: postCutoffCreated,
+                updated_at: postCutoffCreated,
+                user: { login: "contributor", type: "User" },
+                head: { sha: "untracked-sha" },
+                labels: []
+            };
+            const controlPr = {
+                number: 511,
+                state: "open",
+                draft: false,
+                created_at: postCutoffCreated,
+                updated_at: postCutoffCreated,
+                user: { login: "contributor", type: "User" },
+                head: { sha: "recorded-sha" },
+                labels: []
+            };
+            const { github, spies } = createStaleGithub({
+                prs: [untrackedPr, controlPr],
+                state: {
+                    511: {
+                        pushedAt: postCutoffCreated,
+                        sha: "recorded-sha",
+                        actor: "contributor"
+                    }
+                },
+                timelineEventsByPr: {
+                    511: [
+                        {
+                            event: "labeled",
+                            label: { name: "stale" },
+                            created_at: "2027-01-01T00:00:00Z"
+                        }
+                    ]
+                }
+            });
 
-        await runWorkflowScript("stale.yml", "Process stale pull requests", {
-            github,
-            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
-        });
+            await runWorkflowScript("stale.yml", "Process stale pull requests", {
+                github,
+                context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+            });
 
-        expect(spies.addLabels).not.toHaveBeenCalled();
-        expect(spies.updatePull).not.toHaveBeenCalled();
+            expect(spies.addLabels).toHaveBeenCalledTimes(1);
+            expect(spies.addLabels).toHaveBeenCalledWith(
+                expect.objectContaining({ issue_number: 511, labels: ["stale"] })
+            );
+            expect(spies.addLabels).not.toHaveBeenCalledWith(
+                expect.objectContaining({ issue_number: 510 })
+            );
+            expect(spies.updatePull).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
 
@@ -2153,6 +2187,34 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         const writtenJson = decodeWrittenState(createOrUpdateFileContents);
         expect(writtenJson["613"].sha).toBe("conflicting-fork-head-b");
         expect(writtenJson["613"].pushedAt).toBe(laterCommitAt);
+
+        const { github: rejectGithub, createOrUpdateFileContents: rejectWrites } =
+            createScheduleTrackGithub({
+                pr: { ...pr, number: 617 },
+                state: {},
+                commit: new Error("Commit API failure"),
+                events: [
+                    {
+                        event: "ready_for_review",
+                        actor: { login: "alice", type: "User" },
+                        created_at: readyAt
+                    }
+                ]
+            });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: rejectGithub,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(rejectWrites).toHaveBeenCalledTimes(1);
+        const writtenReject = decodeWrittenState(rejectWrites);
+        expect(writtenReject["617"].pushedAt).toBe(readyAt);
+        expect(writtenReject["617"].sha).toBeNull();
     });
 
     it("does not apply an earlier force-push timestamp to a later human commit when anchorIdx === -1", async () => {
@@ -2238,12 +2300,13 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         const createdAt = "2026-11-01T00:00:00.000Z";
         const oldCommitDate = "2026-11-02T00:00:00.000Z";
         const forcePushAt = new Date(now - 45 * 60 * 1000).toISOString();
+        const laterMetadataAt = new Date(now - 10 * 60 * 1000).toISOString();
         const pr = {
             number: 615,
             state: "open",
             draft: false,
             created_at: createdAt,
-            updated_at: forcePushAt,
+            updated_at: laterMetadataAt,
             user: { login: "alice", type: "User" },
             head: {
                 sha: "bot-head-2",
@@ -2363,5 +2426,95 @@ describe("track-pr-push.yml reconciliation regressions", () => {
             expect.stringContaining("does not cover head bot-head-beyond-250")
         );
         expect(createOrUpdateFileContents).not.toHaveBeenCalled();
+    });
+
+    it("records a new CI workflow_run when a branch bounces back to a previously recorded SHA while ignoring re-runs", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const bounceRunAt = new Date(now - 5 * 60 * 1000).toISOString();
+        const pr = {
+            number: 618,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: bounceRunAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "sha-h1",
+                ref: "fix/test",
+                repo: { full_name: "fork/musicblocks" }
+            }
+        };
+        const state = {
+            618: {
+                pushedAt: oldPush,
+                sha: "sha-h1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks",
+                workflowRunId: 100
+            }
+        };
+
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const makeWorkflowRunGithub = () => ({
+            rest: {
+                pulls: { get: jest.fn().mockResolvedValue({ data: pr }) },
+                git: { getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref" } } }) },
+                repos: {
+                    getContent: jest.fn().mockResolvedValue({
+                        data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                    }),
+                    createOrUpdateFileContents
+                }
+            }
+        });
+
+        // Re-run of the old run (run_attempt: 2) on unchanged SHA is ignored.
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: makeWorkflowRunGithub(),
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 205,
+                        run_attempt: 2,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: bounceRunAt,
+                        pull_requests: [{ number: 618 }]
+                    }
+                }
+            }
+        });
+        expect(createOrUpdateFileContents).not.toHaveBeenCalled();
+
+        // Fresh CI run (run_attempt: 1, new id) after bouncing H1 -> H2 -> H1 updates pushedAt.
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: makeWorkflowRunGithub(),
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 206,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: bounceRunAt,
+                        pull_requests: [{ number: 618 }]
+                    }
+                }
+            }
+        });
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["618"].pushedAt).toBe(bounceRunAt);
+        expect(writtenJson["618"].workflowRunId).toBe(206);
     });
 });

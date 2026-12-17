@@ -308,6 +308,7 @@ jobs:
 
                         let matching = [];
                         let workflowRunId = null;
+                        let workflowRunAttempt = null;
 
                         if (isScheduleLike) {
                           const prs = await github.paginate(github.rest.pulls.list, {
@@ -324,6 +325,9 @@ jobs:
                             return;
                           }
                           workflowRunId = Number.isFinite(run.id) ? run.id : null;
+                          workflowRunAttempt = Number.isFinite(Number(run.run_attempt))
+                            ? Number(run.run_attempt)
+                            : null;
                           let number = run.pull_requests && run.pull_requests[0] && run.pull_requests[0].number;
                           if (!number && run.head_sha) {
                             const runHeadRepo = run.head_repository && run.head_repository.full_name;
@@ -794,8 +798,11 @@ jobs:
                             if (
                               context.eventName === "workflow_run" &&
                               state[key] &&
-                              ((prSha && state[key].sha === prSha) ||
-                                (workflowRunId !== null && state[key].workflowRunId === workflowRunId))
+                              ((workflowRunId !== null && state[key].workflowRunId === workflowRunId) ||
+                                (prSha &&
+                                  state[key].sha === prSha &&
+                                  workflowRunAttempt !== null &&
+                                  workflowRunAttempt > 1))
                             ) {
                               continue;
                             }
