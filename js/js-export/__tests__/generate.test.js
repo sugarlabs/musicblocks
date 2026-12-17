@@ -781,7 +781,7 @@ describe("JSGenerate Class", () => {
 
         JSGenerate.printStacksTree();
         expect(console.log).toHaveBeenCalledWith(
-            expect.stringContaining("(box_foo)"),
+            expect.stringContaining("(box_my box)"),
             "background: mediumslateblue",
             "background; none",
             "color: dodgerblue"
