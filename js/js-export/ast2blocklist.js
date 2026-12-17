@@ -827,23 +827,45 @@ class AST2BlockList {
         function _treeToBlockList(trees, config) {
             // [1,"settimbre",0,0,[0,2,3,null]] or
             // [21,["nameddo",{"value":"action"}],421,82,[20]]
-            function _propertyOf(block) {
+            function _propertyOf(block, argCount) {
                 const block_name = Array.isArray(block[1]) ? block[1][0] : block[1];
                 for (const entry of config.body_blocks) {
                     if (
                         ("name" in entry && entry.name === block_name) ||
                         ("name_map" in entry && Object.values(entry.name_map).includes(block_name))
                     ) {
-                        // Use default_connections if blocklist_connections is not specified
-                        const connections = {
-                            count: entry.blocklist_connections
-                                ? entry.blocklist_connections.length
-                                : config.default_connections.length
-                        };
-
-                        // Get the connections array to use
-                        const connectionsArray =
+                        const baseConnections =
                             entry.blocklist_connections || config.default_connections;
+                        let connectionsArray = baseConnections;
+                        if (entry.arguments_repeat) {
+                            const baseArgCount = baseConnections.filter(
+                                c => c === "argument"
+                            ).length;
+                            const targetArgCount =
+                                argCount !== undefined
+                                    ? argCount
+                                    : Array.isArray(block[4])
+                                      ? Math.max(
+                                            baseArgCount,
+                                            block[4].length -
+                                                (baseConnections.length - baseArgCount)
+                                        )
+                                      : baseArgCount;
+                            const extraArgs = Math.max(0, targetArgCount - baseArgCount);
+                            if (extraArgs > 0) {
+                                const insertAt = baseConnections.lastIndexOf("argument") + 1;
+                                connectionsArray = [
+                                    ...baseConnections.slice(0, insertAt),
+                                    ...new Array(extraArgs).fill("argument"),
+                                    ...baseConnections.slice(insertAt)
+                                ];
+                            }
+                        }
+
+                        // Use expanded connectionsArray length when arguments_repeat adds slots
+                        const connections = {
+                            count: connectionsArray.length
+                        };
 
                         // Only add connection indices that exist
                         const prevIndex = connectionsArray.indexOf("parent_or_previous_sibling");
@@ -931,7 +953,7 @@ class AST2BlockList {
                 block.push(0); // x
                 block.push(0); // y
 
-                let property = _propertyOf(block);
+                let property = _propertyOf(block, node.arguments ? node.arguments.length : 0);
                 let connections = new Array(property.connections.count).fill(null);
                 block.push(connections);
 
@@ -1047,7 +1069,7 @@ class AST2BlockList {
                 }
 
                 let block = blockList[parentBlockNumber];
-                let property = _propertyOf(block);
+                let property = _propertyOf(block, node.arguments ? node.arguments.length : 0);
                 let vspaces = 0;
 
                 // Find the block configuration
