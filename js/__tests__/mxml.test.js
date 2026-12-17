@@ -1398,9 +1398,13 @@ describe("saveMxmlOutput - key signature", () => {
         ["A", "minor pentatonic", "0"],
         ["A", "minyo", "0"],
         ["C", "chinese", "0"],
-        ["C", "egyptian", "0"],
-        ["A", "hirajoshi", "0"],
-        ["A", "in", "0"],
+        ["C", "egyptian", "-2"],
+        // The signature that holds every note of the scale as MUSICALMODES defines it:
+        // egyptian C D F G B♭, hirajoshi C D♭ F G♭ B♭, in C D♭ F G A♭.
+        ["C", "hirajoshi", "-5"],
+        ["C", "in", "-4"],
+        ["A", "hirajoshi", "-2"],
+        ["A", "in", "-1"],
         // Blues
         ["C", "major blues", "0"],
         ["A", "minor blues", "0"]
@@ -1419,6 +1423,27 @@ describe("saveMxmlOutput - key signature", () => {
 
     it("stays where it was for a key that cannot be written without double accidentals", () => {
         expect(fifthsIn(["key", "G#", "major", note("C4")])).toBe("0");
+    });
+
+    // A pentatonic mode's signature is only the nearest key, so past seven flats
+    // it keeps seven rather than dropping the key change.
+    it.each([
+        ["Db", "egyptian", "-7"], // -5 - 2: exactly at the limit
+        ["Gb", "egyptian", "-7"], // -6 - 2 = -8
+        ["Cb", "egyptian", "-7"], // -7 - 2 = -9
+        ["Ab", "hirajoshi", "-7"], // -4 - 5 = -9
+        ["Eb", "hirajoshi", "-7"], // -3 - 5 = -8
+        ["Bb", "hirajoshi", "-7"], // -2 - 5: exactly at the limit
+        ["F", "hirajoshi", "-6"], // -1 - 5: just inside
+        ["Ab", "in", "-7"], // -4 - 4 = -8
+        ["Eb", "in", "-7"] // -3 - 4: exactly at the limit
+    ])("clamps %s %s to fifths %s", (key, mode, expected) => {
+        expect(fifthsIn(["key", key, mode, note("C4")])).toBe(expected);
+    });
+
+    it("still drops a diatonic key past seven flats", () => {
+        // F♭ major needs eight flats; it is not an approximation to clamp.
+        expect(fifthsIn(["key", "Fb", "major", note("C4")])).toBe("0");
     });
 
     it("defaults to C when nothing staged a key", () => {

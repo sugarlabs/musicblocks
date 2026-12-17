@@ -506,13 +506,28 @@ const _MODE_FIFTHS = new Map([
     ["minor pentatonic", -3],
     ["minyo", -3], // Japanese minyo — alias of minor pentatonic
     ["chinese", 0], // Major pentatonic variant
-    ["egyptian", 0],
-    ["hirajoshi", -3],
-    ["in", -3], // Japanese in scale
+    ["egyptian", -2], // Second mode of the major pentatonic: C D F G B♭ is in B♭ major
+    ["hirajoshi", -5], // C D♭ F G♭ B♭ (MUSICALMODES) is in D♭ major
+    ["in", -4], // Japanese in scale: C D♭ F G A♭ is in A♭ major (C phrygian)
 
     // Blues
     ["major blues", 0],
     ["minor blues", -3]
+]);
+
+// Modes whose signature is only the nearest diatonic key. Past seven flats or
+// sharps they keep the nearest writable signature instead of none: dropping it
+// would leave the previous key in force and write more accidentals.
+const _NEAREST_KEY_MODES = new Set([
+    "major pentatonic",
+    "minor pentatonic",
+    "minyo",
+    "chinese",
+    "egyptian",
+    "hirajoshi",
+    "in",
+    "major blues",
+    "minor blues"
 ]);
 
 /**
@@ -530,15 +545,17 @@ const _keyFifths = (key, mode) => {
         .replace(/♭/g, "b");
     const step = tonic.charAt(0).toUpperCase() + tonic.slice(1).toLowerCase();
 
+    const modeName = String(mode ?? "")
+        .trim()
+        .toLowerCase();
     const major = _MAJOR_FIFTHS.get(step);
-    const offset = _MODE_FIFTHS.get(
-        String(mode ?? "")
-            .trim()
-            .toLowerCase()
-    );
+    const offset = _MODE_FIFTHS.get(modeName);
     if (major === undefined || offset === undefined) return null;
 
     const fifths = major + offset;
+    if (_NEAREST_KEY_MODES.has(modeName)) {
+        return Math.max(-7, Math.min(7, fifths));
+    }
     // Beyond seven the signature needs double accidentals, which MusicXML does
     // not write in a <key> element.
     return fifths < -7 || fifths > 7 ? null : fifths;
