@@ -654,15 +654,31 @@ describe("ASTUtils", () => {
                 { type: "literal", value: "box_foo" },
                 { type: "literal", value: "box_my box" },
                 { type: "literal", value: "box_1" },
+                { type: "literal", value: "box_" },
                 { type: "literal", value: "bool_true" },
-                { type: "literal", value: "bool_false" }
+                { type: "literal", value: "bool_false" },
+                { type: "literal", value: "bool_" },
+                ""
             ]);
             expect(result).toEqual([
                 { type: "Literal", value: "box_foo" },
                 { type: "Literal", value: "box_my box" },
                 { type: "Literal", value: "box_1" },
+                { type: "Literal", value: "box_" },
                 { type: "Literal", value: "bool_true" },
-                { type: "Literal", value: "bool_false" }
+                { type: "Literal", value: "bool_false" },
+                { type: "Literal", value: "bool_" },
+                { type: "Literal", value: "" }
+            ]);
+            expect(result.map(node => astring.generate(node))).toEqual([
+                '"box_foo"',
+                '"box_my box"',
+                '"box_1"',
+                '"box_"',
+                '"bool_true"',
+                '"bool_false"',
+                '"bool_"',
+                '""'
             ]);
         });
 

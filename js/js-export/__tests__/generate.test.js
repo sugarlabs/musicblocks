@@ -757,7 +757,7 @@ describe("JSGenerate Class", () => {
             },
             14: {
                 name: "print",
-                connections: [12, 15, null],
+                connections: [12, 15, 16],
                 protoblock: { style: "command", args: 1 }
             },
             15: {
@@ -765,6 +765,39 @@ describe("JSGenerate Class", () => {
                 value: "true",
                 connections: [14],
                 protoblock: booleanProtoblock
+            },
+            16: {
+                name: "print",
+                connections: [14, 17, 18],
+                protoblock: { style: "command", args: 1 }
+            },
+            17: {
+                name: "text",
+                value: "box_",
+                connections: [16],
+                protoblock: { style: "value" }
+            },
+            18: {
+                name: "print",
+                connections: [16, 19, 20],
+                protoblock: { style: "command", args: 1 }
+            },
+            19: {
+                name: "text",
+                value: "bool_",
+                connections: [18],
+                protoblock: { style: "value" }
+            },
+            20: {
+                name: "print",
+                connections: [18, 21, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            21: {
+                name: "text",
+                value: "",
+                connections: [20],
+                protoblock: { style: "value" }
             }
         };
 
@@ -778,10 +811,31 @@ describe("JSGenerate Class", () => {
         expect(tree[4][1]).toEqual([{ type: "literal", value: "bool_false" }]);
         expect(tree[5][1]).toEqual(["box_foo"]);
         expect(tree[6][1]).toEqual(["bool_true"]);
+        expect(tree[7][1]).toEqual([{ type: "literal", value: "box_" }]);
+        expect(tree[8][1]).toEqual([{ type: "literal", value: "bool_" }]);
+        expect(tree[9][1]).toEqual([""]);
 
         JSGenerate.printStacksTree();
         expect(console.log).toHaveBeenCalledWith(
             expect.stringContaining("(box_my box)"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("(box_)"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("(bool_)"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("()"),
             "background: mediumslateblue",
             "background; none",
             "color: dodgerblue"
