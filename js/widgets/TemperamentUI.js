@@ -440,14 +440,14 @@ const TemperamentUI = {
         tw.wheel.titleRotateAngle = 90;
         tw.wheel.navItemsEnabled = false;
 
-        const minutes = new Array(pitchNumber).fill("|");
-        const angle = Array.from({ length: pitchNumber }, (_, i) =>
+        const tickLabels = new Array(pitchNumber).fill("|");
+        const pitchAngles = Array.from({ length: pitchNumber }, (_, i) =>
             ratioToWheelAngle(ratios[i], tw.powerBase)
         );
-        const angle1 = [];
+        const tickAngles = [];
 
-        tw.wheel.navAngle = 270 + (angle[1] - angle[0]) / 2;
-        tw.wheel.initWheel(minutes);
+        tw.wheel.navAngle = 270 + (pitchAngles[1] - pitchAngles[0]) / 2;
+        tw.wheel.initWheel(tickLabels);
         // Ticks sit between pitches (slice i spans pitch i..i+1); rotate the
         // helper's pitch i-1..i convention into place.
         const proportional = sliceAnglesFromRatios(ratios.slice(0, pitchNumber), tw.powerBase);
@@ -455,7 +455,7 @@ const TemperamentUI = {
             const widths = rotateSliceAngles(proportional);
             applySliceAngles(tw.wheel, widths);
             for (let i = 0; i < pitchNumber; i++) {
-                angle1[i] = angle[i] + widths[i] / 2;
+                tickAngles[i] = pitchAngles[i] + widths[i] / 2;
             }
         }
         tw.wheel.createWheel();
@@ -464,7 +464,7 @@ const TemperamentUI = {
         wheelContainer.style.marginTop = 15 + "px";
         wheelContainer.style.marginLeft = 37 + "px";
         wheelContainer.addEventListener("mouseover", function (e) {
-            TemperamentUI.arbitraryEditSlider(tw, e, angle1, ratios, pitchNumber);
+            TemperamentUI.arbitraryEditSlider(tw, e, tickAngles, ratios, pitchNumber);
         });
     },
 
@@ -474,12 +474,12 @@ const TemperamentUI = {
      * constructs the popup DOM, range input, close button, and binds user interaction events.
      * @param {TemperamentWidget} tw - The TemperamentWidget instance.
      * @param {Event} event - The mouseover event triggered on the wheel slice title.
-     * @param {number[]} angle - Wheel slice angle coordinates.
+     * @param {number[]} tickAngles - Angular midpoints between neighboring pitches.
      * @param {number[]} ratios - Pitch ratios representing the temperament.
      * @param {number} pitchNumber - Number of pitches in the temperament.
      * @returns {void}
      */
-    arbitraryEditSlider(tw, event, angle, ratios, pitchNumber) {
+    arbitraryEditSlider(tw, event, tickAngles, ratios, pitchNumber) {
         const frequency = tw.frequencies[0];
         const frequencies = tw.computeFrequencies(ratios, frequency, pitchNumber);
         for (let i = 0; i < pitchNumber; i++) {
@@ -918,10 +918,10 @@ const TemperamentUI = {
             const denominatorField = docById("ratioOut");
             const recursionField = docById("recursion");
             if (!numeratorField || !denominatorField || !recursionField) return;
-            const input1 = numeratorField.value;
-            const input2 = denominatorField.value;
+            const numerator = numeratorField.value;
+            const denominator = denominatorField.value;
             const rec = Number(recursionField.value);
-            const ratio1 = input1 / input2;
+            const baseRatio = numerator / denominator;
             if (!Number.isInteger(rec) || rec < 1 || rec > 56) {
                 tw.activity.errorMsg(_("Please enter a recursion between 1 and 56."), 3000);
                 return;
@@ -929,14 +929,14 @@ const TemperamentUI = {
             if (
                 !Number.isFinite(tw.powerBase) ||
                 tw.powerBase <= 1 ||
-                !isFinite(input1) ||
-                !isFinite(input2) ||
-                input1 <= 0 ||
-                input2 <= 0 ||
-                !isFinite(ratio1) ||
-                ratio1 <= 0 ||
-                ratio1 >= tw.powerBase ||
-                input2 > input1 * tw.powerBase
+                !isFinite(numerator) ||
+                !isFinite(denominator) ||
+                numerator <= 0 ||
+                denominator <= 0 ||
+                !isFinite(baseRatio) ||
+                baseRatio <= 0 ||
+                baseRatio >= tw.powerBase ||
+                denominator > numerator * tw.powerBase
             ) {
                 tw.activity.errorMsg(
                     _("Please enter a valid ratio (e.g. 3:2) within the octave space."),
@@ -976,7 +976,7 @@ const TemperamentUI = {
             };
 
             for (let i = 0; i < rec; i++) {
-                ratio[i] = Math.pow(ratio1, i + 1);
+                ratio[i] = Math.pow(baseRatio, i + 1);
                 // An overflowed or underflowed ratio would never leave the fold loops.
                 if (!Number.isFinite(ratio[i]) || ratio[i] <= 0) {
                     tw.activity.errorMsg(
