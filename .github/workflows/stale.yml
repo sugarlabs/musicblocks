@@ -60,10 +60,11 @@ jobs:
 
                       function hasUnrecordedHead(record, pr) {
                         const headSha = pr && pr.head && pr.head.sha;
+                        if (!headSha) return false;
                         const hasRecordedSha = Boolean(
                           record && (record.sha || record.observedBotSha)
                         );
-                        if (!hasRecordedSha || !headSha) return false;
+                        if (!hasRecordedSha) return true;
                         return record.sha !== headSha && record.observedBotSha !== headSha;
                       }
 

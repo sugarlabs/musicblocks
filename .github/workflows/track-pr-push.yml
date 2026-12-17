@@ -168,7 +168,11 @@ jobs:
                           const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
                           if (!login) continue;
                           latestHumanMs = evMs;
-                          humanForcePush = { pushedAt: ev.created_at, actor: login };
+                          const commitId =
+                            typeof ev.commit_id === "string" && ev.commit_id.length > 0
+                              ? ev.commit_id
+                              : null;
+                          humanForcePush = { pushedAt: ev.created_at, actor: login, commitId };
                         }
                         return humanForcePush;
                       }
@@ -483,8 +487,6 @@ jobs:
                                 existing.observedBotSha.length > 0
                                   ? existing.observedBotSha
                                   : null;
-                              let readyApplied = false;
-
                               let cachedEventsResult = null;
                               const getIssueEvents = async () => {
                                 if (!cachedEventsResult) {
@@ -510,15 +512,15 @@ jobs:
                                     pr,
                                     readyEv.pushedAt,
                                     readyEv.actor,
-                                    originalSha || prHeadSha,
+                                    originalSha,
                                     null
                                   );
+                                  nextRecord.sha = originalSha || null;
                                   if (originalBotSha && nextRecord.sha !== originalBotSha) {
                                     nextRecord.observedBotSha = originalBotSha;
                                   }
                                   state[key] = nextRecord;
                                   existing = nextRecord;
-                                  readyApplied = true;
                                   core.info(
                                     `Recorded Draft-to-Ready transition for PR #${pr.number} by ${readyEv.actor} at ${readyEv.pushedAt}.`
                                   );
@@ -529,8 +531,7 @@ jobs:
                               const anchorSha = originalSha || originalBotSha;
                               if (
                                 (originalSha && originalSha === prHeadSha) ||
-                                (originalBotSha && originalBotSha === prHeadSha) ||
-                                (!anchorSha && readyApplied)
+                                (originalBotSha && originalBotSha === prHeadSha)
                               ) {
                                 continue;
                               }
@@ -605,6 +606,7 @@ jobs:
                                   return { humanCommit, humanLogin };
                                 };
 
+                                const coversHead = commits.some(c => c && c.sha === prHeadSha);
                                 let rangeCommits = commits;
                                 if (anchorSha) {
                                   const anchorIdx = commits.findIndex(c => c && c.sha === anchorSha);
@@ -621,6 +623,12 @@ jobs:
                                       if (botForcePushResult.updated) updated = true;
                                       continue;
                                     }
+                                    if (!coversHead) {
+                                      core.info(
+                                        `Commit list for PR #${pr.number} does not cover head ${prHeadSha}; preserving unrecordedHead guard.`
+                                      );
+                                      continue;
+                                    }
                                     const evRes = await getIssueEvents();
                                     if (evRes.ok) {
                                       const effectiveBaselineMs =
@@ -630,16 +638,28 @@ jobs:
                                         evRes.events,
                                         effectiveBaselineMs
                                       );
-                                      if (humanForcePush && (!existing || newerPush(existing, humanForcePush.pushedAt))) {
-                                        const { humanCommit, humanLogin } = findLastHumanCommit(commits);
-                                        const rec = pushRecord(
-                                          pr,
-                                          humanForcePush.pushedAt,
-                                          humanLogin || humanForcePush.actor,
-                                          humanCommit ? humanCommit.sha : null,
-                                          null
-                                        );
-                                        if (!humanCommit) rec.sha = null;
+                                      const fpIdx =
+                                        humanForcePush && humanForcePush.commitId
+                                          ? commits.findIndex(
+                                              c => c && c.sha === humanForcePush.commitId
+                                            )
+                                          : -1;
+                                      if (
+                                        fpIdx !== -1 &&
+                                        (!existing || newerPush(existing, humanForcePush.pushedAt))
+                                      ) {
+                                        const { humanCommit: laterHuman, humanLogin: laterHumanActor } =
+                                          findLastHumanCommit(commits.slice(fpIdx + 1));
+                                        const recTime = laterHuman
+                                          ? pushedAt
+                                          : humanForcePush.pushedAt;
+                                        const recActor = laterHuman
+                                          ? laterHumanActor
+                                          : humanForcePush.actor;
+                                        const recSha = laterHuman
+                                          ? laterHuman.sha
+                                          : humanForcePush.commitId;
+                                        const rec = pushRecord(pr, recTime, recActor, recSha, null);
                                         rec.observedBotSha = prHeadSha;
                                         state[key] = rec;
                                         core.info(
@@ -654,6 +674,24 @@ jobs:
                                   }
                                   rangeCommits = commits.slice(anchorIdx + 1);
                                 }
+                                if (!coversHead) {
+                                  const botForcePushResult = await tryApplyBotForcePush(
+                                    state,
+                                    key,
+                                    pr,
+                                    prHeadSha,
+                                    existing,
+                                    getIssueEvents
+                                  );
+                                  if (botForcePushResult.applied) {
+                                    if (botForcePushResult.updated) updated = true;
+                                    continue;
+                                  }
+                                  core.info(
+                                    `Commit list for PR #${pr.number} does not cover head ${prHeadSha}; preserving unrecordedHead guard.`
+                                  );
+                                  continue;
+                                }
 
                                 const { humanCommit: lastHuman, humanLogin: lastHumanActor } =
                                   findLastHumanCommit(rangeCommits);
@@ -664,12 +702,28 @@ jobs:
                                       lastHuman.commit.committer &&
                                       lastHuman.commit.committer.date) ||
                                     null;
+                                  let humanForcePushAt = null;
+                                  if (!anchorSha) {
+                                    const evRes = await getIssueEvents();
+                                    if (!evRes.ok) continue;
+                                    const humanForcePush = latestHumanForcePushFromEvents(
+                                      evRes.events,
+                                      parseTime(pr.created_at)
+                                    );
+                                    humanForcePushAt = humanForcePush
+                                      ? humanForcePush.pushedAt
+                                      : null;
+                                  }
+                                  const floorTime =
+                                    existing && existing.pushedAt
+                                      ? existing.pushedAt
+                                      : pr.created_at;
                                   const recordTime = anchorSha
                                     ? pushedAt
                                     : resolveInitialActivityTime(
-                                        pr.created_at,
+                                        floorTime,
                                         lastHumanCommitDate,
-                                        null,
+                                        humanForcePushAt,
                                         pushedAt
                                       );
                                   if (!existing || newerPush(existing, recordTime)) {
@@ -718,8 +772,12 @@ jobs:
                                 const humanForcePush = evRes.ok
                                   ? latestHumanForcePushFromEvents(evRes.events, createdMs)
                                   : null;
+                                const floorTime =
+                                  existing && existing.pushedAt
+                                    ? existing.pushedAt
+                                    : pr.created_at;
                                 recordTime = resolveInitialActivityTime(
-                                  pr.created_at,
+                                  floorTime,
                                   commitCommitterDate,
                                   humanForcePush && humanForcePush.pushedAt,
                                   pushedAt

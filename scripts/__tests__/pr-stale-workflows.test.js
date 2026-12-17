@@ -1081,6 +1081,11 @@ describe("stale.yml decision regressions", () => {
         );
     });
 
+    const FULL_STALE_MESSAGE =
+        "This PR has had no qualifying human activity for 60 days. " +
+        "A human code push or moving it from Draft to Ready for Review resets the clock. " +
+        "It will be closed after 3 additional days without new activity.";
+
     it("still skips closing a stale PR when head SHA is unrecorded and no newer activity exists", async () => {
         const now = Date.now();
         const oldPush = new Date(now - 75 * DAY_MS).toISOString();
@@ -1113,7 +1118,7 @@ describe("stale.yml decision regressions", () => {
         github.rest.issues.listComments = jest.fn().mockResolvedValue([
             {
                 user: { login: "github-actions[bot]" },
-                body: "This PR has had no qualifying human activity for 60 days.",
+                body: FULL_STALE_MESSAGE,
                 created_at: warningAt
             }
         ]);
@@ -1124,6 +1129,82 @@ describe("stale.yml decision regressions", () => {
         });
 
         expect(spies.removeLabel).not.toHaveBeenCalled();
+        expect(spies.updatePull).not.toHaveBeenCalled();
+    });
+
+    it("closes the same stale PR after grace when its head SHA is recorded", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 75 * DAY_MS).toISOString();
+        const staleAt = new Date(now - 5 * DAY_MS).toISOString();
+        const warningAt = new Date(now - 4 * DAY_MS).toISOString();
+        const pr = {
+            number: 509,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: oldPush,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "recorded-sha" },
+            labels: [{ name: "stale" }]
+        };
+        const state = {
+            509: {
+                pushedAt: oldPush,
+                sha: "recorded-sha",
+                actor: "contributor"
+            }
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state,
+            timelineEventsByPr: {
+                509: [{ event: "labeled", label: { name: "stale" }, created_at: staleAt }]
+            }
+        });
+        github.rest.issues.listComments = jest.fn().mockResolvedValue([
+            {
+                user: { login: "github-actions[bot]" },
+                body: FULL_STALE_MESSAGE,
+                created_at: warningAt
+            }
+        ]);
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.updatePull).toHaveBeenCalledWith(
+            expect.objectContaining({ pull_number: 509, state: "closed" })
+        );
+    });
+
+    it("defers stale labeling when a post-cutoff PR has no recorded SHA yet", async () => {
+        const now = Date.now();
+        const postCutoffCreated = new Date(
+            Math.max(Date.parse("2026-10-30T00:00:00Z"), now - 61 * DAY_MS)
+        ).toISOString();
+        const pr = {
+            number: 510,
+            state: "open",
+            draft: false,
+            created_at: postCutoffCreated,
+            updated_at: postCutoffCreated,
+            user: { login: "contributor", type: "User" },
+            head: { sha: "untracked-sha" },
+            labels: []
+        };
+        const { github, spies } = createStaleGithub({
+            prs: [pr],
+            state: {}
+        });
+
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            github,
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } }
+        });
+
+        expect(spies.addLabels).not.toHaveBeenCalled();
         expect(spies.updatePull).not.toHaveBeenCalled();
     });
 });
@@ -2021,5 +2102,266 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(writtenJson["612"].pushedAt).toBe(humanForceAt);
         expect(writtenJson["612"].sha).toBe("rewritten-human-sha");
         expect(writtenJson["612"].observedBotSha).toBe("bot-trailing-sha");
+    });
+
+    it("does not treat an unverified later head as recorded via an earlier ready_for_review event", async () => {
+        const now = Date.now();
+        const createdAt = "2026-11-01T00:00:00.000Z";
+        const readyAt = new Date(now - 60 * 60 * 1000).toISOString();
+        const laterCommitAt = new Date(now - 30 * 60 * 1000).toISOString();
+        const pr = {
+            number: 613,
+            state: "open",
+            draft: false,
+            created_at: createdAt,
+            updated_at: laterCommitAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "conflicting-fork-head-b",
+                ref: "fix/test",
+                repo: { full_name: "fork/musicblocks" }
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state: {},
+            commit: {
+                author: { login: "alice", type: "User" },
+                committer: { login: "alice", type: "User" },
+                commit: { committer: { date: laterCommitAt } }
+            },
+            events: [
+                {
+                    event: "ready_for_review",
+                    actor: { login: "alice", type: "User" },
+                    created_at: readyAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["613"].sha).toBe("conflicting-fork-head-b");
+        expect(writtenJson["613"].pushedAt).toBe(laterCommitAt);
+    });
+
+    it("does not apply an earlier force-push timestamp to a later human commit when anchorIdx === -1", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const forcePushAt = new Date(now - 3 * 60 * 60 * 1000).toISOString();
+        const laterAt = new Date(now - 30 * 60 * 1000).toISOString();
+        const pr = {
+            number: 614,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: laterAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "bot-d",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            }
+        };
+        const state = {
+            614: {
+                pushedAt: oldPush,
+                sha: "old-anchor-a",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            commit: {
+                author: { login: "helper[bot]", type: "Bot" },
+                committer: { login: "helper[bot]", type: "Bot" }
+            },
+            commits: [
+                {
+                    sha: "force-pushed-b",
+                    author: { login: "alice", type: "User" },
+                    committer: { login: "alice", type: "User" }
+                },
+                {
+                    sha: "later-human-c",
+                    author: { login: "alice", type: "User" },
+                    committer: { login: "alice", type: "User" }
+                },
+                {
+                    sha: "bot-d",
+                    author: { login: "helper[bot]", type: "Bot" },
+                    committer: { login: "helper[bot]", type: "Bot" }
+                }
+            ],
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "alice", type: "User" },
+                    commit_id: "force-pushed-b",
+                    created_at: forcePushAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["614"].sha).toBe("later-human-c");
+        expect(writtenJson["614"].observedBotSha).toBe("bot-d");
+        expect(Date.parse(writtenJson["614"].pushedAt)).toBeGreaterThanOrEqual(now - 5000);
+    });
+
+    it("uses human head_ref_force_pushed event timestamp for untracked bot-headed PRs", async () => {
+        const now = Date.now();
+        const createdAt = "2026-11-01T00:00:00.000Z";
+        const oldCommitDate = "2026-11-02T00:00:00.000Z";
+        const forcePushAt = new Date(now - 45 * 60 * 1000).toISOString();
+        const pr = {
+            number: 615,
+            state: "open",
+            draft: false,
+            created_at: createdAt,
+            updated_at: forcePushAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "bot-head-2",
+                ref: "fix/test",
+                repo: { full_name: "fork/musicblocks" }
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state: {},
+            commit: {
+                author: { login: "helper[bot]", type: "Bot" },
+                committer: { login: "helper[bot]", type: "Bot" }
+            },
+            commits: [
+                {
+                    sha: "older-human-commit",
+                    author: { login: "alice", type: "User" },
+                    committer: { login: "alice", type: "User" },
+                    commit: { committer: { date: oldCommitDate } }
+                },
+                {
+                    sha: "bot-head-2",
+                    author: { login: "helper[bot]", type: "Bot" },
+                    committer: { login: "helper[bot]", type: "Bot" }
+                }
+            ],
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "alice", type: "User" },
+                    commit_id: "older-human-commit",
+                    created_at: forcePushAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["615"].sha).toBe("older-human-commit");
+        expect(writtenJson["615"].observedBotSha).toBe("bot-head-2");
+        expect(writtenJson["615"].pushedAt).toBe(forcePushAt);
+    });
+
+    it("leaves bot head unresolved when truncated commit list omits pr.head.sha", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const pr = {
+            number: 616,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: new Date(now).toISOString(),
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "bot-head-beyond-250",
+                ref: "fix/test",
+                repo: { full_name: "fork/musicblocks" }
+            }
+        };
+        const state = {
+            616: {
+                pushedAt: oldPush,
+                sha: "human-anchor-249",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            commit: {
+                author: { login: "helper[bot]", type: "Bot" },
+                committer: { login: "helper[bot]", type: "Bot" }
+            },
+            commits: [
+                {
+                    sha: "human-anchor-249",
+                    author: { login: "alice", type: "User" },
+                    committer: { login: "alice", type: "User" }
+                },
+                {
+                    sha: "bot-250",
+                    author: { login: "helper[bot]", type: "Bot" },
+                    committer: { login: "helper[bot]", type: "Bot" }
+                }
+            ],
+            events: []
+        });
+
+        const { core } = await runWorkflowScript(
+            "track-pr-push.yml",
+            "Record human push activity",
+            {
+                github,
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {}
+                }
+            }
+        );
+
+        expect(core.info).toHaveBeenCalledWith(
+            expect.stringContaining("does not cover head bot-head-beyond-250")
+        );
+        expect(createOrUpdateFileContents).not.toHaveBeenCalled();
     });
 });
