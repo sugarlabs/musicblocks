@@ -1636,6 +1636,25 @@ class GitDropdownUI {
         widget.appendChild(actions);
     }
 
+    /**
+     * Validates that a parsed project payload matches the block-list array
+     * shape expected by blocks.loadNewBlocks() before tearing down the workspace.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True when data is an array of block-entry arrays.
+     */
+    _isValidProjectData(data) {
+        if (!Array.isArray(data)) {
+            return false;
+        }
+        for (let i = 0; i < data.length; i++) {
+            if (!Array.isArray(data[i]) || data[i].length < 2) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     async _restoreCommit(commitTarget, commitMessage) {
         const repoName = this._getRepoName();
         let sha = null;
@@ -1687,7 +1706,7 @@ class GitDropdownUI {
 
             const parsedProjectData =
                 typeof projectData === "string" ? JSON.parse(projectData) : projectData;
-            if (!Array.isArray(parsedProjectData)) {
+            if (!this._isValidProjectData(parsedProjectData)) {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
