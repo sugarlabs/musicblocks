@@ -169,6 +169,44 @@ describe("Turtles Class", () => {
         expect(turtles.addTurtleGraphicProps).toHaveBeenCalledWith(expect.anything(), false, null);
     });
 
+    test("addTurtleStageProps and addTurtleGraphicProps handle null infoDict with false flag", () => {
+        const realTurtles = new Turtles(activityMock);
+        mixinPrototypes(realTurtles);
+        realTurtles._stage = activityMock.turtleContainer;
+        realTurtles._canvas = { width: 1200, height: 900, style: {} };
+        realTurtles._scale = 1.0;
+
+        const stageTurtle = { x: 10, y: 20 };
+        expect(() => realTurtles.addTurtleStageProps(stageTurtle, false, null)).not.toThrow();
+        expect(stageTurtle.x).toBe(10);
+        expect(stageTurtle.y).toBe(20);
+        expect(stageTurtle.imageContainer).toBeDefined();
+        expect(stageTurtle.penstrokes).toBeDefined();
+        expect(stageTurtle.container).toBeDefined();
+        expect(stageTurtle.container.x).toBe(realTurtles.turtleX2screenX(10));
+        expect(stageTurtle.container.y).toBe(realTurtles.turtleY2screenY(20));
+        expect(realTurtles._stage.addChild).toHaveBeenCalledTimes(3);
+
+        const graphicTurtle = new global.Turtle();
+        const rafSpy = jest.spyOn(window, "requestAnimationFrame").mockImplementation(cb => {
+            cb();
+            return 1;
+        });
+        try {
+            expect(() =>
+                realTurtles.addTurtleGraphicProps(graphicTurtle, false, null)
+            ).not.toThrow();
+        } finally {
+            rafSpy.mockRestore();
+        }
+        expect(graphicTurtle.painter.doSetHeading).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetPensize).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetChroma).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetValue).not.toHaveBeenCalled();
+        expect(graphicTurtle.painter.doSetColor).not.toHaveBeenCalled();
+        expect(graphicTurtle.rename).not.toHaveBeenCalled();
+    });
+
     test("should toggle running state correctly", () => {
         turtles.markAllAsStopped();
         expect(activityMock.refreshCanvas).toHaveBeenCalled();
