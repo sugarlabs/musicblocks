@@ -2702,6 +2702,21 @@ class PhraseMaker {
     }
 
     /**
+     * Converts a fixed solfege row label (do, re♯, mi𝄫...) to its letter name, keeping the
+     * accidental. Other labels are returned unchanged.
+     * @param {string} label - row label
+     * @returns {string}
+     */
+    static _solfegeToLetter(label) {
+        const match = /^(do|re|mi|fa|sol|la|ti|si)(.*)$/.exec(label);
+        if (match === null) {
+            return label;
+        }
+        const letter = { do: "C", re: "D", mi: "E", fa: "F", sol: "G", la: "A", ti: "B", si: "B" };
+        return letter[match[1]] + match[2];
+    }
+
+    /**
      * Sorts the row labels based on frequency and updates internal data structures accordingly.
      */
     _sort() {
@@ -2747,9 +2762,14 @@ class PhraseMaker {
             }
 
             // We want to sort based on frequency, so we convert all notes to frequency.
+            // Use the current temperament: outside 12 EDO, enharmonic spellings such as
+            // D♯4 and E♭4 are different pitches and must keep their own rows. Rows are
+            // labelled in solfege, which only the 12-EDO path reads, so give it the
+            // letter name with the same accidental.
             const frequencyKey = this._deps.noteToFrequency(
-                this.rowLabels[i] + this.rowArgs[i],
-                this.activity.turtles.ithTurtle(0).singer.keySignature
+                PhraseMaker._solfegeToLetter(this.rowLabels[i]) + this.rowArgs[i],
+                this.activity.turtles.ithTurtle(0).singer.keySignature,
+                this.activity.logo.synth?.inTemperament
             );
             if (!uniqueFrequencies.has(frequencyKey)) {
                 sortableList.push([
