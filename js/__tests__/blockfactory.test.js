@@ -212,7 +212,7 @@ describe("SVG Class", () => {
             const getBooleanOutputHeight = expandY2 => {
                 const blockSvg = new SVG();
                 blockSvg.setExpand(60, 0, 0, expandY2);
-                blockSvg.booleanNot(true);
+                blockSvg.booleanNot(false);
                 return blockSvg.getHeight();
             };
 
