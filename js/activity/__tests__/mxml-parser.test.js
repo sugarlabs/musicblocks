@@ -24,6 +24,7 @@ const { DRUM_MIDI_MAP, REVERSE_DRUM_MIDI_MAP } = require("../../utils/musicutils
 
 global.DRUM_MIDI_MAP = DRUM_MIDI_MAP;
 global.REVERSE_DRUM_MIDI_MAP = REVERSE_DRUM_MIDI_MAP;
+global._ = jest.fn(str => str);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -830,10 +831,15 @@ describe("Test 8: Title and meter extraction", () => {
 });
 
 describe("Test 9: Degenerate input guards", () => {
+    beforeEach(() => {
+        global._.mockClear();
+    });
+
     it("reports an error and does not throw for unparseable XML", async () => {
         const activity = makeActivity();
         const result = await activity.parseMXML("not xml at all <<<");
 
+        expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file:");
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         // A null return tells project-manager.js's wiring that no block load
@@ -846,6 +852,9 @@ describe("Test 9: Degenerate input guards", () => {
         const activity = makeActivity();
         const result = await activity.parseMXML("<score-partwise></score-partwise>");
 
+        expect(global._).toHaveBeenCalledWith(
+            "Could not find a part to import in this MusicXML file."
+        );
         expect(activity.errorMsg).toHaveBeenCalled();
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(result).toBeNull();

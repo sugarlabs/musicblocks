@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
+/* global _, DOMParser, DRUM_MIDI_MAP, GCD, REVERSE_DRUM_MIDI_MAP */
 
 /* exported setupActivityMxmlParser */
 
@@ -2268,13 +2268,13 @@ const setupActivityMxmlParser = activityInstance => {
         const doc = new DOMParser().parseFromString(xmlText, "application/xml");
         const parserError = doc.querySelector("parsererror");
         if (parserError) {
-            this.errorMsg(`Could not parse the MusicXML file: ${parserError.textContent}`);
+            this.errorMsg(`${_("Could not parse the MusicXML file:")} ${parserError.textContent}`);
             return null;
         }
 
         const partEls = _scoreParts(doc);
         if (partEls.length === 0) {
-            this.errorMsg("Could not find a part to import in this MusicXML file.");
+            this.errorMsg(_("Could not find a part to import in this MusicXML file."));
             return null;
         }
 
