@@ -32,6 +32,8 @@ class GIFAnimator {
         this.isRunning = false;
         this.gifCounter = 0; // Generates unique animation IDs
         this.generation = 0; // Incremented on stopAll() to cancel in-flight loads
+        this.dirtyCanvases = new Set();
+        this.canvasSizes = new WeakMap();
     }
 
     /**
@@ -102,6 +104,9 @@ class GIFAnimator {
                 gifPlayer,
                 frames: totalFrames,
                 currentFrame: 0,
+                displayedFrame: 0,
+                cachedFrame: null,
+                cachedIndex: -1,
                 lastFrameTime: 0,
                 canvas,
                 x,
@@ -115,6 +120,7 @@ class GIFAnimator {
 
             const gifId = this.generateGifId();
             this.animations.set(gifId, animation);
+            this.dirtyCanvases.add(canvas);
 
             if (!this.isRunning) {
                 this.start();
@@ -134,21 +140,20 @@ class GIFAnimator {
     renderFrame(animation) {
         const ctx = animation.canvas.getContext("2d");
 
-        // Clear only the region occupied by the GIF
-        ctx.save();
-        ctx.translate(animation.x, animation.y);
-        ctx.rotate((animation.rotation * Math.PI) / 180);
-        ctx.clearRect(
-            -animation.width / 2 - 2,
-            -animation.height / 2 - 2,
-            animation.width + 4,
-            animation.height + 4
-        );
-        ctx.restore();
-
-        // Decode the next frame
-        animation.gifPlayer.move_to(animation.currentFrame);
-        const frameImage = animation.gifPlayer.get_canvas();
+        if (animation.cachedIndex !== animation.displayedFrame) {
+            animation.gifPlayer.move_to(animation.displayedFrame);
+            const source = animation.gifPlayer.get_canvas();
+            if (!animation.cachedFrame) {
+                animation.cachedFrame = document.createElement("canvas");
+                animation.cachedFrame.width = source.width;
+                animation.cachedFrame.height = source.height;
+            }
+            const cache = animation.cachedFrame.getContext("2d");
+            cache.clearRect(0, 0, source.width, source.height);
+            cache.drawImage(source, 0, 0);
+            animation.cachedIndex = animation.displayedFrame;
+        }
+        const frameImage = animation.cachedFrame;
 
         // Draw the frame
         ctx.save();
@@ -179,22 +184,47 @@ class GIFAnimator {
                 }
                 this._removeElement(animation.containerElement);
                 this.animations.delete(gifId);
+                this.dirtyCanvases.add(animation.canvas);
                 return;
             }
 
             // Initialize first frame timestamp
             if (!animation.lastFrameTime) {
                 animation.lastFrameTime = timestamp;
-                this.renderFrame(animation);
+                animation.displayedFrame = animation.currentFrame;
+                this.dirtyCanvases.add(animation.canvas);
                 return;
             }
 
             if (timestamp - animation.lastFrameTime >= FRAME_DELAY) {
-                this.renderFrame(animation);
+                animation.displayedFrame = animation.currentFrame;
+                this.dirtyCanvases.add(animation.canvas);
                 animation.currentFrame = (animation.currentFrame + 1) % animation.frames;
                 animation.lastFrameTime = timestamp;
             }
         });
+
+        this.animations.forEach(animation => {
+            const canvas = animation.canvas;
+            const size = this.canvasSizes.get(canvas);
+            if (!size || size.width !== canvas.width || size.height !== canvas.height) {
+                this.canvasSizes.set(canvas, { width: canvas.width, height: canvas.height });
+                this.dirtyCanvases.add(canvas);
+            }
+        });
+
+        // GIFs share the overlay. Clear once and redraw every live GIF on a dirty
+        // canvas, so moving or removing one cannot erase another overlapping GIF.
+        this.dirtyCanvases.forEach(canvas => {
+            const ctx = canvas.getContext("2d");
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            this.animations.forEach(animation => {
+                if (!animation.disposed && animation.canvas === canvas) {
+                    this.renderFrame(animation);
+                }
+            });
+        });
+        this.dirtyCanvases.clear();
 
         if (this.animations.size > 0) {
             this.frameRequestId = requestAnimationFrame(ts => this.animate(ts));
@@ -219,9 +249,11 @@ class GIFAnimator {
     updatePosition(gifId, x, y, rotation) {
         const animation = this.animations.get(gifId);
         if (animation && !animation.disposed) {
+            if (animation.x === x && animation.y === y && animation.rotation === rotation) return;
             animation.x = x;
             animation.y = y;
             animation.rotation = rotation;
+            this.dirtyCanvases.add(animation.canvas);
         }
     }
 
@@ -240,6 +272,7 @@ class GIFAnimator {
             // Release player reference
             animation.gifPlayer = null;
             this.animations.delete(gifId);
+            this.dirtyCanvases.add(animation.canvas);
         }
     }
 
@@ -258,6 +291,7 @@ class GIFAnimator {
             anim.gifPlayer = null;
         });
         this.animations.clear();
+        this.dirtyCanvases.clear();
 
         if (this.frameRequestId) {
             cancelAnimationFrame(this.frameRequestId);

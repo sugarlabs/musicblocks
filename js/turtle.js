@@ -714,16 +714,6 @@ Turtle.TurtleView = class {
                 item => !(item.type === "gif" && item.id === this._activeGifId)
             );
 
-            //Clear the old GIF pixels from overlay canvas
-            const ctx = this._ctx;
-            ctx.save();
-            ctx.translate(this.container.x, this.container.y);
-            ctx.rotate((this.orientation * Math.PI) / 180);
-
-            // Clear slightly larger region to remove ghosts
-            ctx.clearRect(-500, -500, 1000, 1000);
-            ctx.restore();
-
             this._activeGifId = null;
         }
 

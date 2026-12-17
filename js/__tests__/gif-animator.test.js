@@ -16,6 +16,7 @@ describe("GIFAnimator", () => {
     let mockCanvas;
     let mockCtx;
     let mockSuperGifInstance;
+    let mockCacheCtx;
 
     beforeEach(() => {
         mockCtx = {
@@ -26,6 +27,8 @@ describe("GIFAnimator", () => {
             clearRect: jest.fn(),
             drawImage: jest.fn()
         };
+        mockCacheCtx = { clearRect: jest.fn(), drawImage: jest.fn() };
+        jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(mockCacheCtx);
 
         mockCanvas = document.createElement("canvas");
         mockCanvas.getContext = jest.fn(type => {
@@ -48,6 +51,7 @@ describe("GIFAnimator", () => {
 
     afterEach(() => {
         jest.clearAllMocks();
+        jest.restoreAllMocks();
         jest.useRealTimers();
         document.body.innerHTML = "";
     });
@@ -166,10 +170,9 @@ describe("GIFAnimator", () => {
             animator.renderFrame(animation);
             expect(mockCtx.translate).toHaveBeenCalledWith(50, 60);
             expect(mockCtx.rotate).toHaveBeenCalledWith((45 * Math.PI) / 180);
-            expect(mockCtx.clearRect).toHaveBeenCalled();
             expect(mockSuperGifInstance.move_to).toHaveBeenCalledWith(animation.currentFrame);
             expect(mockCtx.drawImage).toHaveBeenCalled();
-            expect(mockCtx.restore).toHaveBeenCalledTimes(2);
+            expect(mockCtx.restore).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -227,6 +230,146 @@ describe("GIFAnimator", () => {
     });
 
     describe("Control Methods", () => {
+        test("moving a GIF clears its old pixels and redraws both overlapping animations", async () => {
+            const first = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            await animator.createAnimation("data:image/gif;", mockCanvas, 25, 25, 30, 30, 0);
+            animator.animate(1);
+            mockCtx.clearRect.mockClear();
+            mockCtx.drawImage.mockClear();
+            mockCtx.translate.mockClear();
+
+            animator.updatePosition(first, 200, 200, 45);
+            animator.animate(2);
+
+            expect(mockCtx.clearRect).toHaveBeenCalledWith(
+                0,
+                0,
+                mockCanvas.width,
+                mockCanvas.height
+            );
+            expect(mockCtx.drawImage).toHaveBeenCalledTimes(2);
+            expect(mockCtx.translate).toHaveBeenCalledWith(200, 200);
+            expect(mockCtx.translate).toHaveBeenCalledWith(25, 25);
+        });
+
+        test("stopping one GIF redraws the remaining animation on the shared canvas", async () => {
+            const first = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            await animator.createAnimation("data:image/gif;", mockCanvas, 25, 25, 30, 30, 0);
+            animator.animate(1);
+            mockCtx.clearRect.mockClear();
+            mockCtx.drawImage.mockClear();
+
+            animator.stopAnimation(first);
+            animator.animate(2);
+
+            expect(mockCtx.clearRect).toHaveBeenCalledWith(
+                0,
+                0,
+                mockCanvas.width,
+                mockCanvas.height
+            );
+            expect(mockCtx.drawImage).toHaveBeenCalledTimes(1);
+        });
+
+        test("rotation and canvas resize redraw at the new geometry", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            animator.animate(1);
+            mockCanvas.width = 640;
+            mockCanvas.height = 480;
+            mockCtx.clearRect.mockClear();
+            mockCtx.rotate.mockClear();
+            animator.updatePosition(id, 20, 20, 90);
+            animator.animate(2);
+            expect(mockCtx.clearRect).toHaveBeenCalledWith(0, 0, 640, 480);
+            expect(mockCtx.rotate).toHaveBeenCalledWith(Math.PI / 2);
+        });
+
+        test("moving one GIF does not advance another GIF's displayed frame", async () => {
+            const first = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            const second = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                25,
+                25,
+                30,
+                30,
+                0
+            );
+            animator.animate(1);
+            animator.animate(121);
+            const frame = animator.animations.get(second).displayedFrame;
+            mockSuperGifInstance.move_to.mockClear();
+            animator.updatePosition(first, 200, 200, 0);
+            animator.animate(122);
+            expect(animator.animations.get(second).displayedFrame).toBe(frame);
+            expect(mockSuperGifInstance.move_to).not.toHaveBeenCalled();
+        });
+
+        test("copies a new decoded frame once and reuses that snapshot while moving", async () => {
+            const id = await animator.createAnimation(
+                "data:image/gif;",
+                mockCanvas,
+                20,
+                20,
+                30,
+                30,
+                0
+            );
+            animator.animate(1);
+            expect(mockCacheCtx.drawImage).toHaveBeenCalledTimes(1);
+            mockSuperGifInstance.move_to.mockClear();
+            animator.updatePosition(id, 40, 20, 0);
+            animator.animate(2);
+            expect(mockSuperGifInstance.move_to).not.toHaveBeenCalled();
+            expect(mockCacheCtx.drawImage).toHaveBeenCalledTimes(1);
+            animator.animate(121);
+            animator.animate(241);
+            expect(mockSuperGifInstance.move_to).toHaveBeenCalledWith(1);
+            expect(mockCacheCtx.clearRect).toHaveBeenCalledTimes(2);
+            expect(mockCacheCtx.drawImage).toHaveBeenCalledTimes(2);
+        });
+
+        test("redraws an unchanged animation after its canvas is resized", async () => {
+            await animator.createAnimation("data:image/gif;", mockCanvas, 20, 20, 30, 30, 0);
+            animator.animate(1);
+            mockCtx.drawImage.mockClear();
+            mockCanvas.width = 640;
+            animator.animate(2);
+            expect(mockCtx.drawImage).toHaveBeenCalledTimes(1);
+        });
+
         test("updatePosition updates animation coordinates", async () => {
             const id = await animator.createAnimation(
                 "data:image/gif;",
