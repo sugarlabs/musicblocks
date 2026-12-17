@@ -804,6 +804,52 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
+
+        test.each([
+            ["empty plain object", {}],
+            ["plain object with blocks property", { blocks: [] }],
+            ["serialized plain object", "{}"],
+            ["array containing null", [null]],
+            ["serialized array containing null", "[null]"],
+            ["array containing primitive", [123]],
+            ["array containing empty block tuple", [[]]]
+        ])(
+            "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
+            async (_label, badPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "bad-struct-sha",
+                    message: "Structurally Invalid Moment",
+                    projectData: badPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
     });
 
     test("does not restore a different draft with the same message", async () => {
