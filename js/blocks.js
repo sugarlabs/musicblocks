@@ -149,7 +149,9 @@ class Blocks {
                 trashcan: deps.trashcan,
                 turtles: deps.turtles,
                 boundary: deps.boundary,
-                macroDict: deps.macroDict,
+                get macroDict() {
+                    return deps.macroDict;
+                },
                 get palettes() {
                     return deps.palettes;
                 },
@@ -175,7 +177,9 @@ class Blocks {
                 trashcan: activity.trashcan,
                 turtles: activity.turtles,
                 boundary: activity.boundary,
-                macroDict: activity.macroDict,
+                get macroDict() {
+                    return activity.macroDict;
+                },
                 get palettes() {
                     return activity.palettes;
                 },
@@ -197,9 +201,13 @@ class Blocks {
         this.trashcan = this.deps.trashcan;
         this.turtles = this.deps.turtles;
         this.boundary = this.deps.boundary;
-        this.macroDict = this.deps.macroDict;
 
         // Use getters for dependencies that may be initialized after Blocks
+        Object.defineProperty(this, "macroDict", {
+            get: () => this.deps.macroDict,
+            configurable: true,
+            enumerable: true
+        });
         Object.defineProperty(this, "palettes", {
             get: () => this.deps.palettes,
             configurable: true,

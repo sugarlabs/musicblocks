@@ -1312,6 +1312,35 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.storage).toBe(deps.storage);
             expect(typeof blocks.activity.refreshCanvas).toBe("function");
         });
+
+        it("reads activity.macroDict live, even when it is set or replaced after Blocks", () => {
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            expect(blocks.macroDict).toBeUndefined();
+
+            const loaded = { old: [] };
+            mockActivity.macroDict = loaded;
+            expect(blocks.macroDict).toBe(loaded);
+
+            const replaced = { other: [] };
+            mockActivity.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+        });
+
+        it("reads deps.macroDict live through Blocks and its activity shim", () => {
+            // turtles and tick make the constructor take this as explicit deps.
+            const deps = { storage: {}, turtles: {}, tick: jest.fn(), macroDict: { old: [] } };
+            const blocks = new Blocks(deps);
+            expect(blocks.deps).toBe(deps);
+            expect(blocks.activity).not.toBe(deps);
+            expect(blocks.macroDict).toBe(deps.macroDict);
+            expect(blocks.activity.macroDict).toBe(deps.macroDict);
+
+            const replaced = { other: [] };
+            deps.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+            expect(blocks.activity.macroDict).toBe(replaced);
+        });
     });
 
     describe("Basic State Management", () => {
@@ -2578,6 +2607,43 @@ describe("Blocks Foundation", () => {
                     global._ = origTranslate;
                 }
             });
+        });
+
+        it("saves a stack to My Blocks when macroDict is set up after Blocks", () => {
+            // At startup Blocks is built before doPluginsAndPaletteCols()
+            // creates activity.macroDict and the saved macros are loaded into it.
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            const oldMacro = [[0, "forward", 0, 0, [null, null]]];
+            mockActivity.macroDict = { old: oldMacro };
+            mockActivity.storage.macros = JSON.stringify({ old: oldMacro });
+
+            global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+            mockActivity.palettes.updatePalettes = jest.fn();
+            mockActivity.blocksContainer.x = 0;
+            mockActivity.blocksContainer.y = 0;
+            blocks.addToMyPalette = jest.fn();
+            const makeBlock = (name, value, connections, isValue) => ({
+                name,
+                value,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(isValue)
+            });
+            blocks.blockList = [
+                makeBlock("action", null, [null, 1, 2, null], false),
+                makeBlock("text", "chorus", [0], true),
+                makeBlock("forward", null, [0, null, null], false)
+            ];
+            blocks.selectedStack = 0;
+
+            expect(() => blocks.saveStack()).not.toThrow();
+
+            const saved = JSON.parse(mockActivity.storage.macros);
+            expect(Object.keys(saved).sort()).toEqual(["chorus", "old"]);
+            expect(saved.old).toEqual(oldMacro);
+            // My Blocks expands saved stacks from activity.macroDict.
+            expect(mockActivity.macroDict.chorus).toEqual(saved.chorus);
+            expect(blocks.addToMyPalette).toHaveBeenCalledWith("chorus");
         });
     });
 
