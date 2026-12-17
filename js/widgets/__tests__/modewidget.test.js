@@ -2019,4 +2019,63 @@ describe("ModeWidget", () => {
             expect(modeWidget._modeWheel.navAngle).toBe(-90);
         });
     });
+
+    describe("_save empty-mode and block-connection safety (#10198)", () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+            modeWidget.blocks.loadNewBlocks = jest.fn();
+            mockActivity.textMsg.mockClear();
+            mockActivity.errorMsg.mockClear();
+        });
+
+        afterEach(() => {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+        });
+
+        test.each([
+            ["all notes deselected", Array(12).fill(false), 12],
+            ["empty _selectedNotes array", [], 12],
+            ["non-array _selectedNotes", null, 12],
+            ["zero activeEDO", [true, false, true], 0]
+        ])(
+            "_save aborts cleanly when %s without calling loadNewBlocks or showing success toast",
+            (_label, notes, edo) => {
+                modeWidget._selectedNotes = notes;
+                modeWidget._activeEDO = edo;
+
+                const saved = modeWidget._save();
+                jest.advanceTimersByTime(2500);
+
+                expect(saved).toBe(false);
+                expect(modeWidget.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(mockActivity.textMsg).not.toHaveBeenCalledWith(
+                    "New action block generated.",
+                    expect.any(Number)
+                );
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith("No mode to export.");
+            }
+        );
+
+        test("_save terminates block connections cleanly even if root note is false", () => {
+            modeWidget._activeEDO = 12;
+            modeWidget._selectedNotes = Array(12).fill(false);
+            modeWidget._selectedNotes[2] = true;
+            modeWidget._selectedNotes[4] = true;
+
+            const saved = modeWidget._save();
+            jest.advanceTimersByTime(2000);
+
+            expect(saved).toBe(true);
+            expect(modeWidget.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            for (const [stack] of modeWidget.blocks.loadNewBlocks.mock.calls) {
+                for (const entry of stack) {
+                    for (const conn of entry[4]) {
+                        expect(conn === null || (conn >= 0 && conn < stack.length)).toBe(true);
+                    }
+                }
+            }
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("New action block generated.", 3000);
+        });
+    });
 });

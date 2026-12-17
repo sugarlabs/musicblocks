@@ -851,7 +851,9 @@ class ModeWidget {
             this._selectedModeName = name;
             // Export the mode to the workspace blocks so the user can use it.
             this._setModeName();
-            this._save();
+            if (!this._save()) {
+                return;
+            }
             this.textMsg(_("Mode saved: ") + name, 3000);
         });
 
@@ -1768,7 +1770,28 @@ class ModeWidget {
 
     _save() {
         const n = this._activeEDO;
-        const label = this._modeLabelCell.textContent;
+        const selectedNotes = Array.isArray(this._selectedNotes) ? this._selectedNotes : [];
+        const selectedDesc = [];
+        const selectedAsc = [];
+
+        if (Number.isInteger(n) && n > 0) {
+            for (let i = 0; i < n; i++) {
+                if (selectedNotes[i]) {
+                    selectedAsc.push(i);
+                }
+                const j = n - 1 - i;
+                if (selectedNotes[j]) {
+                    selectedDesc.push(j);
+                }
+            }
+        }
+
+        if (selectedAsc.length === 0) {
+            this.errorMsg(_("No mode to export."));
+            return false;
+        }
+
+        const label = this._modeLabelCell ? this._modeLabelCell.textContent : "";
         const modeName = label && label !== "\u00a0" ? label : _("custom");
 
         // Save a stack of pitches to be used with the matrix.
@@ -1777,38 +1800,22 @@ class ModeWidget {
             [1, ["text", { value: modeName }], 0, 0, [0]]
         ];
         let previousBlock = 0;
-        const modeLength = this._calculateMode().length;
-        let p = 0;
 
-        for (let i = 0; i < n; i++) {
-            // Reverse the order so that Do is last.
-            const j = n - 1 - i;
-            if (!this._selectedNotes[j]) {
-                continue;
-            }
-            p += 1;
+        for (let k = 0; k < selectedDesc.length; k++) {
+            const j = selectedDesc[k];
             const [pitch, octave] = this._pitchNameAndOctave(j);
             const pitchidx = newStack.length;
             const notenameidx = pitchidx + 1;
             const octaveidx = pitchidx + 2;
+            const nextBlock = k === selectedDesc.length - 1 ? null : pitchidx + 3;
 
-            if (p === modeLength) {
-                newStack.push([
-                    pitchidx,
-                    "pitch",
-                    0,
-                    0,
-                    [previousBlock, notenameidx, octaveidx, null]
-                ]);
-            } else {
-                newStack.push([
-                    pitchidx,
-                    "pitch",
-                    0,
-                    0,
-                    [previousBlock, notenameidx, octaveidx, pitchidx + 3]
-                ]);
-            }
+            newStack.push([
+                pitchidx,
+                "pitch",
+                0,
+                0,
+                [previousBlock, notenameidx, octaveidx, nextBlock]
+            ]);
             newStack.push([notenameidx, ["solfege", { value: pitch }], 0, 0, [pitchidx]]);
             newStack.push([octaveidx, ["number", { value: octave }], 0, 0, [pitchidx]]);
             previousBlock = pitchidx;
@@ -1824,19 +1831,13 @@ class ModeWidget {
             [2, "hidden", 0, 0, [0, null]]
         ];
         previousBlock = 0;
-        p = 0;
 
-        for (let i = 0; i < n; i++) {
-            if (!this._selectedNotes[i]) {
-                continue;
-            }
-            p += 1;
+        for (let k = 0; k < selectedAsc.length; k++) {
+            const i = selectedAsc[k];
             const idx = newStack.length;
-            if (p === modeLength) {
-                newStack.push([idx, "pitchnumber", 0, 0, [previousBlock, idx + 1, null]]);
-            } else {
-                newStack.push([idx, "pitchnumber", 0, 0, [previousBlock, idx + 1, idx + 2]]);
-            }
+            const nextBlock = k === selectedAsc.length - 1 ? null : idx + 2;
+
+            newStack.push([idx, "pitchnumber", 0, 0, [previousBlock, idx + 1, nextBlock]]);
             newStack.push([idx + 1, ["number", { value: i }], 0, 0, [idx]]);
             previousBlock = idx;
         }
@@ -1844,6 +1845,7 @@ class ModeWidget {
         this._setWidgetTimeout(() => {
             this.blocks.loadNewBlocks(newStack);
         }, 2000);
+        return true;
     }
 
     /** Title font size for a wheel of `count` slices, clamped to the widget's limits. */
