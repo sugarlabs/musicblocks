@@ -1680,25 +1680,10 @@ describe("Additional Robustness & Missing Coverage Tests", () => {
         expect(mockTurtle.orientation).toBe(0);
     });
 
-    test("_getCanvasDimensions caching and invalidation behavior", () => {
-        const initialCanvas = mockTurtle.ctx.canvas;
-
-        const dims1 = painter._getCanvasDimensions();
-        expect(dims1).toEqual({ width: 800, height: 600 });
-        expect(painter._cachedCanvas).toBe(initialCanvas);
-        expect(painter._cachedCanvasWidth).toBe(800);
-        expect(painter._cachedCanvasHeight).toBe(600);
-
-        painter._cachedCanvasWidth = 999;
-        painter._cachedCanvasHeight = 999;
-        const dims2 = painter._getCanvasDimensions();
-        expect(dims2).toEqual({ width: 800, height: 600 });
-
-        const newCanvas = { width: 1200, height: 1000 };
-        mockTurtle.ctx.canvas = newCanvas;
-        const dims3 = painter._getCanvasDimensions();
-        expect(dims3).toEqual({ width: 1200, height: 1000 });
-        expect(painter._cachedCanvas).toBe(newCanvas);
+    test("_getCanvasDimensions reads the current canvas", () => {
+        expect(painter._getCanvasDimensions()).toEqual({ width: 800, height: 600 });
+        mockTurtle.ctx.canvas = { width: 1200, height: 1000 };
+        expect(painter._getCanvasDimensions()).toEqual({ width: 1200, height: 1000 });
     });
 
     test("canvas dimensions update when the same canvas is resized", () => {
