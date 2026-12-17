@@ -1396,11 +1396,11 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = [450, 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C");
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C", "equal");
 
             tur.singer.lastNotePlayed = [460, 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenLastCalledWith("B♭", 4, "C");
+            expect(pitchToNumber).toHaveBeenLastCalledWith("B♭", 4, "C", "equal");
         });
 
         it("should read a Hertz note as its nearest pitch in fallback path", () => {
@@ -1413,7 +1413,7 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = [450, 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C");
+            expect(pitchToNumber).toHaveBeenLastCalledWith("A", 4, "C", "equal");
         });
     });
 
