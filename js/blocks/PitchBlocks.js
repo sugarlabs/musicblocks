@@ -2156,6 +2156,8 @@ function setupPitchBlocks(activity) {
                         logo.stopTurtle = true;
                         return;
                     }
+                    // The scale's own spelling, before the Pitch block's accidental.
+                    const scaleNote = note;
                     if (attr !== NATURAL) {
                         // A sharp on a flat note of the key, or a flat on a sharp
                         // one, cancels it (7♭ in G major is F, not F♯♭).
@@ -2186,6 +2188,9 @@ function setupPitchBlocks(activity) {
                     // in D chinese and C in C♯ algerian). Then the accidentals decide:
                     // D♭ is below D, so it is the D♭ just under the next D. Degree 1
                     // itself, even when altered (1♭), stays with the tonic's octave.
+                    // The scale's spelling is compared, not the altered note, so an
+                    // accidental on the degree never moves it to another octave
+                    // (0𝄪 in C♯ algerian is C𝄪4, like 0 is C4).
                     const accidentals = name => {
                         let offset = 0;
                         for (const ch of String(name).slice(1)) {
@@ -2200,7 +2205,7 @@ function setupPitchBlocks(activity) {
                     const noteLetter = NOTENAMES.indexOf(note.charAt(0).toUpperCase());
                     let order = noteLetter - refLetter;
                     if (order === 0 && sd !== 1) {
-                        order = accidentals(note) - accidentals(obj[0]);
+                        order = accidentals(scaleNote) - accidentals(obj[0]);
                     }
 
                     /** calculates changes in octave when crossing B */

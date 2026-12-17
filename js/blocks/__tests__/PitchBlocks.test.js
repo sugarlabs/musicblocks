@@ -1548,6 +1548,26 @@ describe("setupPitchBlocks", () => {
                     0,
                     10
                 );
+
+                // An accidental on the degree keeps the written C's octave: 0𝄪
+                // is C𝄪4, like 0 is C4. ("x" stands in for 𝄪 here, because the
+                // test globals spell a double sharp with the single-sharp sign.)
+                const origDoubleSharp = global.DOUBLESHARP;
+                global.DOUBLESHARP = "x";
+                try {
+                    global.keySignatureToMode.mockImplementationOnce(() => ["C#", "algerian"]);
+                    activity.blocks.blockList[20] = { name: "scaledegree2", value: "0x" };
+                    block.flow(["1", 4], logo, 0, 10);
+                    expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                        "Cx",
+                        4,
+                        0,
+                        0,
+                        10
+                    );
+                } finally {
+                    global.DOUBLESHARP = origDoubleSharp;
+                }
             } finally {
                 tur.singer.keySignature = origKey;
                 global.scaleDegreeToPitchMapping.mockReturnValue("C");
