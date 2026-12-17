@@ -220,12 +220,69 @@ describe("splash-screen", () => {
         expect(window.intervalId).toBeUndefined();
 
         window.stopSplashLoadingText();
+        expect(window.splashTimeoutId).toBeUndefined();
+        expect(jest.getTimerCount()).toBe(0);
         document.getElementById("loadingText").textContent = "Loading Complete!";
 
         jest.advanceTimersByTime(10000);
 
         expect(window.intervalId).toBeUndefined();
         expect(document.getElementById("loadingText").textContent).toBe("Loading Complete!");
+    });
+
+    test("stopSplashLoadingText clears an active interval and stops further text updates", () => {
+        global.LOADING_TEXTS = ["one", "two"];
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        jest.advanceTimersByTime(4500);
+        expect(window.intervalId).toBeDefined();
+        expect(document.getElementById("loadingText").textContent).toBe("one");
+
+        window.stopSplashLoadingText();
+        expect(window.intervalId).toBeUndefined();
+        expect(jest.getTimerCount()).toBe(0);
+
+        document.getElementById("loadingText").textContent = "Loading Complete!";
+        jest.advanceTimersByTime(10000);
+        expect(document.getElementById("loadingText").textContent).toBe("Loading Complete!");
+    });
+
+    test("skips scheduling splash timer when requirejs completes after stopping", () => {
+        let deferredCallback;
+        global.requirejs = jest.fn((deps, callback) => {
+            deferredCallback = callback;
+        });
+        window.requirejs = global.requirejs;
+        global.LOADING_TEXTS = ["one"];
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        window.stopSplashLoadingText();
+        deferredCallback(text => text);
+
+        expect(window.splashTimeoutId).toBeUndefined();
+        expect(window.intervalId).toBeUndefined();
+        expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test("stops active interval if #loadingText is removed from DOM", () => {
+        global.LOADING_TEXTS = ["one", "two"];
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        jest.advanceTimersByTime(4500);
+        expect(window.intervalId).toBeDefined();
+        expect(document.getElementById("loadingText").textContent).toBe("one");
+
+        document.getElementById("loadingText").remove();
+        jest.advanceTimersByTime(1500);
+
+        expect(window.intervalId).toBeUndefined();
+        expect(jest.getTimerCount()).toBe(0);
     });
 
     test("does not throw when #loading-media or #loadingText are missing from DOM", () => {
