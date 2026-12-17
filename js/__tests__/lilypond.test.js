@@ -53,6 +53,9 @@ global._ = jest.fn(str => str);
 global.last = jest.fn(array => array[array.length - 1]);
 global.getCurrentEDO = jest.fn(() => 12);
 global.plainUnwritableTuplets = require("../utils/musicutils-rhythm").plainUnwritableTuplets;
+const { PITCH_COLLECTIONS, PITCH_COLLECTION_ALIASES } = require("../utils/musicutils-constants");
+global.PITCH_COLLECTIONS = PITCH_COLLECTIONS;
+global.PITCH_COLLECTION_ALIASES = PITCH_COLLECTION_ALIASES;
 
 const { getLilypondHeader, processLilypondNotes, saveLilypondOutput } = require("../lilypond");
 const Notation = require("../notation");
@@ -592,14 +595,14 @@ describe("processLilypondNotes", () => {
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("r4 ");
     });
-    test("should process custom key modes (freygish) correctly", () => {
+    test("should process saved key modes correctly", () => {
         getScaleAndHalfSteps.mockReturnValueOnce([
             ["C", "D", "E", "F", "G", "A", "B"],
             ["", "♭", "", "", "", "♭", ""]
         ]);
         logo.notation.notationStaging[turtle] = ["key", "C", "myCustomMode"];
         processLilypondNotes(lilypond, logo, turtle);
-        expect(logo.notationNotes[turtle]).toContain("\\myCustomMode");
+        expect(logo.notationNotes[turtle]).toContain("\\key c #`((0 . ,NATURAL)");
     });
     test("should insert newline after 8 notes", () => {
         const notesArray = [];
@@ -1572,7 +1575,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
                 notationNotes: {},
                 notation: {
                     notationStaging: {
-                        0: ["key", "C", "freygish", [["C4"], 4, 0, null, 0, -1, false]]
+                        0: ["key", "C", "byzantine", [["C4"], 4, 0, null, 0, -1, false]]
                     },
                     notationDrumStaging: {}
                 },
@@ -1589,7 +1592,7 @@ describe("saveLilypondOutput - strict mode and staging preservation", () => {
         const bareSave = saveLilypondOutput;
         const result = bareSave(activity);
 
-        expect(result).toContain("freygish =");
+        expect(result).toContain("byzantine =");
         expect(global.freygish).toBeUndefined();
     });
 
@@ -1633,16 +1636,20 @@ describe("processLilypondNotes - custom modes in any key", () => {
     const { getScaleAndHalfSteps: realScaleAndHalfSteps } = jest.requireActual(
         "../utils/musicutils-pitchscale"
     );
-    const { NOTESSHARP } = jest.requireActual("../utils/musicutils-constants");
+    const { NOTESSHARP, NOTENAMES, NOTESTEP } = jest.requireActual("../utils/musicutils-constants");
 
     beforeEach(() => {
         getScaleAndHalfSteps.mockImplementation(realScaleAndHalfSteps);
         global.NOTESSHARP = NOTESSHARP;
+        global.NOTENAMES = NOTENAMES;
+        global.NOTESTEP = NOTESTEP;
     });
 
     afterEach(() => {
         getScaleAndHalfSteps.mockReset();
         delete global.NOTESSHARP;
+        delete global.NOTENAMES;
+        delete global.NOTESTEP;
     });
 
     const exportKey = (key, mode) => {
@@ -1672,13 +1679,74 @@ describe("processLilypondNotes - custom modes in any key", () => {
         );
     });
 
+    it.each([
+        [
+            "hungarian",
+            "hungarian = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+        ],
+        [
+            "romanian minor",
+            "romanian_minor = #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,SHARP) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+        ],
+        [
+            "enigmatic",
+            "enigmatic = #`((0 . ,NATURAL) (1 . ,FLAT) (2 . ,NATURAL) (3 . ,SHARP) (4 . ,SHARP) (5 . ,SHARP) (6 . ,NATURAL) )"
+        ]
+    ])("spells %s with one letter a step where flats and sharps repeat one", (mode, definition) => {
+        const { notes, modes } = exportKey("D", mode);
+        expect(notes).toContain("\\key d \\" + mode.replace(/ /g, "_"));
+        expect(modes).toContain(definition);
+    });
+
+    it.each(["major", "hungarian"])("clears a %s key before a mode that has no key", mode => {
+        const logo = {
+            notationNotes: { 0: "" },
+            notation: {
+                notationStaging: {
+                    0: ["key", "D", mode, "key", "C", "bebop", "key", "D", "bebop"]
+                }
+            },
+            synth: { inTemperament: "equal" }
+        };
+        processLilypondNotes({ freygish: "" }, logo, "0");
+        // Once: after that there is no key left to clear.
+        expect(logo.notationNotes["0"].match(/\\key .*/g)).toEqual([
+            "\\key d \\" + mode,
+            "\\key c \\major"
+        ]);
+    });
+
+    it("leaves out the key of a mode that has more than seven notes", () => {
+        const { notes, modes } = exportKey("C", "bebop");
+        expect(notes).not.toContain("\\key");
+        expect(modes).toBe("");
+    });
+
+    it.each([
+        // C D♭ D E♭ E F G: E would be D, two semitones from its letter.
+        ["a step two semitones from its letter", [1, 1, 1, 1, 1, 2, 5]],
+        // A 24-EDO mode whose last note lands on the octave in 12-EDO.
+        ["its last note on the octave", [4, 4, 2, 4, 4, 5, 1]]
+    ])("leaves out the key of a seven-note mode with %s", (_, pattern) => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["seven steps"] = pattern;
+        try {
+            const { notes, modes } = exportKey("C", "seven steps");
+            expect(notes).not.toContain("\\key");
+            expect(modes).toBe("");
+        } finally {
+            delete MUSICALMODES["seven steps"];
+        }
+    });
+
     it("defines a custom mode the same way whatever the key", () => {
         for (const mode of [
             "harmonic minor",
             "natural minor",
             "minor pentatonic",
             "whole tone",
-            "chinese"
+            "chinese",
+            "hungarian"
         ]) {
             const onC = exportKey("C", mode).modes;
             for (const key of ["F♯", "C♯", "G♯", "D♯", "A♯", "B♭", "G"]) {
@@ -1698,6 +1766,40 @@ describe("processLilypondNotes - custom modes in any key", () => {
             expect(modes).toBe("");
         } finally {
             delete MUSICALMODES["quarter tone"];
+        }
+    });
+
+    it("writes the steps of a saved mode in its key, whatever its name", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        const dorian =
+            "#`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )";
+        // "meter" is a name the header defines.
+        for (const name of ["my mode 1", "my-mode!", "meter"]) {
+            MUSICALMODES[name] = [2, 1, 2, 2, 2, 1, 2];
+            try {
+                const { notes, modes } = exportKey("D", name);
+                expect(notes).toContain(" \\key d " + dorian + "\n");
+                expect(modes).toBe("");
+            } finally {
+                delete MUSICALMODES[name];
+            }
+        }
+    });
+
+    it("keeps saved modes apart when their names differ only by an underscore", () => {
+        const { MUSICALMODES } = jest.requireActual("../utils/musicutils-modecore");
+        MUSICALMODES["my mode"] = [2, 2, 1, 2, 2, 1, 2];
+        MUSICALMODES["my_mode"] = [2, 1, 2, 2, 1, 3, 1];
+        try {
+            expect(exportKey("C", "my mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,NATURAL) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,NATURAL) (6 . ,FLAT) )"
+            );
+            expect(exportKey("C", "my_mode").notes).toContain(
+                "\\key c #`((0 . ,NATURAL) (1 . ,NATURAL) (2 . ,FLAT) (3 . ,NATURAL) (4 . ,NATURAL) (5 . ,FLAT) (6 . ,NATURAL) )"
+            );
+        } finally {
+            delete MUSICALMODES["my mode"];
+            delete MUSICALMODES["my_mode"];
         }
     });
 });
