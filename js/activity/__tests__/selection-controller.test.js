@@ -724,6 +724,35 @@ describe("_create2Ddrag", () => {
             jest.useRealTimers();
         });
 
+        test("discards the pending frame when dragging stopped before mouseup", () => {
+            jest.useFakeTimers();
+            try {
+                const activity = makeActivity();
+                const sc = setupSelectionController(activity);
+                activity._create2Ddrag();
+                sc.isSelecting = true;
+                activity._createDrag({ clientX: 10, clientY: 10 });
+                activity._listeners.mousemove[0]({ clientX: 50, clientY: 50 });
+                expect(sc._dragSelectRafPending).toBe(true);
+
+                sc.isDragging = false;
+                activity._listeners.mouseup[0]({});
+                expect(sc._dragSelectRafPending).toBe(false);
+
+                // Start the next drag before the old frame fires.
+                activity._createDrag({ clientX: 60, clientY: 60 });
+                jest.runOnlyPendingTimers();
+                expect(activity.blocks.setSelectedBlocks).not.toHaveBeenCalled();
+                expect(sc.selectionArea.style.display).toBe("none");
+
+                activity._listeners.mousemove[0]({ clientX: 90, clientY: 90 });
+                jest.runOnlyPendingTimers();
+                expect(activity.blocks.setSelectedBlocks).toHaveBeenCalledTimes(1);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         test("is a no-op when not in selecting mode", () => {
             const activity = makeActivity();
             setupSelectionController(activity);
