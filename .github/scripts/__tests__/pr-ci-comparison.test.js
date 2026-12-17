@@ -17,7 +17,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-const { execFileSync } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -28,7 +27,8 @@ const {
     computeErrorFingerprint,
     buildJestFailureManifest,
     parseManifest,
-    compareManifests
+    compareManifests,
+    runCli
 } = require("../pr-ci-comparison");
 
 describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
@@ -54,6 +54,14 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                     "/home/runner/work/musicblocks/musicblocks"
                 )
             ).toBe("js/__tests__/blocks.test.js");
+
+            expect(normalizeTestFilePath("/outside/planet/js/__tests__/sync.test.js", "/ws")).toBe(
+                "planet/js/__tests__/sync.test.js"
+            );
+
+            expect(normalizeTestFilePath("/outside/js/__tests__/sync.test.js", "/ws")).toBe(
+                "js/__tests__/sync.test.js"
+            );
 
             expect(normalizeTestFilePath("")).toBe("unknown-test-file");
         });
@@ -126,17 +134,36 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             const manifest = buildJestFailureManifest(raw, { workspaceRoot: "/ws", sha: "abc123" });
             const serialized = JSON.stringify(manifest);
 
+            const passKey = JSON.stringify([
+                "assertion",
+                "js/__tests__/a.test.js",
+                ["A"],
+                "passes"
+            ]);
+            const skipKey = JSON.stringify([
+                "assertion",
+                "js/__tests__/a.test.js",
+                ["A"],
+                "skipped one"
+            ]);
+            const failKey = JSON.stringify([
+                "assertion",
+                "js/__tests__/a.test.js",
+                ["A", "nested"],
+                "fails here"
+            ]);
+            const suiteErrKey = JSON.stringify(["suite_error", "js/__tests__/crashed.test.js"]);
+
             expect(serialized).not.toContain("at Object.<anonymous>");
             expect(manifest.schemaVersion).toBe(2);
             expect(manifest.sha).toBe("abc123");
             expect(manifest.executedFiles).toEqual(["js/__tests__/a.test.js"]);
-            expect(manifest.skipped).toEqual(["jest :: js/__tests__/a.test.js :: A > skipped one"]);
-            expect(manifest.passedHashes).toEqual([
-                hashId("jest :: js/__tests__/a.test.js :: A > passes")
-            ]);
+            expect(manifest.skipped).toEqual([skipKey]);
+            expect(manifest.passedHashes).toEqual([hashId(passKey)]);
             expect(manifest.failures).toEqual([
                 {
                     id: "jest :: js/__tests__/a.test.js :: A > nested > fails here",
+                    key: failKey,
                     job: "Jest",
                     file: "js/__tests__/a.test.js",
                     title: "A > nested > fails here",
@@ -145,6 +172,7 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 },
                 {
                     id: "jest :: js/__tests__/crashed.test.js :: [suite error]",
+                    key: suiteErrKey,
                     job: "Jest",
                     file: "js/__tests__/crashed.test.js",
                     title: "[suite error]",
@@ -164,6 +192,46 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 executedFiles: manifest.executedFiles,
                 passedHashes: manifest.passedHashes
             });
+        });
+
+        test("keeps structured identities distinct when display titles or [suite error] collide", () => {
+            const manifest = buildJestFailureManifest(
+                {
+                    numTotalTests: 3,
+                    numPassedTests: 0,
+                    numFailedTests: 3,
+                    testResults: [
+                        {
+                            name: "/ws/js/__tests__/collide.test.js",
+                            status: "failed",
+                            assertionResults: [
+                                {
+                                    ancestorTitles: ["a"],
+                                    title: "b > c",
+                                    status: "failed",
+                                    failureMessages: ["Error: one"]
+                                },
+                                {
+                                    ancestorTitles: ["a > b"],
+                                    title: "c",
+                                    status: "failed",
+                                    failureMessages: ["Error: two"]
+                                },
+                                {
+                                    ancestorTitles: [],
+                                    title: "[suite error]",
+                                    status: "failed",
+                                    failureMessages: ["Error: assertion named suite error"]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                { workspaceRoot: "/ws" }
+            );
+
+            expect(manifest.failures).toHaveLength(3);
+            expect(new Set(manifest.failures.map(item => item.key)).size).toBe(3);
         });
 
         test("parseManifest rejects invalid payloads", () => {
@@ -279,6 +347,43 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
                 })
             ]);
         });
+
+        test("requires execution/pass metadata before marking baseline Jest failures fixed", () => {
+            const master = {
+                failures: [
+                    {
+                        id: "jest :: js/a.test.js :: t1",
+                        file: "js/a.test.js",
+                        kind: "assertion"
+                    },
+                    {
+                        id: "jest :: js/b.test.js :: [suite error]",
+                        file: "js/b.test.js",
+                        kind: "suite_error"
+                    },
+                    {
+                        id: "job :: Cypress E2E",
+                        file: "",
+                        kind: "job"
+                    }
+                ]
+            };
+
+            const incompletePr = parseManifest('{"failures":[]}');
+            const diff = compareManifests(master, incompletePr);
+
+            expect(diff.fixed.map(x => x.id)).toEqual(["job :: Cypress E2E"]);
+            expect(diff.inconclusive).toEqual([
+                expect.objectContaining({
+                    id: "jest :: js/a.test.js :: t1",
+                    reason: "missing_execution_evidence"
+                }),
+                expect.objectContaining({
+                    id: "jest :: js/b.test.js :: [suite error]",
+                    reason: "missing_execution_evidence"
+                })
+            ]);
+        });
     });
 
     describe("CLI --build-manifest", () => {
@@ -310,21 +415,16 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             );
 
             try {
-                execFileSync(
-                    process.execPath,
-                    [
-                        path.resolve(__dirname, "../pr-ci-comparison.js"),
-                        "--build-manifest",
-                        inputPath,
-                        outputPath
-                    ],
-                    {
-                        env: { ...process.env, GITHUB_WORKSPACE: tmpDir, GITHUB_SHA: "deadbeef" }
-                    }
-                );
+                expect(
+                    runCli(["--build-manifest", inputPath, outputPath], {
+                        GITHUB_WORKSPACE: tmpDir,
+                        GITHUB_SHA: "deadbeef"
+                    })
+                ).toBe(true);
                 const written = JSON.parse(fs.readFileSync(outputPath, "utf8"));
                 expect(written.sha).toBe("deadbeef");
                 expect(written.failures[0].id).toBe("jest :: js/__tests__/sample.test.js :: fails");
+                expect(() => runCli(["--build-manifest", inputPath])).toThrow(/Usage:/);
             } finally {
                 fs.rmSync(tmpDir, { recursive: true, force: true });
             }

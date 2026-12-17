@@ -236,7 +236,7 @@ jobs:
             # There is no fixed coverage minimum here. coverage-delta.yml fails the
             # pull request if coverage drops by more than 0.1 percentage points.
             - name: Run Jest with coverage
-              run: npm test -- --coverage --ci --json --outputFile=${{ runner.temp }}/jest-results.json
+              run: npm test -- --coverage --ci --json --outputFile="${{ runner.temp }}/jest-results.json"
 
             - name: Build compact Jest failure manifest
               if: always()

@@ -59,14 +59,20 @@ function normalizeTestFilePath(filePath, workspaceRoot) {
         }
     }
 
+    // Pick the earliest matching repository root boundary so nested paths like
+    // `/outside/planet/js/__tests__/a.test.js` keep `planet/` instead of matching `js/` first.
+    let earliestIdx = -1;
     for (const rootDir of KNOWN_ROOT_DIRS) {
-        const idx = posixFile.indexOf(`/${rootDir}`);
-        if (idx !== -1) {
-            return posixFile.slice(idx + 1);
-        }
         if (posixFile.startsWith(rootDir)) {
             return posixFile;
         }
+        const idx = posixFile.indexOf(`/${rootDir}`);
+        if (idx !== -1 && (earliestIdx === -1 || idx < earliestIdx)) {
+            earliestIdx = idx;
+        }
+    }
+    if (earliestIdx !== -1) {
+        return posixFile.slice(earliestIdx + 1);
     }
 
     return posixFile.replace(/^\.\//, "");
@@ -134,6 +140,19 @@ function buildAssertionTitle(assertion) {
     return titleParts.length > 0 ? titleParts.join(" > ") : assertion.fullName || "(unnamed test)";
 }
 
+// Keep structured parts for identity so titles containing " > " or "[suite error]" cannot collide,
+// while preserving the readable `id` for PR comments and cross-PR manifest schema compatibility.
+function buildAssertionIdentity(file, assertion) {
+    const ancestors = Array.isArray(assertion.ancestorTitles)
+        ? assertion.ancestorTitles.filter(Boolean)
+        : [];
+    const rawTitle =
+        typeof assertion.title === "string" && assertion.title.length > 0
+            ? assertion.title
+            : assertion.fullName || "(unnamed test)";
+    return JSON.stringify(["assertion", file, ancestors, rawTitle]);
+}
+
 /**
  * Compacts raw Jest `--json` output into a small failure manifest with normalized paths.
  * Strips stack traces (`failureMessages`) while recording stable error fingerprints,
@@ -170,26 +189,27 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
             }
             const title = buildAssertionTitle(assertion);
             const id = `jest :: ${file} :: ${title}`;
+            const key = buildAssertionIdentity(file, assertion);
 
             if (assertion.status === "failed") {
                 suiteFailedCount += 1;
                 suiteRanAssertion = true;
-                if (!seen.has(id)) {
+                if (!seen.has(key)) {
                     const errorFingerprint = computeErrorFingerprint(
                         assertion.failureMessages,
                         workspaceRoot
                     );
-                    const item = { id, job: "Jest", file, title, kind: "assertion" };
+                    const item = { id, key, job: "Jest", file, title, kind: "assertion" };
                     if (errorFingerprint) {
                         item.errorFingerprint = errorFingerprint;
                     }
-                    seen.set(id, item);
+                    seen.set(key, item);
                 }
             } else if (assertion.status === "passed") {
                 suiteRanAssertion = true;
-                passedHashSet.add(hashId(id));
+                passedHashSet.add(hashId(key));
             } else if (SKIPPED_STATUSES.has(assertion.status)) {
-                skippedSet.add(id);
+                skippedSet.add(key);
             }
         }
 
@@ -198,21 +218,24 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
         if (suite.status === "failed" && suiteFailedCount === 0) {
             const title = "[suite error]";
             const id = `jest :: ${file} :: ${title}`;
+            const key = JSON.stringify(["suite_error", file]);
             suiteErrorFileSet.add(file);
-            if (!seen.has(id)) {
+            if (!seen.has(key)) {
                 const errorFingerprint = computeErrorFingerprint(suite.message, workspaceRoot);
-                const item = { id, job: "Jest", file, title, kind: "suite_error" };
+                const item = { id, key, job: "Jest", file, title, kind: "suite_error" };
                 if (errorFingerprint) {
                     item.errorFingerprint = errorFingerprint;
                 }
-                seen.set(id, item);
+                seen.set(key, item);
             }
         } else if (suiteRanAssertion) {
             executedFileSet.add(file);
         }
     }
 
-    const failures = Array.from(seen.values()).sort((a, b) => a.id.localeCompare(b.id));
+    const failures = Array.from(seen.values()).sort(
+        (a, b) => a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "")
+    );
 
     return {
         schemaVersion: 2,
@@ -259,6 +282,9 @@ function parseManifest(rawJson) {
             title: typeof item.title === "string" ? item.title : item.id,
             kind: item.kind || "assertion"
         };
+        if (typeof item.key === "string" && item.key.length > 0) {
+            entry.key = item.key;
+        }
         if (typeof item.errorFingerprint === "string" && item.errorFingerprint.length > 0) {
             entry.errorFingerprint = item.errorFingerprint;
         }
@@ -283,6 +309,10 @@ function parseManifest(rawJson) {
     return result;
 }
 
+function getItemKey(item) {
+    return typeof item.key === "string" && item.key.length > 0 ? item.key : item.id;
+}
+
 /**
  * Compares baseline `master` and PR failure manifests.
  * Distinguishes genuinely fixed tests from skipped, deleted, or suite-error-blocked
@@ -294,10 +324,10 @@ function parseManifest(rawJson) {
  */
 function compareManifests(masterManifest, prManifest) {
     const masterMap = new Map(
-        ((masterManifest && masterManifest.failures) || []).map(item => [item.id, item])
+        ((masterManifest && masterManifest.failures) || []).map(item => [getItemKey(item), item])
     );
     const prFailures = (prManifest && prManifest.failures) || [];
-    const prMap = new Map(prFailures.map(item => [item.id, item]));
+    const prMap = new Map(prFailures.map(item => [getItemKey(item), item]));
 
     const prSkippedSet = new Set(
         Array.isArray(prManifest && prManifest.skipped) ? prManifest.skipped : []
@@ -315,9 +345,9 @@ function compareManifests(masterManifest, prManifest) {
     const fixed = [];
     const inconclusive = [];
 
-    for (const [id, prItem] of prMap.entries()) {
-        if (masterMap.has(id)) {
-            const masterItem = masterMap.get(id);
+    for (const [key, prItem] of prMap.entries()) {
+        if (masterMap.has(key)) {
+            const masterItem = masterMap.get(key);
             const errorChanged = Boolean(
                 masterItem.errorFingerprint &&
                 prItem.errorFingerprint &&
@@ -329,26 +359,30 @@ function compareManifests(masterManifest, prManifest) {
         }
     }
 
-    // Any master failure missing from PR failures is only "fixed" if we know it actually ran and passed.
-    // If it was skipped, deleted, or blocked by a suite crash, mark it "inconclusive" instead.
-    for (const [id, masterItem] of masterMap.entries()) {
-        if (prMap.has(id)) {
+    // Any master failure missing from PR failures is only "fixed" if we have execution/pass evidence
+    // proving it actually ran and passed. Missing evidence, skips, deletions, or suite crashes are "inconclusive".
+    for (const [key, masterItem] of masterMap.entries()) {
+        if (prMap.has(key)) {
             continue;
         }
-        if (prSkippedSet.has(id)) {
+        if (prSkippedSet.has(key) || prSkippedSet.has(masterItem.id)) {
             inconclusive.push({ ...masterItem, reason: "skipped" });
         } else if (masterItem.file && prSuiteErrorFiles.has(masterItem.file)) {
             inconclusive.push({ ...masterItem, reason: "suite_error" });
         } else if (masterItem.kind === "suite_error") {
-            if (hasExecutedFiles && !prExecutedFiles.has(masterItem.file)) {
+            if (!hasExecutedFiles) {
+                inconclusive.push({ ...masterItem, reason: "missing_execution_evidence" });
+            } else if (!prExecutedFiles.has(masterItem.file)) {
                 inconclusive.push({ ...masterItem, reason: "file_not_run" });
             } else {
                 fixed.push(masterItem);
             }
-        } else if (masterItem.kind !== "job") {
-            if (hasExecutedFiles && !prExecutedFiles.has(masterItem.file)) {
+        } else if (masterItem.kind === "assertion" || !masterItem.kind) {
+            if (!hasExecutedFiles || !hasPassedHashes) {
+                inconclusive.push({ ...masterItem, reason: "missing_execution_evidence" });
+            } else if (!prExecutedFiles.has(masterItem.file)) {
                 inconclusive.push({ ...masterItem, reason: "file_not_run" });
-            } else if (hasPassedHashes && !prPassedHashes.has(hashId(id))) {
+            } else if (!prPassedHashes.has(hashId(key))) {
                 inconclusive.push({ ...masterItem, reason: "test_not_found" });
             } else {
                 fixed.push(masterItem);
@@ -358,30 +392,47 @@ function compareManifests(masterManifest, prManifest) {
         }
     }
 
-    const byId = (a, b) => a.id.localeCompare(b.id);
-    existing.sort(byId);
-    newFailures.sort(byId);
-    fixed.sort(byId);
-    inconclusive.sort(byId);
+    const byIdentity = (a, b) =>
+        a.id.localeCompare(b.id) || (a.key || "").localeCompare(b.key || "");
+    existing.sort(byIdentity);
+    newFailures.sort(byIdentity);
+    fixed.sort(byIdentity);
+    inconclusive.sort(byIdentity);
 
     return { existing, newFailures, fixed, inconclusive };
 }
 
+/**
+ * CLI runner for `--build-manifest <input> <output>`.
+ *
+ * @param {Array<string>} [args] - CLI arguments.
+ * @param {Object} [env] - Environment variables.
+ * @returns {boolean} True if `--build-manifest` ran.
+ */
+function runCli(args = process.argv.slice(2), env = process.env) {
+    if (args[0] !== "--build-manifest") {
+        return false;
+    }
+    const inputPath = args[1];
+    const outputPath = args[2];
+    if (!inputPath || !outputPath) {
+        throw new Error("Usage: node pr-ci-comparison.js --build-manifest <input> <output>");
+    }
+    const raw = JSON.parse(fs.readFileSync(inputPath, "utf8"));
+    const manifest = buildJestFailureManifest(raw, {
+        workspaceRoot: env.GITHUB_WORKSPACE || process.cwd(),
+        sha: env.GITHUB_SHA || null
+    });
+    fs.writeFileSync(outputPath, JSON.stringify(manifest));
+    return true;
+}
+
 if (require.main === module) {
-    const args = process.argv.slice(2);
-    if (args[0] === "--build-manifest") {
-        const inputPath = args[1];
-        const outputPath = args[2];
-        if (!inputPath || !outputPath) {
-            console.error("Usage: node pr-ci-comparison.js --build-manifest <input> <output>");
-            process.exit(1);
-        }
-        const raw = JSON.parse(fs.readFileSync(inputPath, "utf8"));
-        const manifest = buildJestFailureManifest(raw, {
-            workspaceRoot: process.env.GITHUB_WORKSPACE || process.cwd(),
-            sha: process.env.GITHUB_SHA || null
-        });
-        fs.writeFileSync(outputPath, JSON.stringify(manifest));
+    try {
+        runCli();
+    } catch (err) {
+        console.error(err.message);
+        process.exit(1);
     }
 }
 
@@ -393,5 +444,6 @@ module.exports = {
     computeErrorFingerprint,
     buildJestFailureManifest,
     parseManifest,
-    compareManifests
+    compareManifests,
+    runCli
 };
