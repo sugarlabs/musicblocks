@@ -472,25 +472,29 @@ describe("SamplerFiles", () => {
         try {
             const widget = makeWidget();
             widget.activity = {};
-            global.activity = { textMsg: jest.fn() };
+            const globalTextMsg = jest.fn();
+            global.activity = { textMsg: globalTextMsg };
 
             widget.displayRecordingStartMessage();
             widget.displayRecordingStopMessage();
 
-            expect(global.activity.textMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
-            expect(global.activity.textMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+            expect(globalTextMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
+            expect(globalTextMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
 
             global.activity = {};
             expect(() => {
                 widget.displayRecordingStartMessage();
                 widget.displayRecordingStopMessage();
             }).not.toThrow();
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
 
             delete global.activity;
             expect(() => {
                 widget.displayRecordingStartMessage();
                 widget.displayRecordingStopMessage();
             }).not.toThrow();
+            expect(globalTextMsg).toHaveBeenCalledTimes(2);
         } finally {
             global.activity = originalGlobalActivity;
         }
