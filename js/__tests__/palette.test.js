@@ -1381,10 +1381,30 @@ describe("Palettes Class", () => {
                 customLiterallyNamedbox
             ];
             palette.model.blocks = [
-                { blkname: "namedbox", modname: "namedbox", label: "box" },
-                { blkname: "storein2", modname: "store in2 score", label: "store in score" },
-                { blkname: "namedbox", modname: "score", label: "score" },
-                { blkname: "namedbox", modname: "namedbox", label: "namedbox" }
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: builtInNamedbox
+                },
+                {
+                    blkname: "storein2",
+                    modname: "store in2 score",
+                    label: "store in score",
+                    protoblock: customStorein2
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "score",
+                    label: "score",
+                    protoblock: customNamedbox
+                },
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: customLiterallyNamedbox
+                }
             ];
 
             palette.remove(customStorein2, "score");
@@ -1393,7 +1413,12 @@ describe("Palettes Class", () => {
 
             expect(palette.protoList).toEqual([builtInNamedbox]);
             expect(palette.model.blocks).toEqual([
-                { blkname: "namedbox", modname: "namedbox", label: "box" }
+                {
+                    blkname: "namedbox",
+                    modname: "namedbox",
+                    label: "box",
+                    protoblock: builtInNamedbox
+                }
             ]);
         });
 

@@ -418,9 +418,20 @@ describe("TrashController.restoreTrashById", () => {
         const storeNum = makeBlock({ name: "storein", connections: ["s2", "numId", null, null] });
         const num = makeBlock({ name: "number", connections: ["storeNumId"] });
         num.value = 0;
+        const storeBox1 = makeBlock({
+            name: "storein",
+            connections: ["numId", "box1TxtId", null, null]
+        });
+        const box1Txt = makeBlock({ name: "text", connections: ["storeBox1Id"] });
+        box1Txt.value = "box1";
+        const storeMissingConn = makeBlock({
+            name: "storein",
+            connections: ["storeBox1Id", null, null, null]
+        });
         const storein2 = { ...makeBlock({ name: "storein2" }), privateData: "score" };
         const namedboxDup = { ...makeBlock({ name: "namedbox" }), privateData: "score" };
-        const builtInBox1 = { ...makeBlock({ name: "namedbox" }), privateData: "box1" };
+        const builtInBox2Macro = { ...makeBlock({ name: "namedbox" }), privateData: "box2" };
+        const nullPrivateDataBox = { ...makeBlock({ name: "namedbox" }), privateData: null };
         const unsafeBox = { ...makeBlock({ name: "namedbox" }), privateData: "__proto__" };
         const emptyBox = { ...makeBlock({ name: "namedbox" }), privateData: "" };
 
@@ -430,9 +441,13 @@ describe("TrashController.restoreTrashById", () => {
             txtId: txt,
             storeNumId: storeNum,
             numId: num,
+            storeBox1Id: storeBox1,
+            box1TxtId: box1Txt,
+            storeMissingId: storeMissingConn,
             s2: storein2,
             nb1: namedboxDup,
-            nbBuiltIn: builtInBox1,
+            nbBuiltIn2: builtInBox2Macro,
+            nbNull: nullPrivateDataBox,
             nbUnsafe: unsafeBox,
             nbEmpty: emptyBox
         });
@@ -444,9 +459,13 @@ describe("TrashController.restoreTrashById", () => {
                 "txtId",
                 "storeNumId",
                 "numId",
+                "storeBox1Id",
+                "box1TxtId",
+                "storeMissingId",
                 "s2",
                 "nb1",
-                "nbBuiltIn",
+                "nbBuiltIn2",
+                "nbNull",
                 "nbUnsafe",
                 "nbEmpty"
             ];
@@ -455,14 +474,16 @@ describe("TrashController.restoreTrashById", () => {
         const controller = new TrashController(activity);
         controller.restoreTrashById("startId");
 
-        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(4);
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledTimes(5);
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("counter");
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("box1");
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("score");
         expect(activity.blocks.newStorein2Block).toHaveBeenCalledWith("");
-        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(4);
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledTimes(5);
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("counter");
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
+        expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("box1");
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
         expect(activity.blocks.newNamedboxBlock).toHaveBeenCalledWith("");
         expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
