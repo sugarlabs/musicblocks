@@ -480,6 +480,12 @@ describe("SamplerFiles", () => {
             expect(global.activity.textMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
             expect(global.activity.textMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
 
+            global.activity = {};
+            expect(() => {
+                widget.displayRecordingStartMessage();
+                widget.displayRecordingStopMessage();
+            }).not.toThrow();
+
             delete global.activity;
             expect(() => {
                 widget.displayRecordingStartMessage();
