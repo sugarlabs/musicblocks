@@ -156,7 +156,7 @@ class JSGenerate {
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push(["box", arg.privateData]);
+                                args.push(["box", String(arg.privateData)]);
                             } else {
                                 args.push(arg.value);
                             }
@@ -270,6 +270,13 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
+                    } else if (
+                        Array.isArray(arg) &&
+                        ((arg[0] === "bool" && typeof arg[1] === "boolean") ||
+                            (arg[0] === "box" && typeof arg[1] === "string"))
+                    ) {
+                        // Tagged scalar from ParseArg, not a nested arg list.
+                        str += arg[0] + "(" + arg[1] + ")";
                     } else if (typeof arg === "object") {
                         str += arg[0] + PrintArgs(arg[1]);
                     } else {
