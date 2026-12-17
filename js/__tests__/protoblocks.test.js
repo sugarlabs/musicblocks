@@ -1062,5 +1062,16 @@ describe("BaseBlock.formBlock", () => {
             expect(lastMockSvgInstance.basicClamp).toHaveBeenCalled();
             mockSvgDocks = [[0, 0]];
         });
+
+        it("preserves expandY2=4 for zero-arg booleanout blocks (True/False)", () => {
+            const block = form({
+                name: "boolean",
+                flows: { left: true, type: "value" },
+                outType: "booleanout"
+            });
+            block.generator();
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(60, 0, 0, 4);
+            expect(lastMockSvgInstance.booleanNot).toHaveBeenCalledWith(true);
+        });
     });
 });

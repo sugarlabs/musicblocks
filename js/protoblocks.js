@@ -1776,7 +1776,9 @@ class BaseBlock extends ProtoBlock {
                 const ey2 =
                     this.style === "twoarg" && arguments[1]
                         ? ((arguments[1] - 1) * STANDARDBLOCKHEIGHT) / 2
-                        : 0;
+                        : this._style.outType === "booleanout" && !this._style.args
+                          ? 4
+                          : 0;
                 svg.setExpand(pad + this.extraWidth, ey1, 0, ey2);
             } else {
                 for (let i = 0; i < arguments.length; i++) {
