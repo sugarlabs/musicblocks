@@ -27,9 +27,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (!persistentNotification) {
             persistentNotification = document.createElement("div");
             persistentNotification.id = "persistentNotification";
-            var msg =
-                "Play only mode enabled. For full Music Blocks experience, use a larger display.";
-            persistentNotification.textContent = typeof _ === "function" ? _(msg) : msg;
+            persistentNotification.textContent =
+                typeof _ === "function"
+                    ? _(
+                          "Play only mode enabled. For full Music Blocks experience, use a larger display."
+                      )
+                    : "Play only mode enabled. For full Music Blocks experience, use a larger display.";
             document.body.appendChild(persistentNotification);
         }
     }
