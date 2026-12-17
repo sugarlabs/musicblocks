@@ -854,6 +854,35 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
     });
 
+    test("restores the matching offline draft when messages are identical", async () => {
+        const projectData = [["correct-block"]];
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [
+                { draftId: "other", message: "Test", projectData: [["wrong-block"]] },
+                { draftId: "target", message: "Test", projectData }
+            ]
+        });
+
+        await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });
+
+        expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(projectData);
+        const key = gitDropdown._projectKey("mbGitCurrentDraftId");
+        expect(localStorage.getItem(key)).toBe("target");
+    });
+
+    test("keeps the project intact when the requested offline draft is missing", async () => {
+        jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
+        jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
+            data: [{ draftId: "other", message: "Test", projectData: [["wrong-block"]] }]
+        });
+
+        await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });
+
+        expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+    });
+
     // ── 5. Open Project Binding ─────────────────────────────────────────────
     describe("Time Travel path", () => {
         // A fake panel: stops stacked 100px tall (or the given heights) with a
