@@ -421,6 +421,49 @@ describe("FlowBlocks integration", () => {
         expect(logo.connectionStoreLock).toBe(false);
     });
 
+    test.each([2, 3])("Duplicate %i keeps E disconnected until the outer exit", factor => {
+        const { Logo } = require("../../logo");
+        const tur = activity.turtles.ithTurtle(0);
+        const blocks = {
+            0: { name: "duplicatenotes", connections: [null, null, 1, 4] },
+            1: { name: "note", connections: [0, 2] },
+            2: { name: "if", connections: [1, null, null, 3] },
+            3: { name: "note", connections: [2, null] },
+            4: { name: "hidden", connections: [0, null] }
+        };
+        activity.blocks.blockList = blocks;
+        activity.blocks.findBottomBlock.mockReturnValueOnce(3).mockReturnValue(1);
+        logo.turtles = activity.turtles;
+        logo.blockList = blocks;
+        logo.deps = { utils: { last } };
+        logo.constructListenerName.mockImplementation(Logo.constructListenerName);
+        logo.setDispatchBlock.mockImplementation(Logo.prototype.setDispatchBlock.bind(logo));
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+            listeners[name] = fn;
+        });
+        const stage = { dispatchEvent: name => listeners[name]() };
+        const duplicate = getBlock("duplicatenotes");
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        duplicate.flow([factor, 1], logo, 0, 0, []);
+        const signals = tur.endOfClampSignals[4];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(1);
+        expect(tur.singer.duplicateFactor).toBe(factor);
+        // E is already queued. Reconnecting the if block would play it again.
+        expect(blocks[2].connections[3]).toBeNull();
+        expect(tur.queue.filter(item => item.blk === 3).map(item => item.count)).toEqual([
+            factor,
+            factor
+        ]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(signals).toHaveLength(0);
+        expect(blocks[2].connections[3]).toBe(3);
+        expect(tur.singer.duplicateFactor).toBe(1);
+    });
+
     test.each([1, 2, 3])(
         "DuplicateBlock handles recursive completion with outer factor %i",
         outerFactor => {
