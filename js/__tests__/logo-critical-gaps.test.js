@@ -1350,4 +1350,40 @@ describe("runCalculation + doBreak frame boundary isolation (real interpreter)",
         expect(turtle.calculationBoundaries).toEqual([]);
         expect(turtle.calculating).toBe(0);
     });
+
+    test("Scenario 6: terminal Break inside Calculate (no trailing Return) preserves caller Repeat and pending blocks", () => {
+        const log = [];
+        const recordProto = {
+            args: 1,
+            dockTypes: [null, "anyin"],
+            flow: args => {
+                log.push(args[0]);
+            }
+        };
+        const breakProto = flowBlocks.break;
+        const repeatProto = flowBlocks.repeat;
+        const calcProto = actionBlocks.calc;
+
+        // Caller: repeat(3) { record(calc("act")) } -> next: record("after_outer")
+        // Action "act": terminal break (nextFlow = null, no trailing Return)
+        const blockList = [
+            makeBlock("repeat", repeatProto, [null, 1, 2, 5]), // 0: outer repeat(3)
+            makeBlock("number", valueProto, [0], 3, true), // 1
+            makeBlock("record", recordProto, [0, 3, null]), // 2
+            makeBlock("calc", calcProto, [2, 4]), // 3
+            makeBlock("string", valueProto, [3], "act", true), // 4
+            makeBlock("record", recordProto, [0, 6, null]), // 5: post-repeat block
+            makeBlock("string", valueProto, [5], "after_outer", true), // 6
+            makeBlock("break", breakProto, [null, null]) // 7: terminal break in "act"
+        ];
+        logo.blockList = blockList;
+        activity.blocks.blockList = blockList;
+        logo.actions = { act: 7 };
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null, 0);
+
+        expect(log).toEqual([undefined, undefined, undefined, "after_outer"]);
+        expect(turtle.calculationBoundaries).toEqual([]);
+        expect(turtle.calculating).toBe(0);
+    });
 });

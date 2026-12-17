@@ -1131,6 +1131,7 @@ function setupFlowBlocks(activity) {
             if (
                 (logo.runningLilypond || logo.runningAbc || logo.runningMxml) &&
                 tur.singer.justCounting.length === 0 &&
+                !tur.calculating &&
                 !canReachStop(args[0], logo)
             ) {
                 logo.notation.notationBeginRepeat(turtle);
