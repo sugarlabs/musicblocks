@@ -143,4 +143,21 @@ describe("SamplerUI init guard", () => {
         expect(first.destroy).toHaveBeenCalledTimes(1);
         expect(second._toolbar.querySelectorAll(".wfbtItem")).toHaveLength(1);
     });
+
+    test("refreshes pitch when reusing the sampler window", () => {
+        widget.samplePitch = "do";
+        widget.sampleOctave = 4;
+        widget.init(activity, 0);
+
+        widget._parseSamplePitch.mockClear();
+        widget.getPitchName.mockClear();
+
+        widget.samplePitch = "sol";
+        widget.sampleOctave = 5;
+        widget.init(activity, 1);
+
+        expect(widget._parseSamplePitch).toHaveBeenCalledTimes(1);
+        expect(widget.getPitchName).toHaveBeenCalledTimes(1);
+        expect(window.widgetWindows.windowFor).toHaveBeenCalledTimes(1);
+    });
 });
