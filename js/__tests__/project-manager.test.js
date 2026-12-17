@@ -369,6 +369,19 @@ describe("showContents", () => {
 
         document.getElementById.mockRestore();
     });
+
+    it("cancels pending splash timeout and interval via stopSplashLoadingText", () => {
+        const stopSpy = jest.fn();
+        window.stopSplashLoadingText = stopSpy;
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        expect(() => pm.showContents()).not.toThrow();
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+
+        delete window.stopSplashLoadingText;
+        document.getElementById.mockRestore();
+    });
 });
 
 // ---------------------------------------------------------------------------

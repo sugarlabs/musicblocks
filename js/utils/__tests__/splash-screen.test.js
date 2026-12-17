@@ -45,6 +45,8 @@ describe("splash-screen", () => {
         delete global.LOADING_TEXTS;
         delete window.requirejs;
         delete window.intervalId;
+        delete window.splashTimeoutId;
+        delete window.stopSplashLoadingText;
 
         try {
             localStorage.clear();
@@ -206,5 +208,34 @@ describe("splash-screen", () => {
 
         setItemSpy.mockRestore();
         errorSpy.mockRestore();
+    });
+
+    test("stopSplashLoadingText cancels pending timeout before 3s so no interval starts later", () => {
+        global.LOADING_TEXTS = ["one", "two"];
+
+        require("../splash-screen");
+        domContentLoadedCallback();
+
+        expect(window.splashTimeoutId).toBeDefined();
+        expect(window.intervalId).toBeUndefined();
+
+        window.stopSplashLoadingText();
+        document.getElementById("loadingText").textContent = "Loading Complete!";
+
+        jest.advanceTimersByTime(10000);
+
+        expect(window.intervalId).toBeUndefined();
+        expect(document.getElementById("loadingText").textContent).toBe("Loading Complete!");
+    });
+
+    test("does not throw when #loading-media or #loadingText are missing from DOM", () => {
+        document.body.innerHTML = "";
+        global.LOADING_TEXTS = ["one"];
+
+        require("../splash-screen");
+        expect(() => domContentLoadedCallback()).not.toThrow();
+
+        jest.advanceTimersByTime(5000);
+        expect(window.intervalId).toBeUndefined();
     });
 });
