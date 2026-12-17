@@ -136,7 +136,7 @@ const SamplerPitch = {
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return frequency;
+            return Number.isFinite(frequency) ? frequency : 440;
         };
 
         /**

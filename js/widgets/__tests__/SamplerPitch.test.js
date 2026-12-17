@@ -145,6 +145,12 @@ describe("SamplerPitch", () => {
         }
     );
 
+    test("_calculateFrequency falls back to 440 when extreme octave overflows to Infinity", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: 1024 });
+        expect(widget._calculateFrequency()).toBe(440);
+    });
+
     test("_updateSamplePitchValues and getPitchName write the chosen pitch", () => {
         const widget = makeWidget();
         Object.assign(widget, {
