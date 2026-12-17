@@ -234,10 +234,23 @@ function lazyLoad(modulePaths) {
         return Promise.resolve();
     }
 
-    // In browser with RequireJS (AMD), load modules dynamically.
-    return new Promise(resolve => {
-        require(Array.isArray(modulePaths) ? modulePaths : [modulePaths], function () {
+    const modules = Array.isArray(modulePaths) ? modulePaths : [modulePaths];
+
+    // In browser with RequireJS (AMD), load modules dynamically and propagate errors
+    // with RequireJS undef cleanup so subsequent attempts can retry cleanly.
+    return new Promise((resolve, reject) => {
+        require(modules, function () {
             resolve();
+        }, err => {
+            const reqJs =
+                typeof window !== "undefined" && window.requirejs ? window.requirejs : null;
+            if (reqJs && typeof reqJs.undef === "function") {
+                const failed = Array.isArray(err?.requireModules) ? err.requireModules : modules;
+                for (const mod of failed) {
+                    reqJs.undef(mod);
+                }
+            }
+            reject(err);
         });
     });
 }
@@ -1097,7 +1110,6 @@ class Activity {
          */
         const setScroller = activity => {
             activity._setScroller();
-            activity._setupBlocksContainerEvents();
             activity.closeHelpfulWheel();
         };
         // Exposed so ContextMenuController (activity/context-menu-controller.js) can
@@ -2101,25 +2113,32 @@ class Activity {
             const dx = 0;
             const dy = this.cellSize * 3;
 
-            // Defer checkBounds during bulk block moves to avoid O(N²)
-            // overhead: each moveBlockRelative call triggers checkBounds()
-            // which scans all blocks, so N moves × N blocks = O(N²).
-            this.blocks._beginDeferCheckBounds();
+            // Snapshot active blocks before deleteActionBlock() can mark related
+            // top-level action-call blocks as trashed during this bulk operation.
+            const activeBlockIds = Object.keys(this.blocks.blockList).filter(blk => {
+                const block = this.blocks.blockList[blk];
+                return block && !block.trash;
+            });
 
-            for (const blk of Object.keys(this.blocks.blockList)) {
-                const myBlock = this.blocks.blockList[blk];
-                // Blocks already in the trash were recorded when they were trashed.
-                if (!myBlock || myBlock.trash) continue;
+            for (const blk of activeBlockIds) {
+                const block = this.blocks.blockList[blk];
 
-                // If this block is at the top of a stack, push it
-                // onto the trashStacks list.
-                if (this.blocks.blockList[blk].connections[0] === null) {
+                if (block.connections[0] === null) {
                     const preview = this.blocks.captureStackPreview(blk);
                     if (preview) {
                         this.blocks.trashPreviews[blk] = preview;
                     }
                     this.blocks.trashStacks.push(blk);
                 }
+            }
+
+            // Defer checkBounds during bulk block moves to avoid O(N²)
+            // overhead: each moveBlockRelative call triggers checkBounds()
+            // which scans all blocks, so N moves × N blocks = O(N²).
+            this.blocks._beginDeferCheckBounds();
+            for (const blk of activeBlockIds) {
+                const myBlock = this.blocks.blockList[blk];
+                if (!myBlock) continue;
 
                 if (
                     this.blocks.blockList[blk].name === "start" ||
@@ -2174,6 +2193,7 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.trimTrashHistory();
 
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
@@ -2919,6 +2939,8 @@ class Activity {
                 this.toolbar.renderChooseKeyIcon(chooseKeyMenu);
             }
             this.toolbar.renderJavaScriptIcon(this.toggleJSWindow);
+            /* istanbul ignore next -- toolbar wiring executed in browser init */
+            this.toolbar.renderCodeMapIcon(this.showCodeMap);
             this.toolbar.renderLanguageSelectIcon(this.languageBox);
             this.toolbar.renderWrapIcon();
             this._perfMark("activity.init.ui_ready");

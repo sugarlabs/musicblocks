@@ -342,6 +342,17 @@ describe("LanguageBox Class", () => {
             expect(hideSpy).toHaveBeenCalled();
         });
 
+        it("should display the Hiragana refresh message when kana_onclick is called", () => {
+            localStorage.getItem.mockReturnValue("ja");
+
+            languageBox.kana_onclick();
+
+            expect(mockActivity.storage.kanaPreference).toBe("kana");
+            expect(mockActivity.textMsg).toHaveBeenCalledWith(
+                expect.stringContaining("げんごを かえるには、ブラウザを こうしんしてください。")
+            );
+        });
+
         it("should reset kana cache when kana_onclick is called and _resetKanaCache exists on window", () => {
             window._resetKanaCache = jest.fn();
             const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();

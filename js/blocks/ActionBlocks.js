@@ -879,9 +879,9 @@ function setupActionBlocks(activity) {
             const name = activity.blocks.blockList[blk].privateData;
             const actionArgs = receivedArg;
 
-            // If an action block with an arg is clicked,
-            // the arg will have no value.
-            if (actionArgs === null) {
+            // If an action block with an arg is clicked, or the arg block
+            // itself, the arg will have no value (null or undefined).
+            if (actionArgs === null || actionArgs === undefined) {
                 activity.errorMsg(_("Invalid argument"), blk);
                 return 0;
             }
@@ -1064,11 +1064,15 @@ function setupActionBlocks(activity) {
                         tur.singer.runningFromEvent = true;
                         // First, we need to reset the turtle's
                         // elapsed time since it has been falling behind.
-                        const elapsedTime =
-                            activity.logo.firstNoteTime === null
-                                ? 0
-                                : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
-                        tur.singer.turtleTime = elapsedTime;
+                        if (logo._exportingNotation) {
+                            tur.singer.turtleTime = logo._exportTime;
+                            logo._exportClock[turtle] = logo._exportTime;
+                        } else {
+                            tur.singer.turtleTime =
+                                activity.logo.firstNoteTime === null
+                                    ? 0
+                                    : (new Date().getTime() - activity.logo.firstNoteTime) / 1000;
+                        }
 
                         logo.runFromBlockNow(
                             logo,

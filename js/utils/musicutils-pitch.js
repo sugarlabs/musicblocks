@@ -177,6 +177,7 @@ var frequencyToPitch = (hz, temperament) => {
         const names = generateNoteNames(currentEDO);
         let aIndex = names.indexOf("A");
         if (aIndex === -1) {
+            // Below 5-EDO the name table has no A; place it as pitchToNumber does.
             aIndex = Math.round((9 / 12) * currentEDO);
         }
         const tableIndex = (stepIndex + aIndex) % currentEDO;

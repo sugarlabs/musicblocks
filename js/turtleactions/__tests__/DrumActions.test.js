@@ -34,7 +34,8 @@ describe("setupDrumActions", () => {
             drum1: ["d1", "drum1"],
             drum2: ["d2", "drum2"],
             snaredrum: ["snare drum", "snare drum"],
-            kickdrum: ["kick drum", "kick drum"]
+            kickdrum: ["kick drum", "kick drum"],
+            floortom: ["floor tom", "floor tom"]
         };
         global.NOISENAMES = {
             noise1: ["n1", "noise1"],
@@ -119,6 +120,13 @@ describe("setupDrumActions", () => {
             expect(Singer.DrumActions.GetDrumname("snaredrum")).toBe("snare drum");
             expect(Singer.DrumActions.GetDrumname("KICKDRUM")).toBe("kick drum");
             expect(Singer.DrumActions.GetDrumname(null)).toBe(global.DEFAULTDRUM);
+        });
+
+        it("resolves canonical and legacy floor tom drum names", () => {
+            expect(Singer.DrumActions.GetDrumname("floor tom")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("floor tom tom")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("  Floor Tom Tom  ")).toBe("floor tom");
+            expect(Singer.DrumActions.GetDrumname("floortomtom")).toBe("floor tom");
         });
     });
 

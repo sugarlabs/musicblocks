@@ -432,6 +432,11 @@ describe("musicutils-pitch", () => {
             expect(res5[0]).toBeTruthy();
             expect(Number.isFinite(res5[1])).toBe(true);
             expect(Number.isFinite(res5[2])).toBe(true);
+            expect(pitch.frequencyToPitch(440, { isEDO: true, pitchNumber: 4 })).toEqual([
+                "G",
+                4,
+                0
+            ]);
         });
 
         it("skips invalid ratios and falls back to EDO when non-EDO lacks an A label", () => {

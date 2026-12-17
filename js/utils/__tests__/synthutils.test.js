@@ -89,6 +89,9 @@ describe("Utility Functions (logic-only)", () => {
         global.DEFAULTDRUM = "kick drum";
         const musicutils = require("../musicutils");
         Object.assign(global, musicutils);
+        const { EQUIVALENTFLATS, EQUIVALENTSHARPS } = require("../musicutils-constants");
+        global.EQUIVALENTFLATS = EQUIVALENTFLATS;
+        global.EQUIVALENTSHARPS = EQUIVALENTSHARPS;
 
         const utils = require("../utils");
         Object.assign(global, utils);
@@ -858,6 +861,52 @@ describe("Utility Functions (logic-only)", () => {
 
             delete global.TEMPERAMENT[customEdoName];
             Synth.inTemperament = originalInTemp;
+        });
+
+        describe("in a ratio temperament", () => {
+            let originalInTemp;
+
+            beforeEach(() => {
+                originalInTemp = Synth.inTemperament;
+            });
+
+            afterEach(() => {
+                Synth.inTemperament = originalInTemp;
+                temperamentChanged("equal", "C4");
+            });
+
+            it.each([
+                ["just intonation", "D4"],
+                ["just intonation", "G4"],
+                ["just intonation", "Ab4"],
+                ["Pythagorean", "C#4"],
+                ["Pythagorean", "Ab4"]
+            ])("should keep A4 at 440 Hz in %s starting on %s", (temperament, startingPitch) => {
+                Synth.inTemperament = temperament;
+                temperamentChanged(temperament, startingPitch);
+                expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            });
+
+            it("should tune just intonation on D as pure intervals from a D a fifth below A", () => {
+                Synth.inTemperament = "just intonation";
+                temperamentChanged("just intonation", "D4");
+                expect(_getFrequency("D4", false)).toBeCloseTo(440 / 1.5, 6);
+                expect(_getFrequency("F#4", false)).toBeCloseTo((440 / 1.5) * 1.25, 6);
+
+                temperamentChanged("just intonation", "C4");
+                expect(_getFrequency("C4", false)).toBeCloseTo(264, 6);
+            });
+
+            it("should leave 1/4 comma meantone on D where its table puts it", () => {
+                const temperament = "1/4 comma meantone";
+                Synth.inTemperament = temperament;
+                temperamentChanged(temperament, "D4");
+                expect(_getFrequency("D4", false)).toBeCloseTo(
+                    pitchToFrequency("D", 4, 0, "C major", temperament),
+                    4
+                );
+                expect(_getFrequency("A4", false)).toBeCloseTo(440, 6);
+            });
         });
     });
 
@@ -1807,11 +1856,176 @@ describe("Utility Functions (logic-only)", () => {
             Synth.startingPitch = startingPitch;
         });
 
+        it("plays a sharp at the flat step of a 12-step custom temperament", () => {
+            // As the Temperament widget names an octave stretched to 2.02:1.
+            const names = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+            const stretched = { pitchNumber: 12, octaveRatio: 2.02 };
+            names.forEach((name, i) => {
+                stretched["" + i] = [Math.pow(2.02, i / 12), name, 4];
+            });
+            global.TEMPERAMENT.stretched = stretched;
+            try {
+                const gFlat = getCustomFrequency("G♭4", "stretched");
+                expect(gFlat).toBeCloseTo(261.6255653005986 * Math.pow(2.02, 6 / 12), 6);
+                expect(getCustomFrequency("F#4", "stretched")).toBe(gFlat);
+                expect(getCustomFrequency("F♯4", "stretched")).toBe(gFlat);
+                expect(getCustomFrequency("A#5", "stretched")).toBeCloseTo(
+                    getCustomFrequency("B♭4", "stretched") * 2.02,
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT.stretched;
+            }
+        });
+
+        it("keeps a sharp and a flat apart in a temperament where they differ", () => {
+            const names = "C C♯ D♭ D D♯ E♭ E E♯ F F♯ G♭ G G♯ A♭ A A♯ B♭ B B♯".split(" ");
+            const nineteen = { pitchNumber: 19, octaveRatio: 2 };
+            names.forEach((name, i) => {
+                nineteen["" + i] = [Math.pow(2, i / 19), name, 4];
+            });
+            delete nineteen["9"]; // no F♯ step: it must not borrow G♭'s
+            global.TEMPERAMENT.nineteen = nineteen;
+            try {
+                expect(getCustomFrequency("F♯4", "nineteen")).toBe("F♯");
+                expect(getCustomFrequency("G♭4", "nineteen")).toBeCloseTo(
+                    261.6255653005986 * Math.pow(2, 10 / 19),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT.nineteen;
+            }
+        });
+
         it("plays a custom temperament at its own octave ratio", () => {
             const c4 = getCustomFrequency("C4", "tritave");
 
             expect(getCustomFrequency("C5", "tritave") / c4).toBeCloseTo(3, 10);
             expect(getCustomFrequency("C3", "tritave") / c4).toBeCloseTo(1 / 3, 10);
+        });
+
+        it("tunes an equal custom temperament's sharps and flats from its starting pitch", () => {
+            // Sharps and flats reach the synth through _getFrequency (only plain
+            // letter names skip it), as does Pitch in Hertz.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 19, octaveRatio: 2 };
+            for (let i = 0; i < 19; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 19));
+                entry[i] = [Math.pow(2, i / 19), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                const names = generateNoteNames(19);
+                const hertz = _getFrequency(
+                    names.map(name => name + "4"),
+                    false
+                );
+                names.forEach((name, i) => {
+                    expect(hertz[i]).toBeCloseTo(c4 * Math.pow(2, i / 19), 6);
+                });
+                expect(_getFrequency("A4", false)).toBeCloseTo(c4 * Math.pow(2, 14 / 19), 6);
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("plays the sharps of an equal 12-step custom temperament", () => {
+            // 12 steps store only flat names, and 12 EDO spells the sharps.
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 12, octaveRatio: 2 };
+            for (let i = 0; i < 12; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 12));
+                entry[i] = [Math.pow(2, i / 12), pitch[0], pitch[1]];
+            }
+            global.TEMPERAMENT["even steps"] = entry;
+            const inTemperament = Synth.inTemperament;
+            Synth.inTemperament = "even steps";
+            try {
+                for (const [name, step] of [
+                    ["C♯4", 1],
+                    ["F♯4", 6],
+                    ["A♯4", 10],
+                    ["B♭4", 10],
+                    ["C5", 12]
+                ]) {
+                    expect(_getFrequency(name, false)).toBeCloseTo(c4 * Math.pow(2, step / 12), 6);
+                }
+            } finally {
+                Synth.inTemperament = inTemperament;
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("falls back to the stored names for a name the EDO doesn't use", () => {
+            const c4 = 261.6255653005986;
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(c4 * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            // A custom pitch name still names its own step, even one the
+            // EDO uses for another step (7 EDO's A is step 5).
+            entry[4] = [...entry[4], "A"];
+            global.TEMPERAMENT["even steps"] = entry;
+            try {
+                // 7 EDO has no E♭; the step stored under that name plays.
+                expect(getCustomFrequency("E♭4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 2 / 7),
+                    6
+                );
+                expect(getCustomFrequency("A4", "even steps")).toBeCloseTo(
+                    c4 * Math.pow(2, 4 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["even steps"];
+            }
+        });
+
+        it("plays every step of an equally tempered custom temperament by its EDO name", () => {
+            // What the Temperament widget stores: each step named after the
+            // nearest 12-EDO pitch (E♭ and B♭ in 7 steps; D♭, D, E, F, G♭, ...
+            // in 10). getNote spells these temperaments with generateNoteNames.
+            const define = (name, steps, startHz) => {
+                const entry = { pitchNumber: steps, octaveRatio: 2 };
+                for (let i = 0; i < steps; i++) {
+                    const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                    entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+                }
+                global.TEMPERAMENT[name] = entry;
+            };
+            const c4 = 261.6255653005986;
+            try {
+                for (const steps of [5, 7, 8, 10, 11]) {
+                    define("even steps", steps, c4);
+                    const names = generateNoteNames(steps);
+                    names.forEach((name, i) => {
+                        expect(getCustomFrequency(name + "4", "even steps")).toBeCloseTo(
+                            c4 * Math.pow(2, i / steps),
+                            6
+                        );
+                    });
+                    expect(getCustomFrequency(names[steps - 1] + "3", "even steps")).toBeCloseTo(
+                        (c4 * Math.pow(2, (steps - 1) / steps)) / 2,
+                        6
+                    );
+                }
+
+                // Starting on D, the step count starts there too.
+                Synth.startingPitch = "D4";
+                const d4 = 293.6647679174076;
+                define("even steps", 7, d4);
+                expect(getCustomFrequency("D4", "even steps")).toBeCloseTo(d4, 6);
+                expect(getCustomFrequency("C5", "even steps")).toBeCloseTo(
+                    d4 * Math.pow(2, 6 / 7),
+                    6
+                );
+            } finally {
+                delete global.TEMPERAMENT["even steps"];
+            }
         });
 
         it("keeps just intonation at 2:1 when another temperament has a 3:1 octave", () => {
@@ -2131,6 +2345,7 @@ describe("Utility Functions (logic-only)", () => {
 
         it("releases recording resources during synth teardown", () => {
             Synth.audioURL = "blob:recording-url";
+            Synth.audioDataURL = "data:audio/wav;base64,Zm9v";
             Synth.player = {
                 stop: jest.fn(),
                 dispose: jest.fn()
@@ -2141,6 +2356,189 @@ describe("Utility Functions (logic-only)", () => {
             expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url");
             expect(Synth.player).toBeNull();
             expect(Synth.audioURL).toBeNull();
+            expect(Synth.audioDataURL).toBe("data:audio/wav;base64,Zm9v");
+        });
+
+        it("converts recorded blob to persistent data URL and preserves it after disposeAllInstruments", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    this.result = `data:${blob.type || "audio/wav"};base64,dGVzdC1hdWRpbw==`;
+                    if (typeof this.onload === "function") {
+                        this.onload();
+                    }
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["test-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                await Synth.stopRecording();
+
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGVzdC1hdWRpbw==");
+
+                Synth.disposeAllInstruments();
+
+                expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url");
+                expect(Synth.audioURL).toBeNull();
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGVzdC1hdWRpbw==");
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith(
+                    "data:audio/wav;base64,dGVzdC1hdWRpbw=="
+                );
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("supports async FileReader.readAsDataURL completion", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    setTimeout(() => {
+                        this.result = `data:${blob.type || "audio/wav"};base64,YXN5bmMtYXVkaW8=`;
+                        if (typeof this.onload === "function") {
+                            this.onload();
+                        }
+                    }, 0);
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["async-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                await Synth.stopRecording();
+
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,YXN5bmMtYXVkaW8=");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("retains blob playback when FileReader.onerror fires", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL() {
+                    this.error = new Error("Read failed");
+                    if (typeof this.onerror === "function") {
+                        this.onerror();
+                    }
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["error-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                const result = await Synth.stopRecording();
+
+                expect(result).toBe("blob:recording-url");
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBeNull();
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith("blob:recording-url");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("retains blob playback when FileReader.readAsDataURL throws", async () => {
+            const originalFileReader = global.FileReader;
+            global.FileReader = class {
+                readAsDataURL() {
+                    throw new Error("readAsDataURL threw");
+                }
+            };
+            try {
+                const recordedBlob = new Blob(["throw-audio"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(recordedBlob),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+
+                const result = await Synth.stopRecording();
+
+                expect(result).toBe("blob:recording-url");
+                expect(Synth.audioURL).toBe("blob:recording-url");
+                expect(Synth.audioDataURL).toBeNull();
+
+                await Synth.playRecording();
+                expect(Synth.player.load).toHaveBeenCalledWith("blob:recording-url");
+            } finally {
+                global.FileReader = originalFileReader;
+            }
+        });
+
+        it("prevents stale FileReader completion from an earlier session from overwriting a newer take", async () => {
+            const originalFileReader = global.FileReader;
+            const originalCreateObjectURL = global.URL.createObjectURL;
+            const readers = [];
+            let blobCounter = 0;
+            global.URL.createObjectURL = jest.fn(() => `blob:recording-url-${++blobCounter}`);
+            global.FileReader = class {
+                readAsDataURL(blob) {
+                    readers.push({ reader: this, blob });
+                }
+            };
+            try {
+                await Synth.startRecording();
+                const blob1 = new Blob(["take-1"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(blob1),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                const stopTake1Promise = Synth.stopRecording();
+                await Promise.resolve();
+
+                // Start a second recording before take 1's FileReader finishes
+                await Synth.startRecording();
+                const blob2 = new Blob(["take-2"], { type: "audio/wav" });
+                Synth.micRecorder = {
+                    stop: jest.fn().mockResolvedValue(blob2),
+                    dispose: jest.fn()
+                };
+                Synth.mic = { close: jest.fn(), dispose: jest.fn() };
+                const stopTake2Promise = Synth.stopRecording();
+                await Promise.resolve();
+
+                // Complete take 2 first
+                readers[1].reader.result = "data:audio/wav;base64,dGFrZS0y";
+                readers[1].reader.onload();
+                await stopTake2Promise;
+
+                expect(Synth.audioURL).toBe("blob:recording-url-2");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGFrZS0y");
+
+                // Now complete stale take 1; it must not overwrite take 2
+                readers[0].reader.result = "data:audio/wav;base64,dGFrZS0x";
+                readers[0].reader.onload();
+                const staleResult = await stopTake1Promise;
+
+                expect(staleResult).toBeNull();
+                expect(Synth.audioURL).toBe("blob:recording-url-2");
+                expect(Synth.audioDataURL).toBe("data:audio/wav;base64,dGFrZS0y");
+                expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:recording-url-1");
+            } finally {
+                global.FileReader = originalFileReader;
+                global.URL.createObjectURL = originalCreateObjectURL;
+            }
         });
 
         it("disposes previous mic and micRecorder before creating new ones on startRecording", async () => {
@@ -5108,6 +5506,55 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             expect(global.instrumentsEffects["turtleTest"]).toEqual({});
             expect(synth.analyser).toBeNull();
         });
+
+        test("disposeOwnedInstruments releases only instruments created by that Synth instance", () => {
+            const projectSynth = new SynthClass();
+            const legoSynth = new SynthClass();
+
+            global.instruments["turtleOther"] = global.instruments["turtleOther"] || {};
+            projectSynth.createSynth(0, "myProjectCustom", "poly", null);
+            projectSynth.createSynth("turtleOther", "otherTurtleSynth", "poly", null);
+            const projectCustomNode = global.instruments[0]["myProjectCustom"];
+            const otherTurtleNode = global.instruments["turtleOther"]["otherTurtleSynth"];
+
+            legoSynth.createSynth(0, "electronic synth", "poly", null);
+            const legoNode = global.instruments[0]["electronic synth"];
+            const legoDisposeSpy = jest.spyOn(legoNode, "dispose");
+            const projectDisposeSpy = jest.spyOn(projectCustomNode, "dispose");
+            const otherDisposeSpy = jest.spyOn(otherTurtleNode, "dispose");
+
+            legoSynth.disposeOwnedInstruments();
+
+            expect(legoDisposeSpy).toHaveBeenCalledTimes(1);
+            expect(global.instruments[0]["electronic synth"]).toBeUndefined();
+            expect(projectDisposeSpy).not.toHaveBeenCalled();
+            expect(otherDisposeSpy).not.toHaveBeenCalled();
+            expect(global.instruments[0]["myProjectCustom"]).toBe(projectCustomNode);
+            expect(global.instruments["turtleOther"]["otherTurtleSynth"]).toBe(otherTurtleNode);
+
+            projectSynth.disposeAllInstruments();
+            delete global.instruments["turtleOther"];
+        });
+
+        test("disposeOwnedInstruments does not delete shared entries later replaced by another Synth", () => {
+            const projectSynth = new SynthClass();
+            const legoSynth = new SynthClass();
+
+            legoSynth.createSynth(0, "electronic synth", "poly", null);
+            const oldLegoNode = global.instruments[0]["electronic synth"];
+            const oldDisposeSpy = jest.spyOn(oldLegoNode, "dispose");
+
+            projectSynth.createSynth(0, "electronic synth", "poly", null);
+            const newerProjectNode = global.instruments[0]["electronic synth"];
+            expect(newerProjectNode).not.toBe(oldLegoNode);
+
+            legoSynth.disposeOwnedInstruments();
+
+            expect(global.instruments[0]["electronic synth"]).toBe(newerProjectNode);
+            expect(oldDisposeSpy).toHaveBeenCalled();
+
+            projectSynth.disposeAllInstruments();
+        });
     });
 
     describe("Temperament and Frequency Variations", () => {
@@ -5736,6 +6183,17 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
                 global.instruments[testTurtle]["noise1"].triggerAttackRelease
             ).toHaveBeenCalled();
 
+            // A noise synth has no pitch, so the note value is its duration and
+            // the start time comes second, as Tone.NoiseSynth expects.
+            global.instruments[testTurtle]["noise1"].triggerAttackRelease.mockClear();
+            const realNow = Tone.now.getMockImplementation();
+            Tone.now.mockImplementation(() => 100);
+            await synth.trigger(testTurtle, "C4", 0.25, "noise1", null, null, false, 0.5);
+            Tone.now.mockImplementation(realNow);
+            const noiseArgs =
+                global.instruments[testTurtle]["noise1"].triggerAttackRelease.mock.calls[0];
+            expect(noiseArgs).toEqual([0.25, 100.5]);
+
             // 6. Suspended audio context triggering watchdog timer
             Tone.context.state = "suspended";
             window.hasShownAudioWarning = false;
@@ -5989,8 +6447,9 @@ describe("Use-after-dispose race in Synth.trigger async path", () => {
             const url = await synth.stopRecording();
             expect(url).toBe("blob:http://localhost/mock-rec");
 
-            // playRecording when no audioURL
+            // playRecording when no audioURL or audioDataURL
             synth.audioURL = null;
+            synth.audioDataURL = null;
             const onEndedNoUrl = jest.fn();
             await synth.playRecording(onEndedNoUrl);
             expect(onEndedNoUrl).toHaveBeenCalled();
