@@ -741,6 +741,18 @@ describe("TemperamentUI module", () => {
             expect(mockTW.pitchNumber).toBe(12);
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
+        test("performEqualEdit passes resulting total pitch count to overDivisionCap", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            const originalRatios = mockTW.ratios.slice();
+
+            runEqualEdit("0", "1", "47");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW.pitchNumber).toBe(12);
+            expect(mockTW.ratios).toEqual(originalRatios);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
     });
 
     describe("ratioEdit calculations and callbacks", () => {
