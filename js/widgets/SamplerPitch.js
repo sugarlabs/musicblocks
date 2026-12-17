@@ -104,7 +104,11 @@ const SamplerPitch = {
                 lev = 0;
             }
             this.accidentalCenter = lev + 2;
-            this.octaveCenter = this.sampleOctave;
+            const parsedOctave =
+                typeof this.sampleOctave === "string" && this.sampleOctave.trim() !== ""
+                    ? Number(this.sampleOctave)
+                    : this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : this.sampleOctave;
         };
 
         /**
@@ -115,7 +119,11 @@ const SamplerPitch = {
             const currentEDO = Number.isFinite(edo) && edo > 0 ? edo : 12;
             let semitones = 0;
 
-            semitones += Number.isFinite(this.octaveCenter) ? this.octaveCenter * currentEDO : 0;
+            const octaveCenter =
+                typeof this.octaveCenter === "string" && this.octaveCenter.trim() !== ""
+                    ? Number(this.octaveCenter)
+                    : this.octaveCenter;
+            semitones += Number.isFinite(octaveCenter) ? octaveCenter * currentEDO : 0;
             semitones +=
                 Number.isInteger(this.pitchCenter) &&
                 this.pitchCenter >= 0 &&

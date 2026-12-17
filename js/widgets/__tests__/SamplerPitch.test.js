@@ -115,6 +115,14 @@ describe("SamplerPitch", () => {
         ]);
     });
 
+    test("_parseSamplePitch converts numeric-string sampleOctave before _calculateFrequency", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { samplePitch: "la", sampleOctave: "4" });
+        widget._parseSamplePitch();
+        expect(widget.octaveCenter).toBe(4);
+        expect(widget._calculateFrequency()).toBe(440);
+    });
+
     test("_updateSamplePitchValues and getPitchName write the chosen pitch", () => {
         const widget = makeWidget();
         Object.assign(widget, {
