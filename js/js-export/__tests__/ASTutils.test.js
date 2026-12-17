@@ -409,13 +409,18 @@ describe("ASTUtils", () => {
             });
         });
 
-        it("should pass resolved name literal to incrementBox for non-identifier box block names", () => {
+        it("should pass resolved name literal and negated delta to incrementBox for non-identifier box block names", () => {
             const result = ASTUtils._getIncrementStmntAST([["box", ["my score"]], 2], false);
             expect(result.expression.argument.callee.property.name).toBe("incrementBox");
-            expect(result.expression.argument.arguments[0]).toEqual({
-                type: "Literal",
-                value: "my score"
-            });
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "my score" },
+                {
+                    type: "UnaryExpression",
+                    operator: "-",
+                    argument: { type: "Literal", value: 2 },
+                    prefix: true
+                }
+            ]);
         });
 
         it("should pass resolved dynamic expression to incrementBox for indirect box blocks", () => {
@@ -425,6 +430,52 @@ describe("ASTUtils", () => {
                 type: "Identifier",
                 name: "target"
             });
+        });
+
+        it("should treat literal text box_x values as identifier box_x instead of variable x", () => {
+            const result = ASTUtils._getIncrementStmntAST(
+                [["box", [["text", ["box_x"]]]], 1],
+                true
+            );
+            expect(result).toEqual({
+                type: "ExpressionStatement",
+                expression: {
+                    type: "AssignmentExpression",
+                    left: { type: "Identifier", name: "box_x" },
+                    operator: "=",
+                    right: {
+                        type: "BinaryExpression",
+                        left: { type: "Identifier", name: "box_x" },
+                        right: { type: "Literal", value: 1 },
+                        operator: "+"
+                    }
+                }
+            });
+        });
+
+        it.each(["class", "await"])(
+            "should fall back to incrementBox when box name is reserved word %p",
+            reserved => {
+                const result = ASTUtils._getIncrementStmntAST([["box", [reserved]], 1], true);
+                expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+                expect(result.expression.argument.arguments).toEqual([
+                    { type: "Literal", value: reserved },
+                    { type: "Literal", value: 1 }
+                ]);
+            }
+        );
+
+        it.each([
+            ["empty string", ["box", [""]]],
+            ["null child", ["box", [null]]],
+            ["absent child", ["box", []]]
+        ])("should fall back to incrementBox with empty string for %s", (_label, target) => {
+            const result = ASTUtils._getIncrementStmntAST([target, 1], true);
+            expect(result.expression.argument.callee.property.name).toBe("incrementBox");
+            expect(result.expression.argument.arguments).toEqual([
+                { type: "Literal", value: "" },
+                { type: "Literal", value: 1 }
+            ]);
         });
     });
 

@@ -128,12 +128,17 @@ class ASTUtils {
             if (typeof node[0] === "string") {
                 if (node[0].startsWith("storein2_")) {
                     names.push(node[0].slice("storein2_".length));
-                } else if (
-                    node[0] === "storein" &&
-                    Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
-                ) {
-                    names.push(node[1][0]);
+                } else if (node[0] === "storein" && Array.isArray(node[1])) {
+                    if (typeof node[1][0] === "string") {
+                        names.push(node[1][0]);
+                    } else if (
+                        Array.isArray(node[1][0]) &&
+                        node[1][0][0] === "text" &&
+                        Array.isArray(node[1][0][1]) &&
+                        typeof node[1][0][1][0] === "string"
+                    ) {
+                        names.push(node[1][0][1][0]);
+                    }
                 }
             }
             node.forEach(walk);
@@ -565,23 +570,30 @@ class ASTUtils {
      * @returns {{ identifier: ?String, nameAst: ?Object }} resolved target
      */
     static _getIncrementTargetAST(target) {
+        const resolveFromAST = expr => {
+            const nameAst = ASTUtils._getArgsAST([expr])[0];
+            if (
+                nameAst &&
+                nameAst.type === "Literal" &&
+                typeof nameAst.value === "string" &&
+                ASTUtils._isValidIdentifier(nameAst.value)
+            ) {
+                return { identifier: nameAst.value, nameAst: null };
+            }
+            return { identifier: null, nameAst };
+        };
+
         if (Array.isArray(target)) {
             if (target[0] === "box") {
                 const boxArg =
                     Array.isArray(target[1]) && target[1].length > 0 ? target[1][0] : undefined;
                 if (boxArg !== undefined && boxArg !== null) {
-                    const nameAst = ASTUtils._getArgsAST([boxArg])[0];
-                    if (
-                        nameAst &&
-                        nameAst.type === "Literal" &&
-                        typeof nameAst.value === "string" &&
-                        ASTUtils._isValidIdentifier(nameAst.value)
-                    ) {
-                        return { identifier: nameAst.value, nameAst: null };
-                    }
-                    return { identifier: null, nameAst };
+                    return resolveFromAST(boxArg);
                 }
                 return { identifier: null, nameAst: { type: "Literal", value: "" } };
+            }
+            if (target[0] === "text") {
+                return resolveFromAST(target);
             }
             return { identifier: null, nameAst: ASTUtils._getArgsAST([target])[0] };
         }
@@ -842,6 +854,13 @@ class ASTUtils {
      * @returns {Object} - Abstract Syntax Tree of method call
      */
     static _getArgExpAST(methodName, args) {
+        if (methodName === "text") {
+            return {
+                type: "Literal",
+                value: Array.isArray(args) && args.length > 0 ? args[0] : ""
+            };
+        }
+
         if (methodName === "arg") {
             const indexAst = ASTUtils._getArgsAST(args)[0] || {
                 type: "Literal",
