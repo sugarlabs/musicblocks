@@ -193,7 +193,7 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
 
     // --- Notification ---
 
-    test("notification text is passed through the i18n function", () => {
+    test("notification text is passed through the i18n function when available", () => {
         Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
         Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
 
@@ -201,6 +201,20 @@ describe("play-only-mode DOMContentLoaded wiring", () => {
         domContentLoadedCallback();
 
         expect(global._).toHaveBeenCalledWith(
+            "Play only mode enabled. For full Music Blocks experience, use a larger display."
+        );
+    });
+
+    test("falls back to the English string when _ is not loaded yet", () => {
+        delete global._;
+        Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 500, configurable: true });
+
+        require("../play-only-mode");
+        expect(() => domContentLoadedCallback()).not.toThrow();
+
+        const notification = document.getElementById("persistentNotification");
+        expect(notification.textContent).toBe(
             "Play only mode enabled. For full Music Blocks experience, use a larger display."
         );
     });
