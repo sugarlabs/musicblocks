@@ -58,6 +58,8 @@ const SamplerUI = {
         this.init = function (activity, timbreBlock) {
             // If the window is already open, just show it. Do not build a second copy.
             if (this._windowOpen && this.widgetWindow) {
+                this._parseSamplePitch();
+                this.getPitchName();
                 this.widgetWindow.show();
                 this.widgetWindow.unroll();
                 return;
