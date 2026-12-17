@@ -150,16 +150,18 @@ const _createDoneButton = (container, marginLeft) => {
  * @returns {void}
  */
 const _mountPreviewWheel = (tw, pitchNumber, addButtonsFn, previewMarginLeft) => {
-    docById("userEdit").textContent = "";
+    const panel = docById("userEdit");
+    if (!panel) return;
+    panel.textContent = "";
     const wheelDiv2 = document.createElement("div");
     wheelDiv2.id = "wheelDiv2";
     wheelDiv2.className = "wheelNav";
-    docById("userEdit").appendChild(wheelDiv2);
+    panel.appendChild(wheelDiv2);
     TemperamentUI.createMainWheel(tw, tw.tempRatios, pitchNumber);
     _paintPreviewWheelColors(tw.notesCircle, pitchNumber);
-    docById("userEdit").style.paddingLeft = "0px";
+    panel.style.paddingLeft = "0px";
     addButtonsFn(true);
-    docById("divAppend").style.marginTop = docById("wheelDiv2").style.height;
+    docById("divAppend").style.marginTop = wheelDiv2.style.height;
     docById("preview").style.marginLeft = previewMarginLeft;
 };
 
@@ -297,6 +299,8 @@ const TemperamentUI = {
      * @returns {void}
      */
     createMainWheel(tw, ratios, pitchNumber) {
+        const wheelContainer = docById("wheelDiv2");
+        if (!wheelContainer) return;
         if (ratios === undefined) {
             ratios = tw.ratios;
         }
@@ -333,10 +337,10 @@ const TemperamentUI = {
         _applyWheelGeometry(tw.notesCircle, ratios, tw.powerBase, pitchNumber, radius);
         tw.notesCircle.createWheel();
 
-        docById("wheelDiv2").style.position = "absolute";
-        docById("wheelDiv2").style.height = height + "px";
-        docById("wheelDiv2").style.width = BUTTONDIVWIDTH + "px";
-        docById("wheelDiv2").style.zIndex = 5;
+        wheelContainer.style.position = "absolute";
+        wheelContainer.style.height = height + "px";
+        wheelContainer.style.width = BUTTONDIVWIDTH + "px";
+        wheelContainer.style.zIndex = 5;
     },
 
     /**
@@ -349,8 +353,9 @@ const TemperamentUI = {
      * @returns {void}
      */
     createInnerWheel(tw, ratios, pitchNumber) {
+        const wheelContainer = docById("wheelDiv4");
+        if (!wheelContainer) return;
         if (tw.wheel1 !== undefined) {
-            docById("wheelDiv4").display = "none";
             tw.wheel1.removeWheel();
         }
         if (ratios === undefined) {
@@ -364,10 +369,10 @@ const TemperamentUI = {
         for (let j = 0; j < pitchNumber; j++) {
             labels.push(j.toString());
         }
-        docById("wheelDiv4").style.display = "";
-        docById("wheelDiv4").style.background = "none";
-        docById("wheelDiv4").style.position = "relative";
-        docById("wheelDiv4").style.zIndex = 5;
+        wheelContainer.style.display = "";
+        wheelContainer.style.background = "none";
+        wheelContainer.style.position = "relative";
+        wheelContainer.style.zIndex = 5;
         tw.wheel1 = new wheelnav("wheelDiv4");
         tw.wheel1.wheelRadius = 200;
         tw.wheel1.navItemsEnabled = false;
@@ -388,8 +393,9 @@ const TemperamentUI = {
 
         _applyWheelGeometry(tw.wheel1, ratios, tw.powerBase, pitchNumber, radius);
 
-        if (docById("frequencySlider") !== null) {
-            docById("frequencySlider").oninput = function () {
+        const slider = docById("frequencySlider");
+        if (slider) {
+            slider.oninput = function () {
                 TemperamentUI.refreshInnerWheel(tw);
             };
         }
@@ -406,8 +412,9 @@ const TemperamentUI = {
      * @returns {void}
      */
     createOuterWheel(tw, ratios, pitchNumber) {
+        const wheelContainer = docById("wheelDiv3");
+        if (!wheelContainer) return;
         if (tw.wheel !== undefined) {
-            docById("wheelDiv3").display = "none";
             tw.wheel.removeWheel();
         }
         if (pitchNumber === undefined) {
@@ -416,8 +423,8 @@ const TemperamentUI = {
         if (ratios === undefined) {
             ratios = tw.ratios;
         }
-        docById("wheelDiv3").style.display = "";
-        docById("wheelDiv3").style.background = "none";
+        wheelContainer.style.display = "";
+        wheelContainer.style.background = "none";
         tw.wheel = new wheelnav("wheelDiv3", null, 600, 600);
         tw.wheel.wheelRadius = 300;
         tw.wheel.slicePathFunction = slicePath().DonutSlice;
@@ -452,11 +459,11 @@ const TemperamentUI = {
             }
         }
         tw.wheel.createWheel();
-        docById("wheelDiv3").style.position = "absolute";
-        docById("wheelDiv3").style.zIndex = 10;
-        docById("wheelDiv3").style.marginTop = 15 + "px";
-        docById("wheelDiv3").style.marginLeft = 37 + "px";
-        docById("wheelDiv3").addEventListener("mouseover", function (e) {
+        wheelContainer.style.position = "absolute";
+        wheelContainer.style.zIndex = 10;
+        wheelContainer.style.marginTop = 15 + "px";
+        wheelContainer.style.marginLeft = 37 + "px";
+        wheelContainer.addEventListener("mouseover", function (e) {
             TemperamentUI.arbitraryEditSlider(tw, e, angle1, ratios, pitchNumber);
         });
     },
@@ -477,9 +484,9 @@ const TemperamentUI = {
         const frequencies = tw.computeFrequencies(ratios, frequency, pitchNumber);
         for (let i = 0; i < pitchNumber; i++) {
             if (event.target.parentNode.id === "wheelnav-wheelDiv3-title-" + i) {
-                if (docById("noteInfo1") !== null) {
-                    docById("noteInfo1").remove();
-                }
+                const outerWheel = docById("wheelDiv3");
+                if (!outerWheel) return;
+                docById("noteInfo1")?.remove();
                 const noteInfo1 = document.createElement("div");
                 noteInfo1.className = "popup";
                 noteInfo1.id = "noteInfo1";
@@ -489,7 +496,7 @@ const TemperamentUI = {
                 myPopup.className = "popuptext";
                 myPopup.id = "myPopup";
                 noteInfo1.appendChild(myPopup);
-                docById("wheelDiv3").appendChild(noteInfo1);
+                outerWheel.appendChild(noteInfo1);
 
                 const closeImg = document.createElement("img");
                 closeImg.src = "header-icons/close-button.svg";
@@ -541,18 +548,18 @@ const TemperamentUI = {
                 docById("frequencySlider").oninput = function () {
                     TemperamentUI.refreshInnerWheel(tw);
                 };
-                docById("done").onclick = function () {
+                doneDiv.onclick = function () {
                     tw.tempRatios1 = tw.tempRatios.slice();
                     // tempRatios1 carries a trailing octave entry; the wheel
                     // pitch count excludes it.
                     const pn = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
                     TemperamentUI.createOuterWheel(tw, tw.tempRatios1, pn);
                 };
-                docById("close").onclick = function () {
+                closeImg.onclick = function () {
                     tw.tempRatios = tw.tempRatios1.slice();
                     const pn = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
                     TemperamentUI.createInnerWheel(tw, tw.tempRatios, pn);
-                    docById("noteInfo1").remove();
+                    noteInfo1.remove();
                 };
             }
         }
@@ -566,8 +573,11 @@ const TemperamentUI = {
      * @returns {void}
      */
     refreshInnerWheel(tw) {
-        docById("frequencydiv").textContent = docById("frequencySlider").value;
-        const frequency = docById("frequencySlider").value;
+        const slider = docById("frequencySlider");
+        const frequencyLabel = docById("frequencydiv");
+        if (!slider || !frequencyLabel) return;
+        const frequency = slider.value;
+        frequencyLabel.textContent = frequency;
         const ratio = frequency / tw.frequencies[0];
         tw.tempRatios = tw.tempRatios1.slice();
 
@@ -692,9 +702,10 @@ const TemperamentUI = {
      * @returns {void}
      */
     equalEdit(tw) {
-        tw.editMode = "equal";
-        docById("userEdit").textContent = "";
         const equalEdit = docById("userEdit");
+        if (!equalEdit) return;
+        tw.editMode = "equal";
+        equalEdit.textContent = "";
         equalEdit.style.backgroundColor = platformColor.selectorBackground || "#c8C8C8";
         equalEdit.appendChild(document.createElement("br"));
         equalEdit.appendChild(
@@ -761,11 +772,14 @@ const TemperamentUI = {
             let editType;
             let editDivisions;
 
-            if (!docById("octaveIn")) return;
+            const fromField = docById("octaveIn");
+            const toField = docById("octaveOut");
+            const divisionField = docById("divisions");
+            if (!fromField || !toField || !divisionField) return;
             // Number("") is 0, so a blank field must not pass as pitch 0.
             const toPitch = value => (String(value).trim() === "" ? NaN : Number(value));
-            const input1 = toPitch(docById("octaveIn").value);
-            const input2 = toPitch(docById("octaveOut").value);
+            const input1 = toPitch(fromField.value);
+            const input2 = toPitch(toField.value);
             const maxPitch = tw.ratios.length - 1;
             if (
                 !Number.isInteger(input1) ||
@@ -782,7 +796,7 @@ const TemperamentUI = {
             // The range can be typed in either order.
             const pitchNumber1 = Math.min(input1, input2);
             const pitchNumber2 = Math.max(input1, input2);
-            const numDivs = Number(docById("divisions").value);
+            const numDivs = Number(divisionField.value);
             if (!Number.isFinite(numDivs) || !Number.isInteger(numDivs) || numDivs < 1) {
                 tw.activity.errorMsg(_("Please enter a valid number of divisions."), 3000);
                 return;
@@ -853,9 +867,10 @@ const TemperamentUI = {
      * @returns {void}
      */
     ratioEdit(tw) {
-        tw.editMode = "ratio";
-        docById("userEdit").textContent = "";
         const ratioEdit = docById("userEdit");
+        if (!ratioEdit) return;
+        tw.editMode = "ratio";
+        ratioEdit.textContent = "";
         ratioEdit.style.backgroundColor = platformColor.selectorBackground || "#c8C8C8";
         ratioEdit.appendChild(document.createElement("br"));
         ratioEdit.appendChild(document.createTextNode(_("ratio") + " \u00A0\u00A0\u00A0\u00A0 "));
@@ -899,10 +914,13 @@ const TemperamentUI = {
         _setPointerCursor(divAppend);
 
         divAppend.onclick = function (event) {
-            if (!docById("ratioIn")) return;
-            const input1 = docById("ratioIn").value;
-            const input2 = docById("ratioOut").value;
-            const rec = Number(docById("recursion").value);
+            const numeratorField = docById("ratioIn");
+            const denominatorField = docById("ratioOut");
+            const recursionField = docById("recursion");
+            if (!numeratorField || !denominatorField || !recursionField) return;
+            const input1 = numeratorField.value;
+            const input2 = denominatorField.value;
+            const rec = Number(recursionField.value);
             const ratio1 = input1 / input2;
             if (!Number.isInteger(rec) || rec < 1 || rec > 56) {
                 tw.activity.errorMsg(_("Please enter a recursion between 1 and 56."), 3000);
@@ -1027,9 +1045,10 @@ const TemperamentUI = {
      * @returns {void}
      */
     arbitraryEdit(tw) {
-        tw.editMode = "arbitrary";
-        docById("userEdit").textContent = "";
         const arbitraryEdit = docById("userEdit");
+        if (!arbitraryEdit) return;
+        tw.editMode = "arbitrary";
+        arbitraryEdit.textContent = "";
         arbitraryEdit.appendChild(document.createElement("br"));
         const wheelDiv3 = document.createElement("div");
         wheelDiv3.id = "wheelDiv3";
@@ -1047,13 +1066,12 @@ const TemperamentUI = {
         arbitraryEdit.appendChild(wheelDiv4);
         TemperamentUI.createInnerWheel(tw);
 
-        const canvas1 = document.createElement("canvas");
-        canvas1.id = "circ1";
-        canvas1.setAttribute("width", BUTTONDIVWIDTH);
-        canvas1.setAttribute("height", height);
-        arbitraryEdit.appendChild(canvas1);
+        const canvas = document.createElement("canvas");
+        canvas.id = "circ1";
+        canvas.setAttribute("width", BUTTONDIVWIDTH);
+        canvas.setAttribute("height", height);
+        arbitraryEdit.appendChild(canvas);
 
-        const canvas = docById("circ1");
         canvas.style.position = "absolute";
         canvas.style.zIndex = 1;
         canvas.style.marginTop = "-305px";
@@ -1093,11 +1111,12 @@ const TemperamentUI = {
      * @returns {void}
      */
     octaveSpaceEdit(tw) {
+        const octaveSpaceEdit = docById("userEdit");
+        if (!octaveSpaceEdit) return;
         tw.editMode = "octave";
-        docById("userEdit").textContent = "";
+        octaveSpaceEdit.textContent = "";
         const len = tw.ratios.length;
         const octaveRatio = tw.ratios[len - 1];
-        const octaveSpaceEdit = docById("userEdit");
         octaveSpaceEdit.style.backgroundColor = platformColor.selectorBackground || "#c8C8C8";
         octaveSpaceEdit.appendChild(document.createElement("br"));
         octaveSpaceEdit.appendChild(document.createElement("br"));
@@ -1124,9 +1143,11 @@ const TemperamentUI = {
         const divAppend = _createDoneButton(octaveSpaceEdit, "-70px");
 
         divAppend.onclick = function () {
-            if (!docById("startNote") || !docById("endNote")) return;
-            const startRatio = Number(docById("startNote").value);
-            const endRatio = Number(docById("endNote").value);
+            const startField = docById("startNote");
+            const endField = docById("endNote");
+            if (!startField || !endField) return;
+            const startRatio = Number(startField.value);
+            const endRatio = Number(endField.value);
             const ratio = startRatio / endRatio;
             if (!(startRatio > 0) || !(endRatio > 0) || !Number.isFinite(ratio) || ratio <= 1) {
                 tw.activity.errorMsg(

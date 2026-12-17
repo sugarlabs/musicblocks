@@ -469,6 +469,50 @@ describe("TemperamentUI module", () => {
         });
     });
 
+    describe("incomplete edit panels", () => {
+        beforeEach(() => {
+            global.docById = id => document.getElementById(id);
+        });
+
+        test.each([
+            ["equalEdit", "octaveOut"],
+            ["equalEdit", "divisions"],
+            ["ratioEdit", "ratioOut"],
+            ["ratioEdit", "recursion"],
+            ["octaveSpaceEdit", "endNote"]
+        ])("%s ignores Done without %s", (edit, field) => {
+            TemperamentUI[edit](mockTW);
+            document.getElementById(field).remove();
+            const button = edit === "octaveSpaceEdit" ? "divAppend" : "done_";
+            document.getElementById(button).click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each(["frequencySlider", "frequencydiv"])(
+            "ignores a slider update without %s",
+            missing => {
+                const other = document.createElement("input");
+                other.id = missing === "frequencySlider" ? "frequencydiv" : "frequencySlider";
+                document.body.appendChild(other);
+                TemperamentUI.refreshInnerWheel(mockTW);
+                expect(mockTW._logo.synth.trigger).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each([
+            ["createMainWheel", "wheelDiv2"],
+            ["createOuterWheel", "wheelDiv3"],
+            ["createInnerWheel", "wheelDiv4"]
+        ])("%s skips a removed wheel container", (create, id) => {
+            document.getElementById(id).remove();
+            TemperamentUI[create](mockTW);
+            expect(global.wheelnav).not.toHaveBeenCalled();
+        });
+    });
+
     describe("wheel creation edge cases", () => {
         test("createMainWheel falls back to widget ratios and pitchNumber if omitted", () => {
             TemperamentUI.createMainWheel(mockTW);
