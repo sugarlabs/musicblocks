@@ -377,6 +377,48 @@ describe("themes.css colour tokens", () => {
         }
     );
 
+    it("keeps label elements inside #timbreTable inheriting readable text color", () => {
+        const labelInheritRule = rules.find(r => r.selector.trim() === "#timbreTable label");
+        expect(labelInheritRule).toBeDefined();
+        expect(declaration(labelInheritRule.body, "color")).toBe("inherit");
+    });
+
+    it.each(["dark", "highcontrast"])(
+        "keeps timbre widget panels, badges, and controls readable in the %s theme",
+        theme => {
+            const tokens = THEMES[theme];
+            const panelRule = rules.find(r => r.selector.trim().endsWith(`.${theme} #timbreTable`));
+            expect(panelRule).toBeDefined();
+            const panelBg = resolveColor(declaration(panelRule.body, "background-color"), tokens);
+            const panelFg = resolveColor(declaration(panelRule.body, "color"), tokens);
+            expect(panelFg).not.toBeNull();
+            expect(panelBg).not.toBeNull();
+            expect(contrastRatio(panelFg, panelBg)).toBeGreaterThanOrEqual(4.5);
+
+            const labelRule = rules.find(
+                r => r.selector.includes("#timbreTable #sOsc0") && themeOf(r.selector) === theme
+            );
+            expect(labelRule).toBeDefined();
+            const labelFg = resolveColor(declaration(labelRule.body, "color"), tokens);
+            expect(labelFg).not.toBeNull();
+            expect(contrastRatio(labelFg, panelBg)).toBeGreaterThanOrEqual(4.5);
+
+            [
+                `.${theme} #timbreTable .circle`,
+                `.${theme} #timbreTable .rangeslidervalue`,
+                `.${theme} #timbreTable select`
+            ].forEach(selector => {
+                const rule = rules.find(r => r.selector.trim().endsWith(selector));
+                expect(rule).toBeDefined();
+                const fg = resolveColor(declaration(rule.body, "color"), tokens);
+                const bg = resolveColor(declaration(rule.body, "background-color"), tokens);
+                expect(fg).not.toBeNull();
+                expect(bg).not.toBeNull();
+                expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+            });
+        }
+    );
+
     it("keeps piano keys readable with high contrast and preserves transparent spacers", () => {
         const whiteRule = rules.find(r => r.selector.includes("table.white > tbody > tr > td"));
         expect(whiteRule).toBeDefined();
