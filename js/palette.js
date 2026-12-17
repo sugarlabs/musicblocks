@@ -1851,7 +1851,8 @@ class PaletteModel {
             image: block.image,
             scale: block.scale,
             palettename: this.palette.name,
-            hidden: block.hidden
+            hidden: block.hidden,
+            protoblock: block
         };
     }
 }
@@ -2268,6 +2269,13 @@ class Palette {
 
         for (let i = 0; i < this.model.blocks.length; i++) {
             const modelBlock = this.model.blocks[i];
+            if (modelBlock.protoblock !== undefined) {
+                if (modelBlock.protoblock === protoblock) {
+                    this.model.blocks.splice(i, 1);
+                    break;
+                }
+                continue;
+            }
             if (
                 ["nameddo", "nameddoArg", "namedcalc", "namedcalcArg"].includes(
                     modelBlock.blkname
@@ -2292,8 +2300,7 @@ class Palette {
             } else if (
                 protoblock?.name === "namedbox" &&
                 modelBlock.blkname === "namedbox" &&
-                String(modelBlock.modname) === String(name) &&
-                !(name === "namedbox" && modelBlock.label === _("box"))
+                String(modelBlock.modname) === String(name)
             ) {
                 this.model.blocks.splice(i, 1);
                 break;

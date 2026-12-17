@@ -258,10 +258,14 @@ class TrashController {
                         : typeof rawBoxName === "number" && Number.isFinite(rawBoxName)
                           ? String(rawBoxName)
                           : null;
+                const excludedNames =
+                    block.name === "storein"
+                        ? ["box", _("box")]
+                        : ["box", "box1", "box2", _("box")];
                 if (
                     boxName !== null &&
                     !["__proto__", "constructor", "prototype"].includes(boxName) &&
-                    !["box", "box1", "box2", _("box")].includes(boxName)
+                    !excludedNames.includes(boxName)
                 ) {
                     boxNamesToRestore.add(boxName);
                 }
