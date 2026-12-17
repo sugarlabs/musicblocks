@@ -682,6 +682,93 @@ describe("Block Foundation", () => {
             });
         });
 
+        describe("load cleanup for collapsible blocks", () => {
+            it("runs the load cleanup when a collapsible block finishes loading", () => {
+                const originalProtoBlock = global.ProtoBlock;
+                global.ProtoBlock = class {
+                    basicBlockCollapsed() {}
+                    generator() {
+                        return ["<svg></svg>"];
+                    }
+                };
+                const block = new Block({ ...mockProtoBlock, name: "start" }, mockBlocks);
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+                block.isCollapsible = jest.fn().mockReturnValue(true);
+                block.isInlineCollapsible = jest.fn().mockReturnValue(false);
+                block.activity.refreshCanvas = jest.fn();
+                block._loadGeneration = 3;
+                block.blocks.cleanupAfterLoad = jest.fn();
+                block._generateCollapseArtwork = jest.fn(postProcess => postProcess(block));
+
+                try {
+                    block._finishImageLoad();
+
+                    expect(block._generateCollapseArtwork).toHaveBeenCalledTimes(1);
+                    expect(block.loadComplete).toBe(true);
+                    expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(1);
+                    expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledWith(3);
+                } finally {
+                    global.ProtoBlock = originalProtoBlock;
+                }
+            });
+
+            it("does not run the load cleanup when collapse artwork is regenerated", () => {
+                const globalNames = [
+                    "Image",
+                    "COLLAPSEBUTTON",
+                    "EXPANDBUTTON",
+                    "PALETTEFILLCOLORS",
+                    "PALETTESTROKECOLORS",
+                    "PALETTEHIGHLIGHTCOLORS",
+                    "HIGHLIGHTSTROKECOLORS",
+                    "COLLAPSETEXTX",
+                    "COLLAPSETEXTY",
+                    "safeSVG"
+                ];
+                const savedGlobals = Object.fromEntries(
+                    globalNames.map(name => [name, global[name]])
+                );
+                const originalBase64Encode = global.window.base64Encode;
+                const block = new Block(
+                    { ...mockProtoBlock, name: "start", scale: 1, palette: { name: "test" } },
+                    mockBlocks
+                );
+
+                global.Image = class {
+                    set src(value) {
+                        if (this.onload) this.onload();
+                    }
+                };
+                global.COLLAPSEBUTTON = "collapse";
+                global.EXPANDBUTTON = "expand";
+                global.PALETTEFILLCOLORS = { test: "fill" };
+                global.PALETTESTROKECOLORS = { test: "stroke" };
+                global.PALETTEHIGHLIGHTCOLORS = { test: "highlight" };
+                global.HIGHLIGHTSTROKECOLORS = { test: "highlight-stroke" };
+                global.COLLAPSETEXTX = 0;
+                global.COLLAPSETEXTY = 0;
+                global.safeSVG = text => text;
+                global.window.base64Encode = text => text;
+                block.blockIndex = 0;
+                block.collapseArtwork =
+                    "<svg>fill_color stroke_color block_text_color block_label</svg>";
+                block.container = new global.createjs.Container();
+                block.blocks.blockCollapseArt = {};
+                block.blocks.cleanupAfterLoad = jest.fn();
+                const postProcess = jest.fn();
+
+                try {
+                    block._generateCollapseArtwork(postProcess);
+
+                    expect(postProcess).toHaveBeenCalledWith(block);
+                    expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
+                } finally {
+                    Object.assign(global, savedGlobals);
+                    global.window.base64Encode = originalBase64Encode;
+                }
+            });
+        });
+
         describe("collapsed labels with an empty slot", () => {
             beforeEach(() => {
                 block.collapseText = { text: "" };

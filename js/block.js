@@ -1684,6 +1684,8 @@ class Block {
                     that.postProcess(that.postProcessArg);
                     that.postProcess = null;
                 }
+
+                that.blocks.cleanupAfterLoad(that._loadGeneration);
             };
 
             if (this.isCollapsible()) {
@@ -1714,7 +1716,6 @@ class Block {
             }
 
             that.activity.refreshCanvas();
-            that.blocks.cleanupAfterLoad(that._loadGeneration);
             if (that.trash) {
                 that.collapseText.visible = false;
                 that.collapseButtonBitmap.visible = false;
