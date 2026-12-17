@@ -551,5 +551,27 @@ describe("LanguageBox Class", () => {
 
             expect(hideSpy).toHaveBeenCalledTimes(3);
         });
+
+        it("should not throw when kanaPreference write throws SecurityError in ja_onclick and kana_onclick", () => {
+            const hideSpy = jest.spyOn(languageBox, "hide").mockImplementation();
+            const originalStorage = mockActivity.storage;
+            mockActivity.storage = Object.defineProperty({}, "kanaPreference", {
+                configurable: true,
+                set() {
+                    throw new DOMException("Access is denied", "SecurityError");
+                }
+            });
+
+            try {
+                expect(() => languageBox.ja_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kanji");
+                expect(() => languageBox.kana_onclick()).not.toThrow();
+                expect(languageBox._language).toBe("ja-kana");
+                expect(hideSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                mockActivity.storage = originalStorage;
+                hideSpy.mockRestore();
+            }
+        });
     });
 });
