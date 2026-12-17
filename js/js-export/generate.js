@@ -183,6 +183,10 @@ class JSGenerate {
                         }
                     } else if (arg.protoblock.style === "arg") {
                         args.push([arg.name, ParseArg(arg)]);
+                    } else {
+                        // Preserve slot position instead of shifting subsequent arguments.
+                        console.warn(`CANNOT PROCESS "${arg.name}" BLOCK`);
+                        args.push(null);
                     }
                 }
 
