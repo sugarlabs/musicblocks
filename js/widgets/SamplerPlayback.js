@@ -40,6 +40,7 @@ const SamplerPlayback = {
      * Adds these methods to a SampleWidget instance.
      * @param {Object} deps - Values from the SampleWidget constructor's scope.
      * @param {*} deps.ICONSIZE - The constructor's ICONSIZE.
+     * @param {*} deps.MAJORSCALE - The constructor's MAJORSCALE.
      * @param {*} deps.REFERENCESAMPLE - The constructor's REFERENCESAMPLE.
      * @param {*} deps.CENTERPITCHHERTZ - The constructor's CENTERPITCHHERTZ.
      * @param {*} deps.SAMPLEWAITTIME - The constructor's SAMPLEWAITTIME.
@@ -47,8 +48,14 @@ const SamplerPlayback = {
      * @returns {void}
      */
     install(deps) {
-        const { ICONSIZE, REFERENCESAMPLE, CENTERPITCHHERTZ, SAMPLEWAITTIME, SAMPLEANALYSERSIZE } =
-            deps;
+        const {
+            ICONSIZE,
+            MAJORSCALE,
+            REFERENCESAMPLE,
+            CENTERPITCHHERTZ,
+            SAMPLEWAITTIME,
+            SAMPLEANALYSERSIZE
+        } = deps;
 
         /**
          * Pauses the sample playback.
@@ -116,13 +123,22 @@ const SamplerPlayback = {
          * @returns {void}
          */
         this._playReferencePitch = function (edo) {
+            const currentEDO = edo || 12;
             this._updateSamplePitchValues();
             this._updateBlocks();
 
-            const frequency = this._calculateFrequency(edo);
+            let finalCenter = 0;
+
+            finalCenter += isNaN(this.octaveCenter) ? 0 : this.octaveCenter * currentEDO;
+            finalCenter += isNaN(this.pitchCenter) ? 0 : MAJORSCALE[this.pitchCenter];
+            finalCenter += isNaN(this.accidentalCenter) ? 0 : this.accidentalCenter - 2;
+
+            const netChange = finalCenter - 57;
+            const reffinalpitch = Math.floor(440 * Math.pow(2, netChange / currentEDO));
+
             this.activity.logo.synth.trigger(
                 0,
-                [frequency],
+                [reffinalpitch],
                 0.5,
                 REFERENCESAMPLE,
                 null,

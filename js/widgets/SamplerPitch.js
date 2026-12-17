@@ -48,12 +48,6 @@ const SamplerPitch = {
         const { EXPORTACCIDENTALNAMES, ACCIDENTALNAMES, SOLFEGENAMES, PITCHNAMES, MAJORSCALE } =
             deps;
 
-        // The picker goes up to 8. Older samples can also use octave zero.
-        const normalizeOctave = value => {
-            const octave = typeof value === "string" ? Number(value) : value;
-            return Number.isInteger(octave) && octave >= 0 && octave <= 8 ? octave : 0;
-        };
-
         /**
          * Sets the pitch center for the sample.
          * @param {string} p - The pitch to set as the center.
@@ -88,18 +82,17 @@ const SamplerPitch = {
          * @returns {void}
          */
         this._parseSamplePitch = function () {
-            const sol = typeof this.samplePitch === "string" ? this.samplePitch : "";
-            const first_part = sol.substring(0, 2);
+            const first_part = this.samplePitch.substring(0, 2);
             if (first_part === "so") {
                 this.pitchCenter = 4;
             } else {
-                this._usePitch(first_part);
+                this.pitchCenter = SOLFEGENAMES.indexOf(first_part);
             }
 
+            const sol = this.samplePitch;
+
             let lev;
-            if (first_part !== "so" && !SOLFEGENAMES.includes(first_part)) {
-                lev = 0;
-            } else if (sol.indexOf(SHARP) !== -1) {
+            if (sol.indexOf(SHARP) !== -1) {
                 lev = 1;
             } else if (sol.indexOf(FLAT) !== -1) {
                 lev = -1;
@@ -111,7 +104,11 @@ const SamplerPitch = {
                 lev = 0;
             }
             this.accidentalCenter = lev + 2;
-            this.octaveCenter = normalizeOctave(this.sampleOctave);
+            const parsedOctave =
+                typeof this.sampleOctave === "string" && this.sampleOctave.trim() !== ""
+                    ? Number(this.sampleOctave)
+                    : this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : this.sampleOctave;
         };
 
         /**
@@ -120,7 +117,13 @@ const SamplerPitch = {
          */
         this._calculateFrequency = function (edo) {
             const currentEDO = Number.isFinite(edo) && edo > 0 ? edo : 12;
-            let semitones = normalizeOctave(this.octaveCenter) * currentEDO;
+            let semitones = 0;
+
+            const octaveCenter =
+                typeof this.octaveCenter === "string" && this.octaveCenter.trim() !== ""
+                    ? Number(this.octaveCenter)
+                    : this.octaveCenter;
+            semitones += Number.isFinite(octaveCenter) ? octaveCenter * currentEDO : 0;
             semitones +=
                 Number.isInteger(this.pitchCenter) &&
                 this.pitchCenter >= 0 &&
@@ -133,7 +136,7 @@ const SamplerPitch = {
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return Number.isFinite(frequency) && frequency > 0 ? frequency : 440;
+            return frequency;
         };
 
         /**

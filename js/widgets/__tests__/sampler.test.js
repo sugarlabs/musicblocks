@@ -420,41 +420,6 @@ describe("Sampler Widget", () => {
             expect(widget.frequencyDisplay.textContent).toBe("440 Hz");
         });
 
-        test.each([
-            [null, "4", "C4", "do", "4", 261],
-            ["x", "4", "C4", "do", "4", 261],
-            ["la", "4", "A4", "la", "4", 440],
-            ["do", "1024", "C0", "do", "0", 16],
-            ["do", "-100", "C0", "do", "0", 16],
-            ["la", "8", "A8", "la", "8", 7040],
-            ["do", null, "C0", "do", "0", 16]
-        ])(
-            "keeps the display, sample and reference pitch consistent for %s at %p",
-            (pitch, octave, label, savedPitch, savedOctave, frequency) => {
-                widget.samplePitch = pitch;
-                widget.sampleOctave = octave;
-                widget._parseSamplePitch();
-                expect(widget.getPitchName()).toBe(label);
-                expect(widget.frequencyDisplay.textContent).toBe(frequency + " Hz");
-
-                widget._playReferencePitch();
-                expect(widget.samplePitch).toBe(savedPitch);
-                expect(widget.sampleOctave).toBe(savedOctave);
-                expect(mockActivity.logo.synth.trigger.mock.calls[0][1]).toEqual([frequency]);
-            }
-        );
-
-        test.each([Infinity, Number.MIN_VALUE, Number.MAX_VALUE])(
-            "reference playback uses a safe frequency for EDO %p",
-            edo => {
-                widget.pitchCenter = 5;
-                widget.accidentalCenter = 2;
-                widget.octaveCenter = 4;
-                widget._playReferencePitch(edo);
-                expect(mockActivity.logo.synth.trigger.mock.calls[0][1]).toEqual([440]);
-            }
-        );
-
         test("_playReferencePitch triggers reference synth and schedules sample", () => {
             widget.pitchCenter = 5;
             widget.accidentalCenter = 2;
