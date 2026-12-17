@@ -363,7 +363,10 @@ function setupPitchActions(activity) {
                     ? letterA - letterB
                     : accidentalOffset(a) - accidentalOffset(b);
             };
-            const byLetter = order(note, obj[0]);
+            // Compare with the tonic as the scale spells it: in 12 EDO a C♭ key
+            // other than major is built on B (C♭ chromatic runs B, C, D♭...).
+            const [tonic] = nthDegreeToPitch(tur.singer.keySignature, 1, edo);
+            const byLetter = order(note, tonic ?? obj[0]);
             const below = byLetter === null ? semitones < ref : byLetter < 0;
             const above = byLetter === null ? semitones > ref : byLetter > 0;
             const deltaSemi = isNegativeArg ? (above ? 1 : 0) : below ? 1 : 0;

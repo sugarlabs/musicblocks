@@ -829,7 +829,10 @@ describe("Tests for Singer.PitchActions setup", () => {
             ["C♯ major", [0, 1, 2, 3, 4, 5, 6, 7], "C#4 D#4 E#4 F#4 G#4 A#4 B#4 C#5"],
             ["C♯ major", [0, -1, -2, -7], "C#4 B#3 A#3 C#3"],
             ["D♭ minor", [0, 2, 5, 6, 7], "Db4 Fb4 B𝄫4 Cb5 Db5"],
-            ["C♯ chromatic", [0, 10, 11, 12, -1], "C#4 B4 C5 C#5 C4"]
+            ["C♯ chromatic", [0, 10, 11, 12, -1], "C#4 B4 C5 C#5 C4"],
+            // In 12 EDO only C♭ major keeps its spelling; other C♭ keys are built on B.
+            ["C♭ chromatic", [0, 1, 2, 11, 12, -1], "B4 C5 Db5 Bb5 B5 Bb4"],
+            ["C♭ major", [0, 1, 6, 7, -1], "Cb4 Db4 Bb4 Cb5 Bb3"]
         ])("%s scale in octave 4, degrees %j, plays %s", (keySignature, degrees, expected) => {
             global.keySignatureToMode = musicUtils.keySignatureToMode;
             turtle.singer.keySignature = keySignature;
