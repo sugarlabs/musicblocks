@@ -239,6 +239,18 @@ describe("TempoControls", () => {
             expect(Singer.masterBPM).toBe(99);
         });
 
+        test("a whole-number row below BPM 5 still steps by 10%", () => {
+            // Beat value 100 allows whole BPM 1 to 2; a rounded 10% step would be 0.
+            makeRow("setmasterbpm2", 1, 100);
+
+            tempo.speedUp(0);
+            expect(tempo.BPMs[0]).toBeCloseTo(1.1);
+
+            tempo.BPMs[0] = 2;
+            tempo.slowDown(0);
+            expect(tempo.BPMs[0]).toBeCloseTo(1.8);
+        });
+
         test("change the tempo by the given step", () => {
             makeRow("setmasterbpm2", 100);
 
