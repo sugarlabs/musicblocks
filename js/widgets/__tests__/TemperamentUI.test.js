@@ -814,7 +814,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles valid ratio and updates temperament via calculateRatios", () => {
+        test("ratioEdit inserts folded ratios in ascending order", () => {
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             mockTW.powerBase = 2;
@@ -833,7 +833,7 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).toHaveBeenCalled();
         });
 
-        test("ratioEdit calculates correctly with ratioDifference === 0", () => {
+        test("ratioEdit does not duplicate an existing ratio", () => {
             mockTW.ratios = [1, 1.5, 2];
             mockTW.frequencies = [440, 660, 880];
             mockTW.powerBase = 2;
