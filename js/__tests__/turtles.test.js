@@ -162,6 +162,13 @@ describe("Turtles Class", () => {
         expect(turtles.isShrunk).toHaveBeenCalled();
     });
 
+    test("should handle null infoDict in add without throwing", () => {
+        expect(() => turtles.add({}, null)).not.toThrow();
+        expect(turtles.pushTurtle).toHaveBeenCalled();
+        expect(turtles.addTurtleStageProps).toHaveBeenCalledWith(expect.anything(), false, null);
+        expect(turtles.addTurtleGraphicProps).toHaveBeenCalledWith(expect.anything(), false, null);
+    });
+
     test("should toggle running state correctly", () => {
         turtles.markAllAsStopped();
         expect(activityMock.refreshCanvas).toHaveBeenCalled();
