@@ -105,7 +105,7 @@ class Turtles {
         }
 
         const blkInfoAvailable =
-            typeof infoDict === "object" && Object.keys(infoDict).length > 0 ? true : false;
+            infoDict !== null && typeof infoDict === "object" && Object.keys(infoDict).length > 0;
 
         // Unique ID of turtle is time of instantiation for the first time
         const id =
