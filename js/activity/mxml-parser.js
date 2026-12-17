@@ -1121,28 +1121,77 @@ function _setNoteDuration(blocks, noteId, duration) {
     byId.get(divide[4][2])[1][1].value = duration[1];
 }
 
+function _parseTimeBeats(beatsText) {
+    if (beatsText === null || beatsText === undefined) return null;
+    // <beats> can be additive: the MusicXML spec writes a 3+2/8 bar as one
+    // <beats>3+2</beats>/<beat-type>8</beat-type> pair, and it holds the sum.
+    // An empty or non-positive part ("3+", "3++2", or "5+-2") is malformed.
+    const beats = beatsText.split("+").reduce((total, part) => {
+        const value = Number(part);
+        return part.trim() === "" || !Number.isFinite(value) || value <= 0 ? NaN : total + value;
+    }, 0);
+    return Number.isFinite(beats) && beats > 0 ? beats : null;
+}
+
+function _parseTimeBeatType(beatTypeText) {
+    if (beatTypeText === null || beatTypeText === undefined || beatTypeText.trim() === "") {
+        return null;
+    }
+    const beatType = Number(beatTypeText);
+    return Number.isFinite(beatType) && beatType > 0 ? beatType : null;
+}
+
+function _readTimeSignature(timeEl) {
+    if (!timeEl) return null;
+    const beats = _parseTimeBeats(_text(timeEl, "beats"));
+    const beatType = _parseTimeBeatType(_text(timeEl, "beat-type"));
+    if (beats === null || beatType === null) return null;
+    return { beats, beatType };
+}
+
+function _sameTimeSignature(a, b) {
+    return a.beats === b.beats && a.beatType === b.beatType;
+}
+
+function _createMxmlMeterBlocks(blockId, timeSignature, prevId, nextFlowId = blockId + 6) {
+    return [
+        [blockId, "meter", 0, 0, [prevId, blockId + 1, blockId + 2, blockId + 5]],
+        [blockId + 1, ["number", { value: timeSignature.beats }], 0, 0, [blockId]],
+        [blockId + 2, "divide", 0, 0, [blockId, blockId + 3, blockId + 4]],
+        [blockId + 3, ["number", { value: 1 }], 0, 0, [blockId + 2]],
+        [blockId + 4, ["number", { value: timeSignature.beatType }], 0, 0, [blockId + 2]],
+        [blockId + 5, "vspace", 0, 0, [blockId, nextFlowId]]
+    ];
+}
+
 /**
- * The time signature in force at the start of the first part, from its first
- * <attributes><time>, defaulting to 4/4 when absent.
+ * The time signature in force at the start of a part, from any
+ * <attributes><time> in its first measure before the first note, forward, or
+ * backup, defaulting to 4/4 when absent.
  * @param {Element} partEl - a MusicXML <part> element
  * @returns {{beats: number, beatType: number}}
  */
 function _initialTimeSignature(partEl) {
-    const timeEl = partEl.querySelector("measure attributes time");
+    const firstMeasure = partEl.querySelector(":scope > measure:first-child");
+    let timeEl = null;
+    if (firstMeasure) {
+        for (const child of firstMeasure.children) {
+            if (
+                child.tagName === "note" ||
+                child.tagName === "forward" ||
+                child.tagName === "backup"
+            ) {
+                break;
+            }
+            if (child.tagName === "attributes") {
+                timeEl = child.querySelector(":scope > time") ?? timeEl;
+            }
+        }
+    }
     if (!timeEl) return { beats: 4, beatType: 4 };
-    // <beats> can be additive: the MusicXML spec writes a 3+2/8 bar as one
-    // <beats>3+2</beats>/<beat-type>8</beat-type> pair, and it holds the sum.
-    // Number("3+2") is NaN, and the meter block was handed that as its beat
-    // count.
-    // An empty part ("3+", "3++2", or an empty <beats>) is malformed, not
-    // zero, so it falls back to 4 with the rest.
-    const beats = (_text(timeEl, "beats") ?? "4")
-        .split("+")
-        .reduce((total, part) => total + (part.trim() === "" ? NaN : Number(part)), 0);
-    const beatType = Number(_text(timeEl, "beat-type") ?? "4");
     return {
-        beats: Number.isFinite(beats) && beats > 0 ? beats : 4,
-        beatType: Number.isFinite(beatType) && beatType > 0 ? beatType : 4
+        beats: _parseTimeBeats(_text(timeEl, "beats")) ?? 4,
+        beatType: _parseTimeBeatType(_text(timeEl, "beat-type")) ?? 4
     };
 }
 
@@ -1240,7 +1289,7 @@ function _buildPreamble(startId, title, voiceLabel, timeSignature, keySignature,
  * @param {Array<number>} noteEndIds - each note's own trailing hidden
  *     spacer's id, parallel to noteStartIds
  * @param {Array<number|null>} noteTempoBpms - active tempo at each note start
- * @param {{beats: number, beatType: number}} timeSignature
+ * @param {Array<{beats: number, beatType: number}>} noteMeters - active meter at each note start
  * @param {number} blockId - the next free block id
  * @returns {{blocks: Array, nextBlockId: number, firstBlockId: number}}
  *     firstBlockId is noteStartIds[0] unless a repeat covers index 0, in
@@ -1255,7 +1304,7 @@ function _applyRepeats(
     noteEndIds,
     noteTempoBpms,
     noteKeys,
-    timeSignature,
+    noteMeters,
     blockId
 ) {
     let firstBlockId = noteStartIds[0];
@@ -1382,9 +1431,14 @@ function _applyRepeats(
         const nextFlowId = endHidden[4][1];
         const startTempoBpm = noteTempoBpms[startIndex];
         const startKey = noteKeys[startIndex];
+        const startMeter = noteMeters[startIndex];
         const needsKeyReset = noteKeys
             .slice(startIndex, endIndex + 1)
             .some(key => key.root !== startKey.root || key.mode !== startKey.mode);
+        const hasMeterChangeInRange = noteMeters
+            .slice(startIndex, endIndex + 1)
+            .some(meter => !_sameTimeSignature(meter, startMeter));
+        const needsMeterReset = hasMeterChangeInRange && startNote[1] !== "meter";
 
         if (
             firstEndingStartIndex !== null &&
@@ -1406,26 +1460,41 @@ function _applyRepeats(
                 unwrappedNoteIndices = []
             ) => {
                 let clonePrevId = previousEnd[0];
-                let resetTempoBlocks = [];
+                let setPrevNext = nextId => {
+                    previousEnd[4][1] = nextId;
+                };
+                const resetMeterBlocks = needsMeterReset
+                    ? _createMxmlMeterBlocks(blockId, startMeter, clonePrevId)
+                    : [];
+                blockId += resetMeterBlocks.length;
+                if (resetMeterBlocks.length > 0) {
+                    setPrevNext(resetMeterBlocks[0][0]);
+                    clonePrevId = resetMeterBlocks[5][0];
+                    setPrevNext = nextId => {
+                        resetMeterBlocks[5][4][1] = nextId;
+                    };
+                }
                 const resetKeyBlocks = needsKeyReset
                     ? _createMxmlKeyBlocks(blockId, startKey, clonePrevId)
                     : [];
                 blockId += resetKeyBlocks.length;
-                if (needsKeyReset) {
-                    previousEnd[4][1] = resetKeyBlocks[0][0];
+                if (resetKeyBlocks.length > 0) {
+                    setPrevNext(resetKeyBlocks[0][0]);
                     clonePrevId = resetKeyBlocks[0][0];
+                    setPrevNext = nextId => {
+                        resetKeyBlocks[0][4][3] = nextId;
+                    };
                 }
-                if (Number.isFinite(startTempoBpm)) {
-                    resetTempoBlocks = _createTempoBlocks(
-                        blockId,
-                        startTempoBpm,
-                        timeSignature,
-                        clonePrevId
-                    );
-                    blockId += resetTempoBlocks.length;
-                    if (needsKeyReset) resetKeyBlocks[0][4][3] = resetTempoBlocks[0][0];
-                    else previousEnd[4][1] = resetTempoBlocks[0][0];
+                const resetTempoBlocks = Number.isFinite(startTempoBpm)
+                    ? _createTempoBlocks(blockId, startTempoBpm, startMeter, clonePrevId)
+                    : [];
+                blockId += resetTempoBlocks.length;
+                if (resetTempoBlocks.length > 0) {
+                    setPrevNext(resetTempoBlocks[0][0]);
                     clonePrevId = resetTempoBlocks[5][0];
+                    setPrevNext = nextId => {
+                        resetTempoBlocks[5][4][1] = nextId;
+                    };
                 }
                 const copy = cloneNotes(
                     cloneStartIndex,
@@ -1434,13 +1503,13 @@ function _applyRepeats(
                     durationOverrides,
                     unwrappedNoteIndices
                 );
-                if (resetTempoBlocks.length === 0) {
-                    if (needsKeyReset) resetKeyBlocks[0][4][3] = copy.firstId;
-                    else previousEnd[4][1] = copy.firstId;
-                } else {
-                    resetTempoBlocks[5][4][1] = copy.firstId;
-                }
-                copies.push(...resetKeyBlocks, ...resetTempoBlocks, ...copy.blocks);
+                setPrevNext(copy.firstId);
+                copies.push(
+                    ...resetMeterBlocks,
+                    ...resetKeyBlocks,
+                    ...resetTempoBlocks,
+                    ...copy.blocks
+                );
                 previousEnd = copy.blocks.find(block => block[0] === copy.lastId);
             };
             for (let pass = 2; pass < times; pass++) {
@@ -1457,17 +1526,37 @@ function _applyRepeats(
                     unwrappedNoteIndices
                 );
             }
+            const nextMeter = noteMeters[endIndex + 1];
+            const passEndMeter =
+                noteMeters[
+                    firstEndingStartIndex > startIndex ? firstEndingStartIndex - 1 : endIndex
+                ];
+            const restoreMeterBlocks =
+                nextMeter &&
+                hasMeterChangeInRange &&
+                byId.get(nextFlowId)[1] !== "meter" &&
+                !_sameTimeSignature(passEndMeter, nextMeter)
+                    ? _createMxmlMeterBlocks(blockId, nextMeter, previousEnd[0])
+                    : [];
+            blockId += restoreMeterBlocks.length;
+            const restorePrevId =
+                restoreMeterBlocks.length > 0 ? restoreMeterBlocks[5][0] : previousEnd[0];
             const nextKey = noteKeys[endIndex + 1];
-            if (nextKey && needsKeyReset) {
-                const restore = _createMxmlKeyBlocks(blockId, nextKey, previousEnd[0], nextFlowId);
-                blockId += restore.length;
-                previousEnd[4][1] = restore[0][0];
-                byId.get(nextFlowId)[4][0] = restore[0][0];
-                copies.push(...restore);
-            } else {
-                previousEnd[4][1] = nextFlowId;
-                byId.get(nextFlowId)[4][0] = previousEnd[0];
+            const restoreKeyBlocks =
+                nextKey && needsKeyReset
+                    ? _createMxmlKeyBlocks(blockId, nextKey, restorePrevId, nextFlowId)
+                    : [];
+            blockId += restoreKeyBlocks.length;
+            if (restoreMeterBlocks.length > 0) {
+                restoreMeterBlocks[5][4][1] = restoreKeyBlocks[0]?.[0] ?? nextFlowId;
             }
+            const firstRestoreId =
+                restoreMeterBlocks[0]?.[0] ?? restoreKeyBlocks[0]?.[0] ?? nextFlowId;
+            const lastRestoreId =
+                restoreKeyBlocks[0]?.[0] ?? restoreMeterBlocks[5]?.[0] ?? previousEnd[0];
+            previousEnd[4][1] = firstRestoreId;
+            byId.get(nextFlowId)[4][0] = lastRestoreId;
+            copies.push(...restoreMeterBlocks, ...restoreKeyBlocks);
             copies.forEach(block => byId.set(block[0], block));
             noteBlocks.push(...copies);
             continue;
@@ -1475,42 +1564,64 @@ function _applyRepeats(
 
         const repeatId = blockId;
         const countId = blockId + 1;
-        const resetKeyId = needsKeyReset ? blockId + 2 : null;
-        const resetTempoId = Number.isFinite(startTempoBpm)
-            ? blockId + 2 + (needsKeyReset ? 3 : 0)
-            : null;
-        blockId += 2 + (needsKeyReset ? 3 : 0) + (resetTempoId === null ? 0 : 6);
+        let nextId = blockId + 2;
+        const resetMeterId = needsMeterReset ? nextId : null;
+        if (resetMeterId !== null) nextId += 6;
+        const resetKeyId = needsKeyReset ? nextId : null;
+        if (resetKeyId !== null) nextId += 3;
+        const resetTempoId = Number.isFinite(startTempoBpm) ? nextId : null;
+        if (resetTempoId !== null) nextId += 6;
+        blockId = nextId;
 
         const repeatBlock = [
             repeatId,
             "repeat",
             0,
             0,
-            [prevId, countId, resetKeyId ?? resetTempoId ?? startNote[0], nextFlowId]
+            [
+                prevId,
+                countId,
+                resetMeterId ?? resetKeyId ?? resetTempoId ?? startNote[0],
+                nextFlowId
+            ]
         ];
         repeatBlocks.push(repeatBlock, [countId, ["number", { value: times }], 0, 0, [repeatId]]);
         byId.set(repeatId, repeatBlock);
 
-        if (needsKeyReset)
+        let insidePrevId = repeatId;
+        if (resetMeterId !== null) {
+            repeatBlocks.push(
+                ..._createMxmlMeterBlocks(
+                    resetMeterId,
+                    startMeter,
+                    insidePrevId,
+                    resetKeyId ?? resetTempoId ?? startNote[0]
+                )
+            );
+            insidePrevId = resetMeterId + 5;
+        }
+        if (resetKeyId !== null) {
             repeatBlocks.push(
                 ..._createMxmlKeyBlocks(
                     resetKeyId,
                     startKey,
-                    repeatId,
+                    insidePrevId,
                     resetTempoId ?? startNote[0]
                 )
             );
-
+            insidePrevId = resetKeyId;
+        }
         if (resetTempoId !== null) {
             repeatBlocks.push(
                 ..._createTempoBlocks(
                     resetTempoId,
                     startTempoBpm,
-                    timeSignature,
-                    resetKeyId ?? repeatId,
+                    startMeter,
+                    insidePrevId,
                     startNote[0]
                 )
             );
+            insidePrevId = resetTempoId + 5;
         }
 
         if (startIndex === 0) {
@@ -1527,7 +1638,7 @@ function _applyRepeats(
             const prevSlot = prevBlock[4].indexOf(startNote[0]);
             prevBlock[4][prevSlot] = repeatId;
         }
-        startNote[4][0] = resetTempoId === null ? (resetKeyId ?? repeatId) : resetTempoId + 5;
+        startNote[4][0] = insidePrevId;
         endHidden[4][1] = null;
         if (nextFlowId !== null) {
             byId.get(nextFlowId)[4][0] = repeatId;
@@ -1746,6 +1857,7 @@ function _processPart(
     const noteEndIds = [];
     const noteTempoBpms = [];
     const noteKeys = [];
+    const noteMeters = [];
     const repeats = [];
     let repeatPendingStart = null;
     let firstEndingStartIndex = null;
@@ -1771,6 +1883,10 @@ function _processPart(
     let currentKey = _keySignature(partEl);
     let pendingKey = null;
     let deferredKey = null;
+    let currentTimeSignature = timeSignature;
+    let emittedMeter = timeSignature;
+    let pendingMeter = null;
+    let deferredMeter = null;
     let importedVoice = "1";
 
     outer: for (const measureEl of partEl.querySelectorAll(":scope > measure")) {
@@ -1784,10 +1900,27 @@ function _processPart(
         }
     }
 
+    const emitPendingMeter = () => {
+        if (pendingMeter === null) return null;
+        if (_sameTimeSignature(pendingMeter, emittedMeter)) {
+            pendingMeter = null;
+            return null;
+        }
+        const meterBlocks = _createMxmlMeterBlocks(blockId, pendingMeter, prevId);
+        noteBlocks.push(...meterBlocks);
+        emittedMeter = pendingMeter;
+        pendingMeter = null;
+        prevId = meterBlocks[5][0];
+        blockId += meterBlocks.length;
+        return meterBlocks;
+    };
+
     const emitNote = (duration, content, lyrics = [], staccato = false) => {
-        let startId = blockId;
+        const startId = blockId;
+        let firstVolumeBlock = null;
         let previousVolumeBlock = null;
         let keyBlock = null;
+        const meterBlocks = emitPendingMeter();
         if (pendingKey !== null) {
             const keyBlocks = _createMxmlKeyBlocks(blockId, pendingKey, prevId);
             keyBlock = keyBlocks[0];
@@ -1799,6 +1932,7 @@ function _processPart(
         pendingVolumes.forEach(volume => {
             const volumeBlocks = _createVolumeBlocks(blockId, volume, prevId);
             noteBlocks.push(...volumeBlocks);
+            if (firstVolumeBlock === null) firstVolumeBlock = volumeBlocks[0];
             if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
             previousVolumeBlock = volumeBlocks[0];
             prevId = blockId;
@@ -1807,8 +1941,10 @@ function _processPart(
         pendingVolumes = [];
 
         const blocks = _createNoteBlocks(blockId, duration, content, prevId, lyrics, staccato);
-        if (keyBlock !== null)
-            keyBlock[4][3] = previousVolumeBlock === null ? blockId : startId + 3;
+        if (meterBlocks !== null) {
+            meterBlocks[5][4][1] = keyBlock?.[0] ?? firstVolumeBlock?.[0] ?? blockId;
+        }
+        if (keyBlock !== null) keyBlock[4][3] = firstVolumeBlock?.[0] ?? blockId;
         if (previousVolumeBlock !== null) previousVolumeBlock[4][3] = blockId;
         noteBlocks.push(...blocks);
         noteStartIds.push(startId);
@@ -1816,6 +1952,7 @@ function _processPart(
         noteEndIds.push(blocks[blocks.length - 1][0]);
         noteTempoBpms.push(currentTempoBpm);
         noteKeys.push(currentKey);
+        noteMeters.push(currentTimeSignature);
         producedNotes = true;
         prevId = blocks[blocks.length - 1][0];
         blockId = prevId + 1;
@@ -1829,6 +1966,16 @@ function _processPart(
         }
     };
 
+    const applyDeferredMeter = () => {
+        if (deferredMeter !== null) {
+            if (!_sameTimeSignature(deferredMeter, currentTimeSignature)) {
+                currentTimeSignature = deferredMeter;
+                pendingMeter = deferredMeter;
+            }
+            deferredMeter = null;
+        }
+    };
+
     const flushTie = () => {
         if (tieDuration !== null) {
             emitNote(tieDuration, tieContent, tieLyrics, tieStaccato);
@@ -1837,11 +1984,14 @@ function _processPart(
             tieLyrics = [];
             tieStaccato = false;
         }
-        if (firstEndingBodyTie === null) applyDeferredKey();
+        if (firstEndingBodyTie === null) {
+            applyDeferredKey();
+            applyDeferredMeter();
+        }
     };
 
     const emitTempo = tempoBpm => {
-        noteBlocks.push(..._createTempoBlocks(blockId, tempoBpm, timeSignature, prevId));
+        noteBlocks.push(..._createTempoBlocks(blockId, tempoBpm, currentTimeSignature, prevId));
         prevId = blockId + 5;
         blockId += 6;
         currentTempoBpm = tempoBpm;
@@ -1859,6 +2009,7 @@ function _processPart(
             if (change.measureIndex === 0 && change.offset === 0) continue;
             if (tempoBpm === currentTempoBpm) continue;
             flushTie();
+            emitPendingMeter();
             emitTempo(tempoBpm);
         }
     };
@@ -1866,7 +2017,6 @@ function _processPart(
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         let offset = 0;
         for (const child of measureEl.children) {
-            emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
 
             // A part can change instrument (and transposition) mid-piece, even
@@ -1886,8 +2036,21 @@ function _processPart(
                         pendingKey = key;
                     }
                 }
+                const meter = _readTimeSignature(child.querySelector(":scope > time"));
+                if (meter) {
+                    if (tieDuration !== null || firstEndingBodyTie !== null) {
+                        deferredMeter = _sameTimeSignature(meter, currentTimeSignature)
+                            ? null
+                            : meter;
+                    } else if (!_sameTimeSignature(meter, currentTimeSignature)) {
+                        currentTimeSignature = meter;
+                        pendingMeter = meter;
+                    }
+                }
                 continue;
             }
+
+            emitDueTempoChanges(measureIndex, offset);
 
             if (child.tagName === "direction") {
                 const directionVoice = _text(child, "voice")?.trim();
@@ -1975,7 +2138,10 @@ function _processPart(
                     }
                     repeatPendingStart = null;
                     firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
+                    if (firstEndingBodyTie !== null) {
+                        applyDeferredKey();
+                        applyDeferredMeter();
+                    }
                     firstEndingBodyTie = null;
                     bodyTieDurations = [];
                 } else if (
@@ -1986,7 +2152,10 @@ function _processPart(
                     // An ending can close without a backward repeat. Do not
                     // let that unrelated marker affect a later repeat.
                     firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
+                    if (firstEndingBodyTie !== null) {
+                        applyDeferredKey();
+                        applyDeferredMeter();
+                    }
                     firstEndingBodyTie = null;
                     bodyTieDurations = [];
                 }
@@ -2063,12 +2232,16 @@ function _processPart(
                     firstEndingBodyTie = hasTieStart
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
-                    if (!hasTieStart) applyDeferredKey();
+                    if (!hasTieStart) {
+                        applyDeferredKey();
+                        applyDeferredMeter();
+                    }
                     offset += (duration[0] * 4) / duration[1];
                     continue;
                 }
                 firstEndingBodyTie = null;
                 applyDeferredKey();
+                applyDeferredMeter();
             }
 
             // Only a note that both has a tie stop and shares the open tie's
@@ -2096,6 +2269,7 @@ function _processPart(
                     tieDuration = null;
                     tieContent = null;
                     applyDeferredKey();
+                    applyDeferredMeter();
                     tieLyrics = [];
                     tieStaccato = false;
                 }
@@ -2139,7 +2313,7 @@ function _processPart(
         noteEndIds,
         noteTempoBpms,
         noteKeys,
-        timeSignature,
+        noteMeters,
         blockId
     );
 
