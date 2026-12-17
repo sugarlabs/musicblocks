@@ -418,7 +418,7 @@ class CallGraphAnalyzer {
      * @returns {Map<string, Object>} Map of declared actionName -> action definition info.
      */
     _findActionDefinitions(blocks, unnamedDefs = null) {
-        const actionDefs = new Map();
+        const byName = new Map();
 
         for (const [id, block] of blocks.entries()) {
             if (block.trash || block.name !== "action") {
@@ -427,11 +427,11 @@ class CallGraphAnalyzer {
 
             const nameInfo = this._resolveActionDefinitionName(block, blocks, id);
             const actionName = nameInfo.name;
-            const isIncomplete =
-                nameInfo.isIncomplete ||
-                !Array.isArray(block.connections) ||
-                block.connections[2] === null ||
-                block.connections[2] === undefined;
+            const hasBody =
+                Array.isArray(block.connections) &&
+                block.connections[2] !== null &&
+                block.connections[2] !== undefined;
+            const isIncomplete = nameInfo.isIncomplete || !hasBody;
 
             if (nameInfo.isUnnamed) {
                 if (Array.isArray(unnamedDefs)) {
@@ -446,19 +446,34 @@ class CallGraphAnalyzer {
                 continue;
             }
 
-            if (actionDefs.has(actionName)) {
-                const existing = actionDefs.get(actionName);
-                existing.isDuplicate = true;
-                existing.duplicateBlockIds.push(id);
-            } else {
-                actionDefs.set(actionName, {
-                    blockId: id,
-                    name: actionName,
-                    isIncomplete,
-                    isDuplicate: false,
-                    duplicateBlockIds: []
-                });
+            if (!byName.has(actionName)) {
+                byName.set(actionName, []);
             }
+            byName.get(actionName).push({ blockId: id, name: actionName, isIncomplete, hasBody });
+        }
+
+        const actionDefs = new Map();
+        for (const [actionName, defs] of byName.entries()) {
+            // The runtime runs the last definition with a body (Logo.runLogoCommands
+            // assigns this.actions[name] in ascending block-ID order and skips empty
+            // bodies), so the call graph has to follow that one, not the first.
+            let active = defs[defs.length - 1];
+            for (let i = defs.length - 1; i >= 0; i--) {
+                if (defs[i].hasBody) {
+                    active = defs[i];
+                    break;
+                }
+            }
+
+            actionDefs.set(actionName, {
+                blockId: active.blockId,
+                name: actionName,
+                isIncomplete: active.isIncomplete,
+                isDuplicate: defs.length > 1,
+                duplicateBlockIds: defs
+                    .filter(def => def.blockId !== active.blockId)
+                    .map(def => def.blockId)
+            });
         }
 
         return actionDefs;
