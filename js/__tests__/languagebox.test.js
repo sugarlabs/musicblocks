@@ -564,7 +564,7 @@ describe("LanguageBox Class", () => {
 
             try {
                 expect(() => languageBox.ja_onclick()).not.toThrow();
-                expect(languageBox._language).toBe("ja");
+                expect(languageBox._language).toBe("ja-kanji");
                 expect(() => languageBox.kana_onclick()).not.toThrow();
                 expect(languageBox._language).toBe("ja-kana");
                 expect(hideSpy).toHaveBeenCalledTimes(2);
