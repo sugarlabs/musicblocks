@@ -116,6 +116,11 @@ function LegoBricksPlayback() {
      * @private
      */
     this._initAudio = function () {
+        // Dispose previous synthesizer instruments owned by this instance before creating a new one
+        if (this.synth && typeof this.synth.disposeOwnedInstruments === "function") {
+            this.synth.disposeOwnedInstruments();
+        }
+
         // Create a new synthesizer instance
         this.synth = new Synth();
         this.synth.loadSamples();
