@@ -48,6 +48,7 @@ const SamplerUI = {
      */
     install(deps) {
         const { ICONSIZE, SAMPLEWIDTH, SAMPLEHEIGHT } = deps;
+        let displayedBlock;
 
         /**
          * Initializes the sampler widget.
@@ -55,9 +56,19 @@ const SamplerUI = {
          * @param {number} timbreBlock - The timbre block number.
          * @returns {void}
          */
-        this.init = function (activity, timbreBlock) {
-            // If the window is already open, just show it. Do not build a second copy.
+        this.init = function (activity, timbreBlock = this.timbreBlock) {
+            // ToneBlocks sets this.timbreBlock before the sampler calls init(activity).
+            const blockChanged = displayedBlock !== timbreBlock;
+            displayedBlock = timbreBlock;
+            this.timbreBlock = timbreBlock;
+
             if (this._windowOpen && this.widgetWindow) {
+                if (blockChanged) {
+                    this._sampleSelectionRevision++;
+                }
+                if (blockChanged || this.sampleData !== this.recordingURL) {
+                    this._isRecordedSample = false;
+                }
                 this._parseSamplePitch();
                 this.getPitchName();
                 this.widgetWindow.show();
@@ -66,7 +77,6 @@ const SamplerUI = {
             }
 
             this.activity = activity;
-            this.timbreBlock = timbreBlock;
             this.running = true;
             this.originalSampleName = "";
             this.isMoving = false;
@@ -619,6 +629,7 @@ const SamplerUI = {
                     }
                 } else if (this.is_recording) {
                     const selectionRevision = this._sampleSelectionRevision || 0;
+                    const dataAtStop = this.sampleData;
                     const stopToken = this._recordingStartToken || 0;
                     // A pending file read must not overwrite the recording being selected.
                     this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
@@ -640,6 +651,7 @@ const SamplerUI = {
                             if (
                                 this.running &&
                                 (this._recordingStartToken || 0) === stopToken &&
+                                this.sampleData === dataAtStop &&
                                 (this._sampleSelectionRevision || 0) === selectionRevision
                             ) {
                                 this.sampleData = url;
