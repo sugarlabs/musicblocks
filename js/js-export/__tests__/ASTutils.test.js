@@ -447,10 +447,7 @@ describe("ASTUtils", () => {
         });
 
         it("should treat literal text box_x values as identifier box_x instead of variable x", () => {
-            const result = ASTUtils._getIncrementStmntAST(
-                [["box", ["box_x"]], 1],
-                true
-            );
+            const result = ASTUtils._getIncrementStmntAST([["box", ["box_x"]], 1], true);
             expect(result).toEqual({
                 type: "ExpressionStatement",
                 expression: {
