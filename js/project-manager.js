@@ -1528,10 +1528,21 @@ class ProjectManager {
             }
         };
 
-        const replaceProjectFromFile = async (obj, file, errorOperation, clearCanvas) => {
+        let projectReplacementQueue = Promise.resolve();
+        const performProjectReplacementFromFile = async (
+            obj,
+            file,
+            errorOperation,
+            clearCanvas
+        ) => {
             // Checked first: the steps below replace the project that is open.
             if (!_isProjectData(obj)) {
                 throw new Error("The file does not contain a Music Blocks project.");
+            }
+            if (that.blocks.isLoading()) {
+                await new Promise((resolve, reject) => {
+                    that.blocks.runAfterLoad(resolve, reject);
+                });
             }
 
             if (that.planet) {
@@ -1574,7 +1585,9 @@ class ProjectManager {
                 const initialization = that.planet
                     ? that.planet.initialiseNewProject(getProjectName(file), false)
                     : null;
+
                 await Promise.all([trashComplete, initialization]);
+
                 loadImportedBlocks(obj, errorOperation);
             } catch (error) {
                 that.stage.removeAllEventListeners("trashsignal");
@@ -1582,6 +1595,16 @@ class ProjectManager {
                 that.errorMsg(_("Cannot load project from the file. Please check the file type."));
                 finishLoading();
             }
+        };
+
+        const replaceProjectFromFile = (obj, file, errorOperation, clearCanvas) => {
+            const replacement = projectReplacementQueue.then(() =>
+                performProjectReplacementFromFile(obj, file, errorOperation, clearCanvas)
+            );
+
+            projectReplacementQueue = replacement.catch(() => {});
+
+            return replacement;
         };
 
         that.fileChooser.addEventListener("click", event => {
@@ -1625,8 +1648,6 @@ class ProjectManager {
                                 for (const name in that.palettes.dict) {
                                     that.palettes.dict[name].hideMenu(true);
                                 }
-
-                                that.stage.removeAllEventListeners("trashsignal");
 
                                 if (!that.merging) {
                                     await replaceProjectFromFile(
