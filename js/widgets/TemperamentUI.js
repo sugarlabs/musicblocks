@@ -803,16 +803,17 @@ const TemperamentUI = {
                 editDivisions = numDivs;
                 compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
-                const angle1 =
+                const startAngle =
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber1]) / Math.log10(tw.powerBase));
-                const angle2 =
+                const endAngle =
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber2]) / Math.log10(tw.powerBase));
-                const divisionAngle = Math.abs(angle2 - angle1) / numDivs;
+                const divisionAngle = Math.abs(endAngle - startAngle) / numDivs;
                 tw.tempRatios.splice(pitchNumber1 + 1, rangeSize - 1);
                 for (let i = 0; i < numDivs - 1; i++) {
-                    const power = (Math.min(angle1, angle2) + divisionAngle * (i + 1) - 270) / 360;
+                    const power =
+                        (Math.min(startAngle, endAngle) + divisionAngle * (i + 1) - 270) / 360;
                     ratio[i] = Math.pow(tw.powerBase, power);
                     tw.tempRatios.splice(pitchNumber1 + 1 + i, 0, ratio[i]);
                     compareRatios[i] = tw.tempRatios[i].toFixed(2);
