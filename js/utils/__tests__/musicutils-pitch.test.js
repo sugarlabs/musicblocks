@@ -459,5 +459,22 @@ describe("musicutils-pitch", () => {
                 delete TEMPERAMENT.__test_no_a;
             }
         });
+
+        it.each([0, -1, NaN, Infinity])(
+            "falls back to EDO when non-EDO A-reference ratio is invalid (%p)",
+            badRatio => {
+                const { TEMPERAMENT } = require("../musicutils-temperament");
+                TEMPERAMENT.__test_bad_a_ratio = {
+                    isEDO: false,
+                    noteLabels: ["C", "A"],
+                    ratios: [1, badRatio]
+                };
+                try {
+                    expect(pitch.frequencyToPitch(440, "__test_bad_a_ratio")).toEqual(["A", 4, 0]);
+                } finally {
+                    delete TEMPERAMENT.__test_bad_a_ratio;
+                }
+            }
+        );
     });
 });
