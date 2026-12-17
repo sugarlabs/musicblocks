@@ -332,4 +332,79 @@ describe("SamplerBlocks", () => {
             global.CUSTOMSAMPLES = originalCustomSamples;
         }
     });
+
+    test("_updateBlocks updates and clears cent adjustment label before caching", () => {
+        const widget = makeWidget();
+        const cachedLabels = [];
+        const mainBlk = {
+            value: null,
+            text: { text: "custom sample" },
+            connections: [0, 2, 3, 4],
+            updateCache: jest.fn(() => {
+                cachedLabels.push(mainBlk.text.text);
+            })
+        };
+        const audioBlk = { value: null, text: { text: "" }, updateCache: jest.fn() };
+        const solBlk = { value: null, text: { text: "" }, updateCache: jest.fn() };
+        const octBlk = { value: null, text: { text: "" }, updateCache: jest.fn() };
+        const timbreBlk = { connections: [null, 1] };
+
+        widget.timbreBlock = 0;
+        widget.sampleName = "piano.wav";
+        widget.sampleData = "data:audio/wav;base64,UklGRg==";
+        widget.samplePitch = "la";
+        widget.sampleOctave = "4";
+        widget.activity = {
+            blocks: {
+                blockList: [timbreBlk, mainBlk, audioBlk, solBlk, octBlk]
+            },
+            refreshCanvas: jest.fn(),
+            saveLocally: jest.fn()
+        };
+
+        widget.centAdjustmentValue = 15;
+        widget._updateBlocks();
+        expect(mainBlk.text.text).toBe("custom sample +15¢");
+        expect(cachedLabels[0]).toBe("custom sample +15¢");
+
+        widget.centAdjustmentValue = -10;
+        widget._updateBlocks();
+        expect(mainBlk.text.text).toBe("custom sample -10¢");
+        expect(cachedLabels[1]).toBe("custom sample -10¢");
+
+        widget.centAdjustmentValue = 0;
+        widget._updateBlocks();
+        expect(mainBlk.text.text).toBe("custom sample");
+        expect(cachedLabels[2]).toBe("custom sample");
+    });
+
+    test("__save notifies via widget.activity.textMsg without global.activity", () => {
+        global._ = s => s;
+        const originalGlobalActivity = global.activity;
+        delete global.activity;
+
+        try {
+            const widget = makeWidget();
+            widget._setWidgetTimeout = fn => fn();
+            widget._addSample = jest.fn();
+            widget.activity = {
+                textMsg: jest.fn(),
+                logo: { synth: {} },
+                blocks: { loadNewBlocks: jest.fn() }
+            };
+            widget.sampleData = "data:audio/wav;base64,UklGRg==";
+            widget.sampleName = "piano.wav";
+            widget.samplePitch = "do";
+            widget.sampleOctave = "4";
+
+            widget.__save();
+
+            expect(widget.activity.textMsg).toHaveBeenCalledWith(
+                "A new sample block was generated.",
+                3000
+            );
+        } finally {
+            global.activity = originalGlobalActivity;
+        }
+    });
 });

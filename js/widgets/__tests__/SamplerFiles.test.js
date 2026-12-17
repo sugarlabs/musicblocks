@@ -447,4 +447,22 @@ describe("SamplerFiles", () => {
             expect(widget.activity.errorMsg).not.toHaveBeenCalled();
         });
     });
+
+    test("displayRecordingStartMessage and displayRecordingStopMessage use widget.activity.textMsg", () => {
+        const originalGlobalActivity = global.activity;
+        delete global.activity;
+
+        try {
+            const widget = makeWidget();
+            widget.activity = { textMsg: jest.fn() };
+
+            widget.displayRecordingStartMessage();
+            widget.displayRecordingStopMessage();
+
+            expect(widget.activity.textMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
+            expect(widget.activity.textMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+        } finally {
+            global.activity = originalGlobalActivity;
+        }
+    });
 });
