@@ -122,35 +122,41 @@ var frequencyToPitch = (hz, temperament) => {
             const baseRefFreq = A0 / t.ratios[aIdx];
             const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / Math.log(2));
 
-            let bestNote = t.noteLabels[0];
-            let bestOctave = 0;
+            let bestNote;
+            let bestOctave;
             let bestCents = Infinity;
 
-            for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
-                for (let i = 0; i < t.noteLabels.length; i++) {
-                    const ratio = t.ratios[i];
-                    if (!Number.isFinite(ratio) || ratio <= 0) continue;
-                    const freq = baseRefFreq * ratio * Math.pow(2, o);
-                    const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
-                    if (Math.abs(centsDiff) < Math.abs(bestCents)) {
-                        bestCents = centsDiff;
-                        bestNote = t.noteLabels[i];
-                        bestOctave = o;
+            // Even a finite reference ratio can overflow the octave calculation.
+            if (Number.isFinite(baseRefFreq) && Number.isFinite(approxOctave)) {
+                for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
+                    for (let i = 0; i < t.noteLabels.length; i++) {
+                        const ratio = t.ratios[i];
+                        if (!Number.isFinite(ratio) || ratio <= 0) continue;
+                        const freq = baseRefFreq * ratio * Math.pow(2, o);
+                        if (!Number.isFinite(freq) || freq <= 0) continue;
+                        const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
+                        if (Math.abs(centsDiff) < Math.abs(bestCents)) {
+                            bestCents = centsDiff;
+                            bestNote = t.noteLabels[i];
+                            bestOctave = o;
+                        }
                     }
                 }
             }
 
-            if (Math.abs(bestCents) < 0.5) {
-                bestCents = 0;
+            if (Number.isFinite(bestCents)) {
+                if (Math.abs(bestCents) < 0.5) {
+                    bestCents = 0;
+                }
+
+                // Just intonation and Pythagorean label their sharps "C#". Spell them "C♯", as the
+                // equal-temperament path does, so Lilypond export doesn't write "c#'".
+                bestNote = bestNote
+                    .replace(/^([A-G])#/, "$1" + SHARP)
+                    .replace(/^([A-G])b/, "$1" + FLAT);
+
+                return [bestNote, bestOctave, Math.round(bestCents * 10) / 10];
             }
-
-            // Just intonation and Pythagorean label their sharps "C#". Spell them "C♯", as the
-            // equal-temperament path does, so Lilypond export doesn't write "c#'".
-            bestNote = bestNote
-                .replace(/^([A-G])#/, "$1" + SHARP)
-                .replace(/^([A-G])b/, "$1" + FLAT);
-
-            return [bestNote, bestOctave, Math.round(bestCents * 10) / 10];
         }
     }
 

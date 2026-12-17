@@ -460,7 +460,7 @@ describe("musicutils-pitch", () => {
             }
         });
 
-        it.each([0, -1, NaN, Infinity])(
+        it.each([0, -1, NaN, Infinity, Number.MIN_VALUE, Number.MAX_VALUE, 1e-300])(
             "falls back to EDO when non-EDO A-reference ratio is invalid (%p)",
             badRatio => {
                 const { TEMPERAMENT } = require("../musicutils-temperament");
