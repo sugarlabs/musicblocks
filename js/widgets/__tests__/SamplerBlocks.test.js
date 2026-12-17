@@ -378,10 +378,15 @@ describe("SamplerBlocks", () => {
         expect(cachedLabels[2]).toBe("custom sample");
     });
 
-    test("__save notifies via widget.activity.textMsg without global.activity", () => {
+    test.each([false, true])("__save uses widget activity (global: %s)", hasGlobalTarget => {
         global._ = s => s;
         const originalGlobalActivity = global.activity;
-        delete global.activity;
+        const globalTextMsg = jest.fn();
+        if (hasGlobalTarget) {
+            global.activity = { textMsg: globalTextMsg };
+        } else {
+            delete global.activity;
+        }
 
         try {
             const widget = makeWidget();
@@ -403,6 +408,7 @@ describe("SamplerBlocks", () => {
                 "A new sample block was generated.",
                 3000
             );
+            expect(globalTextMsg).not.toHaveBeenCalled();
         } finally {
             global.activity = originalGlobalActivity;
         }
@@ -425,16 +431,19 @@ describe("SamplerBlocks", () => {
             widget.samplePitch = "do";
             widget.sampleOctave = "4";
 
-            global.activity = { textMsg: jest.fn() };
+            const globalTextMsg = jest.fn();
+            global.activity = { textMsg: globalTextMsg };
             widget.__save();
-            expect(global.activity.textMsg).toHaveBeenCalledWith(
-                "A new sample block was generated.",
-                3000
-            );
+            expect(globalTextMsg).toHaveBeenCalledWith("A new sample block was generated.", 3000);
+
+            global.activity = {};
+            expect(() => widget.__save()).not.toThrow();
+            expect(globalTextMsg).toHaveBeenCalledTimes(1);
 
             delete global.activity;
             expect(() => widget.__save()).not.toThrow();
-            expect(widget.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+            expect(globalTextMsg).toHaveBeenCalledTimes(1);
+            expect(widget.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(3);
         } finally {
             global.activity = originalGlobalActivity;
         }

@@ -448,9 +448,14 @@ describe("SamplerFiles", () => {
         });
     });
 
-    test("displayRecordingStartMessage and displayRecordingStopMessage use widget.activity.textMsg", () => {
+    test.each([false, true])("recording uses widget activity (global: %s)", hasGlobalTarget => {
         const originalGlobalActivity = global.activity;
-        delete global.activity;
+        const globalTextMsg = jest.fn();
+        if (hasGlobalTarget) {
+            global.activity = { textMsg: globalTextMsg };
+        } else {
+            delete global.activity;
+        }
 
         try {
             const widget = makeWidget();
@@ -461,6 +466,7 @@ describe("SamplerFiles", () => {
 
             expect(widget.activity.textMsg).toHaveBeenNthCalledWith(1, "Recording started", 3000);
             expect(widget.activity.textMsg).toHaveBeenNthCalledWith(2, "Recording complete", 3000);
+            expect(globalTextMsg).not.toHaveBeenCalled();
         } finally {
             global.activity = originalGlobalActivity;
         }
