@@ -5740,6 +5740,16 @@ describe("Logo runWithoutNotation", () => {
         expect(logo.notation.notationStaging[0]).toEqual(["tie"]);
     });
 
+    test("keeps a key the stack sets, since it still plays after it", () => {
+        logo.runWithoutNotation(0, () => {
+            logo.notation.notationKey(0, "D", "major");
+            note("F4");
+        });
+
+        expect(logo._midiData).not.toHaveProperty("0");
+        expect(logo.notation.notationStaging[0]).toEqual(["tie", "key", "D", "major"]);
+    });
+
     test("leaves the notation empty when the stack restarts the turtle", () => {
         logo.runWithoutNotation(0, () => {
             logo.notation.notationSwing(0);
