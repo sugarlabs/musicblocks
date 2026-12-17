@@ -1337,11 +1337,11 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = ["C10", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("C", 10, "C", "equal");
 
             tur.singer.lastNotePlayed = ["A-1", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("A", -1, "C", "equal");
         });
 
         it("should parse multi-digit and negative octaves correctly in fallback path", () => {
@@ -1354,11 +1354,11 @@ describe("setupEnsembleBlocks", () => {
 
             tur.singer.lastNotePlayed = ["Gb12", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("Gb", 12, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("Gb", 12, "C", "equal");
 
             tur.singer.lastNotePlayed = ["F#-2", 0.25];
             turtlePitchBlock.arg(logo, 0, blk, null);
-            expect(pitchToNumber).toHaveBeenCalledWith("F#", -2, "C");
+            expect(pitchToNumber).toHaveBeenCalledWith("F#", -2, "C", "equal");
         });
     });
 

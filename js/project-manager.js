@@ -20,8 +20,7 @@
    Midi,
    ABCJS,
    ensureABCJS,
-   extractProjectDataFromHTML,
-   unescapeHTML,
+   parseProjectFileData,
    isSafeUrl,
    getTemperament,
    getEffectiveOctaveRatio,
@@ -35,6 +34,23 @@
 */
 
 /* exported setupProjectManager, ProjectManager */
+
+/**
+ * Whether an ABCJS tune holds at least one note or rest to import.
+ * A tune with only headers (or nothing at all) would create no blocks.
+ * @param {object} tune - A tune from ABCJS.parseOnly().
+ * @returns {boolean}
+ */
+const _hasPlayableAbcNotes = tune =>
+    Boolean(
+        tune?.lines?.some(line =>
+            line.staff?.some(staff =>
+                staff.voices?.some(
+                    voice => Array.isArray(voice) && voice.some(el => el.el_type === "note")
+                )
+            )
+        )
+    );
 
 const _STANDARD_DURATIONS = [
     { value: "1/1", duration: 1 },
@@ -345,6 +361,10 @@ class ProjectManager {
                 counter = 0;
             }
         };
+
+        if (this._loadAnimationIntervalId !== null) {
+            clearInterval(this._loadAnimationIntervalId);
+        }
 
         this._loadAnimationIntervalId = setInterval(changeText, 2000);
     }
@@ -1060,7 +1080,7 @@ class ProjectManager {
                     }
                     case "temperament1":
                         if (activity.blocks.customTemperamentDefined) {
-                            let customName = "custom";
+                            let customName = myBlock.privateData ?? "custom";
                             if (myBlock.connections[1] !== null) {
                                 customName =
                                     activity.blocks.blockList[myBlock.connections[1]].value;
@@ -1573,28 +1593,14 @@ class ProjectManager {
                             const cleanData = rawData.replace(/\n/g, " ");
                             let obj;
                             try {
-                                try {
-                                    obj = JSON.parse(cleanData);
-                                } catch (jsonErr) {
-                                    const isHtmlFile =
-                                        (that.fileChooser.files[0] &&
-                                            /\.html?$/i.test(that.fileChooser.files[0].name)) ||
-                                        cleanData.includes('class="code"') ||
-                                        /^\s*<(!DOCTYPE|html)/i.test(cleanData);
-                                    if (isHtmlFile) {
-                                        let extracted;
-                                        extracted = extractProjectDataFromHTML(cleanData);
-                                        if (!extracted) {
-                                            that.errorMsg(
-                                                _("Cannot find project data in this HTML file.")
-                                            );
-                                            finishLoading();
-                                            return;
-                                        }
-                                        obj = JSON.parse(unescapeHTML(extracted));
-                                    } else {
-                                        throw jsonErr;
-                                    }
+                                obj = parseProjectFileData(
+                                    cleanData,
+                                    that.fileChooser.files[0]?.name
+                                );
+                                if (obj === null) {
+                                    that.errorMsg(_("Cannot find project data in this file."));
+                                    finishLoading();
+                                    return;
                                 }
                                 for (const name in that.palettes.dict) {
                                     that.palettes.dict[name].hideMenu(true);
@@ -1611,7 +1617,7 @@ class ProjectManager {
                                     );
                                 } else {
                                     that.merging = false;
-                                    that.blocks.loadNewBlocks(obj);
+                                    that.blocks.loadNewBlocks(obj, true);
                                     that.loading = false;
                                     that.refreshCanvas();
                                 }
@@ -1655,7 +1661,14 @@ class ProjectManager {
                         const tunebook = new ABCJS.parseOnly(abcData);
 
                         debugLog(tunebook);
-                        await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                        const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
+                        if (playableTunes.length === 0) {
+                            that.errorMsg(_("Choose an ABC file containing at least one note."));
+                            finishLoading();
+                            return;
+                        }
+
+                        await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                         finishLoading();
                     } catch (e) {
                         ErrorHandler.capture(e, { operation: "abcImport" });
@@ -1789,27 +1802,11 @@ class ProjectManager {
                         const cleanData = rawData.replace(/\n/g, " ");
                         let obj;
                         try {
-                            try {
-                                obj = JSON.parse(cleanData);
-                            } catch (jsonErr) {
-                                const isHtmlFile =
-                                    (files[0] && /\.html?$/i.test(files[0].name)) ||
-                                    cleanData.includes('class="code"') ||
-                                    /^\s*<(!DOCTYPE|html)/i.test(cleanData);
-                                if (isHtmlFile) {
-                                    let extracted;
-                                    extracted = extractProjectDataFromHTML(cleanData);
-                                    if (!extracted) {
-                                        that.errorMsg(
-                                            _("Cannot find project data in this HTML file.")
-                                        );
-                                        finishLoading();
-                                        return;
-                                    }
-                                    obj = JSON.parse(unescapeHTML(extracted));
-                                } else {
-                                    throw jsonErr;
-                                }
+                            obj = parseProjectFileData(cleanData, files[0]?.name);
+                            if (obj === null) {
+                                that.errorMsg(_("Cannot find project data in this file."));
+                                finishLoading();
+                                return;
                             }
                             for (const name in that.blocks.palettes.dict) {
                                 that.palettes.dict[name].hideMenu(true);
@@ -1843,6 +1840,7 @@ class ProjectManager {
             abcReader.onload = async event => {
                 that.loading = true;
                 document.body.style.cursor = "wait";
+                that.doLoadAnimation();
                 try {
                     let abcData = event.target.result;
                     abcData = abcData.replace(/\\/g, "");
@@ -1851,7 +1849,14 @@ class ProjectManager {
                     const tunebook = new ABCJS.parseOnly(abcData);
 
                     debugLog(tunebook);
-                    await Promise.all(tunebook.map(tune => that.parseABC(tune)));
+                    const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
+                    if (playableTunes.length === 0) {
+                        that.errorMsg(_("Choose an ABC file containing at least one note."));
+                        finishLoading();
+                        return;
+                    }
+
+                    await Promise.all(playableTunes.map(tune => that.parseABC(tune)));
                     finishLoading();
                 } catch (e) {
                     ErrorHandler.capture(e, { operation: "abcImport" });

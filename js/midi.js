@@ -56,10 +56,14 @@ const standardDurations = [
  * @returns {[string, number]}
  */
 const splitNoteName = name => {
+    if (typeof name !== "string" || name.length === 0) {
+        return ["C", 4];
+    }
     const match = /^(.*?)(-?\d+)$/.exec(name);
-    return match
-        ? [match[1], parseInt(match[2], 10)]
-        : [name.substring(0, name.length - 1), parseInt(name[name.length - 1], 10)];
+    if (match && match[1]) {
+        return [match[1], parseInt(match[2], 10)];
+    }
+    return [name, 4];
 };
 
 const getClosestStandardNoteValue = duration => {
@@ -79,9 +83,22 @@ const getClosestStandardNoteValue = duration => {
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
+// MeterActions.setBPM enforces a 30-1000 quarter-note BPM range at playback; keep MIDI
+// tempo normalization within the same bounds so imported note lengths match playback speed.
+const minMidiTempoBpm = 30;
+const maxMidiTempoBpm = 1000;
+
+const sanitizeBpm = (bpm, fallback = defaultTempo) =>
+    typeof bpm === "number" && Number.isFinite(bpm) && bpm > 0
+        ? Math.min(maxMidiTempoBpm, Math.max(minMidiTempoBpm, Math.round(bpm)))
+        : fallback;
+
 // A length no single value fits within a thirty-second note, such as a tied note or a rest of
 // several bars, is written as the largest plain value that fits plus the value of the rest.
 const getNoteValue = length => {
+    if (!Number.isFinite(length) || length <= 0) {
+        return [1, 128];
+    }
     const error = ([n, d]) => Math.abs(n / d - length);
     const closest = getClosestStandardNoteValue(length);
     if (length <= 1 / 128 || error(closest) <= 1 / 32) return closest;
@@ -96,24 +113,102 @@ const getNoteValue = length => {
 };
 
 /**
- * Seconds at a tick under MIDI timing, where 120 beats per minute applies until the first
- * tempo event.
- * @param {number} ticks
- * @param {Array<{ticks: number, bpm: number}>} tempos - midi.header.tempos, in tick order
- * @param {number} ppq - ticks per quarter note
+ * Binary-searches sorted ascending segments for the last entry with `getter(item) <= target`.
+ * @template T
+ * @param {Array<T>} segments
+ * @param {number} target
+ * @param {function(T): number} getter
  * @returns {number}
  */
-const midiTicksToSeconds = (ticks, tempos, ppq) => {
-    let seconds = 0;
-    let lastTicks = 0;
-    let bpm = defaultTempo;
-    for (const tempo of tempos) {
-        if (tempo.ticks >= ticks) break;
-        seconds += ((tempo.ticks - lastTicks) / ppq) * (60 / bpm);
-        lastTicks = tempo.ticks;
-        bpm = tempo.bpm;
+const findSegmentIndex = (segments, target, getter) => {
+    let lo = 0;
+    let hi = segments.length - 1;
+    let ans = 0;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (getter(segments[mid]) <= target) {
+            ans = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
     }
-    return seconds + ((ticks - lastTicks) / ppq) * (60 / bpm);
+    return ans;
+};
+
+// @tonejs/midi names a key signature by the major key with its sharps or flats, in this order
+// from seven flats to seven sharps, whether the file marks it major or minor.
+const midiKeyNames = [
+    "Cb",
+    "Gb",
+    "Db",
+    "Ab",
+    "Eb",
+    "Bb",
+    "F",
+    "C",
+    "G",
+    "D",
+    "A",
+    "E",
+    "B",
+    "F#",
+    "C#"
+];
+
+// The tonic of each key signature, from seven flats to seven sharps.
+const majorTonics = [
+    "C♭",
+    "G♭",
+    "D♭",
+    "A♭",
+    "E♭",
+    "B♭",
+    "F",
+    "C",
+    "G",
+    "D",
+    "A",
+    "E",
+    "B",
+    "F♯",
+    "C♯"
+];
+const minorTonics = [
+    "A♭",
+    "E♭",
+    "B♭",
+    "F",
+    "C",
+    "G",
+    "D",
+    "A",
+    "E",
+    "B",
+    "F♯",
+    "C♯",
+    "G♯",
+    "D♯",
+    "A♯"
+];
+
+// MIDI note names use sharps; in a key with flats the black keys are spelled as flats.
+const flatSpellings = { "C#": "D♭", "D#": "E♭", "F#": "G♭", "G#": "A♭", "A#": "B♭" };
+
+/**
+ * A MIDI key signature as a Music Blocks key, or null for one @tonejs/midi could not name.
+ * @param {{key: string, scale: string}} keySignature - from midi.header.keySignatures
+ * @returns {{root: string, mode: string, flats: boolean}|null}
+ */
+const midiKeySignature = keySignature => {
+    const index = midiKeyNames.indexOf(keySignature.key);
+    if (index === -1) return null;
+    const minor = keySignature.scale === "minor";
+    return {
+        root: (minor ? minorTonics : majorTonics)[index],
+        mode: minor ? "minor" : "major",
+        flats: index < 7
+    };
 };
 
 class MidiTranscriber {
@@ -135,56 +230,233 @@ class MidiTranscriber {
         this.instruments = [];
         this.trackNames = [];
 
-        this.tempos = this.midi.header.tempos || [];
+        const rawTempos = Array.isArray(this.midi.header.tempos) ? this.midi.header.tempos : [];
+        this.tempos = rawTempos
+            .filter(t => t && Number.isFinite(t.ticks) && t.ticks >= 0)
+            .slice()
+            .sort((a, b) => a.ticks - b.ticks);
         // The project plays at the tempo in force when the file starts, which is 120 bpm until
-        // the first tempo event.
+        // the first tempo event; multiple events at tick 0 resolve to the last effective one.
         this.firstTempoIsDelayed = this.tempos.length > 0 && this.tempos[0].ticks > 0;
-        this.currentMidiTempoBpm =
-            this.tempos.length > 0 && !this.firstTempoIsDelayed
-                ? Math.round(this.tempos[0].bpm)
-                : defaultTempo;
-
-        const defaultTimeSignature = [4, 4];
-        this.currentMidiTimeSignature = this.midi.header.timeSignatures;
-        if (this.currentMidiTimeSignature && this.currentMidiTimeSignature.length > 0) {
-            this.currentMidiTimeSignature = this.currentMidiTimeSignature[0].timeSignature;
-        } else {
-            this.currentMidiTimeSignature = defaultTimeSignature;
+        let tickZeroBpm = defaultTempo;
+        for (const tempo of this.tempos) {
+            if (tempo.ticks > 0) break;
+            tickZeroBpm = sanitizeBpm(tempo.bpm, tickZeroBpm);
         }
+        this.currentMidiTempoBpm = this.firstTempoIsDelayed ? defaultTempo : tickZeroBpm;
+
+        // Likewise the project starts in the meter in force when the file starts, which is 4/4
+        // until the first time signature.
+        const defaultTimeSignature = [4, 4];
+        const rawTimeSigs = Array.isArray(this.midi.header.timeSignatures)
+            ? this.midi.header.timeSignatures.filter(ts => ts && Number.isFinite(ts.ticks))
+            : [];
+        const firstTimeSignature = [...rawTimeSigs].sort((a, b) => a.ticks - b.ticks)[0];
+        const firstSig =
+            firstTimeSignature && firstTimeSignature.ticks === 0
+                ? firstTimeSignature.timeSignature
+                : null;
+        this.currentMidiTimeSignature =
+            Array.isArray(firstSig) &&
+            Number.isFinite(firstSig[0]) &&
+            firstSig[0] > 0 &&
+            Number.isFinite(firstSig[1]) &&
+            firstSig[1] > 0
+                ? firstSig
+                : defaultTimeSignature;
+
+        // Cumulative tick-to-seconds timeline collapsed by distinct tick position for O(log T)
+        // lookup in noteSeconds() and consistent segment generation in buildTempoSegments().
+        this.tempoTimeline = this.buildTempoTimeline();
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
         // file's starting tempo; see tempoSegmentIndexAt().
         this.tempoSegments = this.buildTempoSegments();
+
+        // Meter and key segments in the same form. The starting meter is written on each
+        // track's start block, so only later meters need blocks in the note flow. The key is
+        // null until the file's first key signature.
+        this.meterSegments = this.buildMeterSegments();
+        this.keySegments = this.buildKeySegments();
     }
 
-    buildTempoSegments() {
-        const ppq = this.midi.header.ppq;
-        const segments = [];
-        if (this.tempos.length === 0) {
-            segments.push({ start: 0, bpm: defaultTempo });
-            return segments;
-        }
-        if (this.firstTempoIsDelayed) {
-            segments.push({ start: 0, bpm: defaultTempo });
-        }
-        for (const tempo of this.tempos) {
-            segments.push({
-                start: Math.round(midiTicksToSeconds(tempo.ticks, this.tempos, ppq) * 100) / 100,
-                bpm: Math.round(tempo.bpm)
-            });
+    // Seconds a tick plays at, rounded like note times (see buildSchedules()).
+    tickSeconds(ticks) {
+        return Math.round(this.normSecondsAtTick(ticks) * 100) / 100;
+    }
+
+    buildMeterSegments() {
+        const segments = [{ start: 0, timeSignature: this.currentMidiTimeSignature }];
+        const timeSignatures = [...(this.midi.header.timeSignatures || [])]
+            .filter(ts => ts && Number.isFinite(ts.ticks))
+            .sort((a, b) => a.ticks - b.ticks);
+        for (const { ticks, timeSignature } of timeSignatures) {
+            if (
+                !Array.isArray(timeSignature) ||
+                !Number.isFinite(timeSignature[0]) ||
+                timeSignature[0] <= 0 ||
+                !Number.isFinite(timeSignature[1]) ||
+                timeSignature[1] <= 0
+            ) {
+                continue;
+            }
+            const previous = segments[segments.length - 1].timeSignature;
+            if (timeSignature[0] === previous[0] && timeSignature[1] === previous[1]) continue;
+            segments.push({ start: this.tickSeconds(ticks), timeSignature });
         }
         return segments;
     }
 
-    // Index into this.tempoSegments of the tempo in force at a given point in the file.
-    tempoSegmentIndexAt(seconds) {
+    buildKeySegments() {
+        const segments = [{ start: 0, key: null }];
+        const keySignatures = [...(this.midi.header.keySignatures || [])].sort(
+            (a, b) => a.ticks - b.ticks
+        );
+        for (const keySignature of keySignatures) {
+            const key = midiKeySignature(keySignature);
+            const previous = segments[segments.length - 1].key;
+            if (
+                key === null ||
+                (previous && previous.root === key.root && previous.mode === key.mode)
+            ) {
+                continue;
+            }
+            const start = this.tickSeconds(keySignature.ticks);
+            // A key signature at the start replaces the absence of one.
+            if (start === 0) segments.pop();
+            segments.push({ start, key });
+        }
+        return segments;
+    }
+
+    // Index into segments of the one in force at a given point in the file.
+    segmentIndexAt(segments, seconds) {
         let idx = 0;
-        for (let i = 0; i < this.tempoSegments.length; i++) {
-            if (this.tempoSegments[i].start > seconds + 1e-9) break;
+        for (let i = 0; i < segments.length; i++) {
+            if (segments[i].start > seconds + 1e-9) break;
             idx = i;
         }
         return idx;
+    }
+
+    // Blocks for a tempo change: a setbpm3 block and its arguments, ending with a vspace.
+    tempoBlocks(base, bpm) {
+        return [
+            [base, ["setbpm3"], 0, 0, [null, base + 1, base + 2, base + 5]],
+            // A MIDI tempo counts quarter notes per minute, while this block counts beats of the
+            // time signature's note value (see MeterActions.setBPM).
+            [
+                base + 1,
+                ["number", { value: (bpm * this.currentMidiTimeSignature[1]) / 4 }],
+                0,
+                0,
+                [base]
+            ],
+            [base + 2, "divide", 0, 0, [base, base + 3, base + 4]],
+            [base + 3, ["number", { value: 1 }], 0, 0, [base + 2]],
+            [base + 4, ["number", { value: this.currentMidiTimeSignature[1] }], 0, 0, [base + 2]],
+            [base + 5, "vspace", 0, 0, [base, null]]
+        ];
+    }
+
+    // Blocks for a meter change: a meter block and its arguments, ending with a vspace.
+    meterBlocks(base, [beats, noteValue]) {
+        return [
+            [base, "meter", 0, 0, [null, base + 1, base + 2, base + 5]],
+            [base + 1, ["number", { value: beats }], 0, 0, [base]],
+            [base + 2, "divide", 0, 0, [base, base + 3, base + 4]],
+            [base + 3, ["number", { value: 1 }], 0, 0, [base + 2]],
+            [base + 4, ["number", { value: noteValue }], 0, 0, [base + 2]],
+            [base + 5, "vspace", 0, 0, [base, null]]
+        ];
+    }
+
+    // Blocks for a key change: a setkey2 block and its arguments, ending with a vspace.
+    keyBlocks(base, { root, mode }) {
+        return [
+            [base, "setkey2", 0, 0, [null, base + 1, base + 2, base + 3]],
+            [base + 1, ["notename", { value: root }], 0, 0, [base]],
+            [base + 2, ["modename", { value: mode }], 0, 0, [base]],
+            [base + 3, "vspace", 0, 0, [base, null]]
+        ];
+    }
+
+    // Blocks for a volume change: a setsynthvolume block and its arguments, ending with a vspace.
+    volumeBlocks(base, target, volume) {
+        return [
+            [base, "setsynthvolume", 0, 0, [null, base + 1, base + 2, base + 3]],
+            [base + 1, target, 0, 0, [base]],
+            [base + 2, ["number", { value: volume }], 0, 0, [base]],
+            [base + 3, "vspace", 0, 0, [base, null]]
+        ];
+    }
+
+    buildTempoTimeline() {
+        const ppq = this.midi.header.ppq;
+        const timeline = [
+            {
+                ticks: 0,
+                rawBpm: defaultTempo,
+                normBpm: defaultTempo,
+                rawSeconds: 0,
+                normSeconds: 0
+            }
+        ];
+        if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
+            timeline[0].normBpm = this.currentMidiTempoBpm;
+            return timeline;
+        }
+
+        let rawBpm = defaultTempo;
+        let normBpm = defaultTempo;
+        for (const tempo of this.tempos) {
+            if (typeof tempo.bpm === "number" && Number.isFinite(tempo.bpm) && tempo.bpm > 0) {
+                rawBpm = tempo.bpm;
+            }
+            normBpm = sanitizeBpm(tempo.bpm, normBpm);
+
+            const last = timeline[timeline.length - 1];
+            if (tempo.ticks === last.ticks) {
+                // Equal-tick tempo events overwrite in order so the final event at that tick wins.
+                last.rawBpm = rawBpm;
+                last.normBpm = normBpm;
+            } else {
+                const deltaTicks = tempo.ticks - last.ticks;
+                timeline.push({
+                    ticks: tempo.ticks,
+                    rawBpm,
+                    normBpm,
+                    rawSeconds: last.rawSeconds + (deltaTicks * 60) / ppq / last.rawBpm,
+                    normSeconds: last.normSeconds + (deltaTicks * 60) / ppq / last.normBpm
+                });
+            }
+        }
+        return timeline;
+    }
+
+    normSecondsAtTick(ticks) {
+        const idx = findSegmentIndex(this.tempoTimeline, ticks, entry => entry.ticks);
+        const seg = this.tempoTimeline[idx];
+        return seg.normSeconds + ((ticks - seg.ticks) / this.midi.header.ppq) * (60 / seg.normBpm);
+    }
+
+    buildTempoSegments() {
+        const ppq = this.midi.header.ppq;
+        // Without a valid PPQ, tick-based tempo positions cannot be mapped to seconds; keep
+        // only the effective starting tempo (default 120 if delayed, else last tick-zero BPM).
+        if (this.tempos.length === 0 || !Number.isFinite(ppq) || ppq <= 0) {
+            return [{ start: 0, bpm: this.currentMidiTempoBpm }];
+        }
+        return this.tempoTimeline.map(entry => ({
+            start: Math.round(entry.normSeconds * 100) / 100,
+            bpm: entry.normBpm
+        }));
+    }
+
+    // Index into this.tempoSegments of the tempo in force at a given point in the file.
+    tempoSegmentIndexAt(seconds) {
+        return this.segmentIndexAt(this.tempoSegments, seconds);
     }
 
     // Every note and rest is written relative to the tempo passed in, which the caller picks
@@ -195,20 +467,45 @@ class MidiTranscriber {
         return (seconds * bpm) / 240;
     }
 
-    // @tonejs/midi times notes before a delayed first tempo event at 120 bpm, but times the
-    // event itself as if its tempo applied from the start, shifting every note after it. For
-    // such files notes are timed from their ticks instead.
+    // Derive note timestamps from ticks in O(log T) whenever valid tick & PPQ metadata exist so
+    // notes and tempoSegments share the exact same sanitized tempo clock. If durationTicks is
+    // missing or non-positive while a valid onset tick exists, map the end time through the
+    // cumulative raw->normalized tempo timeline so equal-tick and mid-note changes align.
     noteSeconds(note) {
-        return this.firstTempoIsDelayed && Number.isFinite(note.ticks)
-            ? [
-                  midiTicksToSeconds(note.ticks, this.tempos, this.midi.header.ppq),
-                  midiTicksToSeconds(
-                      note.ticks + note.durationTicks,
-                      this.tempos,
-                      this.midi.header.ppq
-                  )
-              ]
-            : [note.time, note.time + note.duration];
+        const ppq = this.midi.header.ppq;
+        const hasValidPpq = Number.isFinite(ppq) && ppq > 0;
+        const hasValidOnsetTick = Number.isFinite(note.ticks) && note.ticks >= 0;
+
+        if (hasValidPpq && hasValidOnsetTick) {
+            const start = this.normSecondsAtTick(note.ticks);
+            if (Number.isFinite(note.durationTicks) && note.durationTicks > 0) {
+                return [start, this.normSecondsAtTick(note.ticks + note.durationTicks)];
+            }
+            if (!Number.isFinite(note.duration) || note.duration <= 0) {
+                return [note.time, note.time + note.duration];
+            }
+            const startSegIdx = findSegmentIndex(
+                this.tempoTimeline,
+                note.ticks,
+                entry => entry.ticks
+            );
+            const startSeg = this.tempoTimeline[startSegIdx];
+            const rawStart =
+                startSeg.rawSeconds + ((note.ticks - startSeg.ticks) * 60) / ppq / startSeg.rawBpm;
+            const rawEnd = rawStart + note.duration;
+            const endSegIdx = findSegmentIndex(
+                this.tempoTimeline,
+                rawEnd,
+                entry => entry.rawSeconds
+            );
+            const endSeg = this.tempoTimeline[endSegIdx];
+            const end =
+                endSeg.normSeconds +
+                ((rawEnd - endSeg.rawSeconds) * endSeg.rawBpm) / endSeg.normBpm;
+            return [start, end];
+        }
+
+        return [note.time, note.time + note.duration];
     }
 
     buildSchedules(track) {
@@ -322,7 +619,7 @@ class MidiTranscriber {
         return changes;
     }
 
-    getPitch(x, notes, prev, isPercussionTrack) {
+    getPitch(x, notes, prev, isPercussionTrack, flats = false) {
         const ar = [];
         if (notes[0].name === "R") {
             ar.push([x, "rest2", 0, 0, [prev, null]]);
@@ -343,7 +640,8 @@ class MidiTranscriber {
             }
         } else {
             for (let na = 0; na < notes.length; na++) {
-                const [pitchName, octave] = splitNoteName(notes[na].name);
+                const [sharpName, octave] = splitNoteName(notes[na].name);
+                const pitchName = (flats && flatSpellings[sharpName]) || sharpName;
                 const first = na === 0;
                 const last = na === notes.length - 1;
                 ar.push(
@@ -364,9 +662,10 @@ class MidiTranscriber {
         this.trackNames[this.trackCount] = trackName;
         const r = this.jsONON.length;
         const isPercussionTrack =
-            track.instrument.percussion && (track.channel === 9 || track.channel === 10);
+            track.channel === 9 ||
+            Boolean(track.instrument?.percussion && (track.channel === 9 || track.channel === 10));
         let instrument = "electronic synth";
-        if (!track.instrument.percussion) {
+        if (track.instrument && !track.instrument.percussion && !isPercussionTrack) {
             const midiInstruments =
                 typeof getMidiInstrument !== "undefined" ? getMidiInstrument() : {};
             const program = track.instrument.number;
@@ -411,6 +710,10 @@ class MidiTranscriber {
         // at 0: finalizeTracks() always writes one setbpm3 for the file's starting tempo,
         // shared by every track, before any of this runs.
         let appliedTempoIndex = 0;
+        // Likewise for meters (the starting one is on the start block) and keys (none until the
+        // first key signature). Drums have no key.
+        let appliedMeterIndex = 0;
+        let appliedKeyIndex = this.keySegments[0].key === null ? 0 : -1;
         // The volume this track's instrument and each of its drums play at so far: Music
         // Blocks' default until a set synth volume block for it.
         const appliedVolumes = new Map();
@@ -483,80 +786,59 @@ class MidiTranscriber {
             if (k !== 0) baseIdx = baseIdx + 2;
             let prevForNote = first ? baseIdx - 2 : baseIdx - 1;
 
-            // Splice a setbpm3 chunk in before this note if the tempo changed since the last
-            // one, so notation reads at the tempo actually in force (playback timing already
-            // follows the file's own tempo map via noteSeconds()/buildSchedules(), unaffected
-            // by this). jsONON is append-only, so later indices just shift to make room; no
-            // renumbering of already-pushed blocks is needed.
+            // Splice tempo, meter and key blocks in before this note wherever they changed since
+            // the last note, so notation reads at the tempo, in the meter and in the key actually
+            // in force (playback timing already follows the file's own tempo map via
+            // noteSeconds()/buildSchedules(), unaffected by this). jsONON is append-only, so
+            // later indices just shift to make room; no renumbering of already-pushed blocks is
+            // needed.
             const segIndex = this.tempoSegmentIndexAt(start);
-            let tempoVspaceEntry = null;
+            const meterIndex = this.segmentIndexAt(this.meterSegments, start);
+            const keyIndex = isPercussionTrack
+                ? appliedKeyIndex
+                : this.segmentIndexAt(this.keySegments, start);
+            const changes = [];
             if (segIndex !== appliedTempoIndex) {
-                const tempoBase = baseIdx;
-                const tempoBpm = this.tempoSegments[segIndex].bpm;
-                currentActionBlock.push(
-                    [
-                        tempoBase,
-                        ["setbpm3"],
-                        0,
-                        0,
-                        [prevForNote, tempoBase + 1, tempoBase + 2, tempoBase + 5]
-                    ],
-                    // A MIDI tempo counts quarter notes per minute, while this block counts
-                    // beats of the time signature's note value (see MeterActions.setBPM).
-                    [
-                        tempoBase + 1,
-                        ["number", { value: (tempoBpm * this.currentMidiTimeSignature[1]) / 4 }],
-                        0,
-                        0,
-                        [tempoBase]
-                    ],
-                    [tempoBase + 2, "divide", 0, 0, [tempoBase, tempoBase + 3, tempoBase + 4]],
-                    [tempoBase + 3, ["number", { value: 1 }], 0, 0, [tempoBase + 2]],
-                    [
-                        tempoBase + 4,
-                        ["number", { value: this.currentMidiTimeSignature[1] }],
-                        0,
-                        0,
-                        [tempoBase + 2]
-                    ],
-                    [tempoBase + 5, "vspace", 0, 0, [tempoBase, null]]
-                );
-                tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
-                prevForNote = tempoBase + 5;
+                changes.push(base => this.tempoBlocks(base, this.tempoSegments[segIndex].bpm));
                 appliedTempoIndex = segIndex;
             }
+            if (meterIndex !== appliedMeterIndex) {
+                const { timeSignature } = this.meterSegments[meterIndex];
+                changes.push(base => this.meterBlocks(base, timeSignature));
+                appliedMeterIndex = meterIndex;
+            }
+            if (keyIndex !== appliedKeyIndex) {
+                const { key } = this.keySegments[keyIndex];
+                changes.push(base => this.keyBlocks(base, key));
+                appliedKeyIndex = keyIndex;
+            }
 
-            // Likewise a set synth volume chunk where the velocity changes, so soft and loud
+            // Likewise set synth volume blocks where the velocity changes, so soft and loud
             // passages keep their dynamics: for the track's instrument, or for each drum.
             for (const [target, volume] of this.volumeChanges(
                 notes,
                 isPercussionTrack ? null : instrument,
                 appliedVolumes
             )) {
-                let volumeBase = this.jsONON.length + currentActionBlock.length;
-                if (k !== 0) volumeBase = volumeBase + 2;
-                if (tempoVspaceEntry) tempoVspaceEntry[4][1] = volumeBase;
-                currentActionBlock.push(
-                    [
-                        volumeBase,
-                        "setsynthvolume",
-                        0,
-                        0,
-                        [prevForNote, volumeBase + 1, volumeBase + 2, volumeBase + 3]
-                    ],
-                    [volumeBase + 1, target, 0, 0, [volumeBase]],
-                    [volumeBase + 2, ["number", { value: volume }], 0, 0, [volumeBase]],
-                    [volumeBase + 3, "vspace", 0, 0, [volumeBase, null]]
-                );
-                tempoVspaceEntry = currentActionBlock[currentActionBlock.length - 1];
-                prevForNote = volumeBase + 3;
+                changes.push(base => this.volumeBlocks(base, target, volume));
             }
 
-            // currentActionBlock may have just grown by the chunks above, so this note's own
+            let lastVspaceEntry = null;
+            for (const makeBlocks of changes) {
+                const blocks = makeBlocks(baseIdx);
+                blocks[0][4][0] = prevForNote;
+                if (lastVspaceEntry) lastVspaceEntry[4][1] = baseIdx;
+                currentActionBlock.push(...blocks);
+                lastVspaceEntry = blocks[blocks.length - 1];
+                prevForNote = lastVspaceEntry[0];
+                baseIdx += blocks.length;
+            }
+
+            // currentActionBlock may have just grown by the blocks above, so this note's own
             // index is computed fresh here rather than reusing baseIdx.
             let val = this.jsONON.length + currentActionBlock.length;
             if (k !== 0) val = val + 2;
-            if (tempoVspaceEntry) tempoVspaceEntry[4][1] = val;
+            if (lastVspaceEntry) lastVspaceEntry[4][1] = val;
 
             const bpm = this.tempoSegments[segIndex].bpm;
             const obj = preserveDuration
@@ -564,7 +846,14 @@ class MidiTranscriber {
                 : getNoteValue(this.wholeNotesAt(end - written, bpm));
             if (!preserveDuration) written += (obj[0] / obj[1]) * (240 / bpm);
 
-            const pitches = this.getPitch(val + 5, notes, val, isPercussionTrack);
+            const key = isPercussionTrack ? null : this.keySegments[appliedKeyIndex].key;
+            const pitches = this.getPitch(
+                val + 5,
+                notes,
+                val,
+                isPercussionTrack,
+                key !== null && key.flats
+            );
             currentActionBlock.push(
                 [
                     val,

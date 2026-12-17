@@ -716,13 +716,16 @@ class ModeWidget {
     _deleteCustomMode(name) {
         const modes = getSavedCustomModes();
         const filtered = modes.filter(m => m.name !== name);
-        this._saveCustomModesList(filtered);
+        if (!this._saveCustomModesList(filtered)) {
+            return false;
+        }
 
         delete MUSICALMODES[name];
         if (name !== name.toLowerCase()) {
             delete MUSICALMODES[name.toLowerCase()];
         }
         this._rebuildModeIndex();
+        return true;
     }
 
     _isValidEDO(edo) {
@@ -864,7 +867,9 @@ class ModeWidget {
                 this.errorMsg(_("Cannot delete a built-in mode."));
                 return;
             }
-            this._deleteCustomMode(name);
+            if (!this._deleteCustomMode(name)) {
+                return;
+            }
             this._selectedModeName = DEFAULTMODE;
             // Reset a modename block still referencing the deleted mode.
             if (this._modeBlock !== null) {

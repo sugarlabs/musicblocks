@@ -31,35 +31,98 @@
  *   - Re-visiting a slide always restarts the video from the beginning.
  */
 const GitTutorial = (() => {
-    // ── Phosphor icon SVGs (only the 5 used in this tutorial) ────────────────────────
+    // ── Phosphor icon definitions (only the 5 used in this tutorial) ─────────────────
     // Source: https://phosphoricons.com  (MIT licence)
-    // Each helper returns a self-contained <svg> string at 1em × 1em.
-    const ICONS = {
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    const ICON_PATHS = {
         /** MapPin — “Track my project” */
-        mapPin: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-            <path d="M128 16a96 96 0 1 0 96 96A96.11 96.11 0 0 0 128 16Zm0 56a40 40 0 1 1-40 40 40 40 0 0 1 40-40Zm0 176a95.61 95.61 0 0 1-64-24.44V216a8 8 0 0 0 8 8h112a8 8 0 0 0 8-8v-12.44A95.61 95.61 0 0 1 128 248Z"/>
-        </svg>`,
+        mapPin: "M128 16a96 96 0 1 0 96 96A96.11 96.11 0 0 0 128 16Zm0 56a40 40 0 1 1-40 40 40 40 0 0 1 40-40Zm0 176a95.61 95.61 0 0 1-64-24.44V216a8 8 0 0 0 8 8h112a8 8 0 0 0 8-8v-12.44A95.61 95.61 0 0 1 128 248Z",
         /** Camera — “Mark this moment” */
-        camera: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-            <path d="M208 56h-27.31l-14.73-22.09A8 8 0 0 0 160 32H96a8 8 0 0 0-6.68 3.57L74.06 56H48a24 24 0 0 0-24 24v112a24 24 0 0 0 24 24h160a24 24 0 0 0 24-24V80a24 24 0 0 0-24-24Zm8 136a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V80a8 8 0 0 1 8-8h32a8 8 0 0 0 6.68-3.57L101.06 48h53.88l14.38 20.43A8 8 0 0 0 176 72h32a8 8 0 0 1 8 8ZM128 88a44 44 0 1 0 44 44 44.05 44.05 0 0 0-44-44Zm0 72a28 28 0 1 1 28-28 28 28 0 0 1-28 28Z"/>
-        </svg>`,
+        camera: "M208 56h-27.31l-14.73-22.09A8 8 0 0 0 160 32H96a8 8 0 0 0-6.68 3.57L74.06 56H48a24 24 0 0 0-24 24v112a24 24 0 0 0 24 24h160a24 24 0 0 0 24-24V80a24 24 0 0 0-24-24Zm8 136a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V80a8 8 0 0 1 8-8h32a8 8 0 0 0 6.68-3.57L101.06 48h53.88l14.38 20.43A8 8 0 0 0 176 72h32a8 8 0 0 1 8 8ZM128 88a44 44 0 1 0 44 44 44.05 44.05 0 0 0-44-44Zm0 72a28 28 0 1 1 28-28 28 28 0 0 1-28 28Z",
         /** ClockCounterClockwise — “Time travel” */
-        clock: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-            <path d="M136 80v43.47l36.12 21.67a8 8 0 0 1-8.24 13.72l-40-24A8 8 0 0 1 120 128V80a8 8 0 0 1 16 0Zm-8-48A96 96 0 0 0 47.08 60H32a8 8 0 0 0 0 16H72a8 8 0 0 0 8-8V28a8 8 0 0 0-16 0v13.22A80 80 0 1 1 48 128a8 8 0 0 0-16 0 96 96 0 1 0 96-96Z"/>
-        </svg>`,
+        clock: "M136 80v43.47l36.12 21.67a8 8 0 0 1-8.24 13.72l-40-24A8 8 0 0 1 120 128V80a8 8 0 0 1 16 0Zm-8-48A96 96 0 0 0 47.08 60H32a8 8 0 0 0 0 16H72a8 8 0 0 0 8-8V28a8 8 0 0 0-16 0v13.22A80 80 0 1 1 48 128a8 8 0 0 0-16 0 96 96 0 1 0 96-96Z",
         /** GitFork — “Remix from Planet” */
-        gitFork: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-            <path d="M236 64a28 28 0 1 0-36 26.87V96a20 20 0 0 1-20 20h-44V90.87a28 28 0 1 0-16 0V116H76a20 20 0 0 1-20-20v-5.13a28 28 0 1 0-16 0V96a36 36 0 0 0 36 36h44v33.13a28 28 0 1 0 16 0V132h44a36 36 0 0 0 36-36v-5.13A28 28 0 0 0 236 64ZM56 64a12 12 0 1 1 12 12 12 12 0 0 1-12-12Zm72 128a12 12 0 1 1-12-12 12 12 0 0 1 12 12ZM116 64a12 12 0 1 1 12 12 12 12 0 0 1-12-12Zm72 12a12 12 0 1 1 12-12 12 12 0 0 1-12 12Z"/>
-        </svg>`,
+        gitFork:
+            "M236 64a28 28 0 1 0-36 26.87V96a20 20 0 0 1-20 20h-44V90.87a28 28 0 1 0-16 0V116H76a20 20 0 0 1-20-20v-5.13a28 28 0 1 0-16 0V96a36 36 0 0 0 36 36h44v33.13a28 28 0 1 0 16 0V132h44a36 36 0 0 0 36-36v-5.13A28 28 0 0 0 236 64ZM56 64a12 12 0 1 1 12 12 12 12 0 0 1-12-12Zm72 128a12 12 0 1 1-12-12 12 12 0 0 1 12 12ZM116 64a12 12 0 1 1 12 12 12 12 0 0 1-12-12Zm72 12a12 12 0 1 1 12-12 12 12 0 0 1-12 12Z",
         /** Lightbulb — tips & header */
-        lightbulb: `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
-            <path d="M176 232a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8Zm40-128a88 88 0 0 1-32.63 68.78C179.74 177.42 176 188.21 176 200v4a16 16 0 0 1-16 16H96a16 16 0 0 1-16-16v-4c0-11.72-3.56-22.41-7.11-27.34A88 88 0 1 1 216 104Zm-16 0a72 72 0 1 0-124.57 48.8C80.14 159.69 85 173.05 96 200h64c11-26.91 15.88-40.21 20.6-47.25A71.74 71.74 0 0 0 200 104Z"/>
-        </svg>`
+        lightbulb:
+            "M176 232a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8Zm40-128a88 88 0 0 1-32.63 68.78C179.74 177.42 176 188.21 176 200v4a16 16 0 0 1-16 16H96a16 16 0 0 1-16-16v-4c0-11.72-3.56-22.41-7.11-27.34A88 88 0 1 1 216 104Zm-16 0a72 72 0 1 0-124.57 48.8C80.14 159.69 85 173.05 96 200h64c11-26.91 15.88-40.21 20.6-47.25A71.74 71.74 0 0 0 200 104Z"
     };
 
+    function _el(tag, attrs, children) {
+        const node = document.createElement(tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(key => {
+                const val = attrs[key];
+                if (key === "className") {
+                    node.className = val;
+                } else if (key === "textContent") {
+                    node.textContent = val;
+                } else if (key === "dataset") {
+                    Object.keys(val).forEach(dKey => {
+                        node.dataset[dKey] = val[dKey];
+                    });
+                } else {
+                    node.setAttribute(key, val);
+                }
+            });
+        }
+        if (children) {
+            children.forEach(child => {
+                if (child === null || child === undefined) return;
+                node.appendChild(
+                    typeof child === "string" ? document.createTextNode(child) : child
+                );
+            });
+        }
+        return node;
+    }
+
+    function _svgEl(tag, attrs, children) {
+        const node = document.createElementNS(SVG_NS, tag);
+        if (attrs) {
+            Object.keys(attrs).forEach(key => {
+                node.setAttribute(key, attrs[key]);
+            });
+        }
+        if (children) {
+            children.forEach(child => {
+                if (child) node.appendChild(child);
+            });
+        }
+        return node;
+    }
+
+    function _createIcon(iconKey) {
+        const pathData = ICON_PATHS[iconKey];
+        return _svgEl(
+            "svg",
+            {
+                "xmlns": SVG_NS,
+                "width": "1em",
+                "height": "1em",
+                "viewBox": "0 0 256 256",
+                "fill": "currentColor",
+                "aria-hidden": "true"
+            },
+            pathData ? [_svgEl("path", { d: pathData })] : []
+        );
+    }
+
     // ── Step definitions ──────────────────────────────────────────────────────
-    const _strong = text => `<strong>${text}</strong>`;
     const _fill = (text, value) => text.replace(/%s/g, () => value);
+
+    function _formatFragment(template, boldValue) {
+        const frag = document.createDocumentFragment();
+        const parts = template.split("%s");
+        parts.forEach((part, idx) => {
+            if (part) frag.appendChild(document.createTextNode(part));
+            if (idx < parts.length - 1) {
+                frag.appendChild(_el("strong", { textContent: boldValue }));
+            }
+        });
+        return frag;
+    }
 
     /**
      * Builds the step text in the current language. Called each time the
@@ -74,21 +137,25 @@ const GitTutorial = (() => {
                 title: _("Track my project"),
                 heading: _("Save your project!"),
                 body: [
-                    _fill(
-                        _("Click %s in the Git menu to save your project."),
-                        _strong(_("Track my project"))
-                    ) +
-                        " " +
-                        _fill(
-                            _("Think of it like a %s that remembers everything you do."),
-                            _strong(_("scrapbook"))
+                    [
+                        _formatFragment(
+                            _("Click %s in the Git menu to save your project."),
+                            _("Track my project")
                         ),
-                    _("Each time you save a moment, it is kept forever.") +
-                        " " +
-                        _(
-                            "When you are ready, you can share your project with others and work on it together!"
+                        " ",
+                        _formatFragment(
+                            _("Think of it like a %s that remembers everything you do."),
+                            _("scrapbook")
                         )
-                ].join("<br><br>"),
+                    ],
+                    [
+                        _("Each time you save a moment, it is kept forever.") +
+                            " " +
+                            _(
+                                "When you are ready, you can share your project with others and work on it together!"
+                            )
+                    ]
+                ],
                 tip: _(
                     "You only need to do this once per project. After that, every moment you save is kept forever!"
                 ),
@@ -99,16 +166,20 @@ const GitTutorial = (() => {
                 title: _("Mark this moment"),
                 heading: _("Take a snapshot of your project right now!"),
                 body: [
-                    _fill(
+                    [
+                        _formatFragment(
+                            _(
+                                "Made something you like? Click %s to save a copy of your project at this point in time."
+                            ),
+                            _("Mark this moment")
+                        )
+                    ],
+                    [
                         _(
-                            "Made something you like? Click %s to save a copy of your project at this point in time."
-                        ),
-                        _strong(_("Mark this moment"))
-                    ),
-                    _(
-                        "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
-                    )
-                ].join("<br><br>"),
+                            "Write a short note about what you did. That note will help you remember your changes, and will help you figure out what went wrong if something breaks later. This is how programmers find and fix bugs!"
+                        )
+                    ]
+                ],
                 tip: _('Type a short note like "added drums" so you remember what you changed!'),
                 media: { type: "video", src: "videos/git-mark-this-moment.mp4" }
             },
@@ -117,23 +188,27 @@ const GitTutorial = (() => {
                 title: _("Time travel"),
                 heading: _("Travel back to any saved moment of your project!"),
                 body: [
-                    _fill(
-                        _(
-                            "Click %s to see every moment you have saved, from most recent to oldest."
+                    [
+                        _formatFragment(
+                            _(
+                                "Click %s to see every moment you have saved, from most recent to oldest."
+                            ),
+                            _("Time travel")
+                        )
+                    ],
+                    [
+                        _formatFragment(
+                            _(
+                                "See a version you want to go back to? Click %s and your project jumps right back to that moment."
+                            ),
+                            _("Go back to this version")
                         ),
-                        _strong(_("Time travel"))
-                    ),
-                    _fill(
-                        _(
-                            "See a version you want to go back to? Click %s and your project jumps right back to that moment."
-                        ),
-                        _strong(_("Go back to this version"))
-                    ) +
-                        " " +
+                        " ",
                         _(
                             "This is how programmers find and fix mistakes: they go back in time to see what changed!"
                         )
-                ].join("<br><br>"),
+                    ]
+                ],
                 tip: _(
                     "Every saved moment is stored. Go back, compare, and figure out what changed and why!"
                 ),
@@ -144,16 +219,20 @@ const GitTutorial = (() => {
                 title: _("Remix from Planet"),
                 heading: _("Learn from others. Build something new together."),
                 body: [
-                    _fill(
+                    [
+                        _formatFragment(
+                            _(
+                                "Seen a cool project on Planet? Click %s on any card to get your own copy."
+                            ),
+                            _("Remix project")
+                        )
+                    ],
+                    [
                         _(
-                            "Seen a cool project on Planet? Click %s on any card to get your own copy."
-                        ),
-                        _strong(_("Remix project"))
-                    ),
-                    _(
-                        "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
-                    )
-                ].join("<br><br>"),
+                            "Study how they built it. Remix it with your own ideas. Change the melody, add new instruments, take it somewhere new. This is how programmers work together: they learn from each other and build something even better!"
+                        )
+                    ]
+                ],
                 tip: _(
                     "The original project is always safe. Share what you make back to Planet so others can learn from you too!"
                 ),
@@ -174,10 +253,6 @@ const GitTutorial = (() => {
             .replace("%s", () => String(stepNumber))
             .replace("%s", () => String(TOTAL));
     }
-
-    // Escapes text for use inside a double-quoted HTML attribute.
-    const _escapeAttr = text =>
-        String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
     // ── State ─────────────────────────────────────────────────────────────────
     let current = 0;
@@ -225,9 +300,7 @@ const GitTutorial = (() => {
             if (e.target === overlayEl) close();
         });
 
-        const shell = document.createElement("div");
-        shell.id = "git-tutorial-shell";
-        shell.innerHTML = _shellHTML();
+        const shell = _buildShell();
         overlayEl.appendChild(shell);
         document.body.appendChild(overlayEl);
 
@@ -238,96 +311,169 @@ const GitTutorial = (() => {
         _activateStepMedia(0);
     }
 
-    // ── HTML ──────────────────────────────────────────────────────────────────
-    function _shellHTML() {
-        const dotsHTML = Array.from(
-            { length: TOTAL },
-            (_, i) => `<span class="gt-dot" data-i="${i}"></span>`
-        ).join("");
+    // ── DOM builders ──────────────────────────────────────────────────────────
+    function _buildStepBody(paragraphs) {
+        const bodyText = _el("div", { className: "gt-body-text" });
+        paragraphs.forEach((paragraph, pIndex) => {
+            if (pIndex > 0) {
+                bodyText.appendChild(document.createElement("br"));
+                bodyText.appendChild(document.createElement("br"));
+            }
+            const items = Array.isArray(paragraph) ? paragraph : [paragraph];
+            items.forEach(item => {
+                bodyText.appendChild(
+                    typeof item === "string" ? document.createTextNode(item) : item
+                );
+            });
+        });
+        return bodyText;
+    }
 
-        const stepsHTML = STEPS.map(
-            (s, i) => `
-            <div class="gt-step" id="gt-step-${i}" aria-hidden="${i !== 0}">
-                <div class="gt-left">
-                    <div class="gt-chip">${ICONS[s.chipIcon]}${s.title}</div>
-                    <div class="gt-heading">${s.heading}</div>
-                    <div class="gt-body-text">${s.body}</div>
-                    <div class="gt-tip">
-                        <span class="gt-tip-icon">${ICONS.lightbulb}</span>
-                        <span>${s.tip}</span>
-                    </div>
-                </div>
-                <div class="gt-right">
-                    ${_mediaHTML(s.media, i)}
-                </div>
-            </div>`
-        ).join("");
+    function _buildShell() {
+        const dots = Array.from({ length: TOTAL }, (_, i) =>
+            _el("span", { className: "gt-dot", dataset: { i: String(i) } })
+        );
 
-        return `
-            <div id="gt-topbar">
-                <div id="gt-topbar-left">
-                    <span id="gt-bulb">${ICONS.lightbulb}</span>
-                    <span>${_("Git Tutorial")}</span>
-                </div>
-                <div id="gt-dots">${dotsHTML}</div>
-                <div id="gt-close">&#10005; ${_("Close")}</div>
-            </div>
+        const topbar = _el("div", { id: "gt-topbar" }, [
+            _el("div", { id: "gt-topbar-left" }, [
+                _el("span", { id: "gt-bulb" }, [_createIcon("lightbulb")]),
+                _el("span", { textContent: _("Git Tutorial") })
+            ]),
+            _el("div", { id: "gt-dots" }, dots),
+            _el("div", { id: "gt-close", textContent: `\u2715 ${_("Close")}` })
+        ]);
 
-            <div id="gt-title-bar">
-                <div id="gt-step-num">${_stepLabel(1)}</div>
-                <div id="gt-step-title"></div>
-            </div>
+        const titleBar = _el("div", { id: "gt-title-bar" }, [
+            _el("div", { id: "gt-step-num", textContent: _stepLabel(1) }),
+            _el("div", { id: "gt-step-title" })
+        ]);
 
-            <div id="gt-body">
-                <button id="gt-prev" aria-label="${_("Previous")}">&#8592;</button>
-                <div id="gt-steps-wrap">${stepsHTML}</div>
-                <button id="gt-next-arrow" aria-label="${_("Next")}">&#8594;</button>
-            </div>
+        const steps = STEPS.map((s, i) =>
+            _el(
+                "div",
+                {
+                    "className": "gt-step",
+                    "id": `gt-step-${i}`,
+                    "aria-hidden": i !== 0 ? "true" : "false"
+                },
+                [
+                    _el("div", { className: "gt-left" }, [
+                        _el("div", { className: "gt-chip" }, [_createIcon(s.chipIcon), s.title]),
+                        _el("div", { className: "gt-heading", textContent: s.heading }),
+                        _buildStepBody(s.body),
+                        _el("div", { className: "gt-tip" }, [
+                            _el("span", { className: "gt-tip-icon" }, [_createIcon("lightbulb")]),
+                            _el("span", { textContent: s.tip })
+                        ])
+                    ]),
+                    _el("div", { className: "gt-right" }, [_buildMedia(s.media, i)])
+                ]
+            )
+        );
 
-            <div id="gt-footer">
-                <div id="gt-prog-label">1 / ${TOTAL}</div>
-                <div id="gt-prog-track"><div id="gt-prog-fill"></div></div>
-                <button id="gt-next-btn">${_("Next")} &#8594;</button>
-            </div>`;
+        const body = _el("div", { id: "gt-body" }, [
+            _el("button", {
+                "id": "gt-prev",
+                "aria-label": _("Previous"),
+                "textContent": "\u2190"
+            }),
+            _el("div", { id: "gt-steps-wrap" }, steps),
+            _el("button", {
+                "id": "gt-next-arrow",
+                "aria-label": _("Next"),
+                "textContent": "\u2192"
+            })
+        ]);
+
+        const footer = _el("div", { id: "gt-footer" }, [
+            _el("div", { id: "gt-prog-label", textContent: `1 / ${TOTAL}` }),
+            _el("div", { id: "gt-prog-track" }, [_el("div", { id: "gt-prog-fill" })]),
+            _el("button", { id: "gt-next-btn", textContent: `${_("Next")} \u2192` })
+        ]);
+
+        return _el("div", { id: "git-tutorial-shell" }, [topbar, titleBar, body, footer]);
     }
 
     /**
-     * Returns the HTML for a step's media area.
+     * Builds and returns the DOM element for a step's media area.
      * For videos, wraps the <video> in a .gt-player container with custom
      * overlay controls: a play/pause button and a scrubber timeline.
      *
      * @param {object} media  - { type, src, alt? }
      * @param {number} stepIndex - used to give controls unique IDs
-     * @returns {string} HTML string
+     * @returns {HTMLElement} DOM element
      */
-    function _mediaHTML(media, stepIndex) {
+    function _buildMedia(media, stepIndex) {
         if (media.type === "video") {
             // loop attribute → video replays automatically.
             // Controls are rendered below the video (not native browser controls).
-            return `
-                <div class="gt-player" id="gt-player-${stepIndex}">
-                    <video class="gt-video" id="gt-video-${stepIndex}"
-                           muted playsinline preload="auto" loop>
-                        <source src="${media.src}" type="video/mp4">
-                    </video>
-                    <div class="gt-controls" id="gt-controls-${stepIndex}">
-                        <button class="gt-play-btn" id="gt-play-btn-${stepIndex}"
-                                aria-label="${_("Play / Pause")}">
-                            <svg class="gt-icon-play"  viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg>
-                            <svg class="gt-icon-pause" viewBox="0 0 24 24" style="display:none">
-                                <rect x="5" y="3" width="4" height="18"/>
-                                <rect x="15" y="3" width="4" height="18"/>
-                            </svg>
-                        </button>
-                        <div class="gt-timeline" id="gt-timeline-${stepIndex}" role="slider"
-                             aria-label="${_("Video timeline")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                            <div class="gt-timeline-fill" id="gt-fill-${stepIndex}"></div>
-                            <div class="gt-timeline-thumb" id="gt-thumb-${stepIndex}"></div>
-                        </div>
-                    </div>
-                </div>`;
+            const video = _el("video", { className: "gt-video", id: `gt-video-${stepIndex}` }, [
+                _el("source", { src: media.src, type: "video/mp4" })
+            ]);
+            video.muted = true;
+            video.playsInline = true;
+            video.preload = "auto";
+            video.loop = true;
+
+            const playSvg = _svgEl("svg", { class: "gt-icon-play", viewBox: "0 0 24 24" }, [
+                _svgEl("polygon", { points: "5,3 19,12 5,21" })
+            ]);
+            const pauseSvg = _svgEl(
+                "svg",
+                { class: "gt-icon-pause", viewBox: "0 0 24 24", style: "display:none" },
+                [
+                    _svgEl("rect", { x: "5", y: "3", width: "4", height: "18" }),
+                    _svgEl("rect", { x: "15", y: "3", width: "4", height: "18" })
+                ]
+            );
+
+            const controls = _el(
+                "div",
+                { className: "gt-controls", id: `gt-controls-${stepIndex}` },
+                [
+                    _el(
+                        "button",
+                        {
+                            "className": "gt-play-btn",
+                            "id": `gt-play-btn-${stepIndex}`,
+                            "aria-label": _("Play / Pause")
+                        },
+                        [playSvg, pauseSvg]
+                    ),
+                    _el(
+                        "div",
+                        {
+                            "className": "gt-timeline",
+                            "id": `gt-timeline-${stepIndex}`,
+                            "role": "slider",
+                            "aria-label": _("Video timeline"),
+                            "aria-valuemin": "0",
+                            "aria-valuemax": "100",
+                            "aria-valuenow": "0"
+                        },
+                        [
+                            _el("div", {
+                                className: "gt-timeline-fill",
+                                id: `gt-fill-${stepIndex}`
+                            }),
+                            _el("div", {
+                                className: "gt-timeline-thumb",
+                                id: `gt-thumb-${stepIndex}`
+                            })
+                        ]
+                    )
+                ]
+            );
+
+            return _el("div", { className: "gt-player", id: `gt-player-${stepIndex}` }, [
+                video,
+                controls
+            ]);
         }
-        return `<img class="gt-img" src="${media.src}" alt="${_escapeAttr(media.alt || "")}">`;
+        const img = _el("img", { className: "gt-img" });
+        img.src = media.src;
+        img.alt = media.alt || "";
+        return img;
     }
 
     // ── Wire all events ────────────────────────────────────────────────────────

@@ -57,12 +57,14 @@ class SearchController {
                 } else {
                     // staticLabels holds the block name followed by its
                     // argument names; show them apart so results stay short.
+                    // A box named with a number gets the number itself as its
+                    // label, so turn each label into a string before trimming.
                     const argLabels = block.staticLabels
                         .slice(1)
-                        .map(argLabel => argLabel.trim())
+                        .map(argLabel => String(argLabel ?? "").trim())
                         .filter(argLabel => argLabel.length > 0)
                         .join(", ");
-                    let label = (block.staticLabels[0] || "").trim();
+                    let label = String(block.staticLabels[0] ?? "").trim();
                     if (label.length === 0) {
                         label = _(block.name);
                         switch (block.name) {
