@@ -2843,6 +2843,32 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker._outputAsTuplet).toEqual(Array(7).fill([1, 2]));
         });
 
+        test("an uneven tuplet saves note values that add up to the tuplet", () => {
+            global.PhraseMakerAudio = require("../PhraseMakerAudio");
+            phraseMaker._colBlocks = Array(7).fill([0, 0]);
+            phraseMaker.activity = {
+                blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+                refreshCanvas: jest.fn(),
+                textMsg: jest.fn(),
+                logo: { synth: { inTemperament: "equal" } }
+            };
+            phraseMaker.addTuplet([
+                [1, 2],
+                [16, 16, 16, 16, 16, 16, 4]
+            ]);
+            // The cell the describe's row starts with is not a note.
+            phraseMaker._rows[0].deleteCell(0);
+            phraseMaker._save();
+
+            const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
+            const valueOf = blk => stack[blk][1][1].value;
+            const values = stack
+                .filter(([, name]) => name === "divide")
+                .map(([, , , , [, num, den]]) => [valueOf(num), Math.round(valueOf(den))]);
+            expect(values).toEqual([...Array(6).fill([1, 20]), [1, 5]]);
+            expect(values.reduce((sum, [num, den]) => sum + num / den, 0)).toBeCloseTo(1 / 2);
+        });
+
         test("addTuplet still saves an even tuplet as n equal notes", () => {
             // A real least common multiple: the describe's LCD stand-in is not one.
             const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b));
