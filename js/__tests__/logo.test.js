@@ -3399,6 +3399,27 @@ describe("Logo runLogoCommands", () => {
             expect(global.performanceTracker.startRun).toHaveBeenCalled();
         });
     });
+
+    test("skips coltranecircle (value null) during turtleGenerations lookup when running with a start block", () => {
+        mockActivity.blocks.stackList = [0, 1];
+        logo.blockList = [
+            { name: "coltranecircle", value: null, trash: false, connections: [] },
+            { name: "start", value: 0, trash: false, connections: [] }
+        ];
+        const ithTurtleSpy = jest.spyOn(logo.turtles, "ithTurtle");
+        logo.runFromBlock = jest.fn();
+        jest.useFakeTimers();
+
+        logo.runLogoCommands(null, null);
+        expect(ithTurtleSpy).not.toHaveBeenCalledWith(null);
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 0, 0, null);
+
+        jest.runOnlyPendingTimers();
+        jest.useRealTimers();
+
+        expect(logo.runFromBlock).toHaveBeenCalledWith(logo, 0, 1, 0, null);
+        expect(logo.runFromBlock).toHaveBeenCalledTimes(2);
+    });
 });
 
 // ─── Logo runFromBlock ────────────────────────────────────────────────────────
