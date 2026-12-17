@@ -1270,11 +1270,10 @@ class Singer {
      * a whole number of steps outside 12 EDO, so the note sounds exactly
      * `semitones` above where the step-based shifts put it.
      *
-     * In an EDO every step has the same size and pitchToFrequency reads cents
-     * as hundredths of a step, so this is edoTranspositionCents. A temperament
-     * with its own table of ratios (the meantones) has steps of different
-     * sizes, and pitchToFrequency reads its cents as hundredths of a semitone,
-     * so the cents come from where the rounded step actually landed.
+     * In an EDO every step has the same size, so this is edoTranspositionCents.
+     * A temperament with its own table of ratios (the meantones) has steps of
+     * different sizes, so the cents come from where the rounded step actually
+     * landed.
      *
      * @static
      * @param {Object} activity
