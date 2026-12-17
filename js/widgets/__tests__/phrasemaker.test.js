@@ -691,7 +691,7 @@ describe("PhraseMaker Widget", () => {
 
         phraseMaker.activity = {
             turtles: { ithTurtle: () => ({ singer: { keySignature: 0 } }) },
-            logo: { tupletRhythms: [] }
+            logo: { tupletRhythms: [], synth: { inTemperament: "equal" } }
         };
 
         phraseMaker._sort();
@@ -723,7 +723,7 @@ describe("PhraseMaker Widget", () => {
         phraseMaker._deps.noteToFrequency = jest.fn(() => 392);
         phraseMaker.activity = {
             turtles: { ithTurtle: () => ({ singer: { keySignature: 0 } }) },
-            logo: { tupletRhythms: [] }
+            logo: { tupletRhythms: [], synth: { inTemperament: "equal" } }
         };
 
         phraseMaker._sort();
@@ -747,7 +747,7 @@ describe("PhraseMaker Widget", () => {
 
         phraseMaker.activity = {
             turtles: { ithTurtle: () => ({ singer: { keySignature: 0 } }) },
-            logo: { tupletRhythms: [] }
+            logo: { tupletRhythms: [], synth: { inTemperament: "equal" } }
         };
 
         phraseMaker._sort();
@@ -781,7 +781,7 @@ describe("PhraseMaker Widget", () => {
     });
     test("recalculateBlocks calls PhraseMakerUtils", () => {
         phraseMaker.activity = {
-            logo: { tupletRhythms: [] }
+            logo: { tupletRhythms: [], synth: { inTemperament: "equal" } }
         };
 
         const result = phraseMaker.recalculateBlocks();
@@ -3694,6 +3694,7 @@ describe("PhraseMaker Widget", () => {
             phraseMaker = new PhraseMaker({
                 _: msg => msg,
                 getDrumName: jest.fn(() => null),
+                isCustomTemperament: jest.fn(() => false),
                 noteToFrequency: jest.fn(note =>
                     note === "sol4" ? 392 : note === "mi4" ? 329 : 440
                 ),
@@ -3711,7 +3712,8 @@ describe("PhraseMaker Widget", () => {
                     }))
                 },
                 logo: {
-                    tupletRhythms: []
+                    tupletRhythms: [],
+                    synth: { inTemperament: "equal" }
                 }
             };
 
@@ -3788,6 +3790,65 @@ describe("PhraseMaker Widget", () => {
             expect(phraseMaker.columnBlocksMap).toEqual([[2], [1], [3]]);
             expect(phraseMaker._markedColsInRow).toEqual([[0], [], [0]]);
             expect(blockList).toEqual(originalBlocks);
+        });
+
+        describe("rows by the pitch they play", () => {
+            const { noteToFrequency } = jest.requireActual("../../utils/musicutils");
+
+            const sortRows = (temperament, rows, synth = {}) => {
+                phraseMaker.rowLabels = rows.map(([label]) => label);
+                phraseMaker.rowArgs = rows.map(([, arg]) => arg);
+                phraseMaker._noteStored = rows.map(([label, arg, stored]) => stored ?? arg);
+                phraseMaker.columnBlocksMap = rows.map((_row, i) => [i, "pitch"]);
+                phraseMaker._rows = rows.map(() => ({ cells: [] }));
+                phraseMaker._deps.noteToFrequency = noteToFrequency;
+                phraseMaker.activity.turtles.ithTurtle = () => ({
+                    singer: { keySignature: "C major" }
+                });
+                phraseMaker.activity.logo.synth = { inTemperament: temperament, ...synth };
+                phraseMaker._sort();
+                return phraseMaker.rowLabels.map((label, i) => label + phraseMaker.rowArgs[i]);
+            };
+            const threeRows = [
+                ["re♯", 4, "D♯4"],
+                ["mi♭", 4, "E♭4"],
+                ["mi", 4, "E4"]
+            ];
+
+            test.each(["equal19", "equal31", "1/4 comma meantone"])(
+                "D♯ and E♭ keep their own rows in %s",
+                temperament => {
+                    expect(sortRows(temperament, threeRows)).toEqual(["mi4", "mi♭4", "re♯4"]);
+                }
+            );
+
+            test.each(["equal", "just intonation"])("D♯ and E♭ share a row in %s", temperament => {
+                expect(sortRows(temperament, threeRows)).toEqual(["mi4", "re♯4"]);
+            });
+
+            test("every Hertz row is kept, in order with the pitches", () => {
+                const rows = [
+                    ["hertz", 392],
+                    ["hertz", 500],
+                    ["mi", 4, "E4"],
+                    ["hertz", 392]
+                ];
+                expect(sortRows("equal", rows)).toEqual(["hertz500", "hertz392", "mi4"]);
+            });
+
+            test("a custom temperament's rows are placed where its synth plays them", () => {
+                phraseMaker._deps.isCustomTemperament = () => true;
+                // Its E♭ is above its E; it has no F, so F goes where 12 EDO puts it.
+                const hertz = { "E4": 300, "E♭4": 320 };
+                const rows = [
+                    ["mi", 4, "E4"],
+                    ["mi♭", 4, "E♭4"],
+                    ["fa", 4, "F4"]
+                ];
+                expect(
+                    sortRows("my tuning", rows, { getCustomFrequency: note => hertz[note] })
+                ).toEqual(["fa4", "mi♭4", "mi4"]);
+            });
         });
 
         test("_sort preserves array rowArgs for 2-arg graphics rows while converting scalar args", () => {
