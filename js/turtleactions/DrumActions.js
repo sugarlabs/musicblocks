@@ -113,12 +113,13 @@ function setupDrumActions(activity) {
                 drumname = last(tur.singer.drumStyle);
             }
 
+            // A drum gets its volume entry the first time it plays, inside a Note or on its own.
+            if (tur.singer.synthVolume[drumname] === undefined) {
+                Singer.VolumeActions.initSynthVolume(drumname, DEFAULTVOLUME, turtle);
+            }
+
             if (tur.singer.inNoteBlock.length > 0) {
                 tur.singer.noteDrums[last(tur.singer.inNoteBlock)].push(drumname);
-                if (tur.singer.synthVolume[drumname] === undefined) {
-                    tur.singer.synthVolume[drumname] = [DEFAULTVOLUME];
-                    tur.singer.crescendoInitialVolume[drumname] = [DEFAULTVOLUME];
-                }
             } else {
                 // Play a stand-alone drum block as a quarter note.
                 activity.logo.clearNoteParams(tur, blk, []);
@@ -295,8 +296,7 @@ function setupDrumActions(activity) {
                 // Add the noise sound as if it were a drum
                 tur.singer.noteDrums[last(tur.singer.inNoteBlock)].push(noisename);
                 if (tur.singer.synthVolume[noisename] === undefined) {
-                    tur.singer.synthVolume[noisename] = [DEFAULTVOLUME];
-                    tur.singer.crescendoInitialVolume[noisename] = [DEFAULTVOLUME];
+                    Singer.VolumeActions.initSynthVolume(noisename, DEFAULTVOLUME, turtle);
                 }
                 tur.singer.noteBeatValues[last(tur.singer.inNoteBlock)].push(tur.singer.beatFactor);
 

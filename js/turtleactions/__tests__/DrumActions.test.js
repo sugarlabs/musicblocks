@@ -18,6 +18,7 @@
  */
 
 const setupDrumActions = require("../DrumActions");
+const setupVolumeActions = require("../VolumeActions");
 
 describe("setupDrumActions", () => {
     let activity;
@@ -79,6 +80,7 @@ describe("setupDrumActions", () => {
                 noteDrums: {},
                 synthVolume: {},
                 crescendoInitialVolume: {},
+                volumeClamps: [],
                 noteBeatValues: {},
                 beatFactor: 1,
                 pushedNote: false,
@@ -90,6 +92,7 @@ describe("setupDrumActions", () => {
         global.MusicBlocks.isRun = false;
         global.Mouse.getMouseFromTurtle.mockReturnValue(null);
         setupDrumActions(activity);
+        setupVolumeActions(activity);
     });
 
     describe("GetDrumname", () => {

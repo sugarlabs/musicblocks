@@ -356,6 +356,8 @@ class Singer {
         this.instrumentNames = [];
         this.inCrescendo = [];
         this.crescendoDelta = [];
+        // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
+        this.volumeClamps = [];
         this.crescendoInitialVolume = {
             DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
@@ -1122,6 +1124,11 @@ class Singer {
                 }
             }
         }
+
+        // Every instrument is at the master level now, including ones not loaded yet.
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
     }
 
     /**
@@ -1162,6 +1169,9 @@ class Singer {
             }
         }
 
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
         logo.synth.resetMasterVolume();
     }
 
