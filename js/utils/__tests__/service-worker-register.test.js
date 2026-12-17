@@ -84,6 +84,22 @@ describe("service-worker-register", () => {
         expect(errorSpy).not.toHaveBeenCalled();
     });
 
+    test("does not register the service worker when opened from a file URL", () => {
+        const register = jest.fn();
+        setServiceWorker({ controller: null, register });
+        const originalWindow = global.window;
+        global.window = { MB_ENV: "production", location: { protocol: "file:" } };
+
+        try {
+            require("../service-worker-register");
+            domContentLoadedCallback();
+        } finally {
+            global.window = originalWindow;
+        }
+
+        expect(register).not.toHaveBeenCalled();
+    });
+
     test("skips registration in dev mode without allowLocalPwa", () => {
         setServiceWorker({ controller: null, register: jest.fn() });
         window.MB_ENV = "development";
