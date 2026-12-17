@@ -2437,6 +2437,94 @@ describe("Blocks Foundation", () => {
             ]);
         });
 
+        describe("Phrase Maker and Rhythm Ruler cells", () => {
+            const makeBlock = (name, connections, extra) => ({
+                name,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(false),
+                ...extra
+            });
+            const matrixStack = extra => [
+                makeBlock("start", [null, 1, null]),
+                makeBlock("matrix", [0, 2, null], extra),
+                makeBlock("pitch", [1, null, null, 3]),
+                makeBlock("rhythm2", [2, null, null, null])
+            ];
+
+            beforeEach(() => {
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+            });
+
+            it("copies the Phrase Maker cells, moving the block ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({
+                    matrixCells: [
+                        [2, [3, 0], 0],
+                        // The second pass of a pitch block inside a repeat.
+                        [1000002, [3, 0], 1],
+                        // A pitch block outside the copy.
+                        [9, [3, 0], 0],
+                        // A rhythm block outside the copy.
+                        [2, [9, 0], 0]
+                    ]
+                });
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    {
+                        matrixCells: [
+                            [1, [2, 0], 0],
+                            [1000001, [2, 0], 1]
+                        ]
+                    }
+                ]);
+            });
+
+            it("copies the Phrase Maker cells clicked in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [[2, [3, 0], 1]] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    { matrixCells: [[1, [2, 0], 1]] }
+                ]);
+            });
+
+            it("copies no cells when every cell was cleared in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual(["matrix", { matrixCells: [] }]);
+            });
+
+            it("copies the Rhythm Ruler edits, moving the drum ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [
+                    makeBlock("start", [null, 1, null]),
+                    makeBlock("rhythmruler2", [0, 2, null], {
+                        rulerHistory: [
+                            [[2, [0, 3]], 2],
+                            // A drum outside the copy.
+                            [[4], 9]
+                        ]
+                    }),
+                    makeBlock("setdrum", [1, null, null, null])
+                ];
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "rhythmruler2",
+                    { rulerHistory: [[[2, [0, 3]], 1]] }
+                ]);
+            });
+        });
+
         describe("sound and image data", () => {
             const sound = "data:audio/wav;base64,UklGRg==";
             const image = "data:image/png;base64,iVBORw0KGgo=";

@@ -5654,6 +5654,37 @@ class Blocks {
                         }
                     ];
                 }
+
+                if (myBlock.name === "matrix") {
+                    // The cells clicked in this session, else the ones loaded with the
+                    // project. A row block inside a repeat has 1000000 added for each pass.
+                    const cells =
+                        this.activity.logo?.phraseMaker?._blockMap?.[this.dragGroup[b]] ??
+                        myBlock.matrixCells;
+                    if (Array.isArray(cells)) {
+                        const matrixCells = [];
+                        for (const [rowBlock, [rhythmBlock, n], j] of cells) {
+                            const row = rowBlock % 1000000;
+                            if (row in blockMap && rhythmBlock in blockMap) {
+                                matrixCells.push([
+                                    blockMap[row] + rowBlock - row,
+                                    [blockMap[rhythmBlock], n],
+                                    j
+                                ]);
+                            }
+                        }
+                        blockObjs[b][1] = [myBlock.name, { matrixCells: matrixCells }];
+                    }
+                } else if (myBlock.name === "rhythmruler2" && Array.isArray(myBlock.rulerHistory)) {
+                    blockObjs[b][1] = [
+                        myBlock.name,
+                        {
+                            rulerHistory: myBlock.rulerHistory
+                                .filter(entry => entry[1] in blockMap)
+                                .map(entry => [entry[0], blockMap[entry[1]]])
+                        }
+                    ];
+                }
             }
 
             return blockObjs;
