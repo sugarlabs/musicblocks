@@ -1779,10 +1779,7 @@ describe("TemperamentWidget basic tests", () => {
             [1, 0, "done"]
         ])("rejects 58 total pitches for %i to %i on %s", (from, to, action) => {
             editRange(from, to, 47, action);
-            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-                expect.stringContaining("57"),
-                3000
-            );
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
             expect(widget.tempRatios).toEqual([]);
             expect(widget.pitchNumber).toBe(12);
             expect(widget.checkTemperament).not.toHaveBeenCalled();
@@ -1807,10 +1804,7 @@ describe("TemperamentWidget basic tests", () => {
             seedEqualEdit(58);
             TemperamentUI.equalEdit(widget);
             widget.performEqualEdit({ target: { textContent: "preview" } });
-            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
-                expect.stringContaining("57"),
-                3000
-            );
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
         });
     });
 

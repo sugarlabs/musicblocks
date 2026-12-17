@@ -88,7 +88,7 @@ const MAX_DIVISIONS = 57;
 /** True (after warning) when a division count exceeds what the UI can show. */
 const overDivisionCap = (activity, count) => {
     if (count <= MAX_DIVISIONS) return false;
-    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."), 3000);
+    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."));
     return true;
 };
 
