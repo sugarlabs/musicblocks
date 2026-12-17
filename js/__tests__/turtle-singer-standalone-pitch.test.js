@@ -43,9 +43,10 @@ const C4 = pitchToFrequency("C", 4, 0, "C major");
  * @param {boolean} standAlone - a Pitch block on its own, or inside a Note block
  * @param {Object} singerState - transposition, transpositionRatios, intervals, …
  * @param {number} [cents]
+ * @param {string} [temperament]
  * @returns {number[]}
  */
-const play = (standAlone, singerState, cents = 0) => {
+const play = (standAlone, singerState, cents = 0, temperament = "equal") => {
     const turtle = { singer: null };
     turtle.singer = new Singer(turtle);
     Object.assign(
@@ -78,7 +79,7 @@ const play = (standAlone, singerState, cents = 0) => {
     };
     activity.logo = {
         activity,
-        synth: { inTemperament: "equal" },
+        synth: { inTemperament: temperament },
         clearNoteParams: jest.fn()
     };
 
@@ -104,7 +105,13 @@ const play = (standAlone, singerState, cents = 0) => {
         };
     }
     return queued.pitches.map((pitch, i) => {
-        const hertz = pitchToFrequency(pitch, queued.octaves[i], queued.cents[i], "C major");
+        const hertz = pitchToFrequency(
+            pitch,
+            queued.octaves[i],
+            queued.cents[i],
+            "C major",
+            temperament
+        );
         return 1200 * Math.log2(hertz / C4);
     });
 };
@@ -138,5 +145,14 @@ describe("a stand-alone Pitch block plays what the same pitch in a Note block pl
     test("a pitch with cents of its own keeps them in a fractional transposition", () => {
         // C(+35) up 0.5 semi-tones.
         expect(play(true, { transposition: 0.5 }, 35)[0]).toBeCloseTo(85, 6);
+    });
+
+    test.each(["equal19", "equal31"])("a chord interval with a semi-tone in %s", temperament => {
+        // A scalar fourth plus a semi-tone: the two are counted in different units here.
+        const singerState = { chordIntervals: [[3, 1]] };
+        const standAlone = play(true, singerState, 0, temperament);
+        const inNote = play(false, singerState, 0, temperament);
+        expect(standAlone.length).toBe(2);
+        standAlone.forEach((cents, i) => expect(cents).toBeCloseTo(inNote[i], 6));
     });
 });
