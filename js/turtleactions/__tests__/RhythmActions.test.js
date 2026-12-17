@@ -189,6 +189,51 @@ describe("setupRhythmActions", () => {
         }
     );
 
+    it.each([0, 3])(
+        "keeps weak-beat dispatch on beats 2 and 4 after 4/4 → 3/4 → 4/4 (%i intervening notes)",
+        interveningNotes => {
+            const setupMeterActions = require("../MeterActions");
+            global.getMeterAnchor = getMeterAnchor;
+            global.clampNumber = require("../../utils/utils-logic").clampNumber;
+            setupMeterActions(activity);
+            activity.logo.notation.notationMeter = jest.fn();
+            targetTurtle.singer.pickup = 0;
+            targetTurtle.singer.meterAnchor = null;
+
+            Singer.MeterActions.setMeter(4, 1 / 4, 0);
+            Singer.MeterActions.onWeakBeatDo("weak", false, null, 0, 2);
+
+            let quarterNotes = 0;
+            const playQuarterNotes = count => {
+                const weakBeats = [];
+                for (let i = 0; i < count; i++) {
+                    targetTurtle.singer.notesPlayed = [quarterNotes, 4];
+                    targetTurtle.singer.inNoteBlock = [];
+                    activity.stage.dispatchEvent.mockClear();
+
+                    Singer.RhythmActions.playNote(1 / 4, "newnote", 0, 1);
+
+                    if (
+                        activity.stage.dispatchEvent.mock.calls.some(
+                            ([event]) => event === "__offbeat_0__"
+                        )
+                    ) {
+                        weakBeats.push(targetTurtle.singer.currentBeat);
+                    }
+                    quarterNotes++;
+                }
+                targetTurtle.singer.notesPlayed = [quarterNotes, 4];
+                return weakBeats;
+            };
+
+            expect(playQuarterNotes(4)).toEqual([2, 4]);
+            Singer.MeterActions.setMeter(3, 1 / 4, 0);
+            expect(playQuarterNotes(interveningNotes)).toEqual(interveningNotes ? [2, 3] : []);
+            Singer.MeterActions.setMeter(4, 1 / 4, 0);
+            expect(playQuarterNotes(4)).toEqual([2, 4]);
+        }
+    );
+
     it("triggers everybeat event when beatList contains 'everybeat'", () => {
         targetTurtle.singer.notesPlayed = [1, 1]; // pickup crossed
         targetTurtle.singer.pickup = 0;
