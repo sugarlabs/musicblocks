@@ -1271,6 +1271,20 @@ describe("Tests for Singer.PitchActions setup", () => {
             callbacks[0]();
             expect(turtle.singer.accidentalSteps).toBe(0);
         });
+        test("19 EDO: a block that recurses inside itself leaves no steps behind", () => {
+            activity.logo.synth.inTemperament = "equal19";
+            // Logo keeps one listener per name, so the inner run replaces the outer one's, and
+            // each end of clamp fires whichever is registered.
+            const listeners = {};
+            activity.logo.setTurtleListener = (_t, name, cb) => (listeners[name] = cb);
+            const name = "_accidental_0_" + blkId;
+            Singer.PitchActions.setAccidental(ACCIDENTALNAMES[1], 0, blkId);
+            Singer.PitchActions.setAccidental(ACCIDENTALNAMES[1], 0, blkId);
+            expect(turtle.singer.accidentalSteps).toBe(2);
+            listeners[name]();
+            listeners[name]();
+            expect(turtle.singer.accidentalSteps).toBe(0);
+        });
         test("31 EDO: a double flat is two steps, and inversion does not flip it", () => {
             activity.logo.synth.inTemperament = "equal31";
             turtle.singer.invertList = [["C", 4, "even"]];
