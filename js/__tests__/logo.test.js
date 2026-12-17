@@ -5663,11 +5663,11 @@ describe("Logo updateNotation", () => {
             expect(pieces.reduce((sum, piece) => sum + piece, 0)).toBeCloseTo(length, 8);
         });
 
-        test("marks every part after the first as a continuation", () => {
+        test("marks every part before the last as continuing", () => {
             Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
             stage(["C4"], 0, 21 / 32);
             const calls = logo.notation.doUpdateNotation.mock.calls;
-            expect(calls.map(call => call[5])).toEqual([false, true, true]);
+            expect(calls.map(call => call[5])).toEqual([true, true, false]);
         });
 
         test("ties the notes of each part cut at a barline", () => {
@@ -5695,15 +5695,15 @@ describe("Logo updateNotation", () => {
             expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
         });
 
-        test("starts a note once when it is cut at a barline and then tied", () => {
+        test("ends a note once when it is cut at a barline and then tied", () => {
             // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
             Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
             stage(["C4"], 1 / 2, 9 / 8);
             const calls = logo.notation.doUpdateNotation.mock.calls;
             expect(calls.map(call => [1 / call[1], call[5]])).toEqual([
-                [1 / 2, false],
                 [1 / 2, true],
-                [1 / 8, true]
+                [1 / 2, true],
+                [1 / 8, false]
             ]);
         });
 

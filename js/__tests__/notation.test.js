@@ -111,17 +111,17 @@ describe("Notation Class", () => {
     });
 
     describe("Notation Utility Methods", () => {
-        it("stages staccato on the first part of a note written as several", () => {
+        it("stages staccato on the last part of a note written as several", () => {
             const turtle = "turtle1";
             notation.activity.turtles.ithTurtle().singer.staccato = [1 / 32];
 
-            notation.doUpdateNotation(["A4"], 2, turtle, -1, "");
-            notation.doUpdateNotation(["A4"], 8, turtle, -1, "", true);
+            notation.doUpdateNotation(["A4"], 2, turtle, -1, "", true);
+            notation.doUpdateNotation(["A4"], 8, turtle, -1, "");
             notation.doUpdateNotation(["B4"], 4, turtle, -1, "");
 
             expect(notation._notationStaging[turtle].map(entry => entry[6])).toEqual([
-                true,
                 false,
+                true,
                 true
             ]);
         });

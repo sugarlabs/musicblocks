@@ -1460,11 +1460,11 @@ class Logo {
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
      *     `false` for a note that has already been cut at the barlines.
-     * @param {boolean} [isContinuation=false] - true for the parts of a note after
-     *     its first, which don't start the note again.
+     * @param {boolean} [continues=false] - true for the parts of a note before its
+     *     last, as only the last, where the note ends, carries its staccato.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split, isContinuation = false) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1525,7 +1525,7 @@ class Logo {
                     insideChord,
                     drumOfPart(i),
                     false,
-                    i > 0
+                    i < fractions.length - 1
                 );
             });
             return;
@@ -1534,14 +1534,7 @@ class Logo {
         const lengths = tiedNoteLengths(durationTime);
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(
-                note,
-                duration,
-                turtle,
-                insideChord,
-                drum,
-                isContinuation
-            );
+            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
             return;
         }
 
@@ -1556,7 +1549,7 @@ class Logo {
                 turtle,
                 insideChord,
                 drumOfPart(i),
-                isContinuation || i > 0
+                continues || i < lengths.length - 1
             );
         });
     }

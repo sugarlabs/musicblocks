@@ -1138,8 +1138,9 @@ class MusicXMLExporter {
                                     entry[MXML_TUPLETVALUE] = null;
                                     entry[MXML_ROUNDDOWN] = null;
                                 }
-                                // The staccato is written on the first part only.
-                                if (!first) entry[6] = false;
+                                // A staccato shortens the end of the note, so it is
+                                // written on the last part only.
+                                if (!last || crosses) entry[6] = false;
                                 return {
                                     entry,
                                     length: {
@@ -1158,11 +1159,9 @@ class MusicXMLExporter {
                                 };
                             });
                             if (crosses) {
-                                const entry = note.entry.slice();
-                                entry[6] = false;
                                 voiceNotes.push({
                                     start: until,
-                                    entry,
+                                    entry: note.entry.slice(),
                                     length: {
                                         preciseDur: length - fits,
                                         dur: Math.round(length - fits),
