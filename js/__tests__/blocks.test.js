@@ -1422,7 +1422,7 @@ describe("Blocks Foundation", () => {
 
             // Let undo and redo dock through the real drag controller
             const dockForReal = () => {
-                blocks.blockMoved = blk => blocks.blockDragController.blockMoved(blk);
+                blocks.blockMoved = (...args) => blocks.blockDragController.blockMoved(...args);
                 blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
                 blocks.activity.turtles = { running: () => false };
             };
@@ -1471,7 +1471,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[4].connections[1]).toBeNull();
                 expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 140);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 0,
+                    connectionIndex: 1
+                });
             });
 
             it("resizes the clamp a stack left only once the stack is docked again", async () => {
@@ -1537,7 +1540,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[0].connections).toEqual([null, 1]);
                 expect(blocks.blockList[1].connections[0]).toBe(0);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 220);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 2,
+                    connectionIndex: 1
+                });
             });
 
             it.each([
@@ -1631,6 +1637,36 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[2].connections[1]).toBe(1);
                 expect(blocks.blockList[1].connections[0]).toBe(2);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(1, 400, 140);
+            });
+
+            it("redocks onto the recorded dock, not the first one, when two docks overlap", async () => {
+                // Hosts 0 and 1 have their connection at the same spot; the block went into 1.
+                blocks.blockList = [
+                    flow(400, 100, [null, null]),
+                    flow(400, 100, [null, 2]),
+                    flow(400, 140, [1, null])
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 2,
+                    oldX: 100,
+                    oldY: 300,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: null, slot: null },
+                    bottom: 2,
+                    to: { parent: 1, slot: 1 }
+                });
+                dockForReal();
+
+                await blocks.undoAction();
+                expect(blocks.blockList[1].connections[1]).toBeNull();
+                expect(blocks.blockList[2].connections[0]).toBeNull();
+
+                await blocks.redoAction();
+                expect(blocks.blockList[1].connections[1]).toBe(2);
+                expect(blocks.blockList[2].connections[0]).toBe(1);
+                expect(blocks.blockList[0].connections[1]).toBeNull();
             });
 
             it("reconnects a stack restored by undoing its trash", async () => {
