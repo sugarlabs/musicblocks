@@ -832,26 +832,72 @@ describe("ServerInterface", () => {
             });
         });
 
-        it.each(["list", "search"])("ignores stale %s responses before caching", async kind => {
-            const fresh = { ProjectLastUpdated: "new" };
-            mockPlanet.GlobalPlanet = { _requestId: 1, cache: { repo: fresh } };
-            let resolve;
-            jest.spyOn(server, "_get").mockReturnValue(
-                new Promise(done => {
-                    resolve = done;
-                })
-            );
+        it.each([
+            { repoName: "repo", updatedAt: "old" },
+            { __httpError: true, status: 404 }
+        ])("discards a pre-edit project detail response %j", async response => {
+            jest.spyOn(server, "_get").mockImplementation(async () => {
+                await server.refreshProjectGallery("repo");
+                return response;
+            });
             const callback = jest.fn();
-            const pending =
-                kind === "list"
-                    ? server.downloadProjectList("ALL_PROJECTS", "RECENT", 0, 25, callback)
-                    : server.searchProjects("song", "RECENT", 0, 25, callback);
-            mockPlanet.GlobalPlanet._requestId++;
-            resolve({ data: [{ repoName: "repo", updatedAt: "old" }] });
-            await pending;
-            expect(callback).not.toHaveBeenCalled();
-            expect(mockPlanet.GlobalPlanet.cache.repo).toBe(fresh);
+            await server.getProjectDetails("repo", callback, true);
+            expect(callback).toHaveBeenCalledWith(server.ConnectionFailureData);
+            expect(mockCacheManager.cacheMetadata).not.toHaveBeenCalled();
+            expect(mockCacheManager.deleteMetadata).toHaveBeenCalledTimes(1);
         });
+
+        it("orders metadata invalidation between an outstanding write and a new read", async () => {
+            let finish;
+            const writing = new Promise(resolve => {
+                mockCacheManager.cacheMetadata.mockImplementationOnce(() => {
+                    resolve();
+                    return new Promise(done => {
+                        finish = done;
+                    });
+                });
+            });
+            jest.spyOn(server, "_get").mockResolvedValue({ repoName: "repo" });
+            const callback = jest.fn();
+            const old = server.getProjectDetails("repo", callback, true);
+            await writing;
+            const refresh = server.refreshProjectGallery("repo");
+            const fresh = server.getProjectDetails("repo", jest.fn());
+            await Promise.resolve();
+            expect(mockCacheManager.deleteMetadata).not.toHaveBeenCalled();
+            expect(mockCacheManager.getMetadata).not.toHaveBeenCalled();
+            finish(true);
+            await Promise.all([old, refresh, fresh]);
+            expect(callback).toHaveBeenCalledWith(server.ConnectionFailureData);
+            expect(mockCacheManager.deleteMetadata.mock.invocationCallOrder[0]).toBeLessThan(
+                mockCacheManager.getMetadata.mock.invocationCallOrder[0]
+            );
+        });
+
+        it.each(["list", "search"])(
+            "ignores stale %s responses during invalidation",
+            async kind => {
+                const fresh = { ProjectLastUpdated: "new" };
+                mockPlanet.GlobalPlanet = { _requestId: 1, cache: { repo: fresh } };
+                let resolve;
+                jest.spyOn(server, "_get").mockReturnValue(
+                    new Promise(done => {
+                        resolve = done;
+                    })
+                );
+                const callback = jest.fn();
+                const pending =
+                    kind === "list"
+                        ? server.downloadProjectList("ALL_PROJECTS", "RECENT", 0, 25, callback)
+                        : server.searchProjects("song", "RECENT", 0, 25, callback);
+                const refresh = server.refreshProjectGallery("repo");
+                resolve({ data: [{ repoName: "repo", updatedAt: "old" }] });
+                await pending;
+                await refresh;
+                expect(callback).not.toHaveBeenCalled();
+                expect(mockPlanet.GlobalPlanet.cache.repo.metadataStale).toBe(true);
+            }
+        );
 
         it("versions thumbnails by updatedAt and handles missing versions", () => {
             mockPlanet.GlobalPlanet = {

@@ -94,6 +94,7 @@ class ServerInterface {
 
         this.cacheInitialized = false;
         this.projectVersions = new Map();
+        this.metadataWrites = new Map();
 
         // Number of repos sampled when building the topic manifest
         this._TOPIC_SAMPLE_LIMIT = 200;
@@ -635,10 +636,16 @@ class ServerInterface {
      * @param {boolean}  [skipCache=false] if true, bypasses metadata cache
      */
     async getProjectDetails(repoName, callback, skipCache = false) {
+        const version = this.projectVersions.get(repoName);
+        const superseded = () => version !== this.projectVersions.get(repoName);
         try {
             await this._initCache();
+            const pending = this.metadataWrites.get(repoName);
+            if (pending) await pending;
+            if (superseded()) return callback(this.ConnectionFailureData);
             if (!skipCache) {
                 const cached = await this.cacheManager.getMetadata(repoName);
+                if (superseded()) return callback(this.ConnectionFailureData);
                 if (cached) {
                     callback({ success: true, data: cached });
                     return;
@@ -646,9 +653,13 @@ class ServerInterface {
             }
 
             const response = await this._get(`/project/${encodeURIComponent(repoName)}`, true);
+            if (superseded()) return callback(this.ConnectionFailureData);
 
             if (response?.__httpError && response.status === 404) {
-                await this.cacheManager.deleteMetadata(repoName);
+                await this._queueMetadataWrite(repoName, () =>
+                    this.cacheManager.deleteMetadata(repoName)
+                );
+                if (superseded()) return callback(this.ConnectionFailureData);
 
                 callback({
                     success: false,
@@ -660,7 +671,7 @@ class ServerInterface {
             if (!response || response.error || response.__httpError) {
                 if (skipCache) {
                     const fallback = await this.cacheManager.getMetadata(repoName);
-                    if (fallback) {
+                    if (fallback && !superseded()) {
                         callback({ success: true, data: fallback });
                         return;
                     }
@@ -670,15 +681,18 @@ class ServerInterface {
             }
 
             const normalised = this._normaliseProjectRow(response);
-            await this.cacheManager.cacheMetadata(repoName, normalised);
+            await this._queueMetadataWrite(repoName, () =>
+                this.cacheManager.cacheMetadata(repoName, normalised)
+            );
+            if (superseded()) return callback(this.ConnectionFailureData);
 
             callback({ success: true, data: normalised });
         } catch (err) {
             console.error("[ServerInterface] getProjectDetails error:", err);
-            if (skipCache) {
+            if (skipCache && !superseded()) {
                 try {
                     const fallback = await this.cacheManager.getMetadata(repoName);
-                    if (fallback) {
+                    if (fallback && !superseded()) {
                         callback({ success: true, data: fallback });
                         return;
                     }
@@ -934,9 +948,22 @@ class ServerInterface {
         }
     }
 
+    // Finish any in-flight write before invalidating the same project's metadata.
+    async _queueMetadataWrite(repoName, write) {
+        const previous = this.metadataWrites.get(repoName);
+        const pending = previous ? previous.then(write, write) : write();
+        this.metadataWrites.set(repoName, pending);
+        try {
+            await pending;
+        } finally {
+            if (this.metadataWrites.get(repoName) === pending) this.metadataWrites.delete(repoName);
+        }
+    }
+
     async refreshProjectGallery(repoName) {
         this.projectVersions.set(repoName, (this.projectVersions.get(repoName) || 0) + 1);
         const gallery = this.Planet.GlobalPlanet;
+        if (gallery) gallery._requestId = (gallery._requestId ?? 0) + 1;
         // Keep display fields available to an open viewer while the list reloads.
         const cached = gallery?.cache?.[repoName];
         if (cached) {
@@ -948,11 +975,13 @@ class ServerInterface {
             };
         }
         try {
-            await this._initCache();
-            await Promise.all([
-                this.cacheManager.cacheProject(repoName, null),
-                this.cacheManager.deleteMetadata(repoName)
-            ]);
+            await this._queueMetadataWrite(repoName, async () => {
+                await this._initCache();
+                await Promise.all([
+                    this.cacheManager.cacheProject(repoName, null),
+                    this.cacheManager.deleteMetadata(repoName)
+                ]);
+            });
         } catch (err) {
             console.warn("[ServerInterface] Could not invalidate project cache:", err);
         }
