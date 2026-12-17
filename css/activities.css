@@ -1447,6 +1447,33 @@ body.highcontrast #themedropdown li > a:hover {
         padding: 0 4px !important;
         gap: 4px !important;
     }
+    /* The logo image is mostly empty at the sides. Crop it so every button fits
+       on a 375px screen. */
+    #mb-logo img {
+        width: 58px;
+        height: 48px;
+        object-fit: cover;
+    }
+    /* Narrower screens still scroll, with no visible scrollbar, so keep Help and
+       the menu button on screen while the rest scrolls under them. */
+    #toolbars .main-nav-container .utility-group {
+        position: sticky;
+        right: 0;
+        z-index: 1;
+    }
+    /* Stops keyboard focus from landing on a button underneath the pinned group. */
+    #toolbars .main-nav-container {
+        scroll-padding-right: 140px;
+    }
+    /* The usual group background is see-through, so lay its tint over the toolbar
+       blue. High contrast is already solid. */
+    body:not(.highcontrast) #toolbars .main-nav-container .utility-group {
+        background:
+            linear-gradient(rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.15)), #2196f3 !important;
+    }
+    body.dark #toolbars .main-nav-container .utility-group {
+        background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)), #2196f3 !important;
+    }
     .toolbar-section.left-section {
         gap: 4px;
     }
