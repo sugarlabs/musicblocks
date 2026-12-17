@@ -109,14 +109,39 @@ function encodeJsonContent(obj) {
 }
 
 describe("PR and stale workflow migration", () => {
-    it("removes pull_request_target from all four migrated workflows", () => {
+    it("removes pull_request_target from all five migrated workflows", () => {
         for (const file of [
             "conflict-check.yml",
             "pr-category-check.yml",
+            "pr-category-labels.yml",
             "stale.yml",
             "track-pr-push.yml"
         ]) {
             expect(readWorkflow(file)).not.toMatch(/^\s*pull_request_target:/m);
+        }
+    });
+
+    it("never configures a workflow_run trigger that listens to its own workflow name", () => {
+        for (const file of [
+            "conflict-check.yml",
+            "pr-category-check.yml",
+            "pr-category-labels.yml",
+            "stale.yml",
+            "track-pr-push.yml"
+        ]) {
+            const yamlText = readWorkflow(file);
+            const nameMatch = yamlText.match(/^name:\s*([^\r\n#]+)/m);
+            expect(nameMatch).not.toBeNull();
+            const workflowName = nameMatch[1].trim().replace(/^["']|["']$/g, "");
+            const workflowsMatch = yamlText.match(
+                /^\s*workflow_run:[\s\S]*?^\s*workflows:\s*\[([^\]]+)\]/m
+            );
+            if (workflowsMatch) {
+                const listened = workflowsMatch[1]
+                    .split(",")
+                    .map(entry => entry.trim().replace(/^["']|["']$/g, ""));
+                expect(listened).not.toContain(workflowName);
+            }
         }
     });
 
@@ -134,13 +159,20 @@ describe("PR and stale workflow migration", () => {
 
     it("separates read-only pull_request validation from success-gated write label sync", () => {
         const categoryYaml = readWorkflow("pr-category-check.yml");
-        expect(categoryYaml).toContain('workflows: ["PR Category Check"]');
-        expect(categoryYaml).not.toContain('workflows: ["CI"');
+        expect(categoryYaml).toMatch(/^name:\s*PR Category Check\s*$/m);
+        expect(categoryYaml).toMatch(/^\s*pull_request:/m);
+        expect(categoryYaml).not.toMatch(/^\s*workflow_run:/m);
+        expect(categoryYaml).not.toMatch(/:\s*write\b/);
         expect(categoryYaml).toMatch(
-            /check-pr-category:\s*\r?\n\s*if:\s*github\.event_name == 'pull_request'[\s\S]*?permissions:\s*\r?\n\s*contents:\s*read\s*\r?\n\s*pull-requests:\s*read/
+            /check-pr-category:[\s\S]*?permissions:\s*\r?\n\s*contents:\s*read\s*\r?\n\s*pull-requests:\s*read/
         );
-        expect(categoryYaml).toMatch(
-            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?concurrency:[\s\S]*?cancel-in-progress:\s*false[\s\S]*?queue:\s*max[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
+
+        const labelSyncYaml = readWorkflow("pr-category-labels.yml");
+        expect(labelSyncYaml).toMatch(/^name:\s*PR Category Label Sync\s*$/m);
+        expect(labelSyncYaml).toContain('workflows: ["PR Category Check"]');
+        expect(labelSyncYaml).not.toContain('workflows: ["CI"');
+        expect(labelSyncYaml).toMatch(
+            /sync-pr-labels:[\s\S]*?github\.event\.workflow_run\.event == 'pull_request'\s*&&\s*\r?\n\s*github\.event\.workflow_run\.conclusion == 'success'[\s\S]*?concurrency:[\s\S]*?cancel-in-progress:\s*false[\s\S]*?queue:\s*max[\s\S]*?pull-requests:\s*write\s*\r?\n\s*issues:\s*write/
         );
     });
 });
@@ -256,12 +288,12 @@ describe("conflict-check.yml Auto Rebase coordination", () => {
     });
 });
 
-describe("pr-category-check.yml head consistency", () => {
+describe("pr-category-check.yml and pr-category-labels.yml head consistency", () => {
     it("skips label sync when a first-time contributor PR description fails validation", async () => {
         const listLabelsForRepo = jest.fn();
         const addLabels = jest.fn();
         const { core } = await runWorkflowScript(
-            "pr-category-check.yml",
+            "pr-category-labels.yml",
             "Resolve PR and sync category labels",
             {
                 context: {
@@ -308,7 +340,7 @@ describe("pr-category-check.yml head consistency", () => {
         const listLabelsForRepo = jest.fn();
         const addLabels = jest.fn();
         const { core } = await runWorkflowScript(
-            "pr-category-check.yml",
+            "pr-category-labels.yml",
             "Resolve PR and sync category labels",
             {
                 context: {
@@ -383,7 +415,7 @@ describe("pr-category-check.yml head consistency", () => {
         const listLabelsForRepo = jest.fn();
         const addLabels = jest.fn();
         const { core: syncFailCore } = await runWorkflowScript(
-            "pr-category-check.yml",
+            "pr-category-labels.yml",
             "Resolve PR and sync category labels",
             {
                 context: {
@@ -452,7 +484,7 @@ describe("pr-category-check.yml head consistency", () => {
 
         const syncAddLabels = jest.fn().mockResolvedValue({});
         const { core: syncPassCore } = await runWorkflowScript(
-            "pr-category-check.yml",
+            "pr-category-labels.yml",
             "Resolve PR and sync category labels",
             {
                 context: {
@@ -505,7 +537,7 @@ describe("pr-category-check.yml head consistency", () => {
     it("skips ambiguous PR fallback matches when multiple open PRs match head", async () => {
         const pullsGet = jest.fn();
         const { core } = await runWorkflowScript(
-            "pr-category-check.yml",
+            "pr-category-labels.yml",
             "Resolve PR and sync category labels",
             {
                 context: {
@@ -561,7 +593,7 @@ describe("pr-category-check.yml head consistency", () => {
         const addLabels = jest.fn();
         const removeLabel = jest.fn();
 
-        await runWorkflowScript("pr-category-check.yml", "Apply PR size label", {
+        await runWorkflowScript("pr-category-labels.yml", "Apply PR size label", {
             env: {
                 PR_NUMBER: "700",
                 ADDITIONS: "5",
@@ -596,7 +628,7 @@ describe("pr-category-check.yml head consistency", () => {
         const addLabels = jest.fn();
         const removeLabel = jest.fn();
 
-        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+        await runWorkflowScript("pr-category-labels.yml", "Apply PR area labels", {
             env: { PR_NUMBER: "701", EXPECTED_HEAD_SHA: "head-1" },
             context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
             github: {
@@ -632,7 +664,7 @@ describe("pr-category-check.yml head consistency", () => {
             .mockResolvedValueOnce({ data: { state: "open", head: { sha: "head-1" } } })
             .mockResolvedValueOnce({ data: { state: "open", head: { sha: "head-2" } } });
 
-        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+        await runWorkflowScript("pr-category-labels.yml", "Apply PR area labels", {
             env: { PR_NUMBER: "702", EXPECTED_HEAD_SHA: "head-1" },
             context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
             github: {
@@ -661,7 +693,7 @@ describe("pr-category-check.yml head consistency", () => {
         const addLabels = jest.fn().mockResolvedValue({});
         const removeLabel = jest.fn().mockResolvedValue({});
 
-        await runWorkflowScript("pr-category-check.yml", "Apply PR area labels", {
+        await runWorkflowScript("pr-category-labels.yml", "Apply PR area labels", {
             env: { PR_NUMBER: "703", EXPECTED_HEAD_SHA: "head-1" },
             context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
             github: {
