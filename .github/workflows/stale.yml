@@ -114,16 +114,17 @@ jobs:
                         const hasStaleLabel = input && input.hasStaleLabel;
                         const staleSince = input && input.staleSince;
                         if (input && input.historicalActivityUnknown) return "skip";
-                        if (input && input.unrecordedHead) return "skip";
                         if (!Number.isFinite(now) || !Number.isFinite(lastPush)) return "skip";
 
                         if (hasStaleLabel) {
                           if (!Number.isFinite(staleSince)) return "skip";
                           if (lastPush > staleSince || now - lastPush < STALE_MS) return "remove-label";
+                          if (input && input.unrecordedHead) return "skip";
                           if (now - staleSince < CLOSE_MS) return "grace";
                           return "close";
                         }
 
+                        if (input && input.unrecordedHead) return "skip";
                         if (now - lastPush >= STALE_MS) return "label";
                         return "fresh";
                       }
@@ -372,7 +373,7 @@ jobs:
                           );
                           return "skip";
                         }
-                        if (unrecordedHead) {
+                        if (unrecordedHead && !refreshedHasStaleLabel) {
                           core.info(
                             `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
                           );
@@ -453,14 +454,14 @@ jobs:
                           );
                           return;
                         }
-                        if (unrecordedHead) {
+                        const now = Date.now();
+                        const hasStaleLabel = hasLabel(pr.labels, STALE_LABEL);
+                        if (unrecordedHead && !hasStaleLabel) {
                           core.info(
                             `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
                           );
                           return;
                         }
-                        const now = Date.now();
-                        const hasStaleLabel = hasLabel(pr.labels, STALE_LABEL);
                         const resolvedPush = await resolveActivityWithReadyCheck(
                           pr,
                           lastPush,
@@ -488,9 +489,15 @@ jobs:
                         });
 
                         if (decision === "skip") {
-                          core.warning(
-                            `Skipping PR #${pr.number}; activity or stale label time is unavailable.`
-                          );
+                          if (unrecordedHead) {
+                            core.info(
+                              `Skipping PR #${pr.number}; head SHA moved without a recorded push event.`
+                            );
+                          } else {
+                            core.warning(
+                              `Skipping PR #${pr.number}; activity or stale label time is unavailable.`
+                            );
+                          }
                           return;
                         }
                         if (decision === "fresh") return;

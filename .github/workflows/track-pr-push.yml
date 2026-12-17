@@ -156,6 +156,23 @@ jobs:
                         return latest;
                       }
 
+                      function latestHumanForcePushFromEvents(events, afterMs, beforeMs = null) {
+                        if (!Array.isArray(events)) return null;
+                        let latestHumanMs = Number.isFinite(afterMs) ? afterMs : -1;
+                        let humanForcePush = null;
+                        for (const ev of events) {
+                          if (!ev || ev.event !== "head_ref_force_pushed" || isBotUser(ev.actor)) continue;
+                          const evMs = parseTime(ev.created_at);
+                          if (evMs === null || evMs <= latestHumanMs) continue;
+                          if (beforeMs !== null && evMs > beforeMs) continue;
+                          const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
+                          if (!login) continue;
+                          latestHumanMs = evMs;
+                          humanForcePush = { pushedAt: ev.created_at, actor: login };
+                        }
+                        return humanForcePush;
+                      }
+
                       function findBotForcePush(events, headSha, afterMs) {
                         if (!Array.isArray(events) || !headSha) return null;
                         let botForcePush = null;
@@ -171,19 +188,25 @@ jobs:
                         if (!botForcePush) return null;
 
                         const botMs = parseTime(botForcePush.created_at);
-                        let latestHumanMs = Number.isFinite(afterMs) ? afterMs : -1;
-                        let humanForcePush = null;
-                        for (const ev of events) {
-                          if (!ev || ev.event !== "head_ref_force_pushed" || isBotUser(ev.actor)) continue;
-                          const evMs = parseTime(ev.created_at);
-                          if (evMs === null || evMs <= latestHumanMs) continue;
-                          if (botMs !== null && evMs > botMs) continue;
-                          const login = ev.actor && typeof ev.actor.login === "string" ? ev.actor.login.trim() : "";
-                          if (!login) continue;
-                          latestHumanMs = evMs;
-                          humanForcePush = { pushedAt: ev.created_at, actor: login };
-                        }
+                        const humanForcePush = latestHumanForcePushFromEvents(events, afterMs, botMs);
                         return { botForcePush, humanForcePush };
+                      }
+
+                      function resolveInitialActivityTime(createdAt, commitDate, forcePushAt, nowIso) {
+                        const createdMs = parseTime(createdAt);
+                        const nowMs = parseTime(nowIso);
+                        let bestMs = createdMs;
+                        let bestIso = createdAt;
+                        for (const candidate of [commitDate, forcePushAt]) {
+                          const ms = parseTime(candidate);
+                          if (ms === null) continue;
+                          const clampedMs = nowMs !== null && ms > nowMs ? nowMs : ms;
+                          if (bestMs === null || clampedMs > bestMs) {
+                            bestMs = clampedMs;
+                            bestIso = new Date(clampedMs).toISOString();
+                          }
+                        }
+                        return bestIso;
                       }
 
                       function applyObservedBotHead(state, key, pr, prHeadSha, existing, botForcePushInfo) {
@@ -519,6 +542,7 @@ jobs:
                               }
 
                               let commitActor = null;
+                              let commitCommitterDate = null;
                               let isBotCommit = false;
                               try {
                                 const commitRes = await github.rest.repos.getCommit({
@@ -528,6 +552,12 @@ jobs:
                                 });
                                 const commitAuthor = commitRes.data && commitRes.data.author;
                                 const commitCommitter = commitRes.data && commitRes.data.committer;
+                                commitCommitterDate =
+                                  (commitRes.data &&
+                                    commitRes.data.commit &&
+                                    commitRes.data.commit.committer &&
+                                    commitRes.data.commit.committer.date) ||
+                                  null;
                                 if (isBotUser(commitAuthor) || isBotUser(commitCommitter)) {
                                   isBotCommit = true;
                                 } else {
@@ -539,7 +569,7 @@ jobs:
                                 }
                               } catch (commitErr) {
                                 core.warning(`Could not inspect commit ${prHeadSha} for PR #${pr.number}: ${commitErr.message}`);
-                                commitActor = (pr.user && pr.user.login) || null;
+                                continue;
                               }
 
                               if (isBotCommit) {
@@ -557,6 +587,24 @@ jobs:
                                   continue;
                                 }
 
+                                const findLastHumanCommit = list => {
+                                  let humanCommit = null;
+                                  let humanLogin = null;
+                                  for (const c of list) {
+                                    if (!c || isBotUser(c.author) || isBotUser(c.committer)) continue;
+                                    const cActor =
+                                      (c.author && c.author.login) ||
+                                      (c.committer && c.committer.login) ||
+                                      (pr.user && pr.user.login) ||
+                                      null;
+                                    if (cActor && !cActor.toLowerCase().endsWith("[bot]")) {
+                                      humanCommit = c;
+                                      humanLogin = cActor;
+                                    }
+                                  }
+                                  return { humanCommit, humanLogin };
+                                };
+
                                 let rangeCommits = commits;
                                 if (anchorSha) {
                                   const anchorIdx = commits.findIndex(c => c && c.sha === anchorSha);
@@ -573,29 +621,57 @@ jobs:
                                       if (botForcePushResult.updated) updated = true;
                                       continue;
                                     }
+                                    const evRes = await getIssueEvents();
+                                    if (evRes.ok) {
+                                      const effectiveBaselineMs =
+                                        parseTime(existing && existing.pushedAt) ??
+                                        parseTime(pr.created_at);
+                                      const humanForcePush = latestHumanForcePushFromEvents(
+                                        evRes.events,
+                                        effectiveBaselineMs
+                                      );
+                                      if (humanForcePush && (!existing || newerPush(existing, humanForcePush.pushedAt))) {
+                                        const { humanCommit, humanLogin } = findLastHumanCommit(commits);
+                                        const rec = pushRecord(
+                                          pr,
+                                          humanForcePush.pushedAt,
+                                          humanLogin || humanForcePush.actor,
+                                          humanCommit ? humanCommit.sha : null,
+                                          null
+                                        );
+                                        if (!humanCommit) rec.sha = null;
+                                        rec.observedBotSha = prHeadSha;
+                                        state[key] = rec;
+                                        core.info(
+                                          `Recovered force-pushed baseline and bot head ${prHeadSha} on PR #${pr.number}.`
+                                        );
+                                        updated = true;
+                                        continue;
+                                      }
+                                    }
                                     core.info(`Previous SHA ${anchorSha} missing on PR #${pr.number}; preserving unrecordedHead guard.`);
                                     continue;
                                   }
                                   rangeCommits = commits.slice(anchorIdx + 1);
                                 }
 
-                                let lastHuman = null;
-                                let lastHumanActor = null;
-                                for (const c of rangeCommits) {
-                                  if (!c || isBotUser(c.author) || isBotUser(c.committer)) continue;
-                                  const cActor =
-                                    (c.author && c.author.login) ||
-                                    (c.committer && c.committer.login) ||
-                                    (pr.user && pr.user.login) ||
-                                    null;
-                                  if (cActor && !cActor.toLowerCase().endsWith("[bot]")) {
-                                    lastHuman = c;
-                                    lastHumanActor = cActor;
-                                  }
-                                }
+                                const { humanCommit: lastHuman, humanLogin: lastHumanActor } =
+                                  findLastHumanCommit(rangeCommits);
 
                                 if (lastHuman) {
-                                  const recordTime = anchorSha ? pushedAt : pr.created_at;
+                                  const lastHumanCommitDate =
+                                    (lastHuman.commit &&
+                                      lastHuman.commit.committer &&
+                                      lastHuman.commit.committer.date) ||
+                                    null;
+                                  const recordTime = anchorSha
+                                    ? pushedAt
+                                    : resolveInitialActivityTime(
+                                        pr.created_at,
+                                        lastHumanCommitDate,
+                                        null,
+                                        pushedAt
+                                      );
                                   if (!existing || newerPush(existing, recordTime)) {
                                     const humanRec = pushRecord(pr, recordTime, lastHumanActor, lastHuman.sha, null);
                                     humanRec.observedBotSha = prHeadSha;
@@ -634,9 +710,21 @@ jobs:
 
                               if (!commitActor || commitActor.toLowerCase().endsWith("[bot]")) continue;
 
-                              // If initializing missing record for a post-tracking-start PR whose head may never have triggered CI,
-                              // seed with pr.created_at so untouched PRs don't get artificially refreshed; head moves get pushedAt=now.
-                              const recordTime = anchorSha ? pushedAt : pr.created_at;
+                              // When initializing a missing record for a post-tracking-start PR, prefer the latest known
+                              // activity timestamp (>= pr.created_at) so newer unrecorded commits are not backdated.
+                              let recordTime = pushedAt;
+                              if (!anchorSha) {
+                                const evRes = await getIssueEvents();
+                                const humanForcePush = evRes.ok
+                                  ? latestHumanForcePushFromEvents(evRes.events, createdMs)
+                                  : null;
+                                recordTime = resolveInitialActivityTime(
+                                  pr.created_at,
+                                  commitCommitterDate,
+                                  humanForcePush && humanForcePush.pushedAt,
+                                  pushedAt
+                                );
+                              }
                               if (existing && !newerPush(existing, recordTime)) continue;
                               state[key] = pushRecord(pr, recordTime, commitActor, prHeadSha, null);
                               core.info(`Reconciled push state for PR #${pr.number} (${prHeadSha}) by ${commitActor}.`);
