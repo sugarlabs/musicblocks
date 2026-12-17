@@ -342,36 +342,6 @@ var buildScale = (keySignature, edo) => {
         // custom pattern when its steps fit the EDO, and otherwise one step per
         // pitch class, so no pitch class is left unreachable.
         const edoHalfSteps = getModePattern(obj[1], currentEDO);
-
-        // Keep the usual spelling in 21-note meantone. Its note positions do
-        // not match a proportional 12-EDO scale.
-        if (currentEDO === 21 && isBuiltInMode(obj[1])) {
-            const twelveEDOScale = buildScale(keySignature, 12)[0].slice();
-            // The closing note must be the tonic itself, not F for E♯ or C for B♯.
-            twelveEDOScale[twelveEDOScale.length - 1] = twelveEDOScale[0];
-            const positions = [];
-            let previous = edoNames.indexOf(twelveEDOScale[0]);
-            if (previous !== -1) {
-                positions.push(previous);
-                for (let i = 1; i < twelveEDOScale.length; i++) {
-                    let position = edoNames.indexOf(twelveEDOScale[i]);
-                    if (position === -1) {
-                        positions.length = 0;
-                        break;
-                    }
-                    while (position <= previous) {
-                        position += edoNames.length;
-                    }
-                    positions.push(position);
-                    previous = position;
-                }
-            }
-            if (positions.length === twelveEDOScale.length && positions[0] === idx) {
-                const steps = positions.slice(1).map((position, i) => position - positions[i]);
-                return [twelveEDOScale, steps];
-            }
-        }
-
         const startNote = edoNames[idx];
         const scale = [startNote];
         let ii = idx;
