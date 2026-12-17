@@ -431,6 +431,8 @@ Music Blocks has handy widgets for various musical concepts to create musical co
 | 5-Limit-Just-Intonation-Polyrhythm.html | Three-turtle polyphonic composition combining 5-limit Just Intonation pure integer ratio harmonies (vibraphone & piano) with 3-against-2 metric subdivisions and acoustic percussion. |
 | Diwali-rangoli-diyas.html | Layered circular rangoli drawn ring by ring in time with a Raag Yaman flute melody, piano, guitar, and percussion, ending with four lit diyas. |
 | Kalimba.html | A 17-key kalimba with tines sized from their pitch. It plays Ode to Joy, then you can click the tines or retune it to C minor or to Hukwe Zawose's chirimba tuning. |
+| euclidean-rhythm-generator.html | Algorithmic Euclidean rhythm generator: uses the Euclidean block on the Meter palette to synthesize canonical world rhythms (Cuban Tresillo E(3,8) and Cinquillo E(5,8)) with visual turtle tracking. |
+| euclidean-polyrhythm-interlock.html | Euclidean polyrhythm & duration explorer: demonstrates compound 12-beat West African bell patterns E(5,12) and E(7,12), and explores proportional inter-onset intervals with the Euclidean Durations block. |
 
 # Utilities
 
