@@ -709,6 +709,44 @@ describe("JSGenerate Class", () => {
         ]);
     });
 
+    test("should preserve argument positions with null when an expanded slot holds an unsupported reporter", () => {
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "nameddoArg",
+                privateData: "drawStep",
+                connections: [1, 3, 4, 5, null],
+                protoblock: { style: "argclamp", args: 1 }
+            },
+            3: { name: "number", value: 10, connections: [2], protoblock: { style: "value" } },
+            4: {
+                name: "namedcalcArg",
+                privateData: "computeVal",
+                connections: [2, 6],
+                protoblock: { style: "argclamparg", args: 1 }
+            },
+            5: { name: "number", value: 30, connections: [2], protoblock: { style: "value" } },
+            6: { name: "number", value: 20, connections: [4], protoblock: { style: "value" } }
+        };
+
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation();
+        try {
+            JSGenerate.generateStacksTree();
+            expect(warnSpy).toHaveBeenCalledWith('CANNOT PROCESS "namedcalcArg" BLOCK');
+            expect(JSGenerate.startTrees[0]).toEqual([
+                ["nameddoArg_drawStep", [10, null, 30], null]
+            ]);
+        } finally {
+            warnSpy.mockRestore();
+        }
+    });
+
     test("should warn when clamp block flows left", () => {
         globalActivity.blocks.stackList = [1];
         globalActivity.blocks.blockList = {
