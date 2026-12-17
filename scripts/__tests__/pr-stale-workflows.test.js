@@ -2586,4 +2586,274 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         expect(writtenJson["618"].pushedAt).toBe(bounceRunAt);
         expect(writtenJson["618"].workflowRunId).toBe(206);
     });
+
+    it("handles fast-forward H->B->H returns, ignores later reopens on earlier runs, and retries failed timeline verification", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const pushAt = new Date(now - 10 * 60 * 1000).toISOString();
+        const laterReopenAt = new Date(now - 2 * 60 * 1000).toISOString();
+        const pr = {
+            number: 619,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: laterReopenAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "sha-h1",
+                ref: "fix/test",
+                repo: { full_name: "fork/musicblocks" }
+            },
+            labels: []
+        };
+        const baseState = {
+            619: {
+                pushedAt: oldPush,
+                sha: "sha-h1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "fork/musicblocks",
+                workflowRunId: 100
+            }
+        };
+
+        const makeMock = (stateObj, eventsResult, isReject = false) => {
+            const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+            const listEvents = isReject
+                ? jest.fn().mockRejectedValue(new Error("API 503"))
+                : jest.fn().mockResolvedValue(eventsResult);
+            return {
+                createOrUpdateFileContents,
+                github: {
+                    paginate: jest
+                        .fn()
+                        .mockImplementation(async (method, params) => method(params)),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({ data: pr }),
+                            list: jest.fn().mockResolvedValue([pr])
+                        },
+                        git: {
+                            getRef: jest
+                                .fn()
+                                .mockResolvedValue({ data: { object: { sha: "ref" } } })
+                        },
+                        repos: {
+                            getContent: jest.fn().mockResolvedValue({
+                                data: { content: encodeJsonContent(stateObj), sha: "state-sha" }
+                            }),
+                            createOrUpdateFileContents
+                        },
+                        issues: { listEvents }
+                    }
+                }
+            };
+        };
+
+        // 1) Fast-forward return H -> B -> H (force-push targets ancestor sha-b) + later reopen after run.
+        const ffMock = makeMock(baseState, [
+            {
+                event: "head_ref_force_pushed",
+                actor: { login: "alice", type: "User" },
+                commit_id: "sha-b",
+                created_at: pushAt
+            },
+            {
+                event: "reopened",
+                actor: { login: "alice", type: "User" },
+                created_at: laterReopenAt
+            }
+        ]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: ffMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 208,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: pushAt,
+                        pull_requests: [{ number: 619 }]
+                    }
+                }
+            }
+        });
+        expect(ffMock.createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const ffState = decodeWrittenState(ffMock.createOrUpdateFileContents);
+        expect(ffState["619"].pushedAt).toBe(pushAt);
+        expect(ffState["619"].workflowRunId).toBe(208);
+
+        // 2) Later reopen-only run at laterReopenAt is still excluded after pushAt was recorded.
+        const reopenMock = makeMock(ffState, [
+            {
+                event: "head_ref_force_pushed",
+                actor: { login: "alice", type: "User" },
+                commit_id: "sha-b",
+                created_at: pushAt
+            },
+            {
+                event: "reopened",
+                actor: { login: "alice", type: "User" },
+                created_at: laterReopenAt
+            }
+        ]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: reopenMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 209,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: laterReopenAt,
+                        pull_requests: [{ number: 619 }]
+                    }
+                }
+            }
+        });
+        expect(reopenMock.createOrUpdateFileContents).not.toHaveBeenCalled();
+
+        // 3) Transient listEvents failure queues pending retry without advancing pushedAt,
+        //    and subsequent schedule retry resolves push vs reopen cleanly.
+        const failMock = makeMock(baseState, null, true);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: failMock.github,
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 211,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: pushAt,
+                        pull_requests: [{ number: 619 }]
+                    }
+                }
+            }
+        });
+        const pendingState = decodeWrittenState(failMock.createOrUpdateFileContents);
+        expect(pendingState["619"].pushedAt).toBe(oldPush);
+        expect(pendingState["619"].pendingVerifySha).toBe("sha-h1");
+        expect(pendingState["619"].pendingVerifyRunId).toBe(211);
+
+        const retryReopenMock = makeMock(pendingState, [
+            {
+                event: "reopened",
+                actor: { login: "alice", type: "User" },
+                created_at: pushAt
+            }
+        ]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: retryReopenMock.github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+        const clearedState = decodeWrittenState(retryReopenMock.createOrUpdateFileContents);
+        expect(clearedState["619"].pushedAt).toBe(oldPush);
+        expect(clearedState["619"].pendingVerifySha).toBeUndefined();
+
+        const retryPushMock = makeMock(pendingState, [
+            {
+                event: "head_ref_force_pushed",
+                actor: { login: "alice", type: "User" },
+                commit_id: "sha-b",
+                created_at: pushAt
+            }
+        ]);
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: retryPushMock.github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+        const resolvedState = decodeWrittenState(retryPushMock.createOrUpdateFileContents);
+        expect(resolvedState["619"].pushedAt).toBe(pushAt);
+        expect(resolvedState["619"].workflowRunId).toBe(211);
+        expect(resolvedState["619"].pendingVerifySha).toBeUndefined();
+    });
+
+    it("ignores historical bot force-push events older than existing pushedAt when recovering a head SHA", async () => {
+        const now = Date.now();
+        const created = new Date(now - 65 * DAY_MS).toISOString();
+        const historicalBotAt = new Date(now - 30 * DAY_MS).toISOString();
+        const laterHumanAt = new Date(now - 5 * DAY_MS).toISOString();
+        const restoredAt = new Date(now - 60 * 1000).toISOString();
+
+        const pr = {
+            number: 620,
+            state: "open",
+            draft: false,
+            created_at: created,
+            updated_at: restoredAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "sha-reused-bot",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            },
+            labels: []
+        };
+        const state = {
+            620: {
+                pushedAt: laterHumanAt,
+                sha: "sha-human-2",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            commit: {
+                author: { login: "alice", type: "User" },
+                committer: { login: "alice", type: "User" },
+                commit: { committer: { date: restoredAt } }
+            },
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "github-actions[bot]", type: "Bot" },
+                    commit_id: "sha-reused-bot",
+                    created_at: historicalBotAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["620"].sha).toBe("sha-reused-bot");
+        expect(writtenJson["620"].actor).toBe("alice");
+        expect(writtenJson["620"].observedBotSha).toBeUndefined();
+        expect(Date.parse(writtenJson["620"].pushedAt)).toBeGreaterThan(Date.parse(laterHumanAt));
+    });
 });

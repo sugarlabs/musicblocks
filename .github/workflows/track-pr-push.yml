@@ -177,7 +177,13 @@ jobs:
                         return humanForcePush;
                       }
 
-                      function findBotForcePush(events, headSha, afterMs) {
+                      function findBotForcePush(
+                        events,
+                        headSha,
+                        humanAfterMs,
+                        botAfterMs = humanAfterMs,
+                        allowEqualToBotAfter = false
+                      ) {
                         if (!Array.isArray(events) || !headSha) return null;
                         let botForcePush = null;
                         for (let i = events.length - 1; i >= 0; i--) {
@@ -188,11 +194,23 @@ jobs:
                             botForcePush = ev;
                             break;
                           }
+                          return null;
                         }
                         if (!botForcePush) return null;
 
                         const botMs = parseTime(botForcePush.created_at);
-                        const humanForcePush = latestHumanForcePushFromEvents(events, afterMs, botMs);
+                        if (botMs === null) return null;
+                        if (Number.isFinite(botAfterMs)) {
+                          if (allowEqualToBotAfter ? botMs < botAfterMs : botMs <= botAfterMs) {
+                            return null;
+                          }
+                        }
+
+                        const humanForcePush = latestHumanForcePushFromEvents(
+                          events,
+                          humanAfterMs,
+                          botMs
+                        );
                         return { botForcePush, humanForcePush };
                       }
 
@@ -213,31 +231,42 @@ jobs:
                         return bestIso;
                       }
 
-                      async function isVerifiedSameShaPush(owner, repo, prNumber, prSha, existing, runCreatedAt) {
-                        const evRes = await loadIssueEvents(owner, repo, prNumber);
-                        if (!evRes.ok) return false;
+                      async function verifySameShaPush(
+                        getIssueEvents,
+                        prSha,
+                        prevMs,
+                        hasRecordedRunId,
+                        runCreatedAt
+                      ) {
+                        const evRes = await getIssueEvents();
+                        if (!evRes.ok) {
+                          return { ok: false, verified: false, actor: null };
+                        }
 
-                        const prevMs = parseTime(existing && existing.pushedAt);
+                        const runMs = parseTime(runCreatedAt);
                         let latestReopenedMs = null;
                         for (const ev of evRes.events) {
                           if (!ev || ev.event !== "reopened") continue;
                           const evMs = parseTime(ev.created_at);
                           if (evMs === null || (prevMs !== null && evMs <= prevMs)) continue;
+                          if (runMs !== null && evMs > runMs) continue;
                           if (latestReopenedMs === null || evMs > latestReopenedMs) {
                             latestReopenedMs = evMs;
                           }
                         }
 
-                        const humanForcePush = latestHumanForcePushFromEvents(evRes.events, prevMs);
-                        if (humanForcePush && humanForcePush.commitId === prSha) {
+                        const humanForcePush = latestHumanForcePushFromEvents(
+                          evRes.events,
+                          prevMs,
+                          runMs
+                        );
+                        if (humanForcePush) {
                           const fpMs = parseTime(humanForcePush.pushedAt);
                           if (latestReopenedMs === null || (fpMs !== null && fpMs > latestReopenedMs)) {
-                            return true;
+                            return { ok: true, verified: true, actor: humanForcePush.actor };
                           }
                         }
 
-                        const runMs = parseTime(runCreatedAt);
-                        const hasRecordedRunId = Number.isFinite(existing && existing.workflowRunId);
                         if (
                           !hasRecordedRunId &&
                           latestReopenedMs === null &&
@@ -245,9 +274,9 @@ jobs:
                           runMs !== null &&
                           Math.abs(runMs - prevMs) <= 5 * 60 * 1000
                         ) {
-                          return true;
+                          return { ok: true, verified: true, actor: null };
                         }
-                        return false;
+                        return { ok: true, verified: false, actor: null };
                       }
 
                       function applyObservedBotHead(state, key, pr, prHeadSha, existing, botForcePushInfo) {
@@ -285,7 +314,9 @@ jobs:
                         pr,
                         prHeadSha,
                         existing,
-                        getIssueEvents
+                        getIssueEvents,
+                        botAfterMs = null,
+                        allowEqualToBotAfter = false
                       ) {
                         const evRes = await getIssueEvents();
                         if (!evRes.ok) {
@@ -293,10 +324,14 @@ jobs:
                         }
                         const effectiveBaselineMs =
                           parseTime(existing && existing.pushedAt) ?? parseTime(pr.created_at);
+                        const effectiveBotAfterMs =
+                          botAfterMs !== null ? botAfterMs : effectiveBaselineMs;
                         const botForcePushInfo = findBotForcePush(
                           evRes.events,
                           prHeadSha,
-                          effectiveBaselineMs
+                          effectiveBaselineMs,
+                          effectiveBotAfterMs,
+                          allowEqualToBotAfter
                         );
                         if (!botForcePushInfo) {
                           return { ok: true, updated: false, applied: false };
@@ -536,6 +571,61 @@ jobs:
                                 return cachedEventsResult;
                               };
 
+                              const preReadyBaselineMs = parseTime(existing && existing.pushedAt);
+                              const botAfterMs = preReadyBaselineMs ?? parseTime(pr.created_at);
+                              const allowEqualToBotAfter = preReadyBaselineMs === null;
+
+                              // Retry any same-SHA CI verification that stayed pending after a timeline API failure.
+                              if (
+                                existing &&
+                                existing.pendingVerifySha &&
+                                existing.pendingVerifySha === prHeadSha &&
+                                originalSha === prHeadSha
+                              ) {
+                                const pendingAt = existing.pendingVerifyAt || pushedAt;
+                                const verifyRes = await verifySameShaPush(
+                                  getIssueEvents,
+                                  prHeadSha,
+                                  parseTime(existing.pushedAt),
+                                  Number.isFinite(existing.workflowRunId),
+                                  pendingAt
+                                );
+                                if (!verifyRes.ok) {
+                                  core.info(
+                                    `Timeline still unavailable for pending same-SHA check on PR #${pr.number} (${prHeadSha}); keeping pending.`
+                                  );
+                                } else if (verifyRes.verified && newerPush(existing, pendingAt)) {
+                                  const resolvedActor =
+                                    verifyRes.actor ||
+                                    existing.actor ||
+                                    (pr.user && pr.user.login) ||
+                                    null;
+                                  state[key] = pushRecord(
+                                    pr,
+                                    pendingAt,
+                                    resolvedActor,
+                                    prHeadSha,
+                                    existing.pendingVerifyRunId ?? null
+                                  );
+                                  existing = state[key];
+                                  core.info(
+                                    `Reconciled pending same-SHA push for PR #${pr.number} (${prHeadSha}).`
+                                  );
+                                  updated = true;
+                                } else {
+                                  const cleared = { ...existing };
+                                  delete cleared.pendingVerifySha;
+                                  delete cleared.pendingVerifyAt;
+                                  delete cleared.pendingVerifyRunId;
+                                  state[key] = cleared;
+                                  existing = cleared;
+                                  core.info(
+                                    `Cleared pending same-SHA check for unchanged-head PR #${pr.number} (${prHeadSha}).`
+                                  );
+                                  updated = true;
+                                }
+                              }
+
                               // Detect Draft-to-Ready transitions independently of head SHA changes.
                               const baselineMs =
                                 parseTime(existing && existing.pushedAt) ?? parseTime(pr.created_at);
@@ -658,7 +748,9 @@ jobs:
                                       pr,
                                       prHeadSha,
                                       existing,
-                                      getIssueEvents
+                                      getIssueEvents,
+                                      botAfterMs,
+                                      allowEqualToBotAfter
                                     );
                                     if (botForcePushResult.applied) {
                                       if (botForcePushResult.updated) updated = true;
@@ -722,7 +814,9 @@ jobs:
                                     pr,
                                     prHeadSha,
                                     existing,
-                                    getIssueEvents
+                                    getIssueEvents,
+                                    botAfterMs,
+                                    allowEqualToBotAfter
                                   );
                                   if (botForcePushResult.applied) {
                                     if (botForcePushResult.updated) updated = true;
@@ -790,7 +884,9 @@ jobs:
                                 pr,
                                 prHeadSha,
                                 existing,
-                                getIssueEvents
+                                getIssueEvents,
+                                botAfterMs,
+                                allowEqualToBotAfter
                               );
                               if (!botForcePushResult.ok) {
                                 core.info(
@@ -832,26 +928,65 @@ jobs:
                             }
 
                             const prSha = eventSha;
+                            let targetRunAt = pushedAt;
                             if (context.eventName === "workflow_run" && state[key]) {
+                              const isPendingVerifyRetry =
+                                Boolean(prSha) &&
+                                state[key].pendingVerifySha === prSha &&
+                                workflowRunId !== null &&
+                                state[key].pendingVerifyRunId === workflowRunId;
                               if (
-                                (workflowRunId !== null && state[key].workflowRunId === workflowRunId) ||
-                                (prSha &&
-                                  state[key].sha === prSha &&
-                                  workflowRunAttempt !== null &&
-                                  workflowRunAttempt > 1)
+                                !isPendingVerifyRetry &&
+                                ((workflowRunId !== null &&
+                                  state[key].workflowRunId === workflowRunId) ||
+                                  (prSha &&
+                                    state[key].sha === prSha &&
+                                    workflowRunAttempt !== null &&
+                                    workflowRunAttempt > 1))
                               ) {
                                 continue;
                               }
                               if (prSha && state[key].sha === prSha) {
-                                const verifiedBounce = await isVerifiedSameShaPush(
-                                  owner,
-                                  repo,
-                                  pr.number,
+                                targetRunAt =
+                                  isPendingVerifyRetry &&
+                                  typeof state[key].pendingVerifyAt === "string"
+                                    ? state[key].pendingVerifyAt
+                                    : pushedAt;
+                                const verifyRes = await verifySameShaPush(
+                                  () => loadIssueEvents(owner, repo, pr.number),
                                   prSha,
-                                  state[key],
-                                  pushedAt
+                                  parseTime(state[key].pushedAt),
+                                  Number.isFinite(state[key].workflowRunId),
+                                  targetRunAt
                                 );
-                                if (!verifiedBounce) {
+                                if (!verifyRes.ok) {
+                                  if (
+                                    state[key].pendingVerifySha !== prSha ||
+                                    state[key].pendingVerifyRunId !== workflowRunId ||
+                                    state[key].pendingVerifyAt !== targetRunAt
+                                  ) {
+                                    state[key] = {
+                                      ...state[key],
+                                      pendingVerifySha: prSha,
+                                      pendingVerifyAt: targetRunAt,
+                                      pendingVerifyRunId: workflowRunId
+                                    };
+                                    updated = true;
+                                  }
+                                  core.info(
+                                    `Timeline unavailable verifying workflow_run for PR #${pr.number} (${prSha}); queued retry.`
+                                  );
+                                  continue;
+                                }
+                                if (!verifyRes.verified) {
+                                  if (isPendingVerifyRetry) {
+                                    const cleared = { ...state[key] };
+                                    delete cleared.pendingVerifySha;
+                                    delete cleared.pendingVerifyAt;
+                                    delete cleared.pendingVerifyRunId;
+                                    state[key] = cleared;
+                                    updated = true;
+                                  }
                                   core.info(
                                     `Ignoring unchanged-head workflow_run for PR #${pr.number} (${prSha}).`
                                   );
@@ -859,9 +994,9 @@ jobs:
                                 }
                               }
                             }
-                            if (!newerPush(state[key], pushedAt)) continue;
-                            state[key] = pushRecord(pr, pushedAt, actor, prSha, workflowRunId);
-                            core.info(`Recorded push for PR #${pr.number} by ${actor} at ${pushedAt}.`);
+                            if (!newerPush(state[key], targetRunAt)) continue;
+                            state[key] = pushRecord(pr, targetRunAt, actor, prSha, workflowRunId);
+                            core.info(`Recorded push for PR #${pr.number} by ${actor} at ${targetRunAt}.`);
                             updated = true;
                           }
 
