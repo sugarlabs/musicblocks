@@ -13,12 +13,13 @@
 /*
    global
 
-   last, Tone, getTemperament, pitchToNumber,
+   last, Tone, getTemperament, pitchToNumber, generateNoteNames,
    getNoteFromInterval, FLAT, SHARP, pitchToFrequency, getCustomNote,
    getOctaveRatio, getEffectiveOctaveRatio, isCustomTemperament, isEquallyTempered, Singer, DOUBLEFLAT, DOUBLESHARP,
    DEFAULTDRUM, getOscillatorTypes, numberToPitch, platform,
    getArticulation, stripMicrotonalPrefix,
-   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog
+   DEFAULTVOICE, normalizeNoteAccidentals, parseNoteString, clampNumber, debugLog,
+   EQUIVALENTFLATS, EQUIVALENTSHARPS
 */
 
 /*
@@ -962,7 +963,8 @@ function Synth() {
         }
 
         let frequency;
-        if (t && !t.isEDO && t.noteLabels && t.ratios) {
+        const usesRatioTable = t && !t.isEDO && t.noteLabels && t.ratios;
+        if (usesRatioTable) {
             // For JI/Pythagorean: compute from A0 reference, not 12-EDO Tone.Frequency
             const startParsed = parseNoteString(startingPitch);
             frequency = pitchToFrequency(startParsed[0], startParsed[1], 0, "C major", temperament);
@@ -1055,6 +1057,18 @@ function Synth() {
             }
         }
 
+        // The tonic comes from a ratio table rooted on C, but the scale is built from it in
+        // pure intervals. Where the table has a wolf (just intonation's D to A is 40/27, not
+        // 3/2), that moves A, and every other note with it, off the table's A4 = 440 Hz.
+        const a = this.noteFrequencies["A"];
+        if (usesRatioTable && a) {
+            const scale = pitchToFrequency("A", a[0], 0, "C major", temperament) / a[1];
+            for (const note in this.noteFrequencies) {
+                const [octave, noteFrequency] = this.noteFrequencies[note];
+                this.noteFrequencies[note] = [octave, noteFrequency * scale];
+            }
+        }
+
         this.changeInTemperament = false;
     };
     /**
@@ -1108,6 +1122,28 @@ function Synth() {
         }
 
         const t = getTemperament(this.inTemperament);
+        // An equally tempered custom temperament is tuned up from its starting
+        // pitch, not from A4 = 440 Hz like the built-in EDOs: the naturals play
+        // from its own steps, so its sharps and flats (and Pitch in Hertz) must
+        // too, or in 19 steps from C4 each one came out 15.8 cents sharp.
+        // 12 steps are 12 EDO, and their stored names have no sharps to match.
+        if (
+            t &&
+            !t.isEDO &&
+            Number(t.pitchNumber) !== 12 &&
+            isCustomTemperament(this.inTemperament) &&
+            isEquallyTempered(this.inTemperament)
+        ) {
+            const customID = this.inTemperament;
+            const toHertz = note => {
+                if (typeof note !== "string") {
+                    return note;
+                }
+                const hertz = this.getCustomFrequency(note, customID);
+                return typeof hertz === "number" ? hertz : undefined;
+            };
+            return Array.isArray(notes) ? notes.map(toHertz) : toHertz(notes);
+        }
         if (t && (t.isEDO || isEquallyTempered(this.inTemperament))) {
             if (typeof notes === "string") {
                 const parsed = parseNoteString(notes);
@@ -1181,6 +1217,56 @@ function Synth() {
      */
     this.getCustomFrequency = (notes, customID) => {
         const _stripCents = n => (typeof n === "string" ? n.replace(/\(.*\)/, "") : n);
+        // getNote spells an equally tempered custom temperament with the
+        // EDO's own names (generateNoteNames), while each step stores the
+        // 12-EDO name nearest to it, so in 7 steps E is the step stored as
+        // E♭ and B the one stored as B♭: matching the stored names left those
+        // notes silent, and in 8 to 11 steps sent D, E, F or G to the step
+        // below. Count the steps from the starting pitch in the EDO names.
+        const __getEqualStepFrequency = (
+            thisTemperament,
+            target,
+            octave,
+            startParsed,
+            startPitchFrequency
+        ) => {
+            const steps = Number(thisTemperament && thisTemperament.pitchNumber);
+            if (
+                !Number.isInteger(steps) ||
+                steps < 1 ||
+                steps === 12 ||
+                !Number.isFinite(octave) ||
+                typeof generateNoteNames !== "function" ||
+                !isEquallyTempered(customID)
+            ) {
+                return null;
+            }
+            for (let i = 0; i < steps; i++) {
+                // A name given to a custom pitch still means that pitch.
+                if (
+                    Array.isArray(thisTemperament[i]) &&
+                    target === _stripCents(thisTemperament[i][3])
+                ) {
+                    return null;
+                }
+            }
+            const names = generateNoteNames(steps);
+            const index = names.indexOf(target);
+            const startIndex = names.indexOf(_stripCents(getCustomNote(startParsed[0])));
+            if (index === -1 || startIndex === -1) {
+                return null;
+            }
+            const distance = octave * steps + index - (startParsed[1] * steps + startIndex);
+            const step = ((distance % steps) + steps) % steps;
+            const entry = thisTemperament[step];
+            const ratio =
+                typeof getEffectiveOctaveRatio === "function"
+                    ? getEffectiveOctaveRatio(thisTemperament || customID)
+                    : getOctaveRatio();
+            return Number(
+                entry[0] * startPitchFrequency * Math.pow(ratio, (distance - step) / steps)
+            );
+        };
         const __getCustomFrequency = (oneNote, startingPitch) => {
             const parsed = parseNoteString(oneNote);
             const octave = parsed[1];
@@ -1194,26 +1280,49 @@ function Synth() {
                 "C Major"
             );
             if (typeof oneNote !== "number") {
+                const equalFrequency = __getEqualStepFrequency(
+                    getTemperament(customID),
+                    _stripCents(oneNote),
+                    octave,
+                    pitchParsed,
+                    startPitchFrequency
+                );
+                if (equalFrequency !== null) {
+                    return equalFrequency;
+                }
                 const thisTemperament = getTemperament(customID);
                 const target = _stripCents(oneNote);
-                for (const pitchNumber in thisTemperament) {
-                    if (pitchNumber !== "pitchNumber") {
-                        const n3 = thisTemperament[pitchNumber][3];
-                        const n1 = thisTemperament[pitchNumber][1];
-                        if (
-                            (isCustomTemperament(customID) && target === _stripCents(n3)) ||
-                            target === _stripCents(n1)
-                        ) {
-                            const octaveDiff = octave - thisTemperament[pitchNumber][2];
-                            const ratio =
-                                typeof getEffectiveOctaveRatio === "function"
-                                    ? getEffectiveOctaveRatio(thisTemperament || customID)
-                                    : getOctaveRatio();
-                            return Number(
-                                thisTemperament[pitchNumber][0] *
-                                    startPitchFrequency *
-                                    Math.pow(ratio, octaveDiff)
-                            );
+                // The Temperament widget names a 12-step temperament's black
+                // keys as flats, and in 12 steps a sharp is the same step as
+                // the flat above it, so F♯ from a Pitch block, a key or a
+                // transposition plays the G♭ step instead of no note at all.
+                const targets = [target];
+                if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
+                    const enharmonic = EQUIVALENTFLATS[target] || EQUIVALENTSHARPS[target];
+                    if (enharmonic) {
+                        targets.push(enharmonic);
+                    }
+                }
+                for (const name of targets) {
+                    for (const pitchNumber in thisTemperament) {
+                        if (pitchNumber !== "pitchNumber") {
+                            const n3 = thisTemperament[pitchNumber][3];
+                            const n1 = thisTemperament[pitchNumber][1];
+                            if (
+                                (isCustomTemperament(customID) && name === _stripCents(n3)) ||
+                                name === _stripCents(n1)
+                            ) {
+                                const octaveDiff = octave - thisTemperament[pitchNumber][2];
+                                const ratio =
+                                    typeof getEffectiveOctaveRatio === "function"
+                                        ? getEffectiveOctaveRatio(thisTemperament || customID)
+                                        : getOctaveRatio();
+                                return Number(
+                                    thisTemperament[pitchNumber][0] *
+                                        startPitchFrequency *
+                                        Math.pow(ratio, octaveDiff)
+                                );
+                            }
                         }
                     }
                 }
@@ -3180,6 +3289,28 @@ function Synth() {
         }
     };
 
+    const _blobToDataURL = blob =>
+        new Promise(resolve => {
+            if (typeof FileReader === "undefined" || !blob || typeof blob !== "object") {
+                resolve(null);
+                return;
+            }
+            try {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    resolve(typeof reader.result === "string" ? reader.result : null);
+                };
+                reader.onerror = () => {
+                    logRecordingDebug("Error converting recording blob to data URL:", reader.error);
+                    resolve(null);
+                };
+                reader.readAsDataURL(blob);
+            } catch (e) {
+                logRecordingDebug("Error reading recording blob as data URL:", e);
+                resolve(null);
+            }
+        });
+
     /**
      * Stops Recording (Sampler microphone capture)
      * @function
@@ -3206,6 +3337,7 @@ function Synth() {
 
         _disposeRecordingPlayer();
         _revokeRecordingURL();
+        this.audioDataURL = null;
 
         const currentRecorder = this.micRecorder;
         const currentMic = this.mic;
@@ -3241,9 +3373,11 @@ function Synth() {
                         logRecordingDebug("Error creating recording URL:", e);
                     }
                 }
+                const sessionAudioDataURL = await _blobToDataURL(blob);
                 if (currentSession === this._recordingSessionId) {
                     this.recording = blob;
                     this.audioURL = sessionAudioURL;
+                    this.audioDataURL = sessionAudioDataURL;
                     return this.audioURL;
                 }
                 if (sessionAudioURL && typeof URL.revokeObjectURL === "function") {
@@ -3269,7 +3403,8 @@ function Synth() {
      */
     this.playRecording = async onEnded => {
         _disposeRecordingPlayer();
-        if (!this.audioURL) {
+        const recordingSrc = this.audioURL || this.audioDataURL;
+        if (!recordingSrc) {
             if (typeof onEnded === "function") {
                 onEnded();
             }
@@ -3300,7 +3435,7 @@ function Synth() {
         if ("onended" in this.player) {
             this.player.onended = handleEnded;
         }
-        await this.player.load(this.audioURL);
+        await this.player.load(recordingSrc);
         this.player.start();
         if (this.player.buffer && this.player.buffer.duration) {
             const durationMs = Math.ceil(this.player.buffer.duration * 1000) + 100;
@@ -3434,6 +3569,7 @@ function Synth() {
     this.noteFrequencies = {};
     this.startingPitch = "C4";
     this.audioURL = null;
+    this.audioDataURL = null;
     this.player = null;
     this.recording = null;
     this.startingPitchOctave = 4;

@@ -1596,8 +1596,66 @@ class PhraseMaker {
      * @param {number} blockIndex - The index of the block.
      * @param {object} blk - The block object.
      */
+    /**
+     * Safely reads an argument block's value from a connection slot, returning
+     * a fallback when the argument block is detached or missing.
+     * @param {Object} block - The parent block object from blockList.
+     * @param {number} connIndex - Connection slot index (e.g. 1 or 2).
+     * @param {*} [fallback=0] - Value to use if the connection is empty.
+     * @returns {*} The argument value or fallback.
+     */
+    _getBlockArgValue(block, connIndex, fallback = 0) {
+        const argIdx = block && block.connections ? block.connections[connIndex] : null;
+        const argBlock =
+            argIdx !== null && argIdx !== undefined ? this.activity.blocks.blockList[argIdx] : null;
+        if (argBlock && argBlock.value !== undefined && argBlock.value !== null) {
+            return argBlock.value;
+        }
+        return fallback !== undefined ? fallback : 0;
+    }
+
+    /**
+     * Safely updates an argument block's text, numeric value, and cache when
+     * the connection slot is populated; no-ops if detached.
+     * @param {Object} block - The parent block object from blockList.
+     * @param {number} connIndex - Connection slot index (e.g. 1 or 2).
+     * @param {string} rawValue - The new string value selected in the wheel.
+     */
+    _updateBlockArgValue(block, connIndex, rawValue) {
+        const argIdx = block && block.connections ? block.connections[connIndex] : null;
+        const argBlock =
+            argIdx !== null && argIdx !== undefined ? this.activity.blocks.blockList[argIdx] : null;
+        if (!argBlock) return;
+        argBlock.text.text = rawValue;
+        argBlock.value = parseInt(rawValue, 10);
+
+        const z = argBlock.container.children.length - 1;
+        argBlock.container.setChildIndex(argBlock.text, z);
+        argBlock.updateCache();
+    }
+
+    /**
+     * Resolves a block index and its block object from either an explicit block
+     * id or `this.columnBlocksMap[blockIndex][0]`, returning null if missing.
+     * @param {number} blockIndex - Row index in the matrix.
+     * @param {number|null} blk - Optional explicit block id.
+     * @returns {{ thisBlock: (number|null), block: (Object|null) }}
+     */
+    _resolveBlock(blockIndex, blk) {
+        const rowBlocks = this.columnBlocksMap && this.columnBlocksMap[blockIndex];
+        const thisBlock = blk !== null && blk !== undefined ? blk : rowBlocks && rowBlocks[0];
+        if (thisBlock === null || thisBlock === undefined) {
+            return { thisBlock: null, block: null };
+        }
+        const block = this.activity.blocks.blockList[thisBlock] || null;
+        return { thisBlock, block };
+    }
+
     _createMatrixGraphics2PieSubmenu(blockIndex, blk) {
         // A wheel for modifying 2-arg graphics blocks
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         const arcRadiusLabel = ["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"];
@@ -1678,18 +1736,12 @@ class PhraseMaker {
             )
         );
 
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-
-        const blockLabel = this.activity.blocks.blockList[thisBlock].name;
-        const xblockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[1]]
-                .value;
-        const yblockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[2]]
-                .value;
+        const blockLabel = block.name;
+        const fallbackArgs = Array.isArray(this.rowArgs[blockIndex])
+            ? this.rowArgs[blockIndex]
+            : [0, 0];
+        const xblockLabelValue = this._getBlockArgValue(block, 1, fallbackArgs[0]);
+        const yblockLabelValue = this._getBlockArgValue(block, 2, fallbackArgs[1]);
 
         if (blockLabel === "arc") {
             this._blockLabelsWheel2.createWheel(arcAngleLabel);
@@ -1751,7 +1803,6 @@ class PhraseMaker {
 
         let __selectionChanged = async updatingArgs => {
             const thisBlockName = _blockNames[this._blockLabelsWheel.selectedNavItemIndex];
-            let argBlock, z;
             if (updatingArgs === undefined) {
                 // Creating a new block and removing the old one.
                 const newBlock = this.activity.blocks.blockList.length;
@@ -1768,27 +1819,9 @@ class PhraseMaker {
                 this._createMatrixGraphics2PieSubmenu(blockIndex, newBlock);
             } else {
                 // Just updating a block arg value
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[1];
-                this.activity.blocks.blockList[argBlock].text.text = this.xblockValue[0];
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.xblockValue[0], 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
-
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[2];
-                this.activity.blocks.blockList[argBlock].text.text = this.yblockValue[0];
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.yblockValue[0], 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
+                const currentBlock = this.activity.blocks.blockList[thisBlock];
+                this._updateBlockArgValue(currentBlock, 1, this.xblockValue[0]);
+                this._updateBlockArgValue(currentBlock, 2, this.yblockValue[0]);
             }
 
             // Update the stored values for this node.
@@ -1853,6 +1886,9 @@ class PhraseMaker {
      */
     _createMatrixGraphicsPieSubmenu(blockIndex, condition, blk) {
         // A wheel for modifying 1-arg blocks (graphics and hertz)
+        let { thisBlock, block } = this._resolveBlock(blockIndex, blk);
+        if (!block) return;
+
         this.docById("wheelDivptm").textContent = "";
         this.docById("wheelDivptm").style.display = "";
         let valueLabel,
@@ -1968,15 +2004,8 @@ class PhraseMaker {
             )
         );
 
-        let thisBlock = this.columnBlocksMap[blockIndex][0];
-        if (blk !== null) {
-            thisBlock = blk;
-        }
-
-        let blockLabel = this.activity.blocks.blockList[thisBlock].name;
-        const blockLabelValue =
-            this.activity.blocks.blockList[this.activity.blocks.blockList[thisBlock].connections[1]]
-                .value;
+        let blockLabel = block.name;
+        const blockLabelValue = this._getBlockArgValue(block, 1, this.rowArgs[blockIndex]);
 
         if (condition === "graphicsblocks") {
             if (blockLabel === "forward" || blockLabel === "back") {
@@ -2048,7 +2077,7 @@ class PhraseMaker {
 
         let __selectionChanged = async updatingArgs => {
             let thisBlockName = "hertz";
-            let label, newBlock, argBlock, z;
+            let label, newBlock;
             if (condition === "graphicsblocks") {
                 label =
                     this._blockLabelsWheel.navItems[this._blockLabelsWheel.selectedNavItemIndex]
@@ -2078,16 +2107,8 @@ class PhraseMaker {
                 this._createMatrixGraphicsPieSubmenu(blockIndex, condition, newBlock);
             } else {
                 // Just updating a block arg value
-                argBlock = this.activity.blocks.blockList[thisBlock].connections[1];
-                this.activity.blocks.blockList[argBlock].text.text = this.blockValue;
-                this.activity.blocks.blockList[argBlock].value = parseInt(this.blockValue, 10);
-
-                z = this.activity.blocks.blockList[argBlock].container.children.length - 1;
-                this.activity.blocks.blockList[argBlock].container.setChildIndex(
-                    this.activity.blocks.blockList[argBlock].text,
-                    z
-                );
-                this.activity.blocks.blockList[argBlock].updateCache();
+                const currentBlock = this.activity.blocks.blockList[thisBlock];
+                this._updateBlockArgValue(currentBlock, 1, this.blockValue);
             }
 
             // Update the stored values for this node.
@@ -2838,7 +2859,7 @@ class PhraseMaker {
             }
 
             this.rowLabels.push(obj[1]);
-            this.rowArgs.push(Number(obj[2]));
+            this.rowArgs.push(Array.isArray(obj[2]) ? obj[2] : Number(obj[2]));
         }
 
         this._matrixHasTuplets = false; // Force regeneration of tuplet rows.

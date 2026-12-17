@@ -1534,7 +1534,7 @@ describe("keySignatureToMode", () => {
 
     it("starts the steps of a non-seven-note E♯ scale from F", () => {
         // E♯ is in neither note list, so the steps started from C (E♯ D E G A).
-        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "F"]);
+        expect(buildScale("E♯ major pentatonic", 12)[0]).toEqual(["E♯", "G", "A", "C", "D", "E♯"]);
     });
 
     it("plays a tonic with a double accidental as the key it sounds as", () => {
@@ -1706,7 +1706,11 @@ describe("modeMapper", () => {
     it.each([
         ["D", "major pentatonic", ["d", "major"]],
         ["B", "minor pentatonic", ["b", "minor"]],
-        ["B", "minyo", ["b", "minor"]]
+        ["B", "minyo", ["b", "minor"]],
+        ["E", "harmonic minor", ["e", "minor"]],
+        ["D", "harmonic minor", ["d", "minor"]],
+        ["B", "melodic minor", ["b", "minor"]],
+        ["A♭", "melodic minor", ["a♭", "minor"]]
     ])("should map %s %s to its parent key %j", (key, mode, expected) => {
         expect(modeMapper(key, mode)).toEqual(expected);
     });
@@ -1747,6 +1751,34 @@ describe("getSharpFlatPreference", () => {
         expect(getSharpFlatPreference("F# major")).toBe("sharp");
         expect(getSharpFlatPreference("Bb major")).toBe("flat");
     });
+
+    it.each(["harmonic minor", "melodic minor"])(
+        "should give %s the preference of the natural minor on the same tonic",
+        mode => {
+            for (const tonic of ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe(
+                    getSharpFlatPreference(`${tonic} minor`)
+                );
+            }
+            for (const tonic of ["E♭", "A♭", "B♭"]) {
+                expect(getSharpFlatPreference(`${tonic} ${mode}`)).toBe("flat");
+            }
+        }
+    );
+
+    it.each([
+        ["B♭ melodic minor", "C", -2, "B♭", 3],
+        ["G melodic minor", "D", 1, "E♭", 4],
+        ["A♭ harmonic minor", "D", 1, "E♭", 4],
+        ["A♭ melodic minor", "C", 1, "D♭", 4]
+    ])(
+        "should spell a transposed note in %s with flats, as in its minor",
+        (ks, note, t, out, octave) => {
+            const [name, oct] = getNote(note, 4, t, ks, false, null, null, "equal");
+            expect(name).toBe(out);
+            expect(oct).toBe(octave);
+        }
+    );
 });
 
 describe("getCustomNote", () => {
@@ -2813,6 +2845,72 @@ describe("buildScale keeps the tonic named as the key", () => {
         for (const key of ["C♯", "D♯", "F♯", "G♯", "A♯"]) {
             for (const mode of Object.keys(MUSICALMODES)) {
                 expect(buildScale(`${key} ${mode}`)[0][0]).toBe(key);
+            }
+        }
+    });
+
+    // modeMapper maps these modes to D major, so they were spelled from the sharp names and
+    // the octave came back as F♯ and C♯.
+    test.each([
+        ["G♭ phrygian", ["G♭", "A𝄫", "B𝄫", "C♭", "D♭", "E𝄫", "F♭", "G♭"]],
+        ["D♭ locrian", ["D♭", "E𝄫", "F♭", "G♭", "A𝄫", "B𝄫", "C♭", "D♭"]]
+    ])("%s ends on the key's own name", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
+    });
+
+    test("every key ends every mode on the note it starts on", () => {
+        // E♯ and B♯ are in neither note list, so their octave came back as F and C.
+        const keys = "C D E F G A B C♯ D♯ E♯ F♯ G♯ A♯ B♯ C♭ D♭ E♭ F♭ G♭ A♭ B♭".split(" ");
+        for (const key of keys) {
+            for (const mode of Object.keys(MUSICALMODES)) {
+                const scale = buildScale(`${key} ${mode}`)[0];
+                expect(scale[scale.length - 1]).toBe(scale[0]);
+            }
+        }
+    });
+
+    // Naming the octave E♯ after the letters were checked left E E♯ (and B B♯) at the end.
+    test.each([
+        ["E♯ chinese", ["E♯", "A", "B", "C", "D𝄪", "E♯"]],
+        ["E♯ enigmatic", ["E♯", "F♯", "A", "B", "C♯", "D♯", "D𝄪", "E♯"]],
+        ["B♯ chinese", ["B♯", "E", "F♯", "G", "A𝄪", "B♯"]],
+        ["B♯ enigmatic", ["B♯", "C♯", "E", "F♯", "G♯", "A♯", "A𝄪", "B♯"]]
+    ])("%s does not repeat the tonic's letter just before the octave", (keySignature, expected) => {
+        expect(buildScale(keySignature)[0]).toEqual(expected);
+    });
+
+    // A define-mode block with a single pitch number makes a one-step custom mode; the
+    // repair passes used to respell its octave (C♯ custom ended C♯ D♭).
+    test("a one-step custom mode ends on the tonic it starts on", () => {
+        const saved = MUSICALMODES.custom;
+        MUSICALMODES.custom = [12];
+        try {
+            expect(buildScale("C♯ custom", 12)[0]).toEqual(["C♯", "C♯"]);
+            expect(buildScale("F♯ custom", 12)[0]).toEqual(["F♯", "F♯"]);
+        } finally {
+            if (saved === undefined) {
+                delete MUSICALMODES.custom;
+            } else {
+                MUSICALMODES.custom = saved;
+            }
+        }
+    });
+
+    // Only a scale whose steps reach the octave ends on the tonic's name; one that stops
+    // short keeps its own last note.
+    test("a scale that stops short of the octave keeps its last note", () => {
+        const saved = PITCH_COLLECTIONS_EDO_OVERRIDES[12];
+        PITCH_COLLECTIONS_EDO_OVERRIDES[12] = { major: [2, 2, 1] };
+        try {
+            expect(buildScale("C major", 12)).toEqual([
+                ["C", "D", "E", "F"],
+                [2, 2, 1]
+            ]);
+        } finally {
+            if (saved === undefined) {
+                delete PITCH_COLLECTIONS_EDO_OVERRIDES[12];
+            } else {
+                PITCH_COLLECTIONS_EDO_OVERRIDES[12] = saved;
             }
         }
     });
@@ -5025,6 +5123,59 @@ describe("getScaleAndHalfSteps extended modes", () => {
     });
 });
 
+describe("getNote: a 12-step custom temperament is spelled as in 12 EDO", () => {
+    // What the Temperament widget stores for a custom just intonation: the
+    // black keys under flats (C D♭ D E♭ E F G♭ G A♭ A B♭ B).
+    const ratios = [
+        1,
+        16 / 15,
+        9 / 8,
+        6 / 5,
+        5 / 4,
+        4 / 3,
+        45 / 32,
+        3 / 2,
+        8 / 5,
+        5 / 3,
+        9 / 5,
+        15 / 8
+    ];
+
+    beforeAll(() => {
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            const pitch = frequencyToPitch(261.6255653005986 * ratio);
+            entry[i] = [ratio, pitch[0], pitch[1]];
+        });
+        addTemperamentToDictionary("custom just", entry);
+    });
+
+    afterAll(() => {
+        delete TEMPERAMENT["custom just"];
+    });
+
+    it("writes F♯ a step above E in G major, as 12 EDO does", () => {
+        expect(getNote("E", 4, 2, "G major", false, null, null, "custom just")).toEqual([
+            "F♯",
+            4,
+            0
+        ]);
+    });
+
+    it.each(["C major", "G major", "F major", "E♭ major"])(
+        "names every transposition in %s like 12 EDO",
+        key => {
+            for (const start of ["C", "E", "A"]) {
+                for (let t = -12; t <= 12; t++) {
+                    const custom = getNote(start, 4, t, key, false, null, null, "custom just");
+                    const equal = getNote(start, 4, t, key, false, null, null, "equal");
+                    expect(custom.slice(0, 2)).toEqual(equal.slice(0, 2));
+                }
+            }
+        }
+    );
+});
+
 describe("getNote: movable Do outside 12 EDO", () => {
     const movable = (syllable, key, temperament) =>
         getNote(syllable, 4, 0, key, true, null, () => {}, temperament)[0];
@@ -5325,6 +5476,49 @@ describe("getNote additional paths", () => {
             ]);
         } finally {
             delete TEMPERAMENT["custom"];
+        }
+    });
+
+    it("moves the octave with a transposition across C in a custom temperament", () => {
+        // Just intonation from A4, named as the Temperament widget names an
+        // import: each step after the tuning passes C is in octave 5.
+        const ratios = [
+            1,
+            16 / 15,
+            9 / 8,
+            6 / 5,
+            5 / 4,
+            4 / 3,
+            45 / 32,
+            3 / 2,
+            8 / 5,
+            5 / 3,
+            9 / 5,
+            15 / 8
+        ];
+        const names = ["A", "B♭", "B", "C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭"];
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            entry["" + i] = [ratio, names[i], i < 3 ? 4 : 5];
+        });
+        TEMPERAMENT["justFromA"] = entry;
+        // Name and octave only: a downward transposition reports -0 cents.
+        const transpose = (note, octave, steps) =>
+            getNote(note, octave, steps, "C major", false, undefined, undefined, "justFromA").slice(
+                0,
+                2
+            );
+        try {
+            expect(transpose("A", 4, 3)).toEqual(["C", 5]);
+            expect(transpose("B", 4, 3)).toEqual(["D", 5]);
+            expect(transpose("D", 5, 3)).toEqual(["F", 5]);
+            expect(transpose("A♭", 5, 1)).toEqual(["A", 5]);
+            expect(transpose("C", 5, -1)).toEqual(["B", 4]);
+            expect(transpose("A", 4, -2)).toEqual(["G", 4]);
+            // No transposition leaves the octave alone.
+            expect(transpose("C", 5, 0)).toEqual(["C", 5]);
+        } finally {
+            delete TEMPERAMENT["justFromA"];
         }
     });
 
@@ -5646,6 +5840,74 @@ describe("_getStepSize with temperament", () => {
         // of returning the raw transposition.
         expect(_getStepSize("C major", "C", "up", 5, "custom")).toBe(2);
         expect(_getStepSize("C major", "C", "down", 3, "custom")).toBe(-1);
+    });
+});
+
+describe("numberToPitch in an equally tempered custom temperament", () => {
+    it("counts from step 0 without a starting pitch, and keeps stored names off the EDO", () => {
+        const define = startHz => {
+            const entry = { pitchNumber: 7, octaveRatio: 2 };
+            for (let i = 0; i < 7; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / 7));
+                entry[i] = [Math.pow(2, i / 7), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary("even steps", entry);
+        };
+        try {
+            define(261.6255653005986);
+            // Scalar distance passes no starting pitch.
+            expect(numberToPitch(39 + 2, "even steps", undefined, 39)).toEqual(["E", 4]);
+
+            // Started on E♭, which 7 EDO doesn't name: the stored names are kept.
+            define(311.1269837220809);
+            expect(numberToPitch(39, "even steps", "E♭4", 39)).toEqual(["E♭", 4]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
+    });
+
+    it("names an equally tempered custom temperament's steps as getNote spells them", () => {
+        // What the Temperament widget stores: each step under the nearest
+        // 12-EDO name, which in 10 steps puts E on step 3.
+        const define = (name, steps, startHz) => {
+            const entry = { pitchNumber: steps, octaveRatio: 2 };
+            for (let i = 0; i < steps; i++) {
+                const pitch = frequencyToPitch(startHz * Math.pow(2, i / steps));
+                entry[i] = [Math.pow(2, i / steps), pitch[0], pitch[1]];
+            }
+            addTemperamentToDictionary(name, entry);
+        };
+        try {
+            for (const steps of [5, 7, 10]) {
+                define("even steps", steps, 261.6255653005986);
+                const names = generateNoteNames(steps);
+                for (let i = -1; i <= steps; i++) {
+                    const position = 4 * steps + i;
+                    const index = ((position % steps) + steps) % steps;
+                    const expected = [names[index], (position - index) / steps];
+                    const pitch = numberToPitch(i + 39, "even steps", "C4", 39);
+                    expect(pitch).toEqual(expected);
+                    expect(
+                        getNote(
+                            pitch[0],
+                            pitch[1],
+                            0,
+                            "C major",
+                            false,
+                            null,
+                            null,
+                            "even steps"
+                        ).slice(0, 2)
+                    ).toEqual(expected);
+                }
+            }
+
+            define("even steps", 7, 293.6647679174076);
+            expect(numberToPitch(39, "even steps", "D4", 39)).toEqual(["D", 4]);
+            expect(numberToPitch(45, "even steps", "D4", 39)).toEqual(["C", 5]);
+        } finally {
+            delete TEMPERAMENT["even steps"];
+        }
     });
 });
 
