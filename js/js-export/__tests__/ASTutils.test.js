@@ -365,6 +365,21 @@ describe("ASTUtils", () => {
             });
         });
 
+        it("should return the AST for increment when given a tagged literal box name", () => {
+            const result = ASTUtils._getIncrementStmntAST(
+                [{ type: "literal", value: "box_foo" }, 2],
+                true
+            );
+            expect(result.expression.left).toEqual({
+                type: "Identifier",
+                name: "box_foo"
+            });
+            expect(result.expression.right.left).toEqual({
+                type: "Identifier",
+                name: "box_foo"
+            });
+        });
+
         it("should return the AST for a decrement statement", () => {
             const args = ["box_testIdentifier", "testArg"];
             const isIncrement = false;
@@ -631,6 +646,23 @@ describe("ASTUtils", () => {
                     type: "Literal",
                     value: "testArg"
                 }
+            ]);
+        });
+
+        it("should keep tagged literal strings starting with box_ or bool_ as string literals", () => {
+            const result = ASTUtils._getArgsAST([
+                { type: "literal", value: "box_foo" },
+                { type: "literal", value: "box_my box" },
+                { type: "literal", value: "box_1" },
+                { type: "literal", value: "bool_true" },
+                { type: "literal", value: "bool_false" }
+            ]);
+            expect(result).toEqual([
+                { type: "Literal", value: "box_foo" },
+                { type: "Literal", value: "box_my box" },
+                { type: "Literal", value: "box_1" },
+                { type: "Literal", value: "bool_true" },
+                { type: "Literal", value: "bool_false" }
             ]);
         });
 
@@ -1109,6 +1141,16 @@ describe("ASTUtils", () => {
                     [["print", ["storein"]]]
                 ];
                 expect(ASTUtils.getBoxNames(trees)).toEqual(["pitch", "count"]);
+            });
+
+            it("unwraps tagged literal box names in storein blocks", () => {
+                const trees = [[["storein", [{ type: "literal", value: "box_foo" }, 5]]]];
+                expect(ASTUtils.getBoxNames(trees)).toEqual(["box_foo"]);
+                const ast = ASTUtils._getBlockAST(trees[0]);
+                expect(ast[0].declarations[0].id).toEqual({
+                    type: "Identifier",
+                    name: "box_foo"
+                });
             });
         });
     });

@@ -128,12 +128,18 @@ class ASTUtils {
             if (typeof node[0] === "string") {
                 if (node[0].startsWith("storein2_")) {
                     names.push(node[0].slice("storein2_".length));
-                } else if (
-                    node[0] === "storein" &&
-                    Array.isArray(node[1]) &&
-                    typeof node[1][0] === "string"
-                ) {
-                    names.push(node[1][0]);
+                } else if (node[0] === "storein" && Array.isArray(node[1])) {
+                    const rawName = node[1][0];
+                    const boxName =
+                        rawName &&
+                        typeof rawName === "object" &&
+                        !Array.isArray(rawName) &&
+                        rawName.type === "literal"
+                            ? rawName.value
+                            : rawName;
+                    if (typeof boxName === "string") {
+                        names.push(boxName);
+                    }
                 }
             }
             node.forEach(walk);
@@ -565,8 +571,16 @@ class ASTUtils {
      * @returns {Object} Abstract Syntax Tree of increment assignment statement
      */
     static _getIncrementStmntAST(args, isIncrement) {
+        const rawIdentifier = args[0];
         const identifier =
-            typeof args[0] === "string" && args[0].startsWith("box_") ? args[0].slice(4) : args[0];
+            rawIdentifier &&
+            typeof rawIdentifier === "object" &&
+            !Array.isArray(rawIdentifier) &&
+            rawIdentifier.type === "literal"
+                ? rawIdentifier.value
+                : typeof rawIdentifier === "string" && rawIdentifier.startsWith("box_")
+                  ? rawIdentifier.slice(4)
+                  : rawIdentifier;
         const arg = ASTUtils._getArgsAST([args[1]])[0];
 
         if (!ASTUtils._isValidIdentifier(identifier)) {
@@ -923,6 +937,16 @@ class ASTUtils {
                 ASTs.push({
                     type: "Literal",
                     value: null
+                });
+            } else if (
+                arg &&
+                typeof arg === "object" &&
+                !Array.isArray(arg) &&
+                arg.type === "literal"
+            ) {
+                ASTs.push({
+                    type: "Literal",
+                    value: arg.value
                 });
             } else if (typeof arg === "object") {
                 if (JSInterface.isGetter(arg[0])) {

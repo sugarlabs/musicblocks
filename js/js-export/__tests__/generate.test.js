@@ -676,6 +676,117 @@ describe("JSGenerate Class", () => {
             "background: green; color: white; font-weight: bold"
         );
     });
+    test("should tag literal text values starting with box_ or bool_ distinctly from namedbox and boolean blocks", () => {
+        window.BooleanBlock = class BooleanBlock {};
+        const booleanProtoblock = new window.BooleanBlock();
+        booleanProtoblock.style = "value";
+
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "print",
+                connections: [1, 3, 4],
+                protoblock: { style: "command", args: 1 }
+            },
+            3: {
+                name: "text",
+                value: "box_foo",
+                connections: [2],
+                protoblock: { style: "value" }
+            },
+            4: {
+                name: "print",
+                connections: [2, 5, 6],
+                protoblock: { style: "command", args: 1 }
+            },
+            5: {
+                name: "text",
+                value: "box_my box",
+                connections: [4],
+                protoblock: { style: "value" }
+            },
+            6: {
+                name: "print",
+                connections: [4, 7, 8],
+                protoblock: { style: "command", args: 1 }
+            },
+            7: {
+                name: "text",
+                value: "box_1",
+                connections: [6],
+                protoblock: { style: "value" }
+            },
+            8: {
+                name: "print",
+                connections: [6, 9, 10],
+                protoblock: { style: "command", args: 1 }
+            },
+            9: {
+                name: "text",
+                value: "bool_true",
+                connections: [8],
+                protoblock: { style: "value" }
+            },
+            10: {
+                name: "print",
+                connections: [8, 11, 12],
+                protoblock: { style: "command", args: 1 }
+            },
+            11: {
+                name: "text",
+                value: "bool_false",
+                connections: [10],
+                protoblock: { style: "value" }
+            },
+            12: {
+                name: "print",
+                connections: [10, 13, 14],
+                protoblock: { style: "command", args: 1 }
+            },
+            13: {
+                name: "namedbox",
+                privateData: "foo",
+                connections: [12],
+                protoblock: { style: "value" }
+            },
+            14: {
+                name: "print",
+                connections: [12, 15, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            15: {
+                name: "boolean",
+                value: "true",
+                connections: [14],
+                protoblock: booleanProtoblock
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        const tree = JSGenerate.startTrees[0];
+        expect(tree[0][1]).toEqual([{ type: "literal", value: "box_foo" }]);
+        expect(tree[1][1]).toEqual([{ type: "literal", value: "box_my box" }]);
+        expect(tree[2][1]).toEqual([{ type: "literal", value: "box_1" }]);
+        expect(tree[3][1]).toEqual([{ type: "literal", value: "bool_true" }]);
+        expect(tree[4][1]).toEqual([{ type: "literal", value: "bool_false" }]);
+        expect(tree[5][1]).toEqual(["box_foo"]);
+        expect(tree[6][1]).toEqual(["bool_true"]);
+
+        JSGenerate.printStacksTree();
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("(box_foo)"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+    });
     test("should handle astring generation errors", () => {
         JSGenerate.AST = { type: "Program", body: [] };
         astring.generate

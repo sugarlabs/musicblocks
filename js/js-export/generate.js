@@ -157,6 +157,12 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push("box_" + arg.privateData);
+                            } else if (
+                                typeof arg.value === "string" &&
+                                (arg.value.startsWith("bool_") || arg.value.startsWith("box_"))
+                            ) {
+                                // Distinguish literal text from encoded bool_/box_ block markers.
+                                args.push({ type: "literal", value: arg.value });
                             } else {
                                 args.push(arg.value);
                             }
@@ -270,8 +276,10 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
-                    } else if (typeof arg === "object") {
+                    } else if (Array.isArray(arg)) {
                         str += arg[0] + PrintArgs(arg[1]);
+                    } else if (typeof arg === "object" && arg.type === "literal") {
+                        str += arg.value;
                     } else {
                         str += arg;
                     }
