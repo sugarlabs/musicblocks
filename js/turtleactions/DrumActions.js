@@ -22,7 +22,7 @@
 /*
    global
 
-   Singer, DEFAULTDRUM, DRUMNAMES, last, DEFAULTVOLUME, MusicBlocks,
+   Singer, DEFAULTDRUM, DRUMNAMES, DRUM_ALIASES, last, DEFAULTVOLUME, MusicBlocks,
    Mouse, NOISENAMES, _
 */
 
@@ -35,7 +35,7 @@
     js/utils/synthutils.js
         DRUMNAMES, NOISENAMES
     js/utils/musicutils.js
-        DEFAULTDRUM
+        DEFAULTDRUM, DRUM_ALIASES
     js/logo.js/
         DEFAULTVOLUME
     js/js-export/export.js
@@ -43,6 +43,10 @@
 */
 
 /* exported setupDrumActions */
+
+const FALLBACK_DRUM_ALIASES = Object.assign(Object.create(null), {
+    floortomtom: "floor tom"
+});
 
 /**
  * Sets up all the methods related to different actions for each block in Drum palette.
@@ -62,8 +66,14 @@ function setupDrumActions(activity) {
             const trimmed = drum.trim();
             if (trimmed.slice(0, 4) === "http") return trimmed;
 
-            const target = trimmed.toLowerCase();
-            if (!target) return DEFAULTDRUM;
+            const rawTarget = trimmed.toLowerCase();
+            if (!rawTarget) return DEFAULTDRUM;
+            const rawNoSpaces = rawTarget.replace(/\s+/g, "");
+            const aliases =
+                typeof DRUM_ALIASES === "object" && DRUM_ALIASES !== null
+                    ? DRUM_ALIASES
+                    : FALLBACK_DRUM_ALIASES;
+            const target = aliases[rawNoSpaces] || rawTarget;
             const targetNoSpaces = target.replace(/\s+/g, "");
 
             if (typeof DRUMNAMES === "object" && DRUMNAMES !== null) {
