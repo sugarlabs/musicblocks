@@ -3627,7 +3627,7 @@ function Synth() {
                     try {
                         ownedNode.dispose();
                     } catch (e) {
-                        console.debug("Error disposing owned instrument:", e);
+                        debugLog("Error disposing owned instrument:", e);
                     }
                 }
                 delete instruments[turtle][instrumentName];
@@ -3639,7 +3639,7 @@ function Synth() {
                 try {
                     ownedNode.dispose();
                 } catch (e) {
-                    console.debug("Error disposing stale owned instrument:", e);
+                    debugLog("Error disposing stale owned instrument:", e);
                 }
             }
         }
