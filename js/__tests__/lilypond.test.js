@@ -55,6 +55,7 @@ global.getCurrentEDO = jest.fn(() => 12);
 global.plainUnwritableTuplets = require("../utils/musicutils-rhythm").plainUnwritableTuplets;
 
 const { getLilypondHeader, processLilypondNotes, saveLilypondOutput } = require("../lilypond");
+const Notation = require("../notation");
 
 describe("getLilypondHeader", () => {
     test("should return the LilyPond header as a string", () => {
@@ -809,6 +810,95 @@ describe("saveLilypondOutput", () => {
         };
         const result = saveLilypondOutput(activity);
         expect(result).toContain("<bd sn>4 bd4");
+    });
+
+    test("should write the drums of nested notes as simultaneous drum voices", () => {
+        const nested = (inner, outer, next) => [
+            "voice two",
+            [[inner], 4, 0, null, 0, -1, false],
+            "voice one",
+            [[outer], 2, 0, null, 0, -1, false],
+            "one voice",
+            [[next], 2, 0, null, 0, -1, false]
+        ];
+        activity.logo.notation.notationStaging = { 0: nested("E4", "C4", "D4") };
+        activity.logo.notation.notationDrumStaging = { 0: nested("sn", "bd", "bd") };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceTwo e'4 } \\new Voice { \\voiceOne c'2 } >> \\oneVoice d'2"
+        );
+        // A DrumStaff does not accept a plain Voice.
+        expect(result).toContain(
+            "<< { \\voiceTwo sn4 } \\new DrumVoice { \\voiceOne bd2 } >> \\oneVoice bd2"
+        );
+    });
+
+    test("should write every level of nested drums as a drum voice", () => {
+        const drum = name => [[name], 4, 0, null, 0, -1, false];
+        activity.logo.notation.notationDrumStaging = {
+            0: [
+                "voice four",
+                drum("hh"),
+                "voice four",
+                drum("hh"),
+                "voice three",
+                drum("cb"),
+                "voice two",
+                drum("sn"),
+                "voice one",
+                drum("bd"),
+                "one voice"
+            ]
+        };
+        const result = saveLilypondOutput(activity).replace(/\s+/g, " ");
+        expect(result).toContain(
+            "<< { \\voiceFour hh4 } \\new DrumVoice { \\voiceFour hh4 } " +
+                "\\new DrumVoice { \\voiceThree cb4 } \\new DrumVoice { \\voiceTwo sn4 } " +
+                "\\new DrumVoice { \\voiceOne bd4 } >> \\oneVoice"
+        );
+    });
+
+    test.each([4, 5, 6])("should close the voices of notes nested %d deep once", depth => {
+        const notation = new Notation(activity);
+        notation._notationStaging[0] = [];
+        notation._notationDrumStaging[0] = [];
+        // The innermost note is staged first.
+        for (let level = depth; level > 0; level--) {
+            notation.notationVoices(0, level);
+            notation._notationStaging[0].push([["C4"], 4, 0, null, 0, -1, false]);
+            notation._notationDrumStaging[0].push([["sn"], 4, 0, null, 0, -1, false]);
+        }
+        notation.notationVoices(0, 0);
+        activity.logo.notation.notationStaging = { 0: notation._notationStaging[0] };
+        activity.logo.notation.notationDrumStaging = { 0: notation._notationDrumStaging[0] };
+
+        const result = saveLilypondOutput(activity);
+        const count = text => result.split(text).length - 1;
+        // Once for the melody and once for the drums.
+        expect(count("<< { \\voice")).toBe(2);
+        expect(count(">> \\oneVoice")).toBe(2);
+        expect(count("\\new DrumVoice {")).toBe(depth - 1);
+    });
+
+    test("should keep the rests of nested notes without drums simultaneous", () => {
+        const nestedRests = [
+            "voice two",
+            [["R"], 4, 0, null, 0, -1, false],
+            "voice one",
+            [["R"], 2, 0, null, 0, -1, false],
+            "one voice"
+        ];
+        activity.logo.notation.notationDrumStaging = {
+            0: [...nestedRests, [["bd"], 2, 0, null, 0, -1, false]]
+        };
+        expect(saveLilypondOutput(activity).replace(/\s+/g, " ")).toContain(
+            "<< { \\voiceTwo r4 } \\new DrumVoice { \\voiceOne r2 } >> \\oneVoice bd2"
+        );
+
+        // Voice markers and rests alone do not make a drum staff.
+        activity.logo.notation.notationDrumStaging = { 0: nestedRests };
+        activity.logo.notationOutput = "";
+        expect(saveLilypondOutput(activity)).not.toContain("\\drummode {");
     });
 
     test("should keep drum voices out of the guitar tablature", () => {
