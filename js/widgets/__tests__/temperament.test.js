@@ -1757,6 +1757,46 @@ describe("TemperamentWidget basic tests", () => {
     });
 
     describe("equal divisions cap at 57", () => {
+        const editRange = (from, to, divisions, action) => {
+            global.docById = id => document.getElementById(id);
+            widget.activity = { errorMsg: jest.fn() };
+            widget.powerBase = 2;
+            widget.pitchNumber = 12;
+            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+            widget.frequencies = widget.ratios.map(ratio => 440 * ratio);
+            widget.ratiosNotesPair = [];
+            widget.checkTemperament = jest.fn();
+            widget._visualizerView = jest.fn();
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveIn").value = from;
+            document.getElementById("octaveOut").value = to;
+            document.getElementById("divisions").value = divisions;
+            widget.performEqualEdit({ target: { textContent: action } });
+        };
+
+        test.each([
+            [0, 1, "preview"],
+            [1, 0, "done"]
+        ])("rejects 58 total pitches for %i to %i on %s", (from, to, action) => {
+            editRange(from, to, 47, action);
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                expect.stringContaining("57"),
+                3000
+            );
+            expect(widget.tempRatios).toEqual([]);
+            expect(widget.pitchNumber).toBe(12);
+            expect(widget.checkTemperament).not.toHaveBeenCalled();
+            expect(widget._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test("allows a partial edit with exactly 57 total pitches", () => {
+            editRange(0, 1, 46, "done");
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+            expect(widget.frequencies).toHaveLength(57);
+            expect(widget.ratios[46]).toBeCloseTo(Math.pow(2, 1 / 12));
+        });
+
         test("57 divisions succeeds", () => {
             seedEqualEdit(57);
             TemperamentUI.equalEdit(widget);
