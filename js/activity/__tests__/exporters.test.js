@@ -653,6 +653,25 @@ describe("printBlockSVG", () => {
         expect(result).toContain('height="380"');
     });
 
+    test("includes negatively positioned blocks in export bounds", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const block = makeBlock({ x: -40, y: -20, width: 100, height: 60 });
+
+        const activity = makeActivity([block], {
+            blockArt: { 0: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        // Negative origin is shifted into view.
+        expect(result).toContain('width="100"');
+        expect(result).toContain('height="60"');
+        expect(decoded).toContain('transform="translate(0, 0)"');
+    });
+
     test("returns SVG with zero dimensions when all blocks are ignored", () => {
         const block = makeBlock({
             ignore: jest.fn(() => true)
