@@ -138,6 +138,33 @@ const _markersUntilNextNote = (notes, start) => {
     return markers;
 };
 
+const MXML_CLEFS = {
+    treble: "<clef> <sign>G</sign> <line>2</line> </clef>",
+    bass: "<clef> <sign>F</sign> <line>4</line> </clef>",
+    bass_8: "<clef> <sign>F</sign> <line>4</line> <clef-octave-change>-1</clef-octave-change> </clef>"
+};
+
+/**
+ * Picks the clef for a voice from the average octave of its pitches, the way lilypond.js does.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {string} the <clef> element
+ */
+const _clefFor = notes => {
+    const octaves = notes
+        .filter(Array.isArray)
+        .flatMap(entry => entry[0])
+        .filter(pitch => pitch !== "R")
+        .map(pitch => {
+            if (typeof pitch === "number") return frequencyToPitch(pitch)[1];
+            const match = String(pitch).match(/-?\d+/);
+            return match ? Number(match[0]) : 4;
+        });
+    if (octaves.length === 0) return MXML_CLEFS.treble;
+    const average = Math.round(octaves.reduce((sum, octave) => sum + octave, 0) / octaves.length);
+    if (average <= 2) return MXML_CLEFS.bass_8;
+    return average === 3 ? MXML_CLEFS.bass : MXML_CLEFS.treble;
+};
+
 const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four"];
 
 /**
@@ -643,12 +670,13 @@ class MusicXMLExporter {
         implicit = false,
         isPercussion = false,
         fifths = 0,
-        mode = null
+        mode = null,
+        clef = MXML_CLEFS.treble
     ) {
         this.add(
             isPercussion
                 ? `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef> <sign>percussion</sign> </clef> </attributes>`
-                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef>  <sign>G</sign> <line>2</line> </clef> </attributes>`
+                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> ${clef} </attributes>`
         );
     }
 
@@ -910,6 +938,7 @@ class MusicXMLExporter {
 
                 const { flow: notes, hasVoices } = _splitVoices(part.notes);
                 const scopes = _noteScopes(part.notes);
+                const clef = _clefFor(part.notes);
                 // Scaled once per voice so every tuplet note in it gets an exact <duration>
                 // instead of a rounded one; identical to DIVISIONS_PER_WHOLE_NOTE (32, this
                 // file's long-standing resolution) when the voice has no tuplets at all.
@@ -1331,7 +1360,8 @@ class MusicXMLExporter {
                                         isPickup,
                                         part.isPercussion,
                                         fifths,
-                                        keyMode
+                                        keyMode,
+                                        clef
                                     );
                                     firstMeasure = false;
                                     beatsChanged = false;
