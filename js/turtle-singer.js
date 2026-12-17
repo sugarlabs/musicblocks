@@ -1349,9 +1349,11 @@ class Singer {
      * @param {Number} cents - semitone offset due to accidentals
      * @param {Object} turtle - Turtle index in turtles.turtleList
      * @param {Object} blk - corresponding Block object index in blocks.blockList
+     * @param {Number} [hertz] - the frequency a Hertz block asked for, as note, octave and cents
      */
-    static processPitch(activity, note, octave, cents, turtle, blk) {
+    static processPitch(activity, note, octave, cents, turtle, blk, hertz) {
         const tur = activity.turtles.ithTurtle(turtle);
+        const requestedHertz = hertz ? [note, octave, cents, hertz] : null;
         const edo = getCurrentEDO(activity.logo.synth.inTemperament);
         let noteObj = Singer.addScalarTransposition(
             activity.logo,
@@ -1785,15 +1787,38 @@ class Singer {
                 for (let i = 0, len = transpositionRatios.length; i < len; i++) {
                     ratio *= transpositionRatios[i];
                 }
-                if (ratio !== 1) {
+                // A Hertz block plays the frequency it asked for, moved by however far the
+                // transformations above moved its note, rather than the tuned note's frequency.
+                if (!isInterval && requestedHertz) {
+                    const [hertzNote, hertzOctave, hertzCents, requested] = requestedHertz;
                     hertz =
+                        (requested *
+                            getCachedPitchToFrequency(
+                                noteObj[0],
+                                noteObj[1],
+                                noteObj[2] + cents,
+                                tur.singer.keySignature,
+                                activity.logo.synth
+                            )) /
                         getCachedPitchToFrequency(
-                            noteObj[0],
-                            noteObj[1],
-                            noteObj[2] + cents,
+                            hertzNote,
+                            hertzOctave,
+                            hertzCents,
                             tur.singer.keySignature,
                             activity.logo.synth
-                        ) * ratio;
+                        );
+                }
+
+                if (ratio !== 1) {
+                    hertz =
+                        (hertz ||
+                            getCachedPitchToFrequency(
+                                noteObj[0],
+                                noteObj[1],
+                                noteObj[2] + cents,
+                                tur.singer.keySignature,
+                                activity.logo.synth
+                            )) * ratio;
                     noteObj = frequencyToPitch(hertz);
                 }
 
@@ -1837,7 +1862,7 @@ class Singer {
                               ))
                 );
 
-                // Return the cents and any frequency a ratio set, for the interval notes.
+                // Return the cents and any frequency a ratio or Hertz set, for the interval notes.
                 return [noteObj[0], noteObj[1], cents, hertz];
             };
 

@@ -4758,8 +4758,8 @@ describe("processPitch shifts the notes of an interval only once", () => {
     const notesOf = (singer, blk) =>
         singer.notePitches[blk].map((pitch, i) => pitch + singer.noteOctaves[blk][i]);
 
-    // Plays C4 inside a note block with the given singer state.
-    const playC4 = state => {
+    // Plays C4, or the given [note, octave, cents, hertz], inside a note block.
+    const playC4 = (state, pitch = ["C", 4, 0]) => {
         const singer = turtleMock.singer;
         Object.assign(singer, state);
         singer.inNoteBlock = ["note"];
@@ -4769,7 +4769,8 @@ describe("processPitch shifts the notes of an interval only once", () => {
         singer.noteHertz = { note: [] };
         singer.noteBeatValues = { note: [] };
 
-        FreshSinger.processPitch(activityMock, "C", 4, 0, 0, "pitch");
+        const [note, octave, cents, hertz] = pitch;
+        FreshSinger.processPitch(activityMock, note, octave, cents, 0, "pitch", hertz);
         return notesOf(singer, "note");
     };
 
@@ -4907,6 +4908,24 @@ describe("processPitch shifts the notes of an interval only once", () => {
 
             expect(notesOf(turtleMock.singer, "note")).toEqual(["A4", "A5"]);
             expect(turtleMock.singer.noteHertz.note[1]).toBeCloseTo(880, 6);
+        });
+
+        // Plays a Hertz block asking for 450 Hz, which reaches processPitch as A4 + 38.9 cents.
+        const play450Hz = state => {
+            playC4(state, [...musicUtils.frequencyToPitch(450).slice(0, 3), 450]);
+            return turtleMock.singer.noteHertz.note;
+        };
+
+        test("a Hertz block plays the frequency it asks for", () => {
+            expect(play450Hz({})[0]).toBeCloseTo(450, 6);
+        });
+
+        test.each([
+            ["an octave transposition", { transposition: 12 }, [900]],
+            ["an octave interval", { semitoneIntervals: [[12, 0]] }, [450, 900]]
+        ])("moves a Hertz block's frequency by %s", (_, state, expected) => {
+            const hertz = play450Hz(state);
+            expected.forEach((frequency, i) => expect(hertz[i]).toBeCloseTo(frequency, 6));
         });
     });
 

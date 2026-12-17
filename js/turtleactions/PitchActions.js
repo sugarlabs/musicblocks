@@ -398,7 +398,7 @@ function setupPitchActions(activity) {
                 }
             }
 
-            Singer.processPitch(activity, note, octave, cents, turtle, blk);
+            Singer.processPitch(activity, note, octave, cents, turtle, blk, hertz);
             if (tur.singer.inNoteBlock.length > 0) {
                 if (activity.logo.runningLilypond) {
                     let transformedHertz = hertz;
