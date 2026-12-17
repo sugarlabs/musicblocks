@@ -216,10 +216,13 @@ describe("FocusCycleManager module", () => {
             const top = document.createElement("div");
             top.id = "buttoncontainerTOP";
 
-            const makeControl = (visible = true) => {
-                const btn = document.createElement("div");
+            const makeControl = (visible = true, disabled = false) => {
+                const btn = document.createElement(disabled ? "button" : "div");
                 btn.className = "tooltipped";
                 btn.setAttribute("tabindex", "0");
+                if (disabled) {
+                    btn.disabled = true;
+                }
                 Object.defineProperty(btn, "offsetWidth", {
                     configurable: true,
                     value: visible ? 48 : 0
@@ -229,11 +232,13 @@ describe("FocusCycleManager module", () => {
 
             const first = makeControl(true);
             const hidden = makeControl(false);
+            const disabled = makeControl(true, true);
             const second = makeControl(true);
             const third = makeControl(true);
 
             bottom.appendChild(first);
             bottom.appendChild(hidden);
+            bottom.appendChild(disabled);
             bottom.appendChild(second);
             top.appendChild(third);
             document.body.appendChild(bottom);
@@ -273,6 +278,135 @@ describe("FocusCycleManager module", () => {
 
             pressTab(true);
             expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+
+        test("detects controls zone and traverses from descendant child elements", () => {
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+
+            const first = document.createElement("div");
+            first.className = "tooltipped";
+            first.setAttribute("tabindex", "0");
+            Object.defineProperty(first, "offsetWidth", { configurable: true, value: 48 });
+            const firstChild = document.createElement("button");
+            first.appendChild(firstChild);
+
+            const second = document.createElement("div");
+            second.className = "tooltipped";
+            second.setAttribute("tabindex", "0");
+            Object.defineProperty(second, "offsetWidth", { configurable: true, value: 48 });
+            const secondChild = document.createElement("button");
+            second.appendChild(secondChild);
+
+            bottom.appendChild(first);
+            bottom.appendChild(second);
+            document.body.appendChild(bottom);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            expect(manager._zoneOf(firstChild)).toBe("controls");
+            manager._keyboardMode = true;
+            manager._currentZone = null;
+            firstChild.focus();
+            expect(manager._currentZone).toBe("controls");
+
+            manager._currentZone = null;
+            firstChild.focus();
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(second);
+
+            manager._currentZone = null;
+            secondChild.focus();
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(first);
+
+            manager.dispose();
+        });
+
+        test("excludes controls zone when canvas controls are empty or all ineligible", () => {
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+            document.body.appendChild(bottom);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            expect(manager._availableZones()).not.toContain("controls");
+            manager._currentZone = "palette";
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+
+            const hidden = document.createElement("div");
+            hidden.className = "tooltipped";
+            Object.defineProperty(hidden, "offsetWidth", { configurable: true, value: 0 });
+            const disabled = document.createElement("button");
+            disabled.className = "tooltipped";
+            disabled.disabled = true;
+            Object.defineProperty(disabled, "offsetWidth", { configurable: true, value: 48 });
+            bottom.appendChild(hidden);
+            bottom.appendChild(disabled);
+
+            expect(manager._availableZones()).not.toContain("controls");
+            manager._currentZone = "palette";
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+
+        test("handles forward and reverse zone exits with a single visible control", () => {
+            const workspace = document.createElement("div");
+            workspace.id = "canvasHolder";
+            workspace.setAttribute("tabindex", "-1");
+            const palette = document.createElement("div");
+            palette.id = "palette";
+            palette.setAttribute("tabindex", "-1");
+
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+            const onlyControl = document.createElement("div");
+            onlyControl.className = "tooltipped";
+            onlyControl.setAttribute("tabindex", "0");
+            Object.defineProperty(onlyControl, "offsetWidth", { configurable: true, value: 48 });
+            const disabledSibling = document.createElement("button");
+            disabledSibling.className = "tooltipped";
+            disabledSibling.disabled = true;
+            Object.defineProperty(disabledSibling, "offsetWidth", { configurable: true, value: 48 });
+
+            bottom.appendChild(onlyControl);
+            bottom.appendChild(disabledSibling);
+            document.body.appendChild(workspace);
+            document.body.appendChild(palette);
+            document.body.appendChild(bottom);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._currentZone = "palette";
+            manager._keyboardMode = true;
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(onlyControl);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+            expect(document.activeElement).toBe(workspace);
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(onlyControl);
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("palette");
+            expect(document.activeElement).toBe(palette);
 
             manager.dispose();
         });
