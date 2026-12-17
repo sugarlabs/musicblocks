@@ -1329,6 +1329,17 @@ describe("frequencyToPitch", () => {
         expect(result[2]).toBe(0);
     });
 
+    it("should return a pitch name in a temperament with no A, such as 4-EDO", () => {
+        const custom4 = { pitchNumber: 4 };
+        for (const hz of [220, 261.63, 330, 392, 440, 450]) {
+            const [name, octave] = frequencyToPitch(hz, custom4);
+            expect(["C", "D", "F", "G"]).toContain(name);
+            // The name and octave must map back to the same step as pitchToNumber.
+            const steps = Math.round(4 * Math.log2(hz / 27.5));
+            expect(pitchToNumber(name, octave, "C major", custom4)).toBe(steps);
+        }
+    });
+
     it("should fallback to 12-EDO for undefined temperament", () => {
         global.TEMPERAMENT = {};
         const result = frequencyToPitch(440, undefined);
