@@ -3282,6 +3282,11 @@ table {
     white-space: pre-wrap;
 }
 
+#errorTextContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .msgCloseIcon {
     width: 28px;
     height: 28px;
