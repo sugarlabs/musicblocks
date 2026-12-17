@@ -1104,7 +1104,7 @@ describe("JSGenerate Class", () => {
                 name: "namedcalcArg",
                 privateData: "computeVal",
                 connections: [2, 6],
-                protoblock: { style: "argclamparg", args: 1 }
+                protoblock: { style: "argclamp", args: 1 }
             },
             5: { name: "number", value: 30, connections: [2], protoblock: { style: "value" } },
             6: { name: "number", value: 20, connections: [4], protoblock: { style: "value" } }
