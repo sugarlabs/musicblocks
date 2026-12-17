@@ -102,8 +102,8 @@ describe("SamplerPitch", () => {
         Object.assign(widget, { pitchCenter: -1, accidentalCenter: 2, octaveCenter: 4 });
         expect(widget._calculateFrequency()).toBe(261);
         Object.assign(widget, { pitchCenter: 99, accidentalCenter: NaN, octaveCenter: Infinity });
-        expect(Number.isFinite(widget._calculateFrequency(0))).toBe(true);
-        expect(Number.isFinite(widget._calculateFrequency(NaN))).toBe(true);
+        expect(widget._calculateFrequency(0)).toBe(16);
+        expect(widget._calculateFrequency(NaN)).toBe(16);
     });
 
     test("_parseSamplePitch reads the pitch, accidental and octave back", () => {
@@ -122,6 +122,28 @@ describe("SamplerPitch", () => {
         expect(widget.octaveCenter).toBe(4);
         expect(widget._calculateFrequency()).toBe(440);
     });
+
+    test("_calculateFrequency converts numeric-string octaveCenter and falls back on invalid strings", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: "4" });
+        expect(widget._calculateFrequency()).toBe(440);
+
+        Object.assign(widget, { pitchCenter: 0, accidentalCenter: 2 });
+        for (const bad of ["", "   ", "abc"]) {
+            widget.octaveCenter = bad;
+            expect(widget._calculateFrequency()).toBe(16);
+        }
+    });
+
+    test.each(["", "   ", "abc"])(
+        "_parseSamplePitch handles non-numeric sampleOctave %p without NaN frequency",
+        badOctave => {
+            const widget = makeWidget();
+            Object.assign(widget, { samplePitch: "do", sampleOctave: badOctave });
+            widget._parseSamplePitch();
+            expect(widget._calculateFrequency()).toBe(16);
+        }
+    );
 
     test("_updateSamplePitchValues and getPitchName write the chosen pitch", () => {
         const widget = makeWidget();
