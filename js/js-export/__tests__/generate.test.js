@@ -997,6 +997,93 @@ describe("JSGenerate Class", () => {
         expect(tree[1][0]).toBe("do");
     });
 
+    test("should preserve all arguments on expanded nameddoArg and zero-arg nameddoArg blocks", () => {
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "nameddoArg",
+                privateData: "drawStep",
+                // Default shared protoblock keeps args: 1 even after user adds extra arg slots
+                connections: [1, 3, 4, 5, 6],
+                protoblock: { style: "argclamp", args: 1 }
+            },
+            3: { name: "number", value: 10, connections: [2], protoblock: { style: "value" } },
+            4: { name: "number", value: 20, connections: [2], protoblock: { style: "value" } },
+            5: { name: "number", value: 30, connections: [2], protoblock: { style: "value" } },
+            6: {
+                name: "nameddoArg",
+                privateData: "noArgs",
+                // 0 argument slots: [parent, nextFlow]
+                connections: [2, 7],
+                protoblock: { style: "argclamp", args: 1 }
+            },
+            7: {
+                name: "forward",
+                connections: [6, 8, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            8: { name: "number", value: 40, connections: [7], protoblock: { style: "value" } }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.startTrees[0]).toEqual([
+            ["nameddoArg_drawStep", [10, 20, 30], null],
+            ["nameddoArg_noArgs", null, null],
+            ["forward", [40], null]
+        ]);
+    });
+
+    test("should export doArg with a text action name and multiple arguments", () => {
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "doArg",
+                connections: [1, 3, 4, 5, 6],
+                protoblock: { style: "argclamp", args: 2 }
+            },
+            3: {
+                name: "text",
+                value: "moveAndTurn",
+                connections: [2],
+                protoblock: { style: "value" }
+            },
+            4: { name: "number", value: 50, connections: [2], protoblock: { style: "value" } },
+            5: { name: "number", value: 90, connections: [2], protoblock: { style: "value" } },
+            6: {
+                name: "doArg",
+                connections: [2, 7, 8, null],
+                protoblock: { style: "argclamp", args: 2 }
+            },
+            7: {
+                name: "namedbox",
+                privateData: "dynamicAct",
+                connections: [6],
+                protoblock: { style: "value" }
+            },
+            8: { name: "number", value: 15, connections: [6], protoblock: { style: "value" } }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        expect(JSGenerate.startTrees[0]).toEqual([
+            ["nameddoArg_moveAndTurn", [50, 90], null],
+            ["doArg", ["box_dynamicAct", 15], null]
+        ]);
+    });
+
     test("should warn when clamp block flows left", () => {
         globalActivity.blocks.stackList = [1];
         globalActivity.blocks.blockList = {
