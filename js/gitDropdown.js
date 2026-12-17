@@ -208,6 +208,19 @@ class GitDropdownUI {
     }
 
     /**
+     * Resolves the secure targetOrigin for postMessage communication with the
+     * Planet iframe, restricting message delivery to the same origin to avoid
+     * leaking bearer keys or sensitive project state across origins.
+     *
+     * @returns {string}
+     */
+    _getTargetOrigin() {
+        return window.location.origin && window.location.origin !== "null"
+            ? window.location.origin
+            : "*";
+    }
+
+    /**
      * Returns a promise that resolves with the first matching postMessage
      * from the planet iframe, or rejects after a timeout.
      *
@@ -437,7 +450,7 @@ class GitDropdownUI {
                     tags: [],
                     projectId
                 },
-                "*"
+                this._getTargetOrigin()
             );
 
             try {
@@ -554,7 +567,7 @@ class GitDropdownUI {
                         displayName: displayName,
                         description: description
                     },
-                    "*"
+                    this._getTargetOrigin()
                 );
             }
 
@@ -594,7 +607,7 @@ class GitDropdownUI {
                         tags: [],
                         projectId
                     },
-                    "*"
+                    this._getTargetOrigin()
                 );
                 try {
                     const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
@@ -775,7 +788,7 @@ class GitDropdownUI {
                 projectData,
                 commitMessage
             },
-            "*"
+            this._getTargetOrigin()
         );
 
         try {
@@ -841,7 +854,10 @@ class GitDropdownUI {
         const planetIframe = document.getElementById("planet-iframe");
         if (planetIframe && planetIframe.contentWindow) {
             try {
-                planetIframe.contentWindow.postMessage({ type: "MB_GET_LOCAL_HISTORY" }, "*");
+                planetIframe.contentWindow.postMessage(
+                    { type: "MB_GET_LOCAL_HISTORY" },
+                    this._getTargetOrigin()
+                );
                 const result = await this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
                 if (result.data && result.data.length > 0) {
                     // Only include pending (not-yet-synced) drafts — synced ones are
@@ -865,7 +881,10 @@ class GitDropdownUI {
             // If the live fetch failed, also grab cached synced commits as fallback
             if (isOfflineHistory) {
                 try {
-                    planetIframe.contentWindow.postMessage({ type: "MB_GET_LOCAL_HISTORY" }, "*");
+                    planetIframe.contentWindow.postMessage(
+                        { type: "MB_GET_LOCAL_HISTORY" },
+                        this._getTargetOrigin()
+                    );
                     const result2 = await this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
                     if (result2.data && result2.data.length > 0) {
                         liveCommits = result2.data
@@ -1574,7 +1593,7 @@ class GitDropdownUI {
                     if (planetIframe && planetIframe.contentWindow) {
                         planetIframe.contentWindow.postMessage(
                             { type: "MB_GET_LOCAL_HISTORY" },
-                            "*"
+                            this._getTargetOrigin()
                         );
                         const result = await this._waitForMessage("MB_LOCAL_HISTORY_RESULT", 5000);
                         const match = (result.data || []).find(

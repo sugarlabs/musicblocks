@@ -400,12 +400,12 @@ describe("OfflineCommitManager", () => {
                     repoName: "Offline-Song-abcdef12",
                     hashedKey: "real-secret-key-123"
                 },
-                "*"
+                window.location.origin
             );
 
             expect(window.parent.postMessage).toHaveBeenCalledWith(
                 { type: "MB_SYNC_COMPLETE", synced: 2 },
-                "*"
+                window.location.origin
             );
         });
 
@@ -442,7 +442,45 @@ describe("OfflineCommitManager", () => {
             expect(server.editProject).not.toHaveBeenCalled();
             expect(window.parent.postMessage).not.toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_SYNC_COMPLETE" }),
-                "*"
+                window.location.origin
+            );
+        });
+
+        test("never posts MB_GIT_STATE or credentials with wildcard targetOrigin", async () => {
+            storage.data.Projects.p_off = {
+                ProjectName: "Offline Song",
+                ProjectData: {},
+                commitDrafts: [],
+                pendingRepoCreation: {
+                    status: "pending",
+                    projectName: "Offline Song",
+                    repoName: "Offline-Song-abcdef12"
+                },
+                GitRepoData: {
+                    repoName: "Offline-Song-abcdef12",
+                    hashedKey: ""
+                }
+            };
+            server.addProject.mockImplementation((payloadStr, cb) => {
+                cb({
+                    success: true,
+                    repository: "Offline-Song-abcdef12",
+                    key: "real-secret-key-123"
+                });
+            });
+            server.getCommitHistory.mockImplementation((repo, cb) => {
+                cb({ success: true, data: [] });
+            });
+
+            await manager._onOnline();
+
+            expect(window.parent.postMessage).not.toHaveBeenCalledWith(expect.anything(), "*");
+            expect(window.parent.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: "MB_GIT_STATE",
+                    hashedKey: "real-secret-key-123"
+                }),
+                window.location.origin
             );
         });
     });

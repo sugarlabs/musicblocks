@@ -276,9 +276,15 @@ class OfflineCommitManager {
 
         // Notify parent window so toolbar shows the confirmed repo + key
         try {
+            const targetOrigin =
+                typeof window !== "undefined" &&
+                window.location.origin &&
+                window.location.origin !== "null"
+                    ? window.location.origin
+                    : "*";
             window.parent?.postMessage(
                 { type: "MB_GIT_STATE", repoName: actualRepoName, hashedKey: realKey },
-                "*"
+                targetOrigin
             );
         } catch (_) {
             /* cross-origin guard */
@@ -378,9 +384,15 @@ class OfflineCommitManager {
             // can auto-refresh and remove "Sync Pending" badges from synced commits.
             if (syncedCount > 0) {
                 try {
+                    const targetOrigin =
+                        typeof window !== "undefined" &&
+                        window.location.origin &&
+                        window.location.origin !== "null"
+                            ? window.location.origin
+                            : "*";
                     window.parent?.postMessage(
                         { type: "MB_SYNC_COMPLETE", synced: syncedCount },
-                        "*"
+                        targetOrigin
                     );
                 } catch (_) {
                     /* cross-origin guard */

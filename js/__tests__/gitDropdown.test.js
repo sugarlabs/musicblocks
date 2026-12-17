@@ -284,7 +284,19 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     hashedKey: "secret-key-123",
                     displayName: "My Track"
                 }),
+                window.location.origin
+            );
+        });
+
+        test("never posts repository state or credentials with wildcard targetOrigin", async () => {
+            await gitDropdown._doCreate("secure-track", "Secure Track", "Description");
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.anything(),
                 "*"
+            );
+            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_CREATED" }),
+                window.location.origin
             );
         });
 
@@ -301,7 +313,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     projectName: "Offline Track",
                     thumbnail: "data:image/png;base64,abc"
                 }),
-                "*"
+                window.location.origin
             );
 
             expect(localStorage.getItem("mbGitRepoName")).toBe("offline-track-456");
@@ -319,7 +331,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     type: "MB_OFFLINE_CREATE",
                     thumbnail: "data:image/png;base64,abc"
                 }),
-                "*"
+                window.location.origin
             );
         });
 
@@ -578,7 +590,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                     repoName: "my-repo",
                     commitMessage: "Offline snapshot 1"
                 }),
-                "*"
+                window.location.origin
             );
         });
     });
@@ -667,7 +679,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_GIT_CREATED", projectId: "guitar" }),
-                "*"
+                window.location.origin
             );
         });
 
@@ -679,7 +691,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_OFFLINE_CREATE", projectId: "guitar" }),
-                "*"
+                window.location.origin
             );
         });
 
@@ -692,7 +704,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_OFFLINE_COMMIT", projectId: "guitar" }),
-                "*"
+                window.location.origin
             );
         });
 
@@ -705,7 +717,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_GIT_CREATED", projectId: "guitar" }),
-                "*"
+                window.location.origin
             );
         });
 
@@ -721,7 +733,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({ type: "MB_OFFLINE_COMMIT", projectId: "guitar" }),
-                "*"
+                window.location.origin
             );
         });
 

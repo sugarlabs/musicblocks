@@ -109,6 +109,12 @@ class Planet {
      *
      * @param {string} id - ProjectStorage project ID
      */
+    _getTargetOrigin() {
+        return window.location.origin && window.location.origin !== "null"
+            ? window.location.origin
+            : "*";
+    }
+
     _postGitState(id) {
         try {
             const project = this.ProjectStorage.data.Projects[id];
@@ -130,7 +136,7 @@ class Planet {
                     // rather than the sanitised repo slug.
                     projectName: project ? project.ProjectName || "" : ""
                 },
-                "*"
+                this._getTargetOrigin()
             );
         } catch (e) {
             console.debug("[Planet] Could not post git state:", e);
@@ -213,7 +219,7 @@ class Planet {
             // Tell the parent window (gitDropdown) that git state is being cleared
             // so it can reset its repo/key tracking and prefetch cache immediately.
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, this._getTargetOrigin());
             } catch (e) {
                 /* ignore cross-origin */
             }
@@ -326,7 +332,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_ID"
                         },
-                        "*"
+                        this._getTargetOrigin()
                     );
                     return;
                 }
@@ -340,7 +346,7 @@ class Planet {
                         try {
                             e.source?.postMessage(
                                 { type: "MB_OFFLINE_COMMIT_RESULT", ...result },
-                                "*"
+                                this._getTargetOrigin()
                             );
                         } catch (_) {
                             /* cross-origin guard */
@@ -364,7 +370,7 @@ class Planet {
                             success: false,
                             error: "NO_PROJECT_OR_MANAGER"
                         },
-                        "*"
+                        this._getTargetOrigin()
                     );
                     return;
                 }
@@ -389,11 +395,14 @@ class Planet {
                         this._postGitState(id);
                         if (this.LocalPlanet) this.LocalPlanet.updateProjects();
                     }
-                    e.source?.postMessage({ type: "MB_OFFLINE_CREATE_RESULT", ...result }, "*");
+                    e.source?.postMessage(
+                        { type: "MB_OFFLINE_CREATE_RESULT", ...result },
+                        this._getTargetOrigin()
+                    );
                 } catch (err) {
                     e.source?.postMessage(
                         { type: "MB_OFFLINE_CREATE_RESULT", success: false, error: String(err) },
-                        "*"
+                        this._getTargetOrigin()
                     );
                 }
                 return;
@@ -412,7 +421,7 @@ class Planet {
                             data: [],
                             isOffline: true
                         },
-                        "*"
+                        this._getTargetOrigin()
                     );
                     return;
                 }
@@ -424,7 +433,7 @@ class Planet {
                         data: history,
                         isOffline: true
                     },
-                    "*"
+                    this._getTargetOrigin()
                 );
                 return;
             }
@@ -455,7 +464,7 @@ class Planet {
 
         if (projectMissing) {
             try {
-                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, "*");
+                window.parent.postMessage({ type: "MB_NEW_PROJECT" }, this._getTargetOrigin());
             } catch (e) {
                 /* ignore cross-origin */
             }
