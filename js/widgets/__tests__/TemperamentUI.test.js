@@ -14,6 +14,8 @@
  * MA 02110-1335 USA.
  */
 
+const fs = require("fs");
+const path = require("path");
 const ManagedTimer = require("../../utils/ManagedTimer");
 global.ManagedTimer = ManagedTimer;
 
@@ -22,6 +24,16 @@ const TemperamentWidget = require("../temperament");
 
 describe("TemperamentUI module", () => {
     let mockTW;
+    const styles = document.createElement("style");
+    beforeAll(() => {
+        styles.textContent = fs.readFileSync(
+            path.resolve(__dirname, "../../../css/activities.css"),
+            "utf8"
+        );
+        document.head.appendChild(styles);
+    });
+    afterAll(() => styles.remove());
+
     let capturedWheelnavInstances = [];
 
     const createMockElement = id => ({
@@ -622,36 +634,35 @@ describe("TemperamentUI module", () => {
             spyEqualEdit.mockRestore();
         });
 
-        test("equalEdit divAppend click and mouseover handlers work", () => {
+        test("equalEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.equalEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
         test("equalEdit builds a preview/done pair offset by -80px", () => {
             TemperamentUI.equalEdit(mockTW);
 
             const divAppend = document.getElementById("divAppend");
-            expect(divAppend.style.marginLeft).toBe("-80px");
-            expect(divAppend.style.height).toBe("32px");
-            expect(divAppend.style.marginTop).toBe("40px");
+            expect(getComputedStyle(divAppend).marginLeft).toBe("-80px");
+            expect(getComputedStyle(divAppend).height).toBe("32px");
+            expect(getComputedStyle(divAppend).marginTop).toBe("40px");
 
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
 
             expect(previewBtn).not.toBeNull();
             expect(previewBtn.textContent).toBe("preview");
-            expect(previewBtn.style.marginLeft).toBe("3px");
-            expect(previewBtn.style.width).toBe("215px");
-            expect(previewBtn.style.height).toBe("30px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("3px");
+            expect(getComputedStyle(previewBtn).width).toBe("215px");
+            expect(getComputedStyle(previewBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(previewBtn.style.backgroundColor);
 
             expect(doneBtn).not.toBeNull();
             expect(doneBtn.textContent).toBe("done");
-            expect(doneBtn.style.marginRight).toBe("3px");
-            expect(doneBtn.style.width).toBe("205px");
-            expect(doneBtn.style.height).toBe("30px");
+            expect(getComputedStyle(doneBtn).marginRight).toBe("3px");
+            expect(getComputedStyle(doneBtn).width).toBe("205px");
+            expect(getComputedStyle(doneBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(doneBtn.style.backgroundColor);
 
             const children = Array.from(divAppend.children);
@@ -680,7 +691,7 @@ describe("TemperamentUI module", () => {
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
             expect(previewBtn.textContent).toBe("back");
-            expect(previewBtn.style.marginLeft).toBe("80px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("80px");
             expect(doneBtn.textContent).toBe("done");
 
             spyMainWheel.mockRestore();
@@ -744,36 +755,35 @@ describe("TemperamentUI module", () => {
     });
 
     describe("ratioEdit calculations and callbacks", () => {
-        test("ratioEdit divAppend mouseover sets pointer cursor", () => {
+        test("ratioEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.ratioEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
         test("ratioEdit builds a preview/done pair offset by -100px", () => {
             TemperamentUI.ratioEdit(mockTW);
 
             const divAppend = document.getElementById("divAppend");
-            expect(divAppend.style.marginLeft).toBe("-100px");
-            expect(divAppend.style.height).toBe("32px");
-            expect(divAppend.style.marginTop).toBe("40px");
+            expect(getComputedStyle(divAppend).marginLeft).toBe("-100px");
+            expect(getComputedStyle(divAppend).height).toBe("32px");
+            expect(getComputedStyle(divAppend).marginTop).toBe("40px");
 
             const previewBtn = document.getElementById("preview");
             const doneBtn = document.getElementById("done_");
 
             expect(previewBtn).not.toBeNull();
             expect(previewBtn.textContent).toBe("preview");
-            expect(previewBtn.style.marginLeft).toBe("3px");
-            expect(previewBtn.style.width).toBe("215px");
-            expect(previewBtn.style.height).toBe("30px");
+            expect(getComputedStyle(previewBtn).marginLeft).toBe("3px");
+            expect(getComputedStyle(previewBtn).width).toBe("215px");
+            expect(getComputedStyle(previewBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(previewBtn.style.backgroundColor);
 
             expect(doneBtn).not.toBeNull();
             expect(doneBtn.textContent).toBe("done");
-            expect(doneBtn.style.marginRight).toBe("3px");
-            expect(doneBtn.style.width).toBe("205px");
-            expect(doneBtn.style.height).toBe("30px");
+            expect(getComputedStyle(doneBtn).marginRight).toBe("3px");
+            expect(getComputedStyle(doneBtn).width).toBe("205px");
+            expect(getComputedStyle(doneBtn).height).toBe("30px");
             expect(["#e0e0e0", "rgb(224, 224, 224)"]).toContain(doneBtn.style.backgroundColor);
 
             const children = Array.from(divAppend.children);
@@ -993,6 +1003,7 @@ describe("TemperamentUI module", () => {
 
             const slider = document.getElementById("frequencySlider");
             expect(slider).not.toBeNull();
+            expect(getComputedStyle(document.getElementById("noteInfo1")).width).toBe("180px");
 
             slider.oninput();
             expect(spyRefresh).toHaveBeenCalled();
@@ -1079,11 +1090,10 @@ describe("TemperamentUI module", () => {
             spyInner.mockRestore();
         });
 
-        test("arbitraryEdit divAppend mouseover sets pointer cursor", () => {
+        test("arbitraryEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.arbitraryEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
     });
 
@@ -1149,11 +1159,10 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("octaveSpaceEdit divAppend mouseover sets pointer cursor", () => {
+        test("octaveSpaceEdit divAppend uses the pointer cursor", () => {
             TemperamentUI.octaveSpaceEdit(mockTW);
             const divAppend = document.getElementById("divAppend");
-            divAppend.onmouseover();
-            expect(divAppend.style.cursor).toBe("pointer");
+            expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
         test("octaveSpaceEdit null-guard: safely handles missing startNote input element", () => {
