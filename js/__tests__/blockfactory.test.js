@@ -208,6 +208,22 @@ describe("SVG Class", () => {
             expect(svgString).toContain("</svg>");
         });
 
+        it("should increase boolean output height when bottom expansion is applied", () => {
+            const getBooleanOutputHeight = (expandY2, notnot) => {
+                const blockSvg = new SVG();
+                blockSvg.setExpand(60, 0, 0, expandY2);
+                blockSvg.booleanNot(notnot);
+                return blockSvg.getHeight();
+            };
+
+            for (const notnot of [false, true]) {
+                const heightWithoutExpansion = getBooleanOutputHeight(0, notnot);
+                const heightWithExpansion = getBooleanOutputHeight(4, notnot);
+
+                expect(heightWithExpansion).toBe(heightWithoutExpansion + 4);
+            }
+        });
+
         it("should generate boolean compare block SVG", () => {
             const svgString = svg.booleanCompare();
             expect(svgString).toContain("<svg");
