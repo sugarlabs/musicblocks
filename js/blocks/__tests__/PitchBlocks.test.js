@@ -1509,6 +1509,45 @@ describe("setupPitchBlocks", () => {
                     0,
                     10
                 );
+
+                // A degree on the tonic's letter goes by its accidental: degree 7 of
+                // D chinese is D♭5 (just below D5), and 0 is D♭4 (just below D4).
+                tur.singer.keySignature = "D chinese";
+                global.keySignatureToMode.mockImplementationOnce(() => ["D", "chinese"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("Db");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Db",
+                    5,
+                    0,
+                    0,
+                    10
+                );
+                global.keySignatureToMode.mockImplementationOnce(() => ["D", "chinese"]);
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "0" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "Db",
+                    4,
+                    0,
+                    0,
+                    10
+                );
+
+                // Degree 7 of C♯ algerian is C5, above C♯4.
+                tur.singer.keySignature = "C# algerian";
+                global.keySignatureToMode.mockImplementationOnce(() => ["C#", "algerian"]);
+                global.scaleDegreeToPitchMapping.mockReturnValue("C");
+                activity.blocks.blockList[20] = { name: "scaledegree2", value: "7" };
+                block.flow(["1", 4], logo, 0, 10);
+                expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                    "C",
+                    5,
+                    0,
+                    0,
+                    10
+                );
             } finally {
                 tur.singer.keySignature = origKey;
                 global.scaleDegreeToPitchMapping.mockReturnValue("C");

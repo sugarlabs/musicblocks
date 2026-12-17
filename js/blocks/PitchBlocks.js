@@ -2181,17 +2181,30 @@ function setupPitchBlocks(activity) {
                     // pitch of C5). Comparing semitones instead moved A♭ up an octave,
                     // and E♯, B♯, C♭, F♭ and double accidentals, which are not in
                     // NOTESSHARP or NOTESFLAT, were all counted as crossing B.
+                    //
+                    // A degree other than 1 can share the tonic's letter (degree 7 is D♭
+                    // in D chinese and C in C♯ algerian). Then the accidentals decide:
+                    // D♭ is below D, so it is the D♭ just under the next D. Degree 1
+                    // itself, even when altered (1♭), stays with the tonic's octave.
+                    const accidentals = name => {
+                        let offset = 0;
+                        for (const ch of String(name).slice(1)) {
+                            if (ch === SHARP || ch === "#") offset += 1;
+                            else if (ch === FLAT || ch === "b") offset -= 1;
+                            else if (ch === DOUBLESHARP) offset += 2;
+                            else if (ch === DOUBLEFLAT) offset -= 2;
+                        }
+                        return offset;
+                    };
                     const refLetter = NOTENAMES.indexOf(obj[0].charAt(0).toUpperCase());
                     const noteLetter = NOTENAMES.indexOf(note.charAt(0).toUpperCase());
+                    let order = noteLetter - refLetter;
+                    if (order === 0 && sd !== 1) {
+                        order = accidentals(note) - accidentals(obj[0]);
+                    }
 
                     /** calculates changes in octave when crossing B */
-                    const deltaSemi = isNegativeArg
-                        ? noteLetter > refLetter
-                            ? 1
-                            : 0
-                        : noteLetter < refLetter
-                          ? 1
-                          : 0;
+                    const deltaSemi = isNegativeArg ? (order > 0 ? 1 : 0) : order < 0 ? 1 : 0;
 
                     octave =
                         (isNegativeArg ? -1 : 1) * (deltaOctave + deltaSemi) +
