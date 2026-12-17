@@ -213,6 +213,43 @@ jobs:
                         return bestIso;
                       }
 
+                      async function isVerifiedSameShaPush(owner, repo, prNumber, prSha, existing, runCreatedAt) {
+                        const evRes = await loadIssueEvents(owner, repo, prNumber);
+                        if (!evRes.ok) return false;
+
+                        const prevMs = parseTime(existing && existing.pushedAt);
+                        let latestReopenedMs = null;
+                        for (const ev of evRes.events) {
+                          if (!ev || ev.event !== "reopened") continue;
+                          const evMs = parseTime(ev.created_at);
+                          if (evMs === null || (prevMs !== null && evMs <= prevMs)) continue;
+                          if (latestReopenedMs === null || evMs > latestReopenedMs) {
+                            latestReopenedMs = evMs;
+                          }
+                        }
+
+                        const humanForcePush = latestHumanForcePushFromEvents(evRes.events, prevMs);
+                        if (humanForcePush && humanForcePush.commitId === prSha) {
+                          const fpMs = parseTime(humanForcePush.pushedAt);
+                          if (latestReopenedMs === null || (fpMs !== null && fpMs > latestReopenedMs)) {
+                            return true;
+                          }
+                        }
+
+                        const runMs = parseTime(runCreatedAt);
+                        const hasRecordedRunId = Number.isFinite(existing && existing.workflowRunId);
+                        if (
+                          !hasRecordedRunId &&
+                          latestReopenedMs === null &&
+                          prevMs !== null &&
+                          runMs !== null &&
+                          Math.abs(runMs - prevMs) <= 5 * 60 * 1000
+                        ) {
+                          return true;
+                        }
+                        return false;
+                      }
+
                       function applyObservedBotHead(state, key, pr, prHeadSha, existing, botForcePushInfo) {
                         const humanForcePush = botForcePushInfo && botForcePushInfo.humanForcePush;
                         if (humanForcePush && (!existing || newerPush(existing, humanForcePush.pushedAt))) {
@@ -795,16 +832,32 @@ jobs:
                             }
 
                             const prSha = eventSha;
-                            if (
-                              context.eventName === "workflow_run" &&
-                              state[key] &&
-                              ((workflowRunId !== null && state[key].workflowRunId === workflowRunId) ||
+                            if (context.eventName === "workflow_run" && state[key]) {
+                              if (
+                                (workflowRunId !== null && state[key].workflowRunId === workflowRunId) ||
                                 (prSha &&
                                   state[key].sha === prSha &&
                                   workflowRunAttempt !== null &&
-                                  workflowRunAttempt > 1))
-                            ) {
-                              continue;
+                                  workflowRunAttempt > 1)
+                              ) {
+                                continue;
+                              }
+                              if (prSha && state[key].sha === prSha) {
+                                const verifiedBounce = await isVerifiedSameShaPush(
+                                  owner,
+                                  repo,
+                                  pr.number,
+                                  prSha,
+                                  state[key],
+                                  pushedAt
+                                );
+                                if (!verifiedBounce) {
+                                  core.info(
+                                    `Ignoring unchanged-head workflow_run for PR #${pr.number} (${prSha}).`
+                                  );
+                                  continue;
+                                }
+                              }
                             }
                             if (!newerPush(state[key], pushedAt)) continue;
                             state[key] = pushRecord(pr, pushedAt, actor, prSha, workflowRunId);

@@ -2457,7 +2457,8 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         };
 
         const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
-        const makeWorkflowRunGithub = () => ({
+        const makeWorkflowRunGithub = (events = []) => ({
+            paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
             rest: {
                 pulls: { get: jest.fn().mockResolvedValue({ data: pr }) },
                 git: { getRef: jest.fn().mockResolvedValue({ data: { object: { sha: "ref" } } }) },
@@ -2466,7 +2467,8 @@ describe("track-pr-push.yml reconciliation regressions", () => {
                         data: { content: encodeJsonContent(state), sha: "state-file-sha" }
                     }),
                     createOrUpdateFileContents
-                }
+                },
+                issues: { listEvents: jest.fn().mockResolvedValue(events) }
             }
         });
 
@@ -2492,9 +2494,44 @@ describe("track-pr-push.yml reconciliation regressions", () => {
         });
         expect(createOrUpdateFileContents).not.toHaveBeenCalled();
 
+        // Unchanged-head reopen (reopened event, no force-push back to sha-h1) is ignored.
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github: makeWorkflowRunGithub([
+                {
+                    event: "reopened",
+                    actor: { login: "alice", type: "User" },
+                    created_at: bounceRunAt
+                }
+            ]),
+            context: {
+                eventName: "workflow_run",
+                actor: "alice",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {
+                    sender: { login: "alice", type: "User" },
+                    workflow_run: {
+                        id: 207,
+                        run_attempt: 1,
+                        event: "pull_request",
+                        head_sha: "sha-h1",
+                        created_at: bounceRunAt,
+                        pull_requests: [{ number: 618 }]
+                    }
+                }
+            }
+        });
+        expect(createOrUpdateFileContents).not.toHaveBeenCalled();
+
         // Fresh CI run (run_attempt: 1, new id) after bouncing H1 -> H2 -> H1 updates pushedAt.
         await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
-            github: makeWorkflowRunGithub(),
+            github: makeWorkflowRunGithub([
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "alice", type: "User" },
+                    commit_id: "sha-h1",
+                    created_at: bounceRunAt
+                }
+            ]),
             context: {
                 eventName: "workflow_run",
                 actor: "alice",
