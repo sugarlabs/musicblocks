@@ -686,5 +686,46 @@ describe("FocusCycleManager module", () => {
 
             manager.dispose();
         });
+
+        test("skips disabled, aria-disabled, and tabindex=-1 canvas controls during Tab and Shift+Tab", () => {
+            mountChrome();
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+
+            const makeBtn = id => {
+                const btn = document.createElement("button");
+                btn.id = id;
+                btn.className = "tooltipped";
+                Object.defineProperty(btn, "offsetWidth", { value: 32, configurable: true });
+                bottom.appendChild(btn);
+                return btn;
+            };
+
+            const first = makeBtn("ctrl-first");
+            const disabledBtn = makeBtn("ctrl-disabled");
+            disabledBtn.disabled = true;
+            const ariaDisabledBtn = makeBtn("ctrl-aria-disabled");
+            ariaDisabledBtn.setAttribute("aria-disabled", "true");
+            const negTabBtn = makeBtn("ctrl-neg-tab");
+            negTabBtn.setAttribute("tabindex", "-1");
+            const last = makeBtn("ctrl-last");
+            document.body.appendChild(bottom);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+
+            pressTab(false); // workspace -> toolbar
+            pressTab(false); // toolbar -> palette
+            pressTab(false); // palette -> controls (first)
+            expect(document.activeElement).toBe(first);
+
+            pressTab(false); // skips disabled, aria-disabled, tabindex=-1 -> last
+            expect(document.activeElement).toBe(last);
+
+            pressTab(true); // Shift+Tab skips disabled controls back -> first
+            expect(document.activeElement).toBe(first);
+
+            manager.dispose();
+        });
     });
 });

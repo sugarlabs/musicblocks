@@ -153,8 +153,19 @@ class FocusCycleManager {
         );
     }
 
+    _isFocusableControl(control) {
+        if (!this._visible(control)) return false;
+        if (control.disabled) return false;
+        if (typeof control.hasAttribute === "function") {
+            if (control.hasAttribute("disabled")) return false;
+            if (control.getAttribute("aria-disabled") === "true") return false;
+            if (control.getAttribute("tabindex") === "-1") return false;
+        }
+        return true;
+    }
+
     _visibleControls() {
-        return this._controlElements().filter(control => this._visible(control));
+        return this._controlElements().filter(control => this._isFocusableControl(control));
     }
 
     _availableZones() {
