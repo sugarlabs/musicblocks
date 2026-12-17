@@ -951,30 +951,31 @@ describe("KeyboardController", () => {
         });
     });
 
-    describe("block search shortcut (Ctrl+F / Cmd+F)", () => {
-        const KEYCODE_F = 70;
+    describe.each([
+        ["Ctrl+F", "ctrlKey"],
+        ["Cmd+F", "metaKey"]
+    ])("block search shortcut (%s)", (_shortcut, modifier) => {
+        let activity, controller;
 
-        it("opens the search widget on Ctrl+F and Cmd+F when keys are enabled", () => {
-            for (const modifier of ["ctrlKey", "metaKey"]) {
-                const activity = makeActivity();
-                activity.searchController = { showSearchWidget: jest.fn() };
-                const controller = createController(activity);
-                const event = makeEvent({ keyCode: KEYCODE_F, [modifier]: true });
-
-                controller.__keyPressed(event);
-
-                expect(event.preventDefault).toHaveBeenCalledTimes(1);
-                expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
-            }
-        });
-
-        it("focuses the search input instead of toggling when searchWidget is already visible", () => {
-            const activity = makeActivity();
-            activity.searchWidget.style.visibility = "visible";
+        beforeEach(() => {
+            activity = makeActivity();
             activity.searchWidget.focus = jest.fn();
             activity.searchController = { showSearchWidget: jest.fn() };
-            const controller = createController(activity);
-            const event = makeEvent({ keyCode: KEYCODE_F, ctrlKey: true });
+            controller = createController(activity);
+        });
+
+        it("opens Block Search when it is hidden", () => {
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
+
+            controller.__keyPressed(event);
+
+            expect(event.preventDefault).toHaveBeenCalledTimes(1);
+            expect(activity.searchController.showSearchWidget).toHaveBeenCalledTimes(1);
+        });
+
+        it("focuses Block Search when it is visible", () => {
+            activity.searchWidget.style.visibility = "visible";
+            const event = makeEvent({ keyCode: 70, [modifier]: true });
 
             controller.__keyPressed(event);
 
@@ -983,26 +984,55 @@ describe("KeyboardController", () => {
             expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
         });
 
-        it("ignores Ctrl+F when disableKeys is active or a widget window is open", () => {
-            const activity = makeActivity();
-            activity.isInputON = true;
-            activity.searchController = { showSearchWidget: jest.fn() };
-            const controller = createController(activity);
-            const inputEvent = makeEvent({ keyCode: KEYCODE_F, ctrlKey: true });
+        describe.each(["hidden", "visible"])("when Block Search is %s", visibility => {
+            it.each([
+                [
+                    "Alt is held",
+                    event => {
+                        event.altKey = true;
+                    }
+                ],
+                [
+                    "Shift is held",
+                    event => {
+                        event.shiftKey = true;
+                    }
+                ],
+                [
+                    "the keyboard is disabled",
+                    () => {
+                        activity.keyboardEnableFlag = false;
+                    }
+                ],
+                [
+                    "a modal is visible",
+                    () => {
+                        elementRegistry.lilypondModal.style.display = "block";
+                    }
+                ],
+                [
+                    "a text input is active",
+                    () => {
+                        activity.isInputON = true;
+                    }
+                ],
+                [
+                    "a widget window is open",
+                    () => {
+                        window.widgetWindows.openWindows = { tempo: true };
+                    }
+                ]
+            ])("leaves browser find available when %s", (_condition, setUp) => {
+                activity.searchWidget.style.visibility = visibility;
+                const event = makeEvent({ keyCode: 70, [modifier]: true });
+                setUp(event);
 
-            controller.__keyPressed(inputEvent);
+                controller.__keyPressed(event);
 
-            expect(inputEvent.preventDefault).not.toHaveBeenCalled();
-            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
-
-            activity.isInputON = false;
-            global.window.widgetWindows.openWindows = { tempo: true };
-            const widgetEvent = makeEvent({ keyCode: KEYCODE_F, metaKey: true });
-
-            controller.__keyPressed(widgetEvent);
-
-            expect(widgetEvent.preventDefault).not.toHaveBeenCalled();
-            expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+                expect(event.preventDefault).not.toHaveBeenCalled();
+                expect(activity.searchController.showSearchWidget).not.toHaveBeenCalled();
+                expect(activity.searchWidget.focus).not.toHaveBeenCalled();
+            });
         });
     });
 });

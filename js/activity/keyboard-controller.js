@@ -204,9 +204,9 @@ class KeyboardController {
         const planetIframe = document.getElementById("planet-iframe");
         const pasteEl = activity.paste;
         const wheelDiv = document.getElementById("wheelDiv");
-        const disableKeys =
+        const searchVisible = activity.searchWidget.style.visibility === "visible";
+        const disableWorkspaceKeys =
             lilypondModal.style.display === "block" ||
-            activity.searchWidget.style.visibility === "visible" ||
             activity.helpfulSearchWidget.style.visibility === "visible" ||
             activity.isInputON ||
             samplerPrompt ||
@@ -214,6 +214,7 @@ class KeyboardController {
             pasteEl.style.visibility === "visible" ||
             wheelDiv.style.display === "" ||
             activity.turtles.running();
+        const disableKeys = searchVisible || disableWorkspaceKeys;
         activity.inTempoWidget = this._isWidgetOpen("tempo");
         if (event.keyCode === RETURN) {
             if (activity.isInputON) return;
@@ -298,18 +299,11 @@ class KeyboardController {
             !event.shiftKey &&
             event.keyCode === F
         ) {
-            if (
-                activity.searchWidget &&
-                activity.searchWidget.style &&
-                activity.searchWidget.style.visibility === "visible"
-            ) {
+            if (!disableWorkspaceKeys && !this._hasOpenWidget()) {
                 event.preventDefault();
-                if (typeof activity.searchWidget.focus === "function") {
+                if (searchVisible) {
                     activity.searchWidget.focus();
-                }
-            } else if (!disableKeys && !this._hasOpenWidget()) {
-                event.preventDefault();
-                if (
+                } else if (
                     activity.searchController &&
                     typeof activity.searchController.showSearchWidget === "function"
                 ) {
