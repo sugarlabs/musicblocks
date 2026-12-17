@@ -48,6 +48,12 @@ const SamplerPitch = {
         const { EXPORTACCIDENTALNAMES, ACCIDENTALNAMES, SOLFEGENAMES, PITCHNAMES, MAJORSCALE } =
             deps;
 
+        // The picker goes up to 8. Older samples can also use octave zero.
+        const normalizeOctave = value => {
+            const octave = typeof value === "string" ? Number(value) : value;
+            return Number.isInteger(octave) && octave >= 0 && octave <= 8 ? octave : 0;
+        };
+
         /**
          * Sets the pitch center for the sample.
          * @param {string} p - The pitch to set as the center.
@@ -105,11 +111,7 @@ const SamplerPitch = {
                 lev = 0;
             }
             this.accidentalCenter = lev + 2;
-            const parsedOctave =
-                typeof this.sampleOctave === "string" && this.sampleOctave.trim() !== ""
-                    ? Number(this.sampleOctave)
-                    : this.sampleOctave;
-            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : 0;
+            this.octaveCenter = normalizeOctave(this.sampleOctave);
         };
 
         /**
@@ -118,13 +120,7 @@ const SamplerPitch = {
          */
         this._calculateFrequency = function (edo) {
             const currentEDO = Number.isFinite(edo) && edo > 0 ? edo : 12;
-            let semitones = 0;
-
-            const octaveCenter =
-                typeof this.octaveCenter === "string" && this.octaveCenter.trim() !== ""
-                    ? Number(this.octaveCenter)
-                    : this.octaveCenter;
-            semitones += Number.isFinite(octaveCenter) ? octaveCenter * currentEDO : 0;
+            let semitones = normalizeOctave(this.octaveCenter) * currentEDO;
             semitones +=
                 Number.isInteger(this.pitchCenter) &&
                 this.pitchCenter >= 0 &&
@@ -137,7 +133,7 @@ const SamplerPitch = {
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return frequency;
+            return Number.isFinite(frequency) && frequency > 0 ? frequency : 440;
         };
 
         /**
