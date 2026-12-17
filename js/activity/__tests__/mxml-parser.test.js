@@ -836,11 +836,19 @@ describe("Test 9: Degenerate input guards", () => {
     });
 
     it("reports an error and does not throw for unparseable XML", async () => {
+        const badXml = "not xml at all <<<";
+        const expectedDetail = new DOMParser()
+            .parseFromString(badXml, "application/xml")
+            .querySelector("parsererror").textContent;
+        global._.mockImplementationOnce(str => `[tr] ${str}`);
         const activity = makeActivity();
-        const result = await activity.parseMXML("not xml at all <<<");
+        const result = await activity.parseMXML(badXml);
 
+        expect(global._).toHaveBeenCalledTimes(1);
         expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file:");
-        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            `[tr] Could not parse the MusicXML file: ${expectedDetail}`
+        );
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         // A null return tells project-manager.js's wiring that no block load
         // was started, so it doesn't wait on a "finishedLoading" event that
@@ -849,13 +857,17 @@ describe("Test 9: Degenerate input guards", () => {
     });
 
     it("reports an error when the file has no <part>", async () => {
+        global._.mockImplementationOnce(str => `[tr] ${str}`);
         const activity = makeActivity();
         const result = await activity.parseMXML("<score-partwise></score-partwise>");
 
+        expect(global._).toHaveBeenCalledTimes(1);
         expect(global._).toHaveBeenCalledWith(
             "Could not find a part to import in this MusicXML file."
         );
-        expect(activity.errorMsg).toHaveBeenCalled();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "[tr] Could not find a part to import in this MusicXML file."
+        );
         expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         expect(result).toBeNull();
     });
