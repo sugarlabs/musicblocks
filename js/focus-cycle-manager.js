@@ -153,9 +153,13 @@ class FocusCycleManager {
         );
     }
 
+    _visibleControlElements() {
+        return this._controlElements().filter(control => this._visible(control) && !control.disabled);
+    }
+
     _availableZones() {
         const zones = ["workspace", "toolbar", "palette"];
-        if (this._controlElements().some(control => this._visible(control))) {
+        if (this._visibleControlElements().length > 0) {
             zones.push("controls");
         }
         return zones;
@@ -263,6 +267,12 @@ class FocusCycleManager {
             const palette = document.getElementById("palette");
             if (palette && palette.contains(e.target)) {
                 this._currentZone = "palette";
+            } else if (
+                this._controlElements().some(
+                    control => control === e.target || control.contains?.(e.target)
+                )
+            ) {
+                this._currentZone = "controls";
             } else if (["canvasHolder", "canvas", "canvasContainer"].includes(e.target.id)) {
                 this._currentZone = "workspace";
             }
@@ -326,6 +336,21 @@ class FocusCycleManager {
             this._currentZone = detected ?? "workspace";
         }
 
+        if (this._currentZone === "controls") {
+            const controls = this._visibleControlElements();
+            const active = document.activeElement;
+            const activeIndex = controls.findIndex(
+                control => control === active || control.contains?.(active)
+            );
+            if (activeIndex !== -1) {
+                const nextControlIndex = reverse ? activeIndex - 1 : activeIndex + 1;
+                if (nextControlIndex >= 0 && nextControlIndex < controls.length) {
+                    controls[nextControlIndex].focus({ preventScroll: true });
+                    return;
+                }
+            }
+        }
+
         const zones = this._availableZones();
         const idx = zones.indexOf(this._currentZone);
         const nextIdx =
@@ -340,7 +365,7 @@ class FocusCycleManager {
 
         const next = zones[nextIdx];
         this._currentZone = next;
-        this._enterZone(next);
+        this._enterZone(next, reverse);
     }
 
     _zoneOf(el) {
@@ -349,7 +374,9 @@ class FocusCycleManager {
         const palette = document.getElementById("palette");
         if (toolbars && toolbars.contains(el)) return "toolbar";
         if (palette && palette.contains(el)) return "palette";
-        if (this._controlElements().includes(el)) return "controls";
+        if (this._controlElements().some(control => control === el || control.contains?.(el))) {
+            return "controls";
+        }
         if (["canvasHolder", "canvas", "canvasContainer"].includes(el.id)) return "workspace";
         return null;
     }
@@ -386,7 +413,7 @@ class FocusCycleManager {
     // ------------------------------------------------------------------
     // Set focus & visual ring when entering a zone.
     // ------------------------------------------------------------------
-    _enterZone(zone) {
+    _enterZone(zone, reverse = false) {
         const container = this._containerEl(zone);
 
         if (zone === "workspace") {
@@ -473,10 +500,11 @@ class FocusCycleManager {
         }
 
         if (zone === "controls") {
-            const controls = this._controlElements().filter(control => this._visible(control));
+            const controls = this._visibleControlElements();
             if (controls.length === 0) return;
 
-            controls[0].focus({ preventScroll: true });
+            const target = reverse ? controls[controls.length - 1] : controls[0];
+            target.focus({ preventScroll: true });
             this._announce("Canvas controls active");
         }
     }

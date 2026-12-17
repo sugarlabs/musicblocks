@@ -210,6 +210,73 @@ describe("FocusCycleManager module", () => {
             manager.dispose();
         });
 
+        test("Tab and Shift+Tab cycle through all visible canvas controls before leaving zone", () => {
+            const bottom = document.createElement("div");
+            bottom.id = "buttoncontainerBOTTOM";
+            const top = document.createElement("div");
+            top.id = "buttoncontainerTOP";
+
+            const makeControl = (visible = true) => {
+                const btn = document.createElement("div");
+                btn.className = "tooltipped";
+                btn.setAttribute("tabindex", "0");
+                Object.defineProperty(btn, "offsetWidth", {
+                    configurable: true,
+                    value: visible ? 48 : 0
+                });
+                return btn;
+            };
+
+            const first = makeControl(true);
+            const hidden = makeControl(false);
+            const second = makeControl(true);
+            const third = makeControl(true);
+
+            bottom.appendChild(first);
+            bottom.appendChild(hidden);
+            bottom.appendChild(second);
+            top.appendChild(third);
+            document.body.appendChild(bottom);
+            document.body.appendChild(top);
+
+            const manager = new FocusCycleManager();
+            manager.init();
+            manager._currentZone = "palette";
+            manager._keyboardMode = true;
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(first);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(second);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(third);
+
+            pressTab(false);
+            expect(manager._currentZone).toBe("workspace");
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(third);
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(second);
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(first);
+
+            pressTab(true);
+            expect(manager._currentZone).toBe("palette");
+
+            manager.dispose();
+        });
+
         test("non-Tab keys are ignored", () => {
             const manager = new FocusCycleManager();
             manager.init();
