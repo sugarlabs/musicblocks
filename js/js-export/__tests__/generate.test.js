@@ -173,6 +173,22 @@ describe("JSGenerate Class", () => {
         ]);
     });
 
+    test("should print a nested box block arg as a nested arg list", () => {
+        // A real box block arrives as ["box", [args]], unlike the tagged
+        // named-box scalar ["box", name]; the printer must not flatten it.
+        JSGenerate.startTrees = [[["print", [["box", [["plus", [1, 2]]]]], null]]];
+        JSGenerate.actionTrees = [];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith(
+            expect.stringContaining("print : %c(box(plus(1, 2)))"),
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+    });
+
     test("should handle empty start and action trees", () => {
         JSGenerate.startTrees = [];
         JSGenerate.actionTrees = [];
