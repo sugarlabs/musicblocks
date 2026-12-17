@@ -358,6 +358,150 @@ describe("pr-category-check.yml head consistency", () => {
         expect(addLabels).not.toHaveBeenCalled();
     });
 
+    it("enforces first-time contributor validation for FIRST_TIMER in both jobs", async () => {
+        const missingLinkBody = "## Category\n- [x] Feature\n";
+        const { core: checkFailCore } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Validate PR categories and contributor links",
+            {
+                context: {
+                    payload: {
+                        pull_request: {
+                            number: 805,
+                            author_association: "FIRST_TIMER",
+                            body: missingLinkBody
+                        }
+                    }
+                },
+                github: {}
+            }
+        );
+        expect(checkFailCore.setFailed).toHaveBeenCalledWith(
+            expect.stringContaining("First-Time Contributor MusicBlocks Project Link Required")
+        );
+
+        const listLabelsForRepo = jest.fn();
+        const addLabels = jest.fn();
+        const { core: syncFailCore } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Resolve PR and sync category labels",
+            {
+                context: {
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {
+                        workflow_run: {
+                            pull_requests: [{ number: 805 }],
+                            head_sha: "head-1"
+                        }
+                    }
+                },
+                github: {
+                    paginate: jest.fn(),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({
+                                data: {
+                                    number: 805,
+                                    state: "open",
+                                    author_association: "FIRST_TIMER",
+                                    head: { sha: "head-1" },
+                                    body: missingLinkBody
+                                }
+                            })
+                        },
+                        issues: { listLabelsForRepo, addLabels }
+                    }
+                }
+            }
+        );
+        expect(syncFailCore.info).toHaveBeenCalledWith(
+            expect.stringContaining("failed first-time contributor project link validation")
+        );
+        expect(syncFailCore.setOutput).not.toHaveBeenCalled();
+        expect(listLabelsForRepo).not.toHaveBeenCalled();
+        expect(addLabels).not.toHaveBeenCalled();
+    });
+
+    it("allows and syncs labels for FIRST_TIMER PRs with valid link and screenshot", async () => {
+        const validBody = [
+            "## MusicBlocks Project Link",
+            "https://musicblocks.sugarlabs.org/index.html?repo=demo&run=True",
+            "## MusicBlocks Project Screenshot or Screen-Recording",
+            "![demo](https://github.com/user-attachments/assets/example-shot)",
+            "## Category",
+            "- [x] Feature"
+        ].join("\n");
+
+        const { core: checkPassCore } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Validate PR categories and contributor links",
+            {
+                context: {
+                    payload: {
+                        pull_request: {
+                            number: 806,
+                            author_association: "FIRST_TIMER",
+                            body: validBody
+                        }
+                    }
+                },
+                github: {}
+            }
+        );
+        expect(checkPassCore.setFailed).not.toHaveBeenCalled();
+
+        const syncAddLabels = jest.fn().mockResolvedValue({});
+        const { core: syncPassCore } = await runWorkflowScript(
+            "pr-category-check.yml",
+            "Resolve PR and sync category labels",
+            {
+                context: {
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {
+                        workflow_run: {
+                            pull_requests: [{ number: 806 }],
+                            head_sha: "head-1"
+                        }
+                    }
+                },
+                github: {
+                    paginate: jest
+                        .fn()
+                        .mockImplementation(async (method, params) => method(params)),
+                    rest: {
+                        pulls: {
+                            get: jest.fn().mockResolvedValue({
+                                data: {
+                                    number: 806,
+                                    state: "open",
+                                    author_association: "FIRST_TIMER",
+                                    head: { sha: "head-1" },
+                                    additions: 10,
+                                    deletions: 2,
+                                    body: validBody
+                                }
+                            })
+                        },
+                        issues: {
+                            listLabelsForRepo: jest.fn().mockResolvedValue([{ name: "feature" }]),
+                            createLabel: jest.fn().mockResolvedValue({}),
+                            listLabelsOnIssue: jest.fn().mockResolvedValue([]),
+                            addLabels: syncAddLabels,
+                            removeLabel: jest.fn().mockResolvedValue({})
+                        }
+                    }
+                }
+            }
+        );
+        expect(syncPassCore.setOutput).toHaveBeenCalledWith("pr_number", 806);
+        expect(syncAddLabels).toHaveBeenCalledWith(
+            expect.objectContaining({
+                issue_number: 806,
+                labels: ["feature"]
+            })
+        );
+    });
+
     it("skips ambiguous PR fallback matches when multiple open PRs match head", async () => {
         const pullsGet = jest.fn();
         const { core } = await runWorkflowScript(
@@ -1210,6 +1354,408 @@ describe("track-pr-push.yml reconciliation regressions", () => {
 
         expect(core.warning).toHaveBeenCalledWith(
             expect.stringContaining("Could not inspect commit range for PR #604")
+        );
+        expect(createOrUpdateFileContents).not.toHaveBeenCalled();
+    });
+
+    function createScheduleTrackGithub({
+        pr,
+        state,
+        commit = {
+            author: { login: "alice", type: "User" },
+            committer: { login: "alice", type: "User" }
+        },
+        commits = [],
+        events = []
+    }) {
+        const createOrUpdateFileContents = jest.fn().mockResolvedValue({});
+        const listEvents =
+            events instanceof Error
+                ? jest.fn().mockRejectedValue(events)
+                : jest.fn().mockResolvedValue(events);
+
+        return {
+            createOrUpdateFileContents,
+            listEvents,
+            github: {
+                paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+                rest: {
+                    pulls: {
+                        list: jest.fn().mockResolvedValue([pr]),
+                        listCommits: jest.fn().mockResolvedValue(commits)
+                    },
+                    git: {
+                        getRef: jest
+                            .fn()
+                            .mockResolvedValue({ data: { object: { sha: "ref-sha" } } })
+                    },
+                    repos: {
+                        getContent: jest.fn().mockResolvedValue({
+                            data: { content: encodeJsonContent(state), sha: "state-file-sha" }
+                        }),
+                        getCommit: jest.fn().mockResolvedValue({ data: commit }),
+                        createOrUpdateFileContents
+                    },
+                    issues: { listEvents }
+                }
+            }
+        };
+    }
+
+    function decodeWrittenState(createOrUpdateFileContents) {
+        return JSON.parse(
+            Buffer.from(createOrUpdateFileContents.mock.calls[0][0].content, "base64").toString(
+                "utf8"
+            )
+        );
+    }
+
+    it("tracks auto-rebased head in observedBotSha without resetting pushedAt when human committer is preserved", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const rebaseAt = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+        const pr = {
+            number: 605,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: rebaseAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "rebased-sha-2",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            },
+            labels: []
+        };
+        const state = {
+            605: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents, listEvents } = createScheduleTrackGithub({
+            pr,
+            state,
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "github-actions[bot]", type: "Bot" },
+                    commit_id: "rebased-sha-2",
+                    created_at: rebaseAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(listEvents).toHaveBeenCalledTimes(1);
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["605"].sha).toBe("human-sha-1");
+        expect(writtenJson["605"].pushedAt).toBe(oldPush);
+        expect(writtenJson["605"].observedBotSha).toBe("rebased-sha-2");
+
+        // Verify stale.yml treats the tracked auto-rebased head as recorded and marks the PR stale.
+        const addLabels = jest.fn().mockResolvedValue({});
+        const createComment = jest.fn().mockResolvedValue({});
+        await runWorkflowScript("stale.yml", "Process stale pull requests", {
+            context: { repo: { owner: "sugarlabs", repo: "musicblocks" } },
+            github: {
+                paginate: jest.fn().mockImplementation(async (method, params) => method(params)),
+                rest: {
+                    pulls: {
+                        list: jest.fn().mockResolvedValue([pr]),
+                        get: jest.fn().mockResolvedValue({ data: pr }),
+                        update: jest.fn()
+                    },
+                    repos: {
+                        getContent: jest.fn().mockResolvedValue({
+                            data: { content: encodeJsonContent(writtenJson) }
+                        })
+                    },
+                    issues: {
+                        listEvents: jest.fn().mockResolvedValue([]),
+                        listEventsForTimeline: jest.fn().mockResolvedValue([
+                            {
+                                event: "labeled",
+                                label: { name: "stale" },
+                                created_at: new Date(now).toISOString()
+                            }
+                        ]),
+                        listComments: jest.fn().mockResolvedValue([]),
+                        addLabels,
+                        removeLabel: jest.fn(),
+                        createComment
+                    }
+                }
+            }
+        });
+        expect(addLabels).toHaveBeenCalledWith(
+            expect.objectContaining({ issue_number: 605, labels: ["stale"] })
+        );
+    });
+
+    it("refreshes pushedAt when a human force-pushes after a bot auto-rebase", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const rebaseAt = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+        const humanPushAt = new Date(now - 30 * 60 * 1000).toISOString();
+        const pr = {
+            number: 606,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: humanPushAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "human-force-sha-3",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            }
+        };
+        const state = {
+            606: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                observedBotSha: "rebased-sha-2",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "github-actions[bot]", type: "Bot" },
+                    commit_id: "rebased-sha-2",
+                    created_at: rebaseAt
+                },
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "alice", type: "User" },
+                    commit_id: "human-force-sha-3",
+                    created_at: humanPushAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["606"].sha).toBe("human-force-sha-3");
+        expect(writtenJson["606"].actor).toBe("alice");
+        expect(Date.parse(writtenJson["606"].pushedAt)).toBeGreaterThanOrEqual(now - 5000);
+    });
+
+    it("records intervening human force-pushes that occurred right before a bot auto-rebase", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const humanPushAt = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+        const rebaseAt = new Date(now - 60 * 60 * 1000).toISOString();
+        const pr = {
+            number: 607,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: rebaseAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "rebased-sha-3",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            }
+        };
+        const state = {
+            607: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "alice", type: "User" },
+                    commit_id: "human-force-sha-2",
+                    created_at: humanPushAt
+                },
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "github-actions[bot]", type: "Bot" },
+                    commit_id: "rebased-sha-3",
+                    created_at: rebaseAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["607"].pushedAt).toBe(humanPushAt);
+        expect(writtenJson["607"].actor).toBe("alice");
+        expect(writtenJson["607"].sha).toBeNull();
+        expect(writtenJson["607"].observedBotSha).toBe("rebased-sha-3");
+    });
+
+    it("updates observedBotSha when auto-rebase rewrites a PR whose head is a bot commit", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const rebaseAt = new Date(now - 60 * 60 * 1000).toISOString();
+        const pr = {
+            number: 608,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: rebaseAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "bot-rebased-sha-2",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            }
+        };
+        const state = {
+            608: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                observedBotSha: "bot-sha-1",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            commit: {
+                author: { login: "helper[bot]", type: "Bot" },
+                committer: { login: "helper[bot]", type: "Bot" }
+            },
+            commits: [
+                {
+                    sha: "human-sha-1-rebased",
+                    author: { login: "alice", type: "User" },
+                    committer: { login: "alice", type: "User" }
+                },
+                {
+                    sha: "bot-rebased-sha-2",
+                    author: { login: "helper[bot]", type: "Bot" },
+                    committer: { login: "helper[bot]", type: "Bot" }
+                }
+            ],
+            events: [
+                {
+                    event: "head_ref_force_pushed",
+                    actor: { login: "github-actions[bot]", type: "Bot" },
+                    commit_id: "bot-rebased-sha-2",
+                    created_at: rebaseAt
+                }
+            ]
+        });
+
+        await runWorkflowScript("track-pr-push.yml", "Record human push activity", {
+            github,
+            context: {
+                eventName: "schedule",
+                repo: { owner: "sugarlabs", repo: "musicblocks" },
+                payload: {}
+            }
+        });
+
+        expect(createOrUpdateFileContents).toHaveBeenCalledTimes(1);
+        const writtenJson = decodeWrittenState(createOrUpdateFileContents);
+        expect(writtenJson["608"].sha).toBe("human-sha-1");
+        expect(writtenJson["608"].pushedAt).toBe(oldPush);
+        expect(writtenJson["608"].observedBotSha).toBe("bot-rebased-sha-2");
+    });
+
+    it("preserves existing state when timeline events fail to load during force-push check", async () => {
+        const now = Date.now();
+        const oldPush = new Date(now - 65 * DAY_MS).toISOString();
+        const updatedAt = new Date(now - 60 * 60 * 1000).toISOString();
+        const pr = {
+            number: 609,
+            state: "open",
+            draft: false,
+            created_at: oldPush,
+            updated_at: updatedAt,
+            user: { login: "alice", type: "User" },
+            head: {
+                sha: "rebased-sha-2",
+                ref: "fix/test",
+                repo: { full_name: "sugarlabs/musicblocks" }
+            }
+        };
+        const state = {
+            609: {
+                pushedAt: oldPush,
+                sha: "human-sha-1",
+                actor: "alice",
+                branch: "fix/test",
+                headRepo: "sugarlabs/musicblocks"
+            }
+        };
+
+        const { github, createOrUpdateFileContents } = createScheduleTrackGithub({
+            pr,
+            state,
+            events: new Error("API failure")
+        });
+
+        const { core } = await runWorkflowScript(
+            "track-pr-push.yml",
+            "Record human push activity",
+            {
+                github,
+                context: {
+                    eventName: "schedule",
+                    repo: { owner: "sugarlabs", repo: "musicblocks" },
+                    payload: {}
+                }
+            }
+        );
+
+        expect(core.warning).toHaveBeenCalledWith(
+            expect.stringContaining("Could not inspect timeline events for PR #609")
         );
         expect(createOrUpdateFileContents).not.toHaveBeenCalled();
     });

@@ -39,7 +39,8 @@ jobs:
             core.info(`PR author association: ${authorAssociation || 'UNKNOWN'}`);
 
             // --- First-time contributor MusicBlocks project link validation ---
-            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR') {
+            // FIRST_TIMER = first contribution anywhere on GitHub; FIRST_TIME_CONTRIBUTOR = first to this repo.
+            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR' || authorAssociation === 'FIRST_TIMER') {
               core.info('Author is a first-time contributor. Checking for MusicBlocks project link in PR description...');
 
               // Expected format: https://musicblocks.sugarlabs.org/index.html?<params>
@@ -237,7 +238,8 @@ jobs:
             }
             const prBody = pr.body || '';
             const authorAssociation = (pr.author_association || '').toUpperCase();
-            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR') {
+            // FIRST_TIMER = first contribution anywhere on GitHub; FIRST_TIME_CONTRIBUTOR = first to this repo.
+            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR' || authorAssociation === 'FIRST_TIMER') {
               const SEP = "(?:[&?](?:amp;)?)";
               const QCHAR = "[^#\\s<>\`\"'\\[\\]()]";
               const PARAM_END = "(?:&(?:amp;)?|[#\\s<>\`\"'\\[\\]()]|[.,;:](?=[\\s<>\`\"'\\[\\]()]|$)|$)";
