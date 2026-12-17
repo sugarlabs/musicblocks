@@ -49,6 +49,7 @@ global.SVG = jest.fn(() => {
         doubleClamp: jest.fn(() => "<svg></svg>"),
         booleanBlock: jest.fn(() => "<svg></svg>"),
         booleanCompare: jest.fn(() => "<svg></svg>"),
+        booleanAndOr: jest.fn(() => "<svg></svg>"),
         booleanNot: jest.fn(() => "<svg></svg>"),
         basicBlock: jest.fn(() => "<svg></svg>"),
         docks: [...mockSvgDocks],
@@ -1072,6 +1073,30 @@ describe("BaseBlock.formBlock", () => {
             block.generator();
             expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(60, 0, 0, 4);
             expect(lastMockSvgInstance.booleanNot).toHaveBeenCalledWith(true);
+        });
+
+        it("keeps expandY2=0 for one-arg and two-arg booleanout blocks", () => {
+            const oneArgBlock = form({
+                name: "not",
+                flows: { left: true, type: "value" },
+                args: 1,
+                argTypes: ["booleanin"],
+                outType: "booleanout"
+            });
+            oneArgBlock.generator();
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(55, 0, 0, 0);
+            expect(lastMockSvgInstance.booleanNot).toHaveBeenCalledWith(false);
+
+            const twoArgBlock = form({
+                name: "and",
+                flows: { left: true, type: "value" },
+                args: 2,
+                argTypes: ["booleanin", "booleanin"],
+                outType: "booleanout"
+            });
+            twoArgBlock.generator();
+            expect(lastMockSvgInstance.setExpand).toHaveBeenLastCalledWith(30, 0, 0, 0);
+            expect(lastMockSvgInstance.booleanAndOr).toHaveBeenCalled();
         });
     });
 });
