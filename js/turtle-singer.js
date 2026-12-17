@@ -2181,16 +2181,21 @@ class Singer {
             const chordIntervals = tur.singer.chordIntervals;
             for (let i = 0, len = chordIntervals.length; i < len; i++) {
                 const chordInterval = chordIntervals[i];
+                const [chordTrans, chordInSteps] = edoTransposition(
+                    chordInterval[1],
+                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo),
+                    edo
+                );
                 const noteObj2 = getNote(
                     noteObj1[0],
                     noteObj1[1],
-                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo) +
-                        chordInterval[1],
+                    chordTrans,
                     tur.singer.keySignature,
                     tur.singer.movable,
                     null,
                     activity.errorMsg,
-                    activity.logo.synth.inTemperament
+                    activity.logo.synth.inTemperament,
+                    chordInSteps
                 );
                 addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true);
             }
