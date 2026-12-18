@@ -1837,6 +1837,13 @@ class Block {
                             platformColor.blockText
                         );
                         break;
+                    case "justkeyboard":
+                        that.collapseText = new createjs.Text(
+                            _("just keyboard"),
+                            fontSize + "px Sans",
+                            platformColor.blockText
+                        );
+                        break;
                     case "status":
                         that.collapseText = new createjs.Text(
                             _("status"),

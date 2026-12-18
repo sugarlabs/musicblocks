@@ -19,7 +19,7 @@
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
    TemperamentWidget, TimbreWidget, ModeWidget, PitchSlider,
    MusicKeyboard, PitchStaircase, SampleWidget, _THIS_IS_MUSIC_BLOCKS_,
-   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, requirejs
+   AIWidget, AIDebuggerWidget, Arpeggio, LegoWidget, ChordBuilderWidget, JustKeyboardWidget, requirejs
  */
 
 /*
@@ -1082,6 +1082,213 @@ function setupWidgetBlocks(activity) {
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             if (args.length === 1) return [args[0], 1];
+        }
+    }
+
+    /**
+     * Represents a block for opening the 2D Just Intonation Harmonic Lattice Keyboard.
+     * @extends StackClampBlock
+     */
+    class JustKeyboardBlock extends StackClampBlock {
+        /**
+         * Creates a JustKeyboardBlock instance.
+         */
+        constructor() {
+            super("justkeyboard");
+            this.setCapability("collapsible");
+            this.setPalette("widgets", activity);
+            this.beginnerBlock(true);
+
+            this.setHelpString([
+                _(
+                    "The Just Keyboard block opens an interactive 2D Just Intonation lattice keyboard for exploring pure fifths, major thirds, and comma shifts."
+                ),
+                "documentation",
+                ""
+            ]);
+
+            //.TRANS: 2D Just Intonation harmonic lattice keyboard
+            this.formBlock({ name: _("just keyboard"), canCollapse: true });
+            this.makeMacro((x, y) => [
+                [0, "justkeyboard", x, y, [null, 1, 4]],
+                [1, "setkey2", 0, 0, [0, 2, 3, null]],
+                [2, ["notename", { value: "C" }], 0, 0, [1]],
+                [3, ["modename", { value: DEFAULTMODE }], 0, 0, [1]],
+                [4, "hiddennoflow", 0, 0, [0, null]]
+            ]);
+        }
+
+        /**
+         * Evaluates a numeric or arithmetic value block subtree inside the clamp.
+         * @private
+         */
+        _evalNumericBlock(blockList, blkId, visited = new Set()) {
+            if (blkId === null || blkId === undefined || visited.has(blkId)) return NaN;
+            const b = blockList[blkId];
+            if (!b) return NaN;
+            if (b.value !== null && b.value !== undefined && b.value !== "") {
+                return Number(b.value);
+            }
+            if (!Array.isArray(b.connections)) return NaN;
+            visited.add(blkId);
+            const left = this._evalNumericBlock(blockList, b.connections[1], visited);
+            const right = this._evalNumericBlock(blockList, b.connections[2], visited);
+            if (!Number.isFinite(left) || !Number.isFinite(right)) return NaN;
+            switch (b.name) {
+                case "multiply":
+                    return left * right;
+                case "divide":
+                    return right !== 0 ? left / right : NaN;
+                case "plus":
+                    return left + right;
+                case "minus":
+                    return left - right;
+                default:
+                    return NaN;
+            }
+        }
+
+        /**
+         * Reads optional root key/frequency from attached setkey2, pitch, or hertz blocks
+         * inside the JustKeyboard clamp.
+         * @private
+         */
+        _resolveClampTonic(logo, blk) {
+            delete logo._pendingJustRoot;
+            delete logo._pendingJustBaseFreq;
+            delete logo._pendingJustOctave;
+
+            const blockList = activity && activity.blocks && activity.blocks.blockList;
+            if (!blockList || !blockList[blk] || !Array.isArray(blockList[blk].connections)) {
+                return null;
+            }
+
+            let curId = blockList[blk].connections[1];
+            const firstChild = blockList[curId] || null;
+            const visited = new Set();
+
+            while (curId !== null && curId !== undefined && !visited.has(curId)) {
+                visited.add(curId);
+                const child = blockList[curId];
+                if (!child) break;
+
+                if (child.name === "hertz" && Array.isArray(child.connections)) {
+                    const hzVal = this._evalNumericBlock(blockList, child.connections[1]);
+                    if (Number.isFinite(hzVal) && hzVal >= 27.5 && hzVal <= 4186) {
+                        logo._pendingJustBaseFreq = hzVal;
+                    }
+                } else if (child.name === "pitch" && Array.isArray(child.connections)) {
+                    const nameBlk = blockList[child.connections[1]];
+                    const octVal = this._evalNumericBlock(blockList, child.connections[2]);
+                    if (nameBlk && nameBlk.value !== undefined && nameBlk.value !== null) {
+                        logo._pendingJustRoot = String(nameBlk.value).trim();
+                        if (Number.isFinite(octVal)) {
+                            logo._pendingJustOctave = octVal;
+                        }
+                    }
+                } else if (child.name === "setkey2" && Array.isArray(child.connections)) {
+                    const keyBlk = blockList[child.connections[1]];
+                    if (keyBlk && keyBlk.value !== undefined && keyBlk.value !== null) {
+                        logo._pendingJustRoot = String(keyBlk.value).trim();
+                    }
+                }
+
+                const conns = child.connections;
+                if (!Array.isArray(conns) || conns.length === 0) break;
+                const nextId = conns[conns.length - 1];
+                // Stop if there is no downstream block inside the clamp
+                if (nextId === null || nextId === undefined || nextId === curId) break;
+                curId = nextId;
+            }
+
+            return firstChild;
+        }
+
+        /**
+         * Handles the flow of data for the JustKeyboard block.
+         * @param {any[]} args - The arguments passed to the block.
+         * @param {object} logo - The logo object.
+         * @param {object} turtle - The turtle object.
+         * @param {object} blk - The block object.
+         * @returns {any[]} - Flow result when passing through non-sounding setup blocks.
+         */
+        flow(args, logo, turtle, blk) {
+            logo.insideJustKeyboard = true;
+            const childBlock = this._resolveClampTonic(logo, blk);
+
+            const listenerName = "_justkeyboard_" + turtle;
+            logo.setDispatchBlock(blk, turtle, listenerName);
+
+            const resetFlag = () => {
+                logo.insideJustKeyboard = false;
+                delete logo._pendingJustRoot;
+                delete logo._pendingJustBaseFreq;
+                delete logo._pendingJustOctave;
+            };
+
+            const cleanupOnError = () => {
+                logo.justKeyboard = null;
+                resetFlag();
+            };
+
+            const __listener = () => {
+                if (logo.justKeyboard && logo.justKeyboard !== "loading") {
+                    if (typeof logo.justKeyboard.syncFromTurtle === "function") {
+                        logo.justKeyboard.syncFromTurtle(turtle);
+                    }
+                    if (logo.justKeyboard.widgetWindow) {
+                        logo.justKeyboard.widgetWindow.show();
+                    }
+                    resetFlag();
+                    return;
+                }
+                if (logo.justKeyboard === "loading") {
+                    resetFlag();
+                    return;
+                }
+                logo.justKeyboard = "loading";
+                _lazyLoadWidget(
+                    logo,
+                    "justKeyboard",
+                    _getWidgetDependencies(
+                        typeof JustKeyboardWidget !== "undefined" ? JustKeyboardWidget : null,
+                        [
+                            "widgets/JustLatticeMath",
+                            "widgets/JustLatticeAudio",
+                            "widgets/JustLatticeSave",
+                            "widgets/justkeyboard"
+                        ]
+                    ),
+                    () => new JustKeyboardWidget(activity, { turtle }),
+                    () => resetFlag(),
+                    cleanupOnError
+                );
+            };
+
+            logo.setTurtleListener(turtle, listenerName, __listener);
+
+            const blockList = activity && activity.blocks && activity.blocks.blockList;
+            const nextInClamp =
+                childBlock && Array.isArray(childBlock.connections)
+                    ? childBlock.connections[childBlock.connections.length - 1]
+                    : null;
+            const nextBlockName =
+                nextInClamp !== null &&
+                nextInClamp !== undefined &&
+                blockList &&
+                blockList[nextInClamp]
+                    ? blockList[nextInClamp].name
+                    : null;
+            if (
+                childBlock &&
+                childBlock.name === "setkey2" &&
+                args.length === 1 &&
+                nextBlockName !== "pitch" &&
+                nextBlockName !== "hertz"
+            ) {
+                return [args[0], 1];
+            }
+            return undefined;
         }
     }
 
@@ -2607,6 +2814,7 @@ function setupWidgetBlocks(activity) {
         new TemperamentBlock().setup(activity);
         new ModeWidgetBlock().setup(activity);
         new ChordBuilderBlock().setup(activity);
+        new JustKeyboardBlock().setup(activity);
         new MeterWidgetBlock().setup(activity);
         new TempoBlock().setup(activity);
         new SamplerBlock().setup(activity);

@@ -672,6 +672,15 @@ describe("Block Foundation", () => {
 
                     expect(block.collapseText.text).toBe("translated chords");
                     expect(global._).toHaveBeenCalledWith("chords");
+
+                    block.name = "justkeyboard";
+                    block.collapseText = null;
+                    global._ = jest.fn(key =>
+                        key === "just keyboard" ? "translated just keyboard" : key
+                    );
+                    block._generateCollapseArtwork(null);
+                    expect(block.collapseText.text).toBe("translated just keyboard");
+                    expect(global._).toHaveBeenCalledWith("just keyboard");
                 } finally {
                     Object.assign(global, savedGlobals);
                     global.createjs.Text = originalText;
