@@ -2026,11 +2026,21 @@ describe("Take a tour element highlighting", () => {
         expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
         expect(auxToolbar.style.display).toBe("block");
 
-        // Reusing the shared "help" window via a new HelpWidget should release firstHelp's highlight/aux state
+        // Reusing the shared "help" window via a new HelpWidget should release firstHelp's highlight,
+        // aux state, and document keydown listener
         HelpWidget.showCard(activity, { title: "Card", description: "Details", singlePage: true });
         jest.runAllTimers();
 
+        expect(firstHelp.isOpen).toBe(false);
         expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("none");
+
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        expect(document.querySelector(".help-tour-highlighted")).toBeNull();
+        expect(auxToolbar.style.display).toBe("none");
+
+        mockWidgetWindow.onclose();
+        expect(document.querySelector(".help-tour-highlighted")).toBeNull();
         expect(auxToolbar.style.display).toBe("none");
     });
 });

@@ -127,12 +127,15 @@ class HelpWidget {
      */
     _prepareWidgetWindow(widgetWindow) {
         const previousOwner = widgetWindow._helpOwner;
-        if (
-            previousOwner &&
-            previousOwner !== this &&
-            typeof previousOwner._clearTourHighlight === "function"
-        ) {
-            previousOwner._clearTourHighlight();
+        if (previousOwner && previousOwner !== this) {
+            previousOwner.isOpen = false;
+            if (typeof previousOwner._clearTourHighlight === "function") {
+                previousOwner._clearTourHighlight();
+            }
+            if (previousOwner._keydownHandler) {
+                document.removeEventListener("keydown", previousOwner._keydownHandler);
+                previousOwner._keydownHandler = null;
+            }
         }
         widgetWindow._helpOwner = this;
         this.widgetWindow = widgetWindow;
