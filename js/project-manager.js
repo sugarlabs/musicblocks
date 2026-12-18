@@ -73,7 +73,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                 const firstNote = staff?.voices
                     ?.flat()
                     .find(el => typeof el?.startChar === "number");
-                const lineLimit = firstNote ? firstNote.startChar : Infinity;
+                const lineLimit = firstNote ? firstNote.startChar : -Infinity;
                 while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
                     activeByStaff.set(s, decls[declIdx]);
                     declIdx += 1;
@@ -86,7 +86,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                     for (const el of voice ?? []) {
                         if (el?.el_type === "clef" && typeof el.type === "string") {
                             const elPos =
-                                typeof el.startChar === "number" ? el.startChar : Infinity;
+                                typeof el.startChar === "number" ? el.startChar : -Infinity;
                             while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
                                 activeByStaff.set(s, decls[declIdx]);
                                 declIdx += 1;
