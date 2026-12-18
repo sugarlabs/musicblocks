@@ -755,6 +755,7 @@ describe("Test 7: Chords and voices within a part", () => {
     it.each([
         [3, 27, 26],
         [5, 15, 14],
+        [13, 11, 10],
         [10, 100, 0]
     ])(
         "keeps long fractional timelines aligned (divisions %i)",

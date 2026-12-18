@@ -896,7 +896,14 @@ function _tempoChanges(partEls) {
                                 offsetError = 0;
                             } else {
                                 // Subtract in the current division units before converting back.
-                                offset = (offset * divisions - length) / divisions;
+                                const units = offset * divisions;
+                                const nearestUnit = Math.round(units);
+                                const stableUnits =
+                                    Math.abs(units - nearestUnit) <=
+                                    Number.EPSILON * 2 * Math.abs(units)
+                                        ? nearestUnit
+                                        : units;
+                                offset = (stableUnits - length) / divisions;
                                 offsetError = 0;
                             }
                         } else {
