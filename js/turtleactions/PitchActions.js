@@ -25,7 +25,8 @@
    nthDegreeToPitch, SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    numberToPitch, ACCIDENTALNAMES, ACCIDENTALVALUES, NOTESFLAT, NOTESSHARP, NOTESTEP,
    keySignatureToMode, getInterval, EFFECTSNAMES, NANERRORMSG, frequencyToPitch,
-   MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj
+   MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj,
+   isEquallyTempered, generateNoteNames
 */
 
 /*
@@ -537,7 +538,26 @@ function setupPitchActions(activity) {
             }
 
             const tur = activity.turtles.ithTurtle(turtle);
-            tur.singer.transposition += tur.singer.invertList.length > 0 ? -value : value;
+            // A 12-EDO semitone is two steps of 19 EDO, but C♯ is one step from C. In an EDO
+            // that names its sharps, count the accidental in steps so it plays what ♯ does.
+            // Not meantone: the step names getNote uses for 1/4-comma have no C♭, so a step
+            // down from C lands on B♯.
+            const temperament = activity.logo.synth.inTemperament;
+            const edo = getCurrentEDO(temperament);
+            const inSteps =
+                edo !== 12 &&
+                !isCustomTemperament(temperament) &&
+                isEquallyTempered(temperament) &&
+                generateNoteNames(edo).includes("C" + SHARP);
+            const apply = sign => {
+                if (inSteps) {
+                    tur.singer.accidentalSteps += sign * value;
+                } else {
+                    tur.singer.transposition +=
+                        (tur.singer.invertList.length > 0 ? -sign : sign) * value;
+                }
+            };
+            apply(1);
 
             const listenerName = "_accidental_" + turtle + "_" + blk;
             if (blk !== undefined && blk in activity.blocks.blockList) {
@@ -547,9 +567,7 @@ function setupPitchActions(activity) {
                 if (mouse !== null) mouse.MB.listeners.push(listenerName);
             }
 
-            const __listener = () => {
-                tur.singer.transposition += tur.singer.invertList.length > 0 ? value : -value;
-            };
+            const __listener = () => apply(-1);
 
             activity.logo.setTurtleListener(turtle, listenerName, __listener);
         }
