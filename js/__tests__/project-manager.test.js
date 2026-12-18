@@ -327,6 +327,9 @@ describe("showContents", () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        delete window._loadingComplete;
+        delete window.loadingTimeoutId;
+        delete window.intervalId;
     });
 
     it("sets loadingText to 'Loading Complete!'", () => {
@@ -366,6 +369,28 @@ describe("showContents", () => {
         expect(hideContents.style.display).toBe("block");
         expect(btnBottom.style.display).toBe("block");
         expect(btnTop.style.display).toBe("block");
+
+        document.getElementById.mockRestore();
+    });
+
+    it("cancels pending splash timeout and interval so late ticks cannot overwrite Loading Complete", () => {
+        const timeoutSpy = jest.fn();
+        window.loadingTimeoutId = setTimeout(timeoutSpy, 3000);
+        const intervalSpy = jest.fn();
+        window.intervalId = setInterval(intervalSpy, 1500);
+
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        expect(() => pm.showContents()).not.toThrow();
+
+        expect(window._loadingComplete).toBe(true);
+        expect(window.loadingTimeoutId).toBeNull();
+        expect(window.intervalId).toBeNull();
+
+        jest.advanceTimersByTime(5000);
+        expect(timeoutSpy).not.toHaveBeenCalled();
+        expect(intervalSpy).not.toHaveBeenCalled();
 
         document.getElementById.mockRestore();
     });
