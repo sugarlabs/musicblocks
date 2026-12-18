@@ -110,6 +110,57 @@ describe("ProjectStorage", () => {
     });
 
     describe("save()", () => {
+        test.each(["retry", "remove", "synced"])(
+            "backup retains a known %s outcome only for its attempt",
+            async outcome => {
+                const draft = {
+                    id: "a",
+                    attemptId: "first",
+                    status: "pending",
+                    reconcileBeforeRetry: true
+                };
+                const other = { ...draft, id: "b", attemptId: "other" };
+                const differentAttempt = { ...draft, attemptId: "later" };
+                await storage.set(storage.LocalStorageKey, {
+                    Projects: { p: { commitDrafts: [draft, other, differentAttempt] } }
+                });
+                await storage.save({ projectId: "p", id: "a", attemptId: "first", outcome });
+                const backup = await storage.get(storage.BackupStorageKey);
+                const drafts = backup.Projects.p.commitDrafts;
+                expect(drafts).toContainEqual(other);
+                expect(drafts).toContainEqual(differentAttempt);
+                if (outcome === "remove") expect(drafts).toEqual([other, differentAttempt]);
+                else {
+                    expect(drafts[0].status).toBe(outcome === "retry" ? "pending" : "synced");
+                    expect(drafts[0].reconcileBeforeRetry).toBeUndefined();
+                }
+            }
+        );
+        test.each([false, true])(
+            "backup recovery retains an unconfirmed upload with existing snapshot=%s",
+            async prior => {
+                const intent = {
+                    id: "a",
+                    attemptId: "first",
+                    status: "pending",
+                    reconcileBeforeRetry: true,
+                    data: [["A"]]
+                };
+                storage.data = {
+                    Projects: { p: { ProjectName: "Song", commitDrafts: [] } },
+                    LikedProjects: {}
+                };
+                if (prior) await storage.save();
+                storage.data.Projects.p.commitDrafts.push(intent);
+                await storage.save({ projectId: "p", ...intent, outcome: "pending" });
+                const backup = await storage.get(storage.BackupStorageKey);
+                expect(backup.Projects.p.commitDrafts).toEqual([intent]);
+                mockLocalforage._store[storage.LocalStorageKey] = "invalid JSON";
+                await storage.restore();
+                expect(storage.data.Projects.p.commitDrafts).toEqual([intent]);
+            }
+        );
+
         it("should save data under the primary key", async () => {
             storage.data = { Projects: {}, LikedProjects: {} };
             await storage.save();
