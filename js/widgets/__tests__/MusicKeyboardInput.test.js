@@ -382,6 +382,7 @@ describe("MusicKeyboardInput", () => {
 
             expect(navigator.requestMIDIAccess).toHaveBeenCalledTimes(1);
             expect(navigator.requestMIDIAccess).toHaveBeenCalledWith();
+            expect(keyboard.activity.textMsg).toHaveBeenCalledWith("No MIDI device found.", 3000);
         });
 
         test("reports failure when MIDI permission is denied", async () => {
