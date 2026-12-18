@@ -914,7 +914,13 @@ class Blocks {
                 const clampList = [];
                 this.findNestedClampBlocks(blk, clampList);
 
-                let lastConnection = last(blkObj.connections);
+                /**
+                 * Only a flow dock holds a block below this one. A reporter's
+                 * last connection is its parent or one of its arguments.
+                 */
+                const lastIdx = blkObj.connections.length - 1;
+                const hasFlowBelow = lastIdx > 0 && blkObj.docks?.[lastIdx]?.[2] === "in";
+                let lastConnection = hasFlowBelow ? last(blkObj.connections) : null;
 
                 if (firstConnection !== null) {
                     connectionIdx = this.blockList[firstConnection].connections.indexOf(blk);
