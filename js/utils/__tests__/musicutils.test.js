@@ -1329,6 +1329,17 @@ describe("frequencyToPitch", () => {
         expect(result[2]).toBe(0);
     });
 
+    it("should return a pitch name in a temperament with no A, such as 4-EDO", () => {
+        const custom4 = { pitchNumber: 4 };
+        for (const hz of [220, 261.63, 330, 392, 440, 450]) {
+            const [name, octave] = frequencyToPitch(hz, custom4);
+            expect(["C", "D", "F", "G"]).toContain(name);
+            // The name and octave must map back to the same step as pitchToNumber.
+            const steps = Math.round(4 * Math.log2(hz / 27.5));
+            expect(pitchToNumber(name, octave, "C major", custom4)).toBe(steps);
+        }
+    });
+
     it("should fallback to 12-EDO for undefined temperament", () => {
         global.TEMPERAMENT = {};
         const result = frequencyToPitch(440, undefined);
@@ -1675,7 +1686,7 @@ describe("modeMapper", () => {
         ["E♭", "dorian", ["e♭", "minor"]],
         ["B♭", "dorian", ["f", "minor"]],
         ["E♭", "locrian", ["d♭", "minor"]],
-        ["B♭", "locrian", ["d♭", "minor"]],
+        ["B♭", "locrian", ["c♭", "major"]],
         ["A", "aeolian", ["a", "minor"]],
         ["C", "aeolian", ["c", "minor"]],
         ["D", "natural minor", ["d", "minor"]],
@@ -1742,7 +1753,9 @@ describe("getSharpFlatPreference", () => {
         ["C♭ major", "flat"],
         ["B♭ minor", "flat"],
         ["E♭ minor", "flat"],
-        ["A♭ minor", "flat"]
+        ["A♭ minor", "flat"],
+        // B♭ locrian has the notes of C♭ major, seven flats.
+        ["B♭ locrian", "flat"]
     ])("should treat %s as a %s key", (keySignature, expected) => {
         expect(getSharpFlatPreference(keySignature)).toBe(expected);
     });
@@ -1750,6 +1763,15 @@ describe("getSharpFlatPreference", () => {
     it("should accept # and b in place of ♯ and ♭", () => {
         expect(getSharpFlatPreference("F# major")).toBe("sharp");
         expect(getSharpFlatPreference("Bb major")).toBe("flat");
+    });
+
+    it("should spell a transposed note in B♭ locrian with flats", () => {
+        // C4 down a whole step is the tonic, B♭3, not A♯3.
+        expect(getNote("C", 4, -2, "B♭ locrian", false, null, null, "equal").slice(0, 2)).toEqual([
+            "B♭",
+            3
+        ]);
+        expect(getNote("F", 4, 1, "B♭ locrian", false, null, null, "equal")[0]).toBe("G♭");
     });
 
     it.each(["harmonic minor", "melodic minor"])(
@@ -5927,6 +5949,37 @@ describe("numberToPitch custom temperament fallback", () => {
         const activity = { errorMsg: jest.fn() };
         expect(numberToPitch(0, "nonexistent", "C4", 0, activity)).toEqual(["C", 4]);
         expect(activity.errorMsg).toHaveBeenCalled();
+    });
+
+    it("counts a pitch number below the starting pitch down into the octave below", () => {
+        const ratios = [
+            1,
+            16 / 15,
+            9 / 8,
+            6 / 5,
+            5 / 4,
+            4 / 3,
+            45 / 32,
+            3 / 2,
+            8 / 5,
+            5 / 3,
+            9 / 5,
+            15 / 8
+        ];
+        const entry = { pitchNumber: 12, octaveRatio: 2 };
+        ratios.forEach((ratio, i) => {
+            const pitch = frequencyToPitch(261.6255653005986 * ratio);
+            entry[i] = [ratio, pitch[0], pitch[1]];
+        });
+        addTemperamentToDictionary("custom just", entry);
+        try {
+            expect(numberToPitch(39 - 1, "custom just", "C4", 39)).toEqual(["B", 3]);
+            expect(numberToPitch(39 - 2, "custom just", "C4", 39)).toEqual(["B♭", 3]);
+            expect(numberToPitch(39 - 12, "custom just", "C4", 39)).toEqual(["C", 3]);
+            expect(numberToPitch(39 - 13, "custom just", "C4", 39)).toEqual(["B", 2]);
+        } finally {
+            delete TEMPERAMENT["custom just"];
+        }
     });
 });
 

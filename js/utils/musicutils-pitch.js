@@ -169,7 +169,11 @@ var frequencyToPitch = (hz, temperament) => {
 
     if (currentEDO !== 12) {
         const names = generateNoteNames(currentEDO);
-        const aIndex = names.indexOf("A");
+        let aIndex = names.indexOf("A");
+        if (aIndex === -1) {
+            // Below 5-EDO the name table has no A; place it as pitchToNumber does.
+            aIndex = Math.round((9 / 12) * currentEDO);
+        }
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
         const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);

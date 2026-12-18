@@ -27,6 +27,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
     beforeEach(() => {
         localStorage.clear();
+        GitDropdownUI.gitStorage._reset();
         iframeMessages = [];
 
         global.window.MBDialog = {
@@ -565,6 +566,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash")).toBeTruthy();
             expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
             expect(saved).toBe(true);
+            expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
+                { type: "MB_GIT_UPDATED", repoName: "my-repo" },
+                window.location.origin
+            );
         });
 
         test("saves commit draft via MB_OFFLINE_COMMIT when offline", async () => {
@@ -573,6 +578,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Offline snapshot 1");
 
             expect(global.fetch).not.toHaveBeenCalled();
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(mockIframe.contentWindow.postMessage).toHaveBeenCalledWith(
                 expect.objectContaining({
                     type: "MB_OFFLINE_COMMIT",
@@ -625,6 +634,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Denied moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "You don't have permission to save this project.",
                 "error"
@@ -643,6 +656,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             const saved = await gitDropdown._doCommit("my-repo", "my-key", "Broken moment");
 
             expect(saved).toBe(false);
+            expect(mockIframe.contentWindow.postMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: "MB_GIT_UPDATED" }),
+                expect.any(String)
+            );
             expect(showToast).toHaveBeenCalledWith(
                 "Could not save this moment — the server returned an error.",
                 "error"
@@ -790,6 +807,116 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
+    describe("Time Travel path", () => {
+        // A fake panel: stops stacked 100px tall (or the given heights) with a
+        // 72px gap, node on alternating sides. The panel can sit anywhere on screen.
+        const panel = (count, { heights = [], left = 0, top: wrapTop = 0 } = {}) => {
+            const wrap = document.createElement("div");
+            const rect = (left, top, width, height) => () => ({
+                left,
+                top,
+                width,
+                height,
+                right: left + width,
+                bottom: top + height
+            });
+            let top = wrapTop + 36;
+            for (let i = 0; i < count; i++) {
+                const height = heights[i] ?? 100;
+                const stop = document.createElement("div");
+                stop.className = "git-tt-stop";
+                stop.getBoundingClientRect = rect(left, top, 500, height);
+                const node = document.createElement("div");
+                node.className = "git-tt-node";
+                node.getBoundingClientRect = rect(left + (i % 2 ? 10 : 426), top + 18, 64, 64);
+                stop.appendChild(node);
+                wrap.appendChild(stop);
+                top += height + 72;
+            }
+            wrap.getBoundingClientRect = rect(left, wrapTop, 500, top - wrapTop);
+            return wrap;
+        };
+        // every number in the path, as [x, y] pairs per curve
+        const curves = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .split("M ")
+                .filter(seg => seg.trim())
+                .map(seg => {
+                    const n = seg.replace("C", "").trim().split(/\s+/).map(Number);
+                    return [0, 2, 4, 6].map(i => [n[i], n[i + 1]]);
+                });
+        const segments = wrap =>
+            wrap
+                .querySelector("path")
+                .getAttribute("d")
+                .trim()
+                .split("M ")
+                .filter(Boolean)
+                .map(seg =>
+                    seg
+                        .replace("C", "")
+                        .trim()
+                        .split(/\s+/)
+                        .map(Number)
+                        .filter((_n, i) => i % 2 === 1)
+                );
+
+        test("draws each curve in the gap between stops, not over their text", () => {
+            const wrap = panel(3);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // the y of each point: a curve leaves the bottom of one stop (136, 308),
+            // bends halfway through the gap, and lands on top of the next (208, 380)
+            expect(segments(wrap)).toEqual([
+                [136, 172, 172, 208],
+                [308, 344, 344, 380]
+            ]);
+        });
+
+        test("measures from the panel, wherever it is and however tall each stop is", () => {
+            // stops of 100, 160 and 60px, in a panel 40px from the left and 200px down
+            const wrap = panel(3, { heights: [100, 160, 60], left: 40, top: 200 });
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            // bottom of stop 1 (136) to top of stop 2 (208), then bottom of the
+            // tall stop 2 (368) to top of stop 3 (440), all inside the panel
+            expect(curves(wrap)).toEqual([
+                [
+                    [360, 136],
+                    [360, 172],
+                    [140, 172],
+                    [140, 208]
+                ],
+                [
+                    [140, 368],
+                    [140, 404],
+                    [360, 404],
+                    [360, 440]
+                ]
+            ]);
+        });
+
+        test("draws nothing for an empty panel", () => {
+            const wrap = panel(0);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
+        });
+
+        test("draws nothing for a single stop", () => {
+            const wrap = panel(1);
+
+            gitDropdown._drawTimeTravelPath(wrap);
+
+            expect(wrap.querySelector("svg")).toBeNull();
+        });
+    });
+
     describe("Open Project Binding", () => {
         const useProject = gitData => {
             mockActivity.planet.getCurrentGitRepoData = jest.fn(() => gitData);
@@ -1915,6 +2042,161 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
 
             expect(document.querySelector(".git-tt-frame").textContent).toContain("[Offline save]");
             gitDropdown._closeHistoryPanel();
+        });
+    });
+
+    describe("Unavailable storage", () => {
+        beforeEach(() => {
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(console, "warn").mockImplementation(() => {});
+            gitDropdown._prefetchCommits = jest.fn();
+        });
+
+        test("applies the git state and refreshes the menu when the store is full", () => {
+            expect(() => gitDropdown._applyGitState("my-repo", "key-1", "My Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("my-repo");
+            expect(gitDropdown._getHashedKey()).toBe("key-1");
+            expect(mockItemCreate.style.display).toBe("none");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+            expect(mockBtn.setAttribute).toHaveBeenCalledWith(
+                "data-tooltip",
+                "My project: My Repo"
+            );
+            expect(gitDropdown._prefetchCommits).toHaveBeenCalled();
+        });
+
+        test("reads fall back to empty values when the store cannot be read", () => {
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(gitDropdown._getHashedKey()).toBe("");
+            expect(gitDropdown._getLastSavedHash()).toBe("");
+        });
+
+        test("clears a new project and stores a hash without throwing", () => {
+            gitDropdown._applyGitState("my-repo", "key-1", "My Repo");
+
+            expect(() => gitDropdown.clearForNewProject()).not.toThrow();
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(mockItemCreate.style.display).toBe("list-item");
+            expect(mockItemCommit.style.display).toBe("none");
+            expect(mockItemHistory.style.display).toBe("none");
+
+            expect(() => gitDropdown._setLastSavedHash("hash-1")).not.toThrow();
+            expect(gitDropdown._getLastSavedHash()).toBe("hash-1");
+        });
+
+        test("MB_GIT_STATE and MB_NEW_PROJECT keep the menu usable when storage throws", () => {
+            expect(() => {
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_GIT_STATE",
+                            repoName: "planet-project-xyz",
+                            hashedKey: "planet-key-xyz",
+                            projectName: "Planet Project",
+                            projectId: "p99"
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+            }).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("planet-project-xyz");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+
+            expect(() => {
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_NEW_PROJECT"
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+            }).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("");
+            expect(mockItemCreate.style.display).toBe("list-item");
+            expect(mockItemCommit.style.display).toBe("none");
+        });
+    });
+
+    describe("Quota-exceeded writes", () => {
+        beforeEach(() => {
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+            jest.spyOn(console, "warn").mockImplementation(() => {});
+            gitDropdown._prefetchCommits = jest.fn();
+        });
+
+        test("a failed persist is the repo the menu shows", () => {
+            expect(() => gitDropdown._applyGitState("my-repo", "key-1", "My Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("my-repo");
+            expect(gitDropdown._getHashedKey()).toBe("key-1");
+            expect(localStorage.getItem("mbGitRepoName")).toBeNull();
+            expect(mockItemCreate.style.display).toBe("none");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemHistory.style.display).toBe("list-item");
+        });
+
+        test("a failed switch shows the repo we tried to store", () => {
+            Storage.prototype.setItem.mockRestore();
+            localStorage.setItem("mbGitRepoName", "old-repo");
+            expect(gitDropdown._getRepoName()).toBe("old-repo");
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+
+            expect(() => gitDropdown._applyGitState("new-repo", "key-2", "New Repo")).not.toThrow();
+
+            expect(gitDropdown._getRepoName()).toBe("new-repo");
+            expect(localStorage.getItem("mbGitRepoName")).toBe("old-repo");
+            expect(mockItemCommit.style.display).toBe("list-item");
+            expect(mockItemCreate.style.display).toBe("none");
+        });
+
+        test("a second menu keeps a value storage rejected", () => {
+            gitDropdown._applyGitState("kept-repo", "key-kept", "Kept");
+
+            const second = new GitDropdownUI();
+            second.init(mockActivity);
+
+            expect(second._getRepoName()).toBe("kept-repo");
+            expect(mockItemCommit.style.display).toBe("list-item");
+        });
+
+        test("a repo written straight to localStorage is the next read", () => {
+            Storage.prototype.setItem.mockRestore();
+            gitDropdown._applyGitState("repo-a", "key-a", "Project A");
+            expect(gitDropdown._getRepoName()).toBe("repo-a");
+
+            localStorage.setItem("mbGitRepoName", "repo-b");
+
+            expect(gitDropdown._getRepoName()).toBe("repo-b");
+        });
+
+        test("a later persisted project replaces a rejected in-memory write", () => {
+            gitDropdown._applyGitState("fallback", "key-a", "Fallback");
+            expect(gitDropdown._getRepoName()).toBe("fallback");
+
+            Storage.prototype.setItem.mockRestore();
+            localStorage.setItem("mbGitRepoName", "persisted");
+
+            expect(gitDropdown._getRepoName()).toBe("persisted");
         });
     });
 });

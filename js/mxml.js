@@ -111,6 +111,31 @@ const _lilypondDurationToWholeNotes = duration => {
     return wholeNotes;
 };
 
+/**
+ * Reads a staged tempo beat as the note a metronome mark counts in. A single note value
+ * keeps its dots. A tied beat such as "4 16" has no single note, so it is counted in the
+ * note its length divides into, as the Lilypond export does: five sixteenths.
+ * @param {string} beat - a Lilypond duration, e.g. "4", "8." or "4 16".
+ * @returns {{unit: string, dots: number, count: number}|null} the beat unit, its dots and
+ *   how many of it make one beat; null if no MusicXML note type fits.
+ */
+const _metronomeBeat = beat => {
+    const tokens = String(beat).trim().split(/\s+/);
+    if (tokens.length === 1) {
+        const match = /^(\d+)(\.*)$/.exec(tokens[0]);
+        const unit = match === null ? undefined : MXML_NOTE_TYPES.get(Number(match[1]));
+        return unit === undefined ? null : { unit, dots: match[2].length, count: 1 };
+    }
+    const wholeNotes = _lilypondDurationToWholeNotes(beat);
+    for (const [noteValue, unit] of MXML_NOTE_TYPES) {
+        const count = wholeNotes * noteValue;
+        if (Math.abs(count - Math.round(count)) < 1e-9) {
+            return { unit, dots: 0, count: Math.round(count) };
+        }
+    }
+    return null;
+};
+
 // How many arguments notation.js stages after each marker that takes any.
 const MXML_MARKER_ARGUMENTS = new Map([
     ["key", 2],
@@ -136,6 +161,33 @@ const _markersUntilNextNote = (notes, start) => {
         k += 1 + (MXML_MARKER_ARGUMENTS.get(notes[k]) || 0);
     }
     return markers;
+};
+
+const MXML_CLEFS = {
+    treble: "<clef> <sign>G</sign> <line>2</line> </clef>",
+    bass: "<clef> <sign>F</sign> <line>4</line> </clef>",
+    bass_8: "<clef> <sign>F</sign> <line>4</line> <clef-octave-change>-1</clef-octave-change> </clef>"
+};
+
+/**
+ * Picks the clef for a voice from the average octave of its pitches, the way lilypond.js does.
+ * @param {Array} notes - logo.notation.notationStaging[voice]
+ * @returns {string} the <clef> element
+ */
+const _clefFor = notes => {
+    const octaves = notes
+        .filter(Array.isArray)
+        .flatMap(entry => entry[0])
+        .filter(pitch => pitch !== "R")
+        .map(pitch => {
+            if (typeof pitch === "number") return frequencyToPitch(pitch)[1];
+            const match = String(pitch).match(/-?\d+/);
+            return match ? Number(match[0]) : 4;
+        });
+    if (octaves.length === 0) return MXML_CLEFS.treble;
+    const average = Math.round(octaves.reduce((sum, octave) => sum + octave, 0) / octaves.length);
+    if (average <= 2) return MXML_CLEFS.bass_8;
+    return average === 3 ? MXML_CLEFS.bass : MXML_CLEFS.treble;
 };
 
 const MXML_VOICE_MARKERS = ["voice one", "voice two", "voice three", "voice four"];
@@ -437,8 +489,10 @@ const _tiedNoteValues = (length, divisionsPerWholeNote, timeModification = null)
     return values.length > 0 && Math.abs(left) < DIVISIONS_EPSILON ? values : null;
 };
 
+// A chord holding a natural and a sharp or flat of the same letter stages the
+// natural after the octave ("F4♮"), so the note is written with its natural sign.
 const _musicXmlPitch = note => {
-    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?$/u.exec(note);
+    const match = /^([A-G])([#bx*♯♭♮𝄪𝄫]*)(-?\d+)?(♮?)$/u.exec(note);
     if (!match) return null;
 
     let alter = 0;
@@ -450,7 +504,7 @@ const _musicXmlPitch = note => {
         else if (accidental === "♮") alter = 0;
     }
 
-    return { step: match[1], alter, octave: match[3] ?? "4" };
+    return { step: match[1], alter, octave: match[3] ?? "4", courtesy: match[4] !== "" };
 };
 
 // Sharps in the signature of each major key, going round the circle of fifths.
@@ -476,6 +530,8 @@ const _MAJOR_FIFTHS = new Map([
     ["G#", 8],
     ["D#", 9],
     ["A#", 10],
+    ["E#", 11],
+    ["B#", 12],
     ["Fb", -8]
 ]);
 
@@ -506,13 +562,28 @@ const _MODE_FIFTHS = new Map([
     ["minor pentatonic", -3],
     ["minyo", -3], // Japanese minyo — alias of minor pentatonic
     ["chinese", 0], // Major pentatonic variant
-    ["egyptian", 0],
-    ["hirajoshi", -3],
-    ["in", -3], // Japanese in scale
+    ["egyptian", -2], // Second mode of the major pentatonic: C D F G B♭ is in B♭ major
+    ["hirajoshi", -5], // C D♭ F G♭ B♭ (MUSICALMODES) is in D♭ major
+    ["in", -4], // Japanese in scale: C D♭ F G A♭ is in A♭ major (C phrygian)
 
     // Blues
     ["major blues", 0],
     ["minor blues", -3]
+]);
+
+// Modes whose signature is only the nearest diatonic key. Past seven flats or
+// sharps they keep the nearest writable signature instead of none: dropping it
+// would leave the previous key in force and write more accidentals.
+const _NEAREST_KEY_MODES = new Set([
+    "major pentatonic",
+    "minor pentatonic",
+    "minyo",
+    "chinese",
+    "egyptian",
+    "hirajoshi",
+    "in",
+    "major blues",
+    "minor blues"
 ]);
 
 /**
@@ -530,15 +601,17 @@ const _keyFifths = (key, mode) => {
         .replace(/♭/g, "b");
     const step = tonic.charAt(0).toUpperCase() + tonic.slice(1).toLowerCase();
 
+    const modeName = String(mode ?? "")
+        .trim()
+        .toLowerCase();
     const major = _MAJOR_FIFTHS.get(step);
-    const offset = _MODE_FIFTHS.get(
-        String(mode ?? "")
-            .trim()
-            .toLowerCase()
-    );
+    const offset = _MODE_FIFTHS.get(modeName);
     if (major === undefined || offset === undefined) return null;
 
     const fifths = major + offset;
+    if (_NEAREST_KEY_MODES.has(modeName)) {
+        return Math.max(-7, Math.min(7, fifths));
+    }
     // Beyond seven the signature needs double accidentals, which MusicXML does
     // not write in a <key> element.
     return fifths < -7 || fifths > 7 ? null : fifths;
@@ -589,6 +662,39 @@ class MusicXMLExporter {
         this.add("</direction>");
     }
 
+    /**
+     * Writes a tempo as a metronome mark, which readers print, with the <sound> that plays
+     * it inside the same direction. A beat no mark can show gets the <sound> alone.
+     * @param {string} beat - the staged beat, a Lilypond duration such as "4." or "4 16".
+     * @param {number} bpm - beats per minute.
+     * @param {number} quarterBpm - the same tempo in quarter notes per minute.
+     * @returns {void}
+     */
+    addTempo(beat, bpm, quarterBpm) {
+        const mark = _metronomeBeat(beat);
+        const perMinute = mark === null ? NaN : Math.round(bpm * mark.count * 1000) / 1000;
+        if (!(perMinute > 0)) {
+            this.add(`<sound tempo="${quarterBpm}"/>`);
+            return;
+        }
+        this.add('<direction placement="above">');
+        this.indent++;
+        this.add("<direction-type>");
+        this.indent++;
+        this.add("<metronome>");
+        this.indent++;
+        this.add(`<beat-unit>${mark.unit}</beat-unit>`);
+        for (let d = 0; d < mark.dots; d++) this.add("<beat-unit-dot/>");
+        this.add(`<per-minute>${perMinute}</per-minute>`);
+        this.indent--;
+        this.add("</metronome>");
+        this.indent--;
+        this.add("</direction-type>");
+        this.add(`<sound tempo="${quarterBpm}"/>`);
+        this.indent--;
+        this.add("</direction>");
+    }
+
     addWedgeStop() {
         this.add("<direction>");
         this.indent++;
@@ -622,12 +728,13 @@ class MusicXMLExporter {
         implicit = false,
         isPercussion = false,
         fifths = 0,
-        mode = null
+        mode = null,
+        clef = MXML_CLEFS.treble
     ) {
         this.add(
             isPercussion
                 ? `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef> <sign>percussion</sign> </clef> </attributes>`
-                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> <clef>  <sign>G</sign> <line>2</line> </clef> </attributes>`
+                : `<measure number="${measure}"${implicit ? ' implicit="yes"' : ""}> <attributes> <divisions>${div}</divisions> <key> <fifths>${fifths}</fifths>${_modeElement(mode)} </key> <time> <beats>${beats}</beats> <beat-type>${beatType}</beat-type> </time> ${clef} </attributes>`
         );
     }
 
@@ -661,7 +768,8 @@ class MusicXMLExporter {
         this.indent++;
         if (isChordNote) this.add("<chord/>");
 
-        if (part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R") {
+        const isRest = part.isPercussion ? !obj[MXML_DRUM] : p[0] === "R";
+        if (isRest) {
             this.add("<rest/>");
         } else if (part.isPercussion) {
             // A notehead needs a line to sit on. Readers do not
@@ -702,6 +810,8 @@ class MusicXMLExporter {
                 for (let d = 0; d < obj[2]; d++) this.add("<dot/>");
             }
         }
+        // The sign goes on the note that starts the sound, not again after a tie.
+        if (pitch.courtesy && !marks.tieStop) this.add("<accidental>natural</accidental>");
         if (timeModification) {
             this.add("<time-modification>");
             this.indent++;
@@ -710,38 +820,43 @@ class MusicXMLExporter {
             this.indent--;
             this.add("</time-modification>");
         }
-        this.indent--;
+        const hasArticulations = !isRest && (marks.accent || Boolean(obj[6]));
+        const hasTechnical = !isRest && marks.harmonic;
+        const hasNotations =
+            marks.tieStop ||
+            marks.tieStart ||
+            hasArticulations ||
+            hasTechnical ||
+            marks.slurStart ||
+            marks.slurStop;
 
-        this.add("<notations>");
-        this.indent++;
-        // <tie> only sets playback; notation programs draw the tie from <tied>.
-        if (marks.tieStop) this.add('<tied type="stop"/>');
-        if (marks.tieStart) this.add('<tied type="start"/>');
-        this.add("<articulations>");
-        this.indent++;
-        if (marks.accent) this.add("<accent/>");
-        if (obj[6]) this.add('<staccato placement="below"/>');
-        this.indent--;
-        this.add("</articulations>");
-        if (marks.harmonic) {
-            this.add("<technical>");
+        if (hasNotations) {
+            this.add("<notations>");
             this.indent++;
-            this.add("<harmonic/>");
+            // <tie> only sets playback; notation programs draw the tie from <tied>.
+            if (marks.tieStop) this.add('<tied type="stop"/>');
+            if (marks.tieStart) this.add('<tied type="start"/>');
+            if (hasArticulations) {
+                this.add("<articulations>");
+                this.indent++;
+                if (marks.accent) this.add("<accent/>");
+                if (obj[6]) this.add('<staccato placement="below"/>');
+                this.indent--;
+                this.add("</articulations>");
+            }
+            if (hasTechnical) {
+                this.add("<technical>");
+                this.indent++;
+                this.add("<harmonic/>");
+                this.indent--;
+                this.add("</technical>");
+            }
+            if (marks.slurStart) this.add('<slur type="start"/>');
+            if (marks.slurStop) this.add('<slur type="stop"/>');
             this.indent--;
-            this.add("</technical>");
+            this.add("</notations>");
         }
         this.indent--;
-        if (marks.slurStart) {
-            this.indent++;
-            this.add('<slur type="start"/>');
-            this.indent--;
-        }
-        if (marks.slurStop) {
-            this.indent++;
-            this.add('<slur type="stop"/>');
-            this.indent--;
-        }
-        this.add("</notations>");
         this.add("</note>");
     }
 
@@ -874,6 +989,11 @@ class MusicXMLExporter {
             this.add("</part>");
             this.indent--;
         } else {
+            // Readers keep one tempo for the whole score at each moment, and print a mark from
+            // every part. So the first part to set a tempo at a moment marks it; another part
+            // setting the same tempo then keeps only its <sound>, and one setting a different
+            // tempo is left out, so the printed mark and what plays always agree.
+            const markedTempos = new Map();
             parts.forEach(part => {
                 this.indent++;
                 this.add(`<part id="${part.id}">`);
@@ -881,6 +1001,7 @@ class MusicXMLExporter {
 
                 const { flow: notes, hasVoices } = _splitVoices(part.notes);
                 const scopes = _noteScopes(part.notes);
+                const clef = _clefFor(part.notes);
                 // Scaled once per voice so every tuplet note in it gets an exact <duration>
                 // instead of a rounded one; identical to DIVISIONS_PER_WHOLE_NOTE (32, this
                 // file's long-standing resolution) when the voice has no tuplets at all.
@@ -1109,9 +1230,13 @@ class MusicXMLExporter {
                 // Markers are staged before it's known whether that note still fits the current
                 // measure, so they're held here and written just ahead of the next note.
                 let pendingDirections = [];
+                // The tempo held for the next note. Only the last one set before a note plays,
+                // so a later one replaces it rather than writing a second tempo.
+                let pendingTempo = null;
                 const flushPendingDirections = () => {
                     pendingDirections.forEach(write => write());
                     pendingDirections = [];
+                    pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
                 const repeatStart = notes.lastIndexOf("begin repeat");
@@ -1122,6 +1247,8 @@ class MusicXMLExporter {
                 let splitMeasure = false;
                 this.indent++;
                 let divisionsLeft = divisions;
+                // Whole notes written so far, to tell whether parts set a tempo at one moment.
+                let elapsedWholeNotes = 0;
 
                 for (let i = 0; i < notes.length; i++) {
                     const obj = notes[i];
@@ -1166,9 +1293,24 @@ class MusicXMLExporter {
                         // only trims floating-point noise.
                         const bpmAdjusted = Math.round(bpm * beatWholeNotes * 4 * 1000) / 1000;
                         if (Number.isFinite(bpmAdjusted) && bpmAdjusted > 0) {
-                            pendingDirections.push(() =>
-                                this.add(`<sound tempo="${bpmAdjusted}"/>`)
-                            );
+                            if (pendingTempo === null) {
+                                const tempo = { time: Math.round(elapsedWholeNotes * 1e6) };
+                                pendingTempo = tempo;
+                                pendingDirections.push(() => {
+                                    const marked = markedTempos.get(tempo.time);
+                                    if (marked === undefined) {
+                                        markedTempos.set(tempo.time, tempo.quarterBpm);
+                                        this.addTempo(tempo.beat, tempo.bpm, tempo.quarterBpm);
+                                    } else if (marked === tempo.quarterBpm) {
+                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
+                                    }
+                                });
+                            }
+                            Object.assign(pendingTempo, {
+                                beat: notes[i + 2],
+                                bpm,
+                                quarterBpm: bpmAdjusted
+                            });
                         }
                         i += 2;
                         continue;
@@ -1302,7 +1444,8 @@ class MusicXMLExporter {
                                         isPickup,
                                         part.isPercussion,
                                         fifths,
-                                        keyMode
+                                        keyMode,
+                                        clef
                                     );
                                     firstMeasure = false;
                                     beatsChanged = false;
@@ -1336,6 +1479,7 @@ class MusicXMLExporter {
                                 pendingVoices = null;
                             }
                             writtenPos += preciseDur;
+                            elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
                         }
 
                         if (!isChordNote) {

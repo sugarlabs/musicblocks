@@ -356,6 +356,8 @@ class Singer {
         this.instrumentNames = [];
         this.inCrescendo = [];
         this.crescendoDelta = [];
+        // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
+        this.volumeClamps = [];
         this.crescendoInitialVolume = {
             DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
@@ -1122,6 +1124,11 @@ class Singer {
                 }
             }
         }
+
+        // Every instrument is at the master level now, including ones not loaded yet.
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
     }
 
     /**
@@ -1162,6 +1169,9 @@ class Singer {
             }
         }
 
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
         logo.synth.resetMasterVolume();
     }
 
@@ -1270,11 +1280,10 @@ class Singer {
      * a whole number of steps outside 12 EDO, so the note sounds exactly
      * `semitones` above where the step-based shifts put it.
      *
-     * In an EDO every step has the same size and pitchToFrequency reads cents
-     * as hundredths of a step, so this is edoTranspositionCents. A temperament
-     * with its own table of ratios (the meantones) has steps of different
-     * sizes, and pitchToFrequency reads its cents as hundredths of a semitone,
-     * so the cents come from where the rounded step actually landed.
+     * In an EDO every step has the same size, so this is edoTranspositionCents.
+     * A temperament with its own table of ratios (the meantones) has steps of
+     * different sizes, so the cents come from where the rounded step actually
+     * landed.
      *
      * @static
      * @param {Object} activity
@@ -1795,7 +1804,8 @@ class Singer {
 
                 if (tur.singer.drumStyle.length > 0) {
                     const drumname = last(tur.singer.drumStyle);
-                    tur.singer.pitchDrumTable[noteObj[0] + noteObj[1]] = drumname;
+                    tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj[0] + noteObj[1])] =
+                        drumname;
                 }
 
                 const notationPitch = getNotationPitch(
@@ -1923,7 +1933,8 @@ class Singer {
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
             );
-            tur.singer.pitchDrumTable[noteObj1[0] + noteObj1[1]] = drumname;
+            tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj1[0] + noteObj1[1])] =
+                drumname;
         } else if (activity.logo.inPitchStaircase) {
             const frequency = getCachedPitchToFrequency(
                 note,
