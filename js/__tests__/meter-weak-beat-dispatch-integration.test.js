@@ -159,6 +159,7 @@ describe("weak beat dispatch across meter changes", () => {
 
         // Two weak beats before and two after the meter transition.
         expect(turtle.queue).toHaveLength(4);
+        expect(turtle.queue.map(entry => entry.action)).toEqual(Array(4).fill("testAction"));
     });
     test("keeps weak beats after playing a full intervening 3/4 measure", () => {
         Singer.MeterActions.setMeter(4, 1 / 4, 0);
@@ -173,5 +174,6 @@ describe("weak beat dispatch across meter changes", () => {
         Singer.MeterActions.setMeter(4, 1 / 4, 0);
         expect(playQuarterNotes(7)).toEqual([2, 4]);
         expect(turtle.queue).toHaveLength(6);
+        expect(turtle.queue.map(entry => entry.action)).toEqual(Array(6).fill("testAction"));
     });
 });
