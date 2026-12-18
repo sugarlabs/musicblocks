@@ -2688,18 +2688,20 @@ class Singer {
                         (firstDuration + secondDuration);
                     noteBeatValue = 1 / (1 / noteBeatValue + 1 / tur.singer.tieCarryOver);
 
-                    // The ABC importer splits a sustained note at tempo changes.
-                    // A note between two tempo blocks inside the tie is a middle segment.
+                    // Importers split a sustained note across tempo or meter changes
+                    // inside a tie clamp; a middle segment sits between two such blocks.
                     const blocks = activity.blocks.blockList;
                     const [previous, , , next] = blocks[blk]?.connections ?? [];
-                    const previousTempo = blocks[blocks[previous]?.connections?.[0]];
-                    const nextTempo = blocks[blocks[next]?.connections?.[1]];
-                    const nextNote = blocks[blocks[nextTempo?.connections?.[3]]?.connections?.[1]];
+                    const previousControl = blocks[blocks[previous]?.connections?.[0]];
+                    const nextControl = blocks[blocks[next]?.connections?.[1]];
+                    const nextNote =
+                        blocks[blocks[nextControl?.connections?.[3]]?.connections?.[1]];
+                    const isSplitControl = name => name === "setbpm3" || name === "meter";
                     if (
                         !isOsc &&
                         blocks[blk]?.abcTempoContinuation === true &&
-                        previousTempo?.name === "setbpm3" &&
-                        nextTempo?.name === "setbpm3" &&
+                        isSplitControl(previousControl?.name) &&
+                        isSplitControl(nextControl?.name) &&
                         nextNote?.name === "newnote"
                     ) {
                         continuedTieDuration = 1 / secondDuration;

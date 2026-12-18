@@ -800,12 +800,20 @@ describe("Test 8: Title and meter extraction", () => {
         ["3+2", "8", 5, 8],
         ["2+2+3", "8", 7, 8],
         [" 3 + 2 ", "8", 5, 8],
+        ["1", "4", 1, 4],
+        ["16", "4", 16, 4],
+        ["17", "4", 4, 4],
+        ["8+9", "4", 4, 4],
+        ["3.5", "4", 4, 4],
+        ["1.5+2", "4", 4, 4],
+        ["1.5+1.5", "4", 4, 4],
         ["x", "4", 4, 4],
         ["3+", "8", 4, 8],
         ["+3", "8", 4, 8],
         ["3++2", "8", 4, 8],
         ["", "4", 4, 4],
-        ["3", "0", 3, 4]
+        ["3", "0", 3, 4],
+        ["3", "2.5", 3, 4]
     ])(
         "reads <beats>%s</beats><beat-type>%s</beat-type> as %i/%i",
         async (beatsText, beatTypeText, beats, beatType) => {
@@ -830,6 +838,21 @@ describe("Test 8: Title and meter extraction", () => {
         const meter = blocks.find(b => blockName(b) === "meter");
         const numBlock = blocks.find(b => b[0] === meter[4][1]);
         expect(numBlock[1][1].value).toBe(4);
+    });
+
+    it("normalizes an initial composite time signature across pairs", async () => {
+        const xml = scorePartwise(
+            SIMPLE_NOTE("C", 4, "eighth"),
+            "<divisions>8</divisions><time><beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type></time>"
+        );
+
+        const { blocks } = await parseAndCapture(xml);
+        const meter = blocks.find(b => blockName(b) === "meter");
+        const numBlock = blocks.find(b => b[0] === meter[4][1]);
+        const divide = blocks.find(b => b[0] === meter[4][2]);
+        const denBlock = blocks.find(b => b[0] === divide[4][2]);
+        expect(numBlock[1][1].value).toBe(7);
+        expect(denBlock[1][1].value).toBe(8);
     });
 });
 
@@ -3908,6 +3931,12 @@ describe("Time signature changes", () => {
                 if (name === "repeat") {
                     walk(block[4][2]);
                     id = block[4][3];
+                } else if (name === "tie") {
+                    walk(block[4][1]);
+                    id = block[4][2];
+                } else if (name === "newstaccato") {
+                    walk(byIndex.get(block[4][2])[4][1]);
+                    id = block[4][3];
                 } else if (
                     name === "start" ||
                     name === "print" ||
@@ -4061,8 +4090,25 @@ describe("Time signature changes", () => {
         ["malformed additive beats", "<time><beats>3+</beats><beat-type>8</beat-type></time>"],
         ["negative additive term", "<time><beats>5+-2</beats><beat-type>8</beat-type></time>"],
         ["non-numeric beats", "<time><beats>x</beats><beat-type>4</beat-type></time>"],
+        ["fractional beats", "<time><beats>3.5</beats><beat-type>4</beat-type></time>"],
+        [
+            "fractional additive beats",
+            "<time><beats>1.5+1.5</beats><beat-type>4</beat-type></time>"
+        ],
+        ["beat count above 16", "<time><beats>17</beats><beat-type>4</beat-type></time>"],
+        ["additive beats above 16", "<time><beats>8+9</beats><beat-type>8</beat-type></time>"],
         ["zero beat-type", "<time><beats>3</beats><beat-type>0</beat-type></time>"],
-        ["negative beat-type", "<time><beats>3</beats><beat-type>-4</beat-type></time>"]
+        ["negative beat-type", "<time><beats>3</beats><beat-type>-4</beat-type></time>"],
+        ["fractional beat-type", "<time><beats>3</beats><beat-type>2.5</beat-type></time>"],
+        [
+            "incomplete composite pair",
+            "<time><beats>2</beats><beat-type>4</beat-type><beats>3</beats></time>"
+        ],
+        [
+            "composite beats above 16",
+            "<time><beats>5</beats><beat-type>4</beat-type><beats>7</beats><beat-type>8</beat-type></time>"
+        ],
+        ["reordered composite tags", "<time><beat-type>4</beat-type><beats>2</beats></time>"]
     ])("keeps the active meter after malformed mid-score %s", async (_, timeXml) => {
         const xml =
             '<score-partwise><part id="P1">' +
@@ -4080,7 +4126,30 @@ describe("Time signature changes", () => {
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
 
-    it("preserves a tied note across a meter change and places the new meter before the next note", async () => {
+    it("normalizes mid-score composite time signatures to a common denominator", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure>" +
+            '<measure number="2"><attributes><time>' +
+            "<beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type>" +
+            "<interchangeable><beats>6</beats><beat-type>8</beat-type></interchangeable>" +
+            "</time></attributes>" +
+            SIMPLE_NOTE("D", 4, "eighth") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [7, 8]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("splits a tied note at a meter change inside a tie block so the meter runs at the barline", async () => {
         const xml =
             '<score-partwise><part id="P1">' +
             '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
@@ -4092,18 +4161,108 @@ describe("Time signature changes", () => {
             "</measure></part></score-partwise>";
 
         const { blocks } = await parseAndCapture(xml);
+        const byIndex = new Map(blocks.map(b => [b[0], b]));
         const notes = blocks.filter(b => blockName(b) === "newnote");
         const meters = blocks.filter(b => blockName(b) === "meter");
+        const ties = blocks.filter(b => blockName(b) === "tie");
 
+        expect(ties).toHaveLength(1);
         expect(noteValues(blocks)).toEqual([
-            [1, 2],
+            [1, 4],
+            [1, 4],
             [1, 4]
         ]);
         expect(flowMeters(blocks)).toEqual([
             [4, 4],
             [3, 4]
         ]);
+        expect(ties[0][4][1]).toBe(notes[0][0]);
+        expect(byIndex.get(notes[0][4][3])[4][1]).toBe(meters[1][0]);
+        expect(byIndex.get(meters[1][4][3])[4][1]).toBe(notes[1][0]);
+        expect(byIndex.get(notes[1][4][3])[4][1]).toBeNull();
+        expect(byIndex.get(ties[0][4][2])[4][1]).toBe(notes[2][0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("marks middle segments when a tie spans two meter changes", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            tiedNote("C", 4, "quarter", "start") +
+            "</measure>" +
+            `<measure number="2">${timeAttr(3, 4)}` +
+            '<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="stop"/><tie type="start"/></note>' +
+            "</measure>" +
+            `<measure number="3">${timeAttr(2, 4)}` +
+            tiedNote("C", 4, "quarter", "stop") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const ties = blocks.filter(b => blockName(b) === "tie");
+
+        expect(ties).toHaveLength(1);
+        expect(notes).toHaveLength(3);
+        expect(notes.map(n => n[1][1].abcTempoContinuation === true)).toEqual([false, true, false]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 4],
+            [2, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("wraps staccato outside the tie clamp and keeps lyrics on the opening segment", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>" +
+            '<tie type="start"/><notations><articulations><staccato/></articulations></notations>' +
+            "<lyric><text>hold</text></lyric></note>" +
+            "</measure>" +
+            `<measure number="2">${timeAttr(3, 4)}` +
+            tiedNote("C", 4, "quarter", "stop") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const staccatos = blocks.filter(b => blockName(b) === "newstaccato");
+        const ties = blocks.filter(b => blockName(b) === "tie");
+        const byIndex = new Map(blocks.map(b => [b[0], b]));
+
+        expect(staccatos).toHaveLength(1);
+        expect(ties).toHaveLength(1);
+        expect(byIndex.get(staccatos[0][4][2])[4][1]).toBe(ties[0][0]);
+        expect(lyricTexts(blocks)).toEqual(["hold"]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("flushes an unclosed tie before emitting a meter change for the following note", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            tiedNote("C", 4, "quarter", "start") +
+            "</measure>" +
+            `<measure number="2">${timeAttr(3, 4)}` +
+            SIMPLE_NOTE("D", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const meters = blocks.filter(b => blockName(b) === "meter");
+
+        expect(blocks.filter(b => blockName(b) === "tie")).toHaveLength(0);
         expect(blocks[meters[1][4][3]][4][1]).toBe(notes[1][0]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 4]
+        ]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
@@ -4139,6 +4298,35 @@ describe("Time signature changes", () => {
             "</measure>" +
             `<measure number="2">${timeAttr(3, 8)}` +
             '<direction><sound tempo="90"/></direction>' +
+            SIMPLE_NOTE("D", 4, "eighth") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const meters = blocks.filter(b => blockName(b) === "meter");
+        const temposList = blocks.filter(b => blockName(b) === "setbpm3");
+
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 8]
+        ]);
+        expect(tempoValues(blocks)).toEqual([
+            [120, 4],
+            [180, 8]
+        ]);
+        expect(blocks[meters[1][4][3]][4][1]).toBe(temposList[1][0]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("processes same-offset attributes before a preceding tempo direction", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            '<direction><sound tempo="120"/></direction>' +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure>" +
+            '<measure number="2"><direction><sound tempo="90"/></direction>' +
+            timeAttr(3, 8) +
             SIMPLE_NOTE("D", 4, "eighth") +
             "</measure></part></score-partwise>";
 
@@ -4397,7 +4585,7 @@ describe("Time signature changes", () => {
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
 
-    it("applies the latest deferred meter change after a tie into the first ending completes", async () => {
+    it("splits a first-ending tie at a barline meter change and keeps body cloning intact", async () => {
         const xml =
             '<score-partwise><part id="P1">' +
             '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
@@ -4414,14 +4602,201 @@ describe("Time signature changes", () => {
             "</measure></part></score-partwise>";
 
         const { blocks } = await parseAndCapture(xml);
-        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const ties = blocks.filter(b => blockName(b) === "tie");
 
-        expect(noteValueOf(blocks, notes[0])).toEqual([1, 2]);
+        expect(ties).toHaveLength(1);
+        expect(noteValues(blocks)).toEqual([
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4]
+        ]);
         expect(flowMeters(blocks)).toEqual([
             [4, 4],
             [2, 4],
             [4, 4],
             [2, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("keeps leading meter and tempo blocks connected after an empty first measure", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            '<direction><sound tempo="120"/></direction></measure>' +
+            `<measure number="2">${timeAttr(3, 8)}` +
+            '<direction><sound tempo="90"/></direction>' +
+            SIMPLE_NOTE("D", 4, "eighth") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const timbres = blocks.filter(b => blockName(b) === "settimbre");
+        const meters = blocks.filter(b => blockName(b) === "meter");
+
+        expect(timbres[0][4][2]).toBe(meters[1][0]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 8]
+        ]);
+        expect(tempoValues(blocks)).toEqual([
+            [120, 4],
+            [180, 8]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("ignores earlier pre-note measure-1 time elements overridden before the first note", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>8</beat-type></time></attributes>' +
+            "<attributes><time><beats>3</beats></time></attributes>" +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(flowMeters(blocks)).toEqual([[3, 4]]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("resets meter on repeat clones when a cross-meter tie begins the repeated range", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+            tiedNote("C", 4, "quarter", "start") +
+            "</measure>" +
+            `<measure number="2">${timeAttr(3, 4)}` +
+            tiedNote("C", 4, "quarter", "stop") +
+            '<barline location="right"><repeat direction="backward" times="2"/></barline>' +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [4, 4],
+            [3, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("merges same-meter tie segments and splits only at the meter change", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            tiedNote("C", 4, "quarter", "start") +
+            '<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type><tie type="stop"/><tie type="start"/></note>' +
+            "</measure>" +
+            `<measure number="2">${timeAttr(3, 4)}` +
+            tiedNote("C", 4, "quarter", "stop") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+
+        expect(blocks.filter(b => blockName(b) === "tie")).toHaveLength(1);
+        expect(noteValues(blocks)).toEqual([
+            [1, 2],
+            [1, 4]
+        ]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("keeps leading meter and tempo reachable when a repeat starts after an empty first measure", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            '<direction><sound tempo="120"/></direction></measure>' +
+            `<measure number="2">${timeAttr(3, 8)}` +
+            '<direction><sound tempo="90"/></direction>' +
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+            SIMPLE_NOTE("D", 4, "eighth") +
+            '<barline location="right"><repeat direction="backward" times="2"/></barline>' +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const timbres = blocks.filter(b => blockName(b) === "settimbre");
+        const meters = blocks.filter(b => blockName(b) === "meter");
+
+        expect(timbres[0][4][2]).toBe(meters[1][0]);
+        expect(flowMeters(blocks)).toEqual([
+            [4, 4],
+            [3, 8]
+        ]);
+        expect(tempoValues(blocks)).toEqual([
+            [120, 4],
+            [180, 8],
+            [180, 8]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("keeps pre-note measure-1 fallback consistent and preserves mid-bar changes across voices", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>3</beats><beat-type>8</beat-type></time></attributes>' +
+            "<attributes><time><beats>3</beats></time></attributes>" +
+            SIMPLE_NOTE("C", 4, "quarter") +
+            timeAttr(2, 4) +
+            SIMPLE_NOTE("D", 4, "quarter") +
+            "<backup><duration>2</duration></backup>" +
+            SIMPLE_NOTE("E", 3, "quarter") +
+            SIMPLE_NOTE("F", 3, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const meters = blocks.filter(b => blockName(b) === "meter");
+
+        expect(meters.map(m => meterOf(blocks, m))).toEqual([
+            [3, 4],
+            [2, 4],
+            [3, 4],
+            [2, 4]
+        ]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it("handles times=3 and staccato on a first-ending cross-meter tie", async () => {
+        const xml =
+            '<score-partwise><part id="P1">' +
+            '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>' +
+            '<barline location="left"><repeat direction="forward"/></barline>' +
+            tiedNote("C", 4, "quarter", "start") +
+            '<barline location="left"><ending number="1" type="start"/></barline>' +
+            timeAttr(2, 4) +
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><type>quarter</type>" +
+            '<tie type="stop"/><notations><articulations><staccato/></articulations></notations></note>' +
+            '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward" times="3"/></barline>' +
+            '<barline location="left"><ending number="2" type="start"/></barline>' +
+            SIMPLE_NOTE("E", 4, "quarter") +
+            "</measure></part></score-partwise>";
+
+        const { blocks } = await parseAndCapture(xml);
+        const ties = blocks.filter(b => blockName(b) === "tie");
+        const staccatos = blocks.filter(b => blockName(b) === "newstaccato");
+
+        expect(ties).toHaveLength(2);
+        expect(staccatos).toHaveLength(2);
+        expect(noteValues(blocks)).toEqual([
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4],
+            [1, 4]
         ]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
