@@ -117,6 +117,7 @@ describe("TempoWindow", () => {
             let img = pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/play-button.svg");
             expect(img.title).toBe("Play");
+            expect(pauseBtn.getAttribute("aria-label")).toBe("Play");
             expect(pauseBtn.querySelectorAll("img")).toHaveLength(1);
 
             pauseBtn.onclick();
@@ -126,6 +127,7 @@ describe("TempoWindow", () => {
             img = pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/pause-button.svg");
             expect(img.title).toBe("Pause");
+            expect(pauseBtn.getAttribute("aria-label")).toBe("Pause");
             expect(pauseBtn.querySelectorAll("img")).toHaveLength(1);
         });
 

@@ -164,6 +164,7 @@ describe("TempoMetronome", () => {
             let img = tempo.pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/play-button.svg");
             expect(img.title).toBe("Play");
+            expect(tempo.pauseBtn.getAttribute("aria-label")).toBe("Play");
 
             // External resume (e.g. canvas Play button) updates state and icon to Pause.
             tempo.resume();
@@ -171,6 +172,7 @@ describe("TempoMetronome", () => {
             img = tempo.pauseBtn.querySelector("img");
             expect(img.src).toContain("header-icons/pause-button.svg");
             expect(img.title).toBe("Pause");
+            expect(tempo.pauseBtn.getAttribute("aria-label")).toBe("Pause");
 
             // Clicking the widget button afterwards pauses cleanly.
             tempo.pauseBtn.onclick();

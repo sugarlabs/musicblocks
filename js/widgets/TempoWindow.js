@@ -145,6 +145,9 @@ class TempoWindow {
         img.style.verticalAlign = "middle";
         this.pauseBtn.textContent = "";
         this.pauseBtn.appendChild(img);
+        if (typeof this.pauseBtn.setAttribute === "function") {
+            this.pauseBtn.setAttribute("aria-label", label);
+        }
     }
 
     /**
