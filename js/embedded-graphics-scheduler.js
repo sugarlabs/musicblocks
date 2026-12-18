@@ -569,7 +569,7 @@ class EmbeddedGraphicsScheduler {
             b,
             logo.receivedArg
         );
-        if (arg === undefined) return;
+        if (arg === undefined || arg === null) return;
         logo._timerManager.setGuardedTimeout(
             () => logo.deps.textMsg(arg.toString()),
             timeout,

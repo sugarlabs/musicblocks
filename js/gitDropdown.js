@@ -12,6 +12,62 @@
 /* global _, MBDialog, MB_GIT_BACKEND_URL */
 /* exported GitDropdownUI */
 
+const gitStorage = {
+    _memory: new Map(),
+
+    _reset() {
+        this._memory.clear();
+    },
+
+    getItem(key) {
+        const pending = this._memory.get(key);
+        try {
+            const stored = localStorage.getItem(key);
+            if (pending) {
+                if (
+                    stored === pending.previous ||
+                    (pending.previous === undefined && stored === null)
+                ) {
+                    return pending.value;
+                }
+                this._memory.delete(key);
+            }
+            return stored;
+        } catch (error) {
+            window.ErrorHandler?.debug?.(`Could not read the stored git state (${key}):`, error);
+            return pending ? pending.value : null;
+        }
+    },
+
+    setItem(key, value) {
+        this._write(key, String(value));
+    },
+
+    removeItem(key) {
+        this._write(key, null);
+    },
+
+    _write(key, value) {
+        try {
+            if (value === null) {
+                localStorage.removeItem(key);
+            } else {
+                localStorage.setItem(key, value);
+            }
+            this._memory.delete(key);
+        } catch (error) {
+            let previous;
+            try {
+                previous = localStorage.getItem(key);
+            } catch {
+                previous = this._memory.get(key)?.previous;
+            }
+            this._memory.set(key, { value, previous });
+            window.ErrorHandler?.debug?.(`Could not update the stored git state (${key}):`, error);
+        }
+    }
+};
+
 class GitDropdownUI {
     constructor() {
         this.activity = null;
@@ -61,18 +117,18 @@ class GitDropdownUI {
                 // Persist the planet project ID so MB_OFFLINE_COMMIT can include it
                 // even after the iframe re-initialises (online-created project + go offline).
                 if (e.data.projectId) {
-                    localStorage.setItem("mbGitCurrentProjectId", e.data.projectId);
+                    gitStorage.setItem("mbGitCurrentProjectId", e.data.projectId);
                 }
             } else if (e.data.type === "MB_NEW_PROJECT") {
                 // User confirmed New Project from inside the planet iframe.
                 // Clear all git tracking immediately — same as _afterDelete in activity.js.
-                localStorage.removeItem("mbGitRepoName");
-                localStorage.removeItem("mbGitHashedKey");
-                localStorage.removeItem("mbGitDisplayName");
-                localStorage.removeItem("mbGitLastSavedHash");
-                localStorage.removeItem("mbGitCurrentSha");
-                localStorage.removeItem("mbGitCurrentDraftId");
-                localStorage.removeItem("mbGitCurrentProjectId");
+                gitStorage.removeItem("mbGitRepoName");
+                gitStorage.removeItem("mbGitHashedKey");
+                gitStorage.removeItem("mbGitDisplayName");
+                gitStorage.removeItem("mbGitLastSavedHash");
+                gitStorage.removeItem("mbGitCurrentSha");
+                gitStorage.removeItem("mbGitCurrentDraftId");
+                gitStorage.removeItem("mbGitCurrentProjectId");
                 this.clearForNewProject();
             } else if (e.data.type === "MB_SYNC_COMPLETE") {
                 // OfflineCommitManager finished pushing drafts to GitHub.
@@ -120,17 +176,17 @@ class GitDropdownUI {
      */
     _applyGitState(repoName, hashedKey, displayName) {
         if (repoName) {
-            localStorage.setItem("mbGitRepoName", repoName);
-            localStorage.setItem("mbGitHashedKey", hashedKey || "");
+            gitStorage.setItem("mbGitRepoName", repoName);
+            gitStorage.setItem("mbGitHashedKey", hashedKey || "");
             // Store the user-facing display name if provided; preserve any
             // existing name if not (e.g. from a plain MB_GIT_STATE ping).
             if (displayName) {
-                localStorage.setItem("mbGitDisplayName", displayName);
+                gitStorage.setItem("mbGitDisplayName", displayName);
             }
         } else {
-            localStorage.removeItem("mbGitRepoName");
-            localStorage.removeItem("mbGitHashedKey");
-            localStorage.removeItem("mbGitDisplayName");
+            gitStorage.removeItem("mbGitRepoName");
+            gitStorage.removeItem("mbGitHashedKey");
+            gitStorage.removeItem("mbGitDisplayName");
         }
         this._syncMenuState();
         if (repoName) {
@@ -168,7 +224,7 @@ class GitDropdownUI {
 
     _getRepoName() {
         const gitData = this._getProjectGitData();
-        return gitData ? gitData.repoName : localStorage.getItem("mbGitRepoName") || "";
+        return gitData ? gitData.repoName : gitStorage.getItem("mbGitRepoName") || "";
     }
     _getDisplayName() {
         let liveName = "";
@@ -185,19 +241,19 @@ class GitDropdownUI {
         }
         return (
             liveName ||
-            localStorage.getItem("mbGitDisplayName") ||
+            gitStorage.getItem("mbGitDisplayName") ||
             this._prettifyRepoName(this._getRepoName())
         );
     }
     _getHashedKey() {
         const gitData = this._getProjectGitData();
-        return gitData ? gitData.hashedKey : localStorage.getItem("mbGitHashedKey") || "";
+        return gitData ? gitData.hashedKey : gitStorage.getItem("mbGitHashedKey") || "";
     }
     _getLastSavedHash() {
-        return localStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
+        return gitStorage.getItem(this._projectKey("mbGitLastSavedHash")) || "";
     }
     _setLastSavedHash(h) {
-        localStorage.setItem(this._projectKey("mbGitLastSavedHash"), h);
+        gitStorage.setItem(this._projectKey("mbGitLastSavedHash"), h);
     }
 
     // ─── Connectivity detection ───────────────────────────────────────────────
@@ -308,13 +364,13 @@ class GitDropdownUI {
      * Clears all git tracking state so the new project starts with a clean slate.
      */
     clearForNewProject() {
-        localStorage.removeItem("mbGitRepoName");
-        localStorage.removeItem("mbGitHashedKey");
-        localStorage.removeItem("mbGitDisplayName");
-        localStorage.removeItem("mbGitLastSavedHash");
-        localStorage.removeItem("mbGitCurrentSha");
-        localStorage.removeItem("mbGitCurrentDraftId");
-        localStorage.removeItem("mbGitCurrentProjectId");
+        gitStorage.removeItem("mbGitRepoName");
+        gitStorage.removeItem("mbGitHashedKey");
+        gitStorage.removeItem("mbGitDisplayName");
+        gitStorage.removeItem("mbGitLastSavedHash");
+        gitStorage.removeItem("mbGitCurrentSha");
+        gitStorage.removeItem("mbGitCurrentDraftId");
+        gitStorage.removeItem("mbGitCurrentProjectId");
         // Invalidate any cached commit list from the previous project
         this._prefetchPromise = null;
         this._syncMenuState();
@@ -456,9 +512,9 @@ class GitDropdownUI {
                 const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
                 if (result.success) {
                     const offlineRepo = result.repository;
-                    localStorage.setItem("mbGitRepoName", offlineRepo);
-                    localStorage.setItem("mbGitHashedKey", "");
-                    localStorage.setItem("mbGitDisplayName", (displayName || "").trim());
+                    gitStorage.setItem("mbGitRepoName", offlineRepo);
+                    gitStorage.setItem("mbGitHashedKey", "");
+                    gitStorage.setItem("mbGitDisplayName", (displayName || "").trim());
                     this.onSaveLocally(projectId);
                     this._syncMenuState();
                     this._showToast(
@@ -540,14 +596,14 @@ class GitDropdownUI {
             const data = await res.json();
             const savedRepoName = data.repoName || data.repository || createdName;
             const savedKey = data.hashedKey || data.key || "";
-            localStorage.setItem("mbGitRepoName", savedRepoName);
-            localStorage.setItem("mbGitHashedKey", savedKey);
-            localStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
+            gitStorage.setItem("mbGitRepoName", savedRepoName);
+            gitStorage.setItem("mbGitHashedKey", savedKey);
+            gitStorage.setItem("mb_git_key_" + savedRepoName, savedKey);
             // Store the user-facing display name so the toolbar tooltip shows
             // "My project: Guitar Song" instead of the sanitised repo slug.
-            localStorage.setItem("mbGitDisplayName", displayName);
-            localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            gitStorage.setItem("mbGitDisplayName", displayName);
+            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             this.onSaveLocally(projectId);
             if (this._isOpenProject(projectId)) {
                 this._syncMenuState(savedRepoName);
@@ -614,9 +670,9 @@ class GitDropdownUI {
                 try {
                     const result = await this._waitForMessage("MB_OFFLINE_CREATE_RESULT");
                     if (result.success) {
-                        localStorage.setItem("mbGitRepoName", result.repository);
-                        localStorage.setItem("mbGitHashedKey", "");
-                        localStorage.setItem("mbGitDisplayName", displayName);
+                        gitStorage.setItem("mbGitRepoName", result.repository);
+                        gitStorage.setItem("mbGitHashedKey", "");
+                        gitStorage.setItem("mbGitDisplayName", displayName);
                         this.onSaveLocally(projectId);
                         this._syncMenuState();
                         this._showToast(
@@ -723,8 +779,14 @@ class GitDropdownUI {
             }
 
             this.onSaveLocally(projectId);
-            localStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
-            localStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
+            document
+                .getElementById("planet-iframe")
+                ?.contentWindow?.postMessage(
+                    { type: "MB_GIT_UPDATED", repoName },
+                    window.location.origin
+                );
+            gitStorage.removeItem(this._projectKey("mbGitCurrentSha", projectId));
+            gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId", projectId));
             this._prefetchCommits(); // Refresh cache after a new commit
             this._showToast(_("Moment saved!") + " ✔", "success");
             return true;
@@ -788,7 +850,7 @@ class GitDropdownUI {
                 // Pass the project ID so Planet.js can find the right project in IndexedDB.
                 // This covers the case where the project was created online and the iframe
                 // has been re-initialised since then (CurrentProject would be null otherwise).
-                projectId: projectId || localStorage.getItem("mbGitCurrentProjectId") || null,
+                projectId: projectId || gitStorage.getItem("mbGitCurrentProjectId") || null,
                 repoName,
                 hashedKey,
                 projectData,
@@ -974,7 +1036,7 @@ class GitDropdownUI {
         const closeBtn = document.createElement("button");
         closeBtn.className = "wftButton close";
         closeBtn.setAttribute("aria-label", _("Close"));
-        closeBtn.innerHTML = "&times;";
+        closeBtn.textContent = "×";
 
         const titleWrap = document.createElement("div");
         titleWrap.className = "git-tt-title-wrap";
@@ -982,12 +1044,14 @@ class GitDropdownUI {
         const titleBadge = document.createElement("div");
         titleBadge.className = "git-tt-badge";
         // clock icon
-        titleBadge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" width="22" height="22">
+        titleBadge.appendChild(
+            this._parseSVG(`<svg viewBox="0 0 24 24" fill="none" width="22" height="22">
           <circle cx="12" cy="13" r="8" stroke="white" stroke-width="2"/>
           <path d="M12 9v4l3 2" stroke="white" stroke-width="2" stroke-linecap="round"/>
           <path d="M9 2c-2 .3-3.6 1.4-4.7 3" stroke="white" stroke-width="2" stroke-linecap="round"/>
           <path d="M15 2c2 .3 3.6 1.4 4.7 3" stroke="white" stroke-width="2" stroke-linecap="round"/>
-        </svg>`;
+        </svg>`)
+        );
 
         const titleText = document.createElement("div");
         const titleH = document.createElement("span");
@@ -1062,8 +1126,8 @@ class GitDropdownUI {
               ? originTarget.sha
               : originTarget;
 
-        const currentSha = localStorage.getItem(this._projectKey("mbGitCurrentSha"));
-        const currentDraftId = localStorage.getItem(this._projectKey("mbGitCurrentDraftId"));
+        const currentSha = gitStorage.getItem(this._projectKey("mbGitCurrentSha"));
+        const currentDraftId = gitStorage.getItem(this._projectKey("mbGitCurrentDraftId"));
 
         // Separate counter for non-now icon/colour assignment
         // so that each commit's icon stays stable regardless of which commit is "now".
@@ -1108,14 +1172,21 @@ class GitDropdownUI {
             // ── Node icon ────────────────────────────────────────────────────
             if (isPending) {
                 // Hourglass icon for pending commits
-                node.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="26" height="26">
+                node.appendChild(
+                    this
+                        ._parseSVG(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="26" height="26">
                     <path d="M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V75.64a16.06,16.06,0,0,0,5.65,12.14L102.06,128,61.65,168.22A16.07,16.07,0,0,0,56,180.36V216a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.07,16.07,0,0,0-5.65-12.14L154.06,128l40.29-40.22A16.06,16.06,0,0,0,200,75.64ZM72,40H184V75.64L128,131.14,72,75.64ZM184,216H72V180.36L128,124.86l56,55.5Z"/>
-                </svg>`;
+                </svg>`)
+                );
             } else if (isNow) {
                 // Always the same Phosphor music-note for the active commit node
-                node.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`;
+                node.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`
+                    )
+                );
             } else {
-                node.innerHTML = icons[iconIdx % icons.length];
+                node.appendChild(this._parseSVG(icons[iconIdx % icons.length]));
             }
 
             // YOU ARE HERE badge — added regardless of pending/live status
@@ -1143,12 +1214,15 @@ class GitDropdownUI {
                 // "Sync Pending" amber pill — only badge on commit nodes
                 const syncBadge = document.createElement("span");
                 syncBadge.className = "git-tt-sync-pending-badge";
-                syncBadge.innerHTML =
-                    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"` +
-                    ` stroke-linecap="round" stroke-linejoin="round" width="10" height="10">` +
-                    `<path d="M1 4v6h6M23 20v-6h-6"/>` +
-                    `<path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>` +
-                    `</svg>`;
+                syncBadge.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"` +
+                            ` stroke-linecap="round" stroke-linejoin="round" width="10" height="10">` +
+                            `<path d="M1 4v6h6M23 20v-6h-6"/>` +
+                            `<path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0 1 3.51 15"/>` +
+                            `</svg>`
+                    )
+                );
                 syncBadge.appendChild(document.createTextNode(" " + _("Sync Pending")));
                 msgEl.appendChild(syncBadge);
             } else if (idx - visibleCommits.filter(c => c._pending).length === 0) {
@@ -1167,7 +1241,11 @@ class GitDropdownUI {
                 // "Undo my changes" — lets student discard unsaved edits and restore to this save
                 const clearBtn = document.createElement("button");
                 clearBtn.className = "git-tt-clear-btn";
-                clearBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
+                clearBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`
+                    )
+                );
                 clearBtn.appendChild(document.createTextNode(" " + _("Undo my changes")));
                 clearBtn.addEventListener("click", () => {
                     close();
@@ -1177,7 +1255,11 @@ class GitDropdownUI {
             } else {
                 const btn = document.createElement("button");
                 btn.className = "git-tt-go-btn";
-                btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+                btn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+                    )
+                );
                 btn.appendChild(document.createTextNode(" " + _("Go back to this version")));
                 btn.addEventListener("click", () => {
                     close();
@@ -1224,14 +1306,22 @@ class GitDropdownUI {
             const flagNode = document.createElement("div");
             if (isAtOrigin) {
                 flagNode.className = "git-tt-node c-now now";
-                flagNode.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`;
+                flagNode.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="#5d4000" width="32" height="32"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></svg>`
+                    )
+                );
                 const badge = document.createElement("div");
                 badge.className = "git-tt-you-here";
                 badge.textContent = _("YOU ARE HERE");
                 flagNode.appendChild(badge);
             } else {
                 flagNode.className = "git-tt-node c-grey";
-                flagNode.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="28" height="28"><path d="M42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,16.4,8.11,34.06,16.85,53,16.85,13.93,0,28.54-4.75,43.82-18a8,8,0,0,0,2.76-6V56A8,8,0,0,0,218.76,50c-28,24.23-51.72,12.49-79.21-1.12C111.07,34.76,78.78,18.79,42.76,50ZM216,172.25c-26.79,21.16-49.87,9.74-76.45-3.41-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16,49.87-9.75,76.45,3.4,25,12.35,52.82,26.13,83.55,8.4Z"/></svg>`;
+                flagNode.appendChild(
+                    this._parseSVG(
+                        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="white" width="28" height="28"><path d="M42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,16.4,8.11,34.06,16.85,53,16.85,13.93,0,28.54-4.75,43.82-18a8,8,0,0,0,2.76-6V56A8,8,0,0,0,218.76,50c-28,24.23-51.72,12.49-79.21-1.12C111.07,34.76,78.78,18.79,42.76,50ZM216,172.25c-26.79,21.16-49.87,9.74-76.45-3.41-25-12.35-52.81-26.13-83.55-8.4V59.79c26.79-21.16,49.87-9.75,76.45,3.4,25,12.35,52.82,26.13,83.55,8.4Z"/></svg>`
+                    )
+                );
             }
 
             const flagText = document.createElement("div");
@@ -1262,7 +1352,11 @@ class GitDropdownUI {
                 // Only show the Undo my changes button — no "your song right now" chip
                 const clearOriginBtn = document.createElement("button");
                 clearOriginBtn.className = "git-tt-clear-btn";
-                clearOriginBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`;
+                clearOriginBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`
+                    )
+                );
                 clearOriginBtn.appendChild(document.createTextNode(" " + _("Undo my changes")));
                 clearOriginBtn.addEventListener("click", () => {
                     close();
@@ -1272,7 +1366,11 @@ class GitDropdownUI {
             } else if (originTarget) {
                 const flagBtn = document.createElement("button");
                 flagBtn.className = "git-tt-go-btn";
-                flagBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+                flagBtn.appendChild(
+                    this._parseSVG(
+                        `<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="11" height="11"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`
+                    )
+                );
                 flagBtn.appendChild(document.createTextNode(" " + _("Go back to this version")));
                 flagBtn.addEventListener("click", () => {
                     close();
@@ -1309,10 +1407,13 @@ class GitDropdownUI {
             banner.style.cssText =
                 "background:#92400e;color:#fff;font-size:12px;padding:6px 14px;" +
                 "display:flex;align-items:center;gap:6px;border-bottom:1px solid #78350f;";
-            banner.innerHTML =
-                `<svg viewBox="0 0 24 24" fill="white" width="14" height="14" style="flex-shrink:0">` +
-                `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
-                `</svg>`;
+            banner.appendChild(
+                this._parseSVG(
+                    `<svg viewBox="0 0 24 24" fill="white" width="14" height="14" style="flex-shrink:0">` +
+                        `<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>` +
+                        `</svg>`
+                )
+            );
             banner.appendChild(
                 document.createTextNode(
                     `${_("Showing locally saved drafts")} \u00a0·\u00a0 ${remainingText}`
@@ -1448,33 +1549,36 @@ class GitDropdownUI {
         // Left-side  stop (node on far left  ~8%): path aims at x ≈ 28% → text area
         // This keeps the node circles as edge decorations the path passes *near*,
         // while the dashed line flows smoothly through the content region.
+        // Each curve runs in the gap between two stops, from the bottom of one
+        // stop to the top of the next, so it never crosses a title or button.
         const pts = nodes.map(n => {
             const r = n.getBoundingClientRect();
             const cx = r.left - wrapRect.left + r.width / 2;
-            const cy = r.top - wrapRect.top + r.height / 2;
+            const stop = n.closest(".git-tt-stop") || n;
+            const s = stop.getBoundingClientRect();
             const tx =
                 cx > halfW
                     ? wrapWidth * 0.72 // right-side stop → aim into left-of-node text area
                     : wrapWidth * 0.28; // left-side  stop → aim into right-of-node text area
-            return { x: tx, y: cy };
+            return { x: tx, top: s.top - wrapRect.top, bottom: s.bottom - wrapRect.top };
         });
 
-        const svgH = pts[pts.length - 1].y + 56;
+        const svgH = pts[pts.length - 1].bottom + 56;
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.style.cssText =
             `position:absolute;top:0;left:0;width:100%;height:${svgH}px;` +
             "pointer-events:none;z-index:0;overflow:visible;";
 
-        // Smooth S-curve with vertical tangents at every node:
-        //   cp1 = (src.x,  midY)  → path leaves the node heading straight DOWN
-        //   cp2 = (dst.x,  midY)  → path arrives  at next node heading straight DOWN
+        // Smooth S-curve with vertical tangents at both ends:
+        //   cp1 = (src.x,  midY)  → path leaves the stop heading straight DOWN
+        //   cp2 = (dst.x,  midY)  → path arrives at the next stop heading straight DOWN
         // The cross-over happens at midY — no U-turns, no tight turns, perfectly fluid.
-        let d = `M ${pts[0].x} ${pts[0].y}`;
+        let d = "";
         for (let i = 1; i < pts.length; i++) {
             const p = pts[i - 1];
             const c = pts[i];
-            const midY = (p.y + c.y) / 2;
-            d += ` C ${p.x} ${midY}  ${c.x} ${midY}  ${c.x} ${c.y}`;
+            const midY = (p.bottom + c.top) / 2;
+            d += `M ${p.x} ${p.bottom} C ${p.x} ${midY}  ${c.x} ${midY}  ${c.x} ${c.top} `;
         }
 
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -1646,10 +1750,14 @@ class GitDropdownUI {
 
             if (!projectData) throw new Error("Could not find project data for this saved moment.");
 
+            const parsedProjectData =
+                typeof projectData === "string" ? JSON.parse(projectData) : projectData;
+            if (!Array.isArray(parsedProjectData)) {
+                throw new Error("Could not find valid project data for this saved moment.");
+            }
+
             this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(
-                typeof projectData === "string" ? JSON.parse(projectData) : projectData
-            );
+            this.activity.blocks.loadNewBlocks(parsedProjectData);
 
             this.onSaveLocally();
             const draftId =
@@ -1659,15 +1767,15 @@ class GitDropdownUI {
 
             if (draftId) {
                 // Pending offline draft — track by draftId, clear any SHA
-                localStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                localStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
             } else if (sha) {
                 // Live GitHub commit — track by SHA, clear any draftId
-                localStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                localStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
             } else {
-                localStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                localStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
             }
 
             const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
@@ -1844,6 +1952,11 @@ class GitDropdownUI {
         }
     }
 
+    _parseSVG(svgStr) {
+        const doc = new DOMParser().parseFromString(svgStr, "text/html");
+        return doc.body.firstChild;
+    }
+
     _showToast(message, type = "info") {
         if (this.activity) {
             if (type === "error" && typeof this.activity.errorMsg === "function") {
@@ -1925,7 +2038,9 @@ class GitDropdownUI {
 // Expose globally so activity.js (which runs inside an AMD require callback)
 // can access the class via `typeof GitDropdownUI !== "undefined"`.
 window.GitDropdownUI = GitDropdownUI;
+window.gitStorage = gitStorage;
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = GitDropdownUI;
+    module.exports.gitStorage = gitStorage;
 }

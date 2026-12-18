@@ -937,6 +937,47 @@ describe("Test 10: Round-trips what this project's own exporter writes", () => {
         expect(blocks.filter(b => blockName(b) === "rest2")).toHaveLength(1);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
+
+    it("reimports the tempo the exporter writes with a metronome mark", async () => {
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
+        global.getMidiDrum = () => ({});
+        const saveMxmlOutput = require("../../mxml");
+
+        // 90 beats per dotted quarter: marked as a dotted quarter = 90, played as 135
+        // quarter notes per minute.
+        const exported = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: ["tempo", 90, "4.", [["C4"], 4, 0, null, null, false, false, null]]
+                }
+            }
+        });
+        expect(exported).toContain("<metronome>");
+
+        const { blocks } = await parseAndCapture(exported);
+        expect(tempos(blocks)).toEqual([135]);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
+    it("reimports the printed tempo when two turtles set different tempos at once", async () => {
+        global.frequencyToPitch = require("../../utils/musicutils").frequencyToPitch;
+        global.getMidiDrum = () => ({});
+        const saveMxmlOutput = require("../../mxml");
+        const note = pitch => [[pitch], 4, 0, null, null, false, false, null];
+
+        const exported = saveMxmlOutput({
+            notation: {
+                notationStaging: {
+                    0: ["tempo", 100, "4", note("C4")],
+                    1: ["tempo", 140, "4", note("E4")]
+                }
+            }
+        });
+
+        const { blocks } = await parseAndCapture(exported);
+        // Each imported voice gets the tempo the score prints.
+        expect(new Set(tempos(blocks))).toEqual(new Set([100]));
+    });
 });
 
 /** A part's {root, mode} from its setkey2 block. */

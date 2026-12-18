@@ -244,12 +244,38 @@ describe("Notation Class", () => {
             expect(notation._notationStaging[turtle]).toContain("voice four");
 
             notation._notationStaging[turtle] = [];
-            notation.notationVoices(turtle, 5);
+            notation.notationVoices(turtle, 0);
             expect(notation._notationStaging[turtle]).toContain("one voice");
+        });
 
-            notation._notationStaging[turtle] = [];
-            notation.notationVoices(turtle, 6);
-            expect(notation._notationStaging[turtle]).toContain("one voice");
+        it("should add the voices to the drum staging too", () => {
+            const turtle = "turtle1";
+            for (const arg of [1, 2, 3, 4, 0]) {
+                notation.notationVoices(turtle, arg);
+            }
+
+            const markers = ["voice one", "voice two", "voice three", "voice four", "one voice"];
+            expect(notation._notationStaging[turtle]).toEqual(markers);
+            expect(notation._notationDrumStaging[turtle]).toEqual(markers);
+        });
+
+        it("should end the voices once when notes are nested more than four deep", () => {
+            const turtle = "turtle1";
+            for (const depth of [6, 5, 4, 3, 2, 1, 0]) {
+                notation.notationVoices(turtle, depth);
+            }
+
+            const markers = [
+                "voice four",
+                "voice four",
+                "voice four",
+                "voice three",
+                "voice two",
+                "voice one",
+                "one voice"
+            ];
+            expect(notation._notationStaging[turtle]).toEqual(markers);
+            expect(notation._notationDrumStaging[turtle]).toEqual(markers);
         });
 
         it("should set key using notationKey", () => {

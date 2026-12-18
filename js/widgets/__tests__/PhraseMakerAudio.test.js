@@ -571,6 +571,22 @@ describe("PhraseMakerAudio", () => {
             expect(mockPM._colIndex).toBe(0); // Should not advance yet
         });
 
+        test("marks highlighted bottom cells with pm-note-playing class", () => {
+            const noteCell = document.createElement("td");
+            noteCell.colSpan = 2;
+            const tupletCell = document.createElement("td");
+            mockPM._noteValueRow.cells = [noteCell];
+            mockPM._tupletNoteValueRow.cells = [tupletCell];
+            mockPM._colIndex = 0;
+            mockPM._notesCounter = 0;
+
+            PhraseMakerAudio.__playNote(mockPM, 0, 0);
+            jest.runOnlyPendingTimers();
+
+            expect(noteCell.classList.contains("pm-note-playing")).toBe(true);
+            expect(tupletCell.classList.contains("pm-note-playing")).toBe(true);
+        });
+
         test("does not schedule or execute when _stopOrCloseClicked is true", () => {
             mockPM._stopOrCloseClicked = true;
             PhraseMakerAudio.__playNote(mockPM, 0, 0);
