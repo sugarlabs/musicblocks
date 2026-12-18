@@ -761,6 +761,21 @@ describe("TemperamentUI module", () => {
             expect(getComputedStyle(divAppend).cursor).toBe("pointer");
         });
 
+        test("Ratio Back restores the preview button margin", () => {
+            TemperamentUI.ratioEdit(mockTW);
+            document.getElementById("ratioIn").value = "3";
+            document.getElementById("ratioOut").value = "2";
+            document.getElementById("preview").click();
+
+            const back = document.getElementById("preview");
+            expect(getComputedStyle(back).marginLeft).toBe("100px");
+            back.click();
+
+            const preview = document.getElementById("preview");
+            expect(preview.textContent).toBe("preview");
+            expect(getComputedStyle(preview).marginLeft).toBe("3px");
+        });
+
         test("ratioEdit builds a preview/done pair offset by -100px", () => {
             TemperamentUI.ratioEdit(mockTW);
 
