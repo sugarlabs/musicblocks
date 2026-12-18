@@ -838,6 +838,13 @@ function _tempoChanges(partEls) {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
             let offset = 0;
+            let offsetError = 0;
+            const advanceOffset = beats => {
+                const adjusted = beats - offsetError;
+                const next = offset + adjusted;
+                offsetError = next - offset - adjusted;
+                offset = next;
+            };
             for (const child of measureEl.children) {
                 if (child.tagName === "attributes") {
                     const divisionsText = _text(child, "divisions");
@@ -884,9 +891,14 @@ function _tempoChanges(partEls) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
-                            offset = _compareTempoOffsets(offset, beats) <= 0 ? 0 : offset - beats;
+                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                                offset = 0;
+                                offsetError = 0;
+                            } else {
+                                advanceOffset(-beats);
+                            }
                         } else {
-                            offset += beats;
+                            advanceOffset(beats);
                         }
                     }
                     continue;
@@ -897,7 +909,7 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    offset += (numerator * 4) / denominator;
+                    advanceOffset((numerator * 4) / denominator);
                 }
             }
         });
