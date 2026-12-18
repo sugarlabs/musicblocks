@@ -1842,7 +1842,8 @@ function _processPart(
             nextTempoIndex < tempoChanges.length &&
             (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
                 (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
-                    tempoChanges[nextTempoIndex].offset <= offset))
+                    // Equivalent fractional positions can differ after a backup subtraction.
+                    tempoChanges[nextTempoIndex].offset <= offset + 1e-10))
         ) {
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
