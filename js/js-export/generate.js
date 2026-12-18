@@ -157,6 +157,13 @@ class JSGenerate {
                         } else {
                             if (arg.name === "namedbox") {
                                 args.push("box_" + arg.privateData);
+                            } else if (
+                                arg.name === "text" &&
+                                typeof arg.value === "string" &&
+                                (arg.value.startsWith("box_") || arg.value.startsWith("bool_"))
+                            ) {
+                                // Keep literal text values out of the namedbox/bool wire prefix space.
+                                args.push(["text", [arg.value]]);
                             } else {
                                 args.push(arg.value);
                             }
