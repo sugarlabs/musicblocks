@@ -2050,6 +2050,29 @@ describe("saveMxmlOutput - written note types", () => {
         expect(typesOf([tuplet([5, 4], 16)])).toEqual(["16th"]);
     });
 
+    // A note crossing a bar line is staged as a part that still fits the tuplet and a
+    // leftover that doesn't (5 in the space of 4 leaves 1/20 + 3/20 here). The leftover
+    // is written as a plain note, but its staged note value is still the tuplet sentinel,
+    // so <type> has to come from the value it rounded down to -- not from that sentinel.
+    it("takes an unwritable tuplet's type from the value it rounds down to", () => {
+        const tupletPart = tuplet([2.5, 8], 16);
+        const leftover = tuplet([13.333333333333334, 0.5], 4);
+        const staging = [tupletPart, leftover];
+        const output = exportOf(staging);
+
+        expect(typesOf(staging)).toEqual(["16th", "quarter"]);
+
+        // MusicXML keeps playback duration separate from the displayed type. Both
+        // fragments must still add up to the original 4/20 of a whole note (32
+        // divisions), and only the writable tuplet gets a <time-modification>.
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(match =>
+            Number(match[1])
+        );
+        expect(durations).toEqual([8, 24]);
+        expect(durations.reduce((total, duration) => total + duration, 0)).toBe(32);
+        expect(output.match(/<time-modification>/g)).toHaveLength(1);
+    });
+
     it("leaves a tuplet note undotted", () => {
         expect(dotsOf([tuplet([3, 4], 8)])).toBe(0);
     });
