@@ -3506,6 +3506,7 @@ class Block {
 
                         _scheduleDelayedRun(topBlock);
                     } else {
+                        that.activity.logo?.tempo?.cancelCountIn?.();
                         that.activity.logo.runLogoCommands(topBlock);
                         that.activity.toolbar.highlightStop(platformColor.stopIconcolor);
                     }
