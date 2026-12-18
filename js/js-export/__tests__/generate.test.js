@@ -38,7 +38,9 @@ const ASTUtils = {
     getMouseAST: jest.fn(),
     setActionNames: jest.fn(),
     setStoppingActions: jest.fn(),
-    getBoxNames: jest.fn(() => [])
+    getBoxNames: jest.fn(() => []),
+    _boxReference: name => ({ $type: "box", value: name }),
+    _booleanLiteral: value => ({ $type: "boolean", value: value === true || value === "true" })
 };
 const astring = {
     generate: jest.fn()
@@ -457,6 +459,31 @@ describe("JSGenerate Class", () => {
         );
     });
 
+    test("should print typed box and boolean arguments", () => {
+        JSGenerate.startTrees = [
+            [
+                [
+                    "print",
+                    [
+                        { $type: "box", value: "box1" },
+                        { $type: "boolean", value: true }
+                    ],
+                    null
+                ]
+            ]
+        ];
+        JSGenerate.actionTrees = [];
+
+        JSGenerate.printStacksTree();
+
+        expect(console.log).toHaveBeenCalledWith(
+            "%c%cprint : %c(box_box1, bool_true)",
+            "background: mediumslateblue",
+            "background; none",
+            "color: dodgerblue"
+        );
+    });
+
     test("should print tree with clamp sub-tree", () => {
         JSGenerate.startTrees = [[["repeat", [3], [["forward", [100], null]]]]];
         JSGenerate.actionTrees = [];
@@ -551,7 +578,28 @@ describe("JSGenerate Class", () => {
                 protoblock: standardProtoblock
             },
             12: { name: "command", connections: [10, null], protoblock: { style: "command" } },
-            13: { name: "command", connections: [3, null], protoblock: { style: "command" } },
+            13: {
+                name: "print",
+                connections: [3, 14, 15],
+                protoblock: { style: "command", args: 1 }
+            },
+            14: {
+                name: "text",
+                value: "box_foo",
+                connections: [13],
+                protoblock: standardProtoblock
+            },
+            15: {
+                name: "print",
+                connections: [13, 16, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            16: {
+                name: "text",
+                value: "bool_true",
+                connections: [15],
+                protoblock: standardProtoblock
+            },
             20: {
                 name: "action",
                 trash: false,
@@ -581,9 +629,11 @@ describe("JSGenerate Class", () => {
         expect(tree[0][0]).toBe("storein2_myVar");
         expect(tree[0][1][0]).toBe(42);
         expect(tree[1][0]).toBe("if");
-        expect(tree[1][1][0]).toBe("bool_true");
+        expect(tree[1][1][0]).toEqual({ $type: "boolean", value: true });
         expect(tree[1][2][0][0]).toBe("nameddo_myProc");
-        expect(tree[1][3][0][1][0]).toBe("box_box1");
+        expect(tree[1][3][0][1][0]).toEqual({ $type: "box", value: "box1" });
+        expect(tree[2][1][0]).toBe("box_foo");
+        expect(tree[3][1][0]).toBe("bool_true");
     });
 
     test("should export a do block with a text name as a call to that action", () => {

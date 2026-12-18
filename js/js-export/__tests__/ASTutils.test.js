@@ -22,6 +22,9 @@ const MathUtility = require("../../utils/mathutils");
 const astring = require("../../../lib/astring.min");
 const { deepClone } = require("../../utils/utils-logic");
 
+const boxReference = name => ASTUtils._boxReference(name);
+const booleanLiteral = value => ASTUtils._booleanLiteral(value);
+
 global.deepClone = deepClone;
 global.last = jest.fn(array => array[array.length - 1]);
 global.JSInterface = {
@@ -247,7 +250,7 @@ describe("ASTUtils", () => {
         // Repeat works out its count once before running the body, so a body
         // that changes the value the count came from mustn't change it.
         it("should work out a non-literal count once, before the loop runs", () => {
-            const code = astring.generate(ASTUtils._getForLoopAST(["box_n"], [], 0));
+            const code = astring.generate(ASTUtils._getForLoopAST([boxReference("n")], [], 0));
             let runs = 0;
             new Function(
                 "MathUtility",
@@ -340,7 +343,7 @@ describe("ASTUtils", () => {
 
     describe("_getIncrementStmntAST", () => {
         it("should return the AST for an increment statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [boxReference("testIdentifier"), "testArg"];
             const isIncrement = true;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -366,7 +369,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a decrement statement", () => {
-            const args = ["box_testIdentifier", "testArg"];
+            const args = [boxReference("testIdentifier"), "testArg"];
             const isIncrement = false;
             const result = ASTUtils._getIncrementStmntAST(args, isIncrement);
             expect(result).toEqual({
@@ -585,8 +588,10 @@ describe("ASTUtils", () => {
                 return new Function("MathUtility", `return ${astring.generate(ast)}`)(MathUtility);
             };
 
-            expect(compare("bool_true", "bool_false", "bool_true")).toBe(true);
-            expect(compare(1, 2, "bool_false")).toBe(true);
+            expect(compare(booleanLiteral(true), booleanLiteral(false), booleanLiteral(true))).toBe(
+                true
+            );
+            expect(compare(1, 2, booleanLiteral(false))).toBe(true);
             expect(compare(0, 2, 2)).toBe(true);
         });
 
@@ -634,8 +639,17 @@ describe("ASTUtils", () => {
             ]);
         });
 
+        it.each(["box_foo", "bool_true", "bool_false", "box_my box"])(
+            "should preserve literal text %s",
+            text => {
+                const ast = ASTUtils._getArgsAST([text])[0];
+                expect(ast).toEqual({ type: "Literal", value: text });
+                expect(astring.generate(ast)).toBe(JSON.stringify(text));
+            }
+        );
+
         it("should return the AST for a boolean argument", () => {
-            const args = ["bool_true"];
+            const args = [booleanLiteral(true)];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -646,7 +660,7 @@ describe("ASTUtils", () => {
         });
 
         it("should return the AST for a box argument", () => {
-            const args = ["box_testBox"];
+            const args = [boxReference("testBox")];
             const result = ASTUtils._getArgsAST(args);
             expect(result).toEqual([
                 {
@@ -1121,12 +1135,12 @@ describe("ASTUtils", () => {
             const body = ASTUtils._getBlockAST([
                 ["storein", [name, 5]],
                 ["storein2_" + name, [5]],
-                ["increment", ["box_" + name, 2]],
-                ["decrementOne", ["box_" + name]]
+                ["increment", [boxReference(name), 2]],
+                ["decrementOne", [boxReference(name)]]
             ]);
             body.push({
                 type: "ExpressionStatement",
-                expression: ASTUtils._getArgsAST(["box_" + name])[0]
+                expression: ASTUtils._getArgsAST([boxReference(name)])[0]
             });
             const code = astring.generate({ type: "Program", body });
             acorn.parse(`(async mouse => { ${code} })`, { ecmaVersion: 2020 });

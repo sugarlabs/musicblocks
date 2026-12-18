@@ -150,13 +150,13 @@ class JSGenerate {
                             arg.protoblock instanceof window.BooleanBlock
                         ) {
                             if (arg.name === "boolean") {
-                                args.push("bool_" + arg.value);
+                                args.push(ASTUtils._booleanLiteral(arg.value));
                             } else {
                                 args.push([arg.name, ParseArg(arg)]);
                             }
                         } else {
                             if (arg.name === "namedbox") {
-                                args.push("box_" + arg.privateData);
+                                args.push(ASTUtils._boxReference(arg.privateData));
                             } else {
                                 args.push(arg.value);
                             }
@@ -270,6 +270,10 @@ class JSGenerate {
                 for (const arg of args) {
                     if (arg === null) {
                         str += "null";
+                    } else if (arg?.$type === "box") {
+                        str += "box_" + arg.value;
+                    } else if (arg?.$type === "boolean") {
+                        str += "bool_" + arg.value;
                     } else if (typeof arg === "object") {
                         str += arg[0] + PrintArgs(arg[1]);
                     } else {
