@@ -1574,6 +1574,26 @@ describe("saveMxmlOutput notation markers", () => {
             expect(doc.getElementsByTagName("tied")).toHaveLength(0);
         });
 
+        it("leaves out a slur with no notes in it", () => {
+            const doc = parseScore(
+                exportVoice([
+                    note("C4"),
+                    "begin slur",
+                    "end slur",
+                    note("D4"),
+                    "begin slur",
+                    note("E4"),
+                    note("F4"),
+                    "end slur",
+                    "begin slur",
+                    "end slur",
+                    note("G4")
+                ])
+            );
+
+            expect(notesOf(doc).map(marksOf)).toEqual([[], [], ["slur start"], ["slur stop"], []]);
+        });
+
         it("does not mistake a marker's argument for a tie or slur", () => {
             const doc = parseScore(
                 exportVoice([note("C4"), "markdown", "tie", note("D4"), "markdown", "end slur"])
