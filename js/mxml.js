@@ -698,8 +698,7 @@ class MusicXMLExporter {
         // unwritable tuplet (no <time-modification>) is also emitted as a plain
         // note, but its staged note value is still the sentinel, so use the
         // rounded-down value it was written with.
-        const unwritableTuplet =
-            timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
+        const unwritableTuplet = timeModification === null && Array.isArray(obj[MXML_TUPLETVALUE]);
         const noteType = MXML_NOTE_TYPES.get(
             timeModification || unwritableTuplet ? obj[MXML_ROUNDDOWN] : obj[1]
         );
