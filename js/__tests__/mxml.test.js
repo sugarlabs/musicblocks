@@ -1656,8 +1656,20 @@ describe("saveMxmlOutput - written note types", () => {
     it("takes an unwritable tuplet's type from the value it rounds down to", () => {
         const tupletPart = tuplet([2.5, 8], 16);
         const leftover = tuplet([13.333333333333334, 0.5], 4);
+        const staging = [tupletPart, leftover];
+        const output = exportOf(staging);
 
-        expect(typesOf([tupletPart, leftover])).toEqual(["16th", "quarter"]);
+        expect(typesOf(staging)).toEqual(["16th", "quarter"]);
+
+        // MusicXML keeps playback duration separate from the displayed type. Both
+        // fragments must still add up to the original 4/20 of a whole note (32
+        // divisions), and only the writable tuplet gets a <time-modification>.
+        const durations = [...output.matchAll(/<duration>(\d+)<\/duration>/g)].map(match =>
+            Number(match[1])
+        );
+        expect(durations).toEqual([8, 24]);
+        expect(durations.reduce((total, duration) => total + duration, 0)).toBe(32);
+        expect(output.match(/<time-modification>/g)).toHaveLength(1);
     });
 
     it("leaves a tuplet note undotted", () => {
