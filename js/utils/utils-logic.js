@@ -238,7 +238,13 @@ function GCD(a, b) {
  * Calculates the least common denominator (LCD) of two numbers.
  */
 var LCD = (a, b) => {
-    return Math.abs((a * b) / GCD(a, b));
+    // GCD(0, 0) is 0, and dividing by that produced NaN. The least common
+    // multiple of zero and anything, including zero, is zero.
+    const divisor = GCD(a, b);
+    if (divisor === 0) {
+        return 0;
+    }
+    return Math.abs((a * b) / divisor);
 };
 
 /**
