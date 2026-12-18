@@ -121,7 +121,11 @@ function resolveProtoBlock(name, connectionsLength = 0) {
     ) {
         return { style: "arg", args: 2 };
     }
-    if (["neg", "not", "sqrt", "abs", "int", "round", "sin", "cos", "tan", "box"].includes(name)) {
+    if (
+        ["arg", "neg", "not", "sqrt", "abs", "int", "round", "sin", "cos", "tan", "box"].includes(
+            name
+        )
+    ) {
         return { style: "arg", args: 1 };
     }
     if (name === "pitch") {
