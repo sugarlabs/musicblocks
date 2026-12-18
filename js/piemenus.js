@@ -3346,7 +3346,6 @@ const piemenuIntervals = (block, selectedInterval) => {
     } catch (e) {
         language = undefined;
     }
-    language = language || navigator.language;
     if (language === "ja") {
         block._intervalNameWheel = new wheelnav("wheelDiv", null, 1500, 1500);
     } else {
