@@ -3543,25 +3543,15 @@ table {
    ===================================================== */
 
 #palette.flex-palette {
-    --palette-bg: var(--color-bg-primary);
-    --palette-toolbar-bg: var(--color-bg-secondary);
-    --palette-hover-bg: var(--color-bg-tertiary);
-    --palette-text: var(--color-text-primary);
-    --palette-border: var(--color-border-primary);
-    --palette-accent: var(--color-brand-primary);
-    --palette-accent-hover: var(--color-brand-primary-hover);
-    --palette-selected: var(--color-selector-bg);
-    --palette-focus: var(--color-brand-primary);
-
     width: max-content !important;
     max-width: 190px !important;
     flex: 0 0 auto !important;
     align-self: flex-start;
     box-sizing: border-box;
 
-    background: var(--palette-bg) !important;
-    color: var(--palette-text) !important;
-    border: 1px solid var(--palette-border) !important;
+    background: var(--color-bg-primary) !important;
+    color: var(--color-text-primary) !important;
+    border: 1px solid var(--color-border-primary) !important;
     border-radius: 12px !important;
 
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
@@ -3580,7 +3570,7 @@ table {
     flex: 0 0 auto !important;
     box-sizing: border-box;
 
-    background: var(--palette-bg) !important;
+    background: var(--color-bg-primary) !important;
     border-radius: 11px !important;
 
     padding: 0 !important;
@@ -3600,7 +3590,7 @@ table {
     box-sizing: border-box;
 
     background: transparent !important;
-    color: var(--palette-text) !important;
+    color: var(--color-text-primary) !important;
 }
 
 #palette.flex-palette table td,
@@ -3612,10 +3602,10 @@ table {
 
 /* Multipalette toolbar */
 #palette.flex-palette table:first-of-type {
-    background: var(--palette-toolbar-bg) !important;
+    background: var(--color-bg-secondary) !important;
     border-radius: 10px 10px 0 0 !important;
     overflow: hidden;
-    border-bottom: 1px solid var(--palette-border) !important;
+    border-bottom: 1px solid var(--color-border-primary) !important;
 }
 
 #palette.flex-palette table:first-of-type td {
@@ -3629,12 +3619,12 @@ table {
 }
 
 #palette.flex-palette table:first-of-type td:hover {
-    background: var(--palette-hover-bg) !important;
+    background: var(--color-bg-tertiary) !important;
 }
 
 #palette.flex-palette table:first-of-type td[aria-selected="true"] {
-    background: var(--palette-selected) !important;
-    box-shadow: inset 0 -3px 0 var(--palette-accent);
+    background: var(--color-selector-bg) !important;
+    box-shadow: inset 0 -3px 0 var(--color-brand-primary);
 }
 
 #palette.flex-palette table:first-of-type td img {
@@ -3649,7 +3639,7 @@ table {
 
 /* Category list */
 #palette.flex-palette table:nth-of-type(2) {
-    background: var(--palette-bg) !important;
+    background: var(--color-bg-primary) !important;
     border-radius: 0 0 10px 10px;
 }
 
@@ -3681,7 +3671,7 @@ table {
 }
 
 #palette.flex-palette table:nth-of-type(2) tbody tr td:last-child {
-    color: var(--palette-text) !important;
+    color: var(--color-text-primary) !important;
     font-weight: 500;
     max-width: 115px !important;
     padding-left: 5px !important;
@@ -3698,25 +3688,25 @@ table {
 /* Category hover */
 #palette.flex-palette table:nth-of-type(2) tbody tr:hover,
 #palette.flex-palette table:nth-of-type(2) tbody tr:hover td {
-    background: var(--palette-hover-bg) !important;
+    background: var(--color-bg-tertiary) !important;
 }
 
 /* Search row: it is the first row inside tbody */
 #palette.flex-palette table:nth-of-type(2) tbody tr:first-child {
-    background: var(--palette-toolbar-bg) !important;
-    border-bottom: 1px solid var(--palette-border) !important;
+    background: var(--color-bg-secondary) !important;
+    border-bottom: 1px solid var(--color-border-primary) !important;
     border-radius: 8px !important;
 }
 
 #palette.flex-palette table:nth-of-type(2) tbody tr:first-child:hover,
 #palette.flex-palette table:nth-of-type(2) tbody tr:first-child:hover td {
-    background: var(--palette-hover-bg) !important;
+    background: var(--color-bg-tertiary) !important;
 }
 
 /* Keyboard focus */
 #palette.flex-palette [data-keyboard-focus="true"] {
-    background: var(--palette-hover-bg) !important;
-    outline: 2px solid var(--palette-focus) !important;
+    background: var(--color-bg-tertiary) !important;
+    outline: 2px solid var(--color-brand-primary) !important;
     outline-offset: -2px;
     border-radius: 6px;
 }
@@ -3786,7 +3776,7 @@ body.highcontrast #palette.flex-palette [data-keyboard-focus="true"] {
     #palette #paletteToggle {
         transition: none !important;
     }
-
+}
 /* ======================================================
    Code Map Widget CSS
    ====================================================== */
