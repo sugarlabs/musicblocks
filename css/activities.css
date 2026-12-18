@@ -469,7 +469,8 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 }
 
 #restoreLastIcon,
-#restoreAllIcon {
+#restoreAllIcon,
+#emptyTrashIcon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -486,8 +487,10 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 
 #restoreLastIcon:hover,
 #restoreAllIcon:hover,
+#emptyTrashIcon:hover,
 #restoreLastIcon:focus-visible,
-#restoreAllIcon:focus-visible {
+#restoreAllIcon:focus-visible,
+#emptyTrashIcon:focus-visible {
     background-color: var(--color-brand-primary-hover);
     outline: 2px solid var(--color-text-inverse);
     outline-offset: -2px;
@@ -495,8 +498,10 @@ body:not(.dark):not(.highcontrast) #helpfulSearchDiv {
 
 .highcontrast #restoreLastIcon:hover .material-icons,
 .highcontrast #restoreAllIcon:hover .material-icons,
+.highcontrast #emptyTrashIcon:hover .material-icons,
 .highcontrast #restoreLastIcon:focus-visible .material-icons,
-.highcontrast #restoreAllIcon:focus-visible .material-icons {
+.highcontrast #restoreAllIcon:focus-visible .material-icons,
+.highcontrast #emptyTrashIcon:focus-visible .material-icons {
     color: var(--color-text-inverse) !important;
 }
 
