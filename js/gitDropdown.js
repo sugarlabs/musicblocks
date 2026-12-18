@@ -1701,6 +1701,85 @@ class GitDropdownUI {
         widget.appendChild(actions);
     }
 
+    /**
+     * Delegates circular-connection detection to the block loader's Blocks.hasCycle().
+     *
+     * @param {Array} blockObjs - Validated loadable block tuples.
+     * @returns {boolean} True when circular connections are detected.
+     */
+    _hasBlockCycle(blockObjs) {
+        if (this.activity && this.activity.blocks) {
+            if (typeof this.activity.blocks.hasCycle === "function") {
+                return this.activity.blocks.hasCycle(blockObjs);
+            }
+            if (
+                this.activity.blocks.constructor &&
+                typeof this.activity.blocks.constructor.hasCycle === "function"
+            ) {
+                return this.activity.blocks.constructor.hasCycle(blockObjs);
+            }
+        }
+        const BlocksClass =
+            typeof Blocks !== "undefined"
+                ? Blocks
+                : typeof window !== "undefined" && window.Blocks
+                  ? window.Blocks
+                  : typeof module !== "undefined" && module.exports && typeof require === "function"
+                    ? require("./blocks")
+                    : null;
+        if (BlocksClass && typeof BlocksClass.hasCycle === "function") {
+            return BlocksClass.hasCycle(blockObjs);
+        }
+        return false;
+    }
+
+    /**
+     * Validates that a parsed project payload matches the block-list array
+     * shape expected by blocks.loadNewBlocks() and contains no circular
+     * connections before tearing down the workspace. Mirrors loadNewBlocks()
+     * trailing legacy metadata / playbackQueue stripping so incomplete records
+     * alone are rejected without breaking legacy saves.
+     *
+     * @param {*} data - Parsed project payload.
+     * @returns {boolean} True when data is valid for blocks.loadNewBlocks().
+     */
+    _isValidProjectData(data) {
+        if (!Array.isArray(data)) {
+            return false;
+        }
+        for (let i = 0; i < data.length; i++) {
+            if (!Array.isArray(data[i]) || data[i].length < 2) {
+                return false;
+            }
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        let end = data.length;
+        for (let i = 0; i < end; i++) {
+            if (typeof data[i][1] === "number") {
+                end = i;
+                break;
+            }
+        }
+        while (end > 0 && !Array.isArray(data[end - 1][4])) {
+            end--;
+        }
+        if (end === 0) {
+            return false;
+        }
+        for (let i = 0; i < end; i++) {
+            if (!Array.isArray(data[i][4])) {
+                return false;
+            }
+        }
+        if (this._hasBlockCycle(data.slice(0, end))) {
+            return false;
+        }
+        return true;
+    }
+
     async _restoreCommit(commitTarget, commitMessage) {
         const repoName = this._getRepoName();
         let sha = null;
@@ -1752,7 +1831,7 @@ class GitDropdownUI {
 
             const parsedProjectData =
                 typeof projectData === "string" ? JSON.parse(projectData) : projectData;
-            if (!Array.isArray(parsedProjectData)) {
+            if (!this._isValidProjectData(parsedProjectData)) {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 

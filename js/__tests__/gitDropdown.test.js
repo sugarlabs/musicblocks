@@ -804,6 +804,162 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
             expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
         });
+
+        test.each([
+            ["empty plain object", {}],
+            ["plain object with blocks property", { blocks: [] }],
+            ["serialized plain object", "{}"],
+            ["array containing null", [null]],
+            ["serialized array containing null", "[null]"],
+            ["array containing primitive", [123]],
+            ["array containing empty block tuple", [[]]],
+            ["incomplete block record missing connections", [[0, "start"]]],
+            ["serialized incomplete block record", '[[0, "start"]]'],
+            [
+                "incomplete block record before valid block",
+                [
+                    [0, "start"],
+                    [1, "note", 0, 0, [null, null]]
+                ]
+            ],
+            ["block entry with non-array connections field", [[0, "start", 0, 0, "bad"]]],
+            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]]
+        ])(
+            "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
+            async (_label, badPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "bad-struct-sha",
+                    message: "Structurally Invalid Moment",
+                    projectData: badPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit preserves valid blocks followed by trailing legacy metadata", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "_saved_font_scale", 0, 0, 1]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-meta-sha",
+                message: "Legacy Moment",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
+        });
+
+        test.each([
+            ["self-referencing block on child dock", [[0, "start", 0, 0, [null, 0]]]],
+            ["self-referencing block on parent dock", [[0, "start", 0, 0, [0, null]]]],
+            ["serialized self-referencing block", JSON.stringify([[0, "start", 0, 0, [null, 0]]])],
+            [
+                "self-referencing block followed by trailing legacy metadata",
+                [
+                    [0, "start", 0, 0, [null, 0]],
+                    [1, "_saved_font_scale", 0, 0, 1]
+                ]
+            ],
+            [
+                "two-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "note", 0, 0, [0, 0]]
+                ]
+            ],
+            [
+                "three-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "repeat", 0, 0, [0, 2, null]],
+                    [2, "note", 0, 0, [1, 1]]
+                ]
+            ]
+        ])(
+            "_restoreCommit rejects %s before clearing workspace, SHA, or draft",
+            async (_label, cyclicPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "cyclic-sha",
+                    message: "Cyclic Moment",
+                    projectData: cyclicPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit still restores valid parent-child block trees", async () => {
+            const treeProjectData = [
+                [0, "start", 0, 0, [null, 1]],
+                [1, "note", 0, 0, [0, 2]],
+                [2, "number", 0, 0, [1, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "valid-tree-sha",
+                message: "Valid Tree",
+                projectData: treeProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(treeProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("valid-tree-sha");
+        });
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────
