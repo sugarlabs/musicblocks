@@ -670,7 +670,7 @@ class Activity {
                             // the rest of the session. Report the frame and keep going.
                             frameErrored = true;
                             this.stageDirty = true;
-                            console.error("Music Blocks: render frame failed", err);
+                            ErrorHandler.capture(err, { operation: "renderFrame" });
                         }
 
                         // On error: always keep the loop alive (prevents canvas freeze).
@@ -2720,14 +2720,13 @@ class Activity {
                                 this.storage["SESSION_TIMESTAMP" + p] = timestamp.toString();
                             }
                         } catch (storageErr) {
-                            console.warn(
-                                "Failed to write session timestamp to localStorage:",
-                                storageErr
-                            );
+                            ErrorHandler.recoverable(storageErr, {
+                                operation: "saveSessionTimestamp"
+                            });
                         }
                     }
                 } catch (e) {
-                    console.error("Failed to save session to IndexedDB:", e);
+                    ErrorHandler.capture(e, { operation: "saveSession" });
                     throw e;
                 }
             }
