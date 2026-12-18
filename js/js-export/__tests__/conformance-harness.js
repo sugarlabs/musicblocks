@@ -122,14 +122,18 @@ function resolveProtoBlock(name, connectionsLength = 0) {
     ) {
         return { style: "arg", args: 2 };
     }
-    if (["neg", "not", "sqrt", "abs", "int", "round", "sin", "cos", "tan"].includes(name)) {
+    if (["arg", "neg", "not", "sqrt", "abs", "int", "round", "sin", "cos", "tan"].includes(name)) {
         return { style: "arg", args: 1 };
     }
     if (name === "pitch") {
         return { style: "command", args: 2 };
     }
-    if (name === "storein2" || name === "nameddoArg") {
+    if (name === "storein2") {
         return { style: "command", args: 1 };
+    }
+    if (name === "nameddoArg") {
+        // Real ProtoBlock keeps args: 1 even as connections grows for extra argument slots.
+        return { style: "argclamp", args: 1 };
     }
     if (name === "nameddo" || name === "break") {
         return { style: "command", args: 0 };
