@@ -1793,6 +1793,48 @@ describe("PhraseMaker Widget", () => {
 
         expect(phraseMaker.activity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
     });
+    test("_save keeps a double sharp or flat and its octave", () => {
+        global.PhraseMakerAudio = {
+            collectNotesToPlay: jest.fn(),
+            clearPlaybackTimers: jest.fn()
+        };
+        phraseMaker._rows = [];
+        phraseMaker._rowBlocks = [];
+        phraseMaker._colBlocks = [];
+        phraseMaker._blockMap = {};
+        phraseMaker._rowMap = [];
+        phraseMaker._rowOffset = [];
+        phraseMaker.lyricsON = false;
+        phraseMaker._notesToPlay = [
+            [["D♯♯4"], 4],
+            [["E♭♭5"], 4],
+            [["C♯4"], 4]
+        ];
+        phraseMaker._outputAsTuplet = Array(3).fill([1, 4]);
+        phraseMaker._deps.getDrumName = jest.fn(() => null);
+        phraseMaker._deps.isCustomTemperament = jest.fn(() => false);
+        phraseMaker._deps.SOLFEGECONVERSIONTABLE = { "C♯": "do♯", "D♯": "re♯", "E♭": "mi♭" };
+        phraseMaker.activity = {
+            blocks: { palettes: { dict: {} }, loadNewBlocks: jest.fn() },
+            refreshCanvas: jest.fn(),
+            textMsg: jest.fn(),
+            logo: { synth: { inTemperament: "equal31" } }
+        };
+
+        phraseMaker._save();
+
+        const stack = phraseMaker.activity.blocks.loadNewBlocks.mock.calls[0][0];
+        const pitches = stack
+            .filter(b => b[1] === "pitch")
+            .map(b => [stack[b[4][1]][1][1].value, stack[b[4][2]][1][1].value]);
+        // Before, these were re♯ / mi♭ with octave "♯" / "♭" (NaN).
+        expect(pitches).toEqual([
+            ["re♯♯", 4],
+            ["mi♭♭", 5],
+            ["do♯", 4]
+        ]);
+    });
+
     test("_save covers 7-block tuplet branch", () => {
         phraseMaker._rows = [];
         phraseMaker._rowBlocks = [];
