@@ -1327,9 +1327,24 @@ function Synth() {
                     const candRaw = _stripCents(candStr);
                     const cmpTarget = useFallback ? fallbackTarget : target;
                     const cmpRaw = useFallback ? fallbackRaw : _stripCents(parsed[0]);
-                    return (
-                        candNormalized === cmpTarget || candRaw === cmpTarget || candRaw === cmpRaw
-                    );
+                    if (
+                        candNormalized === cmpTarget ||
+                        candRaw === cmpTarget ||
+                        candRaw === cmpRaw
+                    ) {
+                        return true;
+                    }
+                    if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
+                        const enharmonic =
+                            EQUIVALENTFLATS[cmpTarget] || EQUIVALENTSHARPS[cmpTarget];
+                        if (
+                            enharmonic &&
+                            (candNormalized === enharmonic || candRaw === enharmonic)
+                        ) {
+                            return true;
+                        }
+                    }
+                    return false;
                 };
                 const resolveEntry = useFallback => {
                     const effectiveOctave = useFallback ? fallbackOctave : octave;
