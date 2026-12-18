@@ -1082,6 +1082,9 @@ class Palettes {
         td.style.backgroundColor = platformColor.paletteBackground;
         td.setAttribute("role", "tab");
         td.setAttribute("aria-label", MULTIPALETTENAMES[i]);
+        if (MULTIPALETTENAMES[i]) {
+            td.title = toTitleCase(MULTIPALETTENAMES[i]);
+        }
         td.setAttribute("aria-selected", i === 0 ? "true" : "false");
         td.tabIndex = i === 0 ? 0 : -1; // Make only the first tab focusable by default
 
@@ -1267,6 +1270,7 @@ class Palettes {
         img.style.height = `${this.cellSize}px`;
         img.style.flexShrink = "0";
         label.textContent = toTitleCase(_(name));
+        row.title = label.textContent;
         label.style.color = platformColor.paletteText;
         row.style.borderBottom = "1px solid #0CAFFF";
         label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
@@ -1314,6 +1318,7 @@ class Palettes {
         img.style.height = `${this.cellSize}px`;
         img.style.flexShrink = "0";
         label.textContent = toTitleCase(_(name));
+        row.title = label.textContent;
         label.style.color = platformColor.paletteText;
         label.style.fontSize = localStorage.kanaPreference === "kana" ? "12px" : "16px";
         label.style.padding = "4px";
