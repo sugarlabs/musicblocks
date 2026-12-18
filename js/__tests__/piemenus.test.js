@@ -2818,7 +2818,20 @@ describe("pie menus when localStorage access is denied", () => {
         });
     };
 
+    let originalDocById;
+    let originalGetDrumName;
+    let originalGetVoiceSynthName;
+    let originalGetDrumSynthName;
+    let originalPiemenuVoicesColors;
+    let originalLocalStorage;
+
     beforeEach(() => {
+        originalDocById = global.docById;
+        originalGetDrumName = global.getDrumName;
+        originalGetVoiceSynthName = global.getVoiceSynthName;
+        originalGetDrumSynthName = global.getDrumSynthName;
+        originalPiemenuVoicesColors = global.platformColor.piemenuVoicesColors;
+        originalLocalStorage = Object.getOwnPropertyDescriptor(global, "localStorage");
         document.body.innerHTML = "";
         const byId = document.getElementById.bind(document);
         global.docById = jest.fn(id => {
@@ -2838,11 +2851,16 @@ describe("pie menus when localStorage access is denied", () => {
     });
 
     afterEach(() => {
-        Object.defineProperty(global, "localStorage", {
-            configurable: true,
-            writable: true,
-            value: {}
-        });
+        if (originalLocalStorage) {
+            Object.defineProperty(global, "localStorage", originalLocalStorage);
+        } else {
+            delete global.localStorage;
+        }
+        global.docById = originalDocById;
+        global.getDrumName = originalGetDrumName;
+        global.getVoiceSynthName = originalGetVoiceSynthName;
+        global.getDrumSynthName = originalGetDrumSynthName;
+        global.platformColor.piemenuVoicesColors = originalPiemenuVoicesColors;
         document.body.innerHTML = "";
     });
 
