@@ -67,6 +67,8 @@ describe("MeterBlocks setup", () => {
         global.NOINPUTERRORMSG = "NO_INPUT";
         global.NOACTIONERRORMSG = "NO_ACTION";
         global.TONEBPM = 600;
+        global.TARGETBPM = 90;
+        global.clampNumber = require("../../utils/utils-logic").clampNumber;
 
         class BaseBlock {
             constructor(name, label) {
@@ -726,6 +728,104 @@ describe("MeterBlocks setup", () => {
         expect(logo.setTurtleListener).not.toHaveBeenCalled();
     });
 
+    it("handles missing and non-numeric inputs in setbpm2 with default fallback and continues child flow", () => {
+        const block = getBlock("setbpm2");
+        const turtle = { singer: { bpm: [] } };
+        activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+        const listeners = [];
+        logo.setTurtleListener.mockImplementation((_turtle, _name, handler) =>
+            listeners.push(handler)
+        );
+
+        // Missing BPM argument (null) falls back to default BPM (90)
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0.25, "childNext"], logo, 0, "flowBpm")).toEqual(["childNext", 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+        expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 90, 0.25);
+        expect(turtle.singer.bpm).toEqual([90]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([]);
+
+        // Missing BPM with custom valid beat value preserves beat value
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0.5, "childNext"], logo, 0, "flowBpm")).toEqual(["childNext", 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+        expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 90, 0.5);
+        expect(turtle.singer.bpm).toEqual([180]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([]);
+
+        // Missing beat value argument (null) preserves valid BPM and defaults beat value to 1/4
+        activity.errorMsg.mockClear();
+        expect(block.flow([120, null, "childNext"], logo, 0, "flowBpm")).toEqual(["childNext", 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+        expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 120, 0.25);
+        expect(turtle.singer.bpm).toEqual([120]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([]);
+
+        // Both arguments missing (null / undefined) and non-numeric strings fall back to 90 and 1/4
+        [
+            [null, null, "childNext"],
+            [undefined, undefined, "childNext"],
+            ["fast", 0.25, "childNext"],
+            [90, "quarter", "childNext"]
+        ].forEach(args => {
+            activity.errorMsg.mockClear();
+            expect(block.flow(args, logo, 0, "flowBpm")).toEqual(["childNext", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+            expect(logo.notation.notationTempo).toHaveBeenLastCalledWith(0, 90, 0.25);
+            expect(turtle.singer.bpm).toEqual([90]);
+            listeners.pop()();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
+
+        // Numeric child block ID 0 is treated as a valid child flow
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0.25, 0], logo, 0, "flowBpm")).toEqual([0, 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+        expect(turtle.singer.bpm).toEqual([90]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([]);
+
+        // Preserves outer tempo stack when nested fallback clamp runs and exits
+        turtle.singer.bpm = [140];
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0.25, "childNext"], logo, 0, "nestedFlowBpm")).toEqual([
+            "childNext",
+            1
+        ]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "nestedFlowBpm");
+        expect(turtle.singer.bpm).toEqual([140, 90]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([140]);
+
+        // Missing BPM paired with invalid beat value rejects without mutating tempo stack
+        turtle.singer.bpm = [140];
+        activity.errorMsg.mockClear();
+        logo.notation.notationTempo.mockClear();
+        const prevListenerCount = listeners.length;
+        expect(block.flow([null, 0, "childNext"], logo, 0, "flowBpm")).toEqual(["childNext", 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "flowBpm");
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Beat value must be a positive number.",
+            "flowBpm"
+        );
+        expect(logo.notation.notationTempo).not.toHaveBeenCalled();
+        expect(turtle.singer.bpm).toEqual([140]);
+        expect(listeners).toHaveLength(prevListenerCount);
+
+        // No child flow connected (undefined or null)
+        turtle.singer.bpm = [];
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0.25], logo, 0, "flowBpm")).toBeUndefined();
+        expect(block.flow([null, 0.25, null], logo, 0, "flowBpm")).toBeUndefined();
+        expect(activity.errorMsg).not.toHaveBeenCalled();
+        expect(logo.notation.notationTempo).not.toHaveBeenCalled();
+        expect(turtle.singer.bpm).toEqual([]);
+    });
+
     it("pushes and pops BPM values with the older setbpm block", () => {
         const block = getBlock("setbpm");
         const turtle = { singer: { bpm: [] } };
@@ -753,6 +853,73 @@ describe("MeterBlocks setup", () => {
         expect(response).toEqual(["next", 1]);
         expect(logo.setDispatchBlock).toHaveBeenCalledWith("legacyBpm", 0, "_bpm_0_legacyBpm");
         listeners.forEach(handler => handler());
+        expect(turtle.singer.bpm).toEqual([]);
+    });
+
+    it("handles missing, non-numeric, and non-finite inputs in legacy setbpm with default fallback and continues child flow", () => {
+        const block = getBlock("setbpm");
+        const turtle = { singer: { bpm: [] } };
+        activity.turtles.ithTurtle.mockReturnValue(turtle);
+
+        const listeners = [];
+        logo.setTurtleListener.mockImplementation((_turtle, _name, handler) =>
+            listeners.push(handler)
+        );
+
+        // Missing and non-numeric arguments report NOINPUTERRORMSG and fall back to default BPM (90)
+        [
+            [null, "childNext"],
+            [undefined, "childNext"],
+            ["allegro", "childNext"]
+        ].forEach(args => {
+            activity.errorMsg.mockClear();
+            expect(block.flow(args, logo, 0, "legacyFlow")).toEqual(["childNext", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "legacyFlow");
+            expect(turtle.singer.bpm).toEqual([90]);
+            listeners.pop()();
+            expect(turtle.singer.bpm).toEqual([]);
+        });
+
+        // Numeric child block ID 0 is treated as a valid child flow
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, 0], logo, 0, "legacyFlow")).toEqual([0, 1]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "legacyFlow");
+        expect(turtle.singer.bpm).toEqual([90]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([]);
+
+        // Preserves outer tempo stack when nested fallback clamp runs and exits
+        turtle.singer.bpm = [140];
+        activity.errorMsg.mockClear();
+        expect(block.flow([null, "childNext"], logo, 0, "nestedLegacyFlow")).toEqual([
+            "childNext",
+            1
+        ]);
+        expect(activity.errorMsg).toHaveBeenCalledWith(NOINPUTERRORMSG, "nestedLegacyFlow");
+        expect(turtle.singer.bpm).toEqual([140, 90]);
+        listeners.pop()();
+        expect(turtle.singer.bpm).toEqual([140]);
+
+        // Non-positive and non-finite numeric arguments reject without modifying existing BPM stack
+        turtle.singer.bpm = [120];
+        const prevListenerCount = listeners.length;
+        [0, -50, NaN, Infinity, -Infinity].forEach(bpm => {
+            activity.errorMsg.mockClear();
+            expect(block.flow([bpm, "childNext"], logo, 0, "legacyFlow")).toEqual(["childNext", 1]);
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "BPM must be a positive number.",
+                "legacyFlow"
+            );
+        });
+        expect(turtle.singer.bpm).toEqual([120]);
+        expect(listeners).toHaveLength(prevListenerCount);
+
+        // No child flow connected (undefined or null)
+        turtle.singer.bpm = [];
+        activity.errorMsg.mockClear();
+        expect(block.flow([null], logo, 0, "legacyFlow")).toBeUndefined();
+        expect(block.flow([null, null], logo, 0, "legacyFlow")).toBeUndefined();
+        expect(activity.errorMsg).not.toHaveBeenCalled();
         expect(turtle.singer.bpm).toEqual([]);
     });
 
