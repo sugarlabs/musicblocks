@@ -2193,6 +2193,13 @@ class Singer {
                 : (bpmFactor * 1000) / noteValue
             : noteValue;
 
+        // A finite reciprocal can still overflow when scaled by the tempo.
+        if (isOsc && noteValue !== 0 && (!Number.isFinite(noteBeatValue) || noteBeatValue <= 0)) {
+            activity.errorMsg(_("Invalid duration in Milliseconds block."), blk);
+            if (typeof callback === "function") callback();
+            return;
+        }
+
         let vibratoValue = 0;
         let partials = [];
         const neighborArgNote1 = [];

@@ -2652,6 +2652,32 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         global.TONEBPM = 60;
     });
 
+    test("rejects an overflowing millisecond conversion and plays the next note", () => {
+        const previousPosition = global.getMeasurePosition;
+        global.getMeasurePosition = require("../utils/musicutils-rhythm").getMeasurePosition;
+        const play = (blk, milliseconds) => {
+            Singer.RhythmActions.playNote(milliseconds, "osctime", 0, blk);
+            seedNoteBlock(singer, blk);
+            const listener = activityMock.logo.setTurtleListener.mock.calls.at(-1)[2];
+            listener();
+        };
+
+        try {
+            const start = singer.turtleTime;
+            play("note1", 1e-308);
+            expect(activityMock.errorMsg).toHaveBeenCalledWith(expect.any(String), "note1");
+            expect(singer.inNoteBlock).toEqual([]);
+            expect(singer.turtleTime).toBe(start);
+            expect(getScheduledEvents()).toHaveLength(0);
+
+            play("note2", 200);
+            expect(singer.turtleTime - start).toBeCloseTo(0.2);
+            expect(getScheduledEvents()).toHaveLength(1);
+        } finally {
+            global.getMeasurePosition = previousPosition;
+        }
+    });
+
     test("a muted mouse keeps time and its Status but sends nothing to the synth", () => {
         const play = (blk, mute, drums = []) => {
             turtleMock.muted = mute;
