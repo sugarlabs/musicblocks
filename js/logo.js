@@ -1790,6 +1790,11 @@ class Logo {
         tur.unhighlightQueue = [];
         tur.parameterQueue = [];
         tur.actionBoundaries = [];
+        while (tur._backwardClampBoundaries && tur._backwardClampBoundaries.length > 0) {
+            const entry = tur._backwardClampBoundaries.pop();
+            this.stage.dispatchEvent(entry.listenerName);
+        }
+        tur._backwardClampBoundaries = [];
 
         tur.singer.tieCarryOver = 0;
         tur.singer.runningFromEvent = false;
@@ -2090,6 +2095,7 @@ class Logo {
                 turtle.singer.tieFirstDrums = [];
             }
             turtle.endOfClampSignals = {};
+            turtle._backwardClampBoundaries = [];
             if (turtle.delayTimeout !== null) {
                 clearTimeout(turtle.delayTimeout);
                 turtle.delayTimeout = null;
@@ -2493,6 +2499,7 @@ class Logo {
             tur.unhighlightQueue = [];
             tur.parameterQueue = [];
             tur.actionBoundaries = [];
+            tur._backwardClampBoundaries = [];
 
             tur.running = true;
             this.runFromBlock(this, turtle, startHere, 0, env);
@@ -2520,6 +2527,7 @@ class Logo {
                     tur.unhighlightQueue = [];
                     tur.parameterQueue = [];
                     tur.actionBoundaries = [];
+                    tur._backwardClampBoundaries = [];
 
                     tur.running = true;
                     delayStart = 250;
@@ -2571,6 +2579,7 @@ class Logo {
                             tur.unhighlightQueue = [];
                             tur.parameterQueue = [];
                             tur.actionBoundaries = [];
+                            tur._backwardClampBoundaries = [];
 
                             if (!tur.inTrash) {
                                 if (delayStart !== 0 && !showedStopButton) {
@@ -2819,6 +2828,18 @@ class Logo {
      * @returns {void}
      */
     runFromBlockNow(logo, turtle, blk, isflow, receivedArg, queueStart) {
+        logo._runDepth = (logo._runDepth || 0) + 1;
+        try {
+            return this._runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart);
+        } finally {
+            logo._runDepth--;
+        }
+    }
+
+    /**
+     * Inner execution loop for {@link Logo#runFromBlockNow}.
+     */
+    _runFromBlockNowLoop(logo, turtle, blk, isflow, receivedArg, queueStart) {
         // Sometimes we don't want to unwind the entire queue.
         if (queueStart === undefined) queueStart = 0;
 
@@ -2876,6 +2897,25 @@ class Logo {
 */
             const tur = logo.turtles.ithTurtle(turtle);
             if (tur && !tur.actionBoundaries) tur.actionBoundaries = [];
+
+            // Dispatch any backward-clamp exit signals targeting this block
+            // before computing nextFlow or running proto.flow(), so an outer
+            // backward clamp resumes immediately upon exiting an inner one.
+            if (blk !== logo._ignoringBlock && blk in tur.endOfClampSignals) {
+                const signals = tur.endOfClampSignals[blk];
+                for (let s = signals.length - 1; s >= 0; s--) {
+                    const signal = signals[s];
+                    if (
+                        typeof signal === "string" &&
+                        signal.startsWith("_backward_") &&
+                        !signal.startsWith("_backward_action_")
+                    ) {
+                        signals.splice(s, 1);
+                        logo.stage.dispatchEvent(signal);
+                    }
+                }
+            }
+
             const args = [];
 
             if (proto.args > 0) {
@@ -2936,9 +2976,9 @@ class Logo {
                         if (
                             nextFlow !== null &&
                             (logo.blockList[nextFlow].name === "action" ||
-                                logo.blockList[nextFlow].name === "backward")
+                                nextFlow === lastBackward)
                         ) {
-                            // Hit a clamp boundary block — stop traversal here.
+                            // Hit the enclosing clamp boundary block — stop traversal here.
                             nextFlow = null;
                         } else {
                             if (!logo.blocks.sameGeneration(backwardConnections[c], nextFlow)) {
@@ -3147,6 +3187,7 @@ class Logo {
                     if (["do", "nameddo", "doArg", "nameddoArg"].includes(blockName)) {
                         if (!tur.actionBoundaries) {
                             tur.actionBoundaries = [];
+                            tur._backwardClampBoundaries = [];
                         }
                         tur.actionBoundaries.push(tur.queue.length);
                     }
@@ -3186,6 +3227,23 @@ class Logo {
                 tur.queue.length <= logo.deps.utils.last(tur.actionBoundaries)
             ) {
                 tur.actionBoundaries.pop();
+            }
+
+            // Pop backward-clamp boundaries whose child flow has completed
+            // (tur.queue unwound to or below their enclosing depth at the same
+            // runFromBlockNow invocation depth) before popping the next
+            // continuation block from tur.queue.
+            if (tur._backwardClampBoundaries && tur._backwardClampBoundaries.length > 0) {
+                const currentDepth = logo._runDepth || 0;
+                while (tur._backwardClampBoundaries.length > 0) {
+                    const top = logo.deps.utils.last(tur._backwardClampBoundaries);
+                    if (top.runDepth === currentDepth && tur.queue.length <= top.boundary) {
+                        tur._backwardClampBoundaries.pop();
+                        logo.stage.dispatchEvent(top.listenerName);
+                    } else {
+                        break;
+                    }
+                }
             }
 
             // Run the last flow in the queue.
