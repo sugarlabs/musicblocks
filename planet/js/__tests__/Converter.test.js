@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @license
  * MusicBlocks v3.4.1
  * Copyright (C) 2026 AdityaM-IITH
@@ -106,6 +106,36 @@ describe("Converter", () => {
                 true,
                 "data:application/pdf;base64,pdfData123"
             );
+        });
+
+        it.each([
+            ["null", null],
+            ["undefined", undefined],
+            ["primitive string", "error"],
+            ["primitive number", 42],
+            ["success without data", { success: true }],
+            ["success with null data", { success: true, data: null }],
+            [
+                "success with missing blob",
+                { success: true, data: { contenttype: "application/pdf" } }
+            ],
+            [
+                "success with empty blob",
+                { success: true, data: { contenttype: "application/pdf", blob: "" } }
+            ],
+            ["success with missing contenttype", { success: true, data: { blob: "pdfData123" } }],
+            [
+                "success with empty contenttype",
+                { success: true, data: { contenttype: "", blob: "pdfData123" } }
+            ]
+        ])("should call callback with false for %s instead of throwing", (_label, payload) => {
+            expect(() => converter.afterly2pdf(payload, mockCallback)).not.toThrow();
+            expect(mockCallback).toHaveBeenCalledWith(false, "Invalid conversion response");
+        });
+
+        it("should forward data.error when success is true but data is missing", () => {
+            converter.afterly2pdf({ success: true, error: "upstream error" }, mockCallback);
+            expect(mockCallback).toHaveBeenCalledWith(false, "upstream error");
         });
     });
 
