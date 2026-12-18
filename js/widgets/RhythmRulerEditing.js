@@ -694,6 +694,15 @@ class RhythmRulerEditing {
                 return;
             }
 
+            // A tie only joins cells of the same ruler.
+            const pressedRuler = this._mouseDownCell.parentNode;
+            if (pressedRuler !== this._mouseUpCell.parentNode) {
+                // Redraw the pressed ruler to clear any long press highlight.
+                this._rulerSelected = pressedRuler.getAttribute("data-row");
+                this._calculateZebraStripes(this._rulerSelected);
+                return;
+            }
+
             if (downCellIndex > upCellIndex) {
                 let tmp = downCellIndex;
                 downCellIndex = upCellIndex;
@@ -890,6 +899,8 @@ class RhythmRulerEditing {
         }
 
         divisionHistory.pop();
+        // The stripe colors depend on the selected ruler.
+        this._rulerSelected = lastRuler;
         this._calculateZebraStripes(lastRuler);
         this._refreshCircularView();
         this.saveDissectHistory();
