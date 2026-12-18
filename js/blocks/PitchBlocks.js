@@ -2269,6 +2269,18 @@ function setupPitchBlocks(activity) {
                         currentEDO
                     );
                     note = noteName;
+                    // The octave numbers the pitch the note sounds as. C♭ sounds as the B
+                    // of the octave below its letter and B♯ as the C above it, so move
+                    // those spellings to keep the sound (degree 5 of D♭ minor pentatonic
+                    // in octave 4 is C♭5, which is B4).
+                    let spelling = 0;
+                    if (currentEDO === 12) {
+                        if (/^C(♭|𝄫)$/u.test(note)) {
+                            spelling = 1;
+                        } else if (/^B(♯|𝄪)$/u.test(note)) {
+                            spelling = -1;
+                        }
+                    }
                     octave =
                         Math.floor(
                             calcOctave(
@@ -2277,7 +2289,9 @@ function setupPitchBlocks(activity) {
                                 tur.singer.lastNotePlayed,
                                 note
                             )
-                        ) + offset;
+                        ) +
+                        offset +
+                        spelling;
                     cents = 0;
                 } else {
                     if (arg0 < A0 || arg0 > C8) {

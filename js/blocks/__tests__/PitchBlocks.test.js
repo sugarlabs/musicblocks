@@ -1723,6 +1723,48 @@ describe("setupPitchBlocks", () => {
             global.getCurrentEDO.mockReturnValue(12);
         });
 
+        // The octave numbers the pitch the note sounds as: B in octave 4 is B4, so a scale that
+        // spells it C♭ has to write it C♭5. B♯ sounds as C, so its octave is one lower.
+        it.each([
+            ["C♭", 5],
+            ["C𝄫", 5],
+            ["B♯", 3],
+            ["B𝄪", 3],
+            ["B", 4],
+            ["C", 4],
+            ["E♯", 4]
+        ])("plays scale degree spelled %s in octave %i", (note, octave) => {
+            const block = createdBlocks["pitch"];
+            global.nthDegreeToPitch.mockReturnValue([note, 0]);
+
+            block.flow([5, 4], logo, 0, 10);
+
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                note,
+                octave,
+                0,
+                0,
+                10
+            );
+        });
+
+        it("keeps the octave of C♭ outside 12 EDO, where it names its own step", () => {
+            const block = createdBlocks["pitch"];
+            global.getCurrentEDO.mockReturnValue(19);
+            global.nthDegreeToPitch.mockReturnValue(["C♭", 0]);
+
+            block.flow([5, 4], logo, 0, 10);
+
+            expect(global.Singer.PitchActions.playPitch).toHaveBeenLastCalledWith(
+                "C♭",
+                4,
+                0,
+                0,
+                10
+            );
+            global.getCurrentEDO.mockReturnValue(12);
+        });
+
         it("falls back to 392 Hz for non-finite pitch inputs instead of passing nulls on", () => {
             const block = createdBlocks["pitch"];
 
