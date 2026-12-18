@@ -104,7 +104,11 @@ const SamplerPitch = {
                 lev = 0;
             }
             this.accidentalCenter = lev + 2;
-            this.octaveCenter = this.sampleOctave;
+            const parsedOctave =
+                typeof this.sampleOctave === "string" && this.sampleOctave.trim() !== ""
+                    ? Number(this.sampleOctave)
+                    : this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : this.sampleOctave;
         };
 
         /**
@@ -112,18 +116,27 @@ const SamplerPitch = {
          * @returns {number} The frequency in Hz
          */
         this._calculateFrequency = function (edo) {
-            const currentEDO = edo || 12;
+            const currentEDO = Number.isFinite(edo) && edo > 0 ? edo : 12;
             let semitones = 0;
 
-            semitones += isNaN(this.octaveCenter) ? 0 : this.octaveCenter * currentEDO;
-            semitones += isNaN(this.pitchCenter) ? 0 : MAJORSCALE[this.pitchCenter];
-            semitones += isNaN(this.accidentalCenter) ? 0 : this.accidentalCenter - 2;
+            const octaveCenter =
+                typeof this.octaveCenter === "string" && this.octaveCenter.trim() !== ""
+                    ? Number(this.octaveCenter)
+                    : this.octaveCenter;
+            semitones += Number.isFinite(octaveCenter) ? octaveCenter * currentEDO : 0;
+            semitones +=
+                Number.isInteger(this.pitchCenter) &&
+                this.pitchCenter >= 0 &&
+                this.pitchCenter < MAJORSCALE.length
+                    ? MAJORSCALE[this.pitchCenter]
+                    : 0;
+            semitones += Number.isFinite(this.accidentalCenter) ? this.accidentalCenter - 2 : 0;
 
             // A4 = 440Hz at semitone position 57
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return frequency;
+            return Number.isFinite(frequency) ? frequency : 440;
         };
 
         /**

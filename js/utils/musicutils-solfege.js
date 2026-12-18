@@ -68,25 +68,17 @@ var noteIsSolfege = note => {
  */
 var splitSolfege = value => {
     // Separate the pitch from any attributes, e.g., # or b
-    if (value !== null && typeof value === "string") {
+    if (value !== null && typeof value === "string" && value.length > 0) {
         let note, attr;
         if (SOLFNOTES.includes(value)) {
             note = value;
             attr = "";
         } else if (value.slice(0, 3) === "sol") {
             note = "sol";
-            if (value.length === 4) {
-                attr = value[3];
-            } else {
-                attr = value[3] + value[4];
-            }
+            attr = value.slice(3, 5);
         } else {
             note = value.slice(0, 2);
-            if (value.length === 3) {
-                attr = value[2];
-            } else {
-                attr = value[2] + value[3];
-            }
+            attr = value.slice(2, 4);
         }
 
         return [note, attr];
