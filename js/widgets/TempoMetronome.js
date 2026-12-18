@@ -41,6 +41,10 @@ class TempoMetronome {
         } else {
             clearInterval(this._intervalID);
         }
+        this.isMoving = false;
+        if (typeof this._updatePauseButton === "function") {
+            this._updatePauseButton(false);
+        }
     }
 
     /**
@@ -48,6 +52,8 @@ class TempoMetronome {
      * @returns {void}
      */
     resume() {
+        const wasMoving = this.isMoving;
+
         // Reset widget time since we are restarting. We will no longer keep synch with the turtles.
         const d = new Date();
         for (let i = 0; i < this.BPMs.length; i++) {
@@ -73,6 +79,11 @@ class TempoMetronome {
             this._intervalID = setInterval(() => {
                 this._draw();
             }, Tempo.TEMPOINTERVAL);
+        }
+
+        this.isMoving = true;
+        if (!wasMoving && typeof this._updatePauseButton === "function") {
+            this._updatePauseButton(true);
         }
     }
 

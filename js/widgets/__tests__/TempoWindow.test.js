@@ -32,7 +32,7 @@ global.TempoSave = require("../TempoSave.js");
 global.Tempo = require("../tempo.js");
 
 const TempoWindow = global.TempoWindow;
-const METHODS = ["_closeWindow", "_addToolbar", "togglePlayPause"];
+const METHODS = ["_closeWindow", "_addToolbar", "_updatePauseButton", "togglePlayPause"];
 
 // A widget window whose addButton returns real buttons, so the icons can be checked.
 const makeWidgetWindow = () => {
