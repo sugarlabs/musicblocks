@@ -237,6 +237,12 @@ describe("Utility Logic Functions", () => {
             expect(nearestBeat(50, Infinity)).toEqual([0, 0]);
             expect(nearestBeat(50, NaN)).toEqual([0, 0]);
         });
+
+        it("does not walk a huge finite beat count one step at a time", () => {
+            const started = Date.now();
+            expect(nearestBeat(50, 1e12)).toEqual([5e11, 1e12]);
+            expect(Date.now() - started).toBeLessThan(1000);
+        });
     });
 
     describe("oneHundredToFraction()", () => {
