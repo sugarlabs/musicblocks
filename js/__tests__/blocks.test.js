@@ -7259,6 +7259,24 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[1].connections).toEqual([null, 2, 3]);
         });
 
+        it("extract() detaches the active reporter and adjusts docks like the real UI path", async () => {
+            blocks.blockList = [
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("setxy", [0, 2, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("x", [1], ["numberout"])
+            ];
+            blocks.insideExpandableBlock = jest.fn().mockReturnValue(null);
+            blocks.activeBlock = 2;
+
+            blocks.extract();
+            await Promise.resolve();
+
+            expect(blocks.blockList[1].connections).toEqual([0, null, null, null]);
+            expect(blocks.blockList[2].connections).toEqual([null]);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(1, true);
+            expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
+        });
+
         it("leaves an unattached reporter unchanged", async () => {
             blocks.blockList = [makeBlock("x", [null], ["numberout"])];
 
