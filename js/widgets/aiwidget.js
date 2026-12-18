@@ -383,7 +383,7 @@ function AIWidget() {
                         cancelText: _("Cancel")
                     });
                 } else {
-                    key = prompt(_("Enter your Groq API Key: %s").replace(/%s/g, currentKey));
+                    key = prompt(_("Enter your Groq API Key:"), currentKey);
                 }
 
                 if (key !== null) {
@@ -453,7 +453,7 @@ function AIWidget() {
             }
         } catch (error) {
             console.warn("synth error", error);
-            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, error.message));
+            this.activity.errorMsg(_("Synth error: %s").replace(/%s/g, () => error.message));
             this._resetPlayButton();
         }
     };
