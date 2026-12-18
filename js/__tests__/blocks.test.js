@@ -7205,9 +7205,10 @@ describe("Blocks Foundation", () => {
     describe("_extractBlock with a block that has a single connection", () => {
         let blocks;
 
-        const makeBlock = (name, connections) => ({
+        const makeBlock = (name, connections, dockTypes) => ({
             name,
             connections,
+            docks: (dockTypes || connections.map(() => "in")).map(type => [0, 0, type]),
             hasValueDrivenLabel: () => false
         });
 
@@ -7243,14 +7244,35 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[2].connections).toEqual([null]);
         });
 
+        it("clears the slot of a multi-argument reporter whose last argument is filled", async () => {
+            // setxy (0) holds plus (1) in its first slot. plus has two arguments (2 and 3).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("plus", [0, 2, 3], ["numberout", "numberin", "numberin"]),
+                makeBlock("number", [1], ["numberout"]),
+                makeBlock("number", [1], ["numberout"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2, 3]);
+        });
+
+        it("leaves an unattached reporter unchanged", async () => {
+            blocks.blockList = [makeBlock("x", [null], ["numberout"])];
+
+            await blocks._extractBlock(0, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null]);
+        });
+
         it("still splices a flow block out of the middle of a stack", async () => {
             blocks.blockList = [
-                makeBlock("start", [null, 1]),
-                makeBlock("forward", [0, null, 2]),
-                makeBlock("right", [1, null, null])
+                makeBlock("start", [null, 1], ["unavailable", "in"]),
+                makeBlock("forward", [0, 2], ["out", "in"]),
+                makeBlock("right", [1, null], ["out", "in"])
             ];
-            blocks.blockList[1].connections = [0, 2];
-            blocks.blockList[2].connections = [1, null];
 
             await blocks._extractBlock(1, false);
 
