@@ -1031,17 +1031,10 @@ function setupFlowBlocks(activity) {
         }
     }
 
+    const CALCS = ["calc", "namedcalc", "calcArg", "namedcalcArg"];
+
     // Blocks that run an action stack.
-    const ACTIONCALLS = [
-        "do",
-        "nameddo",
-        "doArg",
-        "nameddoArg",
-        "calc",
-        "namedcalc",
-        "calcArg",
-        "namedcalcArg"
-    ];
+    const ACTIONCALLS = ["do", "nameddo", "doArg", "nameddoArg", ...CALCS];
 
     // Loops a Stop block breaks out of; it exits only the nearest one.
     const LOOPS = ["forever", "repeat", "while", "until"];
@@ -1049,8 +1042,9 @@ function setupFlowBlocks(activity) {
     /**
      * Checks whether a Stop block can be reached from a stack, including
      * through any action it calls. A forever that can stop is not infinite.
-     * A Stop inside a nested loop only exits that loop, but Stop mouse ends the
-     * whole turtle, so only Stop mouse counts inside nested loop bodies.
+     * A Stop inside a nested loop or a Calculate action only exits that scope,
+     * but Stop mouse ends the whole turtle, so only Stop mouse counts inside
+     * nested loop bodies and calculated actions.
      * @param {number} blk - The first block of the stack.
      * @param {object} logo - The logo object.
      * @returns {boolean} - True if a Stop or Stop mouse block is reachable.
@@ -1076,7 +1070,8 @@ function setupFlowBlocks(activity) {
                       : undefined;
                 // A computed action name could be any action.
                 const targets = name === undefined ? Object.values(actions) : [actions[name]];
-                stack.push(...targets.map(t => [t, nested]));
+                const targetNested = nested || CALCS.includes(block.name);
+                stack.push(...targets.map(t => [t, targetNested]));
             }
             const next = block.connections.slice(1).map(c => [c, nested]);
             // The body is the second-to-last connection; args still run first.
@@ -1138,6 +1133,7 @@ function setupFlowBlocks(activity) {
             if (
                 (logo.runningLilypond || logo.runningAbc || logo.runningMxml) &&
                 tur.singer.justCounting.length === 0 &&
+                !tur.calculating &&
                 !canReachStop(args[0], logo)
             ) {
                 logo.notation.notationBeginRepeat(turtle);

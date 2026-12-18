@@ -1268,6 +1268,10 @@ class Logo {
         tur.actionBoundaries = [];
         tur.loopFrames = [];
         tur.butNotThese = {};
+        if (!tur.calculationBoundaries) {
+            tur.calculationBoundaries = [];
+        }
+        tur.calculationBoundaries.push(tur.queue.length);
         for (const b in tur.endOfClampSignals) {
             tur.butNotThese[b] = tur.endOfClampSignals[b].map((_, i) => i);
         }
@@ -1289,6 +1293,7 @@ class Logo {
             returned = this.returned[turtle] === true;
             this.returned[turtle] = returnedBefore;
             tur.calculating--;
+            tur.calculationBoundaries.pop();
             tur.actionBoundaries = actionBoundaries;
             tur.loopFrames = loopFrames;
             tur.butNotThese = butNotThese;
@@ -1722,6 +1727,11 @@ class Logo {
         let loopBlkIdx = -1;
         let cut = -1;
 
+        const queueFloor =
+            turtle.calculationBoundaries && turtle.calculationBoundaries.length > 0
+                ? turtle.calculationBoundaries[turtle.calculationBoundaries.length - 1]
+                : 0;
+
         const loopFrames = Array.isArray(turtle.loopFrames) ? turtle.loopFrames : null;
         const frame = loopFrames && loopFrames.length > 0 ? loopFrames.pop() : null;
 
@@ -1737,16 +1747,16 @@ class Logo {
                     : null;
             const selfIdx = frame.selfEntry ? turtle.queue.indexOf(frame.selfEntry) : -1;
             const bodyIdx = frame.bodyEntry ? turtle.queue.indexOf(frame.bodyEntry) : -1;
-            if (selfIdx > -1) {
+            if (selfIdx >= queueFloor) {
                 cut = selfIdx;
-            } else if (bodyIdx > -1) {
+            } else if (bodyIdx >= queueFloor) {
                 cut = bodyIdx;
             } else {
-                cut = Math.max(0, frame.floor);
+                cut = Math.max(queueFloor, frame.floor);
             }
         } else {
             const queueLength = turtle.queue.length;
-            for (let i = queueLength - 1; i > -1; i--) {
+            for (let i = queueLength - 1; i >= queueFloor; i--) {
                 const queueEntry = turtle.queue[i];
 
                 const blkName =
@@ -1789,7 +1799,7 @@ class Logo {
         // eslint-disable-next-line eqeqeq
         if (parentLoopBlock == null) {
             // Flush the child flow unless the top entry is a loop's post-loop continuation.
-            if (turtle.queue.length > 0) {
+            if (turtle.queue.length > queueFloor) {
                 const tail = turtle.queue[turtle.queue.length - 1];
                 if (!this._isLoopOutflowEntry(tail)) {
                     const popped = turtle.queue.pop();
