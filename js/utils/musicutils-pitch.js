@@ -56,8 +56,14 @@ if (typeof module !== "undefined" && module.exports) {
     var MusicUtilsTemperament =
         (typeof window !== "undefined" && window.MusicUtilsTemperament) ||
         (typeof require !== "undefined" ? require("./musicutils-temperament") : {});
-    var { getCurrentEDO, getTemperament, generateNoteNames, isTrueEDO, TEMPERAMENT } =
-        MusicUtilsTemperament;
+    var {
+        getCurrentEDO,
+        getTemperament,
+        generateNoteNames,
+        isTrueEDO,
+        TEMPERAMENT,
+        getEffectiveOctaveRatio
+    } = MusicUtilsTemperament;
     var UtilsLogic =
         (typeof window !== "undefined" && window.UtilsLogic) ||
         (typeof require !== "undefined" ? require("./utils-logic") : {});
@@ -110,17 +116,26 @@ var frequencyToPitch = (hz, temperament) => {
     if (typeof hz !== "number" || !Number.isFinite(hz) || hz < A0) {
         return ["A", 0, 0];
     }
-    if (hz > C10) {
-        return ["C", 10, 0];
-    }
 
     const currentEDO = getCurrentEDO(temperament);
     const t = getTemperament(temperament);
+    const powerBase = getEffectiveOctaveRatio(t || temperament);
+    const logBase = Math.log(powerBase);
+    const names = currentEDO === 12 ? PITCHES : generateNoteNames(currentEDO);
+    let aIndex = names.indexOf("A");
+
+    if (aIndex === -1) {
+        aIndex = Math.round((9 / 12) * currentEDO);
+    }
+
+    if (hz > (powerBase === 2 ? C10 : A0 * Math.pow(powerBase, 10 - aIndex / currentEDO))) {
+        return ["C", 10, 0];
+    }
     if (t && !t.isEDO && t.noteLabels && t.ratios) {
         const aIdx = t.noteLabels.indexOf("A");
         if (aIdx >= 0 && Number.isFinite(t.ratios[aIdx]) && t.ratios[aIdx] > 0) {
             const baseRefFreq = A0 / t.ratios[aIdx];
-            const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / Math.log(2));
+            const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / logBase);
 
             let bestNote;
             let bestOctave;
@@ -132,9 +147,9 @@ var frequencyToPitch = (hz, temperament) => {
                     for (let i = 0; i < t.noteLabels.length; i++) {
                         const ratio = t.ratios[i];
                         if (!Number.isFinite(ratio) || ratio <= 0) continue;
-                        const freq = baseRefFreq * ratio * Math.pow(2, o);
+                        const freq = baseRefFreq * ratio * Math.pow(powerBase, o);
                         if (!Number.isFinite(freq) || freq <= 0) continue;
-                        const centsDiff = 1200 * (Math.log(hz / freq) / Math.log(2));
+                        const centsDiff = 1200 * (Math.log(hz / freq) / logBase);
                         if (Math.abs(centsDiff) < Math.abs(bestCents)) {
                             bestCents = centsDiff;
                             bestNote = t.noteLabels[i];
@@ -165,7 +180,7 @@ var frequencyToPitch = (hz, temperament) => {
 
     // Calculate the pitch and octave based on frequency, rounding to
     // the nearest cent.
-    const steps = currentEDO * (Math.log(hz / A0) / Math.log(2));
+    const steps = currentEDO * (Math.log(hz / A0) / logBase);
     const roundedSteps = Math.round(steps);
     let cents = (steps - roundedSteps) * centsPerStep;
     if (cents > centsPerStep / 2) {
@@ -180,19 +195,12 @@ var frequencyToPitch = (hz, temperament) => {
     const stepIndex = ((roundedSteps % currentEDO) + currentEDO) % currentEDO;
 
     if (currentEDO !== 12) {
-        const names = generateNoteNames(currentEDO);
-        let aIndex = names.indexOf("A");
-        if (aIndex === -1) {
-            // Below 5-EDO the name table has no A; place it as pitchToNumber does.
-            aIndex = Math.round((9 / 12) * currentEDO);
-        }
         const tableIndex = (stepIndex + aIndex) % currentEDO;
         const pitchName = names[tableIndex];
         const octaveNumber = Math.floor((roundedSteps + aIndex) / currentEDO);
         return [pitchName, octaveNumber, cents];
     }
 
-    const aIndex = 9;
     const pitchName = PITCHES[(stepIndex + aIndex) % 12];
     const octaveNumber = Math.floor((roundedSteps + aIndex) / 12);
 

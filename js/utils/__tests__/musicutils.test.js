@@ -1275,6 +1275,51 @@ describe("frequencyToPitch", () => {
         global.PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     });
 
+    it("respects the octave ratio in a non-EDO temperament", () => {
+        const temperament = {
+            ...getTemperament("just intonation"),
+            octaveRatio: 2.02
+        };
+
+        const hz = 27.5 * Math.pow(2.02, 4);
+
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it.each([2, 2.01, 3])("respects the configured octave ratio %s", octaveRatio => {
+        const temperament = {
+            isEDO: true,
+            pitchNumber: 12,
+            octaveRatio
+        };
+
+        const hz = 27.5 * Math.pow(octaveRatio, 4);
+
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it.each([12, 13, 19, 31])(
+        "preserves cents and upper boundaries in stretched %s-EDO",
+        pitchNumber => {
+            const temperament = {
+                isEDO: true,
+                pitchNumber,
+                octaveRatio: 2.01
+            };
+
+            const hz = pitchToFrequency("A", 4, 10, "C", temperament);
+            const result = frequencyToPitch(hz, temperament);
+
+            expect(result.slice(0, 2)).toEqual(["A", 4]);
+            expect(result[2]).toBeCloseTo(10);
+
+            const c10 = pitchToFrequency("C", 10, 0, "C", temperament);
+
+            expect(frequencyToPitch(c10, temperament)).toEqual(["C", 10, 0]);
+            expect(frequencyToPitch(c10 * 1.1, temperament)).toEqual(["C", 10, 0]);
+        }
+    );
+
     it("should handle frequencies below A0", () => {
         expect(frequencyToPitch(20)).toEqual(["A", 0, 0]);
         expect(frequencyToPitch(27.4)).toEqual(["A", 0, 0]);
