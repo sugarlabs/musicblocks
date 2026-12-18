@@ -716,6 +716,42 @@ describe("Test 7: Chords and voices within a part", () => {
         }
     );
 
+    it.each([3, 4])(
+        "keeps document order for equivalent tempo offsets (divisions %i)",
+        async divisions => {
+            const note = "<note><rest/><duration>1</duration></note>";
+            const xml = scorePartwise(
+                note.repeat(3) +
+                    "<backup><duration>2</duration></backup>" +
+                    '<sound tempo="90"/>' +
+                    "<backup><duration>1</duration></backup>" +
+                    "<forward><duration>1</duration></forward>" +
+                    '<sound tempo="120"/>' +
+                    note.repeat(2),
+                `<divisions>${divisions}</divisions>`
+            );
+            const { blocks } = await parseAndCapture(xml);
+            expect(tempos(blocks)).toEqual([90, 120, 90, 120]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it.each([
+        "<note><rest/><duration>1</duration></note>",
+        "<forward><duration>1</duration></forward>"
+    ])("keeps a tiny positive tempo offset after its first duration: %s", async first => {
+        const xml = scorePartwise(
+            first + '<sound tempo="90"/>' + "<note><rest/><duration>1</duration></note>",
+            "<divisions>100000000000</divisions>"
+        );
+        const { blocks } = await parseAndCapture(xml);
+        const notes = blocks.filter(b => blockName(b) === "newnote");
+        const tempo = blocks.find(b => blockName(b) === "setbpm3");
+        expect(tempo[4][0]).toBe(notes[0][4][3]);
+        expect(notes[1][4][0]).toBe(tempo[0] + 5);
+        expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+    });
+
     it("uses the second voice tempo at beat zero after a fractional backup", async () => {
         const note = "<note><rest/><duration>1</duration></note>";
         const xml = scorePartwise(

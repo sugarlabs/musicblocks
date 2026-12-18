@@ -814,6 +814,17 @@ function _initialTempo(tempoChanges) {
 }
 
 /**
+ * Compare beat positions while allowing arithmetic round-off, without treating
+ * a genuinely small positive duration as beat zero.
+ */
+function _compareTempoOffsets(a, b) {
+    if (a === b) return 0;
+    const difference = a - b;
+    const tolerance = Number.EPSILON * 8 * Math.max(Math.abs(a), Math.abs(b));
+    return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
+}
+
+/**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
  * every part even when their <divisions> values differ.
@@ -873,8 +884,7 @@ function _tempoChanges(partEls) {
                         const beats = length / divisions;
                         if (child.tagName === "backup") {
                             // Fractional beats can leave a rounding residue at measure start.
-                            const remaining = offset - beats;
-                            offset = remaining <= 1e-10 ? 0 : remaining;
+                            offset = _compareTempoOffsets(offset, beats) <= 0 ? 0 : offset - beats;
                         } else {
                             offset += beats;
                         }
@@ -894,12 +904,12 @@ function _tempoChanges(partEls) {
     });
 
     return changes
-        .sort((a, b) => a.measureIndex - b.measureIndex || a.offset - b.offset)
+        .sort((a, b) => a.measureIndex - b.measureIndex || _compareTempoOffsets(a.offset, b.offset))
         .filter(
             (change, index) =>
                 index === 0 ||
                 change.measureIndex !== changes[index - 1].measureIndex ||
-                change.offset !== changes[index - 1].offset ||
+                _compareTempoOffsets(change.offset, changes[index - 1].offset) !== 0 ||
                 change.tempoBpm !== changes[index - 1].tempoBpm
         );
 }
@@ -1842,8 +1852,7 @@ function _processPart(
             nextTempoIndex < tempoChanges.length &&
             (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
                 (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
-                    // Equivalent fractional positions can differ after a backup subtraction.
-                    tempoChanges[nextTempoIndex].offset <= offset + 1e-10))
+                    _compareTempoOffsets(tempoChanges[nextTempoIndex].offset, offset) <= 0))
         ) {
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
