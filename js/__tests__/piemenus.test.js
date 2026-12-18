@@ -2807,3 +2807,131 @@ describe("shared wheel safe positioning", () => {
         jest.useRealTimers();
     });
 });
+
+describe("pie menus when localStorage access is denied", () => {
+    const denyStorage = () => {
+        Object.defineProperty(global, "localStorage", {
+            configurable: true,
+            get() {
+                throw new DOMException("Access is denied", "SecurityError");
+            }
+        });
+    };
+
+    let originalDocById;
+    let originalGetDrumName;
+    let originalGetVoiceSynthName;
+    let originalGetDrumSynthName;
+    let originalPiemenuVoicesColors;
+    let originalLocalStorage;
+
+    beforeEach(() => {
+        originalDocById = global.docById;
+        originalGetDrumName = global.getDrumName;
+        originalGetVoiceSynthName = global.getVoiceSynthName;
+        originalGetDrumSynthName = global.getDrumSynthName;
+        originalPiemenuVoicesColors = global.platformColor.piemenuVoicesColors;
+        originalLocalStorage = Object.getOwnPropertyDescriptor(global, "localStorage");
+        document.body.innerHTML = "";
+        const byId = document.getElementById.bind(document);
+        global.docById = jest.fn(id => {
+            let el = byId(id);
+            if (!el) {
+                el = document.createElement("div");
+                el.id = id;
+                document.body.appendChild(el);
+            }
+            return el;
+        });
+        global.platformColor.piemenuVoicesColors = ["#aa0000", "#00aa00"];
+        global.getDrumName = jest.fn().mockReturnValue(null);
+        global.getVoiceSynthName = jest.fn(v => v);
+        global.getDrumSynthName = jest.fn(v => v);
+        global.wheelnav.mockClear();
+    });
+
+    afterEach(() => {
+        if (originalLocalStorage) {
+            Object.defineProperty(global, "localStorage", originalLocalStorage);
+        } else {
+            delete global.localStorage;
+        }
+        global.docById = originalDocById;
+        global.getDrumName = originalGetDrumName;
+        global.getVoiceSynthName = originalGetVoiceSynthName;
+        global.getDrumSynthName = originalGetDrumSynthName;
+        global.platformColor.piemenuVoicesColors = originalPiemenuVoicesColors;
+        document.body.innerHTML = "";
+    });
+
+    test("piemenuVoices still opens at the default size", () => {
+        const mockBlock = {
+            container: { x: 100, y: 100, setChildIndex: jest.fn(), children: [] },
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                activeBlock: null,
+                turtles: { _canvas: { width: 1000, height: 1000 } }
+            },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: jest.fn().mockReturnValue(1),
+                turtles: {
+                    ithTurtle: jest.fn().mockReturnValue({ singer: { instrumentNames: [] } })
+                },
+                logo: {
+                    synth: {
+                        createDefaultSynth: jest.fn(),
+                        loadSynth: jest.fn(),
+                        trigger: jest.fn(),
+                        start: jest.fn()
+                    },
+                    errorMsg: jest.fn()
+                }
+            },
+            updateCache: jest.fn(),
+            text: { text: "" },
+            value: "guitar"
+        };
+
+        denyStorage();
+
+        expect(() =>
+            piemenuVoices(mockBlock, ["guitar", "piano"], ["guitar", "piano"], [0, 0], "guitar")
+        ).not.toThrow();
+        expect(global.wheelnav).toHaveBeenCalledWith("wheelDiv", null, 800, 800);
+    });
+
+    test("piemenuIntervals still opens at the default size", () => {
+        const mockBlock = {
+            blocks: {
+                stageClick: false,
+                blockScale: 1,
+                turtles: { _canvas: { width: 800, height: 600 } }
+            },
+            container: { x: 10, y: 10, setChildIndex: jest.fn(), children: [] },
+            activity: {
+                canvas: { offsetLeft: 0, offsetTop: 0 },
+                blocksContainer: { x: 0, y: 0 },
+                getStageScale: () => 1,
+                turtles: { ithTurtle: () => ({ singer: { instrumentNames: ["sine"] } }) },
+                logo: {
+                    synth: {
+                        createDefaultSynth: jest.fn(),
+                        loadSynth: jest.fn(),
+                        setMasterVolume: jest.fn(),
+                        trigger: jest.fn()
+                    }
+                }
+            },
+            text: { text: "" },
+            updateCache: jest.fn()
+        };
+
+        denyStorage();
+
+        expect(() => piemenuIntervals(mockBlock, "perfect 4")).not.toThrow();
+        expect(global.wheelnav).toHaveBeenCalledWith("wheelDiv", null, 800, 800);
+    });
+});
