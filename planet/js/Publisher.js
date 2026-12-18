@@ -366,6 +366,7 @@ class Publisher {
             //      (repo exists, visible=1, user is re-publishing after an edit)
             // If neither exists, create a fresh repo then publish.
             const projectEntry = this.ProjectTable[id];
+            const pendingPublication = projectEntry.pendingPublication;
             const gitRepoData = projectEntry.GitRepoData;
             const existingPublished = projectEntry.PublishedData;
 
@@ -378,8 +379,12 @@ class Publisher {
             const existingKey = existingRepoName
                 ? Planet.ServerInterface.getKey(existingRepoName)
                 : null;
+            const isOffline = Planet.ServerInterface.offlineManager?.isOnline === false;
 
-            if (existingRepoName && existingKey) {
+            if (
+                existingRepoName &&
+                (existingKey || (isOffline && projectEntry.pendingRepoCreation))
+            ) {
                 // ── REPO EXISTS: just flip visible=1 ─────────────────────
                 // The project is already on GitHub — no new repo needed.
                 // Also pass the current title, description, and tags so SQLite
@@ -399,14 +404,22 @@ class Publisher {
                     publishData => {
                         const combined = {
                             success: publishData.success,
+                            offline: publishData.offline,
                             error: publishData.error || null
                         };
-                        this.afterPublishProject(combined, id, title.value, published);
+                        this.afterPublishProject(
+                            combined,
+                            id,
+                            title.value,
+                            published,
+                            pendingPublication
+                        );
                     },
                     title.value, // updated project name
                     descriptionVal, // updated description
                     tagsVal, // updated tags
-                    thumbnailVal // canonical thumbnail = canvas state right now
+                    thumbnailVal, // canonical thumbnail = canvas state right now
+                    id
                 );
             } else {
                 // ── NO REPO YET: create one, then publish ─────────────────
@@ -434,20 +447,56 @@ class Publisher {
                     // Capture the thumbnail at publish time (canonical image).
                     const thumbnailVal = this.ProjectTable[id].ProjectImage || null;
 
+                    if (createData.offline) {
+                        Planet.ProjectStorage.setPendingPublication(id, {
+                            repoName,
+                            projectName: title.value,
+                            description: descriptionVal,
+                            tags: tagsVal,
+                            thumbnail: thumbnailVal
+                        })
+                            .then(() =>
+                                this.afterPublishProject(
+                                    { success: true, offline: true },
+                                    id,
+                                    title.value,
+                                    published
+                                )
+                            )
+                            .catch(error => {
+                                console.error("[Publisher] Could not queue publication:", error);
+                                this.afterPublishProject(
+                                    { success: false, error: "OFFLINE_SAVE_FAILED" },
+                                    id,
+                                    title.value,
+                                    published
+                                );
+                            });
+                        return;
+                    }
+
                     Planet.ServerInterface.publishProject(
                         repoName,
                         key,
                         publishData => {
                             const combined = {
                                 success: publishData.success,
+                                offline: publishData.offline,
                                 error: publishData.error || null
                             };
-                            this.afterPublishProject(combined, id, title.value, published);
+                            this.afterPublishProject(
+                                combined,
+                                id,
+                                title.value,
+                                published,
+                                pendingPublication
+                            );
                         },
-                        undefined, // projectName already set during /create
-                        undefined, // description already set during /create
-                        undefined, // tags already set during /create
-                        thumbnailVal // canonical thumbnail = canvas state right now
+                        title.value,
+                        descriptionVal,
+                        tagsVal,
+                        thumbnailVal, // canonical thumbnail = canvas state right now
+                        id
                     );
                 });
             }
@@ -529,10 +578,22 @@ class Publisher {
         document.getElementById("publisher-progress").style.visibility = "hidden";
     }
 
-    afterPublishProject(data, id, name, published) {
+    afterPublishProject(data, id, name, published, pendingPublication) {
         const Planet = this.Planet;
 
+        if (data.offline) {
+            this.hideProgressBar();
+            this.close();
+            Planet.SaveInterface?.showToast?.(
+                _("Publishing queued. It will finish when you reconnect.")
+            );
+            return;
+        }
+
         if (data.success) {
+            if (pendingPublication) {
+                Planet.ProjectStorage.clearPendingPublication(id, pendingPublication);
+            }
             Planet.ProjectStorage.addPublishedData(id, published);
             Planet.ProjectStorage.renameProject(id, name);
             this.hideProgressBar();
