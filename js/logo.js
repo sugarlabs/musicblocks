@@ -249,6 +249,7 @@ class Logo {
         this.modeWidget = null;
         this.Oscilloscope = null;
         this.oscilloscopeTurtles = [];
+        this.coltraneCircle = null;
         this.meterWidget = null;
         this.statusMatrix = null;
         this.legobricks = null;
@@ -2401,7 +2402,7 @@ class Logo {
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
             if (
-                ["start", "drum", "status", "oscilloscope"].includes(
+                ["start", "drum", "status", "oscilloscope", "coltranecircle"].includes(
                     this.blockList[this.blocks.stackList[blk]].name
                 )
             ) {
@@ -2499,16 +2500,17 @@ class Logo {
         } else if (startBlocks.length > 0) {
             let delayStart = 0;
             const startBlocksLength = startBlocks.length;
+            const widgetStartBlocks = ["status", "oscilloscope", "coltranecircle"];
             // Whether a start or drum stack will be launched after the delay.
             const hasMainStack = startBlocks.some(
                 blk =>
-                    !["status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                    !widgetStartBlocks.includes(this.blockList[blk].name) &&
                     !this.turtles.ithTurtle(this.blockList[blk].value).inTrash
             );
             // Look for status and oscilloscope blocks.
             for (let b = 0; b < startBlocksLength; b++) {
                 if (
-                    ["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name) &&
+                    widgetStartBlocks.includes(this.blockList[startBlocks[b]].name) &&
                     !this.blockList[startBlocks[b]].trash
                 ) {
                     const turtle = 0;
@@ -2532,7 +2534,7 @@ class Logo {
 
             const turtleGenerations = new Map();
             for (let b = 0; b < startBlocksLength; b++) {
-                if (!["status", "oscilloscope"].includes(this.blockList[startBlocks[b]].name)) {
+                if (!widgetStartBlocks.includes(this.blockList[startBlocks[b]].name)) {
                     const turtle = this.blockList[startBlocks[b]].value;
                     if (!turtleGenerations.has(turtle)) {
                         const tur = this.turtles.ithTurtle(turtle);
@@ -2550,11 +2552,7 @@ class Logo {
 
                     // If there are multiple start blocks, run them all.
                     for (let b = 0; b < startBlocksLength; b++) {
-                        if (
-                            !["status", "oscilloscope"].includes(
-                                this.blockList[startBlocks[b]].name
-                            )
-                        ) {
+                        if (!widgetStartBlocks.includes(this.blockList[startBlocks[b]].name)) {
                             const turtle = this.blockList[startBlocks[b]].value;
                             const tur = this.turtles.ithTurtle(turtle);
                             if (
