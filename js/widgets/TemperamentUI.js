@@ -788,7 +788,10 @@ const TemperamentUI = {
             }
             const rangeSize = pitchNumber2 - pitchNumber1;
             // Equal endpoints replace the whole octave. A range keeps the other pitches.
-            const pitchNumber = rangeSize === 0 ? numDivs : tw.pitchNumber - rangeSize + numDivs;
+            const pitchNumber =
+                rangeSize === 0
+                    ? numDivs
+                    : _pitchCountExcludingOctave(tw.ratios, tw.powerBase) - rangeSize + numDivs;
             if (tw.overDivisionCap(tw.activity, pitchNumber)) return;
             tw.tempRatios = tw.ratios.slice();
             if (rangeSize === 0) {

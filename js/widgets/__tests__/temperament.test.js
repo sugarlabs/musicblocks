@@ -1757,12 +1757,12 @@ describe("TemperamentWidget basic tests", () => {
     });
 
     describe("equal divisions cap at 57", () => {
-        const editRange = (from, to, divisions, action) => {
+        const editRange = (from, to, divisions, action, ratioCount = 13, pitchCount = 12) => {
             global.docById = id => document.getElementById(id);
             widget.activity = { errorMsg: jest.fn() };
             widget.powerBase = 2;
-            widget.pitchNumber = 12;
-            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+            widget.pitchNumber = pitchCount;
+            widget.ratios = Array.from({ length: ratioCount }, (_, i) => Math.pow(2, i / 12));
             widget.frequencies = widget.ratios.map(ratio => 440 * ratio);
             widget.ratiosNotesPair = [];
             widget.checkTemperament = jest.fn();
@@ -1784,6 +1784,20 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.pitchNumber).toBe(12);
             expect(widget.checkTemperament).not.toHaveBeenCalled();
             expect(widget._visualizerView).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            [0, 1, 13],
+            [1, 0, 12]
+        ])("previews and commits 57 pitches from %i to %i with %i ratios", (from, to, count) => {
+            // A previous editor can include the closing octave in its cached pitch count.
+            editRange(from, to, 46, "preview", count, count);
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.eqTempPitchNumber).toBe(57);
+            expect(widget.eqTempHzs).toHaveLength(57);
+            document.getElementById("done_").onclick();
+            expect(widget.pitchNumber).toBe(57);
+            expect(widget.frequencies).toHaveLength(57);
         });
 
         test("allows a partial edit with exactly 57 total pitches", () => {
