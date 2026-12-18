@@ -264,7 +264,8 @@ const _buildCompareRatios = ratios => {
  */
 const _pitchCountExcludingOctave = (ratios, powerBase) => {
     const n = ratios.length;
-    return n > 1 && Math.abs(ratios[n - 1] - powerBase) < 1e-6 ? n - 1 : n;
+    // The closing octave is stored exactly. Nearby ratios can be distinct pitches.
+    return n > 1 && ratios[n - 1] === powerBase ? n - 1 : n;
 };
 
 // ---------------------------------------------------------------------------
