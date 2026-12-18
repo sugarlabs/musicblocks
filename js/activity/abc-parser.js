@@ -428,6 +428,40 @@ function _meterOf(staff) {
     return { num: Number(value?.num) || 4, den: Number(value?.den) || 4 };
 }
 
+/**
+ * The pickup a voice starts with: a first bar shorter than the meter's, with more music
+ * after it. abcjs has tune.getPickupLength(), but it reads the bar length its own way, so
+ * this measures against the same meter the voice's meter block is built from.
+ * @param {Array} voice - the voice's elements on its first line
+ * @param {{num: number, den: number}} meter - the voice's meter
+ * @param {boolean} moreLines - whether the voice goes on past this line
+ * @returns {?Array<number>} the pickup as [numerator, denominator], or null if the first
+ *   bar is full, there is no bar line to end it, or nothing follows it
+ */
+function _pickupOf(voice, meter, moreLines) {
+    const barLength = meter.num / meter.den;
+    let length = 0;
+    let tupletMultiplier = 1;
+    const takesTime = element => element.duration && element.rest?.type !== "spacer";
+    for (const [index, element] of voice.entries()) {
+        if (element.el_type === "bar") {
+            // A bar line before any note, such as an opening |:, doesn't end the first bar.
+            if (length <= 1e-8) continue;
+            // A tune that is one short bar has no full bar for a pickup to lead into.
+            const followed = moreLines || voice.slice(index + 1).some(takesTime);
+            const short = barLength - length > 1e-8;
+            return short && followed ? toFraction(length) : null;
+        }
+        if (element.startTriplet) tupletMultiplier = element.tripletMultiplier;
+        // A spacer (y) takes no time.
+        if (takesTime(element)) {
+            length += element.duration * tupletMultiplier;
+        }
+        if (element.endTriplet) tupletMultiplier = 1;
+    }
+    return null;
+}
+
 function _tempoOf(tempo) {
     if (!Number.isFinite(tempo?.bpm) || tempo.bpm <= 0 || tempo.suppressBpm) return null;
     // An ABC tempo may define its beat as a sum, such as Q:1/4 1/8=60.
@@ -499,12 +533,15 @@ function _createAbcTempoBlocks(element, blockId, actionBlock) {
     return 6;
 }
 
-function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo) {
+function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo, pickup) {
     const { root: keyRoot, mode: keyMode } = _keyNamesOf(staff.key);
     const meter = _meterOf(staff);
-    const tempoId = blockId + 14;
+    // After the key come the optional pickup, then the optional tempo, then the timbre.
+    const pickupId = blockId + 14;
+    const tempoId = pickupId + (pickup ? 5 : 0);
     const timbreId = tempoId + (tempo ? 6 : 0);
-    const beforeTimbreId = tempo ? tempoId + 5 : blockId + 11;
+    const beforeTempoId = pickup ? pickupId + 4 : blockId + 11;
+    const beforeTimbreId = tempo ? tempoId + 5 : beforeTempoId;
 
     const startBlock = [
         [blockId, ["start", { collapsed: false }], 100, 100, [null, blockId + 1, null]],
@@ -527,11 +564,23 @@ function _buildStartBlock(blockId, staff, title, instruction, voiceNumber, tempo
         [timbreId + 2, "hidden", 0, 0, [timbreId, null]]
     ];
 
-    if (tempo) {
+    if (pickup) {
         startBlock.splice(
             14,
             0,
-            [tempoId, "setbpm3", 0, 0, [blockId + 11, tempoId + 1, tempoId + 2, tempoId + 5]],
+            [pickupId, "pickup", 0, 0, [blockId + 11, pickupId + 1, pickupId + 4]],
+            [pickupId + 1, "divide", 0, 0, [pickupId, pickupId + 2, pickupId + 3]],
+            [pickupId + 2, ["number", { value: pickup[0] }], 0, 0, [pickupId + 1]],
+            [pickupId + 3, ["number", { value: pickup[1] }], 0, 0, [pickupId + 1]],
+            [pickupId + 4, "vspace", 0, 0, [pickupId, tempoId]]
+        );
+    }
+
+    if (tempo) {
+        startBlock.splice(
+            pickup ? 19 : 14,
+            0,
+            [tempoId, "setbpm3", 0, 0, [beforeTempoId, tempoId + 1, tempoId + 2, tempoId + 5]],
             [tempoId + 1, ["number", { value: tempo.bpm }], 0, 0, [tempoId]],
             [tempoId + 2, "divide", 0, 0, [tempoId, tempoId + 3, tempoId + 4]],
             [tempoId + 3, ["number", { value: tempo.duration[0] }], 0, 0, [tempoId + 2]],
@@ -904,19 +953,21 @@ const setupActivityAbcParser = activityInstance => {
         _shareTempoChanges(organizedStaffs);
         Object.keys(organizedStaffs).forEach(staffIdx => {
             const staffVoices = new Map();
-            organizedStaffs[staffIdx].arrangedBlocks?.forEach(staff => {
+            const lines = organizedStaffs[staffIdx].arrangedBlocks ?? [];
+            lines.forEach((staff, lineIndex) => {
                 staff.voices.forEach((voice, voiceIdx) => {
                     if (!staffVoices.has(voiceIdx)) {
                         voiceNumber += 1;
+                        const staffMeter = _meterOf(staff);
                         const { startBlock, newBlockId } = _buildStartBlock(
                             blockId,
                             staff,
                             title,
                             instruction,
                             voiceNumber,
-                            tempo
+                            tempo,
+                            _pickupOf(voice, staffMeter, lineIndex < lines.length - 1)
                         );
-                        const staffMeter = _meterOf(staff);
                         staffVoices.set(voiceIdx, {
                             voiceNumber,
                             meterNum: staffMeter.num,
