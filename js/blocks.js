@@ -131,6 +131,91 @@ const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
 const MAXPENDINGPERBLOCK = 2;
 
 class Blocks {
+    /**
+     * Checks serialized block data for circular connections (self-loops or multi-block cycles)
+     * using iterative DFS over child docks (excluding parent back-pointer dock 0).
+     *
+     * @param {Array} blockObjs - Array of block tuples to inspect.
+     * @returns {boolean} True if a circular connection is detected.
+     */
+    static hasCycle(blockObjs) {
+        if (!Array.isArray(blockObjs) || blockObjs.length === 0) {
+            return false;
+        }
+        const adj = new Map();
+        for (let b = 0; b < blockObjs.length; b++) {
+            const blkData = blockObjs[b];
+            if (!Array.isArray(blkData)) {
+                continue;
+            }
+            const id = blkData[0];
+            const connections = Array.isArray(blkData[4]) ? blkData[4] : [];
+
+            // Self-loop check: reject if any dock points to the block itself.
+            for (let c = 0; c < connections.length; c++) {
+                if (connections[c] === id) {
+                    return true;
+                }
+            }
+
+            // Build directed adjacency from child docks only (index >= 1).
+            // Dock 0 is the parent back-pointer and must be excluded
+            // to avoid false cycles in normal parent-child trees.
+            const children = [];
+            for (let c = 1; c < connections.length; c++) {
+                const connId = connections[c];
+                if (connId !== null && connId !== undefined) {
+                    children.push(connId);
+                }
+            }
+            adj.set(id, children);
+        }
+
+        const visited = new Set();
+        const activeStack = new Set();
+
+        for (let b = 0; b < blockObjs.length; b++) {
+            if (!Array.isArray(blockObjs[b])) {
+                continue;
+            }
+            const startId = blockObjs[b][0];
+            if (visited.has(startId)) {
+                continue;
+            }
+
+            // Stack stores tuple: [nodeId, neighborIndex]
+            const stack = [[startId, 0]];
+            visited.add(startId);
+            activeStack.add(startId);
+
+            while (stack.length > 0) {
+                const top = stack[stack.length - 1];
+                const nodeId = top[0];
+                const neighborIndex = top[1];
+                const neighbors = adj.get(nodeId) || [];
+
+                if (neighborIndex < neighbors.length) {
+                    top[1]++;
+                    const neighborId = neighbors[neighborIndex];
+
+                    if (activeStack.has(neighborId)) {
+                        return true;
+                    }
+
+                    if (!visited.has(neighborId)) {
+                        visited.add(neighborId);
+                        activeStack.add(neighborId);
+                        stack.push([neighborId, 0]);
+                    }
+                } else {
+                    activeStack.delete(nodeId);
+                    stack.pop();
+                }
+            }
+        }
+        return false;
+    }
+
     constructor(activityOrDeps) {
         // Build dependencies container
         const isExplicitDeps =
@@ -6005,77 +6090,7 @@ class Blocks {
                     blockObjs.pop();
                 }
 
-                /** Check for circular connections in block data using iterative DFS. */
-                const hasCycle = () => {
-                    const adj = new Map();
-                    for (let b = 0; b < blockObjs.length; b++) {
-                        const blkData = blockObjs[b];
-                        const id = blkData[0];
-                        const connections = blkData[4] || [];
-
-                        // Self-loop check: reject if any dock points to the block itself.
-                        for (let c = 0; c < connections.length; c++) {
-                            if (connections[c] === id) {
-                                return true;
-                            }
-                        }
-
-                        // Build directed adjacency from child docks only (index >= 1).
-                        // Dock 0 is the parent back-pointer and must be excluded
-                        // to avoid false cycles in normal parent-child trees.
-                        const children = [];
-                        for (let c = 1; c < connections.length; c++) {
-                            const connId = connections[c];
-                            if (connId !== null && connId !== undefined) {
-                                children.push(connId);
-                            }
-                        }
-                        adj.set(id, children);
-                    }
-
-                    const visited = new Set();
-                    const activeStack = new Set();
-
-                    for (let b = 0; b < blockObjs.length; b++) {
-                        const startId = blockObjs[b][0];
-                        if (visited.has(startId)) {
-                            continue;
-                        }
-
-                        // Stack stores tuple: [nodeId, neighborIndex]
-                        const stack = [[startId, 0]];
-                        visited.add(startId);
-                        activeStack.add(startId);
-
-                        while (stack.length > 0) {
-                            const top = stack[stack.length - 1];
-                            const nodeId = top[0];
-                            const neighborIndex = top[1];
-                            const neighbors = adj.get(nodeId) || [];
-
-                            if (neighborIndex < neighbors.length) {
-                                top[1]++;
-                                const neighborId = neighbors[neighborIndex];
-
-                                if (activeStack.has(neighborId)) {
-                                    return true;
-                                }
-
-                                if (!visited.has(neighborId)) {
-                                    visited.add(neighborId);
-                                    activeStack.add(neighborId);
-                                    stack.push([neighborId, 0]);
-                                }
-                            } else {
-                                activeStack.delete(nodeId);
-                                stack.pop();
-                            }
-                        }
-                    }
-                    return false;
-                };
-
-                if (hasCycle()) {
+                if (Blocks.hasCycle(blockObjs)) {
                     abortLoad(
                         "Circular connection detected in block data. Punting loading of new blocks!",
                         blockObjs,
