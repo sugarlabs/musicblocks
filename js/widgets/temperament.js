@@ -1681,7 +1681,38 @@ function TemperamentWidget() {
     };
 
     /**
-     * Imports a .json or .scl temperament file: parses and validates it,
+     * Exports the current temperament's Scala keyboard mapping (.kbm) file,
+     * anchoring degree 0 to MIDI note 60 (C4) at the widget's reference
+     * frequency so .scl + .kbm pairs round-trip cleanly in Scala-compatible tools.
+     * @returns {void}
+     */
+    this._exportKbm = function () {
+        const data = this._temperamentExportData();
+        if (data === null) {
+            return;
+        }
+
+        const startHz = Number(this.frequencies?.[0]);
+        const refHz = Number.isFinite(startHz) && startHz > 0 ? startHz : 440;
+        const kbmText = TuningFormats.serializeKbmFile(
+            {
+                mapSize: data.pitchNumber,
+                firstMidiNote: 0,
+                lastMidiNote: 127,
+                middleNote: 60,
+                referenceNote: 60,
+                referenceFrequency: refHz,
+                formalOctave: data.pitchNumber,
+                mapping: Array.from({ length: data.pitchNumber }, (_, i) => i)
+            },
+            data.name + " keyboard mapping"
+        );
+
+        downloadTextFile(kbmText, "temperament-" + temperamentSlug(data.name) + ".kbm");
+    };
+
+    /**
+     * Imports a .json, .scl, or .kbm temperament file: parses and validates it,
      * then registers the temperament in the dictionary and applies it.
      * @returns {void}
      */
@@ -1751,8 +1782,37 @@ function TemperamentWidget() {
                     }
                 }
                 name = result.description || data.file.name.replace(/\.scl$/i, "") || "custom";
+            } else if (ext.endsWith(".kbm")) {
+                let kbm;
+                try {
+                    kbm = TuningFormats.parseKbmFile(data.text);
+                } catch (e) {
+                    this.activity.errorMsg(_("Error reading .kbm file: ") + e.message);
+                    return;
+                }
+
+                const currentData = this._temperamentExportData();
+                if (currentData === null) {
+                    return;
+                }
+                pitchNumber = currentData.pitchNumber;
+                ratios = currentData.ratios;
+
+                const sclPitches = ratios
+                    .slice(1)
+                    .map(r => ({ ratio: r, cents: ratioToCents(r, 2) }));
+                const resolved = TuningFormats.resolveKbmFrequency(kbm, sclPitches, kbm.middleNote);
+                referenceFrequency =
+                    resolved && Number.isFinite(resolved.frequency) && resolved.frequency > 0
+                        ? resolved.frequency
+                        : kbm.referenceFrequency;
+                name =
+                    currentData.name +
+                    " (" +
+                    (data.file.name.replace(/\.kbm$/i, "") || "kbm") +
+                    ")";
             } else {
-                this.activity.errorMsg(_("Unsupported file type. Use .json or .scl."));
+                this.activity.errorMsg(_("Unsupported file type. Use .json, .scl, or .kbm."));
                 return;
             }
 
@@ -1834,6 +1894,7 @@ function TemperamentWidget() {
             "temperamentSharePopup",
             [
                 [_("Export .scl"), () => this._exportScl()],
+                [_("Export .kbm"), () => this._exportKbm()],
                 [_("Export JSON"), () => this._exportJson()],
                 [_("Import"), () => this._importFile()]
             ],
