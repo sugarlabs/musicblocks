@@ -169,6 +169,8 @@ const lilypondDurationToAbcLengths = duration => {
  */
 const abcAnnotation = (text, placement) =>
     `"${placement}${String(text)
+        // Half of a surrogate pair can't be URI-encoded, which is how the file is saved.
+        .replace(/\p{Surrogate}/gu, "")
         .replace(/%/g, "\uFF05")
         .replace(/\\/g, "\uFF3C")
         .replace(/"/g, '\\"')
@@ -235,7 +237,14 @@ class AbcExporter {
         );
         // With nested forevers, only the innermost one ever repeats, and a
         // forever with no notes after it has nothing to repeat.
-        const repeatStart = this.staging.lastIndexOf("begin repeat");
+        let repeatStart = -1;
+        for (let i = 0; i < this.staging.length; i++) {
+            const entry = this.staging[i];
+            if (entry === "begin repeat") repeatStart = i;
+            // What follows one of these is its text, or its key and mode, whatever it says.
+            if (entry === "key") i += 2;
+            if (entry === "markup" || entry === "markdown") i++;
+        }
         this.repeatStart = this.staging.slice(repeatStart + 1).some(Array.isArray)
             ? repeatStart
             : -1;
@@ -654,7 +663,9 @@ class AbcExporter {
                     if (this.lastNoteStart === null) {
                         this.pendingAnnotations.push(annotation);
                     } else {
+                        // Step past it so a second text on the same note follows the first.
                         this.parts.splice(this.lastNoteStart, 0, annotation);
+                        this.lastNoteStart++;
                         if (this.prefixStart !== null) {
                             this.prefixStart++;
                         }
@@ -702,6 +713,10 @@ class AbcExporter {
         let k = 0;
 
         while (k < count) {
+            // Text staged after the tuplet belongs to its last note. The first note starts
+            // at the "(3:2" header, which __beginNote has already recorded.
+            if (k > 0) this.lastNoteStart = this.parts.length;
+
             const tupletNotes = this.staging[i + j];
 
             if (typeof tupletNotes[NOTATIONNOTE] === "object") {

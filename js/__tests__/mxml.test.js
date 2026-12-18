@@ -1507,6 +1507,37 @@ describe("saveMxmlOutput notation markers", () => {
         expect(stepsOf(words[0].parentNode.parentNode.nextElementSibling)).toEqual(["C"]);
     });
 
+    it("writes the text of a voice with pitches and drums once, on the pitched part", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(
+            exportVoice([note("C4"), "markdown", "markup", hit, "markdown", "hit", "markup", 440])
+        );
+        const wordsOf = id =>
+            Array.from(doc.querySelectorAll(`part[id="${id}"] words`)).map(w => w.textContent);
+
+        expect(wordsOf("P1")).toEqual(["markup", "hit", "440"]);
+        expect(wordsOf("D1")).toEqual([]);
+        expect(doc.querySelectorAll('part[id="D1"] unpitched')).toHaveLength(1);
+        expect(doc.querySelectorAll('part[id="D1"] note')).toHaveLength(2);
+    });
+
+    it("repeats the drum part after a custom mode called markup", () => {
+        const hit = [["D4"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice(["key", "C", "markup", "begin repeat", hit]));
+
+        expect(doc.querySelectorAll('part[id="P1"] repeat')).toHaveLength(2);
+        expect(doc.querySelectorAll('part[id="D1"] repeat')).toHaveLength(2);
+    });
+
+    it("keeps the text of a voice with only drum hits on its drum part", () => {
+        const hit = [["R"], 4, 0, null, null, false, false, ["snare drum"]];
+        const doc = parseScore(exportVoice([hit, "markdown", "hit", hit]));
+        const words = doc.querySelectorAll('part[id="D1"] words');
+
+        expect(doc.querySelector('part[id="P1"]')).toBeNull();
+        expect(Array.from(words).map(w => w.textContent)).toEqual(["hit"]);
+    });
+
     describe("ties and slurs between notes", () => {
         const marksOf = n =>
             ["tie", "slur"].flatMap(tag =>
@@ -1646,6 +1677,15 @@ describe("saveMxmlOutput notation markers", () => {
 
         expect(words).toHaveLength(1);
         expect(words[0].textContent).toBe("swing");
+    });
+
+    it("leaves out characters that XML doesn't allow in markup text", () => {
+        const text = "a\u0000b\u0007c\u001Fd\uFFFFe\uD800f ド 🎵 ♯";
+        const doc = parseScore(exportVoice([note("C4"), "markdown", text]));
+
+        expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+        expect(doc.getElementsByTagName("words")[0].textContent).toBe("abcdef ド 🎵 ♯");
+        expect(doc.getElementsByTagName("step")[0].textContent).toBe("C");
     });
 
     it("keeps markup text intact through XML escaping", () => {
@@ -1944,6 +1984,20 @@ describe("saveMxmlOutput - forever repeats", () => {
         expect(measures).toHaveLength(1);
         expect(barlinesOf(measures[0])).toEqual(["left:forward", "right:backward"]);
         expect(stepsOf(measures[0])).toEqual(["G", "E"]);
+    });
+
+    it("doesn't take print text for a repeat", () => {
+        const text = ["markdown", "begin repeat"];
+        const repeatsOf = staged =>
+            Array.from(exportVoice(staged).getElementsByTagName("repeat")).map(repeat =>
+                repeat.getAttribute("direction")
+            );
+
+        expect(repeatsOf([note("C4"), ...text, note("G4")])).toEqual([]);
+        expect(repeatsOf(["begin repeat", note("C4"), ...text, note("G4")])).toEqual([
+            "forward",
+            "backward"
+        ]);
     });
 
     it("splits the measure where a forever starts mid-measure", () => {

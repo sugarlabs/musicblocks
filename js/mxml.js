@@ -292,12 +292,17 @@ const _splitVoices = notes => {
 };
 
 /**
- * Escapes free text for a <words> element.
+ * Escapes free text for a <words> element. Characters that XML 1.0 doesn't allow, such as
+ * control characters, are left out, since one of them makes the whole file unreadable.
  * @param {string|number} text
  * @returns {string}
  */
 const _escapeWords = text =>
-    String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    String(text)
+        .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
 /**
  * Reduces a tuplet note's staging fields to a MusicXML actual-notes/normal-notes pair.
@@ -902,24 +907,28 @@ class MusicXMLExporter {
             const drums = [
                 ...new Set(notes.filter(Array.isArray).flatMap(entry => entry[MXML_DRUM] || []))
             ];
-            if (
-                drums.length === 0 ||
-                notes.some(
-                    entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
-                )
-            ) {
+            const hasPitches = notes.some(
+                entry => Array.isArray(entry) && entry[0].some(pitch => pitch[0] !== "R")
+            );
+            if (drums.length === 0 || hasPitches) {
                 parts.push({ id: `P${partNum}`, notes, isPercussion: false });
             }
             if (drums.length === 0) return;
             const instruments = new Map(
                 drums.map((name, instrumentIndex) => [name, `D${partNum}-X${instrumentIndex + 1}`])
             );
-            const drumNotes = notes.map(entry => {
-                if (!Array.isArray(entry)) return entry;
-                const drumEntry = entry.slice();
-                drumEntry[0] = entry[MXML_DRUM] || ["R"];
-                return drumEntry;
-            });
+            const drumNotes = [];
+            for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                const entry = notes[i];
+                if (Array.isArray(entry)) {
+                    const drumEntry = entry.slice();
+                    drumEntry[0] = entry[MXML_DRUM] || ["R"];
+                    drumNotes.push(drumEntry);
+                } else if (!hasPitches || (entry !== "markup" && entry !== "markdown")) {
+                    // The pitched part already has the text, so it isn't written twice.
+                    drumNotes.push(...notes.slice(i, i + _entryLength(entry)));
+                }
+            }
             parts.push({ id: `D${partNum}`, notes: drumNotes, isPercussion: true, instruments });
         });
 
@@ -1244,7 +1253,10 @@ class MusicXMLExporter {
                     pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
-                const repeatStart = notes.lastIndexOf("begin repeat");
+                let repeatStart = -1;
+                for (let i = 0; i < notes.length; i += _entryLength(notes[i])) {
+                    if (notes[i] === "begin repeat") repeatStart = i;
+                }
                 // A forward repeat waiting for the next measure to open.
                 let repeatPending = false;
                 // A repeat that starts mid-measure splits it. The second half is implicit and
