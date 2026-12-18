@@ -369,3 +369,40 @@ jobs:
 
             - name: Run npm audit
               run: npm audit --omit=dev --audit-level=high
+
+    # ----------------------------------------------------------------------
+    # Single required check for branch protection and the merge queue
+    # ----------------------------------------------------------------------
+    # Branch protection can require this stable check name. Update `needs`
+    # here when the set of jobs that should block a merge changes.
+    #
+    # `if: always()` makes it run and report even when a job it needs
+    # failed or was cancelled; without it the job would be skipped, and
+    # GitHub counts a skipped required check as passing.
+    #
+    # Mutation testing and the dependency audit report separately.
+    ci-passed:
+        name: CI passed
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        if: always()
+        needs: [commitlint, lint, build, test, e2e]
+        steps:
+            - name: Check required job results
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+              run: |
+                  jq -er 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+                  # Commitlint runs conditionally. The other jobs must run and pass.
+                  failed=$(jq -r '
+                    to_entries
+                    | map(select(.value.result != "success"))
+                    | map(select(.key != "commitlint" or .value.result != "skipped"))
+                    | map("\(.key) (\(.value.result))")
+                    | join(", ")
+                  ' <<< "$NEEDS")
+                  if [ -n "$failed" ]; then
+                    echo "::error title=CI did not pass::These jobs did not pass: $failed"
+                    exit 1
+                  fi
+                  echo "All required CI jobs passed."
