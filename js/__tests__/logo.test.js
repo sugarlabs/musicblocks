@@ -5835,7 +5835,10 @@ describe("Logo processShow", () => {
         expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "data:image/png;base64,AAAA");
 
         logo.processShow(0, null, 100, "https://example.com/a.png");
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(100, "https://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "https://example.com/a.png");
+
+        logo.processShow(0, null, 100, "http://example.com/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(100, "http://example.com/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 55, ["file", "hello-world"]);
@@ -5843,6 +5846,17 @@ describe("Logo processShow", () => {
 
         logo.processShow(0, null, 20, 999);
         expect(turtle0.doShowText).toHaveBeenCalledWith(20, 999);
+    });
+
+    test("treats bare image URL prefixes as text", () => {
+        const values = ["data:image", "https://", "http://", "file://"];
+
+        for (const value of values) {
+            logo.processShow(0, null, 100, value);
+            expect(turtle0.doShowText).toHaveBeenCalledWith(100, value);
+        }
+
+        expect(turtle0.doShowImage).not.toHaveBeenCalled();
     });
 
     test("covers camera/video/file-url and missing file object branches", () => {
@@ -5856,7 +5870,7 @@ describe("Logo processShow", () => {
         logo.processShow(0, null, 3, "file://tmp/a.png");
         expect(doUseCamera.mock.calls.some(call => call[3] === false)).toBe(true);
         expect(doUseCamera.mock.calls.some(call => call[3] === true)).toBe(true);
-        expect(turtle0.doShowURL).toHaveBeenCalledWith(3, "file://tmp/a.png");
+        expect(turtle0.doShowImage).toHaveBeenCalledWith(3, "file://tmp/a.png");
 
         logo.blockList = [{ connections: [null, null, 1] }, { name: "loadFile" }];
         logo.processShow(0, 0, 12, null);
