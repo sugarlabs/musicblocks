@@ -1574,12 +1574,36 @@ class JSEditor {
 
         debugContainer.textContent = "";
         debugContainer.appendChild(fragment);
-        if (
-            focusedIndex >= 0 &&
-            debugContainer.children[focusedIndex] &&
-            debugContainer.children[focusedIndex].tabIndex === 0
-        ) {
-            debugContainer.children[focusedIndex].focus();
+        if (focusedIndex >= 0) {
+            const children = debugContainer.children;
+            if (children[focusedIndex] && children[focusedIndex].tabIndex === 0) {
+                children[focusedIndex].focus();
+            } else {
+                let target = null;
+                const maxOffset = Math.max(focusedIndex, children.length - 1 - focusedIndex);
+                for (let offset = 1; offset <= maxOffset; offset++) {
+                    const prev = children[focusedIndex - offset];
+                    if (prev && prev.tabIndex === 0) {
+                        target = prev;
+                        break;
+                    }
+                    const next = children[focusedIndex + offset];
+                    if (next && next.tabIndex === 0) {
+                        target = next;
+                        break;
+                    }
+                }
+                if (target) {
+                    target.focus();
+                } else {
+                    const codebox = this._editor
+                        ? this._editor.querySelector(".editor")
+                        : document.querySelector(".editor");
+                    if (codebox && typeof codebox.focus === "function") {
+                        codebox.focus();
+                    }
+                }
+            }
         }
     }
 
