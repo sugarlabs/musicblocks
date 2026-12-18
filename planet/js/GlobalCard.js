@@ -25,6 +25,7 @@ class GlobalCard {
         this.Planet = Planet;
         this.ProjectData = null;
         this.id = null;
+        this.likePending = false;
         this.clipboard = null;
         this._tooltipped = null;
         this._shareRepositionHandler = null;
@@ -482,32 +483,62 @@ class GlobalCard {
     }
 
     like() {
+        if (this.likePending) return;
         const Planet = this.Planet;
-        const { pendingLikes, cache } = Planet.GlobalPlanet;
+        const globalPlanet = Planet.GlobalPlanet;
+        const { pendingLikes } = globalPlanet;
         const id = this.id;
+        const projectData = this.ProjectData;
+        // A replacement card shares the same in-flight guard.
         if (pendingLikes.has(id)) return;
-        pendingLikes.add(id);
         const like = !Planet.ProjectStorage.isLiked(id);
-        const previousCount = this.ProjectData.ProjectLikes;
+        this.likePending = true;
+        pendingLikes.add(id);
+        const likesEl = document.getElementById(`global-project-likes-${id}`);
         this.setLike(like);
-        // A refresh may replace the card before the timer or request finishes.
-        setTimeout(() => {
-            Planet.ServerInterface.likeProject(id, like, data => {
+        Planet.ServerInterface.likeProject(id, like, data => {
+            const finish = () => {
+                this.likePending = false;
                 pendingLikes.delete(id);
-                const currentLikes = document.getElementById(`global-project-likes-${id}`);
-                const icon = document.getElementById(`global-like-icon-${id}`);
-                const liked = data.success ? like : !like;
-                if (icon) icon.textContent = liked ? "favorite" : "favorite_border";
-                if (data.success && Number.isFinite(data.likes)) {
-                    if (cache[id]) cache[id].ProjectLikes = data.likes;
-                    if (currentLikes) currentLikes.textContent = data.likes.toString();
-                } else if (!data.success) {
-                    Planet.ProjectStorage.like(id, !like);
-                    if (currentLikes)
-                        currentLikes.textContent = String(cache[id]?.ProjectLikes ?? previousCount);
+            };
+            const iconEl = document.getElementById(`global-like-icon-${id}`);
+            const liked = data.success ? like : !like;
+            if (iconEl) iconEl.textContent = liked ? "favorite" : "favorite_border";
+            if (data.success && Number.isFinite(data.likes)) {
+                projectData.ProjectLikes = data.likes;
+                const currentLikesEl = document.getElementById(`global-project-likes-${id}`);
+                if (currentLikesEl) currentLikesEl.textContent = data.likes.toString();
+                if (globalPlanet.cache[id] !== projectData) {
+                    // The replacement may be newer than this response; fetch the
+                    // committed count instead of overwriting it with stale data.
+                    Planet.ServerInterface.getProjectDetails(
+                        id,
+                        response => {
+                            if (response.success && Number.isFinite(response.data?.ProjectLikes)) {
+                                const current = globalPlanet.cache[id];
+                                if (current) current.ProjectLikes = response.data.ProjectLikes;
+                                const count = document.getElementById(`global-project-likes-${id}`);
+                                if (count)
+                                    count.textContent = response.data.ProjectLikes.toString();
+                            }
+                            finish();
+                        },
+                        true,
+                        false
+                    );
+                    return;
                 }
-            });
-        }, 500);
+            } else if (!data.success) {
+                Planet.ProjectStorage.like(id, !like);
+                const currentLikesEl = document.getElementById(`global-project-likes-${id}`);
+                if (currentLikesEl && currentLikesEl === likesEl) {
+                    currentLikesEl.textContent = String(
+                        globalPlanet.cache[id]?.ProjectLikes ?? projectData.ProjectLikes
+                    );
+                }
+            }
+            finish();
+        });
     }
 
     afterLike(data, like) {
