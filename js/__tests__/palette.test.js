@@ -563,7 +563,14 @@ describe("Palettes Class", () => {
 
             const result = palettes.getPluginMacroExpansion("nonExistent", 0, 0);
 
-            expect(result).toBeUndefined();
+            expect(result).toBeNull();
+        });
+
+        test("returns null for invalid macro data such as 0", () => {
+            palettes.pluginMacros = { zero: 0, empty: [] };
+
+            expect(palettes.getPluginMacroExpansion("zero", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("empty", 0, 0)).toBeNull();
         });
     });
 
