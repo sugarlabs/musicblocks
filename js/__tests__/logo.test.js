@@ -5848,6 +5848,17 @@ describe("Logo processShow", () => {
         expect(turtle0.doShowText).toHaveBeenCalledWith(20, 999);
     });
 
+    test("treats bare image URL prefixes as text", () => {
+        const values = ["data:image", "https://", "http://", "file://"];
+
+        for (const value of values) {
+            logo.processShow(0, null, 100, value);
+            expect(turtle0.doShowText).toHaveBeenCalledWith(100, value);
+        }
+
+        expect(turtle0.doShowImage).not.toHaveBeenCalled();
+    });
+
     test("covers camera/video/file-url and missing file object branches", () => {
         const originalCameraValue = global.CAMERAVALUE;
         const originalVideoValue = global.VIDEOVALUE;

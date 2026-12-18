@@ -1409,6 +1409,8 @@ class Painter {
      * Clears the media layer
      */
     doClearMedia() {
+        this.turtle._imageRequestId++;
+
         if (!this.turtle.media || this.turtle.media.length === 0) {
             return;
         }

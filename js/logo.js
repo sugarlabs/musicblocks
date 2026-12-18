@@ -1036,10 +1036,10 @@ class Logo {
                     );
                 }
             } else if (
-                arg1.startsWith("data:image") ||
-                arg1.startsWith("https://") ||
-                arg1.startsWith("http://") ||
-                arg1.startsWith("file://")
+                (len > 10 && arg1.startsWith("data:image")) ||
+                (len > 8 && arg1.startsWith("https://")) ||
+                (len > 7 && arg1.startsWith("http://")) ||
+                (len > 7 && arg1.startsWith("file://"))
             ) {
                 requiredTurtle.doShowImage(arg0, arg1);
             } else {
