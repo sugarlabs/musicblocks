@@ -64,6 +64,9 @@ const _MXML_DYNAMIC_VOLUMES = {
 // Blocks repeat clamp has no final-pass branch. Keep that expansion bounded;
 // larger repeat counts retain the existing repeat-clamp representation.
 const _MAX_FLATTENED_ENDING_REPETITIONS = 16;
+const _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION = 20000;
+
+class MxmlEndingExpansionError extends Error {}
 
 const _text = (parent, tag) => parent.querySelector(`:scope > ${tag}`)?.textContent ?? null;
 
@@ -1280,19 +1283,26 @@ function _applyRepeats(
     ) => {
         const firstId = noteStartIds[startIndex];
         const lastId = noteEndIds[endIndex];
-        const nestedBlocks = resolvedRepeats
-            .filter(repeat => repeat.startIndex >= startIndex && repeat.endIndex <= endIndex)
-            .flatMap(repeat => repeat.blocks);
-        let sourceBlocks = [
-            ...noteBlocks.filter(block => block[0] >= firstId && block[0] <= lastId),
-            ...nestedBlocks
-        ].map(block => [
-            block[0],
-            Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
-            block[2],
-            block[3],
-            block[4].slice()
-        ]);
+        const notes = noteBlocks.filter(block => block[0] >= firstId && block[0] <= lastId);
+        const nestedRepeats = resolvedRepeats.filter(
+            repeat => repeat.startIndex >= startIndex && repeat.endIndex <= endIndex
+        );
+        const blockCount = nestedRepeats.reduce(
+            (count, repeat) => count + repeat.blocks.length,
+            notes.length
+        );
+        if (blockId + blockCount > _MAX_MXML_BLOCKS_AFTER_ENDING_EXPANSION) {
+            throw new MxmlEndingExpansionError();
+        }
+        let sourceBlocks = [...notes, ...nestedRepeats.flatMap(repeat => repeat.blocks)].map(
+            block => [
+                block[0],
+                Array.isArray(block[1]) ? [block[1][0], { ...block[1][1] }] : block[1],
+                block[2],
+                block[3],
+                block[4].slice()
+            ]
+        );
         const cloneNoteStartIds = new Map(
             Array.from({ length: endIndex - startIndex + 1 }, (_, index) => [
                 startIndex + index,
@@ -1752,6 +1762,7 @@ function _processPart(
     const noteKeys = [];
     const repeats = [];
     const repeatStack = [{ startIndex: null, firstEndingStartIndex: null, bodyTieDurations: [] }];
+    const openEndings = [];
     let firstEndingBodyTie = null;
     // The last note index any repeat range (explicit or implicit) has
     // already covered, so a second unpaired backward repeat starts right
@@ -1932,10 +1943,12 @@ function _processPart(
                     });
                 }
                 const repeat = repeatStack.at(-1);
-                const startsFirstEnding =
-                    endingEl?.getAttribute("type") === "start" &&
-                    endingEl.getAttribute("number")?.trim() === "1";
-                if (startsFirstEnding) {
+                const endingType = endingEl?.getAttribute("type");
+                const endingNumber = endingEl?.getAttribute("number")?.trim();
+                if (endingType === "start") {
+                    openEndings.push({ number: endingNumber, repeat });
+                }
+                if (endingType === "start" && endingNumber === "1") {
                     // A tie may legitimately continue from the repeat body
                     // into the first ending. Emit its body note now so it is
                     // part of the final-pass clone, then extend that note if
@@ -1956,7 +1969,7 @@ function _processPart(
                                 interval
                             );
                         emitNote(tieDuration, tieContent, tieLyrics, staccato);
-                        firstEndingBodyTie = { index, duration, content };
+                        firstEndingBodyTie = { index, duration, content, repeat };
                         repeat.bodyTieDurations.push({ index, duration, bodyStaccato });
                         tieDuration = null;
                         tieContent = null;
@@ -1989,19 +2002,29 @@ function _processPart(
                         repeat.firstEndingStartIndex = null;
                         repeat.bodyTieDurations = [];
                     }
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
-                } else if (
-                    repeat.firstEndingStartIndex !== null &&
-                    (endingEl?.getAttribute("type") === "stop" ||
-                        endingEl?.getAttribute("type") === "discontinue")
-                ) {
-                    // An ending can close without a backward repeat. Do not
-                    // let that unrelated marker affect a later repeat.
-                    repeat.firstEndingStartIndex = null;
-                    if (firstEndingBodyTie !== null) applyDeferredKey();
-                    firstEndingBodyTie = null;
-                    repeat.bodyTieDurations = [];
+                    if (firstEndingBodyTie?.repeat === repeat) {
+                        applyDeferredKey();
+                        firstEndingBodyTie = null;
+                    }
+                }
+                if (endingType === "stop" || endingType === "discontinue") {
+                    const endingIndex = openEndings.findLastIndex(
+                        ending => ending.number === endingNumber
+                    );
+                    if (endingIndex !== -1) {
+                        const [{ repeat: owner }] = openEndings.splice(endingIndex, 1);
+                        if (
+                            endingNumber === "1" &&
+                            (direction !== "backward" || owner !== repeat)
+                        ) {
+                            owner.firstEndingStartIndex = null;
+                            owner.bodyTieDurations = [];
+                            if (firstEndingBodyTie?.repeat === owner) {
+                                applyDeferredKey();
+                                firstEndingBodyTie = null;
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -2315,21 +2338,29 @@ const setupActivityMxmlParser = activityInstance => {
         let blockId = 0;
         const allBlocks = [];
         let voiceIndex = 0;
-        partEls.forEach(partEl => {
-            for (const voicePart of _splitPartVoices(partEl)) {
-                const { blocks, nextBlockId } = _buildPartBlocks(
-                    voicePart,
-                    blockId,
-                    title,
-                    `Voice ${++voiceIndex}`,
-                    tempoBpm,
-                    tempoChanges,
-                    instrumentMap
-                );
-                allBlocks.push(...blocks);
-                blockId = nextBlockId;
+        try {
+            for (const partEl of partEls) {
+                for (const voicePart of _splitPartVoices(partEl)) {
+                    const { blocks, nextBlockId } = _buildPartBlocks(
+                        voicePart,
+                        blockId,
+                        title,
+                        `Voice ${++voiceIndex}`,
+                        tempoBpm,
+                        tempoChanges,
+                        instrumentMap
+                    );
+                    allBlocks.push(...blocks);
+                    blockId = nextBlockId;
+                }
             }
-        });
+        } catch (error) {
+            if (!(error instanceof MxmlEndingExpansionError)) throw error;
+            this.errorMsg(
+                "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+            );
+            return null;
+        }
 
         // Blocks.loadNewBlocks() resolves every connection by adding it to the
         // array's own position (_makeNewBlockWithConnections: connections[c] +

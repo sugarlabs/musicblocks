@@ -2654,6 +2654,15 @@ describe("Test 17: Repeats", () => {
         const { blocks } = await parseAndCapture(xml);
 
         expect(playbackPitches(blocks)).toEqual("CDDDECDDDEF".split(""));
+        const timbre = blocks.find(block => blockName(block) === "settimbre");
+        const outer = blocks[timbre[4][2]];
+        const firstNote = blocks[outer[4][2]];
+        const spacer = blocks[firstNote[4][3]];
+        const inner = blocks[spacer[4][1]];
+        expect(blockName(outer)).toBe("repeat");
+        expect(blockName(inner)).toBe("repeat");
+        expect(blocks[outer[4][1]][1][1].value).toBe(2);
+        expect(blocks[inner[4][1]][1][1].value).toBe(3);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
@@ -2674,6 +2683,8 @@ describe("Test 17: Repeats", () => {
         const { blocks } = await parseAndCapture(xml);
 
         expect(playbackPitches(blocks)).toEqual("CDDECDDF".split(""));
+        const repeats = blocks.filter(block => blockName(block) === "repeat");
+        expect(repeats.map(block => blocks[block[4][1]][1][1].value)).toEqual([2, 2]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
     });
@@ -2695,6 +2706,47 @@ describe("Test 17: Repeats", () => {
         expect(playbackPitches(blocks)).toEqual("CDEDFCDEDFG".split(""));
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         expect(findPositionMismatches(blocks)).toEqual([]);
+    });
+
+    it.each(["stop", "discontinue"])(
+        "keeps the outer first ending open when the inner ending closes with %s",
+        async type => {
+            const xml = repeatedScore([
+                [BARLINE_FORWARD, "C", ""],
+                [firstEnding + BARLINE_FORWARD, "D", ""],
+                [firstEnding, "E", endFirstEnding],
+                [
+                    secondEnding,
+                    "F",
+                    `<barline location="right"><ending number="2" type="${type}"/></barline>`
+                ],
+                ["", "G", endFirstEnding],
+                [secondEnding, "A", `<barline location="right">${endSecondEnding}</barline>`]
+            ]);
+            const { blocks } = await parseAndCapture(xml);
+
+            expect(playbackPitches(blocks)).toEqual("CDEDFGCA".split(""));
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        }
+    );
+
+    it("rejects an oversized nested ending expansion before loading the score", async () => {
+        const levelCount = 10;
+        const xml = repeatedScore([
+            ...Array.from({ length: levelCount }, () => [BARLINE_FORWARD, "C", ""]),
+            ["", "D", ""],
+            ...Array.from({ length: levelCount }, () => [
+                [firstEnding, "E", endFirstEnding],
+                [secondEnding, "F", `<barline location="right">${endSecondEnding}</barline>`]
+            ]).flat()
+        ]);
+        const activity = makeActivity();
+
+        await expect(activity.parseMXML(xml)).resolves.toBeNull();
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Could not import the MusicXML file because its repeat endings expand to too many blocks."
+        );
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
     });
 
     it("keeps the latest key change across a tie into the first ending", async () => {
