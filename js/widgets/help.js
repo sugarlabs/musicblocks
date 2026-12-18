@@ -69,6 +69,9 @@ class HelpWidget {
         widgetWindow.onclose = () => {
             this.isOpen = false;
             this._clearTourHighlight();
+            if (widgetWindow._helpOwner === this) {
+                widgetWindow._helpOwner = null;
+            }
             widgetWindow.onresize = null;
             if (this._keydownHandler) {
                 document.removeEventListener("keydown", this._keydownHandler);
@@ -123,6 +126,15 @@ class HelpWidget {
      * @returns {void}
      */
     _prepareWidgetWindow(widgetWindow) {
+        const previousOwner = widgetWindow._helpOwner;
+        if (
+            previousOwner &&
+            previousOwner !== this &&
+            typeof previousOwner._clearTourHighlight === "function"
+        ) {
+            previousOwner._clearTourHighlight();
+        }
+        widgetWindow._helpOwner = this;
         this.widgetWindow = widgetWindow;
         widgetWindow.clear();
         widgetWindow.getWidgetFrame().classList.add("help-widget-frame");

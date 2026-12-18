@@ -2015,6 +2015,24 @@ describe("Take a tour element highlighting", () => {
             global._ = originalTranslate;
         }
     });
+
+    test("clears previous owner highlight and aux state when shared help window is reused", () => {
+        const { auxToolbar, runSlowly } = setupTourDOM();
+        const activity = createMockActivity();
+
+        const firstHelp = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        firstHelp._showPage(3); // Run slowly -> highlights #runSlowlyIcon and opens auxToolbar
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(true);
+        expect(auxToolbar.style.display).toBe("block");
+
+        // Reusing the shared "help" window via a new HelpWidget should release firstHelp's highlight/aux state
+        HelpWidget.showCard(activity, { title: "Card", description: "Details", singlePage: true });
+        jest.runAllTimers();
+
+        expect(runSlowly.classList.contains("help-tour-highlighted")).toBe(false);
+        expect(auxToolbar.style.display).toBe("none");
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {
