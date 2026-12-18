@@ -296,6 +296,7 @@ describe("recorder", () => {
             ["video/ogg;codecs=theora", "video/webm", "ogv"],
             ["video/x-matroska;codecs=avc1", "video/webm", "mkv"],
             ["Video/MP4;codecs=avc1", "video/webm", "mp4"],
+            ["", "Video/MP4;codecs=avc1", "mp4"],
             ["", "video/mp4", "mp4"],
             ["video/unknown", "video/webm", ""],
             ["", "", "webm"]
