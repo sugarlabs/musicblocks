@@ -72,6 +72,47 @@ const basicValuesAndExpressions = [
         ]
     },
     {
+        name: "text_box_tag_literal",
+        description: 'Prints text starting with "box_" as a string literal',
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, ["text", { value: "box_score" }], 0, 0, [1]]
+        ]
+    },
+    {
+        name: "text_box_tag_space_literal",
+        description: 'Prints text starting with "box_" and containing a space as a string literal',
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, ["text", { value: "box_my box" }], 0, 0, [1]]
+        ]
+    },
+    {
+        name: "text_bool_tag_literal",
+        description: 'Prints text starting with "bool_" as a string literal',
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "print", 0, 0, [0, 2, null]],
+            [2, ["text", { value: "bool_true" }], 0, 0, [1]]
+        ]
+    },
+    {
+        name: "storein_text_box_tag_literal",
+        description: 'Stores a value in a box named by text starting with "box_"',
+        category: "basic_values",
+        blocks: [
+            [0, "start", 200, 200, [null, 1, null]],
+            [1, "storein", 0, 0, [0, 2, 3, null]],
+            [2, ["text", { value: "box_score" }], 0, 0, [1]],
+            [3, ["number", { value: 5 }], 0, 0, [1]]
+        ]
+    },
+    {
         name: "arithmetic_fraction_divide",
         description: "Prints a fractional division expression (1 / 4)",
         category: "arithmetic",
