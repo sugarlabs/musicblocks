@@ -116,8 +116,8 @@ jobs:
               run: npm test -- --ci --coverage=false
 
     # ----------------------------------------------------------------------
-    # npm audit on production dependencies. In ci.yml this check only fails
-    # pull requests that change dependencies; new advisories are tracked here.
+    # npm audit on production dependencies. Track confirmed advisories here,
+    # including those that only warn on PRs with unchanged dependency files.
     # ----------------------------------------------------------------------
     audit:
         name: npm audit (production dependencies)

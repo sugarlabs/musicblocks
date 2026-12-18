@@ -70,7 +70,7 @@ describe("issueBody", () => {
             RUN_URL
         );
         expect(body).toContain("**Cypress on Chrome beta**");
-        expect(body).toContain("about 4 weeks");
+        expect(body).toContain("Check the job log for setup or test failures");
         expect(body).toContain(`Run: ${RUN_URL}`);
         expect(body).toContain("Job log: https://example.test/job");
     });
@@ -82,10 +82,10 @@ describe("issueBody", () => {
     });
 
     test.each([
-        ["Cypress on Chrome stable", "current stable Chrome"],
+        ["Cypress on Chrome stable", "on stable Chrome failed"],
         ["Cypress on Chrome dev", "upcoming Chrome release"],
-        ["Jest on Node 24", "next Node.js LTS"],
-        ["npm audit (production dependencies)", "high-severity advisory"]
+        ["Jest on Node 24", "The Jest job on Node 24 failed"],
+        ["npm audit (production dependencies)", "If the audit confirms an advisory"]
     ])("explains %s", (name, phrase) => {
         expect(issueBody({ name, status: "fail", url: null }, RUN_URL)).toContain(phrase);
     });

@@ -367,22 +367,37 @@ jobs:
                   fi
               shell: bash
 
-            # A new advisory can be published at any time, so a failing audit
-            # only fails changes that touch dependencies. Other changes get a
-            # warning, and nightly-canary.yml tracks the advisory in an issue.
+            # The nightly canary tracks advisories. Warn on confirmed findings
+            # when the change leaves dependencies alone, and fail on audit errors.
             - name: Run npm audit
               env:
                   EVENT_NAME: ${{ github.event_name }}
                   BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
                   HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
               run: |
-                  if npm audit --omit=dev --audit-level=high; then
+                  report=$(mktemp)
+                  trap 'rm -f "$report"' EXIT
+                  audit_status=0
+                  npm audit --omit=dev --audit-level=high --json > "$report" || audit_status=$?
+                  cat "$report"
+                  if [ "$audit_status" -eq 0 ]; then
                     exit 0
                   fi
 
+                  # npm can also exit nonzero when it cannot complete the audit.
+                  if [ "$audit_status" -ne 1 ] || ! jq -e '
+                    .auditReportVersion == 2 and (has("error") | not)
+                    and (.vulnerabilities | type == "object")
+                    and ([.metadata.vulnerabilities.high, .metadata.vulnerabilities.critical]
+                         | all(.[]; type == "number" and . >= 0 and . == floor) and add > 0)
+                  ' "$report" > /dev/null; then
+                    echo "::error title=npm audit::The audit did not produce a completed report with high or critical findings. Check the audit output for errors."
+                    exit 1
+                  fi
+
                   # Did this change touch package.json or package-lock.json?
-                  # For a pull request, compare from the merge base so that
-                  # dependency updates already on master are not counted.
+                  # For PRs, compare the PR head to its merge base even though
+                  # the audit runs against the checkout of the merged result.
                   touches_deps=unknown
                   if [ -n "$BASE_SHA" ] &&
                      git fetch --quiet --no-tags --depth=200 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null; then
@@ -390,7 +405,7 @@ jobs:
                     if [ "$EVENT_NAME" = "pull_request" ]; then
                       FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
                       if [ -z "$FROM" ]; then
-                        git fetch --quiet --no-tags --unshallow origin 2>/dev/null || true
+                        git fetch --quiet --no-tags --unshallow origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
                         FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
                       fi
                     fi
@@ -404,11 +419,11 @@ jobs:
                   fi
 
                   if [ "$touches_deps" = "no" ]; then
-                    echo "::warning title=npm audit::High-severity advisories found, but this change does not touch package.json or package-lock.json, so it is not blocked. The nightly canary tracks the advisory in an issue."
+                    echo "::warning title=npm audit::High or critical advisories found. This change does not touch package.json or package-lock.json. The nightly canary tracks audit failures."
                     exit 0
                   fi
 
-                  echo "::error title=npm audit::High-severity advisories found in a change that touches dependencies (or the change could not be determined)."
+                  echo "::error title=npm audit::High or critical advisories found and the change touches dependencies or could not be compared."
                   exit 1
               shell: bash
 

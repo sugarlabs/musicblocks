@@ -30,31 +30,28 @@ const EXPLANATIONS = [
     {
         match: /^Cypress on Chrome stable$/,
         text:
-            "The E2E suite fails on the current stable Chrome. Required CI is not " +
-            "affected, because it runs on a pinned browser, but the app or the " +
-            "Cypress version needs attention before CI's browser is next updated."
+            "The Cypress job on stable Chrome failed. Check the job log for setup " +
+            "or test failures. The regular CI workflow runs Cypress on Electron."
     },
     {
         match: /^Cypress on Chrome (beta|dev)$/,
         text:
-            "The E2E suite fails on an upcoming Chrome release. Chrome beta reaches " +
-            "stable in about 4 weeks and dev in about 8, so this is early warning: " +
-            "check whether a newer Cypress release already fixes it, or report it " +
-            "upstream."
+            "The Cypress job on an upcoming Chrome release failed. Check the job log " +
+            "for setup or test failures. If the suite failed, check compatibility with " +
+            "this Chrome channel."
     },
     {
         match: /^Jest on Node/,
         text:
-            "The Jest suite fails on the next Node.js LTS. Fix this before CI moves " +
-            "to that Node version (Node 22 reaches end of life in April 2027)."
+            "The Jest job on Node 24 failed. Check the job log for setup or test " +
+            "failures before regular CI adopts Node 24."
     },
     {
         match: /^npm audit/,
         text:
-            "The npm audit job failed. Usually this means a high-severity advisory " +
-            "affects a production dependency and a dependency update is needed; check " +
-            "the job log, because an install failure also fails this job. Pull requests " +
-            "that do not touch package.json or package-lock.json are not blocked by it."
+            "The npm audit job failed. Check the job log for an install failure, " +
+            "an audit execution error, or a confirmed high or critical advisory. " +
+            "If the audit confirms an advisory, review the affected production dependency."
     }
 ];
 
