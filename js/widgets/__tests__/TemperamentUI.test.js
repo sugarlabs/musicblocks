@@ -440,6 +440,25 @@ describe("TemperamentUI module", () => {
             expect(mockTW.notesCircle.removeWheel).not.toHaveBeenCalled();
         });
 
+        test("Equal commits the current divisions after switching to Ratio and back", () => {
+            document.getElementById("userEdit").remove();
+            global.docById = id => document.getElementById(id);
+            TemperamentUI.edit(mockTW);
+            const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+            document.getElementById("divisions").value = "7";
+
+            tabs[1].click();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            tabs[0].click();
+            document.getElementById("divisions").value = "4";
+            document.getElementById("done_").click();
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(4);
+            expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("edit menu tabs switch between equal, ratio, arbitrary, and octave modes", () => {
             const spyEqual = jest.spyOn(TemperamentUI, "equalEdit");
             const spyRatio = jest.spyOn(TemperamentUI, "ratioEdit");
