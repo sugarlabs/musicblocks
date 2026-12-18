@@ -1127,6 +1127,9 @@ class ProjectManager {
                             };
                         }
                         break;
+                    case "print":
+                        if (myBlock.isLyric === true) args = { isLyric: true };
+                        break;
                     case "newnote":
                         args = { collapsed: myBlock.collapsed };
                         if (myBlock.abcTempoContinuation === true) {

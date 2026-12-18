@@ -624,9 +624,10 @@ function setupExtrasBlocks(activity) {
                                 }
                             }
                         } else if (logo.runningMxml && tur.singer.inNoteBlock.length > 0) {
-                            // MusicXML import represents each verse as a print inside a note.
-                            const lyric = args[0].toString();
-                            if (lyric) logo.notation.notationMarkup(turtle, { lyric });
+                            const text = args[0].toString();
+                            const isLyric = activity.blocks.blockList[blk].isLyric === true;
+                            const markup = isLyric ? { lyric: text } : text;
+                            if (text) logo.notation.notationMarkup(turtle, markup);
                         } else if (logo.runningLilypond) {
                             if (tur.singer.inNoteBlock.length > 0) {
                                 logo.notation.notationMarkup(turtle, args[0].toString());

@@ -1038,12 +1038,13 @@ function _createNoteBlocks(blockId, duration, content, prevId, lyrics = [], stac
         [blockId + 4, "vspace", 0, 0, [blockId, lyrics.length === 0 ? contentStartId : blockId + 5]]
     ];
 
+    // Mark only imported verses. A user can add ordinary Print blocks to the same note.
     lyrics.forEach((line, index) => {
         const printId = blockId + 5 + index * 2;
         const prevBlockId = index === 0 ? blockId + 4 : printId - 2;
         const nextBlockId = index === lyrics.length - 1 ? contentStartId : printId + 2;
         blocks.push(
-            [printId, "print", 0, 0, [prevBlockId, printId + 1, nextBlockId]],
+            [printId, ["print", { isLyric: true }], 0, 0, [prevBlockId, printId + 1, nextBlockId]],
             [printId + 1, ["text", { value: line.text }], 0, 0, [printId]]
         );
     });

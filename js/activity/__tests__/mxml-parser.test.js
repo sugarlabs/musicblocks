@@ -3546,7 +3546,7 @@ describe("Test 20: Lyrics", () => {
         const vspace = blocks.find(b => b[0] === newnote[4][2]);
         const lyricPrint = blocks.find(b => b[0] === vspace[4][1]);
         const pitch = blocks.find(b => blockName(b) === "pitch");
-        expect(blockName(lyricPrint)).toBe("print");
+        expect(lyricPrint[1]).toEqual(["print", { isLyric: true }]);
         expect(lyricPrint[4][2]).toBe(pitch[0]);
         expect(pitch[4][0]).toBe(lyricPrint[0]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);

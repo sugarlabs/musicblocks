@@ -87,6 +87,8 @@ global.StackClampBlock = class extends global.LeftBlock {};
 
 global._ = jest.fn(str => str);
 
+global.durationToNoteValue = require("../../utils/musicutils").durationToNoteValue;
+
 const { setupExtrasBlocks } = require("../ExtrasBlocks");
 
 describe("ExtrasBlocks", () => {
@@ -738,15 +740,39 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.blocks.activity._showCartesian).toHaveBeenCalled();
     });
 
-    test("MusicXML only takes lyrics from print blocks inside notes", () => {
+    test("MusicXML ignores a lyric Print outside a note", () => {
         logo.runningMxml = true;
+        activity.blocks.blockList.blk2.isLyric = true;
         const singer = { suppressOutput: true, inNoteBlock: [] };
         activity.turtles.ithTurtle.mockReturnValue({ singer });
         instances.PrintBlock.flow(["title"], logo, 0, "blk2");
         expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
-        singer.inNoteBlock.push(1);
+    });
+
+    test("exports a lyric and an ordinary Print on the same note separately", () => {
+        const Notation = require("../../notation");
+        const saveMxmlOutput = require("../../mxml");
+        const singer = { suppressOutput: true, inNoteBlock: [1], staccato: [] };
+        activity.turtles.ithTurtle.mockReturnValue({ singer });
+        activity.blocks.blockList.blk2.isLyric = true;
+        activity.blocks.blockList.instruction = { name: "print", connections: [null, "blk3"] };
+        logo.runningMxml = true;
+        logo.notation = new Notation(activity);
+        logo.notation.notationStaging = { 0: [] };
+        logo.notation.notationDrumStaging = { 0: [] };
+
         instances.PrintBlock.flow(["Hello"], logo, 0, "blk2");
-        expect(logo.notation.notationMarkup).toHaveBeenCalledWith(0, { lyric: "Hello" });
+        instances.PrintBlock.flow(["Play slowly"], logo, 0, "instruction");
+        logo.notation.doUpdateNotation(["C4"], 4, 0, false, []);
+        logo.notation.doUpdateNotation(["D4"], 4, 0, false, []);
+
+        const doc = new DOMParser().parseFromString(saveMxmlOutput(logo), "application/xml");
+        expect(doc.querySelectorAll("lyric")).toHaveLength(1);
+        expect(doc.querySelector("note").querySelector("lyric text").textContent).toBe("Hello");
+        expect(doc.querySelectorAll("words")).toHaveLength(1);
+        const direction = doc.querySelector("direction");
+        expect(direction.querySelector("words").textContent).toBe("Play slowly");
+        expect(direction.nextElementSibling).toBe(doc.querySelector("note"));
     });
 
     test("real PrintBlock flow() calls textMsg", () => {

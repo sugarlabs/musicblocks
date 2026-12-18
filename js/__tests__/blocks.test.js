@@ -3511,6 +3511,42 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList[0].value).not.toBe(value);
         });
 
+        it("keeps the lyric marker when saving, reopening and copying Print blocks", () => {
+            const { ProjectManager } = require("../project-manager");
+            const load = data => {
+                const blocks = new Blocks(mockActivity);
+                blocks.protoBlockDict = { print: { hasCapability: () => false, dockTypes: [] } };
+                blocks.setActionProtoVisibility = jest.fn();
+                blocks._updateSpatialGrid = jest.fn();
+                blocks.makeNewBlock = name => {
+                    const block = {
+                        name,
+                        connections: [],
+                        docks: [null, null, null],
+                        container: { x: 0, y: 0 },
+                        isValueBlock: () => false
+                    };
+                    blocks.blockList.push(block);
+                    return block;
+                };
+                blocks.loadNewBlocks(data);
+                return blocks;
+            };
+
+            const lyric = ["print", { isLyric: true }];
+            mockActivity.blocks = load([
+                [0, lyric, 0, 0, [null, null, 1]],
+                [1, "print", 0, 0, [0, null, null]]
+            ]);
+            mockActivity.logo.getRestoredConnections = () => new Map();
+            const saved = JSON.parse(new ProjectManager(mockActivity).prepareExport());
+            expect(saved.map(block => block[1])).toEqual([lyric, "print"]);
+
+            const reopened = load(saved);
+            reopened.selectedStack = 0;
+            expect(reopened._copyBlocksToObj().map(block => block[1])).toEqual([lyric, "print"]);
+        });
+
         it("restores imported sustained-note continuation", () => {
             const blocks = new Blocks(mockActivity);
             blocks.protoBlockDict = { newnote: { hasCapability: () => false, dockTypes: [] } };
