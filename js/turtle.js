@@ -160,7 +160,10 @@ class Turtle {
      * (if they have not been already changed).
      */
     stopBlink() {
-        if (this._blinkTimeout || !this._blinkFinished) {
+        if (
+            (this._blinkTimeout !== null && this._blinkTimeout !== undefined) ||
+            !this._blinkFinished
+        ) {
             const timerManager =
                 this.activity && this.activity.logo ? this.activity.logo._timerManager : null;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -633,9 +636,9 @@ Turtle.TurtleModel = class {
 
         const startBlock = this._startBlock;
         // Use the name on the label of the start block
-        if (startBlock) {
+        if (startBlock !== null && startBlock !== undefined) {
             startBlock.overrideName = this._name;
-            if (startBlock.collapseText) {
+            if (startBlock.collapseText !== null && startBlock.collapseText !== undefined) {
                 startBlock.collapseText.text = this._name;
             }
             startBlock.regenerateArtwork(false);
@@ -869,8 +872,8 @@ Turtle.TurtleView = class {
             this.container.hitArea = hitArea;
 
             const startBlock = this._startBlock;
-            if (startBlock) {
-                if (this._decorationBitmap) {
+            if (startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 this._decorationBitmap = new createjs.Bitmap(myImage);
@@ -1063,8 +1066,8 @@ Turtle.TurtleView = class {
             this._createCache();
 
             const startBlock = this._startBlock;
-            if (useTurtleArtwork && startBlock) {
-                if (this._decorationBitmap) {
+            if (useTurtleArtwork && startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 startBlock.updateCache();

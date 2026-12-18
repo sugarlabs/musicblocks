@@ -366,7 +366,11 @@ function setupRhythmActions(activity) {
                 if (tur.singer.tieCarryOver > 0) {
                     if (tur.singer.justCounting.length === 0) {
                         const lastNote = last(tur.singer.inNoteBlock);
-                        if (lastNote !== undefined && lastNote in tur.singer.notePitches) {
+                        if (
+                            lastNote !== null &&
+                            lastNote !== undefined &&
+                            lastNote in tur.singer.notePitches
+                        ) {
                             // Remove the note from the Lilypond list
                             for (
                                 let i = 0;
