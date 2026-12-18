@@ -2855,6 +2855,36 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         }
     );
 
+    test("a sustained note crossing simultaneous meter and tempo blocks with abcTempoContinuation", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const blk of ["note1", "note2", "note3"]) {
+            seedNoteBlock(singer, blk, "C", 4, 4);
+        }
+        Object.assign(activityMock.blocks.blockList, {
+            note2: {
+                name: "newnote",
+                abcTempoContinuation: true,
+                connections: ["tempo1Vspace", null, null, "note2Hidden"]
+            },
+            tempo1Vspace: { name: "vspace", connections: ["tempo1", "note2"] },
+            tempo1: { name: "setbpm3" },
+            note2Hidden: { name: "hidden", connections: ["note2", "meter2"] },
+            meter2: { name: "meter", connections: ["note2Hidden", null, null, "meter2Vspace"] },
+            meter2Vspace: { name: "vspace", connections: ["meter2", "tempo2"] },
+            tempo2: { name: "setbpm3", connections: ["meter2Vspace", null, null, "tempo2Vspace"] },
+            tempo2Vspace: { name: "vspace", connections: ["tempo2", "note3"] },
+            note3: { name: "newnote" }
+        });
+        for (const blk of ["note1", "note2", "note3"]) {
+            singer.inNoteBlock = [blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+
+        expect(getScheduledEvents()).toHaveLength(1);
+        expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.75);
+        expect(singer.turtleTime).toBeCloseTo(0.75);
+    });
+
     test("keeps two parts in sync on beat and measure across a tied barline meter change", () => {
         const prevRationalSum = global.rationalSum;
         const prevGetMeasurePosition = global.getMeasurePosition;

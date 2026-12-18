@@ -2694,9 +2694,19 @@ class Singer {
                     const [previous, , , next] = blocks[blk]?.connections ?? [];
                     const previousControl = blocks[blocks[previous]?.connections?.[0]];
                     const nextControl = blocks[blocks[next]?.connections?.[1]];
-                    const nextNote =
-                        blocks[blocks[nextControl?.connections?.[3]]?.connections?.[1]];
                     const isSplitControl = name => name === "setbpm3" || name === "meter";
+                    let cursorBlock = nextControl;
+                    const visited = new Set();
+                    while (
+                        cursorBlock &&
+                        isSplitControl(cursorBlock.name) &&
+                        !visited.has(cursorBlock)
+                    ) {
+                        visited.add(cursorBlock);
+                        cursorBlock =
+                            blocks[blocks[cursorBlock.connections?.[3]]?.connections?.[1]];
+                    }
+                    const nextNote = cursorBlock;
                     if (
                         !isOsc &&
                         blocks[blk]?.abcTempoContinuation === true &&
