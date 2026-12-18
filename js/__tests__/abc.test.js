@@ -1080,6 +1080,31 @@ describe("processABCNotes - notation markers", () => {
             ]);
         });
 
+        it("leaves rests without marks", () => {
+            const staccato = (pitches, tuplet = null) => [pitches, 4, 0, tuplet, 8, -1, true];
+            const body = exportBody([
+                "begin articulation",
+                "begin harmonics",
+                staccato(["C4"]),
+                staccato(["R"]),
+                staccato([]),
+                staccato(["D4"], [3, 2]),
+                staccato(["R"], [3, 2]),
+                staccato(["E4"], [3, 2]),
+                "end harmonics",
+                "end articulation"
+            ]);
+
+            expect(
+                parseNotes(body).map(n => [n.rest !== undefined, decorationsOf(n).sort()])
+            ).toEqual(
+                [false, true, true, false, true, false].map(isRest => [
+                    isRest,
+                    isRest ? [] : ["accent", "open", "staccato"]
+                ])
+            );
+        });
+
         it("keeps staccato alongside a decoration", () => {
             const notes = parseNotes(
                 exportBody(["begin articulation", [["C4"], 4, 0, null, null, -1, true]])

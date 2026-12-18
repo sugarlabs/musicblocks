@@ -468,6 +468,33 @@ describe("processLilypondNotes", () => {
         expect(logo.notationNotes[turtle]).toContain("{ c' 8->d' 8->e' 8->} ");
     });
 
+    test("should not accent rests or mark them staccato", () => {
+        const staccato = pitches => [pitches, 4, 0, null, 0, -1, true];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            staccato(["C4"]),
+            staccato(["R"]),
+            staccato([]),
+            staccato(["E4"]),
+            "end articulation"
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("c'4-> \\staccato r4 r4 e'4-> \\staccato ");
+    });
+
+    test("should not accent rests or mark them staccato inside a tuplet", () => {
+        const staccato = pitches => [pitches, 4, 8, [3, 2], 8, -1, true];
+        logo.notation.notationStaging[turtle] = [
+            "begin articulation",
+            staccato(["C4"]),
+            staccato(["R"]),
+            staccato(["E4"]),
+            "end articulation"
+        ];
+        processLilypondNotes(lilypond, logo, turtle);
+        expect(logo.notationNotes[turtle]).toContain("{ c' 8-> \\staccato r 8e' 8-> \\staccato } ");
+    });
+
     test("should place staccato after the chord on notes inside a tuplet", () => {
         logo.notation.notationStaging[turtle] = [[["C4", "E4"], 4, 8, [3, 2], 8, -1, true]];
         processLilypondNotes(lilypond, logo, turtle);
