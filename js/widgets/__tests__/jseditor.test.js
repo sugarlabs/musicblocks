@@ -1531,6 +1531,38 @@ describe("JSEditor", () => {
                 );
                 expect(editor._code).not.toContain("debugger;");
             });
+
+            test("_updateDebugButtons restores focus to nearby breakpoint control or editor when focused line is removed", () => {
+                // Case 1: Code ends in blank line after debugger removal -> fallback to line 0 control
+                editor._code = "let x = 1;\ndebugger;\n";
+                editor._updateDebugButtons(editor._code);
+
+                const debugContainer = document.getElementById("debugButtons");
+                const removeBtn = debugContainer.children[1];
+                removeBtn.focus();
+                expect(document.activeElement).toBe(removeBtn);
+
+                removeBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(editor._code).toBe("let x = 1;\n");
+                expect(document.activeElement).toBe(debugContainer.children[0]);
+
+                // Case 2: No breakpoint controls remain after removal -> fallback to editor
+                editor._code = "debugger;\n";
+                editor._updateDebugButtons(editor._code);
+                const codebox = editor._editor.querySelector(".editor");
+                codebox.tabIndex = 0;
+
+                const soleRemoveBtn = debugContainer.children[0];
+                soleRemoveBtn.focus();
+                expect(document.activeElement).toBe(soleRemoveBtn);
+
+                soleRemoveBtn.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+                );
+                expect(document.activeElement).toBe(codebox);
+            });
         });
     });
 });
