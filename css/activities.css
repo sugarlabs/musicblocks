@@ -2932,7 +2932,10 @@ input.timbreName {
 }
 
 .insideDivSynth input[type="range"] + .thumb,
-.insideDivFilter input[type="range"] + .thumb {
+.insideDivFilter input[type="range"] + .thumb,
+.insideDivEnv input[type="range"] + .thumb,
+.insideDivOsc input[type="range"] + .thumb,
+.insideDivEffects input[type="range"] + .thumb {
     display: none !important;
 }
 
