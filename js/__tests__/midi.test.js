@@ -668,6 +668,20 @@ describe("transcribeMidi", () => {
                     walk(actions.get(block[1][1].value), clock);
                 } else if (name === "settimbre") {
                     walk(block[4][2], clock);
+                } else if (name === "tie") {
+                    const first = notes.length;
+                    walk(block[4][1], clock);
+                    for (let i = first + 1; i < notes.length;) {
+                        const previous = notes[i - 1];
+                        const current = notes[i];
+                        if (
+                            previous.end === current.start &&
+                            JSON.stringify(previous.pitches) === JSON.stringify(current.pitches)
+                        ) {
+                            previous.end = current.end;
+                            notes.splice(i, 1);
+                        } else i++;
+                    }
                 } else if (name === "setbpm3") {
                     clock.bpm = value(block[4][1]) * fraction(block[4][2]) * 4;
                 } else if (name === "newnote") {
@@ -702,6 +716,331 @@ describe("transcribeMidi", () => {
         notes
             .flatMap(({ start, end, pitches }) => pitches.map(pitch => [pitch, start, end]))
             .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || a[2] - b[2]);
+
+    describe("meter timeline", () => {
+        it("ignores a meter event whose tick conversion is not finite", async () => {
+            await transcribeMidi({
+                ...mockMidi,
+                tracks: [mockMidi.tracks[0]],
+                header: {
+                    ppq: 0,
+                    tempos: [],
+                    timeSignatures: [{ ticks: 480, timeSignature: [3, 4] }]
+                }
+            });
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(blocks.filter(block => blockName(block) === "meter")).toHaveLength(1);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        const { Midi } = require("@tonejs/midi");
+        const importFile = async (
+            signatures,
+            notes,
+            { tempos = [{ ticks: 0, bpm: 120 }], voices = 1, limit } = {}
+        ) => {
+            const file = new Midi();
+            file.header.tempos = tempos;
+            file.header.timeSignatures = signatures;
+            file.header.update();
+            for (let i = 0; i < voices; i++) {
+                const track = file.addTrack();
+                track.name = "Voice " + i;
+                notes.forEach(note => track.addNote({ midi: 60 + i, ...note }));
+            }
+            await transcribeMidi(new Midi(file.toArray()), limit);
+            return loadNewBlocksSpy.mock.calls[0][0];
+        };
+        const meterEvents = blocks => {
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            const value = id => byId.get(id)[1][1].value;
+            const fraction = id => {
+                const block = byId.get(id);
+                return value(block[4][1]) / value(block[4][2]);
+            };
+            const actions = new Map(
+                blocks
+                    .filter(block => blockName(block) === "action")
+                    .map(block => [value(block[4][1]), block[4][2]])
+            );
+            const result = [];
+            const walk = (id, clock) => {
+                while (id !== null) {
+                    const block = byId.get(id);
+                    const name = blockName(block);
+                    if (name === "nameddo") walk(actions.get(block[1][1].value), clock);
+                    if (name === "settimbre") walk(block[4][2], clock);
+                    if (name === "tie") walk(block[4][1], clock);
+                    if (name === "meter")
+                        result.push([
+                            clock.voice,
+                            clock.time,
+                            value(block[4][1]),
+                            1 / fraction(block[4][2])
+                        ]);
+                    if (name === "setbpm3")
+                        clock.bpm = value(block[4][1]) * fraction(block[4][2]) * 4;
+                    if (name === "newnote") clock.time += (fraction(block[4][1]) * 240) / clock.bpm;
+                    id = block[4][block[4].length - 1];
+                }
+            };
+            blocks
+                .filter(block => blockName(block) === "start")
+                .forEach((block, voice) => walk(block[4][1], { time: 0, bpm: 120, voice }));
+            return result;
+        };
+
+        it.each([false, true])(
+            "splits a held note at tempo boundaries with a later meter: %s",
+            withMeter =>
+                importFile(
+                    withMeter
+                        ? [
+                              { ticks: 0, timeSignature: [4, 4] },
+                              { ticks: 960, timeSignature: [3, 4] }
+                          ]
+                        : [],
+                    [{ ticks: 0, durationTicks: 1440 }],
+                    {
+                        tempos: [
+                            { ticks: 0, bpm: 120 },
+                            { ticks: 480, bpm: 60 },
+                            ...(withMeter ? [] : [{ ticks: 960, bpm: 90 }])
+                        ]
+                    }
+                ).then(blocks => {
+                    const notes = blocks.filter(block => blockName(block) === "newnote");
+                    const byId = new Map(blocks.map(block => [block[0], block]));
+                    expect(notes).toHaveLength(3);
+                    const values = notes.map(note => {
+                        const divide = byId.get(note[4][1]);
+                        return (
+                            byId.get(divide[4][1])[1][1].value / byId.get(divide[4][2])[1][1].value
+                        );
+                    });
+                    values.forEach(value => expect(value).toBeCloseTo(0.25, 2));
+                    expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(1);
+                    expect(notes.map(note => !!note[1][1].midiMeterContinuation)).toEqual([
+                        false,
+                        true,
+                        false
+                    ]);
+                    if (withMeter)
+                        expect(meterEvents(blocks)).toEqual([
+                            [0, 0, 4, 4],
+                            [0, 1.5, 3, 4]
+                        ]);
+                })
+        );
+
+        it("preserves long fragments and the following attack across a tempo change", async () => {
+            const blocks = await importFile(
+                [],
+                [
+                    { ticks: 0, durationTicks: 6720 },
+                    { midi: 64, ticks: 6720, durationTicks: 480 }
+                ],
+                {
+                    tempos: [
+                        { ticks: 0, bpm: 120 },
+                        { ticks: 3840, bpm: 60 }
+                    ]
+                }
+            );
+            expect(
+                readPlayback(blocks).map(({ start, end, pitches }) => [start, end, pitches])
+            ).toEqual([
+                [0, 10, ["C4"]],
+                [10, 11, ["E4"]]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps a multi-fragment tie in one action across the sixteen-second boundary", async () => {
+            const blocks = await importFile(
+                [],
+                [
+                    { ticks: 0, durationTicks: 24000 },
+                    { midi: 64, ticks: 24000, durationTicks: 480 }
+                ],
+                {
+                    tempos: [
+                        { ticks: 0, bpm: 120 },
+                        { ticks: 14400, bpm: 60 },
+                        { ticks: 16320, bpm: 120 }
+                    ]
+                }
+            );
+            const byId = new Map(blocks.map(block => [block[0], block]));
+            const ties = blocks.filter(block => blockName(block) === "tie");
+            expect(ties).toHaveLength(1);
+            const actionFor = block => {
+                while (block && blockName(block) !== "action") block = byId.get(block[4][0]);
+                return block?.[0];
+            };
+            const tiedNotes = blocks.filter(block => blockName(block) === "newnote").slice(0, 3);
+            expect(new Set(tiedNotes.map(actionFor))).toEqual(new Set([actionFor(ties[0])]));
+            expect(
+                readPlayback(blocks).map(({ start, end, pitches }) => [start, end, pitches])
+            ).toEqual([
+                [0, 27, ["C4"]],
+                [27, 27.5, ["E4"]]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps tied pitch spelling while independent notes adopt the new key", async () => {
+            const file = new Midi();
+            file.header.tempos = [
+                { ticks: 0, bpm: 120 },
+                { ticks: 480, bpm: 60 }
+            ];
+            file.header.keySignatures = [
+                { ticks: 0, key: "C", scale: "major" },
+                { ticks: 480, key: "F", scale: "major" }
+            ];
+            file.header.update();
+            const track = file.addTrack();
+            track.addNote({ midi: 61, ticks: 0, durationTicks: 960 });
+            track.addNote({ midi: 61, ticks: 960, durationTicks: 480 });
+            const parsed = new Midi(file.toArray());
+            // @tonejs/midi's writer omits key names; supply the parsed header shape
+            // used by the importer, as in the key-signature fixtures below.
+            parsed.header.keySignatures = file.header.keySignatures;
+            await transcribeMidi(parsed);
+            const blocks = loadNewBlocksSpy.mock.calls[0][0];
+            expect(
+                readPlayback(blocks).map(({ start, end, pitches }) => [start, end, pitches])
+            ).toEqual([
+                [0, 1.5, ["C#4"]],
+                [1.5, 2.5, ["D♭4"]]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("uses the last conflicting meter at each tick in every voice", async () => {
+            const blocks = await importFile(
+                [
+                    { ticks: 0, timeSignature: [3, 4] },
+                    { ticks: 0, timeSignature: [5, 4] },
+                    { ticks: 960, timeSignature: [2, 4] },
+                    { ticks: 960, timeSignature: [6, 8] }
+                ],
+                Array.from({ length: 4 }, (_, i) => ({ ticks: i * 480, durationTicks: 480 })),
+                { voices: 2 }
+            );
+            expect(meterEvents(blocks)).toEqual([
+                [0, 0, 5, 4],
+                [0, 1, 6, 8],
+                [1, 0, 5, 4],
+                [1, 1, 6, 8]
+            ]);
+        });
+
+        it("applies a later meter at its position in every voice", async () => {
+            const blocks = await importFile(
+                [
+                    { ticks: 0, timeSignature: [4, 4] },
+                    { ticks: 1920, timeSignature: [3, 8] }
+                ],
+                Array.from({ length: 7 }, (_, i) => ({ ticks: i * 480, durationTicks: 480 })),
+                { voices: 2 }
+            );
+            expect(meterEvents(blocks)).toEqual([
+                [0, 0, 4, 4],
+                [0, 2, 3, 8],
+                [1, 0, 4, 4],
+                [1, 2, 3, 8]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            expect(
+                readPlayback(blocks)
+                    .filter(note => note.voice === 0)
+                    .at(-1).end
+            ).toBe(3.5);
+        });
+
+        it("retains default 4/4 until a delayed meter event, including in a rest", async () => {
+            const blocks = await importFile(
+                [{ ticks: 960, timeSignature: [6, 8] }],
+                [{ ticks: 1920, durationTicks: 480 }]
+            );
+            expect(meterEvents(blocks)).toEqual([
+                [0, 0, 4, 4],
+                [0, 1, 6, 8]
+            ]);
+            expect(readPlayback(blocks).find(note => note.pitches.length).start).toBe(2);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("ties a held note across meter changes without losing its duration", async () => {
+            const blocks = await importFile(
+                [
+                    { ticks: 0, timeSignature: [4, 4] },
+                    { ticks: 480, timeSignature: [3, 4] },
+                    { ticks: 960, timeSignature: [6, 8] }
+                ],
+                [{ ticks: 0, durationTicks: 1920 }]
+            );
+            expect(meterEvents(blocks)).toEqual([
+                [0, 0, 4, 4],
+                [0, 0.5, 3, 4],
+                [0, 1, 6, 8]
+            ]);
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(1);
+            expect(readPlayback(blocks).map(note => [note.start, note.end])).toEqual([[0, 2]]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("keeps tempo and denominator changes aligned", async () => {
+            const blocks = await importFile(
+                [
+                    { ticks: 0, timeSignature: [4, 4] },
+                    { ticks: 960, timeSignature: [6, 8] }
+                ],
+                [
+                    { ticks: 0, durationTicks: 960 },
+                    { ticks: 960, durationTicks: 960 }
+                ],
+                {
+                    tempos: [
+                        { ticks: 0, bpm: 120 },
+                        { ticks: 960, bpm: 60 }
+                    ]
+                }
+            );
+            expect(meterEvents(blocks)).toEqual([
+                [0, 0, 4, 4],
+                [0, 1, 6, 8]
+            ]);
+            expect(readPlayback(blocks).map(note => [note.start, note.end])).toEqual([
+                [0, 1],
+                [1, 3]
+            ]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("does not leave an incomplete tie when the note limit is reached", async () => {
+            const blocks = await importFile(
+                [{ ticks: 480, timeSignature: [3, 4] }],
+                [{ ticks: 0, durationTicks: 960 }],
+                { limit: 1 }
+            );
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+
+        it("imports the complete split note at the exact note limit", async () => {
+            const blocks = await importFile(
+                [{ ticks: 480, timeSignature: [3, 4] }],
+                [{ ticks: 0, durationTicks: 960 }],
+                { limit: 2 }
+            );
+            expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(1);
+            expect(readPlayback(blocks).map(note => [note.start, note.end])).toEqual([[0, 1]]);
+            expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+        });
+    });
 
     describe("polyphonic note boundaries", () => {
         const { Midi } = require("@tonejs/midi");
@@ -2154,7 +2493,7 @@ describe("transcribeMidi", () => {
             });
 
             it("keeps a note that runs across a tempo change at its own length", async () => {
-                // One second at 120 bpm then one at 240 bpm, all played at 120 bpm
+                // One second at 120 bpm then one at 240 bpm, tied across the change.
                 const blocks = await importBlocks(
                     midiFile({
                         tempos: [
@@ -2165,7 +2504,7 @@ describe("transcribeMidi", () => {
                     })
                 );
 
-                expect(noteValues(blocks)).toEqual(["1/1", "1/4"]);
+                expect(noteValues(blocks)).toEqual(["1/2", "1/1", "1/4"]);
                 expect(midTrackTempoChanges(blocks).map(t => t.quarterNotesPerMinute)).toEqual([
                     240
                 ]);
@@ -3204,7 +3543,7 @@ describe("transcribeMidi", () => {
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
             expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(2);
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")).toHaveLength(
-                2
+                3
             );
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "start")).toHaveLength(1);
         });
@@ -3247,9 +3586,10 @@ describe("transcribeMidi", () => {
 
             await transcribeMidi(equalTickTempoMidi);
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
-            expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(2);
+            expect(blocks.filter(b => b[1] === "tie")).toHaveLength(1);
+            expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(4);
             const notes = blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "newnote");
-            expect(notes).toHaveLength(1);
+            expect(notes).toHaveLength(2);
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "start")).toHaveLength(1);
             const div = blocks[notes[0][4][1]];
             expect([blocks[div[4][1]][1][1].value, blocks[div[4][2]][1][1].value]).toEqual([1, 4]);
@@ -3331,10 +3671,11 @@ describe("transcribeMidi", () => {
 
             await transcribeMidi(crossTempoChordMidi);
             const blocks = loadNewBlocksSpy.mock.calls[0][0];
-            // Both notes resolve to [0, 0.56], staying grouped into one chord without extra voices.
-            expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(2);
+            expect(blocks.filter(b => b[1] === "tie")).toHaveLength(1);
+            // Both pitches remain in one voice, tied across the tempo boundary.
+            expect(blocks.filter(b => b[1] === "pitch")).toHaveLength(4);
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "newnote")).toHaveLength(
-                1
+                2
             );
             expect(blocks.filter(b => Array.isArray(b[1]) && b[1][0] === "start")).toHaveLength(1);
         });
