@@ -1241,6 +1241,70 @@ describe("TimbreWidget", () => {
                 widgetBody.remove();
             }
         });
+
+        test("keeps Space handlers scoped per window and allows Space to bubble when turtles are running", () => {
+            const bodyA = jsdomDocument.createElement("div");
+            const bodyB = jsdomDocument.createElement("div");
+            jsdomDocument.body.append(bodyA, bodyB);
+            const makeWin = body => ({
+                clear: jest.fn(),
+                show: jest.fn(),
+                addButton: jest.fn(() => {
+                    const btn = jsdomDocument.createElement("div");
+                    btn.appendChild(jsdomDocument.createElement("img"));
+                    return btn;
+                }),
+                getWidgetBody: jest.fn(() => body),
+                sendToCenter: jest.fn(),
+                destroy: jest.fn(),
+                onclose: null
+            });
+            const winA = makeWin(bodyA);
+            const winB = makeWin(bodyB);
+            let running = false;
+            mockActivity.turtles = { running: jest.fn(() => running) };
+
+            try {
+                window.widgetWindows.windowFor.mockReturnValueOnce(winA).mockReturnValueOnce(winB);
+                timbre.init(mockActivity);
+                timbre.init(mockActivity);
+
+                // Closing A must not detach B's Space listener
+                winA.onclose();
+                bodyB.dispatchEvent(
+                    new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+                expect(timbre._play).toHaveBeenCalledTimes(1);
+
+                // When project is running, Space bubbles up to document without toggling _play
+                running = true;
+                const docListener = jest.fn();
+                jsdomDocument.addEventListener("keydown", docListener);
+                try {
+                    const runningEvent = new jsdomDocument.defaultView.KeyboardEvent("keydown", {
+                        key: " ",
+                        code: "Space",
+                        bubbles: true,
+                        cancelable: true
+                    });
+                    bodyB.dispatchEvent(runningEvent);
+                    expect(runningEvent.defaultPrevented).toBe(false);
+                    expect(docListener).toHaveBeenCalledTimes(1);
+                    expect(timbre._play).toHaveBeenCalledTimes(1);
+                } finally {
+                    jsdomDocument.removeEventListener("keydown", docListener);
+                }
+            } finally {
+                if (winB.onclose) winB.onclose();
+                bodyA.remove();
+                bodyB.remove();
+            }
+        });
     });
 
     describe("Effects and Envelope Event Listeners (Coverage)", () => {
@@ -2096,8 +2160,13 @@ describe("TimbreWidget", () => {
                 expect(mockActivity.logo.synth.trigger).toHaveBeenCalled();
                 expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 8, 0);
                 expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 20, 1);
+                expect(timbre._update).toHaveBeenCalledWith(expect.any(Number), 1, 2);
                 expect(jsdomDocument.getElementById("myRangeFx0").value).toBe("8");
-                expect(jsdomDocument.getElementById("myRangeFx1").value).toBe("20");
+                expect(jsdomDocument.getElementById("myRangeFx1").value).toBe("5");
+                expect(
+                    jsdomDocument.getElementById("myRangeFx1").getAttribute("aria-valuetext")
+                ).toBe("1/20");
+                expect(jsdomDocument.getElementById("myspanFx1").textContent).toBe("1/20");
 
                 const phaserRadio = jsdomDocument.querySelector('input[value="Phaser"]');
                 await phaserRadio.onclick({ target: phaserRadio });
@@ -3121,6 +3190,45 @@ describe("TimbreWidget", () => {
                 );
                 expect(jsdomDocument.getElementById("myRangeS0").value).toBe("pink");
                 expect(jsdomDocument.getElementById("myspanS0").textContent).toBe("pink");
+            });
+
+            test("_undo for vibrato formats reciprocal rate 1/16 and scales slider", () => {
+                timbre._update = jest.fn();
+                const cell = jsdomDocument.createElement("div");
+                cell.id = "effectsButtonCell";
+                const r0 = jsdomDocument.createElement("input");
+                r0.id = "myRangeFx0";
+                const s0 = jsdomDocument.createElement("span");
+                s0.id = "myspanFx0";
+                const r1 = jsdomDocument.createElement("input");
+                r1.id = "myRangeFx1";
+                const s1 = jsdomDocument.createElement("span");
+                s1.id = "myspanFx1";
+                jsdomDocument.body.append(cell, r0, s0, r1, s1);
+
+                try {
+                    timbre.isActive["vibrato"] = true;
+                    timbre.vibratoEffect = [1];
+                    timbre.vibratoParams = [5, 16];
+
+                    timbre._undo();
+
+                    expect(r0.value).toBe("5");
+                    expect(r0.getAttribute("aria-valuetext")).toBe("5");
+                    expect(s0.textContent).toBe("5");
+                    expect(r1.value).toBe(String(100 / 16));
+                    expect(r1.getAttribute("aria-valuetext")).toBe("1/16");
+                    expect(s1.textContent).toBe("1/16");
+                    expect(timbre._update).toHaveBeenCalledWith(0, 5, 0);
+                    expect(timbre._update).toHaveBeenCalledWith(0, 16, 1);
+                    expect(timbre._update).toHaveBeenCalledWith(0, 1, 2);
+                } finally {
+                    cell.remove();
+                    r0.remove();
+                    s0.remove();
+                    r1.remove();
+                    s1.remove();
+                }
             });
 
             test("_blockReplace traverses multiple clamp ancestors", () => {

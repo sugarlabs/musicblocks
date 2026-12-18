@@ -195,6 +195,7 @@ class TimbreWidget {
         }
 
         this._undoStack = [];
+        this._keyHandlers = new Map();
 
         this.blockNo = null; // index no. of the timbre widget block
         this.instrumentName = "custom";
@@ -228,20 +229,14 @@ class TimbreWidget {
      * @returns {void}
      */
     _detachKeyHandler(widgetBody) {
-        if (!this._keyHandler) {
+        if (!widgetBody || !this._keyHandlers) {
             return;
         }
-        if (this._widgetBody && typeof this._widgetBody.removeEventListener === "function") {
-            this._widgetBody.removeEventListener("keydown", this._keyHandler);
+        const existingHandler = this._keyHandlers.get(widgetBody);
+        if (existingHandler && typeof widgetBody.removeEventListener === "function") {
+            widgetBody.removeEventListener("keydown", existingHandler);
         }
-        if (
-            widgetBody &&
-            widgetBody !== this._widgetBody &&
-            typeof widgetBody.removeEventListener === "function"
-        ) {
-            widgetBody.removeEventListener("keydown", this._keyHandler);
-        }
-        this._keyHandler = null;
+        this._keyHandlers.delete(widgetBody);
     }
 
     /**
@@ -273,10 +268,17 @@ class TimbreWidget {
         widgetBody.style.width = "600px";
         widgetBody.style.overflowY = "auto";
         widgetBody.tabIndex = -1;
-        this._widgetBody = widgetBody;
 
-        this._keyHandler = event => {
+        const keyHandler = event => {
             if (event.key !== " " && event.code !== "Space" && event.keyCode !== 32) {
+                return;
+            }
+            if (
+                this.activity &&
+                this.activity.turtles &&
+                typeof this.activity.turtles.running === "function" &&
+                this.activity.turtles.running()
+            ) {
                 return;
             }
             const target = event.target;
@@ -300,7 +302,11 @@ class TimbreWidget {
             }
         };
         if (typeof widgetBody.addEventListener === "function") {
-            widgetBody.addEventListener("keydown", this._keyHandler);
+            widgetBody.addEventListener("keydown", keyHandler);
+            if (!this._keyHandlers) {
+                this._keyHandlers = new Map();
+            }
+            this._keyHandlers.set(widgetBody, keyHandler);
         }
 
         widgetWindow.onclose = () => {

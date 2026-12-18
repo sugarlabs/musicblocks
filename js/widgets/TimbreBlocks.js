@@ -21,7 +21,7 @@
 
    DEFAULTOSCILLATORTYPE, DEFAULTFILTERTYPE, instrumentsEffects:writeable,
    instrumentsFilters:writeable, docById, docByName, delayExecution, _,
-   oneHundredToFraction, rationalToFraction
+   rationalToFraction
  */
 
 /* exported TimbreBlocks */
@@ -52,6 +52,22 @@ function syncSliderControl(rangeId, spanId, sliderValue, displayValue = sliderVa
     if (span) {
         span.textContent = displayValue;
     }
+}
+
+/**
+ * Syncs Vibrato rate slider and readout using the reciprocal stored rate.
+ * @param {string|number} rawRate - Stored vibrato rate denominator (e.g. 16 for 1/16)
+ * @param {boolean} [updateDom=true] - Whether to update DOM slider and readout
+ * @returns {Array<number>} Reduced [numerator, denominator] fraction
+ */
+function syncVibratoRateControl(rawRate, updateDom = true) {
+    const rateVal = parseFloat(rawRate);
+    const obj = rationalToFraction(rateVal > 0 ? 1 / rateVal : 1 / 16);
+    if (updateDom) {
+        const scaledRate = rateVal > 0 ? 100 / rateVal : 100 / 16;
+        syncSliderControl("myRangeFx1", "myspanFx1", scaledRate, obj[0] + "/" + obj[1]);
+    }
+    return obj;
 }
 
 class TimbreBlocks {
@@ -401,11 +417,7 @@ class TimbreBlocks {
                 this._update(blockValue, vals[0], 0);
 
                 const rateVal = parseFloat(vals[1]);
-                const obj = rationalToFraction(rateVal > 0 ? 1 / rateVal : 1 / 16);
-                if (isPanelActive) {
-                    const scaledRate = rateVal > 0 ? 100 / rateVal : 100 / 16;
-                    syncSliderControl("myRangeFx1", "myspanFx1", scaledRate, obj[0] + "/" + obj[1]);
-                }
+                const obj = syncVibratoRateControl(vals[1], isPanelActive);
                 this.vibratoParams[1] = rateVal || 16;
                 this._update(blockValue, obj[1], 1);
                 this._update(blockValue, obj[0], 2);
@@ -686,22 +698,17 @@ class TimbreBlocks {
                 blockValue = this.vibratoEffect.length - 1;
             }
 
-            for (let i = 0; i < 2; i++) {
-                let displayVal;
-                if (i === 1) {
-                    const obj = oneHundredToFraction(this.vibratoParams[i]);
-                    displayVal = obj[0] + "/" + obj[1];
-                } else {
-                    displayVal = Math.round(parseFloat(this.vibratoParams[i]) * 100) / 100;
-                }
-                syncSliderControl(
-                    "myRangeFx" + i,
-                    "myspanFx" + i,
-                    parseFloat(this.vibratoParams[i]),
-                    displayVal
-                );
-                this._update(blockValue, this.vibratoParams[i], i);
-            }
+            syncSliderControl(
+                "myRangeFx0",
+                "myspanFx0",
+                parseFloat(this.vibratoParams[0]),
+                Math.round(parseFloat(this.vibratoParams[0]) * 100) / 100
+            );
+            this._update(blockValue, this.vibratoParams[0], 0);
+
+            const obj = syncVibratoRateControl(this.vibratoParams[1]);
+            this._update(blockValue, obj[1], 1);
+            this._update(blockValue, obj[0], 2);
         } else if (this.isActive["phaser"] === true) {
             docById("effectsButtonCell").style.backgroundColor = platformColor.selectorBackground;
             if (this.phaserEffect.length !== 1) {
