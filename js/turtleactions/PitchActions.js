@@ -88,6 +88,25 @@ function setupPitchActions(activity) {
             ? frequencyToPitch(note, activity.logo.synth.inTemperament).slice(0, 2)
             : noteToObj(note);
 
+    const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
+
+    /**
+     * Semitones that the accidentals of a note name add to its letter (C𝄪 → 2, E♭ → -1).
+     *
+     * @param {String} name - note name
+     * @returns {Number}
+     */
+    const accidentalOffset = name => {
+        let offset = 0;
+        for (const ch of String(name).slice(1)) {
+            if (ch === SHARP || ch === "#") offset += 1;
+            else if (ch === FLAT || ch === "b") offset -= 1;
+            else if (ch === "𝄪") offset += 2;
+            else if (ch === "𝄫") offset -= 2;
+        }
+        return offset;
+    };
+
     Singer.PitchActions = class {
         /**
          * Processes (and/or plays) a pitch.
@@ -328,7 +347,29 @@ function setupPitchActions(activity) {
             /** calculates changes in reference octave which occur a semitone before the reference key */
             const deltaOctave = Math.floor(number / modeLength);
             /** calculates changes in octave when crossing B */
-            const deltaSemi = isNegativeArg ? (semitones > ref ? 1 : 0) : semitones < ref ? 1 : 0;
+            // The octave number changes between B and C as written, so compare the letters of
+            // the note and the key note: C♭ in G♭ major is above G♭ (C♭5, the pitch of B4),
+            // and B♯ in C♯ major is below C♯5 (B♯4, the pitch of C5). Comparing the
+            // positions they sound at put both in the wrong octave. Notes on the same
+            // letter as the key note (C and C♯) compare by their accidentals. Note names
+            // that are not letters (custom temperaments) keep the position comparison.
+            const order = (a, b) => {
+                const letterA = LETTERS.indexOf(String(a).charAt(0).toUpperCase());
+                const letterB = LETTERS.indexOf(String(b).charAt(0).toUpperCase());
+                if (letterA === -1 || letterB === -1) {
+                    return null;
+                }
+                return letterA !== letterB
+                    ? letterA - letterB
+                    : accidentalOffset(a) - accidentalOffset(b);
+            };
+            // Compare with the tonic as the scale spells it: in 12 EDO a C♭ key
+            // other than major is built on B (C♭ chromatic runs B, C, D♭...).
+            const [tonic] = nthDegreeToPitch(tur.singer.keySignature, 1, edo);
+            const byLetter = order(note, tonic ?? obj[0]);
+            const below = byLetter === null ? semitones < ref : byLetter < 0;
+            const above = byLetter === null ? semitones > ref : byLetter > 0;
+            const deltaSemi = isNegativeArg ? (above ? 1 : 0) : below ? 1 : 0;
             const _octave =
                 (isNegativeArg ? -1 : 1) * (deltaOctave + deltaSemi) +
                 Math.floor(

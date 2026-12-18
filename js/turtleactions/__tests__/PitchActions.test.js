@@ -821,7 +821,18 @@ describe("Tests for Singer.PitchActions setup", () => {
             ["D major", [0, 1, 2, 3, 4, 5, 6, 7], "D4 E4 F#4 G4 A4 B4 C#5 D5"],
             ["F major", [0, 1, 2, 3, 4, 5, 6, 7], "F4 G4 A4 Bb4 C5 D5 E5 F5"],
             ["A minor", [0, 1, 2, 3, 4, 5, 6, 7], "A4 B4 C5 D5 E5 F5 G5 A5"],
-            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"]
+            ["A minor", [0, -1, -2, -7], "A4 G4 F4 A3"],
+            // The octave follows the letter as written: C♭5 is above B♭4 and B♯4 is
+            // below C♯5, although they sound at B4 and C5.
+            ["G♭ major", [0, 1, 2, 3, 4, 5, 6, 7], "Gb4 Ab4 Bb4 Cb5 Db5 Eb5 F5 Gb5"],
+            ["G♭ major", [0, -1, -2, -3, -4, -5, -7], "Gb4 F4 Eb4 Db4 Cb4 Bb3 Gb3"],
+            ["C♯ major", [0, 1, 2, 3, 4, 5, 6, 7], "C#4 D#4 E#4 F#4 G#4 A#4 B#4 C#5"],
+            ["C♯ major", [0, -1, -2, -7], "C#4 B#3 A#3 C#3"],
+            ["D♭ minor", [0, 2, 5, 6, 7], "Db4 Fb4 B𝄫4 Cb5 Db5"],
+            ["C♯ chromatic", [0, 10, 11, 12, -1], "C#4 B4 C5 C#5 C4"],
+            // In 12 EDO only C♭ major keeps its spelling; other C♭ keys are built on B.
+            ["C♭ chromatic", [0, 1, 2, 11, 12, -1], "B4 C5 Db5 Bb5 B5 Bb4"],
+            ["C♭ major", [0, 1, 6, 7, -1], "Cb4 Db4 Bb4 Cb5 Bb3"]
         ])("%s scale in octave 4, degrees %j, plays %s", (keySignature, degrees, expected) => {
             global.keySignatureToMode = musicUtils.keySignatureToMode;
             turtle.singer.keySignature = keySignature;
