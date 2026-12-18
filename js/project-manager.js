@@ -41,21 +41,44 @@
  * @param {object} tune - A tune from ABCJS.parseOnly().
  * @returns {boolean}
  */
-// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it on staff.clef.type.
+// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration.
 const _applyAbcPlus16Clefs = (tunebook, abcData) => {
     if (!Array.isArray(tunebook) || typeof abcData !== "string" || !abcData.includes("+16")) {
         return;
     }
-    const plus16Clef = abcData.match(/\b(?:clef=)?(treble|bass|alto|tenor|perc|none)\+16\b/i);
-    if (!plus16Clef) {
+    const stripped = abcData.replace(/%[^\n]*/g, "");
+    const decls = [];
+    const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)(\+16)?\b/gi;
+    let match;
+    while ((match = clefRe.exec(stripped)) !== null) {
+        decls.push({ baseType: match[1].toLowerCase(), plus16: Boolean(match[2]) });
+    }
+    if (!decls.some(d => d.plus16)) {
         return;
     }
-    const baseType = plus16Clef[1].toLowerCase();
+    let idx = 0;
+    const restoreClef = clef => {
+        if (!clef || typeof clef.type !== "string" || idx >= decls.length) {
+            return;
+        }
+        const decl = decls[idx];
+        if (clef.type === decl.baseType) {
+            if (decl.plus16) {
+                clef.type = `${decl.baseType}+16`;
+            }
+            idx += 1;
+        }
+    };
     for (const tune of tunebook) {
         for (const line of tune?.lines ?? []) {
             for (const staff of line?.staff ?? []) {
-                if (staff?.clef?.type === baseType) {
-                    staff.clef.type = `${baseType}+16`;
+                restoreClef(staff?.clef);
+                for (const voice of staff?.voices ?? []) {
+                    for (const el of voice ?? []) {
+                        if (el?.el_type === "clef") {
+                            restoreClef(el);
+                        }
+                    }
                 }
             }
         }
