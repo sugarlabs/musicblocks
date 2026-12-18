@@ -77,6 +77,10 @@ const SamplerUI = {
             // ToneBlocks sets this.timbreBlock before the sampler calls init(activity).
             const blockChanged = displayedBlock !== timbreBlock;
             displayedBlock = timbreBlock;
+            if (blockChanged) {
+                // Any file read still in flight belongs to the previous block.
+                this._latestSampleUpload = (this._latestSampleUpload || 0) + 1;
+            }
             this.timbreBlock = timbreBlock;
 
             if (this._windowOpen && this.widgetWindow) {
