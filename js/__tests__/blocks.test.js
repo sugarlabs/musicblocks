@@ -81,7 +81,14 @@ global.getTextWidth = jest.fn().mockReturnValue(100);
 
 // Mock Block dependency (we just modularized it, but we can mock for isolation)
 global.Block = jest.fn();
-global.ProtoBlock = jest.fn().mockImplementation(name => ({
+/**
+ * The ProtoBlock the tests build: a block with the arrays and the helpers that
+ * `Blocks` reaches for. Named so a test that installs its own mock can put this
+ * one back, rather than leaving later tests with a mock that returns {}.
+ * @param {string} name - The block name.
+ * @returns {object} The mocked block.
+ */
+const mockProtoBlock = name => ({
     name,
     defaults: [],
     staticLabels: [],
@@ -91,7 +98,8 @@ global.ProtoBlock = jest.fn().mockImplementation(name => ({
     twoArgBlock: jest.fn(),
     parameterBlock: jest.fn(),
     zeroArgBlock: jest.fn()
-}));
+});
+global.ProtoBlock = jest.fn().mockImplementation(mockProtoBlock);
 
 // Use the real ConnectionValidator so dock connection behavior stays accurate.
 global.ConnectionValidator = require("../connection-validator");
@@ -3091,7 +3099,10 @@ describe("Blocks Foundation", () => {
         });
 
         afterEach(() => {
-            global.ProtoBlock.mockReset();
+            // Put the shared mock back: resetting it would leave every later
+            // test with a ProtoBlock that returns {}, and newStorein2Block
+            // reads .defaults from it.
+            global.ProtoBlock.mockImplementation(mockProtoBlock);
         });
 
         it.each([4, 0])(
