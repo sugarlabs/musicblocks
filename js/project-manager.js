@@ -41,42 +41,60 @@
  * @param {object} tune - A tune from ABCJS.parseOnly().
  * @returns {boolean}
  */
-// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration.
+// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration and across lines.
 const _applyAbcPlus16Clefs = (tunebook, abcData) => {
     if (!Array.isArray(tunebook) || typeof abcData !== "string" || !abcData.includes("+16")) {
         return;
     }
-    const stripped = abcData.replace(/%[^\n]*/g, "");
+    const stripped = abcData.replace(/%[^\n]*/g, match => " ".repeat(match.length));
     const decls = [];
-    const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)(\+16)?\b/gi;
-    let match;
-    while ((match = clefRe.exec(stripped)) !== null) {
-        decls.push({ baseType: match[1].toLowerCase(), plus16: Boolean(match[2]) });
+    const fieldRe = /(?:^|\n)\s*[KV]:[^\n]*|\[[KV]:[^\]]*\]/g;
+    let fieldMatch;
+    while ((fieldMatch = fieldRe.exec(stripped)) !== null) {
+        const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
+        let clefMatch;
+        while ((clefMatch = clefRe.exec(fieldMatch[0])) !== null) {
+            decls.push({
+                pos: fieldMatch.index + clefMatch.index,
+                baseType: clefMatch[1].toLowerCase(),
+                plus16: clefMatch[2] === "+16"
+            });
+        }
     }
     if (!decls.some(d => d.plus16)) {
         return;
     }
-    let idx = 0;
-    const restoreClef = clef => {
-        if (!clef || typeof clef.type !== "string" || idx >= decls.length) {
-            return;
-        }
-        const decl = decls[idx];
-        if (clef.type === decl.baseType) {
-            if (decl.plus16) {
-                clef.type = `${decl.baseType}+16`;
-            }
-            idx += 1;
-        }
-    };
+    let declIdx = 0;
     for (const tune of tunebook) {
+        const activeByStaff = new Map();
         for (const line of tune?.lines ?? []) {
-            for (const staff of line?.staff ?? []) {
-                restoreClef(staff?.clef);
+            for (let s = 0; s < (line?.staff?.length ?? 0); s++) {
+                const staff = line.staff[s];
+                const firstNote = staff?.voices
+                    ?.flat()
+                    .find(el => typeof el?.startChar === "number");
+                const lineLimit = firstNote ? firstNote.startChar : Infinity;
+                while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
+                    activeByStaff.set(s, decls[declIdx]);
+                    declIdx += 1;
+                }
+                const active = activeByStaff.get(s);
+                if (active?.plus16 && staff?.clef?.type === active.baseType) {
+                    staff.clef.type = `${active.baseType}+16`;
+                }
                 for (const voice of staff?.voices ?? []) {
                     for (const el of voice ?? []) {
-                        if (el?.el_type === "clef") {
-                            restoreClef(el);
+                        if (el?.el_type === "clef" && typeof el.type === "string") {
+                            const elPos =
+                                typeof el.startChar === "number" ? el.startChar : Infinity;
+                            while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
+                                activeByStaff.set(s, decls[declIdx]);
+                                declIdx += 1;
+                            }
+                            const inlineActive = activeByStaff.get(s);
+                            if (inlineActive?.plus16 && el.type === inlineActive.baseType) {
+                                el.type = `${inlineActive.baseType}+16`;
+                            }
                         }
                     }
                 }
