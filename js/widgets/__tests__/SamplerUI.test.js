@@ -19,6 +19,7 @@
  */
 
 const SamplerUI = require("../SamplerUI.js");
+const SamplerFiles = require("../SamplerFiles.js");
 
 const METHODS = ["init"];
 const DEPS = { ICONSIZE: 32, SAMPLEWIDTH: 800, SAMPLEHEIGHT: 400 };
@@ -159,5 +160,74 @@ describe("SamplerUI init guard", () => {
         expect(widget._parseSamplePitch).toHaveBeenCalledTimes(1);
         expect(widget.getPitchName).toHaveBeenCalledTimes(1);
         expect(window.widgetWindows.windowFor).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("SamplerUI pending upload vs block switch", () => {
+    let widget;
+    let activity;
+    let readers;
+    let OriginalFileReader;
+
+    beforeEach(() => {
+        global._ = msg => msg;
+        global.announceToScreenReader = jest.fn();
+        global.platformColor = { textColor: "#000000" };
+        global.docById = id => (id === "wheelDivptm" ? document.createElement("div") : null);
+        global.docByClass = () => [];
+        window.widgetWindows = { windowFor: jest.fn(() => makeWidgetWindow()) };
+
+        readers = [];
+        OriginalFileReader = global.FileReader;
+        global.FileReader = class {
+            readAsDataURL() {
+                readers.push(this);
+            }
+        };
+
+        activity = { textMsg: jest.fn(), errorMsg: jest.fn() };
+        widget = makeInitializableWidget();
+        SamplerFiles.install.call(widget, undefined);
+        widget._addSample = jest.fn();
+    });
+
+    afterEach(() => {
+        global.FileReader = OriginalFileReader;
+        delete global._;
+        delete global.announceToScreenReader;
+        delete global.platformColor;
+        delete global.docById;
+        delete global.docByClass;
+        delete window.widgetWindows;
+    });
+
+    test("a pending upload is dropped when init switches to another block", () => {
+        widget.init(activity, 0);
+        widget.sampleName = "keep.wav";
+        widget.sampleData = "data:audio/wav;base64,S0VFUA==";
+
+        widget.handleFiles({ name: "pending.wav", type: "audio/wav" });
+        widget.init(activity, 1);
+
+        readers[0].result = "data:audio/wav;base64,UEVORElORw==";
+        readers[0].onload();
+
+        expect(widget.sampleName).toBe("keep.wav");
+        expect(widget.sampleData).toBe("data:audio/wav;base64,S0VFUA==");
+        expect(widget._addSample).not.toHaveBeenCalled();
+    });
+
+    test("a pending upload survives re-running init for the same block", () => {
+        widget.init(activity, 0);
+
+        widget.handleFiles({ name: "pending.wav", type: "audio/wav" });
+        widget.init(activity, 0);
+
+        readers[0].result = "data:audio/wav;base64,UEVORElORw==";
+        readers[0].onload();
+
+        expect(widget.sampleName).toBe("pending.wav");
+        expect(widget.sampleData).toBe("data:audio/wav;base64,UEVORElORw==");
+        expect(widget._addSample).toHaveBeenCalledTimes(1);
     });
 });
