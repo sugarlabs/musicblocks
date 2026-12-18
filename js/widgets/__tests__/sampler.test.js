@@ -1758,6 +1758,7 @@ describe("Sampler Widget", () => {
             await Promise.resolve();
 
             expect(trackStop).toHaveBeenCalledTimes(1);
+            expect(audioContext.close).toHaveBeenCalledTimes(1);
             expect(widget.isPitchDetectionRunning).toBe(false);
             expect(widget.pitchDetectionStream).toBeNull();
             expect(global.requestAnimationFrame).not.toHaveBeenCalled();
@@ -1769,15 +1770,20 @@ describe("Sampler Widget", () => {
             widget.activity = mockActivity;
             const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
 
-            const makeCtx = () => ({
-                sampleRate: 44100,
-                createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
-                createAnalyser: jest.fn(() => ({
-                    fftSize: 0,
-                    getFloatTimeDomainData: jest.fn()
-                })),
-                close: jest.fn().mockResolvedValue()
-            });
+            const createdContexts = [];
+            const makeCtx = () => {
+                const ctx = {
+                    sampleRate: 44100,
+                    createMediaStreamSource: jest.fn(() => ({ connect: jest.fn() })),
+                    createAnalyser: jest.fn(() => ({
+                        fftSize: 0,
+                        getFloatTimeDomainData: jest.fn()
+                    })),
+                    close: jest.fn().mockResolvedValue()
+                };
+                createdContexts.push(ctx);
+                return ctx;
+            };
             global.AudioContext = jest.fn(makeCtx);
             global.requestAnimationFrame = jest.fn(() => 1);
 
@@ -1800,19 +1806,31 @@ describe("Sampler Widget", () => {
             const startButton = document.getElementById("start");
             startButton.click();
             startButton.click();
+            startButton.click();
 
-            const stream2 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
-            deferred[1].resolve(stream2);
-            await Promise.resolve();
-            await Promise.resolve();
-
-            deferred[0].reject(new Error("late failure"));
+            const stream1 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[0].resolve(stream1);
             await Promise.resolve();
             await Promise.resolve();
 
+            const stream3 = { getTracks: jest.fn(() => [{ stop: jest.fn() }]) };
+            deferred[2].resolve(stream3);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            deferred[1].reject(new Error("late failure"));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(createdContexts[0].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[1].close).toHaveBeenCalledTimes(1);
+            expect(createdContexts[2].close).not.toHaveBeenCalled();
             expect(widget.isPitchDetectionRunning).toBe(true);
-            expect(widget.pitchDetectionStream).toBe(stream2);
+            expect(widget.pitchDetectionStream).toBe(stream3);
             expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+
+            widget.stopPitchDetection();
+            expect(createdContexts[2].close).toHaveBeenCalledTimes(1);
             errorSpy.mockRestore();
         });
 

@@ -153,8 +153,10 @@ const SamplerTuner = {
             };
         };
 
+        const closedAudioContexts = new WeakSet();
         const closeAudioContext = ctx => {
-            if (!ctx) return;
+            if (!ctx || closedAudioContexts.has(ctx) || ctx.state === "closed") return;
+            closedAudioContexts.add(ctx);
             ctx.close().catch(err => {
                 // Ignore errors if context is already closed
                 console.debug("AudioContext close error (may already be closed):", err);
