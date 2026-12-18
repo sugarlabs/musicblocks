@@ -878,6 +878,88 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
         });
+
+        test.each([
+            ["self-referencing block on child dock", [[0, "start", 0, 0, [null, 0]]]],
+            ["self-referencing block on parent dock", [[0, "start", 0, 0, [0, null]]]],
+            ["serialized self-referencing block", JSON.stringify([[0, "start", 0, 0, [null, 0]]])],
+            [
+                "self-referencing block followed by trailing legacy metadata",
+                [
+                    [0, "start", 0, 0, [null, 0]],
+                    [1, "_saved_font_scale", 0, 0, 1]
+                ]
+            ],
+            [
+                "two-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "note", 0, 0, [0, 0]]
+                ]
+            ],
+            [
+                "three-block circular connection",
+                [
+                    [0, "start", 0, 0, [null, 1]],
+                    [1, "repeat", 0, 0, [0, 2, null]],
+                    [2, "note", 0, 0, [1, 1]]
+                ]
+            ]
+        ])(
+            "_restoreCommit rejects %s before clearing workspace, SHA, or draft",
+            async (_label, cyclicPayload) => {
+                const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+                const toastSpy = jest.spyOn(gitDropdown, "_showToast");
+                const saveLocallySpy = jest.spyOn(gitDropdown, "onSaveLocally");
+
+                localStorage.setItem(gitDropdown._projectKey("mbGitCurrentSha"), "existing-sha");
+                localStorage.setItem(
+                    gitDropdown._projectKey("mbGitCurrentDraftId"),
+                    "existing-draft"
+                );
+
+                await gitDropdown._restoreCommit({
+                    sha: "cyclic-sha",
+                    message: "Cyclic Moment",
+                    projectData: cyclicPayload
+                });
+
+                expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+                expect(saveLocallySpy).not.toHaveBeenCalled();
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentSha"))).toBe(
+                    "existing-sha"
+                );
+                expect(localStorage.getItem(gitDropdown._projectKey("mbGitCurrentDraftId"))).toBe(
+                    "existing-draft"
+                );
+                expect(toastSpy).toHaveBeenCalledWith(
+                    "Could not travel back to that version. Try again.",
+                    "error"
+                );
+                toastSpy.mockRestore();
+                saveLocallySpy.mockRestore();
+                errorSpy.mockRestore();
+            }
+        );
+
+        test("_restoreCommit still restores valid parent-child block trees", async () => {
+            const treeProjectData = [
+                [0, "start", 0, 0, [null, 1]],
+                [1, "note", 0, 0, [0, 2]],
+                [2, "number", 0, 0, [1, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "valid-tree-sha",
+                message: "Valid Tree",
+                projectData: treeProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(treeProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("valid-tree-sha");
+        });
     });
 
     test("does not restore a different draft with the same message", async () => {
@@ -902,7 +984,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     test("restores the exact SHA when commit messages are identical", async () => {
-        const projectData = [["correct-block"]];
+        const projectData = [[0, "start", 0, 0, [null, null]]];
 
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
@@ -910,7 +992,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 {
                     sha: "wrong-sha",
                     message: "Test",
-                    projectData: [["wrong-block"]]
+                    projectData: [[0, "note", 0, 0, [null, null]]]
                 },
                 {
                     sha: "target-sha",
@@ -929,11 +1011,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     });
 
     test("restores the matching offline draft when messages are identical", async () => {
-        const projectData = [["correct-block"]];
+        const projectData = [[0, "start", 0, 0, [null, null]]];
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
             data: [
-                { draftId: "other", message: "Test", projectData: [["wrong-block"]] },
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                },
                 { draftId: "target", message: "Test", projectData }
             ]
         });
@@ -948,7 +1034,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     test("keeps the project intact when the requested offline draft is missing", async () => {
         jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(true);
         jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValue({
-            data: [{ draftId: "other", message: "Test", projectData: [["wrong-block"]] }]
+            data: [
+                {
+                    draftId: "other",
+                    message: "Test",
+                    projectData: [[0, "note", 0, 0, [null, null]]]
+                }
+            ]
         });
 
         await gitDropdown._restoreCommit({ draftId: "target", message: "Test" });
