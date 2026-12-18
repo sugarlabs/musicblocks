@@ -171,11 +171,12 @@ var _respellInEdo = (keySignature, edoNames, idx) => {
     const stacked = name =>
         name.replaceAll(DOUBLESHARP, SHARP + SHARP).replaceAll(DOUBLEFLAT, FLAT + FLAT);
     const spelled = buildScale(keySignature, 12)[0].map(stacked);
-    // A table with no C♭ or F♭ (21 EDO) names that slot B♯ or E♯, as buildScale does for
-    // a C♭ tonic. Without this, every key with a C♭ or F♭ in it fell back to the stretched
-    // pattern: G♭ major played G♭ A B C under 1/4-comma meantone.
+    // The 21-note table has no C♭ or F♭ and names that slot B♯ or E♯, as buildScale does
+    // for a C♭ tonic. Without this, every key with a C♭ or F♭ in it fell back to the
+    // stretched pattern: G♭ major played G♭ A B C under 1/4-comma meantone. Other tables
+    // without them place B♯ and E♯ elsewhere, so they are left alone.
     const slotOf = name =>
-        edoNames.includes(name)
+        edoNames.length !== 21 || edoNames.includes(name)
             ? name
             : ({ ["C" + FLAT]: "B" + SHARP, ["F" + FLAT]: "E" + SHARP }[name] ?? name);
     const scale = [edoNames[idx]];

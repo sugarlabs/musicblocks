@@ -2981,6 +2981,14 @@ describe("buildScale with explicit EDO", () => {
         }
     });
 
+    it("leaves C♭ and F♭ keys in other tables without them as they were", () => {
+        // 18 to 28 EDO also have no C♭ or F♭, but B♯ and E♯ are not their slots there.
+        expect(buildScale("F♭ lydian", 19)[0]).toEqual("E♯ G♭ A♭ B B♯ D♭ E♭ E♯".split(" "));
+        expect(buildScale("E♭ hungarian", 19)[0]).toEqual("E♭ F G♭ A♯ B♭ B♯ D E♭".split(" "));
+        expect(buildScale("D♭ major blues", 22)[0]).toEqual("D♭ E♭ E♯ F A♭ B D♭".split(" "));
+        expect(buildScale("A♭ harmonic major", 18)[0]).toEqual("A♭ B♭ C♯ D E E♯ G♯ A♭".split(" "));
+    });
+
     it("spells keys with C♭ or F♭ by letter in 21-EDO, whose table has neither", () => {
         // G♭ major played G♭ A B C D♭ E♭ F under 1/4-comma meantone, and E♭ minor
         // E♭ F♯ G♭ A B C D: with no C♭ in the table the respelling gave up. The table
