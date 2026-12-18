@@ -491,6 +491,38 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
+        test.each(["equalEdit", "ratioEdit"])("%s stops if the wheel loses its panel", edit => {
+            TemperamentUI[edit](mockTW);
+            const panel = document.getElementById("userEdit");
+            const createWheel = TemperamentUI.createMainWheel;
+            const render = jest
+                .spyOn(TemperamentUI, "createMainWheel")
+                .mockImplementationOnce((...args) => {
+                    createWheel(...args);
+                    panel.remove();
+                });
+            try {
+                document.getElementById("preview").click();
+                expect(render).toHaveBeenCalled();
+                expect(panel.querySelector("#divAppend")).toBeNull();
+                expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            } finally {
+                render.mockRestore();
+            }
+        });
+
+        test("an unavailable action bar stops preview before callbacks are installed", () => {
+            TemperamentUI.equalEdit(mockTW);
+            global.docById = id => (id === "divAppend" ? null : document.getElementById(id));
+            mockTW.performEqualEdit({ target: { textContent: "preview" } });
+
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(document.getElementById("done_").onclick).toBeNull();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
         test.each(["frequencySlider", "frequencydiv"])(
             "ignores a slider update without %s",
             missing => {

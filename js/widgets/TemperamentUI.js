@@ -147,11 +147,11 @@ const _createDoneButton = (container, marginLeft) => {
  * @param {number} pitchNumber - Total pitch count to render.
  * @param {Function} addButtonsFn - Callback to render preview/done buttons.
  * @param {string} previewMarginLeft - Margin offset for preview button.
- * @returns {void}
+ * @returns {boolean} Whether both buttons are available for preview callbacks.
  */
 const _mountPreviewWheel = (tw, pitchNumber, addButtonsFn, previewMarginLeft) => {
     const panel = docById("userEdit");
-    if (!panel) return;
+    if (!panel) return false;
     panel.textContent = "";
     const wheelDiv2 = document.createElement("div");
     wheelDiv2.id = "wheelDiv2";
@@ -159,10 +159,16 @@ const _mountPreviewWheel = (tw, pitchNumber, addButtonsFn, previewMarginLeft) =>
     panel.appendChild(wheelDiv2);
     TemperamentUI.createMainWheel(tw, tw.tempRatios, pitchNumber);
     _paintPreviewWheelColors(tw.notesCircle, pitchNumber);
+    if (!wheelDiv2.isConnected) return false;
+
     panel.style.paddingLeft = "0px";
     addButtonsFn(true);
-    docById("divAppend").style.marginTop = wheelDiv2.style.height;
-    docById("preview").style.marginLeft = previewMarginLeft;
+    const actions = docById("divAppend");
+    const back = docById("preview");
+    if (!actions || !back || !docById("done_")) return false;
+    actions.style.marginTop = wheelDiv2.style.height;
+    back.style.marginLeft = previewMarginLeft;
+    return true;
 };
 
 /**
@@ -837,7 +843,7 @@ const TemperamentUI = {
             if (event.target.textContent === _("done")) {
                 _commitEqualEdit(tw, pitchNumber, compareRatios, editType, editDivisions);
             } else if (event.target.textContent === _("preview")) {
-                _mountPreviewWheel(tw, pitchNumber, addDivision, "80px");
+                if (!_mountPreviewWheel(tw, pitchNumber, addDivision, "80px")) return;
 
                 const ratios = tw.tempRatios.slice();
                 const freq = tw.frequencies[0];
@@ -1002,7 +1008,7 @@ const TemperamentUI = {
                 tw.checkTemperament(compareRatios);
                 tw._visualizerView();
             } else if (event.target.textContent === _("preview")) {
-                _mountPreviewWheel(tw, pitchNumber, addButtons, "100px");
+                if (!_mountPreviewWheel(tw, pitchNumber, addButtons, "100px")) return;
 
                 const ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
