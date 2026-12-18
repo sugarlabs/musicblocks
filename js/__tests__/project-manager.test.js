@@ -369,6 +369,40 @@ describe("showContents", () => {
 
         document.getElementById.mockRestore();
     });
+
+    it("cancels pending splash timeout and interval via stopSplashLoadingText", () => {
+        const stopSpy = jest.fn();
+        window.stopSplashLoadingText = stopSpy;
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        expect(() => pm.showContents()).not.toThrow();
+        expect(stopSpy).toHaveBeenCalledTimes(1);
+
+        delete window.stopSplashLoadingText;
+        document.getElementById.mockRestore();
+    });
+
+    it("clears fallback timer globals when stopSplashLoadingText is absent", () => {
+        delete window.stopSplashLoadingText;
+        const timeoutSpy = jest.fn();
+        const intervalSpy = jest.fn();
+        window.splashTimeoutId = setTimeout(timeoutSpy, 3000);
+        window.intervalId = setInterval(intervalSpy, 1500);
+        jest.spyOn(document, "getElementById").mockReturnValue(null);
+
+        const pm = new ProjectManager(makeActivity());
+        pm.showContents();
+
+        expect(window.splashTimeoutId).toBeUndefined();
+        expect(window.intervalId).toBeUndefined();
+
+        jest.advanceTimersByTime(10000);
+        expect(timeoutSpy).not.toHaveBeenCalled();
+        expect(intervalSpy).not.toHaveBeenCalled();
+
+        document.getElementById.mockRestore();
+    });
 });
 
 // ---------------------------------------------------------------------------
