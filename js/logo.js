@@ -1112,6 +1112,20 @@ class Logo {
         return `_${cleanPrefix}_${blkPart}_${_nextListenerId}`;
     }
 
+    static dispatchClampSignals(signals, stage) {
+        // Recursive Duplicate calls share an end block. Each visit ends one call.
+        let finishedDuplicate = false;
+        while (signals.length > 0) {
+            const signal = signals[signals.length - 1];
+            if (typeof signal === "string" && signal.startsWith("_duplicate_")) {
+                if (finishedDuplicate) break;
+                finishedDuplicate = true;
+            }
+            signals.pop();
+            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+        }
+    }
+
     /**
      * Instance wrapper for {@link Logo.constructListenerName}.
      *
@@ -3115,13 +3129,7 @@ class Logo {
             // Is the block in a queued clamp?
             if (blk !== logo._ignoringBlock) {
                 if (blk in tur.endOfClampSignals) {
-                    while (tur.endOfClampSignals[blk].length > 0) {
-                        const signal = tur.endOfClampSignals[blk].pop();
-                        // eslint-disable-next-line eqeqeq
-                        if (signal != null) {
-                            logo.stage.dispatchEvent(signal);
-                        }
-                    }
+                    Logo.dispatchClampSignals(tur.endOfClampSignals[blk], logo.stage);
                 }
             }
 

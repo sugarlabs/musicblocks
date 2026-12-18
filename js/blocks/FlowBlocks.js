@@ -181,7 +181,7 @@ function setupFlowBlocks(activity) {
                 tur.singer.duplicateFactor *= factor;
 
                 // Queue each block in the clamp
-                const listenerName = "_duplicate_" + turtle + "_" + blk;
+                const listenerName = logo.constructListenerName("duplicate", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 // Function to look for other turtles in the connection store
@@ -198,12 +198,15 @@ function setupFlowBlocks(activity) {
                     return null;
                 };
 
+                const wasInDuplicate = tur.singer.inDuplicate;
+                const reentry = Boolean(logo.connectionStore[turtle][blk]?.length);
                 tur.singer.inDuplicate = true;
 
                 // Listener function for handling the end of duplication
                 const __listener = event => {
-                    tur.singer.inDuplicate = false;
+                    tur.singer.inDuplicate = wasInDuplicate;
                     tur.singer.duplicateFactor /= factor;
+                    if (reentry) return;
 
                     logo.connectionStoreLock = true;
                     try {
@@ -231,19 +234,18 @@ function setupFlowBlocks(activity) {
                 logo.connectionStoreLock = true;
 
                 try {
-                    // Check to see if another turtle has already disconnected these blocks
-                    const otherTurtle = __lookForOtherTurtles(blk, turtle);
-                    if (otherTurtle !== null && otherTurtle !== undefined) {
-                        // Copy the connections and queue the blocks
-                        logo.connectionStore[turtle][blk] = [];
-                        const otherStore = logo.connectionStore[otherTurtle][blk];
-                        const otherLength = otherStore.length;
+                    // Reuse the outer call's links until its listener restores them.
+                    const source = reentry ? turtle : __lookForOtherTurtles(blk, turtle);
+                    if (source !== null) {
+                        if (!reentry) {
+                            logo.connectionStore[turtle][blk] = logo.connectionStore[source][
+                                blk
+                            ].map(link => link.slice());
+                        }
+                        const links = logo.connectionStore[turtle][blk];
                         const blockList = activity.blocks.blockList;
-                        for (let i = otherLength; i > 0; i--) {
-                            const otherItem = otherStore[i - 1];
-                            const obj = [otherItem[0], otherItem[1], otherItem[2]];
-                            logo.connectionStore[turtle][blk].push(obj);
-                            let child = obj[0];
+                        for (let i = links.length - 1; i >= 0; i--) {
+                            let child = links[i][0];
                             const childBlk = blockList[child];
                             if (childBlk.name === "hidden") {
                                 child = childBlk.connections[0];
