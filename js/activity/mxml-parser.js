@@ -2268,7 +2268,13 @@ const setupActivityMxmlParser = activityInstance => {
         const doc = new DOMParser().parseFromString(xmlText, "application/xml");
         const parserError = doc.querySelector("parsererror");
         if (parserError) {
-            this.errorMsg(_("Could not parse the MusicXML file:") + " " + parserError.textContent);
+            // TRANS: %s is the parser's own error detail, which is shown as is.
+            this.errorMsg(
+                _("Could not parse the MusicXML file: %s").replace(
+                    /%s/g,
+                    () => parserError.textContent
+                )
+            );
             return null;
         }
 
