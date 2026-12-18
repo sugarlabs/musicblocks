@@ -934,6 +934,7 @@ describe("TemperamentUI module", () => {
         });
 
         test.each(["done", "preview"])("ratio edit commits the same tuning via %s", action => {
+            mockTW.typeOfEdit = "equal";
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             TemperamentUI.ratioEdit(mockTW);
@@ -944,9 +945,11 @@ describe("TemperamentUI module", () => {
             if (action === "preview") {
                 expect(mockTW.ratios).toEqual([1, 2]);
                 document.getElementById("done_").onclick();
+                expect(mockTW.NEqTempPitchNumber).toBeNull();
                 expect(mockTW.NEqTempHzs).toEqual([]);
             }
 
+            expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.ratios).toEqual([1, 1.5, 2]);
             expect(mockTW.ratios).not.toBe(mockTW.tempRatios);
             expect(mockTW.pitchNumber).toBe(3);
@@ -955,30 +958,29 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
         });
 
-        test("ratioEdit handles preview and preview callbacks", () => {
-            const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
-            const spyRatioEdit = jest.spyOn(TemperamentUI, "ratioEdit");
+        test("Back clears the ratio preview and reopens the form without committing", () => {
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
+            mockTW.pitchNumber = 2;
             TemperamentUI.ratioEdit(mockTW);
             document.getElementById("ratioIn").value = "3";
             document.getElementById("ratioOut").value = "2";
-            document.getElementById("recursion").value = "1";
+            document.getElementById("preview").click();
 
-            const divAppend = document.getElementById("divAppend");
-            divAppend.onclick({ target: { textContent: "preview" } });
-            expect(spyMainWheel).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBe(mockTW.tempRatios.length);
+            const back = document.getElementById("preview");
+            expect(back.textContent).toBe("back");
+            expect(mockTW.NEqTempPitchNumber).toBe(3);
+            expect(mockTW.NEqTempHzs).toEqual(["440.00", "660.00", "880.00"]);
+            back.click();
 
-            document.getElementById("done_").onclick();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            expect(document.getElementById("preview").textContent).toBe("preview");
             expect(mockTW.NEqTempPitchNumber).toBeNull();
-            expect(mockTW._visualizerView).toHaveBeenCalled();
-
-            mockTW.NEqTempPitchNumber = 4;
-            document.getElementById("preview").onclick();
-            expect(spyRatioEdit).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBeNull();
-
-            spyMainWheel.mockRestore();
-            spyRatioEdit.mockRestore();
+            expect(mockTW.NEqTempHzs).toEqual([]);
+            expect(mockTW.ratios).toEqual([1, 2]);
+            expect(mockTW.frequencies).toEqual([440, 880]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
     });
 
