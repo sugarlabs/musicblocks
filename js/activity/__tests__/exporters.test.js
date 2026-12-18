@@ -653,6 +653,97 @@ describe("printBlockSVG", () => {
         expect(result).toContain('height="380"');
     });
 
+    test("includes negatively positioned blocks in export bounds", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const block = makeBlock({ x: -40, y: -20, width: 100, height: 60 });
+
+        const activity = makeActivity([block], {
+            blockArt: { 0: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        // Negative origin is shifted into view.
+        expect(result).toContain('width="100"');
+        expect(result).toContain('height="60"');
+        expect(decoded).toContain('transform="translate(0, 0)"');
+    });
+
+    test("uses independent offsets for negative x and y across visible blocks", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const blocks = [
+            makeBlock({ x: 20, y: -30, width: 80, height: 40 }),
+            makeBlock({ x: -50, y: 40, width: 60, height: 20 })
+        ];
+
+        const activity = makeActivity(blocks, {
+            blockArt: { 0: blockSVG, 1: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        expect(result).toContain('width="150"');
+        expect(result).toContain('height="90"');
+        expect(decoded).toContain('transform="translate(70, 0)"');
+        expect(decoded).toContain('transform="translate(0, 70)"');
+    });
+
+    test("ignored negatively positioned blocks do not affect export bounds", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="50" height="30"/></svg>';
+
+        const ignored = makeBlock({
+            x: -200,
+            y: -200,
+            width: 50,
+            height: 50,
+            ignore: jest.fn(() => true)
+        });
+        const visible = makeBlock({ x: 10, y: 20, width: 100, height: 60 });
+
+        const activity = makeActivity([ignored, visible], {
+            blockArt: { 0: blockSVG, 1: blockSVG }
+        });
+
+        const result = printBlockSVG(activity);
+        const decoded = decodeURIComponent(result);
+
+        expect(result).toContain('width="110"');
+        expect(result).toContain('height="80"');
+        expect(decoded).toContain('transform="translate(10, 20)"');
+        expect(decoded).not.toContain('transform="translate(210, 220)"');
+    });
+
+    test("applies offsets to collapsible controls and start-block turtle art", () => {
+        const blockSVG =
+            '<svg xmlns="http://www.w3.org/2000/svg"><rect width="100" height="50"/></svg>';
+
+        const start = makeBlock({
+            name: "start",
+            x: -30,
+            y: -25,
+            width: 100,
+            height: 50,
+            isCollapsible: jest.fn(() => true)
+        });
+
+        const activity = makeActivity([start], {
+            blockArt: { 0: blockSVG }
+        });
+
+        const decoded = decodeURIComponent(printBlockSVG(activity));
+
+        expect(decoded).toContain('transform="translate(0, 0)"');
+        expect(decoded).toContain('transform="translate(0, 12) scale(0.5 0.5)"');
+        expect(decoded).toContain('transform="translate(110, 12) scale(0.4 0.4)"');
+    });
+
     test("returns SVG with zero dimensions when all blocks are ignored", () => {
         const block = makeBlock({
             ignore: jest.fn(() => true)
