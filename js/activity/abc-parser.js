@@ -432,23 +432,29 @@ function _meterOf(staff) {
  * The pickup a voice starts with: a first bar shorter than the meter's, with more music
  * after it. abcjs has tune.getPickupLength(), but it reads the bar length its own way, so
  * this measures against the same meter the voice's meter block is built from.
- * @param {Array} voice - the voice's elements on its first line
+ * @param {Array} voice - the voice's elements, across all its lines
  * @param {{num: number, den: number}} meter - the voice's meter
- * @param {boolean} moreLines - whether the voice goes on past this line
  * @returns {?Array<number>} the pickup as [numerator, denominator], or null if the first
  *   bar is full, there is no bar line to end it, or nothing follows it
  */
-function _pickupOf(voice, meter, moreLines) {
-    const barLength = meter.num / meter.den;
+function _pickupOf(voice, meter) {
+    let barLength = meter.num / meter.den;
     let length = 0;
     let tupletMultiplier = 1;
-    const takesTime = element => element.duration && element.rest?.type !== "spacer";
+    // Only notes and rests take time. A tempo element carries a duration too.
+    const takesTime = element =>
+        element.el_type === "note" && element.duration && element.rest?.type !== "spacer";
     for (const [index, element] of voice.entries()) {
+        // A meter set before the first note is the meter of the first bar.
+        if (element.el_type === "meter" && length <= 1e-8) {
+            const opening = _meterOf({ meter: element });
+            barLength = opening.num / opening.den;
+        }
         if (element.el_type === "bar") {
             // A bar line before any note, such as an opening |:, doesn't end the first bar.
             if (length <= 1e-8) continue;
             // A tune that is one short bar has no full bar for a pickup to lead into.
-            const followed = moreLines || voice.slice(index + 1).some(takesTime);
+            const followed = voice.slice(index + 1).some(takesTime);
             const short = barLength - length > 1e-8;
             return short && followed ? toFraction(length) : null;
         }
@@ -953,8 +959,10 @@ const setupActivityAbcParser = activityInstance => {
         _shareTempoChanges(organizedStaffs);
         Object.keys(organizedStaffs).forEach(staffIdx => {
             const staffVoices = new Map();
-            const lines = organizedStaffs[staffIdx].arrangedBlocks ?? [];
-            lines.forEach((staff, lineIndex) => {
+            const lines = organizedStaffs[staffIdx].arrangedBlocks;
+            // A voice's first bar can run on to its next line, so read it across them all.
+            const voiceAcrossLines = voiceIdx => lines.flatMap(line => line.voices[voiceIdx] ?? []);
+            lines.forEach(staff => {
                 staff.voices.forEach((voice, voiceIdx) => {
                     if (!staffVoices.has(voiceIdx)) {
                         voiceNumber += 1;
@@ -966,7 +974,7 @@ const setupActivityAbcParser = activityInstance => {
                             instruction,
                             voiceNumber,
                             tempo,
-                            _pickupOf(voice, staffMeter, lineIndex < lines.length - 1)
+                            _pickupOf(voiceAcrossLines(voiceIdx), staffMeter)
                         );
                         staffVoices.set(voiceIdx, {
                             voiceNumber,
