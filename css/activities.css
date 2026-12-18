@@ -3995,6 +3995,24 @@ body.highcontrast .codemap-node.codemap-node-recursive.codemap-node-selected .co
     }
 }
 
+@keyframes helpTourHighlightPulseHighContrast {
+    0%,
+    100% {
+        box-shadow:
+            inset 0 0 0 3px #ffff00,
+            0 0 0 3px rgba(255, 255, 0, 0.55),
+            0 0 14px rgba(255, 255, 0, 0.75);
+    }
+    50% {
+        box-shadow:
+            inset 0 0 0 3px #ffff99,
+            0 0 0 6px rgba(255, 255, 0, 0.3),
+            0 0 20px rgba(255, 255, 0, 0.9);
+    }
+}
+
+#toolbars .help-tour-highlighted,
+#aux-toolbar .help-tour-highlighted,
 .help-tour-highlighted {
     outline: 3px solid #fbbf24 !important;
     outline-offset: -2px !important;
@@ -4003,18 +4021,23 @@ body.highcontrast .codemap-node.codemap-node-recursive.codemap-node-selected .co
     box-shadow:
         inset 0 0 0 3px #fbbf24,
         0 0 0 3px rgba(251, 191, 36, 0.55),
-        0 0 14px rgba(251, 191, 36, 0.75) !important;
+        0 0 14px rgba(251, 191, 36, 0.75);
     animation: helpTourHighlightPulse 1.6s ease-in-out infinite;
 }
 
+body.highcontrast #toolbars .help-tour-highlighted,
+body.highcontrast #aux-toolbar .help-tour-highlighted,
 body.highcontrast .help-tour-highlighted {
     outline-color: #ffff00 !important;
     box-shadow:
         inset 0 0 0 3px #ffff00,
-        0 0 0 4px rgba(255, 255, 0, 0.55) !important;
+        0 0 0 4px rgba(255, 255, 0, 0.55);
+    animation-name: helpTourHighlightPulseHighContrast;
 }
 
 @media (prefers-reduced-motion: reduce) {
+    #toolbars .help-tour-highlighted,
+    #aux-toolbar .help-tour-highlighted,
     .help-tour-highlighted {
         animation: none;
     }

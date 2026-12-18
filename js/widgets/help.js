@@ -48,6 +48,14 @@ class HelpWidget {
         this._standaloneBlockHelp = false;
         this._highlightedElement = null;
         this._tourOpenedAux = false;
+        this._togglingAuxFromTour = false;
+        this._auxToggleBtn = null;
+        this._onManualAuxToggle = () => {
+            if (!this._togglingAuxFromTour) {
+                this._tourOpenedAux = false;
+                this._detachAuxListener();
+            }
+        };
         this._mobileBoundsActive = false;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help", false);
@@ -684,7 +692,7 @@ class HelpWidget {
         }
 
         helpBody.append(bodyFragment);
-        this._highlightTourTarget(title);
+        this._highlightTourTarget(title, HELPCONTENT[page][1]);
 
         this.widgetWindow.takeFocus();
     }
@@ -929,12 +937,25 @@ class HelpWidget {
      * Resolves the UI control corresponding to a Take a Tour slide title.
      * @private
      * @param {string} title
+     * @param {string} [description]
      * @returns {HTMLElement|null}
      */
-    _resolveTourTarget(title) {
+    _resolveTourTarget(title, description) {
         const byId = id => this._byId(id);
         const activity = this.activity;
         const turtles = activity && activity.turtles;
+        const saveSelector = () =>
+            this._pickVisibleElement(byId("saveButton"), byId("saveButtonAdvanced"));
+
+        // Some locales (e.g. French "Enregistrer", Thai) translate Record and Save identically.
+        if (
+            title === _("Record") &&
+            title === _("Save") &&
+            description &&
+            description !== _("Record your project as video.")
+        ) {
+            return saveSelector();
+        }
 
         switch (title) {
             case _("Play"):
@@ -951,7 +972,7 @@ class HelpWidget {
                 return byId("load");
             case _("Save"):
             case _("Save project"):
-                return this._pickVisibleElement(byId("saveButton"), byId("saveButtonAdvanced"));
+                return saveSelector();
             case _("Load samples from server"):
                 return this._pickVisibleElement(byId("planetIcon"), byId("planetIconDisabled"));
             case _("Expand/collapse option toolbar"):
@@ -1013,6 +1034,33 @@ class HelpWidget {
     }
 
     /**
+     * Detaches the manual-click listener from #toggleAuxBtn if attached.
+     * @private
+     * @returns {void}
+     */
+    _detachAuxListener() {
+        if (this._auxToggleBtn) {
+            this._auxToggleBtn.removeEventListener("click", this._onManualAuxToggle);
+            this._auxToggleBtn = null;
+        }
+    }
+
+    /**
+     * Returns true if the Set Pitch Preview panel or its wheel is currently open,
+     * so closing the tour does not abort an in-progress pitch-preview selection.
+     * @private
+     * @returns {boolean}
+     */
+    _isPitchPreviewOpen() {
+        const chooseKeyDiv = this._byId("chooseKeyDiv");
+        const movable = this._byId("movable");
+        return (
+            (chooseKeyDiv && chooseKeyDiv.style.display === "block") ||
+            (movable && movable.style.display === "block")
+        );
+    }
+
+    /**
      * Toggles the auxiliary toolbar without stealing keyboard focus or leaving
      * a focus ring on #toggleAuxBtn.
      * @private
@@ -1021,7 +1069,12 @@ class HelpWidget {
      */
     _toggleAuxToolbarSilently(toggleAuxBtn) {
         const previousActive = document.activeElement;
-        toggleAuxBtn.click();
+        this._togglingAuxFromTour = true;
+        try {
+            toggleAuxBtn.click();
+        } finally {
+            this._togglingAuxFromTour = false;
+        }
         toggleAuxBtn.classList.remove("toolbar-btn-focused");
         if (
             previousActive &&
@@ -1049,6 +1102,7 @@ class HelpWidget {
             const auxToolbar = this._byId("aux-toolbar");
             const toggleAuxBtn = this._byId("toggleAuxBtn");
             if (
+                !this._isPitchPreviewOpen() &&
                 auxToolbar &&
                 auxToolbar.style.display === "block" &&
                 toggleAuxBtn &&
@@ -1057,6 +1111,7 @@ class HelpWidget {
                 this._toggleAuxToolbarSilently(toggleAuxBtn);
             }
             this._tourOpenedAux = false;
+            this._detachAuxListener();
         }
     }
 
@@ -1065,10 +1120,11 @@ class HelpWidget {
      * Automatically expands the auxiliary toolbar while viewing controls inside it.
      * @private
      * @param {string} title
+     * @param {string} [description]
      * @returns {void}
      */
-    _highlightTourTarget(title) {
-        const target = this._resolveTourTarget(title);
+    _highlightTourTarget(title, description) {
+        const target = this._resolveTourTarget(title, description);
         const auxToolbar = this._byId("aux-toolbar");
         const needsAuxToolbar = !!(target && auxToolbar && auxToolbar.contains(target));
 
@@ -1080,6 +1136,9 @@ class HelpWidget {
             if (toggleAuxBtn && typeof toggleAuxBtn.click === "function") {
                 this._toggleAuxToolbarSilently(toggleAuxBtn);
                 this._tourOpenedAux = true;
+                this._detachAuxListener();
+                toggleAuxBtn.addEventListener("click", this._onManualAuxToggle);
+                this._auxToggleBtn = toggleAuxBtn;
             }
         }
 

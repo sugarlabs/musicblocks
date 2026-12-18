@@ -1934,6 +1934,87 @@ describe("Take a tour element highlighting", () => {
         help._prepareBlockList();
         expect(play.classList.contains("help-tour-highlighted")).toBe(false);
     });
+
+    test("handles missing Save candidates and missing toggleAuxBtn safely", () => {
+        const { play, saveBeg, saveAdv, toggleAuxBtn, auxToolbar } = setupTourDOM();
+        saveBeg.remove();
+        saveAdv.remove();
+        toggleAuxBtn.remove();
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        help._showPage(1); // Play highlighted
+        expect(play.classList.contains("help-tour-highlighted")).toBe(true);
+
+        help._showPage(2); // Save missing -> previous highlight cleared
+        expect(play.classList.contains("help-tour-highlighted")).toBe(false);
+
+        help._showPage(3); // Aux slide with no toggleAuxBtn -> auxToolbar stays hidden
+        expect(auxToolbar.style.display).toBe("none");
+    });
+
+    test("relinquishes aux-toolbar ownership on manual toggle or open pitch preview", () => {
+        const { toggleAuxBtn, auxToolbar } = setupTourDOM();
+        const chooseKeyDiv = document.createElement("div");
+        chooseKeyDiv.id = "chooseKeyDiv";
+        chooseKeyDiv.style.display = "none";
+        document.body.appendChild(chooseKeyDiv);
+
+        const activity = createMockActivity();
+        const help = new HelpWidget(activity, false);
+        jest.runAllTimers();
+
+        // Manual close and reopen transfers ownership back to user
+        help._showPage(3); // opens auxToolbar
+        expect(auxToolbar.style.display).toBe("block");
+        toggleAuxBtn.click(); // user closes
+        toggleAuxBtn.click(); // user reopens
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("block");
+
+        // Re-test Set Pitch Preview open: closing Help keeps auxToolbar and panel intact
+        auxToolbar.style.display = "none";
+        const help2 = new HelpWidget(activity, false);
+        jest.runAllTimers();
+        help2._showPage(3);
+        expect(auxToolbar.style.display).toBe("block");
+        chooseKeyDiv.style.display = "block";
+        mockWidgetWindow.onclose();
+        expect(auxToolbar.style.display).toBe("block");
+    });
+
+    test("disambiguates Save from Record when translations collide", () => {
+        const originalTranslate = global._;
+        global._ = str => (str === "Record" || str === "Save" ? "Enregistrer" : str);
+        try {
+            const { saveAdv } = setupTourDOM();
+            const recordBtn = document.createElement("a");
+            recordBtn.id = "record";
+            document.body.appendChild(recordBtn);
+
+            global.HELPCONTENT = [
+                ["Welcome to Music Blocks", "Welcome", "images/welcome.svg"],
+                ["Enregistrer", "Record your project as video.", "images/rec.svg"],
+                ["Enregistrer", "Save project: Save your project to a file.", "images/save.svg"]
+            ];
+
+            const activity = createMockActivity();
+            const help = new HelpWidget(activity, false);
+            jest.runAllTimers();
+
+            help._showPage(1);
+            expect(recordBtn.classList.contains("help-tour-highlighted")).toBe(true);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(false);
+
+            help._showPage(2);
+            expect(recordBtn.classList.contains("help-tour-highlighted")).toBe(false);
+            expect(saveAdv.classList.contains("help-tour-highlighted")).toBe(true);
+        } finally {
+            global._ = originalTranslate;
+        }
+    });
 });
 
 describe("tour card and arrow stylesheet layout (#5083)", () => {
