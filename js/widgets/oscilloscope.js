@@ -361,6 +361,11 @@ class Oscilloscope {
         // Render the current frame
         this._renderFrame();
 
+        // The handle that triggered this tick has already fired; clear stale
+        // handles so _throttle()/_wakeUp() see the real scheduler state.
+        this._timeoutId = null;
+        this._rafId = null;
+
         // Schedule next frame based on idle state
         if (
             this._isIdle ||
@@ -381,9 +386,10 @@ class Oscilloscope {
     _scale() {
         let width, height;
 
-        const canvases = document.getElementsByClassName("oscilloscopeCanvas");
+        const widgetBody = this.widgetWindow.getWidgetBody();
+        const canvases = widgetBody.querySelectorAll(".oscilloscopeCanvas");
         Array.from(canvases).forEach(ele => {
-            this.widgetWindow.getWidgetBody().removeChild(ele);
+            widgetBody.removeChild(ele);
         });
 
         this._canvasState = {};
