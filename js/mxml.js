@@ -1321,7 +1321,7 @@ class MusicXMLExporter {
                         newBeatType = notes[i + 2];
                         newDivisions = newBeats * (1 / newBeatType / (1 / divisionsPerWholeNote));
                         i += 2;
-                        beatsChanged = true;
+                        beatsChanged = newBeats !== beats || newBeatType !== beatType;
                         continue;
                     }
 
@@ -1399,9 +1399,12 @@ class MusicXMLExporter {
                             divisionsPerWholeNote
                         );
 
-                        // A forward repeat can only start a measure.
+                        // A meter change starts a new measure even if the next note
+                        // would still fit in the old one. A forward repeat does too.
                         if (
-                            (repeatPending || divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
+                            (beatsChanged ||
+                                repeatPending ||
+                                divisionsLeft < preciseDur - DIVISIONS_EPSILON) &&
                             !isChordNote
                         ) {
                             if (openedMeasureTag) {
