@@ -2419,8 +2419,8 @@ describe("saveMxmlOutput - nested notes", () => {
     });
 
     it("keeps the marks of a cut nested note on the right part of it", () => {
-        // A tie into the next nested note stays on the last part, the print text and the
-        // staccato on the first.
+        // A tie into the next nested note and the staccato stay on the last part, the
+        // print text on the first.
         const staccato = [["E4"], 2, 0, null, null, -1, true, null];
         const measures = measuresOf([
             note("C4", 2, 1),
@@ -2440,8 +2440,8 @@ describe("saveMxmlOutput - nested notes", () => {
         expect(notesOf(measures[1])).toEqual(["D4 1@0", "E4 2@0~", "E4 2@1"]);
         expect(measures[0].querySelector("words").textContent).toBe("held");
         expect(measures[1].querySelector("words")).toBeNull();
-        expect(measures[0].querySelectorAll("staccato")).toHaveLength(1);
-        expect(measures[1].querySelectorAll("staccato")).toHaveLength(0);
+        expect(measures[0].querySelectorAll("staccato")).toHaveLength(0);
+        expect(measures[1].querySelectorAll("staccato")).toHaveLength(1);
         expect(measures[1].querySelectorAll('tie[type="stop"]')).toHaveLength(2);
     });
 

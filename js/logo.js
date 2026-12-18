@@ -88,6 +88,34 @@ const LOOP_BLOCK_NAMES = ["forever", "repeat", "while", "until"];
 const NOTATION_TOLERANCE = 1e-9;
 
 /**
+ * Splits a length that no single note can show, such as 5/8, into the notes that are tied
+ * together to write it, longest first: 1/2 and 1/8. Lengths that are one note, dotted or not,
+ * and lengths that aren't made of 128th notes, such as triplets, are returned whole.
+ * @param {number} time - the length in whole notes
+ * @returns {number[]} lengths that add up to `time`
+ */
+const tiedNoteLengths = time => {
+    let left = Math.round(time * 128);
+    // A breve with two dots, 448 of them, is the longest note there is.
+    if (left > 448 || Math.abs(time * 128 - left) > 1e-6) return [time];
+
+    const lengths = [];
+    while (left > 0) {
+        let longest = 0;
+        for (let plain = 256; plain >= 1; plain /= 2) {
+            for (const length of [plain, plain * 1.5, plain * 1.75]) {
+                if (Number.isInteger(length) && length <= left) {
+                    longest = Math.max(longest, length);
+                }
+            }
+        }
+        lengths.push(longest / 128);
+        left -= longest;
+    }
+    return lengths.length > 1 ? lengths : [time];
+};
+
+/**
  * @class
  * @classdesc Queue entry for managing running blocks.
  */
@@ -1434,6 +1462,9 @@ class Logo {
      * barlines is written whole instead.  Recursion stops when
      * `split` is false, which all recursive calls pass explicitly.
      *
+     * A length that no single note can show, such as 5/8, is then written as
+     * tied notes (see tiedNoteLengths).
+     *
      * @param {string[]} note - Pitch names (e.g. `["G4"]`), or `["R"]` for a
      *     rest.
      * @param {number} duration - Reciprocal note duration (e.g. 4 for a
@@ -1442,10 +1473,12 @@ class Logo {
      * @param {boolean} insideChord - Whether this note is part of a chord.
      * @param {string[]} drum - Drum patch names (may be empty).
      * @param {boolean} [split=true] - Allow measure-boundary splitting. Pass
-     *     `false` to write the note directly without further splitting.
+     *     `false` for a note that has already been cut at the barlines.
+     * @param {boolean} [continues=false] - true for the parts of a note before its
+     *     last, as only the last, where the note ends, carries its staccato.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1454,6 +1487,9 @@ class Logo {
         if (split == undefined) split = true;
 
         const tur = this.turtles.ithTurtle(turtle);
+        const isRest = note[0] === "R";
+        // Rests aren't tied, so a drum without a pitch is only struck on the first part.
+        const drumOfPart = i => (i > 0 && isRest ? [] : drum);
 
         // Check to see if this note straddles a measure boundary
         const durationTime = 1 / duration;
@@ -1491,17 +1527,45 @@ class Logo {
                 .filter(obj => obj[0] > 0);
 
             fractions.forEach((obj, i) => {
-                if (i > 0 && note[0] !== "R") {
+                if (i > 0 && !isRest) {
                     // Don't tie rests
                     this.notation.notationInsertTie(turtle);
-                    this.notation.notationDrumStaging[turtle].push("tie");
+                    this.notation.notationInsertDrumTie(turtle);
                 }
-                this.updateNotation(note, obj[1] / obj[0], turtle, insideChord, drum, false);
+                this.updateNotation(
+                    note,
+                    obj[1] / obj[0],
+                    turtle,
+                    insideChord,
+                    drumOfPart(i),
+                    false,
+                    i < fractions.length - 1
+                );
             });
-        } else {
-            // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(...arguments);
+            return;
         }
+
+        const lengths = tiedNoteLengths(durationTime);
+        if (lengths.length === 1) {
+            // .. otherwise proceed as normal
+            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
+            return;
+        }
+
+        lengths.forEach((length, i) => {
+            if (i > 0 && !isRest) {
+                this.notation.notationInsertTie(turtle);
+                this.notation.notationInsertDrumTie(turtle);
+            }
+            this.notation.doUpdateNotation(
+                note,
+                1 / length,
+                turtle,
+                insideChord,
+                drumOfPart(i),
+                continues || i < lengths.length - 1
+            );
+        });
     }
 
     /**

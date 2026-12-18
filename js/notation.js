@@ -137,9 +137,11 @@ class Notation {
      * @param turtle
      * @param insideChord
      * @param drum
+     * @param {boolean} [continues=false] - true for the parts of a note written as several
+     *     before its last, which carries its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -155,7 +157,7 @@ class Notation {
             obj[2],
             obj[3],
             insideChord,
-            tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
+            !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null
         ]);
 
@@ -463,6 +465,20 @@ class Notation {
     notationInsertTie(turtle) {
         this._notationStaging[turtle].push("tie");
         this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Ties the last drum to the next one. A note without a drum is a rest on the
+     * drum staff, and rests aren't tied.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationInsertDrumTie(turtle) {
+        const staging = this._notationDrumStaging[turtle];
+        if (last(staging)[0][0] !== "R") {
+            staging.push("tie");
+        }
     }
 
     /**

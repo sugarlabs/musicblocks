@@ -25,7 +25,8 @@ global.Notation = jest.fn().mockImplementation(() => ({
     pickupPoint: {},
     pickupPOW2: {},
     doUpdateNotation: jest.fn(),
-    notationInsertTie: jest.fn()
+    notationInsertTie: jest.fn(),
+    notationInsertDrumTie: jest.fn()
 }));
 global.Synth = jest.fn().mockImplementation(() => ({
     newTone: jest.fn(),
@@ -5614,6 +5615,116 @@ describe("Logo updateNotation", () => {
             expect(pieces).toHaveLength(1);
             expect(pieces[0]).toBeCloseTo(1002);
             expect(ties).toBe(0);
+        });
+
+        test.each([
+            ["5/8", 5 / 8, [1 / 2, 1 / 8]],
+            ["5/16", 5 / 16, [1 / 4, 1 / 16]],
+            ["9/16", 9 / 16, [1 / 2, 1 / 16]],
+            ["11/16", 11 / 16, [1 / 2, 3 / 16]],
+            ["13/16", 13 / 16, [3 / 4, 1 / 16]],
+            ["21/32", 21 / 32, [1 / 2, 1 / 8, 1 / 32]]
+        ])("ties the notes that make up a length of %s", (_name, length, pieces) => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, length)).toEqual({ pieces, ties: pieces.length - 1 });
+            expect(logo.notation.notationInsertDrumTie).toHaveBeenCalledTimes(pieces.length - 1);
+        });
+
+        test.each([3 / 4, 7 / 8, 3 / 8, 7 / 16, 1 / 128, 1 / 6, 1 / 20, 1 / 7])(
+            "keeps a length of %d whole",
+            length => {
+                Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+                const { pieces, ties } = stage(["C4"], 0, length);
+                expect(pieces).toHaveLength(1);
+                expect(pieces[0]).toBeCloseTo(length, 10);
+                expect(ties).toBe(0);
+            }
+        );
+
+        test("keeps a breve whole and ties a longer note to it", () => {
+            // 9/4, so neither note crosses a barline
+            Object.assign(singer, { beatsPerMeasure: 9, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 0, 2)).toEqual({ pieces: [2], ties: 0 });
+            logo.notation.doUpdateNotation.mockClear();
+            expect(stage(["C4"], 0, 9 / 4)).toEqual({ pieces: [2, 1 / 4], ties: 1 });
+        });
+
+        test.each([
+            ["just under two dots on a breve", 447 / 128, true],
+            ["just over two dots on a breve", 449 / 128, false],
+            ["5/8 with rounding noise", 5 / 8 + 1e-9, true],
+            ["slightly more than 5/8", 5 / 8 + 1e-7, false]
+        ])("decides whether to split a length of %s", (_name, length, isSplit) => {
+            // 16/4, so the note doesn't cross a barline
+            Object.assign(singer, { beatsPerMeasure: 16, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 0, length);
+            expect(pieces.length > 1).toBe(isSplit);
+            expect(ties).toBe(pieces.length - 1);
+            expect(pieces.reduce((sum, piece) => sum + piece, 0)).toBeCloseTo(length, 8);
+        });
+
+        test("marks every part before the last as continuing", () => {
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 0, 21 / 32);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => call[5])).toEqual([true, true, false]);
+        });
+
+        test("ties the notes of each part cut at a barline", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            expect(stage(["C4"], 1 / 2, 9 / 8)).toEqual({
+                pieces: [1 / 2, 1 / 2, 1 / 8],
+                ties: 2
+            });
+        });
+
+        test("strikes a drum once when its note is written as several rests", () => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [5, 8]
+            });
+            logo.updateNotation(["R"], 8 / 5, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [call[0], 1 / call[1], call[4]])).toEqual([
+                [["R"], 1 / 2, ["snare drum"]],
+                [["R"], 1 / 8, []]
+            ]);
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
+        });
+
+        test("ends a note once when it is cut at a barline and then tied", () => {
+            // 4/4, a note of 9/8 starting on beat 3: 1/2 before the barline and 5/8 after
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            stage(["C4"], 1 / 2, 9 / 8);
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => [1 / call[1], call[5]])).toEqual([
+                [1 / 2, true],
+                [1 / 2, true],
+                [1 / 8, false]
+            ]);
+        });
+
+        test.each([
+            ["a barline", 1, [1 / 2, 1 / 2]],
+            ["a barline and a tie", 9 / 8, [1 / 2, 1 / 2, 1 / 8]],
+            ["two barlines", 7 / 4, [1 / 2, 1, 1 / 4]]
+        ])("strikes a drum once when its note is cut by %s", (_name, length, pieces) => {
+            Object.assign(singer, {
+                beatsPerMeasure: 4,
+                noteValuePerBeat: 4,
+                notesPlayed: [(1 / 2 + length) * 8, 8]
+            });
+            logo.updateNotation(["R"], 1 / length, 0, -1, ["snare drum"]);
+
+            const calls = logo.notation.doUpdateNotation.mock.calls;
+            expect(calls.map(call => 1 / call[1])).toEqual(pieces);
+            expect(calls.map(call => call[4])).toEqual(
+                pieces.map((_piece, i) => (i === 0 ? ["snare drum"] : []))
+            );
+            expect(logo.notation.notationInsertTie).not.toHaveBeenCalled();
         });
 
         test("does not hang on a very small meter", () => {
