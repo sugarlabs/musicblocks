@@ -795,7 +795,18 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             ["array containing null", [null]],
             ["serialized array containing null", "[null]"],
             ["array containing primitive", [123]],
-            ["array containing empty block tuple", [[]]]
+            ["array containing empty block tuple", [[]]],
+            ["incomplete block record missing connections", [[0, "start"]]],
+            ["serialized incomplete block record", '[[0, "start"]]'],
+            [
+                "incomplete block record before valid block",
+                [
+                    [0, "start"],
+                    [1, "note", 0, 0, [null, null]]
+                ]
+            ],
+            ["block entry with non-array connections field", [[0, "start", 0, 0, "bad"]]],
+            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]]
         ])(
             "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
             async (_label, badPayload) => {
@@ -833,6 +844,23 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 errorSpy.mockRestore();
             }
         );
+
+        test("_restoreCommit preserves valid blocks followed by trailing legacy metadata", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, "_saved_font_scale", 0, 0, 1]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-meta-sha",
+                message: "Legacy Moment",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
+        });
     });
 
     // ── 5. Open Project Binding ─────────────────────────────────────────────

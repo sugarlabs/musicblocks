@@ -1639,9 +1639,11 @@ class GitDropdownUI {
     /**
      * Validates that a parsed project payload matches the block-list array
      * shape expected by blocks.loadNewBlocks() before tearing down the workspace.
+     * Mirrors loadNewBlocks() trailing legacy metadata / playbackQueue stripping
+     * so incomplete records alone are rejected without breaking legacy saves.
      *
      * @param {*} data - Parsed project payload.
-     * @returns {boolean} True when data is an array of block-entry arrays.
+     * @returns {boolean} True when data is valid for blocks.loadNewBlocks().
      */
     _isValidProjectData(data) {
         if (!Array.isArray(data)) {
@@ -1649,6 +1651,28 @@ class GitDropdownUI {
         }
         for (let i = 0; i < data.length; i++) {
             if (!Array.isArray(data[i]) || data[i].length < 2) {
+                return false;
+            }
+        }
+        if (data.length === 0) {
+            return true;
+        }
+
+        let end = data.length;
+        for (let i = 0; i < end; i++) {
+            if (typeof data[i][1] === "number") {
+                end = i;
+                break;
+            }
+        }
+        while (end > 0 && !Array.isArray(data[end - 1][4])) {
+            end--;
+        }
+        if (end === 0) {
+            return false;
+        }
+        for (let i = 0; i < end; i++) {
+            if (!Array.isArray(data[i][4])) {
                 return false;
             }
         }
