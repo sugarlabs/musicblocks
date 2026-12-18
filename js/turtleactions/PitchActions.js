@@ -24,7 +24,7 @@
    globals Singer, pitchToNumber, getStepSizeUp, getStepSizeDown, calcOctave, last, getNote,
    nthDegreeToPitch, SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
    numberToPitch, ACCIDENTALNAMES, ACCIDENTALVALUES, NOTESFLAT, NOTESSHARP, NOTESTEP,
-   keySignatureToMode, getInterval, EFFECTSNAMES, NANERRORMSG, frequencyToPitch,
+   getInterval, EFFECTSNAMES, NANERRORMSG, frequencyToPitch,
    MusicBlocks, Mouse, isCustomTemperament, getCurrentEDO, getModeLength, noteToObj
 */
 
@@ -44,7 +44,7 @@
         pitchToNumber, getStepSizeUp, getStepSizeDown, calcOctave, getNote, nthDegreeToPitch,
         SHARP, FLAT, pitchToFrequency, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE, numberToPitch,
         ACCIDENTALNAMES, ACCIDENTALVALUES, NOTESFLAT, NOTESSHARP, NOTESTEP, MUSICALMODES,
-        keySignatureToMode, getInterval, frequencyToPitch, isCustomTemperament, getCurrentEDO,
+        getInterval, frequencyToPitch, isCustomTemperament, getCurrentEDO, getModeLength,
         noteToObj
 */
 
@@ -255,93 +255,52 @@ function setupPitchActions(activity) {
             //  (-1, 4) --> ti 3; (-2, 4) --> la 3, (-7, 4) --> do 3
 
             // If number is a float value then round-off to the nearest integer
-            number = Math.round(number);
+            number = Math.round(number) || 0;
 
-            const isNegativeArg = number < 0 ? true : false;
-            number = Math.abs(number);
-
-            const obj = keySignatureToMode(tur.singer.keySignature);
-            let modeLength;
-
-            modeLength = getModeLength(tur.singer.keySignature);
-            let scaleDegree;
-
-            // Position of a note within the octave, in EDO steps counted from C (0-based),
-            // since octave numbers change at C. pitchToNumber counts from A, so measure the
-            // distance from C in the same octave rather than taking it modulo the EDO.
+            const keySignature = tur.singer.keySignature;
             const temperament = activity.logo.synth.inTemperament;
             const edo = getCurrentEDO(temperament);
-            const cNumber = pitchToNumber("C", 4, tur.singer.keySignature, temperament);
-            const positionInOctave = pitch => {
-                const steps =
-                    pitchToNumber(pitch, 4, tur.singer.keySignature, temperament) - cNumber;
-                return ((steps % edo) + edo) % edo;
-            };
+            const modeLength = getModeLength(keySignature, edo);
+            if (!modeLength || !Number.isFinite(modeLength)) return;
 
-            // Reference position of the key note within the octave.
-            const ref = positionInOctave(obj[0]);
+            const cycleCount = Math.floor(number / modeLength);
+            const degreeIndex = ((number % modeLength) + modeLength) % modeLength;
+            const scaleDegree = degreeIndex + 1;
 
-            /*
-            Number of semitones is used to calculate changes in deltaSemi defined above.
-            Semitones is initialised with reference value. e.g If selected key is G, semitone = ref = 7 (8 - 1)
-            Now we assume our circle of fifths to start from our ref rather than default C note.
-            Whenever a note is played, we add the difference of it's semitones from ref;
-            e.g. If the selected key is G major: ref = 7 and initially semitones = ref = 7.
-            G major scale: G A B C D E F#
-            When we play 1st note --> G: semitones = semitones + (position of G on circle of fifths - ref) => 7 + (7 - 7)
-            When we play 2nd note -->> A: semitones = semitones + (position of A of circle of fifths - ref) => 7 + (9 - 7)
-            And so on. In essence we add the relative difference.
-            To change octave we use the following methodology:
-            1. If note number input is positive: Whenever the number of semitones will be less than ref, increment deltaSemi by one.
-            2. If note number input is negative: Whenever the number of semitones will be greater than ref, increment deltaSemi by one.
-            Note that these positions are zero based because we use an array to find indexes.
+            // Walk upward EDO steps along the mode from degree 1 to scaleDegree so octave
+            // crossings are exact pitch distance from the tonic: modular positions wrap
+            // C♭ (-1) to EDO - 1 and B♯ (EDO) to 0, while comparing note letters fails on
+            // modes such as D Chinese and C♯ Algerian that reuse the tonic letter at the top.
+            let note = nthDegreeToPitch(keySignature, 1, edo)[0];
+            const tonic = note;
+            const tonicNum = pitchToNumber(tonic, 4, keySignature, temperament);
+            let prevNum = tonicNum;
+            let stepsFromTonic = cycleCount * edo;
+            let noteNum = tonicNum;
 
-            Notice that deltaSemi will attain values : {0, 1}, so if we play scales of greater length where octave may need to increment/decrement multiple times:
-            That is done with the use of deltaOctave: It's value is incremented by one everytime we traverse the modelength of our selected key once. [ e.g 7 in case of any major scale]
-            deltaOctave doesn't directly affect the octave that will play; instead it changes what we say is the reference octave i.e the value connected to the octave argument of this block.
-
-            You may see this as a cyclical process:
-            e.g Repeat the scale degree block 14 times while in G major starting from note value --> 0 and octave arg --> 4
-            Till we reach B (note value 2) --> Both deltaOctave and deltaSemi are {0,0}
-            As we cross B and reach C (note value 3) --> no. of semitones < ref, deltaSemi = 1, deltaOctave = 0 and this causes note C to play in octave 5
-            This continues till F# (note value 6), as we reach G (note value 7) --> deltaOctave becomes 1 and deltaSemi goes back to zero since we've traversed
-            our modeLength ( 7 ) once.
-            Again on C deltaSemi will be 1, deltaOctave was already 1 and thus a total change of 2 octaves --> C6. Thus, deltaOctave brings a change
-            to the reference octave.
-            So this process can continue indefinitely producing our desired results.
-            */
-
-            if (isNegativeArg) {
-                scaleDegree = modeLength - ((number - 1) % modeLength);
-            } else {
-                scaleDegree = (number % modeLength) + 1;
+            for (let d = 2; d <= scaleDegree; d++) {
+                note = nthDegreeToPitch(keySignature, d, edo)[0];
+                noteNum = pitchToNumber(note, 4, keySignature, temperament);
+                const step = (((noteNum - prevNum) % edo) + edo) % edo;
+                stepsFromTonic += step;
+                prevNum = noteNum;
             }
 
-            const [note, _offset] = nthDegreeToPitch(
-                tur.singer.keySignature,
-                scaleDegree,
-                getCurrentEDO(temperament)
+            const baseOctave = Math.floor(
+                calcOctave(
+                    tur.singer.currentOctave,
+                    octave,
+                    tur.singer.lastNotePlayed,
+                    tonic,
+                    temperament
+                )
             );
-            let semitones = ref;
-            const notePos = positionInOctave(note);
-            semitones += notePos - ref;
-            /** calculates changes in reference octave which occur a semitone before the reference key */
-            const deltaOctave = Math.floor(number / modeLength);
-            /** calculates changes in octave when crossing B */
-            const deltaSemi = isNegativeArg ? (semitones > ref ? 1 : 0) : semitones < ref ? 1 : 0;
-            const _octave =
-                (isNegativeArg ? -1 : 1) * (deltaOctave + deltaSemi) +
-                Math.floor(
-                    calcOctave(
-                        tur.singer.currentOctave,
-                        octave,
-                        tur.singer.lastNotePlayed,
-                        note,
-                        activity.logo.synth.inTemperament
-                    )
-                );
+            const octaveOffset =
+                edo > 0 && Number.isFinite(tonicNum) && Number.isFinite(noteNum)
+                    ? Math.round((tonicNum + stepsFromTonic - noteNum) / edo)
+                    : cycleCount;
 
-            Singer.processPitch(activity, note, _octave, 0, turtle, blk);
+            Singer.processPitch(activity, note, baseOctave + octaveOffset, 0, turtle, blk);
             return;
         }
 

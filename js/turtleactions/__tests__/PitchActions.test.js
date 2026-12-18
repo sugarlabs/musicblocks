@@ -835,6 +835,86 @@ describe("Tests for Singer.PitchActions setup", () => {
             expect(played.join(" ")).toBe(expected);
             spy.mockRestore();
         });
+
+        test.each([
+            ["G♭ major", [2, 3, 4], "B♭4 C♭5 D♭5"],
+            ["G♭ major", [0, 1, 2, 3, 4, 5, 6, 7], "G♭4 A♭4 B♭4 C♭5 D♭5 E♭5 F5 G♭5"],
+            ["G♭ major", [-4, -3, -2, -1, 0], "C♭4 D♭4 E♭4 F4 G♭4"],
+            ["C♯ major", [5, 6, 7], "A♯4 B♯4 C♯5"],
+            ["C♯ major", [0, 1, 2, 3, 4, 5, 6, 7], "C♯4 D♯4 E♯4 F♯4 G♯4 A♯4 B♯4 C♯5"],
+            ["C♯ major", [-1, -2, -7], "B♯3 A♯3 C♯3"],
+            ["D♭ minor", [0, 1, 2, 3, 4, 5, 6, 7], "D♭4 E♭4 F♭4 G♭4 A♭4 B𝄫4 C♭5 D♭5"],
+            ["D♭ minor", [-1, -2], "C♭4 B𝄫3"],
+            ["D Chinese", [-1, 0, 1, 2, 3, 4, 5], "D♭4 D4 G♭4 A♭4 A4 D♭5 D5"],
+            ["C♯ Algerian", [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8], "C4 C♯4 D♯4 E4 F♯4 G4 G♯4 A4 C5 C♯5"],
+            ["C♭ major", [-1, 0, 1, 2, 3, 4, 5, 6, 7], "B♭3 C♭4 D♭4 E♭4 F♭4 G♭4 A♭4 B♭4 C♭5"]
+        ])(
+            "%s keeps enharmonic octave boundaries for degrees %j -> %s",
+            (keySignature, degrees, expected) => {
+                global.keySignatureToMode = musicUtils.keySignatureToMode;
+                turtle.singer.keySignature = keySignature;
+                const spy = jest.spyOn(Singer, "processPitch");
+                const played = [];
+                const pitchNumbers = [];
+                for (const number of degrees) {
+                    spy.mockClear();
+                    Singer.PitchActions.playNthModalPitch(number, 4, 0, blkId);
+                    const [, note, octave] = spy.mock.calls[0];
+                    played.push(note + octave);
+                    pitchNumbers.push(
+                        musicUtils.pitchToNumber(
+                            note,
+                            octave,
+                            keySignature,
+                            activity.logo.synth.inTemperament
+                        )
+                    );
+                }
+                expect(played.join(" ")).toBe(expected);
+                const sortedIndices = degrees.map((d, idx) => [d, idx]).sort((a, b) => a[0] - b[0]);
+                for (let i = 1; i < sortedIndices.length; i++) {
+                    const prevPitch = pitchNumbers[sortedIndices[i - 1][1]];
+                    const currPitch = pitchNumbers[sortedIndices[i][1]];
+                    expect(currPitch).toBeGreaterThan(prevPitch);
+                }
+                spy.mockRestore();
+            }
+        );
+
+        test.each([
+            ["equal19", "G♭ major"],
+            ["equal19", "C♯ major"],
+            ["equal19", "D♭ minor"],
+            ["equal31", "G♭ major"],
+            ["equal31", "C♯ major"],
+            ["equal31", "D♭ minor"]
+        ])("%s %s rises monotonically from degree -7 through 7", (temperament, keySignature) => {
+            global.keySignatureToMode = musicUtils.keySignatureToMode;
+            activity.logo.synth.inTemperament = temperament;
+            turtle.singer.keySignature = keySignature;
+            const spy = jest.spyOn(Singer, "processPitch");
+            let prevNum = -Infinity;
+            for (let degree = -7; degree <= 7; degree++) {
+                spy.mockClear();
+                Singer.PitchActions.playNthModalPitch(degree, 4, 0, blkId);
+                const [, note, octave] = spy.mock.calls[0];
+                const num = musicUtils.pitchToNumber(note, octave, keySignature, temperament);
+                expect(num).toBeGreaterThan(prevNum);
+                prevNum = num;
+            }
+            spy.mockRestore();
+        });
+
+        test("relative octave 'current' anchors to the tonic without double-shifting C♭", () => {
+            global.keySignatureToMode = musicUtils.keySignatureToMode;
+            turtle.singer.keySignature = "G♭ major";
+            turtle.singer.currentOctave = 4;
+            turtle.singer.lastNotePlayed = ["G♭4", 4];
+            const spy = jest.spyOn(Singer, "processPitch");
+            Singer.PitchActions.playNthModalPitch(3, "current", 0, blkId);
+            expect([spy.mock.calls[0][1], spy.mock.calls[0][2]]).toEqual(["C♭", 5]);
+            spy.mockRestore();
+        });
     });
 
     describe("Tests for playPitchNumber", () => {
