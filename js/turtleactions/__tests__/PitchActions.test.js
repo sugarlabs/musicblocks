@@ -1531,9 +1531,48 @@ describe("Tests for Singer.PitchActions setup", () => {
             // E -> D -> C.
             expect(result).toBe(-2);
         }, 10000);
+
+        test("reads a previous or last note played in Hertz", () => {
+            // 450 Hz is closest to A4.
+            turtle.singer.previousNotePlayed = ["G4", 4];
+            turtle.singer.lastNotePlayed = [450, 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(2);
+            expect(Singer.PitchActions.deltaPitch("deltascalarpitch", 0)).toBe(1);
+
+            turtle.singer.previousNotePlayed = [450, 4];
+            turtle.singer.lastNotePlayed = ["A4", 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(0);
+
+            // 460 Hz is above the A4/A#4 midpoint, so it is closest to A#4.
+            turtle.singer.previousNotePlayed = ["G4", 4];
+            turtle.singer.lastNotePlayed = [460, 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(3);
+
+            // In 19-EDO, 450 Hz is closest to A#4, one step above A4.
+            activity.logo.synth.inTemperament = "equal19";
+            turtle.singer.previousNotePlayed = ["A4", 4];
+            turtle.singer.lastNotePlayed = [450, 4];
+            expect(Singer.PitchActions.deltaPitch("deltapitch", 0)).toBe(1);
+            activity.logo.synth.inTemperament = "equal";
+        });
     });
 
     describe("Tests for consonantStepSize", () => {
+        test("reads a last note played in Hertz", () => {
+            turtle.singer.lastNotePlayed = ["A4", 4];
+            const expectedUp = Singer.PitchActions.consonantStepSize("up", 0);
+            const expectedDown = Singer.PitchActions.consonantStepSize("down", 0);
+
+            turtle.singer.lastNotePlayed = [450, 4];
+            expect(Singer.PitchActions.consonantStepSize("up", 0)).toEqual(expectedUp);
+            expect(Singer.PitchActions.consonantStepSize("down", 0)).toEqual(expectedDown);
+
+            // 460 Hz is above the A4/A#4 midpoint, so it reads as A#4.
+            turtle.singer.lastNotePlayed = ["A#4", 4];
+            const expectedSharpUp = Singer.PitchActions.consonantStepSize("up", 0);
+            turtle.singer.lastNotePlayed = [460, 4];
+            expect(Singer.PitchActions.consonantStepSize("up", 0)).toEqual(expectedSharpUp);
+        });
         test("with lastNote → uses slice path", () => {
             turtle.singer.lastNotePlayed = ["F#4", 4];
             expect(Singer.PitchActions.consonantStepSize("down", 0)).toEqual(

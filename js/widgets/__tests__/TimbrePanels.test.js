@@ -74,7 +74,8 @@ describe("TimbrePanels", () => {
             expect(container.id).toBe("timbreTable");
             expect(tableDiv.style.display).toBe("inline");
             expect(tableDiv.style.visibility).toBe("visible");
-            expect(tableDiv.style.backgroundColor).toBe("white");
+            expect(tableDiv.style.backgroundColor).toBe("var(--color-bg-primary)");
+            expect(tableDiv.style.color).toBe("var(--color-text-primary)");
             expect(tableDiv.contains(container)).toBe(true);
         });
 

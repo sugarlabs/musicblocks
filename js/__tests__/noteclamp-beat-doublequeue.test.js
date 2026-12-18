@@ -123,6 +123,7 @@ const { Queue, Logo } = require("../logo");
 
 const setupRhythmActions = require("../turtleactions/RhythmActions");
 const setupDrumActions = require("../turtleactions/DrumActions");
+const setupVolumeActions = require("../turtleactions/VolumeActions");
 
 function createTurtle() {
     return {
@@ -160,7 +161,8 @@ function createTurtle() {
             justCounting: [],
             drumStyle: [],
             synthVolume: {},
-            crescendoInitialVolume: {}
+            crescendoInitialVolume: {},
+            volumeClamps: []
         },
         painter: {
             color: 50,
@@ -281,6 +283,7 @@ describe("note clamp + beat event double queue", () => {
 
         setupRhythmActions(activity);
         setupDrumActions(activity);
+        setupVolumeActions(activity);
 
         // newnote (0): connections [prev, value, clampEntry, hidden]
         // value (1):   number 1/3 (a one-third note, e.g. divide 1 / left with left = 3)

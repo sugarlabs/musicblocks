@@ -149,7 +149,9 @@ class Blocks {
                 trashcan: deps.trashcan,
                 turtles: deps.turtles,
                 boundary: deps.boundary,
-                macroDict: deps.macroDict,
+                get macroDict() {
+                    return deps.macroDict;
+                },
                 get palettes() {
                     return deps.palettes;
                 },
@@ -175,7 +177,9 @@ class Blocks {
                 trashcan: activity.trashcan,
                 turtles: activity.turtles,
                 boundary: activity.boundary,
-                macroDict: activity.macroDict,
+                get macroDict() {
+                    return activity.macroDict;
+                },
                 get palettes() {
                     return activity.palettes;
                 },
@@ -197,9 +201,13 @@ class Blocks {
         this.trashcan = this.deps.trashcan;
         this.turtles = this.deps.turtles;
         this.boundary = this.deps.boundary;
-        this.macroDict = this.deps.macroDict;
 
         // Use getters for dependencies that may be initialized after Blocks
+        Object.defineProperty(this, "macroDict", {
+            get: () => this.deps.macroDict,
+            configurable: true,
+            enumerable: true
+        });
         Object.defineProperty(this, "palettes", {
             get: () => this.deps.palettes,
             configurable: true,
@@ -331,6 +339,8 @@ class Blocks {
         this._loadInProgress = false;
         /** Callbacks waiting for the load queue to drain, see runAfterLoad(). */
         this._afterLoadCallbacks = new Set();
+        /** Optional failure callbacks paired with runAfterLoad() callbacks. */
+        this._afterLoadFailureCallbacks = new Map();
         /**
          * Set while the most recent loadNewBlocks() attempt ended in a
          * chunk-processing failure and cleared at the start of the next
@@ -4465,18 +4475,19 @@ class Blocks {
                 return;
             }
 
+            const boxesPalette = this.activity.palettes?.dict?.["boxes"];
             const myStorein2Block = new ProtoBlock("storein2");
             this.protoBlockDict["yourStorein2_" + name] = myStorein2Block;
-            myStorein2Block.palette = this.activity.palettes.dict["boxes"];
+            myStorein2Block.palette = boxesPalette;
             myStorein2Block.defaults.push(name);
-            myStorein2Block.staticLabels.push(name);
+            myStorein2Block.staticLabels.push(String(name));
             myStorein2Block.adjustWidthToLabel();
             myStorein2Block.oneArgBlock();
             myStorein2Block.dockTypes[1] = "anyin";
 
-            if (name !== "box") {
+            if (name !== "box" && boxesPalette) {
                 /** Add the new block to the top of the palette. */
-                this.activity.palettes.dict["boxes"].add(myStorein2Block, true);
+                boxesPalette.add(myStorein2Block, true);
             }
         };
 
@@ -4497,18 +4508,93 @@ class Blocks {
                 return;
             }
 
+            const boxesPalette = this.activity.palettes?.dict?.["boxes"];
             const myBoxBlock = new ProtoBlock("namedbox");
             this.protoBlockDict["myBox_" + name] = myBoxBlock;
-            myBoxBlock.palette = this.activity.palettes.dict["boxes"];
+            myBoxBlock.palette = boxesPalette;
             myBoxBlock.defaults.push(name);
-            myBoxBlock.staticLabels.push(name);
+            myBoxBlock.staticLabels.push(String(name));
             myBoxBlock.parameterBlock();
-            if (name === "box") {
+            if (name === "box" || !myBoxBlock.palette) {
                 return;
             }
 
             /** Add the new block to the top of the palette. */
             myBoxBlock.palette.add(myBoxBlock, true);
+        };
+
+        /**
+         * Returns true when `name` matches a built-in default box placeholder
+         * (`box`, `box1`, `box2`, etc.) or is not a non-empty string.
+         * @param {*} name - Candidate box name.
+         * @returns {boolean}
+         * @private
+         */
+        this._isBuiltInBoxName = name => {
+            if (typeof name !== "string" || name.length === 0) {
+                return true;
+            }
+            return [
+                "box",
+                _("box"),
+                "store in box",
+                _("store in box"),
+                "box1",
+                _("box1"),
+                "box2",
+                _("box2")
+            ].includes(name);
+        };
+
+        /**
+         * Extracts the box name from a serialized block payload
+         * (`"foo"`, `1`, `{ value: "foo" }`, or `{ value: 1 }`).
+         * @param {*} rawValue - Serialized block metadata or runtime value.
+         * @param {boolean} [allowWrapper=true] - Whether to unwrap `{ value }` metadata.
+         * @returns {?string}
+         * @private
+         */
+        this._extractBoxName = (rawValue, allowWrapper = true) => {
+            if (typeof rawValue === "string") {
+                return rawValue;
+            }
+            if (typeof rawValue === "number" && Number.isFinite(rawValue)) {
+                return String(rawValue);
+            }
+            if (allowWrapper && rawValue && typeof rawValue === "object") {
+                if (typeof rawValue.value === "string") {
+                    return rawValue.value;
+                }
+                if (typeof rawValue.value === "number" && Number.isFinite(rawValue.value)) {
+                    return String(rawValue.value);
+                }
+            }
+            return null;
+        };
+
+        /**
+         * Ensures both `storein2` and `namedbox` palette entries exist for a
+         * loaded custom box name, returning true when at least one was added.
+         * @param {?string} name - Box name to register.
+         * @returns {boolean}
+         * @private
+         */
+        this._ensureBoxPaletteEntries = name => {
+            if (this._isBuiltInBoxName(name)) {
+                return false;
+            }
+            const missingStorein2 = !(`yourStorein2_${name}` in this.protoBlockDict);
+            const missingNamedbox = !(`myBox_${name}` in this.protoBlockDict);
+            if (!missingStorein2 && !missingNamedbox) {
+                return false;
+            }
+            if (missingStorein2) {
+                this.newStorein2Block(name);
+            }
+            if (missingNamedbox) {
+                this.newNamedboxBlock(name);
+            }
+            return true;
         };
 
         /**
@@ -4595,7 +4681,7 @@ class Blocks {
                 this.protoBlockDict["myDo_" + name] = myDoBlock;
                 myDoBlock.palette = this.activity.palettes.dict["action"];
                 myDoBlock.defaults.push(name);
-                myDoBlock.staticLabels.push(name);
+                myDoBlock.staticLabels.push(String(name));
                 myDoBlock.zeroArgBlock();
                 myDoBlock.palette.add(myDoBlock, true);
                 this.activity.palettes.updatePalettes();
@@ -4617,7 +4703,7 @@ class Blocks {
                 this.protoBlockDict["myCalc_" + name] = myCalcBlock;
                 myCalcBlock.palette = this.activity.palettes.dict["action"];
                 myCalcBlock.defaults.push(name);
-                myCalcBlock.staticLabels.push(name);
+                myCalcBlock.staticLabels.push(String(name));
                 myCalcBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myCalcBlock.palette.add(myCalcBlock, true);
@@ -4639,7 +4725,7 @@ class Blocks {
                 this.protoBlockDict["myDoArg_" + name] = myDoArgBlock;
                 myDoArgBlock.palette = this.activity.palettes.dict["action"];
                 myDoArgBlock.defaults.push(name);
-                myDoArgBlock.staticLabels.push(name);
+                myDoArgBlock.staticLabels.push(String(name));
                 myDoArgBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myDoArgBlock.palette.add(myDoArgBlock, true);
@@ -4661,7 +4747,7 @@ class Blocks {
                 this.protoBlockDict["myCalcArg_" + name] = myCalcArgBlock;
                 myCalcArgBlock.palette = this.activity.palettes.dict["action"];
                 myCalcArgBlock.defaults.push(name);
-                myCalcArgBlock.staticLabels.push(name);
+                myCalcArgBlock.staticLabels.push(String(name));
                 myCalcArgBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myCalcArgBlock.palette.add(myCalcArgBlock, true);
@@ -5568,6 +5654,37 @@ class Blocks {
                         }
                     ];
                 }
+
+                if (myBlock.name === "matrix") {
+                    // The cells clicked in this session, else the ones loaded with the
+                    // project. A row block inside a repeat has 1000000 added for each pass.
+                    const cells =
+                        this.activity.logo?.phraseMaker?._blockMap?.[this.dragGroup[b]] ??
+                        myBlock.matrixCells;
+                    if (Array.isArray(cells)) {
+                        const matrixCells = [];
+                        for (const [rowBlock, [rhythmBlock, n], j] of cells) {
+                            const row = rowBlock % 1000000;
+                            if (row in blockMap && rhythmBlock in blockMap) {
+                                matrixCells.push([
+                                    blockMap[row] + rowBlock - row,
+                                    [blockMap[rhythmBlock], n],
+                                    j
+                                ]);
+                            }
+                        }
+                        blockObjs[b][1] = [myBlock.name, { matrixCells: matrixCells }];
+                    }
+                } else if (myBlock.name === "rhythmruler2" && Array.isArray(myBlock.rulerHistory)) {
+                    blockObjs[b][1] = [
+                        myBlock.name,
+                        {
+                            rulerHistory: myBlock.rulerHistory
+                                .filter(entry => entry[1] in blockMap)
+                                .map(entry => [entry[0], blockMap[entry[1]]])
+                        }
+                    ];
+                }
             }
 
             return blockObjs;
@@ -5782,15 +5899,38 @@ class Blocks {
         };
 
         /**
+         * Drops callbacks waiting for a successful load and notifies callers that
+         * supplied a failure callback.
+         * @private
+         * @param {Error} error
+         * @returns {void}
+         */
+        this._failAfterLoadCallbacks = error => {
+            const failureCallbacks = [...this._afterLoadFailureCallbacks.values()];
+
+            this._afterLoadCallbacks.clear();
+            this._afterLoadFailureCallbacks.clear();
+
+            for (const callback of failureCallbacks) {
+                try {
+                    callback(error);
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        };
+
+        /**
          * Marks the current load as finished and, if another load was
          * queued while it ran, starts that one. Otherwise runs whatever
          * was waiting on runAfterLoad().
          * @private
          * @param {number} [token] - Optional token of the completing request.
          * Stale tokens (superseded by a newer load) are ignored.
+         * @param {Error} [loadError] - Optional load failure.
          * @returns {void}
          */
-        this._advanceLoadQueue = token => {
+        this._advanceLoadQueue = (token, loadError) => {
             if (
                 token !== undefined &&
                 this._activeLoadToken !== null &&
@@ -5805,7 +5945,7 @@ class Blocks {
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
             if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
-                this._afterLoadCallbacks.clear();
+                this._failAfterLoadCallbacks(loadError);
             }
             this._callbacksClearedOnAbort = false;
 
@@ -5818,6 +5958,7 @@ class Blocks {
 
             const callbacks = [...this._afterLoadCallbacks];
             this._afterLoadCallbacks.clear();
+            this._afterLoadFailureCallbacks.clear();
 
             for (const callback of callbacks) {
                 try {
@@ -5843,15 +5984,20 @@ class Blocks {
          * waiting does not queue it twice.
          * @public
          * @param {Function} callback
+         * @param {Function} [onFailure]
          * @returns {void}
          */
-        this.runAfterLoad = callback => {
+        this.runAfterLoad = (callback, onFailure) => {
             if (!this._loadInProgress) {
                 callback();
                 return;
             }
 
             this._afterLoadCallbacks.add(callback);
+
+            if (typeof onFailure === "function") {
+                this._afterLoadFailureCallbacks.set(callback, onFailure);
+            }
         };
 
         /**
@@ -5920,7 +6066,7 @@ class Blocks {
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
                     this._lastLoadFailed = true;
-                    this._afterLoadCallbacks.clear();
+                    this._failAfterLoadCallbacks(new Error(warning));
                     this._callbacksClearedOnAbort = true;
                     // Keep the loader non-idle while requests remain queued so
                     // that runAfterLoad() does not fire prematurely before the
@@ -6084,7 +6230,7 @@ class Blocks {
                     return;
                 }
 
-                /** We'll need a list of existing storein and action names. */
+                /** We'll need a list of existing action names. */
                 const currentActionNames = [];
                 const currentStoreinNames = [];
                 const currentTemperamentNames = [];
@@ -6130,6 +6276,7 @@ class Blocks {
                 const actionNames = {}; /** action block: label block */
                 const storeinNames = {}; /** storein block: label block */
                 const temperamentNames = {}; /** temperament1 block: label block */
+                const inlineBoxNames = new Set(); /** storein2 / namedbox values */
                 const doNames = {}; /** do block: label block, nameddo block value */
 
                 /** widget, note, action, and start blocks that need to be collapsed. */
@@ -6205,6 +6352,16 @@ class Blocks {
                                 temperamentNames[b] = blkData[4][1];
                             }
                             break;
+                        case "storein2":
+                        case "namedbox": {
+                            if (Array.isArray(blkData[1])) {
+                                const boxName = this._extractBoxName(blkData[1][1]);
+                                if (boxName !== null) {
+                                    inlineBoxNames.add(boxName);
+                                }
+                            }
+                            break;
+                        }
                         case "nameddo":
                         case "namedcalc":
                         case "nameddoArg":
@@ -6235,21 +6392,30 @@ class Blocks {
                     }
                 }
 
-                let updatePalettes = false;
-                /** Make sure new storein names have palette entries. */
+                let updateBoxesPalette = false;
+                const registeredBoxNames = new Set();
+                /** Make sure new storein, storein2, and namedbox names have palette entries. */
                 for (const b in storeinNames) {
                     const blkData = blockObjs[storeinNames[b]];
-                    if (!currentStoreinNames.includes(blkData[1][1])) {
-                        if (typeof blkData[1][1] === "string") {
-                            name = blkData[1][1];
-                        } else {
-                            name = blkData[1][1]["value"];
-                        }
-
-                        /** this.newStoreinBlock(name); */
-                        this.newStorein2Block(name);
-                        this.newNamedboxBlock(name);
-                        updatePalettes = true;
+                    const boxName =
+                        blkData && Array.isArray(blkData[1])
+                            ? this._extractBoxName(blkData[1][1])
+                            : null;
+                    if (boxName === null || registeredBoxNames.has(boxName)) {
+                        continue;
+                    }
+                    registeredBoxNames.add(boxName);
+                    if (this._ensureBoxPaletteEntries(boxName)) {
+                        updateBoxesPalette = true;
+                    }
+                }
+                for (const boxName of inlineBoxNames) {
+                    if (registeredBoxNames.has(boxName)) {
+                        continue;
+                    }
+                    registeredBoxNames.add(boxName);
+                    if (this._ensureBoxPaletteEntries(boxName)) {
+                        updateBoxesPalette = true;
                     }
                 }
 
@@ -6440,8 +6606,11 @@ class Blocks {
                     }
                 }
 
-                if (updatePalettes) {
+                if (this.activity.palettes?.updatePalettes) {
                     this.activity.palettes.updatePalettes("action");
+                }
+                if (updateBoxesPalette && this.activity.palettes?.updatePalettes) {
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 /**
@@ -6885,7 +7054,7 @@ class Blocks {
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
                                 this._undoCustomChordRestore();
-                                this._advanceLoadQueue();
+                                this._advanceLoadQueue(loadToken, e);
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
                                     error: e
@@ -6910,7 +7079,7 @@ class Blocks {
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
                 this._undoCustomChordRestore();
-                this._advanceLoadQueue();
+                this._advanceLoadQueue(loadToken, e);
                 // Not emitting "loadFailed" here: this catch only ever runs
                 // for the first, synchronous chunk, so the throw below
                 // already reaches whatever try/catch called loadNewBlocks()
@@ -7957,31 +8126,38 @@ class Blocks {
                     }
                 }
 
-                if (updatePalettes) {
+                if (updatePalettes && this.activity.palettes?.updatePalettes) {
                     this.activity.palettes.updatePalettes("action");
                 }
 
                 updatePalettes = false;
+                const checkedBoxNames = new Set();
                 for (const blk of Object.keys(this.blockList)) {
-                    if (this.blockList[blk]?.name === "storein" && !this.blockList[blk].trash) {
-                        const myBlock = this.blockList[blk];
-                        const c = myBlock.connections[1];
-                        if (c !== null && this.blockList[c].value !== _("box")) {
-                            const name = this.blockList[c].value;
-                            if (name !== null) {
-                                /** Is there an old block with this name still around? */
-                                if (
-                                    this.protoBlockDict["myStorein_" + name] === undefined ||
-                                    this.protoBlockDict["yourStorein2_" + name] === undefined
-                                ) {
-                                    /** this.newStoreinBlock(this.blockList[c].value); */
-                                    this.newStorein2Block(this.blockList[c].value);
-                                    this.newNamedboxBlock(this.blockList[c].value);
-                                    updatePalettes = true;
-                                }
-                            }
-                        }
+                    const myBlock = this.blockList[blk];
+                    if (!myBlock || myBlock.trash) {
+                        continue;
                     }
+                    let rawBoxName = null;
+                    if (myBlock.name === "storein") {
+                        const c = myBlock.connections[1];
+                        if (c !== null && this.blockList[c]) {
+                            rawBoxName = this.blockList[c].value;
+                        }
+                    } else if (myBlock.name === "storein2" || myBlock.name === "namedbox") {
+                        rawBoxName = myBlock.privateData;
+                    }
+                    const boxName = this._extractBoxName(rawBoxName, false);
+                    if (boxName === null || checkedBoxNames.has(boxName)) {
+                        continue;
+                    }
+                    checkedBoxNames.add(boxName);
+                    if (this._ensureBoxPaletteEntries(boxName)) {
+                        updatePalettes = true;
+                    }
+                }
+
+                if (updatePalettes && this.activity.palettes?.updatePalettes) {
+                    this.activity.palettes.updatePalettes("boxes");
                 }
 
                 document.body.style.cursor = "default";
@@ -8433,13 +8609,7 @@ class Blocks {
                     const name = this.blockList[blk].value;
                     const restored = this.blockList[filler].value;
                     const { hasReturn, hasArgs } = this.actionMetadata(parent);
-                    const palette = this.activity.palettes.dict["action"];
-                    const proto = palette.protoList.find(
-                        p => p.name === "nameddo" && p.staticLabels[0] === name
-                    );
-                    if (proto) {
-                        palette.remove(proto, name);
-                    }
+                    this.activity.palettes.removeActionPrototype(name);
                     delete this.protoBlockDict["myDo_" + name];
                     this.newNameddoBlock(restored, hasReturn, hasArgs);
                     this.renameNameddos(name, restored);
@@ -8495,7 +8665,8 @@ class Blocks {
                 parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
-            await this.blockMoved(blk);
+            // Keep the recorded dock when several docks sit at the same spot.
+            await this.blockMoved(blk, false, { targetBlock: parent, connectionIndex: slot });
             return true;
         };
 
@@ -8516,6 +8687,49 @@ class Blocks {
 
         this.undoAction = () => this._queueHistoryStep(this._undoStep);
         this.redoAction = () => this._queueHistoryStep(this._redoStep);
+
+        /**
+         * Keep only the newest 100 trashed stacks and permanently dispose
+         * stacks that fall outside the restorable trash-history window.
+         * @public
+         * @returns {void}
+         */
+        this.trimTrashHistory = () => {
+            const MAX_TRASH_UNDO = 100;
+
+            while (this.trashStacks.length > MAX_TRASH_UNDO) {
+                const removed = this.trashStacks.shift();
+
+                if (removed === undefined) {
+                    continue;
+                }
+
+                if (this.trashPreviews[removed]) {
+                    delete this.trashPreviews[removed];
+                }
+
+                this.findDragGroup(removed);
+                const evictedGroup = Array.from(this.dragGroup);
+                // Bulk trash records string IDs; undo/redo can record numbers.
+                // Move history also references dock parents and displaced blocks.
+                const evictedIds = new Set([removed, ...evictedGroup].map(String));
+                const isStillRestorable = action =>
+                    ![
+                        action.blockId,
+                        action.bottom,
+                        action.displaced,
+                        action.from?.parent,
+                        action.to?.parent
+                    ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
+
+                this.actionHistory = this.actionHistory.filter(isStillRestorable);
+                this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+
+                for (let i = 0; i < evictedGroup.length; i++) {
+                    this.disposeBlock(evictedGroup[i]);
+                }
+            }
+        };
 
         /**
          * Send a stack of blocks to the trash.
@@ -8670,22 +8884,7 @@ class Blocks {
                 this.redoActionHistory = [];
             }
 
-            // Cap the undo history to prevent unbounded memory growth.
-            // Keep the 100 most recent trashed stacks.
-            const MAX_TRASH_UNDO = 100;
-            if (this.trashStacks.length > MAX_TRASH_UNDO) {
-                const removed = this.trashStacks.shift();
-                if (removed !== undefined) {
-                    if (this.trashPreviews[removed]) {
-                        delete this.trashPreviews[removed];
-                    }
-                    this.findDragGroup(removed);
-                    const evictedGroup = Array.from(this.dragGroup);
-                    for (let i = 0; i < evictedGroup.length; i++) {
-                        this.disposeBlock(evictedGroup[i]);
-                    }
-                }
-            }
+            this.trimTrashHistory();
 
             /** Disconnect block. */
             const parentBlock = myBlock.connections[0];

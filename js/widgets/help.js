@@ -48,20 +48,20 @@ class HelpWidget {
         this._standaloneBlockHelp = false;
         this._highlightedElement = null;
         this._tourOpenedAux = false;
+        this._mobileBoundsActive = false;
 
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help", false);
         //widgetWindow.getWidgetBody().style.overflowY = "auto";
         // const canvasHeight = docById("myCanvas").getBoundingClientRect().height;
         widgetWindow.getWidgetBody().style.maxHeight = "70vh";
-        this.widgetWindow = widgetWindow;
-        widgetWindow.clear();
-        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        this._prepareWidgetWindow(widgetWindow);
         widgetWindow.show();
+        this._syncMobileFrameBounds();
         announceToScreenReader(_("Help opened"));
         widgetWindow.onclose = () => {
             this.isOpen = false;
             this._clearTourHighlight();
+            widgetWindow.onresize = null;
             if (this._keydownHandler) {
                 document.removeEventListener("keydown", this._keydownHandler);
                 this._keydownHandler = null;
@@ -102,7 +102,81 @@ class HelpWidget {
 
         // Position center
         // Read widgetWindow when the timer fires: the block-help path replaces it first.
-        setTimeout(() => this.widgetWindow.sendToCenter(), 50);
+        setTimeout(() => {
+            this.widgetWindow.sendToCenter();
+            this._syncMobileFrameBounds();
+        }, 50);
+    }
+
+    /**
+     * Applies help widget styling classes and mobile bounds synchronization to a WidgetWindow.
+     * @private
+     * @param {WidgetWindow} widgetWindow
+     * @returns {void}
+     */
+    _prepareWidgetWindow(widgetWindow) {
+        this.widgetWindow = widgetWindow;
+        widgetWindow.clear();
+        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
+        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        widgetWindow.onresize = () => this._syncMobileFrameBounds();
+    }
+
+    /**
+     * Keeps the mobile help frame positioned below the toolbar and bounded to the remaining viewport height.
+     * @private
+     * @returns {void}
+     */
+    _syncMobileFrameBounds() {
+        if (this.isOpen === false) {
+            return;
+        }
+        const frame = this.widgetWindow?.getWidgetFrame?.();
+        if (!frame || !frame.style) {
+            return;
+        }
+        const isMobile =
+            typeof window !== "undefined" &&
+            typeof window.innerWidth === "number" &&
+            window.innerWidth > 0 &&
+            window.innerWidth <= 600;
+        if (!isMobile) {
+            frame.style.removeProperty("--help-toolbar-bottom");
+            if (this._mobileBoundsActive) {
+                this._mobileBoundsActive = false;
+                if (!this.widgetWindow?._maximized) {
+                    if (!frame.style.minWidth || frame.style.minWidth === "0px") {
+                        frame.style.minWidth = "470px";
+                    }
+                    const fRect = frame.getBoundingClientRect?.();
+                    if (
+                        typeof this.widgetWindow?.setPosition === "function" &&
+                        typeof window.innerHeight === "number" &&
+                        window.innerHeight > 0 &&
+                        fRect &&
+                        fRect.width > 0 &&
+                        fRect.height > 0
+                    ) {
+                        const navHeight = document.querySelector("nav")?.offsetHeight ?? 64;
+                        this.widgetWindow.setPosition(
+                            Math.max(0, (window.innerWidth - fRect.width) / 2),
+                            (window.innerHeight - fRect.height + navHeight) / 2
+                        );
+                    } else {
+                        this.widgetWindow?.sendToCenter?.();
+                    }
+                }
+            }
+            return;
+        }
+        const rawBottom =
+            typeof window.widgetWindows?._getToolbarBottom === "function"
+                ? window.widgetWindows._getToolbarBottom()
+                : 64;
+        const toolbarBottom = Number.isFinite(rawBottom) && rawBottom >= 0 ? rawBottom : 64;
+        frame.style.setProperty("--help-toolbar-bottom", `${toolbarBottom}px`);
+        frame.style.top = `${toolbarBottom}px`;
+        this._mobileBoundsActive = true;
     }
 
     /**
@@ -1159,10 +1233,8 @@ class HelpWidget {
     _blockHelp(block) {
         if (!block) return;
         const widgetWindow = window.widgetWindows.windowFor(this, "help", "help");
-        this.widgetWindow = widgetWindow;
-        widgetWindow.clear();
-        widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-        widgetWindow.getWidgetBody().classList.add("help-widget-body");
+        this._prepareWidgetWindow(widgetWindow);
+        this._syncMobileFrameBounds();
         this._helpDiv = document.createElement("div");
         this._helpDiv.className = "help-widget-panel";
 
@@ -1238,10 +1310,8 @@ class HelpWidget {
             if (this._standaloneBlockHelp) return;
             if (this.index === 0) {
                 const widgetWindow = window.widgetWindows.windowFor(this, "help", "help");
-                this.widgetWindow = widgetWindow;
-                widgetWindow.clear();
-                widgetWindow.getWidgetFrame().classList.add("help-widget-frame");
-                widgetWindow.getWidgetBody().classList.add("help-widget-body");
+                this._prepareWidgetWindow(widgetWindow);
+                this._syncMobileFrameBounds();
                 this._helpDiv = document.createElement("div");
                 this._helpDiv.className = "help-widget-panel";
                 this._setup(false, HELPCONTENT.length - 1);

@@ -416,6 +416,38 @@ describe("loadStartWrapper", () => {
 // ---------------------------------------------------------------------------
 
 describe("_loadStart", () => {
+    it("restores planet git keys through gitStorage", async () => {
+        const shared = { setItem: jest.fn(), removeItem: jest.fn() };
+        window.gitStorage = shared;
+        try {
+            const storage = {
+                currentProject: "Test",
+                removeItem: jest.fn()
+            };
+            const activity = makeActivity({
+                storage,
+                planet: {
+                    openCurrentProject: jest.fn().mockResolvedValue(null),
+                    getCurrentGitRepoData: jest.fn(() => ({
+                        repoName: "restored-repo",
+                        hashedKey: "hk",
+                        projectId: "p1",
+                        displayName: "Restored"
+                    }))
+                }
+            });
+            const pm = new ProjectManager(activity);
+            await pm._loadStart(activity);
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitRepoName", "restored-repo");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitHashedKey", "hk");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitCurrentProjectId", "p1");
+            expect(shared.setItem).toHaveBeenCalledWith("mbGitDisplayName", "Restored");
+            expect(storage.mbGitRepoName).toBeUndefined();
+        } finally {
+            delete window.gitStorage;
+        }
+    });
+
     it("falls back to justLoadStart when no session data", async () => {
         const activity = makeActivity({
             storage: { currentProject: undefined, removeItem: jest.fn() }
@@ -1743,6 +1775,29 @@ describe("newProject / _afterDelete", () => {
         expect(pm._loadStart).toHaveBeenCalled();
     });
 
+    it("clears git keys through gitStorage when it is loaded", () => {
+        const shared = { setItem: jest.fn(), removeItem: jest.fn() };
+        window.gitStorage = shared;
+        const removeItem = jest.fn(() => {
+            throw new Error("QuotaExceededError");
+        });
+        try {
+            const activity = makeActivity({
+                planet: undefined,
+                storage: { removeItem, currentProject: "Test Project" }
+            });
+            const pm = new ProjectManager(activity);
+            jest.useFakeTimers();
+            expect(() => pm._afterDelete()).not.toThrow();
+            expect(shared.removeItem).toHaveBeenCalledWith("mbGitRepoName");
+            expect(shared.removeItem).toHaveBeenCalledWith("mbGitCurrentProjectId");
+            expect(removeItem).not.toHaveBeenCalled();
+            jest.useRealTimers();
+        } finally {
+            delete window.gitStorage;
+        }
+    });
+
     it("does not use planet path when project name is 'My Project'", () => {
         const planet = {
             planet: {},
@@ -2805,6 +2860,50 @@ describe("_midiImportBlocks button handlers", () => {
         if (modal) document.body.removeChild(modal);
     });
 
+    it.each([false, true])(
+        "handles the MIDI import-confirmation result: rejected=%s",
+        async rejected => {
+            // Exercise the browser's AMD callback rather than Jest's CommonJS require.
+            const browser = {
+                module: { exports: {} },
+                document,
+                window,
+                require: global.amdRequire,
+                _: global._,
+                platformColor: global.platformColor,
+                transcribeMidi: global.transcribeMidi,
+                ErrorHandler: global.ErrorHandler
+            };
+            require("vm").runInNewContext(
+                require("fs").readFileSync(
+                    path.resolve(__dirname, "../project-manager.js"),
+                    "utf8"
+                ),
+                browser
+            );
+            const activity = makeActivity();
+            const pm = new browser.module.exports.ProjectManager(activity);
+            const midi = { tracks: [] };
+            const source = new Uint8Array([1, 2, 3]).buffer;
+            const error = new Error("Truncated MIDI track");
+            global.transcribeMidi.mockReturnValueOnce(
+                rejected ? Promise.reject(error) : Promise.resolve()
+            );
+            pm._midiImportBlocks(midi, source);
+            document.body.querySelector(".confirm-button").click();
+            expect(global.transcribeMidi).toHaveBeenCalledWith(midi, "100", source);
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (rejected) {
+                expect(global.ErrorHandler.capture).toHaveBeenCalledWith(error, {
+                    operation: "midiImport"
+                });
+                expect(activity.errorMsg).toHaveBeenCalledWith(
+                    "Cannot load project from the file. Please check the file type."
+                );
+            } else expect(activity.errorMsg).not.toHaveBeenCalled();
+        }
+    );
+
     it("confirm button is present and has correct class", () => {
         const pm = new ProjectManager(makeActivity());
         pm._midiImportBlocks({ tracks: [] });
@@ -3274,6 +3373,7 @@ describe("_setupFileHandlers inner callbacks", () => {
             )
         };
         let projectData = "latest original data";
+        const replacementOrder = [];
         const saveLocally = jest.fn(() => {
             storage["SESSION" + storage.currentProject] = projectData;
         });
@@ -3284,6 +3384,7 @@ describe("_setupFileHandlers inner callbacks", () => {
         const blocks = {
             ...makeActivity().blocks,
             loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
                 projectData = "new imported data";
                 return 7;
             })
@@ -3296,7 +3397,13 @@ describe("_setupFileHandlers inner callbacks", () => {
             saveSessionAsync,
             sessionStorageManager
         });
-        activity.sendAllToTrash = jest.fn(() => stage.dispatchEvent("trashsignal"));
+        activity.blocks.trashStacks = ["0"];
+        activity.blocks.actionHistory = [{ type: "trash", blockId: 0 }];
+        activity.blocks.redoActionHistory = [{ type: "restore", blockId: 0 }];
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
         const handlers = captureHandlers(activity);
         const pm = new ProjectManager(activity);
         pm._setupFileHandlers();
@@ -3304,6 +3411,11 @@ describe("_setupFileHandlers inner callbacks", () => {
         activity.fileChooser.files = [{ name: "student-song.tb" }];
         handlers.change();
         await jest.advanceTimersByTimeAsync(200);
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+
+        expect(activity.blocks.trashStacks).toEqual(["0"]);
+        expect(activity.blocks.actionHistory).toEqual([{ type: "trash", blockId: 0 }]);
+        expect(activity.blocks.redoActionHistory).toEqual([{ type: "restore", blockId: 0 }]);
 
         expect(storage["SESSIONOriginal Project"]).toBe("latest original data");
         expect(storage.currentProject).toBe("student-song 3");
@@ -3318,6 +3430,478 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(saveSessionAsync).toHaveBeenCalledTimes(2);
         expect(saveLocally).not.toHaveBeenCalled();
         expect(activity.loading).toBe(false);
+    });
+
+    it("defers local project replacement while blocks are loading", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const replacementOrder = [];
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(replacementOrder).toEqual([]);
+
+        const [replaceAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        replaceAfterLoad();
+
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+    });
+
+    it("settles deferred local project replacement when the active load fails", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn(),
+            removeAllEventListeners: jest.fn()
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn()
+        };
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn();
+        activity.errorMsg = jest.fn();
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "student-song.tb" }];
+
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [, failAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        expect(typeof failAfterLoad).toBe("function");
+
+        const loadError = new Error("active project load failed");
+
+        failAfterLoad(loadError);
+
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(activity.errorMsg).toHaveBeenCalledWith(
+            "Cannot load project from the file. Please check the file type."
+        );
+
+        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+        expect(activity.stopLoadAnimation).toHaveBeenCalled();
+        expect(activity.loading).toBe(false);
+    });
+
+    it("serializes multiple local project replacements deferred during block loading", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const replacementOrder = [];
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        let resolveFirstSave;
+        const firstSave = new Promise(resolve => {
+            resolveFirstSave = resolve;
+        });
+
+        const saveSessionAsync = jest
+            .fn()
+            .mockImplementationOnce(() => firstSave)
+            .mockResolvedValue(undefined);
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync,
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [firstAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        firstAfterLoad();
+        await Promise.resolve();
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(1);
+
+        // The second replacement must remain queued while the first one's save
+        // is still pending.
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        resolveFirstSave();
+
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(2);
+        expect(replacementOrder).toEqual([
+            "send-to-trash",
+            "load-import",
+            "send-to-trash",
+            "load-import"
+        ]);
+    });
+
+    it("continues queued local project replacement after the first save fails", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const storage = {
+            "currentProject": "Original Project",
+            "SESSIONOriginal Project": "original data"
+        };
+
+        const sessionStorageManager = {
+            loadSession: jest.fn(() => Promise.resolve(null))
+        };
+
+        const replacementOrder = [];
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => true),
+            runAfterLoad: jest.fn(),
+            loadNewBlocks: jest.fn(() => {
+                replacementOrder.push("load-import");
+                return 7;
+            })
+        };
+
+        let rejectFirstSave;
+        const firstSave = new Promise((resolve, reject) => {
+            rejectFirstSave = reject;
+        });
+
+        const saveSessionAsync = jest
+            .fn()
+            .mockImplementationOnce(() => firstSave)
+            .mockResolvedValue(undefined);
+
+        const activity = makeActivity({
+            stage,
+            storage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync,
+            sessionStorageManager
+        });
+
+        activity.sendAllToTrash = jest.fn(() => {
+            replacementOrder.push("send-to-trash");
+            stage.dispatchEvent("trashsignal");
+        });
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(activity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+
+        const [firstAfterLoad] = activity.blocks.runAfterLoad.mock.calls[0];
+
+        activity.blocks.isLoading.mockReturnValue(false);
+
+        firstAfterLoad();
+        await Promise.resolve();
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(1);
+
+        const saveError = new Error("first save failed");
+        rejectFirstSave(saveError);
+
+        await Promise.resolve();
+        await Promise.resolve();
+        await jest.advanceTimersByTimeAsync(200);
+
+        expect(saveSessionAsync).toHaveBeenCalledTimes(2);
+        expect(replacementOrder).toEqual(["send-to-trash", "load-import"]);
+    });
+
+    it("preserves the active trashsignal listener when another replacement is queued", async () => {
+        origFileReader = global.FileReader;
+
+        class MockFR {
+            constructor() {
+                this.result = '[[0,"start",0,0,[]]]';
+                this.onload = null;
+            }
+
+            readAsText() {
+                if (this.onload) this.onload();
+            }
+
+            readAsArrayBuffer() {}
+        }
+
+        global.FileReader = MockFR;
+
+        const listeners = {};
+        const stage = {
+            update: jest.fn(),
+            addEventListener: jest.fn((event, listener) => {
+                listeners[event] = listener;
+            }),
+            removeAllEventListeners: jest.fn(event => {
+                delete listeners[event];
+            }),
+            dispatchEvent: jest.fn(event => listeners[event]?.())
+        };
+
+        const blocks = {
+            ...makeActivity().blocks,
+            isLoading: jest.fn(() => false),
+            loadNewBlocks: jest.fn(() => 7)
+        };
+
+        const activity = makeActivity({
+            stage,
+            blocks,
+            saveLocally: jest.fn(),
+            saveSessionAsync: jest.fn().mockResolvedValue(),
+            sessionStorageManager: {
+                loadSession: jest.fn(() => Promise.resolve(null))
+            }
+        });
+
+        activity.sendAllToTrash = jest.fn();
+
+        const handlers = captureHandlers(activity);
+        const pm = new ProjectManager(activity);
+        pm._setupFileHandlers();
+
+        activity.fileChooser.files = [{ name: "first-project.tb" }];
+        handlers.change();
+
+        await jest.advanceTimersByTimeAsync(200);
+        await Promise.resolve();
+
+        expect(activity.sendAllToTrash).toHaveBeenCalledTimes(1);
+
+        const firstTrashListener = listeners.trashsignal;
+
+        expect(typeof firstTrashListener).toBe("function");
+
+        activity.fileChooser.files = [{ name: "second-project.tb" }];
+        handlers.change();
+
+        await jest.advanceTimersByTimeAsync(200);
+        await Promise.resolve();
+
+        expect(listeners.trashsignal).toBe(firstTrashListener);
     });
 
     it("change handler aborts local replacement when the IndexedDB save fails", async () => {
@@ -3438,15 +4022,16 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
-    it("change handler imports MIDI when .mid file selected", () => {
+    it.each(["change", "drop"])("%s handler preserves the original MIDI bytes", handler => {
         origFileReader = global.FileReader;
+        const source = new Uint8Array([1, 2, 3]).buffer;
         class MockFR {
             constructor() {
                 this.onload = null;
             }
             readAsText() {}
             readAsArrayBuffer() {
-                if (this.onload) this.onload({ target: { result: new ArrayBuffer(0) } });
+                if (this.onload) this.onload({ target: { result: source } });
             }
         }
         global.FileReader = MockFR;
@@ -3458,9 +4043,15 @@ describe("_setupFileHandlers inner callbacks", () => {
         pm._setupFileHandlers();
 
         activity.fileChooser.files = [{ name: "song.mid" }];
-        handlers.change();
+        if (handler === "change") handlers.change();
+        else
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files: activity.fileChooser.files }
+            });
 
-        expect(pm._midiImportBlocks).toHaveBeenCalled();
+        expect(pm._midiImportBlocks).toHaveBeenCalledWith(expect.any(global.Midi), source);
     });
 
     it("change handler handles midi reader error", () => {
