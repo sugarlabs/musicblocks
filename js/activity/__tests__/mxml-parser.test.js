@@ -878,6 +878,26 @@ describe("Test 9: Degenerate input guards", () => {
         }
     });
 
+    it("puts the parser detail where the translation puts %s", async () => {
+        // A translation may move the placeholder, so the detail must replace %s
+        // rather than be appended to the translated text.
+        global._.mockImplementation(text =>
+            text === "Could not parse the MusicXML file: %s" ? "[%s] MusicXML error" : text
+        );
+        try {
+            const activity = makeActivity();
+            const badXml = "not xml at all <<<";
+            await activity.parseMXML(badXml);
+
+            const parserDetail = new DOMParser()
+                .parseFromString(badXml, "application/xml")
+                .querySelector("parsererror").textContent;
+            expect(activity.errorMsg).toHaveBeenCalledWith("[" + parserDetail + "] MusicXML error");
+        } finally {
+            global._.mockImplementation(text => text);
+        }
+    });
+
     it("loads just the preamble, with settimbre's note dock left null, for a part with no notes", async () => {
         const { blocks } = await parseAndCapture(
             '<score-partwise><part id="P1"><measure number="1"></measure></part></score-partwise>'
