@@ -1165,4 +1165,95 @@ describe("PitchSlider Widget", () => {
             expect(result).toBeCloseTo(220 * Math.pow(semitone, 13), 2);
         });
     });
+
+    describe("Reference Tone & Beat Rate Mode", () => {
+        let origToneSynth;
+        let createdSynths;
+
+        beforeEach(() => {
+            origToneSynth = global.Tone.Synth;
+            createdSynths = [];
+            global.Tone.Synth = jest.fn(() => {
+                const synth = {
+                    toDestination: jest.fn(() => synth),
+                    triggerAttack: jest.fn(),
+                    triggerRelease: jest.fn(),
+                    dispose: jest.fn(),
+                    frequency: {
+                        linearRampToValueAtTime: jest.fn(),
+                        setValueAtTime: jest.fn(),
+                        value: 440
+                    }
+                };
+                createdSynths.push(synth);
+                return synth;
+            });
+            slider.frequency = 440;
+            slider.init(activityMock);
+        });
+
+        afterEach(() => {
+            global.Tone.Synth = origToneSynth;
+        });
+
+        test("computeBeatRate returns abs(f2 - f1) and handles invalid inputs", () => {
+            expect(PitchSlider.computeBeatRate(440, 442)).toBe(2);
+            expect(PitchSlider.computeBeatRate(442, 440)).toBe(2);
+            expect(PitchSlider.computeBeatRate(440, 440)).toBe(0);
+            expect(PitchSlider.computeBeatRate(NaN, 440)).toBe(0);
+            expect(PitchSlider.computeBeatRate(440, Infinity)).toBe(0);
+            expect(PitchSlider.computeBeatRate(null, undefined)).toBe(0);
+        });
+
+        test("toggling reference mode starts two sine synths and updates beat rate live", () => {
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(true);
+            expect(slider.referenceFrequency).toBe(440);
+            expect(createdSynths.length).toBe(2);
+            expect(createdSynths[0].triggerAttack).toHaveBeenCalledWith(440);
+            expect(createdSynths[1].triggerAttack).toHaveBeenCalledWith(440);
+            expect(slider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 0 Hz");
+
+            slider.sliders[0].value = 442;
+            slider.frequencies[0] = 442;
+            slider._updateBeatDisplay(0);
+            expect(createdSynths[1].frequency.linearRampToValueAtTime).toHaveBeenCalledWith(
+                442,
+                expect.any(Number)
+            );
+            expect(slider._beatStatusLabel.textContent).toContain("Ref: 440 Hz | Beat: 2 Hz");
+
+            // Toggling off disposes both sine oscillators
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths[0].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[0].dispose).toHaveBeenCalled();
+            expect(createdSynths[1].triggerRelease).toHaveBeenCalled();
+            expect(createdSynths[1].dispose).toHaveBeenCalled();
+        });
+
+        test("falls back to Tone.AMSynth when Tone.Synth is unavailable", () => {
+            global.Tone.Synth = undefined;
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(true);
+            expect(slider._refSineOsc).not.toBeNull();
+            expect(slider._liveSineOsc).not.toBeNull();
+        });
+
+        test("onclose and re-init dispose active reference sine oscillators", () => {
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(true);
+            slider.widgetWindow.onclose();
+            expect(slider.isReferencePlaying).toBe(false);
+            expect(createdSynths[0].dispose).toHaveBeenCalled();
+            expect(createdSynths[1].dispose).toHaveBeenCalled();
+
+            slider.frequency = 440;
+            slider.init(activityMock);
+            slider._toggleReferenceMode();
+            expect(slider.isReferencePlaying).toBe(true);
+            slider.init(activityMock);
+            expect(slider.isReferencePlaying).toBe(false);
+        });
+    });
 });

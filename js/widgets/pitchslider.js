@@ -50,6 +50,25 @@ class PitchSlider {
         );
     }
     /**
+     * Computes the acoustic beat rate |f2 - f1| in Hz between two frequencies.
+     *
+     * @param {number} f1 - Reference frequency in Hz.
+     * @param {number} f2 - Comparison frequency in Hz.
+     * @returns {number} Beat rate in Hz, or 0 for non-finite inputs.
+     */
+    static computeBeatRate(f1, f2) {
+        if (
+            typeof f1 !== "number" ||
+            typeof f2 !== "number" ||
+            !Number.isFinite(f1) ||
+            !Number.isFinite(f2)
+        ) {
+            return 0;
+        }
+        return Math.abs(f2 - f1);
+    }
+
+    /**
      * @constructor
      */
     constructor() {
@@ -59,6 +78,12 @@ class PitchSlider {
         this.isActive = false;
         this.activeSlider = null;
         this._keyHandler = null;
+        this.referenceFrequency = null;
+        this.isReferencePlaying = false;
+        this._refSineOsc = null;
+        this._liveSineOsc = null;
+        this._beatStatusLabel = null;
+        this._beatToggleBtn = null;
     }
 
     /**
@@ -87,6 +112,7 @@ class PitchSlider {
                 this.frequency = pendingFrequency;
             }
         }
+        this._stopReferenceMode();
         this.sliders = {};
         this.activeSlider = null;
         if (!this.frequencies || !this.frequencies.length) {
@@ -124,6 +150,7 @@ class PitchSlider {
         activity.logo.pitchSlider = this;
 
         this.widgetWindow.onclose = () => {
+            this._stopReferenceMode();
             if (this._keyHandler) {
                 document.removeEventListener("keydown", this._keyHandler, true);
                 this._keyHandler = null;
@@ -268,6 +295,12 @@ class PitchSlider {
                     Tone.now() + 0.05
                 );
                 freqLabel.textContent = parseFloat(this.frequencies[id].toFixed(2));
+                if (
+                    this.isReferencePlaying &&
+                    (this.activeSlider === null || this.activeSlider === id)
+                ) {
+                    this._updateBeatDisplay(id);
+                }
             };
 
             slider.oninput = () => {
@@ -335,6 +368,26 @@ class PitchSlider {
             MakeToolbar(String(i));
         }
 
+        const beatBar = document.createElement("div");
+        beatBar.className = "wfbtItem pitchSliderBeatBar";
+        const beatToggleBtn = document.createElement("button");
+        beatToggleBtn.type = "button";
+        beatToggleBtn.className = "pitchSliderBeatBtn";
+        beatToggleBtn.textContent = _("Reference Tone");
+        beatToggleBtn.title = _("Hold a fixed reference tone to hear acoustic beats");
+        beatToggleBtn.onclick = () => this._toggleReferenceMode();
+        const beatStatusLabel = document.createElement("span");
+        beatStatusLabel.className = "pitchSliderBeatLabel";
+        if (typeof beatStatusLabel.setAttribute === "function") {
+            beatStatusLabel.setAttribute("aria-live", "polite");
+        }
+        beatStatusLabel.textContent = "";
+        beatBar.appendChild(beatToggleBtn);
+        beatBar.appendChild(beatStatusLabel);
+        this.widgetWindow._toolbar.appendChild(beatBar);
+        this._beatToggleBtn = beatToggleBtn;
+        this._beatStatusLabel = beatStatusLabel;
+
         activity.textMsg(_("Use the up/down buttons or arrow keys to change pitch."), 3000);
         activity.textMsg(_("Click on the slider to create a note block."), 3000);
         window.requestAnimationFrame(() => this.widgetWindow.sendToCenter());
@@ -386,6 +439,126 @@ class PitchSlider {
         this._delta += 21;
 
         this.activity.blocks.loadNewBlocks(newStack);
+    }
+
+    /**
+     * Creates a pure sine synthesizer using Tone.js, falling back to AMSynth in minimal test mocks.
+     *
+     * @private
+     * @returns {Object} Tone synth instance routed to destination.
+     */
+    _createSineSynth() {
+        if (typeof Tone !== "undefined" && typeof Tone.Synth === "function") {
+            return new Tone.Synth({ oscillator: { type: "sine" } }).toDestination();
+        }
+        return new Tone.AMSynth().toDestination();
+    }
+
+    /**
+     * Toggles reference-tone beat mode on or off.
+     *
+     * @private
+     * @returns {void}
+     */
+    _toggleReferenceMode() {
+        if (this.isReferencePlaying) {
+            this._stopReferenceMode();
+            return;
+        }
+
+        const id =
+            this.activeSlider !== null && this.frequencies[this.activeSlider] !== undefined
+                ? this.activeSlider
+                : "0";
+        const refFreq = Number(this.frequencies[id]);
+        if (!Number.isFinite(refFreq) || refFreq <= 0) {
+            return;
+        }
+
+        this.referenceFrequency = refFreq;
+        this._refSineOsc = this._createSineSynth();
+        this._liveSineOsc = this._createSineSynth();
+        this._refSineOsc.triggerAttack(refFreq);
+        this._liveSineOsc.triggerAttack(refFreq);
+        this.isReferencePlaying = true;
+
+        if (this._beatToggleBtn) {
+            this._beatToggleBtn.textContent = _("Stop Reference");
+            if (typeof this._beatToggleBtn.setAttribute === "function") {
+                this._beatToggleBtn.setAttribute("aria-pressed", "true");
+            }
+        }
+        this._updateBeatDisplay(id);
+    }
+
+    /**
+     * Updates the live sine frequency and predicted beat-rate readout |f2 - f1|.
+     *
+     * @private
+     * @param {string} [sliderId] - Active slider key.
+     * @returns {void}
+     */
+    _updateBeatDisplay(sliderId) {
+        if (!this.isReferencePlaying || this.referenceFrequency === null) {
+            return;
+        }
+
+        const id =
+            sliderId !== undefined && this.frequencies[sliderId] !== undefined
+                ? sliderId
+                : this.activeSlider !== null && this.frequencies[this.activeSlider] !== undefined
+                  ? this.activeSlider
+                  : "0";
+        const liveFreq = Number(this.frequencies[id]);
+        if (!Number.isFinite(liveFreq)) {
+            return;
+        }
+
+        if (this._liveSineOsc && this._liveSineOsc.frequency) {
+            this._liveSineOsc.frequency.linearRampToValueAtTime(liveFreq, Tone.now() + 0.05);
+        }
+
+        const beatRate = PitchSlider.computeBeatRate(this.referenceFrequency, liveFreq);
+        if (this._beatStatusLabel) {
+            const formattedBeat = parseFloat(beatRate.toFixed(2));
+            const formattedRef = parseFloat(this.referenceFrequency.toFixed(2));
+            this._beatStatusLabel.textContent = _("Ref: %1 Hz | Beat: %2 Hz")
+                .replace("%1", () => String(formattedRef))
+                .replace("%2", () => String(formattedBeat));
+        }
+    }
+
+    /**
+     * Stops and disposes the two reference-mode sine tones.
+     *
+     * @private
+     * @returns {void}
+     */
+    _stopReferenceMode() {
+        for (const osc of [this._refSineOsc, this._liveSineOsc]) {
+            if (osc) {
+                if (typeof osc.triggerRelease === "function") {
+                    osc.triggerRelease();
+                }
+                if (typeof osc.dispose === "function") {
+                    osc.dispose();
+                }
+            }
+        }
+        this._refSineOsc = null;
+        this._liveSineOsc = null;
+        this.isReferencePlaying = false;
+        this.referenceFrequency = null;
+
+        if (this._beatToggleBtn) {
+            this._beatToggleBtn.textContent = _("Reference Tone");
+            if (typeof this._beatToggleBtn.setAttribute === "function") {
+                this._beatToggleBtn.setAttribute("aria-pressed", "false");
+            }
+        }
+        if (this._beatStatusLabel) {
+            this._beatStatusLabel.textContent = "";
+        }
     }
 }
 if (typeof module !== "undefined") {
