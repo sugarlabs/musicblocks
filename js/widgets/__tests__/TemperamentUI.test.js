@@ -753,6 +753,43 @@ describe("TemperamentUI module", () => {
             expect(mockTW.ratios).toEqual(originalRatios);
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
+        test("performEqualEdit excludes trailing octave when pitchNumber includes it", () => {
+            useTwelveEdo();
+            mockTW.pitchNumber = 13;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
+
+        test("performEqualEdit preserves range math when ratios omit trailing octave", () => {
+            mockTW.ratios = Array.from({ length: 12 }, (_, i) => Math.pow(2, i / 12));
+            mockTW.frequencies = mockTW.ratios.map(r => (261.63 * r).toFixed(2));
+            mockTW.pitchNumber = 12;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(57);
+        });
+        test("arbitraryEdit then Equal 0 to 1 with 46 divisions allows 57 pitches", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            TemperamentUI.arbitraryEdit(mockTW);
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.pitchNumber).toBe(12);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
     });
 
     describe("ratioEdit calculations and callbacks", () => {
@@ -970,6 +1007,31 @@ describe("TemperamentUI module", () => {
             spyMainWheel.mockRestore();
             spyRatioEdit.mockRestore();
         });
+        test("ratioEdit Done and preview Done exclude trailing octave from pitchNumber", () => {
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
+            mockTW.powerBase = 2;
+            runRatioEdit("3", "2", "1");
+            expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+            expect(mockTW.pitchNumber).toBe(2);
+
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
+            TemperamentUI.ratioEdit(mockTW);
+            document.getElementById("ratioIn").value = "3";
+            document.getElementById("ratioOut").value = "2";
+            document.getElementById("recursion").value = "1";
+            document.getElementById("divAppend").onclick({ target: { textContent: "preview" } });
+            document.getElementById("done_").onclick();
+            expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+            expect(mockTW.pitchNumber).toBe(2);
+
+            mockTW.ratios = [1, 1.5];
+            mockTW.frequencies = [440, 660];
+            runRatioEdit("7", "4", "1");
+            expect(mockTW.ratios).toEqual([1, 1.5, 1.75]);
+            expect(mockTW.pitchNumber).toBe(3);
+        });
     });
 
     describe("arbitraryEdit, slider, and refreshInnerWheel", () => {
@@ -983,6 +1045,17 @@ describe("TemperamentUI module", () => {
             expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
+        });
+        test("arbitraryEdit done excludes trailing octave and keeps non-octave arrays", () => {
+            TemperamentUI.arbitraryEdit(mockTW);
+            mockTW.tempRatios1 = [1, 1.33, 1.66, 2];
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.pitchNumber).toBe(3);
+
+            TemperamentUI.arbitraryEdit(mockTW);
+            mockTW.tempRatios1 = [1, 1.33, 1.66];
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.pitchNumber).toBe(3);
         });
 
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {

@@ -786,10 +786,11 @@ const TemperamentUI = {
                 return;
             }
             const rangeSize = pitchNumber2 - pitchNumber1;
+            const basePitchNumber = _pitchCountExcludingOctave(tw.ratios, tw.powerBase);
             // Equal endpoints replace the whole octave; a range keeps the pitches
             // outside [pitchNumber1, pitchNumber2].
             const nextPitchNumber =
-                rangeSize === 0 ? numDivs : Number(tw.pitchNumber) - rangeSize + numDivs;
+                rangeSize === 0 ? numDivs : basePitchNumber - rangeSize + numDivs;
             if (tw.overDivisionCap(tw.activity, nextPitchNumber)) return;
             const ratio = [];
             tw.tempRatios = tw.ratios.slice();
@@ -979,7 +980,7 @@ const TemperamentUI = {
             if (event.target.textContent === _("done")) {
                 tw.ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                tw.pitchNumber = tw.ratios.length;
+                tw.pitchNumber = _pitchCountExcludingOctave(tw.ratios, tw.powerBase);
                 const frequency1 = tw.frequencies[0];
                 tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
                 const compareRatios = _buildCompareRatios(tw.ratios);
@@ -998,7 +999,7 @@ const TemperamentUI = {
 
                 docById("done_").onclick = function () {
                     tw.ratios = tw.tempRatios.slice();
-                    tw.pitchNumber = tw.ratios.length;
+                    tw.pitchNumber = _pitchCountExcludingOctave(tw.ratios, tw.powerBase);
                     const frequencyDone = tw.frequencies[0];
                     tw.frequencies = tw.computeFrequencies(
                         tw.ratios,
@@ -1078,7 +1079,7 @@ const TemperamentUI = {
         divAppend.onclick = function () {
             tw.ratios = tw.tempRatios1.slice();
             tw.typeOfEdit = "nonequal";
-            tw.pitchNumber = tw.ratios.length;
+            tw.pitchNumber = _pitchCountExcludingOctave(tw.ratios, tw.powerBase);
             const frequency1 = tw.frequencies[0];
             tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.ratios.length);
             const compareRatios = _buildCompareRatios(tw.ratios);

@@ -1773,12 +1773,7 @@ describe("TemperamentWidget basic tests", () => {
             );
         });
         const seedPartialTwelveEdo = (from, to, divisions) => {
-            global.docById = jest.fn(id => {
-                if (id === "octaveIn") return { value: String(from) };
-                if (id === "octaveOut") return { value: String(to) };
-                if (id === "divisions") return { value: String(divisions) };
-                return createMockElement(id);
-            });
+            global.docById = id => document.getElementById(id);
             widget.powerBase = 2;
             widget.pitchNumber = 12;
             widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
@@ -1789,6 +1784,9 @@ describe("TemperamentWidget basic tests", () => {
             widget._visualizerView = jest.fn();
             global.frequencyToPitch = jest.fn(() => ["C", 4]);
             TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveIn").value = String(from);
+            document.getElementById("octaveOut").value = String(to);
+            document.getElementById("divisions").value = String(divisions);
         };
 
         test.each([
@@ -1826,6 +1824,31 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.ratios).toHaveLength(58);
         });
 
+        test.each([
+            ["0", "1"],
+            ["1", "0"]
+        ])(
+            "previews partial edit %s to %s with 46 divisions (57 pitches) and commits on Done",
+            (from, to) => {
+                const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
+                seedPartialTwelveEdo(from, to, 46);
+
+                widget.performEqualEdit({ target: { textContent: "preview" } });
+
+                expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+                expect(spyMainWheel).toHaveBeenCalledWith(widget, expect.any(Array), 57);
+                expect(widget.eqTempPitchNumber).toBe(57);
+                expect(widget.eqTempHzs).toHaveLength(57);
+
+                document.getElementById("done_").onclick();
+
+                expect(widget.pitchNumber).toBe(57);
+                expect(widget.frequencies).toHaveLength(57);
+                expect(widget.ratios).toHaveLength(58);
+                spyMainWheel.mockRestore();
+            }
+        );
+
         test("allows full-span range edit (0 to 12) with 57 divisions", () => {
             seedPartialTwelveEdo("0", "12", 57);
             widget.performEqualEdit({ target: { textContent: "done" } });
@@ -1834,7 +1857,6 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.pitchNumber).toBe(57);
         });
     });
-
     describe("timer fallback without ManagedTimer", () => {
         beforeEach(() => {
             jest.useFakeTimers();
