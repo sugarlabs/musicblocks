@@ -654,28 +654,38 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
 
     function initializeI18next(lang) {
         return new Promise(resolve => {
+            const initOptions = {
+                lng: lang,
+                fallbackLng: "en",
+                keySeparator: false,
+                nsSeparator: false,
+                interpolation: {
+                    escapeValue: false
+                }
+            };
+            const onInit = function (err) {
+                if (err) {
+                    console.error("i18next init failed:", err);
+                }
+                window.i18next = i18next;
+                resolve(i18next);
+            };
+
+            if (window.location.protocol === "file:") {
+                i18next.init({ ...initOptions, resources: {} }, onInit);
+                return;
+            }
+
             i18next.use(i18nextHttpBackend).init(
                 {
-                    lng: lang,
-                    fallbackLng: "en",
-                    keySeparator: false,
-                    nsSeparator: false,
-                    interpolation: {
-                        escapeValue: false
-                    },
+                    ...initOptions,
                     backend: {
                         loadPath: ASSET_VERSION
                             ? `locales/{{lng}}.json?${ASSET_VERSION}`
                             : "locales/{{lng}}.json"
                     }
                 },
-                function (err) {
-                    if (err) {
-                        console.error("i18next init failed:", err);
-                    }
-                    window.i18next = i18next;
-                    resolve(i18next);
-                }
+                onInit
             );
         });
     }
