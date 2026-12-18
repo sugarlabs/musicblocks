@@ -2175,6 +2175,12 @@ class Activity {
 
             this.blocks._endDeferCheckBounds();
 
+            // A new or opened project starts with its blocks shown, even if
+            // the blocks were hidden when the old project was cleared.
+            if (this.blocks.visible === false) {
+                this._changeBlockVisibility();
+            }
+
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);
