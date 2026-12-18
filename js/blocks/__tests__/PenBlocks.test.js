@@ -243,6 +243,44 @@ describe("setupPenBlocks", () => {
         expect(res).toBeUndefined();
     });
 
+    test("nested fill blocks register distinct listener names per block", () => {
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((_, name, fn) => {
+            listeners[name] = fn;
+        });
+
+        activity.blocks.blockList.fill.flow([1], logo, 0, "fill-outer");
+        activity.blocks.blockList.fill.flow([2], logo, 0, "fill-inner");
+
+        const names = Object.keys(listeners);
+        expect(names).toHaveLength(2);
+        expect(names).toContain("_fill_0_fill-outer");
+        expect(names).toContain("_fill_0_fill-inner");
+
+        listeners["_fill_0_fill-inner"]();
+        listeners["_fill_0_fill-outer"]();
+        expect(painter.doEndFill).toHaveBeenCalledTimes(2);
+    });
+
+    test("nested hollowline blocks register distinct listener names per block", () => {
+        const listeners = {};
+        logo.setTurtleListener.mockImplementation((_, name, fn) => {
+            listeners[name] = fn;
+        });
+
+        activity.blocks.blockList.hollowline.flow([1], logo, 0, "hollow-outer");
+        activity.blocks.blockList.hollowline.flow([2], logo, 0, "hollow-inner");
+
+        const names = Object.keys(listeners);
+        expect(names).toHaveLength(2);
+        expect(names).toContain("_hollowline_0_hollow-outer");
+        expect(names).toContain("_hollowline_0_hollow-inner");
+
+        listeners["_hollowline_0_hollow-inner"]();
+        listeners["_hollowline_0_hollow-outer"]();
+        expect(painter.doEndHollowLine).toHaveBeenCalledTimes(2);
+    });
+
     test("numeric setters error on null", () => {
         ["sethue", "setshade", "setgrey", "setpensize", "settranslucency"].forEach(b => {
             activity.blocks.blockList[b].flow([null], logo, 0, b);

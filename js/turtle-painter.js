@@ -112,7 +112,9 @@ class Painter {
         this._canvasColor = "#ff0031";
         this._canvasAlpha = 1.0;
         this._fillState = false;
+        this._fillDepth = 0;
         this._hollowState = false;
+        this._hollowDepth = 0;
         this._penDown = true;
         this.wrap = null;
 
@@ -1503,7 +1505,9 @@ class Painter {
         // Clear all graphics
         this._penDown = true;
         this._fillState = false;
+        this._fillDepth = 0;
         this._hollowState = false;
+        this._hollowDepth = 0;
 
         // Store the hex string, exactly as doSetColor/doSetChroma/doSetValue/
         // doSetHue do. Pre-converting to rgba here made _processColor() convert
@@ -1788,34 +1792,50 @@ class Painter {
      * Begins fill path.
      */
     doStartFill() {
-        /// Start tracking points here
-        this.turtle.ctx.beginPath();
-        this._fillState = true;
+        if (this._fillDepth === 0) {
+            /// Start tracking points here
+            this.turtle.ctx.beginPath();
+            this._fillState = true;
+        }
+        this._fillDepth++;
     }
 
     /**
      * Ends fill path.
      */
     doEndFill() {
-        // Redraw the points with fill enabled
-        this.turtle.ctx.fill();
-        this.turtle.ctx.closePath();
-        this.closeSVG();
-        this._fillState = false;
+        if (this._fillDepth > 0) {
+            this._fillDepth--;
+        }
+        if (this._fillDepth === 0) {
+            // Redraw the points with fill enabled
+            this.turtle.ctx.fill();
+            this.turtle.ctx.closePath();
+            this.closeSVG();
+            this._fillState = false;
+        }
     }
 
     /**
      * Begins hollow line by toggling hollowState (to true).
      */
     doStartHollowLine() {
-        this._hollowState = true; // start tracking points here
+        if (this._hollowDepth === 0) {
+            this._hollowState = true; // start tracking points here
+        }
+        this._hollowDepth++;
     }
 
     /**
      * Ends hollow line by toggling hollowState (to false).
      */
     doEndHollowLine() {
-        this._hollowState = false; // redraw the points with fill enabled
+        if (this._hollowDepth > 0) {
+            this._hollowDepth--;
+        }
+        if (this._hollowDepth === 0) {
+            this._hollowState = false; // redraw the points with fill enabled
+        }
     }
 
     /**

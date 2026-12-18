@@ -637,7 +637,7 @@ function setupPenBlocks(activity) {
             }
 
             // Set listener for the turtle.
-            const listenerName = "_hollowline_" + turtle;
+            const listenerName = "_hollowline_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Define the listener function.
@@ -723,7 +723,7 @@ function setupPenBlocks(activity) {
             }
 
             // Set listener for the turtle.
-            const listenerName = "_fill_" + turtle;
+            const listenerName = "_fill_" + turtle + "_" + blk;
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Define the listener function.

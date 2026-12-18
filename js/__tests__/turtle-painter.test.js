@@ -1045,6 +1045,35 @@ describe("Fill and hollow state", () => {
         painter.doEndHollowLine();
         expect(painter._hollowState).toBe(false);
     });
+
+    test("nested doStartFill and doEndFill keep fillState active until outer fill ends", () => {
+        painter.doStartFill();
+        painter.doStartFill();
+        expect(painter._fillState).toBe(true);
+        expect(mockTurtle.ctx.beginPath).toHaveBeenCalledTimes(1);
+
+        painter.doEndFill();
+        expect(painter._fillState).toBe(true);
+        expect(mockTurtle.ctx.fill).not.toHaveBeenCalled();
+        expect(mockTurtle.ctx.closePath).not.toHaveBeenCalled();
+
+        painter.doEndFill();
+        expect(painter._fillState).toBe(false);
+        expect(mockTurtle.ctx.fill).toHaveBeenCalledTimes(1);
+        expect(mockTurtle.ctx.closePath).toHaveBeenCalledTimes(1);
+    });
+
+    test("nested doStartHollowLine and doEndHollowLine keep hollowState active until outer ends", () => {
+        painter.doStartHollowLine();
+        painter.doStartHollowLine();
+        expect(painter._hollowState).toBe(true);
+
+        painter.doEndHollowLine();
+        expect(painter._hollowState).toBe(true);
+
+        painter.doEndHollowLine();
+        expect(painter._hollowState).toBe(false);
+    });
 });
 
 describe("Bezier control points", () => {
