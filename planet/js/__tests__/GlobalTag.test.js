@@ -302,4 +302,33 @@ describe("GlobalTag", () => {
             expect(mockPlanet.GlobalPlanet.refreshTagList).toHaveBeenCalled();
         });
     });
+
+    describe("keyboard accessibility", () => {
+        it("renders focusable button semantics and updates aria-pressed on select/unselect", () => {
+            tag.init({ id: "1" });
+            expect(tag.tagElement.getAttribute("tabindex")).toBe("0");
+            expect(tag.tagElement.getAttribute("role")).toBe("button");
+            expect(tag.tagElement.getAttribute("aria-pressed")).toBe("false");
+
+            tag.select();
+            expect(tag.tagElement.getAttribute("aria-pressed")).toBe("true");
+
+            tag.unselect();
+            expect(tag.tagElement.getAttribute("aria-pressed")).toBe("false");
+        });
+
+        it("activates via Enter and Space keys", () => {
+            tag.init({ id: "1" });
+            const enterEvent = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+            tag.tagElement.dispatchEvent(enterEvent);
+            expect(tag.selected).toBe(true);
+            expect(enterEvent.defaultPrevented).toBe(true);
+
+            const spaceEvent = new KeyboardEvent("keydown", { key: " ", cancelable: true });
+            tag.tagElement.dispatchEvent(spaceEvent);
+            expect(tag.selected).toBe(false);
+            expect(spaceEvent.defaultPrevented).toBe(true);
+            expect(mockPlanet.GlobalPlanet.refreshTagList).toHaveBeenCalledTimes(2);
+        });
+    });
 });
