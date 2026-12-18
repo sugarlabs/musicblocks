@@ -171,7 +171,7 @@ class TrashController {
             }
         } else if (restoredBlock.name === "action") {
             const actionArg = activity.blocks.blockList[restoredBlock.connections[1]];
-            if (actionArg) {
+            if (actionArg !== null && actionArg !== undefined) {
                 let label;
                 const oldName = actionArg.value;
                 restoredBlock.trash = true;

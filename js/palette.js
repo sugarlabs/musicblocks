@@ -1182,7 +1182,7 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        if (obj) {
+        if (obj !== null && obj !== undefined) {
             obj[0][2] = x;
             obj[0][3] = y;
         }
@@ -1384,7 +1384,7 @@ class Palettes {
     }
 
     updatePalettes(showPalette) {
-        if (showPalette) {
+        if (showPalette !== null && showPalette !== undefined) {
             // Show the action palette after adding/deleting new
             // nameddo blocks.
             if (showPalette in this.dict) {
