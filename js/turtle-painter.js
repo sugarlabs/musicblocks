@@ -1789,6 +1789,7 @@ class Painter {
      */
     doStartFill() {
         /// Start tracking points here
+        this.closeSVG();
         this.turtle.ctx.beginPath();
         this._fillState = true;
     }
