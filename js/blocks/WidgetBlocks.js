@@ -13,7 +13,8 @@
 /*
    global
 
-   last, _, FlowBlock, NOINPUTERRORMSG, MeterWidget,
+   last, _, FlowBlock, FlowClampBlock, NOINPUTERRORMSG, MeterWidget,
+   Singer, getNote, normalizeNoteAccidentals, PALETTEFILLCOLORS, PALETTESTROKECOLORS, platformColor,
    DEFAULTVOICE, instrumentsEffects, StackClampBlock, Oscilloscope,
    DEFAULTMODE, Tempo, PitchDrumMatrix, PhraseMaker, StatusMatrix,
    RhythmRuler, FILTERTYPES, instrumentsFilters, DEFAULTFILTERTYPE,
@@ -993,6 +994,475 @@ function setupWidgetBlocks(activity) {
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             if (args.length === 1) return [args[0], 1];
+        }
+    }
+
+    function createChordsPanel(logo) {
+        const panel = document.createElement("section");
+        panel.setAttribute("aria-label", _("Chords"));
+        Object.assign(panel.style, {
+            position: "fixed",
+            top: "min(90px, 20dvh)",
+            right: "8px",
+            width: "360px",
+            maxWidth: "calc(100vw - 16px)",
+            maxHeight: "calc(100dvh - min(90px, 20dvh) - 8px)",
+            zIndex: "1001",
+            display: "flex",
+            flexDirection: "column",
+            background: "var(--color-bg-primary, white)",
+            color: "var(--color-text-primary, black)",
+            border: "1px solid var(--color-border-primary, #aaa)",
+            borderRadius: "6px",
+            overflow: "hidden",
+            fontFamily: "sans-serif",
+            fontSize: "16px"
+        });
+        const styleButton = (button, palette) => {
+            Object.assign(button.style, {
+                backgroundColor: PALETTEFILLCOLORS[palette],
+                borderColor: PALETTESTROKECOLORS[palette],
+                color: platformColor.blockText
+            });
+        };
+        const makeButton = (label, action, palette = "widgets") => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            Object.assign(button.style, {
+                appearance: "none",
+                boxSizing: "border-box",
+                width: "auto",
+                maxWidth: "100%",
+                minWidth: "44px",
+                minHeight: "44px",
+                height: "auto",
+                flexShrink: "0",
+                padding: "6px 12px",
+                border: "1px solid",
+                borderRadius: "4px",
+                cursor: "pointer",
+                font: "inherit",
+                lineHeight: "1.25",
+                textTransform: "none",
+                whiteSpace: "normal",
+                overflowWrap: "anywhere"
+            });
+            styleButton(button, palette);
+            button.addEventListener("click", action);
+            return button;
+        };
+        const body = document.createElement("div");
+        Object.assign(body.style, { overflow: "auto", padding: "8px", flex: "1 1 auto" });
+        const handle = document.createElement("div");
+        handle.textContent = "↙";
+        handle.title = _("Resize Chords panel");
+        handle.setAttribute("aria-hidden", "true");
+        Object.assign(handle.style, {
+            width: "44px",
+            height: "44px",
+            lineHeight: "44px",
+            textAlign: "center",
+            flex: "0 0 auto",
+            cursor: "nesw-resize",
+            touchAction: "none",
+            userSelect: "none"
+        });
+        let drag;
+        let panelHeight = "min(360px, 60dvh)";
+        let expanded = true;
+        let moved = false;
+        let dismissed = false;
+        const cards = new Map();
+        const collapsed = new Map();
+        const sustained = new Map();
+        const sameChord = (entry, pitches, instrument) =>
+            entry &&
+            entry.instrument === instrument &&
+            entry.pitches.length === pitches.length &&
+            entry.pitches.every((pitch, i) => pitch === pitches[i]);
+
+        const movePanel = (right, top) => {
+            const gutter = 8;
+            const maxRight = Math.max(gutter, window.innerWidth - panel.offsetWidth - gutter);
+            const maxTop = Math.max(gutter, window.innerHeight - panel.offsetHeight - gutter);
+            panel.style.right = Math.min(maxRight, Math.max(gutter, right)) + "px";
+            panel.style.top = Math.min(maxTop, Math.max(gutter, top)) + "px";
+        };
+        const fitPanel = () => {
+            if (!moved) return;
+            const bounds = panel.getBoundingClientRect();
+            movePanel(window.innerWidth - bounds.right, bounds.top);
+        };
+        const movePointer = event => {
+            if (drag?.id !== event.pointerId) return;
+            const dx = event.clientX - drag.x;
+            const dy = event.clientY - drag.y;
+            if (drag.resize) {
+                panel.style.width = Math.max(220, drag.width - dx) + "px";
+                panelHeight = Math.max(144, drag.height + dy) + "px";
+                panel.style.height = panelHeight;
+                fitPanel();
+            } else {
+                moved = true;
+                movePanel(drag.right - dx, drag.top + dy);
+            }
+        };
+        const stopDrag = () => {
+            drag = null;
+            window.removeEventListener("pointermove", movePointer, true);
+            window.removeEventListener("pointerup", endDrag, true);
+            window.removeEventListener("pointercancel", endDrag, true);
+            window.removeEventListener("blur", stopDrag);
+        };
+        const endDrag = event => {
+            if (drag?.id === event.pointerId) stopDrag();
+        };
+        const startDrag = (event, resize) => {
+            if (drag || event.button !== 0 || event.target.closest("button")) return;
+            event.preventDefault();
+            const bounds = panel.getBoundingClientRect();
+            drag = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                width: panel.offsetWidth,
+                height: panel.offsetHeight,
+                top: bounds.top,
+                right: window.innerWidth - bounds.right,
+                resize
+            };
+            // Follow the pointer across the workspace even after it leaves the grip.
+            window.addEventListener("pointermove", movePointer, true);
+            window.addEventListener("pointerup", endDrag, true);
+            window.addEventListener("pointercancel", endDrag, true);
+            window.addEventListener("blur", stopDrag);
+        };
+        const updateStop = () => {
+            if (sustained.size) {
+                activity.toolbar?.highlightStop(window.platformColor.stopIconcolor);
+            } else if (!activity.turtles.running?.()) {
+                activity.toolbar?.resetStop();
+            }
+        };
+        const removePanel = () => {
+            for (const state of sustained.values()) state.release();
+            if (sustained.size) {
+                sustained.clear();
+                updateStop();
+            }
+            for (const [key, { card }] of cards) collapsed.set(key, !card.open);
+            cards.clear();
+            body.replaceChildren();
+            stopDrag();
+            window.removeEventListener("resize", fitPanel);
+            panel.remove();
+        };
+
+        const header = document.createElement("div");
+        Object.assign(header.style, {
+            display: "flex",
+            alignItems: "center",
+            minHeight: "44px",
+            paddingInlineStart: "12px",
+            cursor: "move",
+            touchAction: "none",
+            userSelect: "none"
+        });
+        const title = document.createElement("span");
+        title.textContent = _("Chords");
+        title.style.flex = "1";
+        const toggle = makeButton("−", () => {
+            expanded = !expanded;
+            toggle.textContent = expanded ? "−" : "+";
+            toggle.setAttribute("aria-expanded", String(expanded));
+            toggle.setAttribute(
+                "aria-label",
+                expanded ? _("Collapse Chords panel") : _("Expand Chords panel")
+            );
+            body.hidden = handle.hidden = !expanded;
+            panel.style.height = expanded ? panelHeight : "";
+            stopDrag();
+            fitPanel();
+        });
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", _("Collapse Chords panel"));
+        const close = makeButton("×", () => {
+            dismissed = true;
+            removePanel();
+        });
+        close.setAttribute("aria-label", _("Close Chords panel"));
+        for (const button of [toggle, close]) {
+            button.style.border = "none";
+            button.style.backgroundColor = "transparent";
+            button.style.color = "inherit";
+        }
+        header.append(title, toggle, close);
+        header.addEventListener("pointerdown", event => startDrag(event, false));
+        handle.addEventListener("pointerdown", event => startDrag(event, true));
+        panel.style.height = panelHeight;
+        panel.append(header, body, handle);
+
+        return {
+            hasSustain: () => sustained.size > 0,
+            clear() {
+                dismissed = false;
+                removePanel();
+            },
+            show(turtle, block, pitches, instrument, duration, labels = pitches) {
+                if (dismissed) return;
+                const key = turtle + ":" + block;
+                const entry = cards.get(key);
+                if (
+                    sameChord(entry, pitches, instrument) &&
+                    entry.duration === duration &&
+                    labels.every((label, i) => label === entry.labels[i])
+                )
+                    return;
+                let card = entry?.card;
+                if (!card) {
+                    card = document.createElement("details");
+                    card.open = !collapsed.get(key);
+                    card.style.marginBottom = "8px";
+                    body.append(card);
+                }
+                cards.set(key, { card, pitches, labels, instrument, duration });
+                const title = document.createElement("summary");
+                title.style.minHeight = "44px";
+                title.style.cursor = "pointer";
+                title.textContent = _("Chord") + " · " + _(instrument);
+                const controls = document.createElement("div");
+                Object.assign(controls.style, { display: "flex", flexWrap: "wrap", gap: "6px" });
+                const play = notes =>
+                    logo.synth.trigger(turtle, notes, duration, instrument, null, null);
+                pitches.forEach((pitch, i) => {
+                    controls.append(makeButton(labels[i], () => play(pitch), "pitch"));
+                });
+                controls.append(
+                    makeButton(_("Play once"), () =>
+                        logo.synth.playChordOnce(turtle, pitches, duration, instrument)
+                    )
+                );
+                const setSustainPressed = (button, pressed) => {
+                    button.setAttribute("aria-pressed", String(pressed));
+                    button.style.boxShadow = pressed ? "inset 0 0 0 2px currentColor" : "";
+                };
+                const startSustain = () => {
+                    const next = { button: sustain, pitches, instrument };
+                    next.release = logo.synth.sustainChord(
+                        turtle,
+                        pitches,
+                        instrument,
+                        cancelled => {
+                            if (sustained.get(key) !== next) return;
+                            sustained.delete(key);
+                            setSustainPressed(next.button, false);
+                            updateStop();
+                            if (!cancelled)
+                                activity.errorMsg(_("Could not sustain the chord."), block);
+                        }
+                    );
+                    sustained.set(key, next);
+                    setSustainPressed(sustain, true);
+                    updateStop();
+                };
+                const sustain = makeButton(_("Sustain"), () => {
+                    const state = sustained.get(key);
+                    if (!state) {
+                        startSustain();
+                    } else {
+                        state.release();
+                        sustained.delete(key);
+                        setSustainPressed(sustain, false);
+                        updateStop();
+                    }
+                });
+                const held = sustained.get(key);
+                if (held && !sameChord(held, pitches, instrument)) {
+                    held.release();
+                    startSustain();
+                } else {
+                    if (held) held.button = sustain;
+                    setSustainPressed(sustain, Boolean(held));
+                }
+                controls.append(sustain);
+                card.replaceChildren(title, controls);
+                styleButton(header, "widgets");
+                if (!panel.isConnected) {
+                    document.body.append(panel);
+                    window.addEventListener("resize", fitPanel);
+                    fitPanel();
+                }
+            }
+        };
+    }
+
+    class ChordsBlock extends FlowClampBlock {
+        constructor() {
+            super("chords");
+            this.setPalette("widgets", activity);
+            this.beginnerBlock(true);
+            this.formBlock({
+                name: _("Chords"),
+                args: 1,
+                argLabels: [_("Instrument")],
+                defaults: ["piano"],
+                argTypes: ["anyin"]
+            });
+            this.makeMacro((x, y) => [
+                [0, "chords", x, y, [null, 1, 2, 5]],
+                [1, ["voicename", { value: "piano" }], 0, 0, [0]],
+                [2, "pitch", 0, 0, [0, 3, 4, null]],
+                [3, ["notename", { value: "C" }], 0, 0, [2]],
+                [4, ["number", { value: 4 }], 0, 0, [2]],
+                [5, "hidden", 0, 0, [0, null]]
+            ]);
+        }
+
+        showStandalone(logo, turtle, blk) {
+            const blocks = activity.blocks.blockList;
+            const [, instrumentBlock, firstPitch] = blocks[blk].connections;
+            const instrument = blocks[instrumentBlock];
+            const singer = activity.turtles.ithTurtle(turtle).singer;
+            const pitches = [];
+            const visited = new Set();
+            const unsupported = () => {
+                activity.errorMsg(
+                    _("Connect this Chords block to a Start stack to use its computed inputs."),
+                    blk
+                );
+            };
+            // Evaluate only arithmetic whose inputs are known before the run.
+            const arithmetic = {
+                plus: (a, b) => a + b,
+                minus: (a, b) => a - b,
+                multiply: (a, b) => a * b,
+                divide: (a, b) => a / b,
+                power: (a, b) => a ** b,
+                mod: (a, b) => a % b,
+                sqrt: a => Math.sqrt(a),
+                neg: a => -a
+            };
+            const visiting = new Set();
+            const evaluateOctave = index => {
+                const block = blocks[index];
+                if (!block || block.trash || visiting.has(index)) return NaN;
+                if (block.name === "number") return block.value;
+                if (!Object.hasOwn(arithmetic, block.name)) return NaN;
+                const operation = arithmetic[block.name];
+                visiting.add(index);
+                const inputs = block.connections.slice(1, operation.length + 1).map(evaluateOctave);
+                visiting.delete(index);
+                if (inputs.length !== operation.length || !inputs.every(Number.isFinite))
+                    return NaN;
+                return operation(...inputs);
+            };
+
+            if (instrument && !["voicename", "text"].includes(instrument.name)) {
+                unsupported();
+                return;
+            }
+            const voice = instrument?.value ?? "piano";
+            const instrumentName = logo.synth.resolveInstrumentName?.(voice) ?? voice;
+            let index = firstPitch;
+            while (index !== null && index !== undefined && !visited.has(index)) {
+                visited.add(index);
+                const block = blocks[index];
+                if (!block || block.trash) break;
+                if (block.name === "vspace") {
+                    index = last(block.connections);
+                    continue;
+                }
+                if (block.name !== "pitch") {
+                    unsupported();
+                    return;
+                }
+                const [, noteIndex, octaveIndex, next] = block.connections;
+                const note = blocks[noteIndex];
+                if (note && !["notename", "solfege", "text"].includes(note.name)) {
+                    unsupported();
+                    return;
+                }
+                const octave =
+                    octaveIndex === null || octaveIndex === undefined
+                        ? 4
+                        : evaluateOctave(octaveIndex);
+                if (!Number.isFinite(octave)) {
+                    unsupported();
+                    return;
+                }
+                const [name, register] = getNote(
+                    note?.value ?? "sol",
+                    Math.floor(Math.max(0, Math.min(9, octave))),
+                    0,
+                    singer.keySignature,
+                    singer.movable,
+                    null,
+                    undefined,
+                    logo.synth.inTemperament
+                );
+                if (name && name !== "R" && name !== "rest") {
+                    pitches.push(normalizeNoteAccidentals(name) + register);
+                }
+                index = next;
+            }
+            this.showChord(logo, turtle, blk, pitches, instrumentName, singer);
+        }
+
+        showChord(logo, turtle, blk, pitches, instrument, singer, labels) {
+            if (!pitches.length || logo.stopTurtle) return;
+            logo.chordsPanel ??= createChordsPanel(logo);
+            const bpm = last(singer.bpm || []) || Singer.masterBPM || 120;
+            logo.chordsPanel.show(turtle, blk, pitches, instrument, 60 / bpm, labels);
+        }
+
+        flow(args, logo, turtle, blk) {
+            if (args[1] === null || args[1] === undefined) return;
+            const tur = activity.turtles.ithTurtle(turtle);
+            const value = 1 / 4;
+            if (tur.singer.inNoteBlock.length > 0) {
+                tur.singer.delayedNotes.push([blk, value]);
+            }
+            Singer.ToneActions.setTimbre(args[0] ?? "piano", turtle, blk);
+            Singer.RhythmActions.playNote(value, "newnote", turtle, blk);
+
+            // Read the resolved pitches before the normal note listener plays
+            // the chord and clears the note data.
+            const name = "_playnote_" + turtle + "_" + blk;
+            const playNote = tur.listeners[name];
+            const instrument = last(tur.singer.instrumentNames);
+            logo.setTurtleListener(turtle, name, () => {
+                const singer = tur.singer;
+                const pitches = [];
+                const labels = [];
+                (singer.notePitches[blk] || []).forEach((pitch, i) => {
+                    if (pitch === "rest" || pitch === "R") return;
+                    const octave = singer.noteOctaves[blk][i];
+                    const label = normalizeNoteAccidentals(pitch) + octave;
+                    const cents = singer.noteCents?.[blk]?.[i];
+                    const hertz = singer.noteHertz?.[blk]?.[i];
+                    labels.push(label);
+                    pitches.push(
+                        cents
+                            ? hertz ||
+                                  Math.floor(
+                                      Singer.getCachedPitchToFrequency(
+                                          pitch,
+                                          octave,
+                                          cents,
+                                          singer.keySignature,
+                                          logo.synth.inTemperament
+                                      )
+                                  )
+                            : label
+                    );
+                });
+                playNote();
+                if (!tur.singer.suppressOutput && !tur.singer.justCounting.length) {
+                    this.showChord(logo, turtle, blk, pitches, instrument, tur.singer, labels);
+                }
+            });
+            return [args[1], 1];
         }
     }
 
@@ -2607,6 +3077,7 @@ function setupWidgetBlocks(activity) {
         new TemperamentBlock().setup(activity);
         new ModeWidgetBlock().setup(activity);
         new ChordBuilderBlock().setup(activity);
+        new ChordsBlock().setup(activity);
         new MeterWidgetBlock().setup(activity);
         new TempoBlock().setup(activity);
         new SamplerBlock().setup(activity);

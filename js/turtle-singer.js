@@ -3271,7 +3271,19 @@ class Singer {
                                     neighborArgCurrentBeat: neighborArgCurrentBeat
                                 };
 
-                                if (tur.singer.oscList[thisBlk].length > 0) {
+                                const chordPlayed =
+                                    activity.blocks.blockList[thisBlk]?.name === "chords" &&
+                                    !tur.singer.suppressOutput &&
+                                    activity.logo.synth.playOscillatorChord(
+                                        turtle,
+                                        notes,
+                                        beatValue,
+                                        last(tur.singer.oscList[thisBlk]) ||
+                                            last(tur.singer.instrumentNames),
+                                        future,
+                                        tur.singer.panner
+                                    );
+                                if (!chordPlayed && tur.singer.oscList[thisBlk].length > 0) {
                                     if (notes.length > 1) {
                                         activity.errorMsg(
                                             `${last(tur.singer.oscList[thisBlk])}: ${_(
@@ -3295,6 +3307,7 @@ class Singer {
                                         );
                                     }
                                 } else if (
+                                    !chordPlayed &&
                                     // Don't play drum if settimbre encountered
                                     tur.singer.drumStyle.length > 0 &&
                                     !hasSetTimbreInSetDrum
@@ -3312,7 +3325,7 @@ class Singer {
                                             tur.singer.panner
                                         );
                                     }
-                                } else {
+                                } else if (!chordPlayed) {
                                     let glideOverrideUpdated = false;
                                     for (let d = 0; d < notes.length; d++) {
                                         if (
