@@ -185,6 +185,7 @@ describe("setupIntervalsBlocks", () => {
             connectionStore: { 0: {} },
             connectionStoreLock: false,
             runFromBlockNow: jest.fn(),
+            runWithoutNotation: jest.fn((_turtle, run) => run()),
             parseArg: jest.fn((l, t, c, b, r) => r),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
@@ -734,6 +735,7 @@ describe("setupIntervalsBlocks", () => {
                 [],
                 0
             );
+            expect(logo.runWithoutNotation).toHaveBeenCalledWith(turtleIndex, expect.any(Function));
         });
 
         it("shows error when two pitches are missing", () => {
@@ -854,6 +856,7 @@ describe("setupIntervalsBlocks", () => {
 
             expect(result).toBe(3);
             expect(Singer.scalarDistance).toHaveBeenCalledWith(logo, turtleIndex, 60, 67);
+            expect(logo.runWithoutNotation).toHaveBeenCalledWith(turtleIndex, expect.any(Function));
         });
 
         it("shows error when two pitches are missing", () => {

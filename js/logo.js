@@ -1523,6 +1523,31 @@ class Logo {
         });
     }
 
+    /**
+     * Runs a stack without writing it to the notation or the MIDI buffer, for
+     * blocks that only count or measure the notes in it.
+     *
+     * @param {number} turtle - Index of the active turtle.
+     * @param {Function} run - Runs the stack.
+     * @returns {void}
+     */
+    runWithoutNotation(turtle, run) {
+        const staging = this.notation.setStagingAside(turtle);
+        const midi = this._midiData[turtle];
+        this._midiData[turtle] = [];
+
+        try {
+            run();
+        } finally {
+            this.notation.restoreStaging(turtle, staging);
+            if (midi === undefined) {
+                delete this._midiData[turtle];
+            } else {
+                this._midiData[turtle] = midi;
+            }
+        }
+    }
+
     // ========================================================================
 
     /**
@@ -3319,9 +3344,14 @@ class Logo {
                     // Async yield: periodically yield to the event loop so the
                     // browser can process paint/input events and the UI does not
                     // freeze during long-running or infinitely-recursive programs.
-                    // A calculated action must finish before its Calculate returns.
+                    // A calculated action must finish before its Calculate returns, and a
+                    // counted stack before its count is read.
                     logo._syncCounter++;
-                    if (logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS && tur.calculating === 0) {
+                    if (
+                        logo._syncCounter >= logo._YIELD_AFTER_SYNC_RUNS &&
+                        tur.calculating === 0 &&
+                        tur.singer.justCounting.length === 0
+                    ) {
                         logo._syncCounter = 0;
                         const generation = tur.runGeneration;
                         logo._timerManager.setGuardedTimeout(

@@ -201,7 +201,8 @@ const createLogoMock = activityMock => ({
     },
     inPitchDrumMatrix: false,
     inMatrix: false,
-    clearNoteParams: jest.fn()
+    clearNoteParams: jest.fn(),
+    runWithoutNotation: jest.fn((_turtle, run) => run())
 });
 
 describe("Singer Class", () => {
@@ -1343,11 +1344,21 @@ describe("numberOfNotes — state restoration and tally logic", () => {
             runFromBlockNow: jest.fn(() => {
                 turtleMock.singer.tallyNotes += 5;
             }),
+            runWithoutNotation: jest.fn((_turtle, run) => run()),
             boxes: {},
             turtleHeaps: { 0: [] },
             turtleDicts: { 0: {} }
         };
         activityMock.logo = logoMock;
+    });
+
+    test("should keep the counted stack out of the notation", () => {
+        logoMock.runWithoutNotation = jest.fn();
+
+        Singer.numberOfNotes(logoMock, 0, 123);
+
+        expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
+        expect(logoMock.runFromBlockNow).not.toHaveBeenCalled();
     });
 
     test("should return tally difference and restore state", () => {
@@ -2122,6 +2133,15 @@ describe("noteCounter regression behavior", () => {
             expect(singer.noteGroupTiming).toBe(timing);
         }
     );
+
+    test("should keep the counted stack out of the notation", () => {
+        logoMock.runWithoutNotation = jest.fn();
+
+        Singer.noteCounter(logoMock, 0, 1);
+
+        expect(logoMock.runWithoutNotation).toHaveBeenCalledWith(0, expect.any(Function));
+        expect(activityMock.logo.runFromBlockNow).not.toHaveBeenCalled();
+    });
 
     test("should restore execution state after counting notes", () => {
         const originalSuppress = singer.suppressOutput;
