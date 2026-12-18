@@ -814,6 +814,17 @@ function _initialTempo(tempoChanges) {
 }
 
 /**
+ * Compare beat positions while allowing arithmetic round-off, without treating
+ * a genuinely small positive duration as beat zero.
+ */
+function _compareTempoOffsets(a, b) {
+    if (a === b) return 0;
+    const difference = a - b;
+    const tolerance = Number.EPSILON * 8 * Math.max(Math.abs(a), Math.abs(b));
+    return Number.isFinite(difference) && Math.abs(difference) <= tolerance ? 0 : difference;
+}
+
+/**
  * Collects valid MusicXML tempo directions into a score-wide timeline. Offsets
  * are measured in quarter notes, so the same change can be placed correctly in
  * every part even when their <divisions> values differ.
@@ -827,15 +838,19 @@ function _tempoChanges(partEls) {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
             let offset = 0;
-            let pastFirstVoice = false;
+            let offsetError = 0;
+            const advanceOffset = beats => {
+                const adjusted = beats - offsetError;
+                const next = offset + adjusted;
+                offsetError = next - offset - adjusted;
+                offset = next;
+            };
             for (const child of measureEl.children) {
-                if (child.tagName === "backup") pastFirstVoice = true;
                 if (child.tagName === "attributes") {
                     const divisionsText = _text(child, "divisions");
                     if (divisionsText !== null) divisions = Number(divisionsText);
                     continue;
                 }
-                if (pastFirstVoice) continue;
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -870,10 +885,30 @@ function _tempoChanges(partEls) {
                     continue;
                 }
 
-                if (child.tagName === "forward") {
+                if (child.tagName === "forward" || child.tagName === "backup") {
                     const length = Number(_text(child, "duration"));
                     if (Number.isFinite(length) && length > 0 && divisions > 0) {
-                        offset += length / divisions;
+                        const beats = length / divisions;
+                        if (child.tagName === "backup") {
+                            // Fractional beats can leave a rounding residue at measure start.
+                            if (_compareTempoOffsets(offset, beats) <= 0) {
+                                offset = 0;
+                                offsetError = 0;
+                            } else {
+                                // Subtract in the current division units before converting back.
+                                const units = offset * divisions;
+                                const nearestUnit = Math.round(units);
+                                const stableUnits =
+                                    Math.abs(units - nearestUnit) <=
+                                    Number.EPSILON * 2 * Math.abs(units)
+                                        ? nearestUnit
+                                        : units;
+                                offset = (stableUnits - length) / divisions;
+                                offsetError = 0;
+                            }
+                        } else {
+                            advanceOffset(beats);
+                        }
                     }
                     continue;
                 }
@@ -883,19 +918,19 @@ function _tempoChanges(partEls) {
                     child.querySelector(":scope > chord, :scope > grace") === null
                 ) {
                     const [numerator, denominator] = _noteDuration(child, divisions);
-                    offset += (numerator * 4) / denominator;
+                    advanceOffset((numerator * 4) / denominator);
                 }
             }
         });
     });
 
     return changes
-        .sort((a, b) => a.measureIndex - b.measureIndex || a.offset - b.offset)
+        .sort((a, b) => a.measureIndex - b.measureIndex || _compareTempoOffsets(a.offset, b.offset))
         .filter(
             (change, index) =>
                 index === 0 ||
                 change.measureIndex !== changes[index - 1].measureIndex ||
-                change.offset !== changes[index - 1].offset ||
+                _compareTempoOffsets(change.offset, changes[index - 1].offset) !== 0 ||
                 change.tempoBpm !== changes[index - 1].tempoBpm
         );
 }
@@ -1852,7 +1887,7 @@ function _processPart(
             nextTempoIndex < tempoChanges.length &&
             (tempoChanges[nextTempoIndex].measureIndex < measureIndex ||
                 (tempoChanges[nextTempoIndex].measureIndex === measureIndex &&
-                    tempoChanges[nextTempoIndex].offset <= offset))
+                    _compareTempoOffsets(tempoChanges[nextTempoIndex].offset, offset) <= 0))
         ) {
             const change = tempoChanges[nextTempoIndex++];
             const { tempoBpm } = change;
@@ -1865,6 +1900,13 @@ function _processPart(
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         let offset = 0;
+        let offsetError = 0;
+        const advanceOffset = beats => {
+            const adjusted = beats - offsetError;
+            const next = offset + adjusted;
+            offsetError = next - offset - adjusted;
+            offset = next;
+        };
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
@@ -1910,7 +1952,7 @@ function _processPart(
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
                     flushTie();
                     emitNote([length, divisions * 4], null);
-                    offset += length / divisions;
+                    advanceOffset(length / divisions);
                 }
                 continue;
             }
@@ -2064,7 +2106,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    offset += (duration[0] * 4) / duration[1];
+                    advanceOffset((duration[0] * 4) / duration[1]);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2108,7 +2150,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato);
             }
 
-            offset += (duration[0] * 4) / duration[1];
+            advanceOffset((duration[0] * 4) / duration[1]);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }
