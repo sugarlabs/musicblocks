@@ -476,8 +476,9 @@ class ProjectStorage {
 
         //  prevent unnecessary crashing
 
-        // == null covers both null and undefined
-        if (savedjsonobj == null) throw new Error("Failed to save project data"); // eslint-disable-line eqeqeq
+        if (savedjsonobj === null || savedjsonobj === undefined) {
+            throw new Error("Failed to save project data");
+        }
     }
 
     async get(key) {
