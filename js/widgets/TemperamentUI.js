@@ -91,17 +91,15 @@ const _addPreviewDoneButtonPair = (divAppend, container, marginLeft, preview) =>
     divAppend.style.overflow = "auto";
     container.append(divAppend);
 
-    const divAppend1 = docById("preview");
-    divAppend1.style.height = "30px";
-    divAppend1.style.marginLeft = "3px";
-    divAppend1.style.backgroundColor = platformColor.selectorBackground;
-    divAppend1.style.width = "215px";
+    previewDiv.style.height = "30px";
+    previewDiv.style.marginLeft = "3px";
+    previewDiv.style.backgroundColor = platformColor.selectorBackground;
+    previewDiv.style.width = "215px";
 
-    const divAppend2 = docById("done_");
-    divAppend2.style.height = "30px";
-    divAppend2.style.marginRight = "3px";
-    divAppend2.style.backgroundColor = platformColor.selectorBackground;
-    divAppend2.style.width = "205px";
+    doneDiv.style.height = "30px";
+    doneDiv.style.marginRight = "3px";
+    doneDiv.style.backgroundColor = platformColor.selectorBackground;
+    doneDiv.style.width = "205px";
 };
 
 /**

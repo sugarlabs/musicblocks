@@ -523,6 +523,21 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
+        test.each([
+            ["equalEdit", "preview"],
+            ["equalEdit", "done_"],
+            ["ratioEdit", "preview"],
+            ["ratioEdit", "done_"]
+        ])("%s stops when %s cannot be found during preview", (edit, missing) => {
+            TemperamentUI[edit](mockTW);
+            global.docById = id => (id === missing ? null : document.getElementById(id));
+            expect(() => document.getElementById("preview").click()).not.toThrow();
+            expect(mockTW.eqTempPitchNumber).toBeUndefined();
+            expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+            expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+
         test.each(["frequencySlider", "frequencydiv"])(
             "ignores a slider update without %s",
             missing => {
