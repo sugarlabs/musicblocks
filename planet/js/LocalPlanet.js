@@ -198,6 +198,101 @@ class LocalPlanet {
         } else Planet.loadProjectFromData(this.ProjectTable[id].ProjectData, true);
     }
 
+    _notify(message, isError = false) {
+        if (
+            this.Planet.SaveInterface &&
+            typeof this.Planet.SaveInterface.showToast === "function"
+        ) {
+            this.Planet.SaveInterface.showToast(message, isError);
+        }
+    }
+
+    async exportBackup() {
+        const storage = this.Planet.ProjectStorage;
+        if (!storage || typeof storage.exportBackup !== "function") {
+            return false;
+        }
+        try {
+            const backup = await storage.exportBackup();
+            if (!backup.projects || backup.projects.length === 0) {
+                this._notify(_("No local projects to export."));
+                return false;
+            }
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            const blob = new Blob([JSON.stringify(backup, null, 2)], {
+                type: "application/json"
+            });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `musicblocks-projects-backup-${dateStamp}.json`;
+            link.style.display = "none";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            this._notify(
+                _("Exported {n} project(s).").replace("{n}", String(backup.projects.length))
+            );
+            return true;
+        } catch (e) {
+            console.error("[LocalPlanet] Failed to export backup:", e);
+            this._notify(_("Failed to export backup."), true);
+            return false;
+        }
+    }
+
+    async importBackupFile(file) {
+        const storage = this.Planet.ProjectStorage;
+        if (!file || !storage || typeof storage.importBackup !== "function") {
+            return null;
+        }
+        let parsed;
+        try {
+            const rawText = await file.text();
+            parsed = JSON.parse(rawText);
+        } catch (e) {
+            console.error("[LocalPlanet] Failed to read/parse backup:", e);
+            this._notify(
+                _(
+                    "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                ),
+                true
+            );
+            return null;
+        }
+
+        try {
+            const result = await storage.importBackup(parsed);
+            if (storage.data && storage.data.Projects) {
+                this.ProjectTable = storage.data.Projects;
+            }
+            this.updateProjects();
+            if (result.imported > 0) {
+                const msg =
+                    result.skipped > 0
+                        ? _("Imported {n} project(s) ({s} skipped).")
+                              .replace("{n}", String(result.imported))
+                              .replace("{s}", String(result.skipped))
+                        : _("Imported {n} project(s).").replace("{n}", String(result.imported));
+                this._notify(msg);
+            } else {
+                this._notify(_("No valid projects found in backup."), true);
+            }
+            return result;
+        } catch (e) {
+            console.error("[LocalPlanet] Failed to import backup:", e);
+            const message =
+                e && e.message === "Invalid Music Blocks backup file"
+                    ? _(
+                          "Failed to import backup file. Please select a Music Blocks backup (.json) file."
+                      )
+                    : _("Failed to save imported projects. Storage may be full.");
+            this._notify(message, true);
+            return null;
+        }
+    }
+
     init() {
         const Planet = this.Planet;
 
@@ -212,6 +307,28 @@ class LocalPlanet {
         if (localSearch) {
             localSearch.addEventListener("input", evt => {
                 this.filterProjects(evt.target.value);
+            });
+        }
+
+        const exportBtn = document.getElementById("local-export-backup");
+        if (exportBtn) {
+            exportBtn.addEventListener("click", () => {
+                this.exportBackup();
+            });
+        }
+
+        const importBtn = document.getElementById("local-import-backup");
+        const importInput = document.getElementById("local-import-backup-input");
+        if (importBtn && importInput) {
+            importBtn.addEventListener("click", () => {
+                importInput.click();
+            });
+            importInput.addEventListener("change", async evt => {
+                const file = evt.target.files && evt.target.files[0];
+                if (file) {
+                    await this.importBackupFile(file);
+                }
+                importInput.value = "";
             });
         }
     }

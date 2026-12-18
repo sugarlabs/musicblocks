@@ -39,6 +39,20 @@ class StringHelper {
             ["search-close", _("Clear search"), "aria-label"],
             ["local-search-empty", _("No projects match your search.")],
             ["localtitle", _("My Projects")],
+            ["local-export-backup-label", _("Export")],
+            ["local-import-backup-label", _("Import")],
+            [
+                "local-export-backup",
+                _("Export all local projects as a backup (.json)"),
+                "data-tooltip"
+            ],
+            ["local-import-backup", _("Import a Music Blocks backup (.json)"), "data-tooltip"],
+            [
+                "local-export-backup",
+                _("Export all local projects as a backup (.json)"),
+                "aria-label"
+            ],
+            ["local-import-backup", _("Import a Music Blocks backup (.json)"), "aria-label"],
             ["publisher-ptitle", _("Publish project")],
             ["publish-title-label", _("Project title")],
             ["publish-tags-label", _("Tags (max 5)")],

@@ -433,4 +433,198 @@ describe("LocalPlanet", () => {
             expect(mockPlanet.loadProjectFromData).toHaveBeenCalledWith("data1", true);
         });
     });
+
+    describe("exportBackup and importBackupFile", () => {
+        it("exports a JSON backup file when projects exist", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest.fn().mockResolvedValue({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                exportedAt: "2026-12-16T00:00:00.000Z",
+                projects: [{ ProjectName: "Project 1", ProjectData: "data1" }]
+            });
+            const createObjectURL = jest.fn(() => "blob:backup-url");
+            const revokeObjectURL = jest.fn();
+            global.URL.createObjectURL = createObjectURL;
+            global.URL.revokeObjectURL = revokeObjectURL;
+
+            const clickSpy = jest
+                .spyOn(HTMLAnchorElement.prototype, "click")
+                .mockImplementation(() => {});
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(true);
+            expect(createObjectURL).toHaveBeenCalledTimes(1);
+            expect(clickSpy).toHaveBeenCalledTimes(1);
+            expect(revokeObjectURL).toHaveBeenCalledWith("blob:backup-url");
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Exported 1 project(s).",
+                false
+            );
+            clickSpy.mockRestore();
+        });
+
+        it("notifies and skips download when there are no projects to export", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest.fn().mockResolvedValue({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                exportedAt: "2026-12-16T00:00:00.000Z",
+                projects: []
+            });
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(false);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "No local projects to export.",
+                false
+            );
+        });
+
+        it("imports a backup file and refreshes LocalPlanet", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 0 });
+            const updateSpy = jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 2, skipped: 0 });
+            expect(mockPlanet.ProjectStorage.importBackup).toHaveBeenCalledTimes(1);
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Imported 2 project(s).",
+                false
+            );
+        });
+
+        it("shows an error toast when importing invalid JSON", async () => {
+            jest.spyOn(console, "error").mockImplementation();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest.fn();
+
+            const file = {
+                text: jest.fn().mockResolvedValue("not valid json")
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toBeNull();
+            expect(mockPlanet.ProjectStorage.importBackup).not.toHaveBeenCalled();
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Failed to import backup file. Please select a Music Blocks backup (.json) file.",
+                true
+            );
+        });
+
+        it("mentions skipped count in toast on partial import", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 2, skipped: 1 });
+            jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            await localPlanet.importBackupFile(file);
+
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Imported 2 project(s) (1 skipped).",
+                false
+            );
+        });
+
+        it("shows an error toast when exportBackup rejects", async () => {
+            jest.spyOn(console, "error").mockImplementation();
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.exportBackup = jest
+                .fn()
+                .mockRejectedValue(new Error("read failed"));
+
+            const ok = await localPlanet.exportBackup();
+
+            expect(ok).toBe(false);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "Failed to export backup.",
+                true
+            );
+        });
+
+        it("notifies when backup contains no valid projects", async () => {
+            mockPlanet.SaveInterface = { showToast: jest.fn() };
+            mockPlanet.ProjectStorage.importBackup = jest
+                .fn()
+                .mockResolvedValue({ imported: 0, skipped: 2 });
+            const updateSpy = jest.spyOn(localPlanet, "updateProjects").mockImplementation();
+
+            const file = {
+                text: jest.fn().mockResolvedValue(
+                    JSON.stringify({
+                        format: "musicblocks-planet-backup",
+                        version: 1,
+                        projects: []
+                    })
+                )
+            };
+
+            const result = await localPlanet.importBackupFile(file);
+
+            expect(result).toEqual({ imported: 0, skipped: 2 });
+            expect(updateSpy).toHaveBeenCalledTimes(1);
+            expect(mockPlanet.SaveInterface.showToast).toHaveBeenCalledWith(
+                "No valid projects found in backup.",
+                true
+            );
+        });
+
+        it("wires export and import DOM controls during init()", async () => {
+            document.body.innerHTML += `
+                <button id="local-export-backup"></button>
+                <button id="local-import-backup"></button>
+                <input id="local-import-backup-input" type="file" />
+            `;
+            const exportSpy = jest.spyOn(localPlanet, "exportBackup").mockResolvedValue(true);
+            const importSpy = jest
+                .spyOn(localPlanet, "importBackupFile")
+                .mockResolvedValue({ imported: 1, skipped: 0 });
+            const inputEl = document.getElementById("local-import-backup-input");
+            const inputClickSpy = jest.spyOn(inputEl, "click").mockImplementation();
+
+            localPlanet.init();
+
+            document.getElementById("local-export-backup").click();
+            expect(exportSpy).toHaveBeenCalledTimes(1);
+
+            document.getElementById("local-import-backup").click();
+            expect(inputClickSpy).toHaveBeenCalledTimes(1);
+
+            const fakeFile = { text: jest.fn().mockResolvedValue("{}") };
+            Object.defineProperty(inputEl, "files", { value: [fakeFile], configurable: true });
+            inputEl.dispatchEvent(new Event("change"));
+            await Promise.resolve();
+
+            expect(importSpy).toHaveBeenCalledWith(fakeFile);
+        });
+    });
 });
