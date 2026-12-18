@@ -478,11 +478,19 @@ var nearestBeat = (d, b) => {
     if (typeof b !== "number" || b <= 0 || !Number.isFinite(b) || !Number.isFinite(d)) {
         return [0, typeof b === "number" && Number.isFinite(b) && b > 0 ? b : 0];
     }
-    let sum = 1 / (2 * b);
-    let count = 0;
     const dd = d / 100;
+    const step = 1 / b;
+    // A beat count around 1e12 makes this loop run for minutes. The same
+    // count is how many steps fit after the opening half-beat.
+    if (!(step > 0) || dd / step > 1e6) {
+        const steps = dd * b - 0.5;
+        const count = steps > 0 ? Math.ceil(steps) : 0;
+        return [Number.isFinite(count) ? count : 0, b];
+    }
+    let sum = step / 2;
+    let count = 0;
     while (dd > sum) {
-        sum += 1 / b;
+        sum += step;
         count += 1;
     }
     return [count, b];
