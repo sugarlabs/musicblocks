@@ -3365,6 +3365,11 @@ class Blocks {
             for (const block of this.blockList) {
                 if (block) block.hide();
             }
+            // Stop EaselJS from ticking/drawing every block container while hidden
+            if (this.activity.blocksContainer) {
+                this.activity.blocksContainer.visible = false;
+                this.activity.blocksContainer.tickChildren = false;
+            }
             this.visible = false;
         };
 
@@ -3374,6 +3379,10 @@ class Blocks {
          * return {void}
          */
         this.show = () => {
+            if (this.activity.blocksContainer) {
+                this.activity.blocksContainer.visible = true;
+                this.activity.blocksContainer.tickChildren = true;
+            }
             for (const block of this.blockList) {
                 if (!block || block.trash) continue;
                 block.show();

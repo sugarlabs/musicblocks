@@ -868,6 +868,35 @@ describe("Activity Toolbar Integration", () => {
             expect(live.trash).toBe(true);
         });
 
+        test.each([
+            [false, 1],
+            [true, 0]
+        ])(
+            "sendAllToTrash with blocks visible=%s toggles block visibility %i time(s)",
+            (visible, calls) => {
+                activity.palettes = { dict: {} };
+                activity.blocks = {
+                    palettes: activity.palettes,
+                    blockList: [],
+                    visible,
+                    _beginDeferCheckBounds: jest.fn(),
+                    _endDeferCheckBounds: jest.fn(),
+                    trashPreviews: {},
+                    trashStacks: [],
+                    blockArt: {},
+                    blockCollapseArt: {}
+                };
+                activity.blocksContainer = { x: 0, y: 0 };
+                activity.refreshCanvas = jest.fn();
+                activity.stage = { dispatchEvent: jest.fn() };
+                activity._changeBlockVisibility = jest.fn();
+
+                activity.sendAllToTrash(false, true, false);
+
+                expect(activity._changeBlockVisibility).toHaveBeenCalledTimes(calls);
+            }
+        );
+
         test("sendAllToTrash hides the turtle of a start block and removes an action", () => {
             activity.palettes = { dict: {} };
             const makeBlock = (name, value) => ({
