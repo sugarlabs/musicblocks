@@ -46,9 +46,11 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
     if (!Array.isArray(tunebook) || typeof abcData !== "string" || !abcData.includes("+16")) {
         return;
     }
-    const stripped = abcData.replace(/%[^\n]*/g, match => " ".repeat(match.length));
+    const stripped = abcData
+        .replace(/%[^\n]*/g, m => " ".repeat(m.length))
+        .replace(/"[^"\n]*"/g, m => " ".repeat(m.length));
     const decls = [];
-    const fieldRe = /(?:^|\n)\s*[KV]:[^\n]*|\[[KV]:[^\]]*\]/g;
+    const fieldRe = /(?:^|\n)\s*[KV]:[^\n]*|\[[KV]:[^\n\]]*\]/g;
     let fieldMatch;
     while ((fieldMatch = fieldRe.exec(stripped)) !== null) {
         const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
@@ -64,8 +66,23 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
     if (!decls.some(d => d.plus16)) {
         return;
     }
+    const tuneStarts = [];
+    const xRe = /(?:^|\n)\s*X:/g;
+    let xMatch;
+    while ((xMatch = xRe.exec(stripped)) !== null) {
+        tuneStarts.push(xMatch.index);
+    }
+    if (tuneStarts.length === 0) {
+        tuneStarts.push(0);
+    }
     let declIdx = 0;
-    for (const tune of tunebook) {
+    for (let t = 0; t < tunebook.length; t++) {
+        const tune = tunebook[t];
+        const tuneStart = tuneStarts[t] ?? 0;
+        const tuneEnd = t + 1 < tuneStarts.length ? tuneStarts[t + 1] : Infinity;
+        while (declIdx < decls.length && decls[declIdx].pos < tuneStart) {
+            declIdx += 1;
+        }
         const activeByStaff = new Map();
         for (const line of tune?.lines ?? []) {
             for (let s = 0; s < (line?.staff?.length ?? 0); s++) {
@@ -73,7 +90,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                 const firstNote = staff?.voices
                     ?.flat()
                     .find(el => typeof el?.startChar === "number");
-                const lineLimit = firstNote ? firstNote.startChar : -Infinity;
+                const lineLimit = firstNote ? Math.min(firstNote.startChar, tuneEnd) : -Infinity;
                 while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
                     activeByStaff.set(s, decls[declIdx]);
                     declIdx += 1;
@@ -86,7 +103,9 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                     for (const el of voice ?? []) {
                         if (el?.el_type === "clef" && typeof el.type === "string") {
                             const elPos =
-                                typeof el.startChar === "number" ? el.startChar : -Infinity;
+                                typeof el.startChar === "number"
+                                    ? Math.min(el.startChar, tuneEnd)
+                                    : -Infinity;
                             while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
                                 activeByStaff.set(s, decls[declIdx]);
                                 declIdx += 1;
