@@ -864,7 +864,7 @@ describe("Test 9: Degenerate input guards", () => {
                 .parseFromString(badXml, "application/xml")
                 .querySelector("parsererror").textContent;
             expect(global._).toHaveBeenCalledTimes(1);
-            expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file:");
+            expect(global._).toHaveBeenCalledWith("Could not parse the MusicXML file: %s");
             expect(activity.errorMsg).toHaveBeenCalledWith(
                 "translated:Could not parse the MusicXML file: " + parserDetail
             );
