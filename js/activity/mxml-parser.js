@@ -895,7 +895,9 @@ function _tempoChanges(partEls) {
                                 offset = 0;
                                 offsetError = 0;
                             } else {
-                                advanceOffset(-beats);
+                                // Subtract in the current division units before converting back.
+                                offset = (offset * divisions - length) / divisions;
+                                offsetError = 0;
                             }
                         } else {
                             advanceOffset(beats);
@@ -1891,6 +1893,13 @@ function _processPart(
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
         let offset = 0;
+        let offsetError = 0;
+        const advanceOffset = beats => {
+            const adjusted = beats - offsetError;
+            const next = offset + adjusted;
+            offsetError = next - offset - adjusted;
+            offset = next;
+        };
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
             if (child.tagName === "backup") break;
@@ -1936,7 +1945,7 @@ function _processPart(
                 if (Number.isFinite(length) && length > 0 && divisions > 0) {
                     flushTie();
                     emitNote([length, divisions * 4], null);
-                    offset += length / divisions;
+                    advanceOffset(length / divisions);
                 }
                 continue;
             }
@@ -2090,7 +2099,7 @@ function _processPart(
                         ? { ...firstEndingBodyTie, duration: combinedDuration }
                         : null;
                     if (!hasTieStart) applyDeferredKey();
-                    offset += (duration[0] * 4) / duration[1];
+                    advanceOffset((duration[0] * 4) / duration[1]);
                     continue;
                 }
                 firstEndingBodyTie = null;
@@ -2134,7 +2143,7 @@ function _processPart(
                 emitNote(duration, content, lyrics, hasStaccato);
             }
 
-            offset += (duration[0] * 4) / duration[1];
+            advanceOffset((duration[0] * 4) / duration[1]);
         }
         emitDueTempoChanges(measureIndex, Infinity);
     }
