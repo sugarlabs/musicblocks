@@ -2192,18 +2192,21 @@ describe("transcribeMidi", () => {
                 // 5/16 is within a thirty-second of 1/3 and was imported as a half-note
                 // triplet, which left 1/6 for the 3/16 after it.
                 const blocks = await importBlocks(
-                    midiFile({ lengths: [1.25, 0.75, 1, 3.25, 0.75, 0.875, 1.125] })
+                    midiFile({ lengths: [1.25, 0.75, 1, 3.25, 0.75] })
                 );
 
-                expect(noteValues(blocks)).toEqual([
-                    "5/16",
-                    "3/16",
-                    "1/4",
-                    "13/16",
-                    "3/16",
-                    "7/32",
-                    "9/32"
-                ]);
+                expect(noteValues(blocks)).toEqual(["5/16", "3/16", "1/4", "13/16", "3/16"]);
+            });
+
+            it("keeps a triplet held a little long or short a triplet", async () => {
+                // 20 ms at 120 bpm: a half-note triplet held that long is nearer 11/32 than 1/3.
+                // Each pair adds up, so the importer has no drift to correct.
+                const off = 0.04;
+                const blocks = await importBlocks(
+                    midiFile({ lengths: [4 / 3 + off, 4 / 3 - off, 2 / 3 - off, 2 / 3 + off] })
+                );
+
+                expect(noteValues(blocks)).toEqual(["1/3", "1/3", "1/6", "1/6"]);
             });
 
             it("does not let rounding add up along a track", async () => {

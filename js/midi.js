@@ -97,8 +97,8 @@ const sanitizeBpm = (bpm, fallback = defaultTempo) =>
 // several bars, is written as the largest plain value that fits plus the value of the rest.
 // So is one that such a tie fits clearly better than the nearest single value: a quarter tied
 // to a sixteenth (5/16) is within a thirty-second of a half-note triplet (1/3), and was
-// imported as one. The tie has to beat the single value by a 128th note, and its shorter part
-// be at least a thirty-second, so a note played a little long or short keeps its value.
+// imported as one. The tie has to be on the sixteenth grid and beat the single value by a
+// 128th note, so a triplet held a little long doesn't become 11/32.
 const getNoteValue = length => {
     if (!Number.isFinite(length) || length <= 0) {
         return [1, 128];
@@ -116,7 +116,7 @@ const getNoteValue = length => {
     const tied = [numerator / divisor, denominator / divisor];
     const split = error(tied) < error(plain) ? tied : plain;
     if (error(closest) > 1 / 32) return split;
-    return rest >= 1 / 32 && error(split) + 1 / 128 < error(closest) ? split : closest;
+    return split[1] <= 16 && error(split) + 1 / 128 < error(closest) ? split : closest;
 };
 
 /**
