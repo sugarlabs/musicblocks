@@ -116,10 +116,7 @@ class Painter {
         this._penDown = true;
         this.wrap = null;
 
-        // Performance optimizations: DOM caching and RAF-based updates
-        this._cachedCanvas = null;
-        this._cachedCanvasWidth = 0;
-        this._cachedCanvasHeight = 0;
+        // Performance optimization: RAF-based canvas updates
         this._pendingCanvasUpdate = false;
         this._rafId = null;
     }
@@ -286,25 +283,16 @@ class Painter {
     }
 
     /**
-     * Gets cached canvas dimensions, updating cache if canvas reference changed.
-     * Separates read operations to prevent layout thrashing.
+     * Gets the current canvas dimensions.
      *
      * @private
      * @returns {Object} Object with width and height properties
      */
     _getCanvasDimensions() {
-        const currentCanvas = this.turtle.ctx.canvas;
-
-        // Update cache if canvas reference changed or not yet cached
-        if (this._cachedCanvas !== currentCanvas) {
-            this._cachedCanvas = currentCanvas;
-            this._cachedCanvasWidth = currentCanvas.width;
-            this._cachedCanvasHeight = currentCanvas.height;
-        }
-
+        const canvas = this.turtle.ctx.canvas;
         return {
-            width: this._cachedCanvasWidth,
-            height: this._cachedCanvasHeight
+            width: canvas.width,
+            height: canvas.height
         };
     }
 
