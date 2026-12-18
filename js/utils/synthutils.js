@@ -1222,7 +1222,7 @@ function Synth() {
      * @returns {number|number[]} - The frequency or frequencies.
      */
     this.getCustomFrequency = (notes, customID) => {
-        const _stripCents = n => (typeof n === "string" ? n.replace(/\(.*\)/, "") : n);
+        const _stripCents = n => (typeof n === "string" ? n.replace(/\([^)]*\)/g, "") : n);
         // getNote spells an equally tempered custom temperament with the
         // EDO's own names (generateNoteNames), while each step stores the
         // 12-EDO name nearest to it, so in 7 steps E is the step stored as
@@ -1273,10 +1273,17 @@ function Synth() {
                 entry[0] * startPitchFrequency * Math.pow(ratio, (distance - step) / steps)
             );
         };
+        const _normalizeCustomName = n => {
+            if (typeof n !== "string") {
+                return n;
+            }
+            const stripped = _stripCents(n);
+            return getCustomNote(stripped) || stripped;
+        };
         const __getCustomFrequency = (oneNote, startingPitch) => {
             const parsed = parseNoteString(oneNote);
             const octave = parsed[1];
-            oneNote = getCustomNote(parsed[0]);
+            const parsedName = getCustomNote(parsed[0]);
             const pitch = startingPitch;
             const pitchParsed = parseNoteString(pitch);
             const startPitchFrequency = pitchToFrequency(
@@ -1285,10 +1292,10 @@ function Synth() {
                 0,
                 "C Major"
             );
-            if (typeof oneNote !== "number") {
+            if (typeof parsedName !== "number") {
                 const equalFrequency = __getEqualStepFrequency(
                     getTemperament(customID),
-                    _stripCents(oneNote),
+                    _stripCents(parsedName),
                     octave,
                     pitchParsed,
                     startPitchFrequency
@@ -1297,43 +1304,114 @@ function Synth() {
                     return equalFrequency;
                 }
                 const thisTemperament = getTemperament(customID);
-                const target = _stripCents(oneNote);
-                // The Temperament widget names a 12-step temperament's black
-                // keys as flats, and in 12 steps a sharp is the same step as
-                // the flat above it, so F♯ from a Pitch block, a key or a
-                // transposition plays the G♭ step instead of no note at all.
-                const targets = [target];
-                if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
-                    const enharmonic = EQUIVALENTFLATS[target] || EQUIVALENTSHARPS[target];
-                    if (enharmonic) {
-                        targets.push(enharmonic);
+                const target = _normalizeCustomName(parsedName);
+                // Non-standard custom labels (e.g., "M34", numeric keys) leave parseNoteString
+                // with NaN octave; extract a trailing octave digit only as a fallback match.
+                let fallbackTarget = null;
+                let fallbackRaw = null;
+                let fallbackOctave = NaN;
+                if (Number.isNaN(octave) && typeof oneNote === "string") {
+                    const suffixMatch = _stripCents(oneNote).match(/^(.*?)(-?\d)$/);
+                    if (suffixMatch && suffixMatch[1]) {
+                        fallbackRaw = suffixMatch[1];
+                        fallbackTarget = _normalizeCustomName(suffixMatch[1]);
+                        fallbackOctave = Number(suffixMatch[2]);
                     }
                 }
-                for (const name of targets) {
+                const matchesTarget = (cand, useFallback) => {
+                    if (typeof cand !== "string" && typeof cand !== "number") {
+                        return false;
+                    }
+                    const candStr = String(cand);
+                    const candNormalized = _normalizeCustomName(candStr);
+                    const candRaw = _stripCents(candStr);
+                    const cmpTarget = useFallback ? fallbackTarget : target;
+                    const cmpRaw = useFallback ? fallbackRaw : _stripCents(parsed[0]);
+                    if (
+                        candNormalized === cmpTarget ||
+                        candRaw === cmpTarget ||
+                        candRaw === cmpRaw
+                    ) {
+                        return true;
+                    }
+                    if (thisTemperament && Number(thisTemperament.pitchNumber) === 12) {
+                        const enharmonic =
+                            EQUIVALENTFLATS[cmpTarget] || EQUIVALENTSHARPS[cmpTarget];
+                        if (
+                            enharmonic &&
+                            (candNormalized === enharmonic || candRaw === enharmonic)
+                        ) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                const resolveEntry = useFallback => {
+                    const effectiveOctave = useFallback ? fallbackOctave : octave;
                     for (const pitchNumber in thisTemperament) {
-                        if (pitchNumber !== "pitchNumber") {
-                            const n3 = thisTemperament[pitchNumber][3];
-                            const n1 = thisTemperament[pitchNumber][1];
+                        if (
+                            !Object.prototype.hasOwnProperty.call(thisTemperament, pitchNumber) ||
+                            pitchNumber === "pitchNumber" ||
+                            pitchNumber === "interval" ||
+                            pitchNumber === "octaveRatio"
+                        ) {
+                            continue;
+                        }
+                        const entry = thisTemperament[pitchNumber];
+                        if (Array.isArray(entry)) {
+                            const n3 = entry[3];
+                            const n1 = entry[1];
                             if (
-                                (isCustomTemperament(customID) && name === _stripCents(n3)) ||
-                                name === _stripCents(n1)
+                                (isCustomTemperament(customID) && matchesTarget(n3, useFallback)) ||
+                                matchesTarget(n1, useFallback)
                             ) {
-                                const octaveDiff = octave - thisTemperament[pitchNumber][2];
+                                const refOctave =
+                                    entry[2] !== null && entry[2] !== undefined && entry[2] !== ""
+                                        ? Number(entry[2])
+                                        : NaN;
+                                const octaveDiff =
+                                    Number.isFinite(effectiveOctave) && Number.isFinite(refOctave)
+                                        ? effectiveOctave - refOctave
+                                        : 0;
                                 const ratio =
                                     typeof getEffectiveOctaveRatio === "function"
                                         ? getEffectiveOctaveRatio(thisTemperament || customID)
                                         : getOctaveRatio();
                                 return Number(
-                                    thisTemperament[pitchNumber][0] *
-                                        startPitchFrequency *
-                                        Math.pow(ratio, octaveDiff)
+                                    entry[0] * startPitchFrequency * Math.pow(ratio, octaveDiff)
                                 );
                             }
+                        } else if (
+                            typeof entry === "number" &&
+                            !isNaN(Number(pitchNumber)) &&
+                            matchesTarget(pitchNumber, useFallback)
+                        ) {
+                            const octaveDiff = Number.isFinite(effectiveOctave)
+                                ? effectiveOctave - 4
+                                : 0;
+                            const ratio =
+                                typeof getEffectiveOctaveRatio === "function"
+                                    ? getEffectiveOctaveRatio(thisTemperament || customID)
+                                    : getOctaveRatio();
+                            return Number(
+                                entry * startPitchFrequency * Math.pow(ratio, octaveDiff)
+                            );
                         }
+                    }
+                    return null;
+                };
+                const directResult = resolveEntry(false);
+                if (directResult !== null) {
+                    return directResult;
+                }
+                if (fallbackTarget !== null) {
+                    const fallbackResult = resolveEntry(true);
+                    if (fallbackResult !== null) {
+                        return fallbackResult;
                     }
                 }
             }
-            return oneNote;
+            return parsedName;
         };
 
         if (typeof notes === "string") {

@@ -26,7 +26,8 @@
     FIXEDSOLFEGE, NOTENAMES, numberToPitch,
     nthDegreeToPitch, SOLFEGENAMES, buildScale, getCurrentEDO, generateNoteNames,
     _THIS_IS_TURTLE_BLOCKS_,
-    CHORDNAMES, Synth, Tone, activity, announceToScreenReader
+    CHORDNAMES, Synth, Tone, activity, announceToScreenReader,
+    debugLog, ErrorHandler
 */
 
 /*
@@ -71,6 +72,16 @@
  * @returns void
  */
 let lastWheelSize = 400;
+
+function logPreviewDebug(...args) {
+    if (typeof debugLog === "function") debugLog(...args);
+}
+
+function logPreviewError(level, error, operation) {
+    if (typeof ErrorHandler !== "undefined" && typeof ErrorHandler[level] === "function") {
+        ErrorHandler[level](error, { operation });
+    }
+}
 
 /**
  * Sets the dimensions of the pie menu container (`#wheelDiv`)
@@ -1363,10 +1374,19 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
 
     // Some blocks have both pitch and octave, so we can modify
     // both at once.
+    const getParentBlockId = b => {
+        if (!Array.isArray(b.connections)) {
+            return null;
+        }
+        const id = b.connections[0];
+        return id !== null && id !== undefined ? id : null;
+    };
+    const parentId = getParentBlockId(block);
+    const parentBlock = parentId !== null ? block.blocks?.blockList?.[parentId] : null;
     const hasOctaveWheel =
-        block.connections[0] !== null &&
+        Boolean(parentBlock) &&
         ["pitch", "setpitchnumberoffset", "invert1", "tofrequency", "custompitch"].includes(
-            block.blocks.blockList[block.connections[0]].name
+            parentBlock.name
         );
 
     // Use advanced constructor for more wheelnav on same div
@@ -1481,13 +1501,9 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
     if (!(selectedCustom in labelsDict)) {
         selectedCustom = customLabels[0];
     }
-    for (let i = 0; i < max; i++) {
-        if (i < labelsDict[selectedCustom].length) {
-            labels.push(labelsDict[selectedCustom][i]);
-        } else {
-            labels.push("");
-        }
-    }
+    const padLabels = list =>
+        Array.from({ length: max }, (_, idx) => (idx < list.length ? list[idx] : ""));
+    labels = padLabels(labelsDict[selectedCustom]);
     block._cusNoteWheel.navAngle = -(180 / customLabels.length) + 180 / labels.length;
     block._cusNoteWheel.createWheel(labels);
 
@@ -1529,107 +1545,149 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
         ) - 200;
     positionWheelDiv(block, 400, desiredLeft, desiredTop);
 
-    if (hasOctaveWheel) {
-        // Use the octave associated with the block, if available.
-        const pitchOctave = block.blocks.findPitchOctave(block.connections[0]);
-
-        // Navigate to current octave
-        block._octavesWheel.navigateWheel(8 - pitchOctave);
-    }
-
-    let prevPitch = 0;
-
-    // Add function to each main menu for show/hide sub menus
-    const __setupAction = i => {
-        that._customWheel.navItems[i].navigateFunction = () => {
-            that.customID =
-                that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
-            labels = [];
-            for (let ii = 0; ii < max; ii++) {
-                if (ii < labelsDict[that.customID].length) {
-                    labels.push(labelsDict[that.customID][ii]);
-                } else {
-                    labels.push("");
-                }
-            }
-            // Update the navItems
-            for (let ii = 0; ii < labels.length; ii++) {
-                if (labels[ii].length === 0) {
-                    that._cusNoteWheel.navItems[ii].navItem.hide();
-                } else {
-                    that._cusNoteWheel.navItems[ii].title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].navItem.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].basicNavTitleMax.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].basicNavTitleMin.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].hoverNavTitleMax.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].hoverNavTitleMin.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].selectedNavTitleMax.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].selectedNavTitleMin.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].initNavTitle.title = labels[ii];
-                    that._cusNoteWheel.navItems[ii].navItem.show();
-                }
-            }
-            that._customWheel.refreshWheel();
-            that._cusNoteWheel.navigateWheel(0);
-            prevPitch = 0;
-        };
-    };
-
-    // Set up action for interval name so number tabs will
-    // initialize on load.
-    for (let ii = 0; ii < customLabels.length; ii++) {
-        __setupAction(ii);
-    }
-
-    // navigate to a specific starting point
-
-    let ii;
-    for (ii = 0; ii < customLabels.length; ii++) {
-        if (selectedCustom === customLabels[ii]) {
-            break;
+    const reportPreviewError = msg => {
+        if (that.activity && typeof that.activity.errorMsg === "function") {
+            that.activity.errorMsg(msg, that.blockIndex);
         }
-    }
-
-    if (ii === customLabels.length) {
-        ii = 0;
-    }
-
-    block._customWheel.navigateWheel(ii);
-    that.customID = selectedCustom;
-
-    const cleanSelectedNote = (selectedNote || "").replace(/\([+-]?\d+¢\)/g, "");
-    let initialIndex = labels.findIndex(
-        l => l && l.replace(/\([+-]?\d+¢\)/g, "") === cleanSelectedNote
-    );
-    if (initialIndex === -1) {
-        initialIndex = 0;
-    }
-
-    block._cusNoteWheel.navigateWheel(initialIndex);
-    prevPitch = initialIndex;
-
-    const __exitMenu = () => {
-        that._piemenuExitTime = new Date().getTime();
-        hideWheelDiv();
     };
 
-    const __selectionChanged = async () => {
+    const clampOctave = (rawOctave, warn = true) => {
+        const numericOctave = Number(rawOctave);
+        if (!Number.isFinite(numericOctave)) {
+            if (warn) {
+                reportPreviewError(_("Octave value must be between 1 and 8."));
+            }
+            return 4;
+        }
+        const rounded = Math.round(numericOctave);
+        if (numericOctave < 1 || numericOctave > 8 || rounded !== numericOctave) {
+            if (warn) {
+                reportPreviewError(_("Octave value must be between 1 and 8."));
+            }
+            return Math.min(8, Math.max(1, rounded));
+        }
+        return rounded;
+    };
+
+    const readRawPitchOctave = () => {
+        const currentParentId = getParentBlockId(that);
+        return currentParentId !== null && typeof that.blocks?.findPitchOctave === "function"
+            ? that.blocks.findPitchOctave(currentParentId)
+            : 4;
+    };
+
+    const readClampedPitchOctave = (warn = true) => {
+        const raw = readRawPitchOctave();
+        return { raw, clamped: clampOctave(raw, warn) };
+    };
+
+    const stopPreviewSound = errorContext => {
+        if (
+            that.activity &&
+            that.activity.logo &&
+            that.activity.logo.synth &&
+            typeof that.activity.logo.synth.stopSound === "function"
+        ) {
+            try {
+                that.activity.logo.synth.stopSound(0, DEFAULTVOICE);
+            } catch (e) {
+                logPreviewDebug(errorContext, e);
+            }
+        }
+    };
+
+    const initialOctave = hasOctaveWheel ? readRawPitchOctave() : undefined;
+    let currentOctave = initialOctave;
+    if (hasOctaveWheel) {
+        // Highlight the closest valid octave slice on open without warning or mutating the block.
+        const displayOctave = clampOctave(initialOctave, false);
+        block._octavesWheel.navigateWheel(8 - displayOctave);
+    }
+
+    const initialValue = block.value;
+    const initialText = block.text ? block.text.text : null;
+    const initialCustomID = block.customID;
+    let hasUserSelection = false;
+    let prevPitch = 0;
+    let menuClosed = false;
+    let previewRequestId = 0;
+    let triggerUnlockTimer = null;
+
+    const centsPatternSource = "\\(([+-]?\\d+(?:\\.\\d+)?)\\s*[¢c]?\\)";
+    const centsRegex = new RegExp(centsPatternSource);
+    const centsGlobalRegex = new RegExp(centsPatternSource, "g");
+    const stripNoteCents = value => (value || "").replace(centsGlobalRegex, "");
+    const normalizeNoteCents = value => (value || "").replace(centsGlobalRegex, "($1¢)");
+    const normalizeNoteComparison = value => {
+        if (typeof value !== "string") {
+            return "";
+        }
+        return value
+            .trim()
+            .replace(
+                /^([\^v]*(?:do|re|mi|fa|sol|la|ti|si|ut|sa|ga|ma|pa|dha|ni|[a-g]))(bb|##|x|\*|#|b|([#b♯♭𝄪𝄫♮]+))?((?:\s*\([^)]*\))?)$/iu,
+                (_, stem, acc = "", _grp, suffix = "") => {
+                    const accMap = {
+                        "bb": "𝄫",
+                        "##": "𝄪",
+                        "x": "𝄪",
+                        "*": "𝄪",
+                        "#": "♯",
+                        "b": "♭"
+                    };
+                    return stem + (accMap[acc] || acc) + suffix.trim();
+                }
+            );
+    };
+
+    const __selectionChanged = async (
+        fromOctaveWheel = false,
+        wheelOctave = null,
+        fromTemperamentChange = false
+    ) => {
+        if (menuClosed) {
+            return;
+        }
+        hasUserSelection = true;
+        const currentRequestId = ++previewRequestId;
+        const isStalePreview = () => menuClosed || currentRequestId !== previewRequestId;
         const label = that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
         that.customID = label;
-        const rawNote = that._cusNoteWheel.navItems[that._cusNoteWheel.selectedNavItemIndex].title;
-        const centsMatch = (that.value || "").match(/\([+-]?\d+¢\)/);
-        const note = (rawNote || "").replace(/\([+-]?\d+¢\)/g, "");
-        that.value = centsMatch ? note + centsMatch[0] : note;
-        that.text.text = centsMatch ? note + centsMatch[0] : note;
+        const selectedIndex = that._cusNoteWheel.selectedNavItemIndex;
+        const rawNote = that._cusNoteWheel.navItems[selectedIndex].title;
+        const rawCentsMatch = (rawNote || "").match(centsRegex);
+        const existingCentsMatch = (that.value || "").match(centsRegex);
+        const isSameNoteSelection =
+            !fromTemperamentChange &&
+            selectedIndex === prevPitch &&
+            normalizeNoteComparison(stripNoteCents(rawNote)) ===
+                normalizeNoteComparison(stripNoteCents(that.value));
+        const activeCentsMatch =
+            fromOctaveWheel || isSameNoteSelection
+                ? existingCentsMatch || rawCentsMatch
+                : rawCentsMatch;
+        const note = stripNoteCents(rawNote);
+        const updatedValue = activeCentsMatch ? note + activeCentsMatch[0] : note;
+        const cents = activeCentsMatch ? parseFloat(activeCentsMatch[1]) : 0;
+        that.value = updatedValue;
+        that.text.text = updatedValue;
 
         let octave = 4;
-        if (hasOctaveWheel) {
-            octave = Number(
-                that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title
+        if (wheelOctave !== null) {
+            octave = wheelOctave;
+        } else if (
+            hasOctaveWheel &&
+            that._octavesWheel &&
+            that._octavesWheel.selectedNavItemIndex !== undefined &&
+            that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex]
+        ) {
+            octave = clampOctave(
+                that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title,
+                true
             );
         }
 
-        const i = that._cusNoteWheel.selectedNavItemIndex;
+        const i = selectedIndex;
         const currentLabels = labelsDict[label] || labels.filter(l => l.length > 0);
         const noteCount = currentLabels.length;
         let deltaOctave = 0;
@@ -1660,71 +1718,310 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
             octave = 8;
         }
 
-        if (hasOctaveWheel && deltaOctave !== 0) {
-            that._octavesWheel.navigateWheel(8 - octave);
-            that.blocks.setPitchOctave(that.connections[0], octave);
+        if (hasOctaveWheel) {
+            if (deltaOctave !== 0) {
+                that._octavesWheel.navigateWheel(8 - octave);
+                that.blocks.setPitchOctave(that.connections[0], octave);
+                currentOctave = octave;
+            }
+        } else if (getParentBlockId(that) !== null) {
+            octave = readClampedPitchOctave(true).clamped;
         }
 
-        // Make sure text is on top.
+        // Make sure text is on top and update accessible label immediately.
         that.container.setChildIndex(that.text, that.container.children.length - 1);
         that.updateCache();
-
-        try {
-            await Tone.start();
-        } catch (e) {
-            console.debug("Tone.start() skipped or failed", e);
+        if (typeof that._updateAccessibleElement === "function") {
+            that._updateAccessibleElement();
         }
 
+        if (typeof Tone !== "undefined" && Tone.start) {
+            try {
+                await Tone.start();
+            } catch (e) {
+                logPreviewDebug("Tone.start() skipped or failed", e);
+            }
+            if (isStalePreview()) {
+                return;
+            }
+        }
+
+        // Create and load synth if needed
         if (!instruments[0] || !instruments[0][DEFAULTVOICE]) {
             try {
                 that.activity.logo.synth.createDefaultSynth(0);
                 await that.activity.logo.synth.loadSynth(0, DEFAULTVOICE);
             } catch (e) {
-                console.debug(e);
+                logPreviewError("recoverable", e, "loadCustomNotePreviewSynth");
+                return;
+            }
+            if (isStalePreview()) {
+                return;
             }
         }
 
+        // Wait for sample buffer to finish decoding so first preview is audible right away
+        const activeInstrument = instruments[0]?.[DEFAULTVOICE];
+        if (
+            activeInstrument &&
+            typeof activeInstrument.loaded === "boolean" &&
+            !activeInstrument.loaded
+        ) {
+            try {
+                if (
+                    typeof Tone !== "undefined" &&
+                    Tone.ToneAudioBuffer &&
+                    typeof Tone.ToneAudioBuffer.loaded === "function"
+                ) {
+                    await Tone.ToneAudioBuffer.loaded();
+                }
+            } catch (e) {
+                logPreviewDebug("Error waiting for buffer load:", e);
+            }
+            if (isStalePreview()) {
+                return;
+            }
+        }
+
+        // Ensure synth is properly initialized
         if (!that.activity.logo.synth.tone) {
             that.activity.logo.synth.newTone();
         }
 
+        // Set volume
         try {
             that.activity.logo.synth.setMasterVolume(PREVIEWVOLUME);
             that.activity.logo.synth.setVolume(0, DEFAULTVOICE, PREVIEWVOLUME);
         } catch (e) {
-            console.debug(e);
+            logPreviewError("recoverable", e, "setCustomNotePreviewVolume");
+            return;
         }
 
-        if (!that._triggerLock) {
-            that._triggerLock = true;
-            try {
-                const customID = that.customID || label || selectedCustom;
-                const no = that.activity.logo.synth.getCustomFrequency([note + octave], customID);
-                await that.activity.logo.synth.trigger(
-                    0,
-                    no !== undefined && no !== "undefined" ? no : [note + octave],
-                    1 / 8,
-                    DEFAULTVOICE,
-                    null,
-                    null,
-                    false
-                );
-                announceToScreenReader(_("played") + " " + note + octave);
-            } catch (e) {
-                console.error("Synth trigger error:", e);
+        if (triggerUnlockTimer !== null) {
+            clearTimeout(triggerUnlockTimer);
+            triggerUnlockTimer = null;
+        }
+        that._triggerLock = true;
+        try {
+            stopPreviewSound("Failed to stop previous preview sound:");
+            // Format custom note with octave for frequency calculation
+            const noteWithOctave = note + octave;
+            const freqs = that.activity.logo.synth.getCustomFrequency([noteWithOctave], label);
+            const freq = Array.isArray(freqs) ? freqs[0] : freqs;
+
+            if (Number.isFinite(freq) && freq > 0) {
+                const detuneRatio = cents !== 0 ? Math.pow(2, cents / 1200) : 1;
+                const triggerFreqs =
+                    detuneRatio === 1
+                        ? freqs
+                        : Array.isArray(freqs)
+                          ? freqs.map(f => f * detuneRatio)
+                          : freqs * detuneRatio;
+                if (typeof that.activity.logo.synth.trigger === "function") {
+                    try {
+                        await that.activity.logo.synth.trigger(
+                            0,
+                            triggerFreqs,
+                            1 / 8,
+                            DEFAULTVOICE,
+                            null,
+                            null,
+                            false
+                        );
+                    } catch (e) {
+                        logPreviewError("capture", e, "triggerCustomNotePreview");
+                    }
+                }
+                if (isStalePreview()) {
+                    if (menuClosed) {
+                        stopPreviewSound("Failed to stop closed preview sound:");
+                    }
+                    return;
+                }
+                if (typeof announceToScreenReader === "function") {
+                    announceToScreenReader(_("played") + " " + updatedValue + octave);
+                }
+            } else {
+                reportPreviewError(_("Not a valid pitch name"));
             }
-            setTimeout(() => {
+        } catch (err) {
+            logPreviewError("capture", err, "customNotePreview");
+        } finally {
+            if (menuClosed) {
+                triggerUnlockTimer = null;
                 that._triggerLock = false;
-            }, 125);
+            } else {
+                triggerUnlockTimer = setTimeout(() => {
+                    triggerUnlockTimer = null;
+                    that._triggerLock = false;
+                }, 125); // 1/8 second in milliseconds
+            }
+        }
+    };
+
+    // Add function to each main menu for show/hide sub menus
+    const __setupAction = i => {
+        that._customWheel.navItems[i].navigateFunction = () => {
+            const newCustomID =
+                that._customWheel.navItems[that._customWheel.selectedNavItemIndex].title;
+            const temperamentChanged = newCustomID !== that.customID;
+            that.customID = newCustomID;
+            labels = padLabels(labelsDict[that.customID] || []);
+            // Update the navItems
+            for (let ii = 0; ii < labels.length; ii++) {
+                const navItem = that._cusNoteWheel.navItems[ii];
+                if (labels[ii].length === 0) {
+                    navItem.title = "";
+                    if (navItem.navItem) {
+                        navItem.navItem.title = "";
+                        navItem.navItem.hide();
+                    }
+                    navItem.enabled = false;
+                } else {
+                    navItem.title = labels[ii];
+                    if (navItem.navItem) {
+                        navItem.navItem.title = labels[ii];
+                        navItem.navItem.show();
+                    }
+                    [
+                        "basicNavTitleMax",
+                        "basicNavTitleMin",
+                        "hoverNavTitleMax",
+                        "hoverNavTitleMin",
+                        "selectedNavTitleMax",
+                        "selectedNavTitleMin",
+                        "initNavTitle"
+                    ].forEach(prop => {
+                        if (navItem[prop]) {
+                            navItem[prop].title = labels[ii];
+                        }
+                    });
+                    navItem.enabled = true;
+                }
+            }
+            that._customWheel.refreshWheel();
+            if (typeof that._cusNoteWheel.refreshWheel === "function") {
+                that._cusNoteWheel.refreshWheel();
+            }
+            that._cusNoteWheel.navigateWheel(0);
+            prevPitch = 0;
+            if (temperamentChanged) {
+                void __selectionChanged(false, null, true);
+            }
+        };
+    };
+
+    // Set up action for interval name so number tabs will
+    // initialize on load.
+    for (let ii = 0; ii < customLabels.length; ii++) {
+        __setupAction(ii);
+    }
+
+    // navigate to a specific starting point
+
+    let ii;
+    for (ii = 0; ii < customLabels.length; ii++) {
+        if (selectedCustom === customLabels[ii]) {
+            break;
+        }
+    }
+
+    if (ii === customLabels.length) {
+        ii = 0;
+    }
+
+    that.customID = customLabels[ii] ?? selectedCustom;
+    block._customWheel.navigateWheel(ii);
+
+    const cleanSelectedNote = normalizeNoteComparison(stripNoteCents(selectedNote));
+    const normalizedSelectedNote = normalizeNoteComparison(normalizeNoteCents(selectedNote));
+    let initialIndex = labels.findIndex(
+        l =>
+            l &&
+            (l === selectedNote ||
+                normalizeNoteComparison(normalizeNoteCents(l)) === normalizedSelectedNote)
+    );
+    if (initialIndex === -1) {
+        initialIndex = labels.findIndex(
+            l => l && normalizeNoteComparison(stripNoteCents(l)) === cleanSelectedNote
+        );
+    }
+    if (initialIndex === -1) {
+        initialIndex = 0;
+    }
+
+    block._cusNoteWheel.navigateWheel(initialIndex);
+    prevPitch = initialIndex;
+
+    const __exitMenu = () => {
+        if (menuClosed) {
+            return;
+        }
+        menuClosed = true;
+        ++previewRequestId;
+        if (triggerUnlockTimer !== null) {
+            clearTimeout(triggerUnlockTimer);
+            triggerUnlockTimer = null;
+        }
+        that._triggerLock = false;
+        stopPreviewSound("Failed to stop preview sound on close:");
+        if (!hasUserSelection) {
+            that.customID = initialCustomID;
+        } else if (typeof that._recordValueChange === "function") {
+            if (hasOctaveWheel && currentOctave !== initialOctave) {
+                that._recordValueChange(
+                    initialValue,
+                    that.value,
+                    initialText,
+                    that.text ? that.text.text : null,
+                    initialCustomID,
+                    that.customID,
+                    initialOctave,
+                    currentOctave
+                );
+            } else {
+                that._recordValueChange(
+                    initialValue,
+                    that.value,
+                    initialText,
+                    that.text ? that.text.text : null,
+                    initialCustomID,
+                    that.customID
+                );
+            }
+        }
+        delete that._capturedInitialValue;
+        delete that._capturedInitialText;
+        if (typeof that._updateAccessibleElement === "function") {
+            that._updateAccessibleElement();
+        }
+        that._piemenuExitTime = new Date().getTime();
+        hideWheelDiv();
+        [
+            that._customWheel,
+            that._cusNoteWheel,
+            that._exitWheel,
+            hasOctaveWheel ? that._octavesWheel : null
+        ].forEach(wheel => {
+            if (wheel && typeof wheel.removeWheel === "function") {
+                wheel.removeWheel();
+            }
+        });
+        if (that.blocks) {
+            that.blocks.activeBlock = null;
         }
     };
 
     const __selectionChangedOctave = () => {
-        const octave = Number(
-            that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title
-        );
+        const rawOctave =
+            that._octavesWheel.navItems[that._octavesWheel.selectedNavItemIndex].title;
+        const octave = clampOctave(rawOctave, true);
+        if (octave !== Number(rawOctave)) {
+            that._octavesWheel.navigateWheel(8 - octave);
+        }
+        currentOctave = octave;
         that.blocks.setPitchOctave(that.connections[0], octave);
-        __selectionChanged();
+        return __selectionChanged(true, octave);
     };
 
     if (hasOctaveWheel) {
@@ -1735,7 +2032,7 @@ const piemenuCustomNotes = (block, noteLabels, customLabels, selectedCustom, sel
 
     // Set up handlers for preview.
     for (let i = 0; i < labels.length; i++) {
-        block._cusNoteWheel.navItems[i].navigateFunction = __selectionChanged;
+        block._cusNoteWheel.navItems[i].navigateFunction = () => __selectionChanged(false);
     }
 
     block._exitWheel.navItems[0].navigateFunction = __exitMenu;
