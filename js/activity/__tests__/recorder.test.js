@@ -293,6 +293,9 @@ describe("recorder", () => {
         it.each([
             ["video/mp4;codecs=avc1", "video/webm", "mp4"],
             ["video/webm;codecs=vp9", "", "webm"],
+            ["video/ogg;codecs=theora", "video/webm", "ogv"],
+            ["video/x-matroska;codecs=avc1", "video/webm", "mkv"],
+            ["Video/MP4;codecs=avc1", "video/webm", "mp4"],
             ["", "video/mp4", "mp4"],
             ["video/unknown", "video/webm", ""],
             ["", "", "webm"]
