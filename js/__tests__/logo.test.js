@@ -1110,6 +1110,303 @@ describe("Logo doBreak", () => {
         expect(tur.parentFlowQueue).toEqual([0]);
         expect(tur.queue[0].blk).toBe(3);
     });
+
+    test("handles queue entries with null parentBlk or null blk without throwing TypeError", () => {
+        const tur = {
+            queue: [
+                { blk: 0, parentBlk: null },
+                { blk: null, parentBlk: 0 },
+                { blk: null, parentBlk: null },
+                null
+            ],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([
+            { blk: 0, parentBlk: null },
+            { blk: null, parentBlk: 0 }
+        ]);
+    });
+
+    test("removes malformed entries before loop break and no-loop pop", () => {
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "print" }
+        ];
+
+        const loopTurtle = {
+            queue: [new Queue(9, 1, 99), null, new Queue(1, 1, 0)],
+            parentFlowQueue: [0]
+        };
+        logo.doBreak(loopTurtle);
+        expect(loopTurtle.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+
+        const noLoopTurtle = {
+            queue: [new Queue(2, 1, 1), undefined],
+            parentFlowQueue: []
+        };
+        logo.doBreak(noLoopTurtle);
+        expect(noLoopTurtle.queue).toEqual([]);
+    });
+
+    test("handles out-of-bounds or missing block indices without throwing", () => {
+        const tur = {
+            queue: [{ blk: 999, parentBlk: 888 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "print" }];
+
+        expect(() => logo.doBreak(tur)).not.toThrow();
+        expect(tur.queue).toEqual([]);
+    });
+
+    test("breaks repeat loop immediately, preserving post-loop blocks and dropping pending iteration blocks", () => {
+        Queue._pool.length = 0;
+        const postLoop = new Queue(9, 1, 99);
+        const ifEntry = new Queue(1, 1, 0);
+        const noteEntry = new Queue(2, 1, 1);
+        const tur = {
+            queue: [postLoop, ifEntry, noteEntry],
+            parentFlowQueue: [0, 1]
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if", connections: [0, 2] },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([expect.objectContaining({ blk: 9, parentBlk: 99 })]);
+        expect(Queue._pool).toEqual(expect.arrayContaining([ifEntry, noteEntry]));
+        expect(tur.parentFlowQueue).toEqual([]);
+    });
+
+    test("dispatches endOfClampSignals for blocks dropped by immediate loop break", () => {
+        const signalSpy = jest.fn();
+        logo.stage = { dispatchEvent: signalSpy };
+        const tur = {
+            queue: [
+                { blk: 1, parentBlk: 0 },
+                { blk: 2, parentBlk: 1 }
+            ],
+            endOfClampSignals: {
+                2: ["end-of-clamp-signal"]
+            },
+            parentFlowQueue: []
+        };
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2] },
+            { name: "if" },
+            { name: "note" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue).toEqual([]);
+        expect(signalSpy).toHaveBeenCalledWith("end-of-clamp-signal");
+    });
+
+    test("breaks forever loop identified by parentBlk and flushes from queue", () => {
+        const tur = {
+            queue: [{ blk: 1, parentBlk: 0 }],
+            parentFlowQueue: []
+        };
+        logo.blockList = [{ name: "forever", connections: [null, 1] }, { name: "print" }];
+
+        logo.doBreak(tur);
+
+        expect(tur.queue.length).toBe(0);
+    });
+
+    test("handles until-loop parent and enqueues child flow", () => {
+        const tur = { queue: [{ blk: 0, parentBlk: null }], parentFlowQueue: [] };
+        logo.blockList = [
+            { name: "until", connections: [null, 1, 2, 3] },
+            { name: "boolean" },
+            { name: "print" },
+            { name: "forward" }
+        ];
+
+        logo.doBreak(tur);
+
+        expect(tur.parentFlowQueue).toEqual([0]);
+        expect(tur.queue[0].blk).toBe(3);
+    });
+
+    test("returns safely when turtle or turtle.queue is null or undefined", () => {
+        expect(() => logo.doBreak(null)).not.toThrow();
+        expect(() => logo.doBreak({})).not.toThrow();
+        expect(() => logo.doBreak({ queue: null })).not.toThrow();
+    });
+
+    test("preserves post-loop continuation whose parentBlk is repeat on Repeat 1 and final iteration", () => {
+        // Real RepeatBlock connections: [parent, countArg, bodyStart, postLoopOutflow]
+        logo.blockList = [
+            { name: "repeat", connections: [null, 1, 2, 4] },
+            { name: "number", value: 1 },
+            { name: "if", connections: [0, 3, 5, null] },
+            { name: "boolean", value: true },
+            { name: "print" },
+            { name: "stop" }
+        ];
+
+        // Repeat 1: body entry (count === 1) already popped before Stop runs, leaving only post-loop entry.
+        const repeatOneTurtle = {
+            queue: [new Queue(4, 1, 0)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(repeatOneTurtle);
+        expect(repeatOneTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+
+        // Repeat > 1 final iteration with an inner sibling still queued above the post-loop entry.
+        const finalIterTurtle = {
+            queue: [new Queue(4, 1, 0), new Queue(5, 1, 2)],
+            parentFlowQueue: [0, 2]
+        };
+        logo.doBreak(finalIterTurtle);
+        expect(finalIterTurtle.queue).toEqual([expect.objectContaining({ blk: 4, parentBlk: 0 })]);
+    });
+
+    describe("runtime runFromBlockNow integration", () => {
+        let mockActivity;
+        let turtle0;
+
+        beforeEach(() => {
+            setupLogoEnv();
+            turtle0 = createMockTurtle();
+            mockActivity = createMockActivity(turtle0);
+            logo = new Logo(mockActivity);
+            logo.turtleDelay = 0;
+            mockActivity.logo = logo;
+        });
+
+        const makeStep = (name, connections, onFlow) => ({
+            name,
+            connections,
+            isValueBlock: () => false,
+            isArgBlock: () => false,
+            protoblock: {
+                args: 0,
+                dockTypes: ["flow"],
+                flow: (args, lg, turIdx, blk) => (onFlow ? onFlow(lg, turIdx, blk) : null)
+            }
+        });
+
+        test("preserves post-loop continuation on Repeat 1 when Stop runs inside the body", () => {
+            const log = [];
+            // 0: start -> 1: repeat(1) [2: if -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 1]),
+                makeStep("if", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("inside");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("preserves post-loop continuation when breaking on final iteration of Repeat 2", () => {
+            const log = [];
+            let iter = 0;
+            // 0: start -> 1: repeat(2) [2: if(iter === 2) -> 3: stop; 4: printInside] -> 5: printOutside
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("if", [1, null, 3, 4], () => {
+                    iter += 1;
+                    return iter === 2 ? [3, 1] : null;
+                }),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push(`inside-${iter}`);
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("outside");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["inside-1", "outside"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("breaking inner Repeat 1 keeps outer Repeat 2 and after-inner blocks running", () => {
+            const log = [];
+            // 0: start -> 1: repeat(2) [2: repeat(1) [3: stop] -> 4: afterInner] -> 5: afterOuter
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("repeat", [0, null, 2, 5], () => [2, 2]),
+                makeStep("repeat", [1, null, 3, 4], () => [3, 1]),
+                makeStep("stop", [2, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [2, null], () => {
+                    log.push("afterInner");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterInner", "afterInner", "afterOuter"]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+
+        test("drops actionBoundaries from discarded inner actions while keeping outer action boundary for Return", () => {
+            const log = [];
+            // 0: start -> 1: do(outer) -> 9: afterOuterStart
+            // outer: 2: repeat(1) [3: do(inner) -> 6: skippedAfterInner] -> 7: return -> 8: skippedAfterReturn
+            // inner: 4: stop -> 5: skippedAfterStopInInner
+            const blocks = [
+                makeStep("start", [null, 1]),
+                makeStep("do", [0, null, 2, 9], () => [2, 1]),
+                makeStep("repeat", [1, null, 3, 7], () => [3, 1]),
+                makeStep("do", [2, null, 4, 6], () => [4, 1]),
+                makeStep("stop", [3, null], (lg, t) => lg.doBreak(lg.turtles.ithTurtle(t))),
+                makeStep("print", [4, null], () => {
+                    log.push("skippedAfterStopInInner");
+                }),
+                makeStep("print", [3, null], () => {
+                    log.push("skippedAfterInner");
+                }),
+                makeStep("return", [2, null], () => [null, 0, true]),
+                makeStep("print", [7, null], () => {
+                    log.push("skippedAfterReturn");
+                }),
+                makeStep("print", [1, null], () => {
+                    log.push("afterOuter");
+                })
+            ];
+            logo.blockList = blocks;
+            mockActivity.blocks.blockList = blocks;
+
+            logo.runFromBlockNow(logo, 0, 0, true, null, 0);
+
+            expect(log).toEqual(["afterOuter"]);
+            expect(turtle0.actionBoundaries).toEqual([]);
+            expect(turtle0.loopFrames).toEqual([]);
+        });
+    });
 });
 
 // ─── Logo setDispatchBlock ────────────────────────────────────────────────────
@@ -1401,6 +1698,26 @@ describe("Logo doStopTurtles", () => {
             mockListener,
             false
         );
+    });
+
+    test("doStopTurtles restores painter.wrap baseline and clears _wrapStack", () => {
+        turtle.painter.wrap = true;
+        turtle.painter._wrapStack = [null, false];
+        const wrapListener = jest.fn();
+        turtle.listeners = { _wrap_0_10: wrapListener };
+
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBeNull();
+        expect(turtle.painter._wrapStack).toEqual([]);
+        expect(turtle.listeners).toEqual({});
+
+        turtle.painter.wrap = false;
+        turtle.painter._wrapStack = [true];
+        logo.doStopTurtles();
+
+        expect(turtle.painter.wrap).toBe(true);
+        expect(turtle.painter._wrapStack).toEqual([]);
     });
 
     test("unhighlights all blocks on stop when blocks are visible", () => {
@@ -3310,45 +3627,163 @@ describe("Logo runFromBlock", () => {
         });
     });
 
-    describe("fast-export synchronous scheduling", () => {
-        test("runs runFromBlockNow synchronously while exporting notation", () => {
-            timeoutSpy = jest.spyOn(global, "setTimeout").mockImplementation(fn => {
-                fn();
-                return 5;
-            });
-            logo.runFromBlockNow = jest.fn();
+    describe("notation export scheduling", () => {
+        let turtle1;
+        let ran;
+
+        beforeEach(() => {
+            jest.useFakeTimers();
+            turtle1 = createMockTurtle();
+            for (const tur of [turtle0, turtle1]) {
+                tur.singer.turtleTime = 0;
+                tur.runGeneration = 0;
+            }
+            mockActivity.turtles.turtleList = [turtle0, turtle1];
+            mockActivity.turtles.ithTurtle = jest.fn(i => (String(i) === "1" ? turtle1 : turtle0));
+            ran = [];
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => ran.push([turtle, blk]));
             logo.turtleDelay = 25;
             logo.stopTurtle = false;
+            logo.runningAbc = true;
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        test("queues the block and runs it on the next tick, without the turtle delay", () => {
             turtle0.waitTime = 10;
-            logo.runningLilypond = true;
 
             logo.runFromBlock(logo, 0, 3, 1, "x");
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
 
-            expect(timeoutSpy).not.toHaveBeenCalled();
+            jest.advanceTimersByTime(0);
             expect(logo.runFromBlockNow).toHaveBeenCalledWith(logo, 0, 3, 1, "x");
         });
 
-        test("yields via setGuardedTimeout every _EXPORT_YIELD_AFTER_SYNC_RUNS transitions", () => {
-            const guardedSpy = jest.spyOn(logo.timerManager, "setGuardedTimeout");
-            logo.runFromBlockNow = jest.fn();
-            logo.turtleDelay = 25;
-            logo.stopTurtle = false;
-            turtle0.waitTime = 10;
-            logo.runningMxml = true;
+        test("runs the turtle that is earliest in the music first", () => {
+            turtle0.singer.turtleTime = 2;
+            turtle1.singer.turtleTime = 1;
 
-            for (let i = 0; i < logo._EXPORT_YIELD_AFTER_SYNC_RUNS; i++) {
-                logo.runFromBlock(logo, 0, 3, 1, "x");
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [1, 7],
+                [0, 3]
+            ]);
+        });
+
+        test("takes turns between turtles at the same time, in queue order", () => {
+            turtle0.singer.turtleTime = 1;
+            turtle1.singer.turtleTime = 1;
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => {
+                ran.push([turtle, blk]);
+                if (blk < 3) logo.runFromBlock(logo, turtle, blk + 1, 0, null);
+            });
+
+            logo.runFromBlock(logo, 0, 1, 0, null);
+            logo.runFromBlock(logo, 1, 1, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 1],
+                [1, 1],
+                [0, 2],
+                [1, 2],
+                [0, 3],
+                [1, 3]
+            ]);
+        });
+
+        test("moves a turtle on by a wait its notes do not cover", () => {
+            turtle1.singer.turtleTime = 0.25;
+            turtle0.waitTime = 500;
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(turtle0.doWait).toHaveBeenCalledWith(0);
+            expect(ran).toEqual([
+                [1, 7],
+                [0, 3]
+            ]);
+        });
+
+        test("counts a wait once when it also moves the turtle time", () => {
+            turtle0.singer.turtleTime = 1;
+            turtle1.singer.turtleTime = 1.5;
+            turtle0.waitTime = 1000;
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 3],
+                [1, 7]
+            ]);
+        });
+
+        test("yields every _EXPORT_YIELD_AFTER_SYNC_RUNS steps", () => {
+            const steps = logo._EXPORT_YIELD_AFTER_SYNC_RUNS + 5;
+            for (let i = 0; i < steps; i++) {
+                logo.runFromBlock(logo, 0, i, 0, null);
             }
 
-            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(
-                logo._EXPORT_YIELD_AFTER_SYNC_RUNS - 1
-            );
-            expect(guardedSpy).toHaveBeenCalledTimes(1);
-            expect(guardedSpy).toHaveBeenCalledWith(expect.any(Function), 0, expect.any(Function));
+            jest.advanceTimersByTime(0);
+            expect(ran).toHaveLength(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
 
-            logo.runFromBlock(logo, 0, 3, 1, "x");
-            expect(logo.runFromBlockNow).toHaveBeenCalledTimes(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
-            expect(guardedSpy).toHaveBeenCalledTimes(1);
+            jest.runAllTimers();
+            expect(ran).toHaveLength(steps);
+        });
+
+        test("keeps running the other turtles when a block throws", () => {
+            logo.runFromBlockNow = jest.fn((l, turtle, blk) => {
+                ran.push([turtle, blk]);
+                if (turtle === 0) throw new Error("bad block");
+            });
+
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            expect(() => jest.advanceTimersByTime(0)).toThrow("bad block");
+            jest.runAllTimers();
+
+            expect(ran).toEqual([
+                [0, 3],
+                [1, 7]
+            ]);
+        });
+
+        test("drops the steps of a mouse that was stopped", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runFromBlock(logo, 1, 7, 0, null);
+            turtle1.runGeneration += 1;
+            jest.runAllTimers();
+
+            expect(ran).toEqual([[0, 3]]);
+        });
+
+        test("drops the queued steps when the run is reset", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo._resetExportSteps();
+            jest.runAllTimers();
+
+            expect(ran).toEqual([]);
+        });
+
+        test("leaves the steps of a new run to its own timer", () => {
+            logo.runFromBlock(logo, 0, 3, 0, null);
+            logo.runGeneration += 1;
+            logo._resetExportSteps();
+            for (let i = 0; i < logo._EXPORT_YIELD_AFTER_SYNC_RUNS + 5; i++) {
+                logo.runFromBlock(logo, 1, i, 0, null);
+            }
+
+            jest.advanceTimersByTime(0);
+            expect(ran).toHaveLength(logo._EXPORT_YIELD_AFTER_SYNC_RUNS);
         });
 
         test("_exportingNotation is false outside exports", () => {
@@ -5132,6 +5567,25 @@ describe("Logo updateNotation", () => {
             expect(stage(["C4"], 1, 2)).toEqual({ pieces: [1, 1], ties: 1 });
         });
 
+        test("does not split a note that ends on the barline", () => {
+            // 4/4, the last of six 1/6 notes: 1 - 1/6 leaves 0.16666666666666663,
+            // a hair less than the note's 0.16666666666666666.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 5 / 6, 1 / 6);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 6);
+            expect(ties).toBe(0);
+        });
+
+        test("does not split the last of five 1/5 notes in 4/4", () => {
+            // 1 - 4/5 leaves 0.19999999999999996, a hair less than 1/5.
+            Object.assign(singer, { beatsPerMeasure: 4, noteValuePerBeat: 4 });
+            const { pieces, ties } = stage(["C4"], 4 / 5, 1 / 5);
+            expect(pieces).toHaveLength(1);
+            expect(pieces[0]).toBeCloseTo(1 / 5);
+            expect(ties).toBe(0);
+        });
+
         test("does not tie rests", () => {
             Object.assign(singer, { beatsPerMeasure: 2, noteValuePerBeat: 4 });
             expect(stage(["R"], 0.25, 1)).toEqual({ pieces: [0.25, 0.5, 0.25], ties: 0 });
@@ -5184,7 +5638,17 @@ describe("Logo notationMIDI", () => {
         logo._midiData = {};
 
         logo.notationMIDI(["C4", "E4"], ["kick", "snare drum"], 0.5, 0, 90, "piano", [3, 4]);
-        logo.notationMIDI("D4", null, 0.25, 0, 120, "flute", [6, 8]);
+        logo.notationMIDI(
+            "D4",
+            null,
+            0.25,
+            0,
+            120,
+            "flute",
+            [6, 8],
+            { note: 30, drums: {} },
+            "B♭ minor"
+        );
 
         expect(logo._midiData[0]).toEqual([
             {
@@ -5193,7 +5657,9 @@ describe("Logo notationMIDI", () => {
                 bpm: 90,
                 instrument: "piano",
                 drum: ["kick", "snare drum"],
-                meter: [3, 4]
+                meter: [3, 4],
+                volume: undefined,
+                key: undefined
             },
             {
                 note: "D4",
@@ -5201,7 +5667,9 @@ describe("Logo notationMIDI", () => {
                 bpm: 120,
                 instrument: "flute",
                 drum: null,
-                meter: [6, 8]
+                meter: [6, 8],
+                volume: { note: 30, drums: {} },
+                key: "B♭ minor"
             }
         ]);
     });
@@ -5243,6 +5711,78 @@ describe("Logo initMediaDevices", () => {
             undefined
         );
         expect(logo.mic).toBeNull();
+    });
+
+    test("reports a blocked microphone instead of leaving the rejection unhandled", async () => {
+        // A denied permission rejects the promise from open(), it does not throw.
+        const denied = Promise.reject(new Error("NotAllowedError: Permission denied"));
+        // Keep Jest itself from failing on the rejection; the check below is
+        // whether initMediaDevices handles it.
+        denied.catch(() => {});
+        logo.deps.Tone = { UserMedia: jest.fn(() => ({ open: jest.fn(() => denied) })) };
+
+        logo.initMediaDevices();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+            "The microphone is not available.",
+            undefined
+        );
+        expect(logo.mic).toBeNull();
+    });
+
+    test("keeps the newer mic when an older one is rejected after being replaced", async () => {
+        let rejectFirst;
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({
+                open: jest.fn(() => new Promise((resolve, reject) => (rejectFirst = reject))),
+                close: jest.fn()
+            }))
+        };
+        logo.initMediaDevices();
+
+        const second = { open: jest.fn(), close: jest.fn() };
+        logo.deps.Tone = { UserMedia: jest.fn(() => second) };
+        logo.initMediaDevices();
+
+        rejectFirst(new Error("NotAllowedError: Permission denied"));
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(logo.mic).toBe(second);
+    });
+
+    test("drops analysers connected to the previous mic", () => {
+        logo.deps.Tone = { UserMedia: jest.fn(() => ({ open: jest.fn() })) };
+        logo.volumeAnalyser = { connected: "old mic" };
+        logo.pitchAnalyser = { connected: "old mic" };
+
+        logo.initMediaDevices();
+
+        expect(logo.volumeAnalyser).toBeNull();
+        expect(logo.pitchAnalyser).toBeNull();
+    });
+
+    test("closes a mic that finishes opening after a newer one replaced it", async () => {
+        let finishOpening;
+        const firstClose = jest.fn();
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({
+                open: jest.fn(() => new Promise(resolve => (finishOpening = resolve))),
+                close: firstClose
+            }))
+        };
+        logo.initMediaDevices();
+
+        logo.deps.Tone = {
+            UserMedia: jest.fn(() => ({ open: jest.fn(), close: jest.fn() }))
+        };
+        logo.initMediaDevices();
+        firstClose.mockClear();
+
+        finishOpening();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(firstClose).toHaveBeenCalledTimes(1);
     });
 
     test("closes the previous mic stream instead of dropping the reference", () => {

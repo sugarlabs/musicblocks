@@ -32,7 +32,8 @@ jobs:
             core.info(`PR author association: ${authorAssociation || 'UNKNOWN'}`);
 
             // --- First-time contributor MusicBlocks project link validation ---
-            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR') {
+            // FIRST_TIMER = first contribution anywhere on GitHub; FIRST_TIME_CONTRIBUTOR = first to this repo.
+            if (authorAssociation === 'FIRST_TIME_CONTRIBUTOR' || authorAssociation === 'FIRST_TIMER') {
               core.info('Author is a first-time contributor. Checking for MusicBlocks project link in PR description...');
 
               // Expected format: https://musicblocks.sugarlabs.org/index.html?<params>

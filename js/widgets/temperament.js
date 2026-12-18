@@ -1969,8 +1969,9 @@ function TemperamentWidget() {
         for (let i = 0; i < this.pitchNumber; i++) {
             const idx = newStack.length;
             if (
+                // 1/3-comma meantone has 19 pitches but is not 19 EDO: it saves
+                // its ratios below, like 1/4-comma meantone.
                 this.inTemperament.startsWith("equal") ||
-                this.inTemperament === "1/3 comma meantone" ||
                 (this.typeOfEdit === "equal" && this.divisions === this.pitchNumber)
             ) {
                 newStack.push([

@@ -1,0 +1,39 @@
+name: PR Materials Check
+
+# Fails a PR that is missing review materials:
+# - UI/UX checked -> a screenshot or screen-recording under "Visual Changes".
+# - Bug Fix checked -> a changed test file, or an attached example / project link.
+# Maintainers can add the "materials-not-needed" label to skip it.
+# Uses pull_request_target so it works for fork PRs. The checkout below is the
+# base branch (the default for pull_request_target), so only trusted scripts run;
+# the PR's own code is never checked out or executed.
+
+on:
+    pull_request_target:
+        types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+    contents: read
+    pull-requests: read
+
+concurrency:
+    group: pr-materials-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    check-materials:
+        name: Check screenshots and test materials
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - name: Checkout base scripts
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - name: Check PR materials
+              uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+              with:
+                  script: |
+                      const { handlePrMaterials } = require("./.github/scripts/pr-materials-check.js");
+                      await handlePrMaterials({ github, context, core });

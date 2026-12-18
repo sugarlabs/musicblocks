@@ -14,7 +14,8 @@
 
    _, last, FlowBlock, ValueBlock, FlowClampBlock, LeftBlock, BooleanBlock,
    NOINPUTERRORMSG, NANERRORMSG, INVALIDPITCH, getNote, pitchToNumber,
-   TURTLESVG, _THIS_IS_MUSIC_BLOCKS_, getMunsellColor, pubsub, noteToObj
+   TURTLESVG, _THIS_IS_MUSIC_BLOCKS_, getMunsellColor, pubsub, noteToObj,
+   frequencyToPitch
 */
 
 /* exported setupEnsembleBlocks, getTargetTurtle, _blockFindTurtle */
@@ -146,7 +147,7 @@ function setupEnsembleBlocks(activity) {
                 return 0;
             } else {
                 let a = logo.parseArg(logo, turtle, cblk2, blk, receivedArg);
-                if (typeof a === "number" && !Number.isNaN(a)) {
+                if (Number.isFinite(a)) {
                     if (!(i in logo.turtleHeaps)) {
                         logo.turtleHeaps[i] = [];
                     }
@@ -744,7 +745,11 @@ function setupEnsembleBlocks(activity) {
                 if (targetTurtle === thisTurtle.name) {
                     let obj;
                     if (thisTurtle.singer.lastNotePlayed !== null) {
-                        obj = noteToObj(thisTurtle.singer.lastNotePlayed[0]);
+                        const lastNote = thisTurtle.singer.lastNotePlayed[0];
+                        obj =
+                            typeof lastNote === "number"
+                                ? frequencyToPitch(lastNote)
+                                : noteToObj(lastNote);
                     } else if (thisTurtle.singer.notePitches.length > 0) {
                         obj = getNote(
                             thisTurtle.singer.notePitches[0],
@@ -763,8 +768,12 @@ function setupEnsembleBlocks(activity) {
                     }
 
                     value =
-                        pitchToNumber(obj[0], obj[1], thisTurtle.singer.keySignature) -
-                        tur.singer.pitchNumberOffset;
+                        pitchToNumber(
+                            obj[0],
+                            obj[1],
+                            thisTurtle.singer.keySignature,
+                            logo.synth.inTemperament
+                        ) - tur.singer.pitchNumberOffset;
                     activity.blocks.blockList[blk].value = value;
                     break;
                 }
@@ -779,7 +788,11 @@ function setupEnsembleBlocks(activity) {
 
                 let obj;
                 if (tur.singer.lastNotePlayed !== null) {
-                    obj = noteToObj(tur.singer.lastNotePlayed[0]);
+                    const lastNote = tur.singer.lastNotePlayed[0];
+                    obj =
+                        typeof lastNote === "number"
+                            ? frequencyToPitch(lastNote)
+                            : noteToObj(lastNote);
                 } else if (tur.singer.notePitches.length > 0) {
                     obj = getNote(
                         tur.singer.notePitches[last(tur.singer.inNoteBlock)][0],
@@ -798,8 +811,12 @@ function setupEnsembleBlocks(activity) {
                 }
 
                 value =
-                    pitchToNumber(obj[0], obj[1], tur.singer.keySignature) -
-                    tur.singer.pitchNumberOffset;
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        tur.singer.keySignature,
+                        logo.synth.inTemperament
+                    ) - tur.singer.pitchNumberOffset;
                 activity.blocks.blockList[blk].value = value;
             }
             return activity.blocks.blockList[blk].value;

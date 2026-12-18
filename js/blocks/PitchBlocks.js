@@ -296,9 +296,9 @@ function setupPitchBlocks(activity) {
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             const obj = numberToPitch(
                 Math.floor(value) + tur.singer.pitchNumberOffset,
-                undefined,
-                undefined,
-                undefined,
+                logo.synth.inTemperament,
+                logo.synth.startingPitch,
+                tur.singer.pitchNumberOffset,
                 activity
             );
             tur.singer.lastNotePlayed = [obj[0] + obj[1], tur.singer.lastNotePlayed?.[1] ?? 4];
@@ -326,8 +326,11 @@ function setupPitchBlocks(activity) {
                     if (typeof tur.singer.lastNotePlayed[0] === "string") {
                         obj = noteToObj(tur.singer.lastNotePlayed[0]);
                     } else {
-                        // Hertz?
-                        obj = frequencyToPitch(tur.singer.lastNotePlayed[0]);
+                        // Hertz: name it in the temperament it is counted in below.
+                        obj = frequencyToPitch(
+                            tur.singer.lastNotePlayed[0],
+                            logo.synth.inTemperament
+                        );
                     }
                 } else if (
                     tur.singer.inNoteBlock.length > 0 &&
@@ -352,8 +355,12 @@ function setupPitchBlocks(activity) {
                 }
 
                 value =
-                    pitchToNumber(obj[0], obj[1], tur.singer.keySignature) -
-                    tur.singer.pitchNumberOffset;
+                    pitchToNumber(
+                        obj[0],
+                        obj[1],
+                        tur.singer.keySignature,
+                        logo.synth.inTemperament
+                    ) - tur.singer.pitchNumberOffset;
                 return value;
             }
         }
@@ -561,9 +568,9 @@ function setupPitchBlocks(activity) {
                     if (activity.blocks.blockList[cblk1].value < 55) {
                         const obj = numberToPitch(
                             activity.blocks.blockList[cblk1].value + tur.singer.pitchNumberOffset,
-                            undefined,
-                            undefined,
-                            undefined,
+                            logo.synth.inTemperament,
+                            logo.synth.startingPitch,
+                            tur.singer.pitchNumberOffset,
                             activity
                         );
                         notePlayed = obj[0] + obj[1];
@@ -647,9 +654,9 @@ function setupPitchBlocks(activity) {
                             if (foundNumber < 55) {
                                 const obj = numberToPitch(
                                     foundNumber + tur.singer.pitchNumberOffset,
-                                    undefined,
-                                    undefined,
-                                    undefined,
+                                    logo.synth.inTemperament,
+                                    logo.synth.startingPitch,
+                                    tur.singer.pitchNumberOffset,
                                     activity
                                 );
                                 notePlayed = obj[0] + obj[1];
@@ -663,9 +670,9 @@ function setupPitchBlocks(activity) {
                             const obj = numberToPitch(
                                 activity.blocks.blockList[cblk1].value +
                                     tur.singer.pitchNumberOffset,
-                                undefined,
-                                undefined,
-                                undefined,
+                                logo.synth.inTemperament,
+                                logo.synth.startingPitch,
+                                tur.singer.pitchNumberOffset,
                                 activity
                             );
                             notePlayed = obj[0] + obj[1];
