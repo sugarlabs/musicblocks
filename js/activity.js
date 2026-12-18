@@ -2195,6 +2195,10 @@ class Activity {
             this.blocks._endDeferCheckBounds();
             this.blocks.trimTrashHistory();
 
+            if (typeof this.palettes?.clearCustomBoxPrototypes === "function") {
+                this.palettes.clearCustomBoxPrototypes();
+            }
+
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
                 this._allClear(false, true);
