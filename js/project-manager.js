@@ -41,6 +41,27 @@
  * @param {object} tune - A tune from ABCJS.parseOnly().
  * @returns {boolean}
  */
+// abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it on staff.clef.type.
+const _applyAbcPlus16Clefs = (tunebook, abcData) => {
+    if (!Array.isArray(tunebook) || typeof abcData !== "string" || !abcData.includes("+16")) {
+        return;
+    }
+    const plus16Clef = abcData.match(/\b(?:clef=)?(treble|bass|alto|tenor|perc|none)\+16\b/i);
+    if (!plus16Clef) {
+        return;
+    }
+    const baseType = plus16Clef[1].toLowerCase();
+    for (const tune of tunebook) {
+        for (const line of tune?.lines ?? []) {
+            for (const staff of line?.staff ?? []) {
+                if (staff?.clef?.type === baseType) {
+                    staff.clef.type = `${baseType}+16`;
+                }
+            }
+        }
+    }
+};
+
 const _hasPlayableAbcNotes = tune =>
     Boolean(
         tune?.lines?.some(line =>
@@ -1705,6 +1726,7 @@ class ProjectManager {
 
                         await ensureABCJS();
                         const tunebook = new ABCJS.parseOnly(abcData);
+                        _applyAbcPlus16Clefs(tunebook, abcData);
 
                         debugLog(tunebook);
                         const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
@@ -1893,6 +1915,7 @@ class ProjectManager {
 
                     await ensureABCJS();
                     const tunebook = new ABCJS.parseOnly(abcData);
+                    _applyAbcPlus16Clefs(tunebook, abcData);
 
                     debugLog(tunebook);
                     const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
