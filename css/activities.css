@@ -1442,6 +1442,14 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
+/* The logo opens the same page as Help, so leave it out where the toolbar would
+   otherwise be wider than the screen. */
+@media (max-width: 600px) {
+    #mb-logo {
+        display: none !important;
+    }
+}
+
 @media (max-width: 480px) {
     #toolbars .main-nav-container {
         padding: 0 4px !important;
