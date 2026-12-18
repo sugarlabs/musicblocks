@@ -1527,7 +1527,7 @@ describe("Turtle.TurtleView", () => {
             expect(gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-7");
         });
 
-        it("stops and wipes a previous gif before loading the next one", async () => {
+        it("stops the previous gif without clearing other overlay content", async () => {
             const view = withImageMembers(makeView());
             view._activeGifId = "gif-old";
             view.container.x = 12;
@@ -1542,11 +1542,7 @@ describe("Turtle.TurtleView", () => {
             await view.doShowImage(55, "photo.png");
 
             expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-old");
-            expect(view._ctx.translate).toHaveBeenCalledWith(12, 34);
-            expect(view._ctx.rotate).toHaveBeenCalledWith(Math.PI);
-            expect(view._ctx.clearRect).toHaveBeenCalledWith(-500, -500, 1000, 1000);
-            expect(view._ctx.save).toHaveBeenCalledTimes(1);
-            expect(view._ctx.restore).toHaveBeenCalledTimes(1);
+            expect(view._ctx.clearRect).not.toHaveBeenCalled();
             expect(view._activeGifId).toBeNull();
         });
 
