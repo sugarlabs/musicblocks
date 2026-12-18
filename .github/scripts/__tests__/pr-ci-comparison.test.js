@@ -234,6 +234,96 @@ describe("pr-ci-comparison (PR 1A manifest & diff)", () => {
             expect(new Set(manifest.failures.map(item => item.key)).size).toBe(3);
         });
 
+        test("preserves duplicate test titles with occurrence suffixes across failures and passes", () => {
+            const manifest = buildJestFailureManifest(
+                {
+                    numTotalTests: 3,
+                    numPassedTests: 1,
+                    numFailedTests: 2,
+                    testResults: [
+                        {
+                            name: "/ws/js/__tests__/dup.test.js",
+                            status: "failed",
+                            assertionResults: [
+                                {
+                                    ancestorTitles: ["A"],
+                                    title: "works",
+                                    status: "failed",
+                                    failureMessages: ["Error: first"]
+                                },
+                                {
+                                    ancestorTitles: ["A"],
+                                    title: "works",
+                                    status: "failed",
+                                    failureMessages: ["Error: second"]
+                                },
+                                {
+                                    ancestorTitles: ["A"],
+                                    title: "works",
+                                    status: "passed",
+                                    failureMessages: []
+                                }
+                            ]
+                        }
+                    ]
+                },
+                { workspaceRoot: "/ws" }
+            );
+
+            expect(manifest.failures.map(item => item.id)).toEqual([
+                "jest :: js/__tests__/dup.test.js :: A > works",
+                "jest :: js/__tests__/dup.test.js :: A > works (#2)"
+            ]);
+            expect(manifest.failures[0].errorFingerprint).not.toBe(
+                manifest.failures[1].errorFingerprint
+            );
+            expect(manifest.passedHashes).toEqual([
+                hashId(JSON.stringify(["assertion", "js/__tests__/dup.test.js", ["A"], "works", 3]))
+            ]);
+        });
+
+        test("records suite-level hook errors alongside assertion failures without masking passed tests", () => {
+            const manifest = buildJestFailureManifest(
+                {
+                    numTotalTests: 2,
+                    numPassedTests: 1,
+                    numFailedTests: 1,
+                    testResults: [
+                        {
+                            name: "/ws/js/__tests__/hook.test.js",
+                            status: "failed",
+                            message:
+                                "  ● A › fails\n\n    Expected: 2\n    Received: 1\n\n  ● Test suite failed to run\n\n    AFTER_ALL_BOOM",
+                            assertionResults: [
+                                {
+                                    ancestorTitles: ["A"],
+                                    title: "passes",
+                                    status: "passed",
+                                    failureMessages: []
+                                },
+                                {
+                                    ancestorTitles: ["A"],
+                                    title: "fails",
+                                    status: "failed",
+                                    failureMessages: ["Error: Expected: 2\nReceived: 1"]
+                                }
+                            ]
+                        }
+                    ]
+                },
+                { workspaceRoot: "/ws" }
+            );
+
+            expect(manifest.executedFiles).toEqual(["js/__tests__/hook.test.js"]);
+            expect(manifest.failures.map(item => item.id)).toEqual([
+                "jest :: js/__tests__/hook.test.js :: [suite error]",
+                "jest :: js/__tests__/hook.test.js :: A > fails"
+            ]);
+            expect(manifest.failures[0].errorFingerprint).toBe(
+                computeErrorFingerprint("● Test suite failed to run\n\nAFTER_ALL_BOOM", "/ws")
+            );
+        });
+
         test("parseManifest rejects invalid payloads", () => {
             expect(() => parseManifest("{}")).toThrow(/Invalid jest-failure-manifest/);
         });

@@ -26,6 +26,16 @@ const MANIFEST_FILE_NAME = "jest-failure-manifest.json";
 const KNOWN_ROOT_DIRS = ["js/", "planet/", ".github/", "scripts/", "test/", "cypress/"];
 const SKIPPED_STATUSES = new Set(["pending", "todo", "disabled"]);
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
+const SUITE_EXEC_ERROR_RE = /^\s*●\s+Test suite failed to run\b/m;
+
+function extractSuiteErrorText(message) {
+    if (typeof message !== "string" || !message.trim()) {
+        return "";
+    }
+    const clean = message.replace(ANSI_ESCAPE_RE, "");
+    const match = SUITE_EXEC_ERROR_RE.exec(clean);
+    return match ? clean.slice(match.index) : "";
+}
 
 /**
  * Computes a compact SHA-256 base64url digest for a test identifier.
@@ -142,7 +152,7 @@ function buildAssertionTitle(assertion) {
 
 // Keep structured parts for identity so titles containing " > " or "[suite error]" cannot collide,
 // while preserving the readable `id` for PR comments and cross-PR manifest schema compatibility.
-function buildAssertionIdentity(file, assertion) {
+function buildAssertionIdentity(file, assertion, occurrence = 1) {
     const ancestors = Array.isArray(assertion.ancestorTitles)
         ? assertion.ancestorTitles.filter(Boolean)
         : [];
@@ -150,7 +160,11 @@ function buildAssertionIdentity(file, assertion) {
         typeof assertion.title === "string" && assertion.title.length > 0
             ? assertion.title
             : assertion.fullName || "(unnamed test)";
-    return JSON.stringify(["assertion", file, ancestors, rawTitle]);
+    const parts = ["assertion", file, ancestors, rawTitle];
+    if (occurrence > 1) {
+        parts.push(occurrence);
+    }
+    return JSON.stringify(parts);
 }
 
 /**
@@ -180,6 +194,7 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
         }
         const file = normalizeTestFilePath(suite.name, workspaceRoot);
         const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : [];
+        const titleCounts = new Map();
         let suiteFailedCount = 0;
         let suiteRanAssertion = false;
 
@@ -187,9 +202,15 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
             if (!assertion || typeof assertion !== "object") {
                 continue;
             }
-            const title = buildAssertionTitle(assertion);
+            const baseTitle = buildAssertionTitle(assertion);
+            const baseKey = buildAssertionIdentity(file, assertion);
+            const occurrence = (titleCounts.get(baseKey) || 0) + 1;
+            titleCounts.set(baseKey, occurrence);
+
+            const title = occurrence > 1 ? `${baseTitle} (#${occurrence})` : baseTitle;
             const id = `jest :: ${file} :: ${title}`;
-            const key = buildAssertionIdentity(file, assertion);
+            const key =
+                occurrence > 1 ? buildAssertionIdentity(file, assertion, occurrence) : baseKey;
 
             if (assertion.status === "failed") {
                 suiteFailedCount += 1;
@@ -213,23 +234,31 @@ function buildJestFailureManifest(jestResults, { workspaceRoot, sha } = {}) {
             }
         }
 
-        // A suite can crash before any individual test runs (e.g. syntax or import error).
-        // Record a single [suite error] item so we know tests in this file couldn't execute.
-        if (suite.status === "failed" && suiteFailedCount === 0) {
+        if (suiteRanAssertion) {
+            executedFileSet.add(file);
+        }
+
+        // Record [suite error] when a suite crashes before tests run, or when Jest reports a
+        // suite-level hook failure ("Test suite failed to run", e.g. afterAll) alongside assertions.
+        const suiteExecErrorText = extractSuiteErrorText(suite.message);
+        if (suite.status === "failed" && (suiteFailedCount === 0 || suiteExecErrorText)) {
             const title = "[suite error]";
             const id = `jest :: ${file} :: ${title}`;
             const key = JSON.stringify(["suite_error", file]);
-            suiteErrorFileSet.add(file);
+            if (!suiteRanAssertion) {
+                suiteErrorFileSet.add(file);
+            }
             if (!seen.has(key)) {
-                const errorFingerprint = computeErrorFingerprint(suite.message, workspaceRoot);
+                const errorFingerprint = computeErrorFingerprint(
+                    suiteExecErrorText || suite.message,
+                    workspaceRoot
+                );
                 const item = { id, key, job: "Jest", file, title, kind: "suite_error" };
                 if (errorFingerprint) {
                     item.errorFingerprint = errorFingerprint;
                 }
                 seen.set(key, item);
             }
-        } else if (suiteRanAssertion) {
-            executedFileSet.add(file);
         }
     }
 
@@ -367,7 +396,11 @@ function compareManifests(masterManifest, prManifest) {
         }
         if (prSkippedSet.has(key) || prSkippedSet.has(masterItem.id)) {
             inconclusive.push({ ...masterItem, reason: "skipped" });
-        } else if (masterItem.file && prSuiteErrorFiles.has(masterItem.file)) {
+        } else if (
+            masterItem.file &&
+            prSuiteErrorFiles.has(masterItem.file) &&
+            (!hasExecutedFiles || !prExecutedFiles.has(masterItem.file))
+        ) {
             inconclusive.push({ ...masterItem, reason: "suite_error" });
         } else if (masterItem.kind === "suite_error") {
             if (!hasExecutedFiles) {
