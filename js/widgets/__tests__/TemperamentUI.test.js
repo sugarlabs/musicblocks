@@ -491,6 +491,20 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
+        test.each(["equalEdit", "ratioEdit", "arbitraryEdit", "octaveSpaceEdit"])(
+            "%s leaves the tuning alone when the panel is already gone",
+            edit => {
+                const ratios = mockTW.ratios.slice();
+                const frequencies = mockTW.frequencies.slice();
+                const { editMode, pitchNumber } = mockTW;
+                document.getElementById("userEdit").remove();
+
+                expect(() => TemperamentUI[edit](mockTW)).not.toThrow();
+                expect(mockTW).toMatchObject({ editMode, pitchNumber, ratios, frequencies });
+                expect(global.wheelnav).not.toHaveBeenCalled();
+            }
+        );
+
         test.each(["equalEdit", "ratioEdit"])("%s stops if the wheel loses its panel", edit => {
             TemperamentUI[edit](mockTW);
             const panel = document.getElementById("userEdit");
