@@ -106,8 +106,20 @@ afterEach(() => {
 });
 
 describe("Pickup", () => {
-    // The pickup block's value, as [numerator, denominator], one per pickup block.
+    // Every connection points back, as loadNewBlocks needs.
+    const expectLinked = blocks => {
+        const byId = new Map(blocks.map(block => [block[0], block]));
+        blocks.forEach(block => {
+            block[4].forEach(connection => {
+                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
+            });
+        });
+    };
+
+    // The pickup block's value, as [numerator, denominator], one per pickup block. Checks
+    // the links first, so every test that reads a pickup also checks them.
     const pickupsOf = blocks => {
+        expectLinked(blocks);
         const byId = new Map(blocks.map(block => [block[0], block]));
         return blocksOfType(blocks, "pickup").map(pickup => {
             const divide = byId.get(pickup[4][1]);
@@ -128,16 +140,6 @@ describe("Pickup", () => {
         return names;
     };
 
-    // Every connection points back, as loadNewBlocks needs.
-    const expectLinked = blocks => {
-        const byId = new Map(blocks.map(block => [block[0], block]));
-        blocks.forEach(block => {
-            block[4].forEach(connection => {
-                if (connection !== null) expect(byId.get(connection)[4]).toContain(block[0]);
-            });
-        });
-    };
-
     test("imports the short first bar that Save as ABC writes for a pickup", async () => {
         // Meter 3/4 with a quarter-note pickup, as the ABC export writes it.
         const tune = ABCJS.parseOnly("X:1\nM:C\nL:1/16\nK:C\nM:3/4\nG4 | c4 c4 d4 | e8 c4 |")[0];
@@ -145,7 +147,6 @@ describe("Pickup", () => {
 
         expect(pickupsOf(blocks)).toEqual([[1, 4]]);
         expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "settimbre"]);
-        expectLinked(blocks);
     });
 
     test("puts the pickup between the key and the header tempo", async () => {
@@ -154,7 +155,6 @@ describe("Pickup", () => {
 
         expect(pickupsOf(blocks)).toEqual([[1, 4]]);
         expect(preambleOf(blocks)).toEqual(["meter", "setkey2", "pickup", "setbpm3", "settimbre"]);
-        expectLinked(blocks);
     });
 
     test.each([
@@ -164,7 +164,6 @@ describe("Pickup", () => {
     ])("measures a pickup that starts with %s", async (_name, body, pickup) => {
         const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
         expect(pickupsOf(blocks)).toEqual([pickup]);
-        expectLinked(blocks);
     });
 
     test("finds the pickup when the tune goes on on the next line", async () => {
@@ -172,10 +171,43 @@ describe("Pickup", () => {
         expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
     });
 
+    test("finds the pickup when its bar line is on the next line", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC\nD | E F G A | B4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test("does not count an inline tempo as time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC [Q:1/4=60] D | E F G A |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
+    });
+
+    test.each([
+        ["a full first bar", "|: [M:2/4] C D | E F :|", []],
+        ["a pickup", "[M:3/4] G | c c d | e3 |", [[1, 4]]]
+    ])("measures %s against a meter set before the first note", async (_name, body, pickups) => {
+        const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${body}`)[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual(pickups);
+    });
+
     test("gives every voice the pickup it starts with", async () => {
         const tune = ABCJS.parseOnly(
             "X:1\nM:3/4\nL:1/4\nK:C\nV:1\nG | c d e | f3 |\nV:2\nE | C D E | F3 |"
         )[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([
+            [1, 4],
+            [1, 4]
+        ]);
+    });
+
+    test("measures a voice that joins on a later line", async () => {
+        const staff = voices => ({
+            meter: { value: [{ num: 4, den: 4 }] },
+            key: { root: "C", mode: "major", accidentals: [] },
+            voices
+        });
+        const bar = [makeNote("C", 0), makeBar(), makeNote("D", 1, 1), makeBar()];
+        const tune = makeTune();
+        tune.lines = [{ staff: [staff([bar])] }, { staff: [staff([bar, bar])] }];
         expect(pickupsOf(await parseAndCapture(tune))).toEqual([
             [1, 4],
             [1, 4]
