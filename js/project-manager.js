@@ -42,22 +42,33 @@
  * @returns {boolean}
  */
 // abcjs 6.3.0 drops "+16" from clef names during parseOnly; restore it per-declaration and across lines.
-const _applyAbcPlus16Clefs = (tunebook, abcData) => {
-    if (!Array.isArray(tunebook) || typeof abcData !== "string" || !abcData.includes("+16")) {
+const _applyAbcPlus16Clefs = (tunebook, rawAbcData) => {
+    if (!Array.isArray(tunebook) || typeof rawAbcData !== "string" || !rawAbcData.includes("+16")) {
         return;
     }
+    const abcData = rawAbcData.replace(/\r\n?/g, "\n");
     const stripped = abcData
         .replace(/%[^\n]*/g, m => " ".repeat(m.length))
         .replace(/"[^"\n]*"/g, m => " ".repeat(m.length));
     const decls = [];
-    const fieldRe = /(?:^|\n)\s*[KV]:[^\n]*|\[[KV]:[^\n\]]*\]/g;
+    const fieldRe = /(?:^|\n)[^\S\n]*([KV]:[^\n]*)|(\[[KV]:[^\n\]]*\])/g;
     let fieldMatch;
     while ((fieldMatch = fieldRe.exec(stripped)) !== null) {
+        const rawField = fieldMatch[1] ?? fieldMatch[2];
+        const fieldPos = fieldMatch.index + (fieldMatch[0].length - rawField.length);
+        let searchText = rawField;
+        let voiceId = null;
+        const vMatch = rawField.match(/^\[?V:[^\S\n]*([^\s\]]+)/);
+        if (vMatch) {
+            voiceId = vMatch[1];
+            searchText = rawField.slice(vMatch[0].length);
+        }
         const clefRe = /\b(?:clef=)?(treble|bass|alto|tenor|perc|none)([+-](?:8|16))?\b/gi;
         let clefMatch;
-        while ((clefMatch = clefRe.exec(fieldMatch[0])) !== null) {
+        while ((clefMatch = clefRe.exec(searchText)) !== null) {
             decls.push({
-                pos: fieldMatch.index + clefMatch.index,
+                pos: fieldPos,
+                voiceId,
                 baseType: clefMatch[1].toLowerCase(),
                 plus16: clefMatch[2] === "+16"
             });
@@ -67,7 +78,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
         return;
     }
     const tuneStarts = [];
-    const xRe = /(?:^|\n)\s*X:/g;
+    const xRe = /(?:^|\n)[^\S\n]*X:/g;
     let xMatch;
     while ((xMatch = xRe.exec(stripped)) !== null) {
         tuneStarts.push(xMatch.index);
@@ -84,6 +95,20 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
             declIdx += 1;
         }
         const activeByStaff = new Map();
+        const activeByVoice = new Map();
+        const seenVoices = [];
+        const applyDecl = (decl, fallbackStaff) => {
+            if (decl.voiceId !== null) {
+                activeByVoice.set(decl.voiceId, decl);
+                if (!seenVoices.includes(decl.voiceId)) {
+                    seenVoices.push(decl.voiceId);
+                }
+                const mappedStaff = seenVoices.indexOf(decl.voiceId);
+                activeByStaff.set(mappedStaff, decl);
+            } else {
+                activeByStaff.set(fallbackStaff, decl);
+            }
+        };
         for (const line of tune?.lines ?? []) {
             for (let s = 0; s < (line?.staff?.length ?? 0); s++) {
                 const staff = line.staff[s];
@@ -92,7 +117,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                     .find(el => typeof el?.startChar === "number");
                 const lineLimit = firstNote ? Math.min(firstNote.startChar, tuneEnd) : -Infinity;
                 while (declIdx < decls.length && decls[declIdx].pos <= lineLimit) {
-                    activeByStaff.set(s, decls[declIdx]);
+                    applyDecl(decls[declIdx], s);
                     declIdx += 1;
                 }
                 const active = activeByStaff.get(s);
@@ -107,7 +132,7 @@ const _applyAbcPlus16Clefs = (tunebook, abcData) => {
                                     ? Math.min(el.startChar, tuneEnd)
                                     : -Infinity;
                             while (declIdx < decls.length && decls[declIdx].pos <= elPos) {
-                                activeByStaff.set(s, decls[declIdx]);
+                                applyDecl(decls[declIdx], s);
                                 declIdx += 1;
                             }
                             const inlineActive = activeByStaff.get(s);
@@ -1807,8 +1832,10 @@ class ProjectManager {
                             (event && event.target && event.target.result) || abcReader.result;
 
                         await ensureABCJS();
-                        const tunebook = new ABCJS.parseOnly(abcData);
-                        _applyAbcPlus16Clefs(tunebook, abcData);
+                        const normalizedAbc =
+                            typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                        const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                        _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                         debugLog(tunebook);
                         const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
@@ -1996,8 +2023,10 @@ class ProjectManager {
                     abcData = abcData.replace(/\\/g, "");
 
                     await ensureABCJS();
-                    const tunebook = new ABCJS.parseOnly(abcData);
-                    _applyAbcPlus16Clefs(tunebook, abcData);
+                    const normalizedAbc =
+                        typeof abcData === "string" ? abcData.replace(/\r\n?/g, "\n") : abcData;
+                    const tunebook = new ABCJS.parseOnly(normalizedAbc);
+                    _applyAbcPlus16Clefs(tunebook, normalizedAbc);
 
                     debugLog(tunebook);
                     const playableTunes = tunebook.filter(_hasPlayableAbcNotes);
