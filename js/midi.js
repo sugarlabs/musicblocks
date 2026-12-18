@@ -595,7 +595,7 @@ class MidiTranscriber {
     }
 
     pedalEventsFor(track) {
-        if (track.instrument.percussion) return [];
+        if (track.instrument?.percussion) return [];
         return this.sustainGroups.get(track).pedal;
     }
 
@@ -634,7 +634,10 @@ class MidiTranscriber {
                 this.noteTimes.set(note, times);
                 if (Number.isFinite(times[1]))
                     patterns.get(patternId).end = Math.max(patterns.get(patternId).end, times[1]);
-                if (!track.instrument.percussion) group.notes.push(note);
+                // A track parsed without an instrument is melodic: the percussion flag is the only
+                // thing that would make it a drum track, and reading it off a missing instrument
+                // threw and lost the note.
+                if (!track.instrument?.percussion) group.notes.push(note);
             }
         });
         for (const pattern of patterns.values()) {
@@ -643,7 +646,7 @@ class MidiTranscriber {
                     .map(event => ({
                         ticks: event.ticks,
                         time: Number.isFinite(event.ticks)
-                            ? midiTicksToSeconds(event.ticks, this.tempos, this.midi.header.ppq)
+                            ? this.tickSeconds(event.ticks)
                             : event.time,
                         down: event.value >= 0.5
                     }))
