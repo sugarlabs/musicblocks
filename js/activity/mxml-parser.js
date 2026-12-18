@@ -357,7 +357,7 @@ const _timeModification = noteEl => {
  * the same closed-form multiplier js/mxml.js's own exporter comments reference.
  *
  * @param {Element} noteEl - a MusicXML <note> element
- * @param {number} divisions - <divisions> in force for this measure (divisions
+ * @param {number} divisions - <divisions> in force for this note (divisions
  *     per quarter note)
  * @returns {[number, number]} [numerator, denominator]
  */
@@ -837,13 +837,13 @@ function _tempoChanges(partEls) {
     partEls.forEach(partEl => {
         let divisions = 1;
         partEl.querySelectorAll(":scope > measure").forEach((measureEl, measureIndex) => {
-            const divisionsText = measureEl.querySelector(
-                ":scope > attributes > divisions"
-            )?.textContent;
-            if (divisionsText !== undefined) divisions = Number(divisionsText);
-
             let offset = 0;
             for (const child of measureEl.children) {
+                if (child.tagName === "attributes") {
+                    const divisionsText = _text(child, "divisions");
+                    if (divisionsText !== null) divisions = Number(divisionsText);
+                    continue;
+                }
                 if (child.tagName === "direction" || child.tagName === "sound") {
                     const soundEl =
                         child.tagName === "sound"
@@ -1595,15 +1595,15 @@ function _splitPartVoices(partEl) {
         for (const child of measure.children) {
             const eventOrder = order++;
             if (child.tagName === "backup") {
-                cursor -= Number(_text(child, "duration")) || 0;
+                cursor -= (Number(_text(child, "duration")) || 0) / divisions;
                 implicitVoice++;
                 lastNoteStart = cursor;
             } else if (child.tagName === "attributes") {
                 const divisionsText = _text(child, "divisions");
-                if (divisionsText !== null) divisions = Number(divisionsText);
+                if (Number(divisionsText) > 0) divisions = Number(divisionsText);
                 attributes.push({ note: child, position: cursor, order: eventOrder });
             } else if (child.tagName === "forward") {
-                cursor += Number(_text(child, "duration")) || 0;
+                cursor += (Number(_text(child, "duration")) || 0) / divisions;
                 measureLength = Math.max(measureLength, cursor);
             } else if (child.tagName === "direction") {
                 const voice =
@@ -1628,20 +1628,17 @@ function _splitPartVoices(partEl) {
                 const position = chord ? lastNoteStart : cursor;
                 const durationText = _text(child, "duration");
                 const fraction = _noteDuration(child, divisions);
-                const writtenDuration = durationText?.trim()
-                    ? Number(durationText)
-                    : (fraction[0] / fraction[1]) * divisions * 4;
-                const fallbackDuration = (fraction[0] / fraction[1]) * divisions * 4;
+                const writtenDuration = Number(durationText);
                 const duration = grace
                     ? 0
                     : Number.isFinite(writtenDuration) && writtenDuration > 0
-                      ? writtenDuration
-                      : fallbackDuration;
+                      ? writtenDuration / divisions
+                      : (fraction[0] / fraction[1]) * 4;
                 voices.add(voice);
                 if (!events.has(voice)) events.set(voice, []);
                 events
                     .get(voice)
-                    .push({ note: child, position, duration, chord, order: eventOrder });
+                    .push({ note: child, position, duration, chord, divisions, order: eventOrder });
                 if (!chord) {
                     lastNoteStart = position;
                     cursor += duration;
@@ -1657,6 +1654,7 @@ function _splitPartVoices(partEl) {
 
     return [...voices].map(voice => {
         const part = partEl.cloneNode(false);
+        let voiceDivisions = 1;
         for (const { measure, events, attributes, measureLength } of timelines) {
             const voiceMeasure = measure.cloneNode(false);
 
@@ -1675,16 +1673,32 @@ function _splitPartVoices(partEl) {
                 (a, b) => a.position - b.position || a.order - b.order
             );
             for (const event of voiceEvents) {
-                if (event.position > position) {
-                    appendForward(voiceMeasure, event.position - position);
+                if (event.position - position > 1e-10) {
+                    appendForward(voiceMeasure, (event.position - position) * voiceDivisions);
                     position = event.position;
                 }
-                voiceMeasure.appendChild(event.note.cloneNode(true));
+                const copy = event.note.cloneNode(true);
+                if (copy.tagName === "attributes") {
+                    const value = Number(_text(copy, "divisions"));
+                    if (value > 0) voiceDivisions = value;
+                } else if (copy.tagName === "note" && event.divisions !== voiceDivisions) {
+                    // Shared attributes may sort ahead of a note from another voice.
+                    // Express its source duration in the units active in this stream.
+                    const length = copy.querySelector(":scope > duration");
+                    if (length) {
+                        length.textContent = String(
+                            (Number(length.textContent) * voiceDivisions) / event.divisions
+                        );
+                    }
+                }
+                voiceMeasure.appendChild(copy);
                 if (event.note.tagName === "note" && !event.chord) {
                     position = Math.max(position, event.position + event.duration);
                 }
             }
-            appendForward(voiceMeasure, measureLength - position);
+            if (measureLength - position > 1e-10) {
+                appendForward(voiceMeasure, (measureLength - position) * voiceDivisions);
+            }
 
             for (const barline of barlines) {
                 if (
@@ -1864,11 +1878,6 @@ function _processPart(
     };
 
     for (const [measureIndex, measureEl] of partEl.querySelectorAll(":scope > measure").entries()) {
-        const divisionsText = measureEl.querySelector(
-            ":scope > attributes > divisions"
-        )?.textContent;
-        if (divisionsText !== undefined) divisions = Number(divisionsText);
-
         let offset = 0;
         for (const child of measureEl.children) {
             emitDueTempoChanges(measureIndex, offset);
@@ -1878,6 +1887,8 @@ function _processPart(
             // mid-measure: a <transpose> holds from where it is written until
             // the next one replaces it, so notes before it keep the old one.
             if (child.tagName === "attributes") {
+                const divisionsText = _text(child, "divisions");
+                if (divisionsText !== null) divisions = Number(divisionsText);
                 const transposeEl = _staffOneTranspose(child);
                 if (transposeEl !== null) interval = _transposeInterval(transposeEl);
                 const key = _readKeySignature(child.querySelector(":scope > key"));
