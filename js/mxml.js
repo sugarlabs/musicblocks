@@ -111,6 +111,31 @@ const _lilypondDurationToWholeNotes = duration => {
     return wholeNotes;
 };
 
+/**
+ * Reads a staged tempo beat as the note a metronome mark counts in. A single note value
+ * keeps its dots. A tied beat such as "4 16" has no single note, so it is counted in the
+ * note its length divides into, as the Lilypond export does: five sixteenths.
+ * @param {string} beat - a Lilypond duration, e.g. "4", "8." or "4 16".
+ * @returns {{unit: string, dots: number, count: number}|null} the beat unit, its dots and
+ *   how many of it make one beat; null if no MusicXML note type fits.
+ */
+const _metronomeBeat = beat => {
+    const tokens = String(beat).trim().split(/\s+/);
+    if (tokens.length === 1) {
+        const match = /^(\d+)(\.*)$/.exec(tokens[0]);
+        const unit = match === null ? undefined : MXML_NOTE_TYPES.get(Number(match[1]));
+        return unit === undefined ? null : { unit, dots: match[2].length, count: 1 };
+    }
+    const wholeNotes = _lilypondDurationToWholeNotes(beat);
+    for (const [noteValue, unit] of MXML_NOTE_TYPES) {
+        const count = wholeNotes * noteValue;
+        if (Math.abs(count - Math.round(count)) < 1e-9) {
+            return { unit, dots: 0, count: Math.round(count) };
+        }
+    }
+    return null;
+};
+
 // How many arguments notation.js stages after each marker that takes any.
 const MXML_MARKER_ARGUMENTS = new Map([
     ["key", 2],
@@ -637,6 +662,39 @@ class MusicXMLExporter {
         this.add("</direction>");
     }
 
+    /**
+     * Writes a tempo as a metronome mark, which readers print, with the <sound> that plays
+     * it inside the same direction. A beat no mark can show gets the <sound> alone.
+     * @param {string} beat - the staged beat, a Lilypond duration such as "4." or "4 16".
+     * @param {number} bpm - beats per minute.
+     * @param {number} quarterBpm - the same tempo in quarter notes per minute.
+     * @returns {void}
+     */
+    addTempo(beat, bpm, quarterBpm) {
+        const mark = _metronomeBeat(beat);
+        const perMinute = mark === null ? NaN : Math.round(bpm * mark.count * 1000) / 1000;
+        if (!(perMinute > 0)) {
+            this.add(`<sound tempo="${quarterBpm}"/>`);
+            return;
+        }
+        this.add('<direction placement="above">');
+        this.indent++;
+        this.add("<direction-type>");
+        this.indent++;
+        this.add("<metronome>");
+        this.indent++;
+        this.add(`<beat-unit>${mark.unit}</beat-unit>`);
+        for (let d = 0; d < mark.dots; d++) this.add("<beat-unit-dot/>");
+        this.add(`<per-minute>${perMinute}</per-minute>`);
+        this.indent--;
+        this.add("</metronome>");
+        this.indent--;
+        this.add("</direction-type>");
+        this.add(`<sound tempo="${quarterBpm}"/>`);
+        this.indent--;
+        this.add("</direction>");
+    }
+
     addWedgeStop() {
         this.add("<direction>");
         this.indent++;
@@ -931,6 +989,11 @@ class MusicXMLExporter {
             this.add("</part>");
             this.indent--;
         } else {
+            // Readers keep one tempo for the whole score at each moment, and print a mark from
+            // every part. So the first part to set a tempo at a moment marks it; another part
+            // setting the same tempo then keeps only its <sound>, and one setting a different
+            // tempo is left out, so the printed mark and what plays always agree.
+            const markedTempos = new Map();
             parts.forEach(part => {
                 this.indent++;
                 this.add(`<part id="${part.id}">`);
@@ -1167,9 +1230,13 @@ class MusicXMLExporter {
                 // Markers are staged before it's known whether that note still fits the current
                 // measure, so they're held here and written just ahead of the next note.
                 let pendingDirections = [];
+                // The tempo held for the next note. Only the last one set before a note plays,
+                // so a later one replaces it rather than writing a second tempo.
+                let pendingTempo = null;
                 const flushPendingDirections = () => {
                     pendingDirections.forEach(write => write());
                     pendingDirections = [];
+                    pendingTempo = null;
                 };
                 // With nested forevers, only the innermost one ever repeats.
                 const repeatStart = notes.lastIndexOf("begin repeat");
@@ -1180,6 +1247,8 @@ class MusicXMLExporter {
                 let splitMeasure = false;
                 this.indent++;
                 let divisionsLeft = divisions;
+                // Whole notes written so far, to tell whether parts set a tempo at one moment.
+                let elapsedWholeNotes = 0;
 
                 for (let i = 0; i < notes.length; i++) {
                     const obj = notes[i];
@@ -1224,9 +1293,24 @@ class MusicXMLExporter {
                         // only trims floating-point noise.
                         const bpmAdjusted = Math.round(bpm * beatWholeNotes * 4 * 1000) / 1000;
                         if (Number.isFinite(bpmAdjusted) && bpmAdjusted > 0) {
-                            pendingDirections.push(() =>
-                                this.add(`<sound tempo="${bpmAdjusted}"/>`)
-                            );
+                            if (pendingTempo === null) {
+                                const tempo = { time: Math.round(elapsedWholeNotes * 1e6) };
+                                pendingTempo = tempo;
+                                pendingDirections.push(() => {
+                                    const marked = markedTempos.get(tempo.time);
+                                    if (marked === undefined) {
+                                        markedTempos.set(tempo.time, tempo.quarterBpm);
+                                        this.addTempo(tempo.beat, tempo.bpm, tempo.quarterBpm);
+                                    } else if (marked === tempo.quarterBpm) {
+                                        this.add(`<sound tempo="${tempo.quarterBpm}"/>`);
+                                    }
+                                });
+                            }
+                            Object.assign(pendingTempo, {
+                                beat: notes[i + 2],
+                                bpm,
+                                quarterBpm: bpmAdjusted
+                            });
                         }
                         i += 2;
                         continue;
@@ -1395,6 +1479,7 @@ class MusicXMLExporter {
                                 pendingVoices = null;
                             }
                             writtenPos += preciseDur;
+                            elapsedWholeNotes += preciseDur / divisionsPerWholeNote;
                         }
 
                         if (!isChordNote) {
