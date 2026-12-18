@@ -640,7 +640,7 @@ describe("AIWidget Instance", () => {
         delete global.prompt;
     });
 
-    it("preserves $-replacement tokens literally in the browser prompt fallback", async () => {
+    it("passes the saved key as the default value in the browser prompt fallback", async () => {
         let apiKeyButton;
         sessionStorage.clear();
         mockActivity.storage = { groq_api_key: "key-$&-$$-$1" };
@@ -653,7 +653,7 @@ describe("AIWidget Instance", () => {
         aiWidget.init(mockActivity);
         await apiKeyButton.onclick();
 
-        expect(global.prompt).toHaveBeenCalledWith("Enter your Groq API Key: key-$&-$$-$1");
+        expect(global.prompt).toHaveBeenCalledWith("Enter your Groq API Key:", "key-$&-$$-$1");
         delete global.prompt;
     });
 
