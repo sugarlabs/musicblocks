@@ -753,12 +753,164 @@ function setupHeapBlocks(activity) {
         }
     }
 
+    /**
+     * Sorts the turtle's heap in ascending numeric/lexicographic order.
+     * @extends {FlowBlock}
+     */
+    class SortHeapBlock extends FlowBlock {
+        /**
+         * Constructs a SortHeapBlock.
+         */
+        constructor() {
+            super("sortHeap");
+            this.setPalette("heap", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Sort-heap block sorts the entries in the heap in ascending order."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: sort the entries in the heap
+                name: _("sort heap")
+            });
+        }
+
+        /**
+         * Sorts the turtle's heap in place.
+         * @param {Array} args - Arguments passed to the block.
+         * @param {object} logo - The logo object.
+         * @param {number} turtle - The turtle number.
+         * @returns {void}
+         */
+        flow(args, logo, turtle) {
+            if (!(turtle in logo.turtleHeaps)) {
+                logo.turtleHeaps[turtle] = [];
+            }
+
+            logo.turtleHeaps[turtle].sort((a, b) => {
+                const numA = typeof a === "number" && Number.isFinite(a);
+                const numB = typeof b === "number" && Number.isFinite(b);
+                if (numA && numB) return a - b;
+                if (numA) return -1;
+                if (numB) return 1;
+                return String(a).localeCompare(String(b));
+            });
+        }
+    }
+
+    /**
+     * Checks whether the turtle's heap contains a given value.
+     * @extends {LeftBlock}
+     */
+    class HeapContainsBlock extends LeftBlock {
+        /**
+         * Constructs a HeapContainsBlock.
+         */
+        constructor() {
+            super("heapContains");
+            this.setPalette("heap", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _("The Heap-contains block checks whether a value is in the heap."),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: check whether the heap contains a value
+                name: _("heap contains"),
+                args: 1,
+                argTypes: ["anyin"],
+                outType: "boolout",
+                defaults: [0]
+            });
+        }
+
+        /**
+         * Returns true if the value is in the turtle's heap.
+         * @param {object} logo - The logo object.
+         * @param {number} turtle - The turtle number.
+         * @param {number} blk - The block number.
+         * @param {object} receivedArg - The received argument.
+         * @returns {boolean}
+         */
+        arg(logo, turtle, blk, receivedArg) {
+            const cblk1 = activity.blocks.blockList[blk].connections[1];
+            if (cblk1 === null) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                return false;
+            }
+
+            const val = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+            if (!(turtle in logo.turtleHeaps)) {
+                return false;
+            }
+            return logo.turtleHeaps[turtle].includes(val);
+        }
+    }
+
+    /**
+     * Returns the 1-based index of a value in the turtle's heap, or -1 if not found.
+     * @extends {LeftBlock}
+     */
+    class HeapIndexOfBlock extends LeftBlock {
+        /**
+         * Constructs a HeapIndexOfBlock.
+         */
+        constructor() {
+            super("heapIndexOf");
+            this.setPalette("heap", activity);
+            this.beginnerBlock(true);
+            this.setHelpString([
+                _(
+                    "The Heap-index-of block returns the 1-based position of a value in the heap, or -1 if absent."
+                ),
+                "documentation",
+                ""
+            ]);
+            this.formBlock({
+                //.TRANS: find the 1-based index of a value in the heap
+                name: _("heap index of"),
+                args: 1,
+                argTypes: ["anyin"],
+                outType: "numberout",
+                defaults: [0]
+            });
+        }
+
+        /**
+         * Returns the 1-based index of the value, or -1 if absent.
+         * @param {object} logo - The logo object.
+         * @param {number} turtle - The turtle number.
+         * @param {number} blk - The block number.
+         * @param {object} receivedArg - The received argument.
+         * @returns {number}
+         */
+        arg(logo, turtle, blk, receivedArg) {
+            const cblk1 = activity.blocks.blockList[blk].connections[1];
+            if (cblk1 === null) {
+                activity.errorMsg(NOINPUTERRORMSG, blk);
+                return -1;
+            }
+
+            const val = logo.parseArg(logo, turtle, cblk1, blk, receivedArg);
+            if (!(turtle in logo.turtleHeaps)) {
+                return -1;
+            }
+            const idx = logo.turtleHeaps[turtle].indexOf(val);
+            return idx === -1 ? -1 : idx + 1;
+        }
+    }
+
     new HeapBlock().setup(activity);
     new ShowHeapBlock().setup(activity);
     new HeapLengthBlock().setup(activity);
     new HeapEmptyBlock().setup(activity);
     new EmptyHeapBlock().setup(activity);
     new ReverseHeapBlock().setup(activity);
+    new SortHeapBlock().setup(activity);
+    new HeapContainsBlock().setup(activity);
+    new HeapIndexOfBlock().setup(activity);
     new IndexHeapBlock().setup(activity);
     new SetHeapEntryBlock().setup(activity);
     new PopBlock().setup(activity);
