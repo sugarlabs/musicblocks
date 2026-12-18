@@ -1652,14 +1652,23 @@ describe("Oscilloscope", () => {
 
         test("_scale only removes canvases inside its own widget body", () => {
             const osc = createOscilloscope();
+            const widgetBody = osc.widgetWindow.getWidgetBody();
+            const internalCanvas = document.createElement("canvas");
+            internalCanvas.className = "oscilloscopeCanvas";
+            widgetBody.appendChild(internalCanvas);
+
             const externalCanvas = document.createElement("canvas");
             externalCanvas.className = "oscilloscopeCanvas";
+
+            document.body.appendChild(widgetBody);
             document.body.appendChild(externalCanvas);
 
             try {
                 expect(() => osc._scale()).not.toThrow();
+                expect(widgetBody.contains(internalCanvas)).toBe(false);
                 expect(document.body.contains(externalCanvas)).toBe(true);
             } finally {
+                document.body.removeChild(widgetBody);
                 document.body.removeChild(externalCanvas);
             }
         });
