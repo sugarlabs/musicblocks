@@ -17,13 +17,21 @@
 describe("loader.js on file: protocol", () => {
     let mockI18next;
     let mockI18nextHttpBackend;
+    let mockTextElement;
 
     beforeEach(() => {
         jest.resetModules();
 
+        mockTextElement = {
+            textContent: "Original text",
+            getAttribute: jest.fn(() => "title")
+        };
         mockI18next = {
             use: jest.fn().mockReturnThis(),
-            init: jest.fn((config, callback) => callback && callback(null)),
+            init: jest.fn((config, callback) => {
+                mockI18next.isInitialized = true;
+                if (callback) callback(null);
+            }),
             t: jest.fn(key => key),
             on: jest.fn(),
             isInitialized: false
@@ -45,7 +53,7 @@ describe("loader.js on file: protocol", () => {
         global.document = {
             readyState: "complete",
             documentElement: { lang: "en" },
-            querySelectorAll: jest.fn(() => []),
+            querySelectorAll: jest.fn(() => [mockTextElement]),
             addEventListener: jest.fn()
         };
         global.window = {
@@ -84,5 +92,6 @@ describe("loader.js on file: protocol", () => {
             expect.any(Function)
         );
         expect(global.window.i18next).toBe(mockI18next);
+        expect(mockTextElement.textContent).toBe("title");
     });
 });
