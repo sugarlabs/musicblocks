@@ -367,8 +367,65 @@ jobs:
                   fi
               shell: bash
 
+            # The nightly canary tracks advisories. Warn on confirmed findings
+            # when the change leaves dependencies alone, and fail on audit errors.
             - name: Run npm audit
-              run: npm audit --omit=dev --audit-level=high
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+              run: |
+                  report=$(mktemp)
+                  trap 'rm -f "$report"' EXIT
+                  audit_status=0
+                  npm audit --omit=dev --audit-level=high --json > "$report" || audit_status=$?
+                  cat "$report"
+                  if [ "$audit_status" -eq 0 ]; then
+                    exit 0
+                  fi
+
+                  # npm can also exit nonzero when it cannot complete the audit.
+                  if [ "$audit_status" -ne 1 ] || ! jq -e '
+                    .auditReportVersion == 2 and (has("error") | not)
+                    and (.vulnerabilities | type == "object")
+                    and ([.metadata.vulnerabilities.high, .metadata.vulnerabilities.critical]
+                         | all(.[]; type == "number" and . >= 0 and . == floor) and add > 0)
+                  ' "$report" > /dev/null; then
+                    echo "::error title=npm audit::The audit did not produce a completed report with high or critical findings. Check the audit output for errors."
+                    exit 1
+                  fi
+
+                  # Did this change touch package.json or package-lock.json?
+                  # For PRs, compare the PR head to its merge base even though
+                  # the audit runs against the checkout of the merged result.
+                  touches_deps=unknown
+                  if [ -n "$BASE_SHA" ] &&
+                     git fetch --quiet --no-tags --depth=200 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null; then
+                    FROM="$BASE_SHA"
+                    if [ "$EVENT_NAME" = "pull_request" ]; then
+                      FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
+                      if [ -z "$FROM" ]; then
+                        git fetch --quiet --no-tags --unshallow origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+                        FROM="$(git merge-base "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true)"
+                      fi
+                    fi
+                    if [ -n "$FROM" ]; then
+                      if git diff --quiet "$FROM" "$HEAD_SHA" -- package.json package-lock.json; then
+                        touches_deps=no
+                      else
+                        touches_deps=yes
+                      fi
+                    fi
+                  fi
+
+                  if [ "$touches_deps" = "no" ]; then
+                    echo "::warning title=npm audit::High or critical advisories found. This change does not touch package.json or package-lock.json. The nightly canary tracks audit failures."
+                    exit 0
+                  fi
+
+                  echo "::error title=npm audit::High or critical advisories found and the change touches dependencies or could not be compared."
+                  exit 1
+              shell: bash
 
     # ----------------------------------------------------------------------
     # Single required check for branch protection and the merge queue
