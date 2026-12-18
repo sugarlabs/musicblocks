@@ -520,6 +520,9 @@ function handleBootFailure(reload = () => window.location.reload()) {
     // The splash screen keeps writing to the loading text, so hide it.
     const loadingText = document.getElementById("loadingText");
     if (loadingText) loadingText.style.display = "none";
+    // The splash picture can fill a short window and push the message out of view.
+    const loadingMedia = document.getElementById("loading-media");
+    if (loadingMedia) loadingMedia.style.display = "none";
 
     const failure = document.createElement("div");
     failure.id = "bootFailure";

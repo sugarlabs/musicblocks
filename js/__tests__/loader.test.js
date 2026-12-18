@@ -341,6 +341,43 @@ describe("loader.js coverage", () => {
             );
         });
 
+        test("shows the message without reloading when the count cannot be saved", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new Error("QuotaExceededError");
+            });
+
+            handleBootFailure(reload);
+
+            expect(reload).not.toHaveBeenCalled();
+            expect(document.getElementById("bootFailure")).not.toBeNull();
+        });
+
+        test("Refresh still reloads when the count cannot be cleared", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            window.sessionStorage.setItem("mbBootRetries", "2");
+            handleBootFailure(reload);
+            jest.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+                throw new Error("SecurityError");
+            });
+
+            document.querySelector("#bootFailure button").click();
+
+            expect(reload).toHaveBeenCalledTimes(1);
+        });
+
+        test("hides the splash picture so the message fits on a short window", async () => {
+            const { handleBootFailure } = await loadWithFailure(null);
+            const media = document.createElement("div");
+            media.id = "loading-media";
+            document.getElementById("loading-image-container").prepend(media);
+            window.sessionStorage.setItem("mbBootRetries", "2");
+
+            handleBootFailure(reload);
+
+            expect(media.style.display).toBe("none");
+        });
+
         test("shows one message when two scripts fail", async () => {
             const { handleBootFailure } = await loadWithFailure(null);
             window.sessionStorage.setItem("mbBootRetries", "2");
