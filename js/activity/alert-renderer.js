@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global createjs, MSGBLOCK, base64Encode, NOMICERRORMSG, NOSTRINGERRORMSG,
+/* global createjs, _, MSGBLOCK, base64Encode, NOMICERRORMSG, NOSTRINGERRORMSG,
    EMPTYHEAPERRORMSG, NOSQRTERRORMSG, NOACTIONERRORMSG, NOBOXERRORMSG,
    ZERODIVIDEERRORMSG, NANERRORMSG, NOINPUTERRORMSG */
 
@@ -119,8 +119,21 @@ class AlertRenderer {
             container.addChild(artwork);
             const text = new createjs.Text("", "20px Sans", "#000000");
             container.addChild(text);
-            text.x = 70;
-            text.y = 10;
+            if (name === "noinput") {
+                text.name = "labelText";
+                container.labelText = text;
+                text.font = "bold 16px Sans";
+                text.x = 164;
+                text.y = 12;
+                text.maxWidth = 196;
+                if (typeof container._pendingLabelText === "string") {
+                    text.text = container._pendingLabelText;
+                    delete container._pendingLabelText;
+                }
+            } else {
+                text.x = 70;
+                text.y = 10;
+            }
 
             const bounds = container.getBounds();
             container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
@@ -138,6 +151,14 @@ class AlertRenderer {
                 }
                 activity.update = true;
             });
+
+            if (
+                name === "noinput" &&
+                container.visible &&
+                typeof activity.refreshCanvas === "function"
+            ) {
+                activity.refreshCanvas();
+            }
         };
 
         img.src = "images/" + name + ".svg";
@@ -206,6 +227,82 @@ class AlertRenderer {
     }
 
     /**
+     * Resolves a human-readable label for a missing-argument block or explicit text override.
+     * @param {number|string} blk - Block ID associated with the error.
+     * @param {string} [text] - Optional supplemental text override.
+     * @returns {string} Sanitized label, or empty string when none is available.
+     */
+    _resolveMissingInputLabel(blk, text) {
+        const formatLabel = raw => {
+            if (typeof raw !== "string") {
+                return "";
+            }
+            const normalized = raw.replace(/\s+/g, " ").trim();
+            if (!normalized) {
+                return "";
+            }
+            const codePoints = Array.from(normalized);
+            return codePoints.length > 24 ? codePoints.slice(0, 21).join("") + "..." : normalized;
+        };
+
+        const explicit = formatLabel(text);
+        if (explicit) {
+            return explicit;
+        }
+
+        const blockList = this.activity.blocks && this.activity.blocks.blockList;
+        if (blk === undefined || blk === null || !blockList || !(blk in blockList)) {
+            return "";
+        }
+
+        const block = blockList[blk];
+        if (!block) {
+            return "";
+        }
+
+        const staticLabel =
+            block.protoblock &&
+            Array.isArray(block.protoblock.staticLabels) &&
+            block.protoblock.staticLabels[0];
+        return formatLabel(staticLabel);
+    }
+
+    /**
+     * Updates and displays the missing-input artwork container on top of the stage.
+     * Falls back to children[1] so minimal legacy test doubles keep working, and
+     * defers label/cache updates until the SVG finishes loading.
+     * @param {string} artworkText - Label text to render inside the noinput artwork.
+     */
+    _showNoInputArtwork(artworkText) {
+        const activity = this.activity;
+        const container = activity.errorArtwork && activity.errorArtwork["noinput"];
+        if (!container) {
+            return;
+        }
+        const label =
+            container.labelText ||
+            (typeof container.getChildByName === "function"
+                ? container.getChildByName("labelText")
+                : null) ||
+            (Array.isArray(container.children) ? container.children[1] : null);
+        if (!label) {
+            container._pendingLabelText = artworkText;
+        } else {
+            delete container._pendingLabelText;
+            label.text = artworkText;
+            if (typeof container.updateCache === "function") {
+                if (!("bitmapCache" in container) || container.bitmapCache) {
+                    container.updateCache();
+                } else {
+                    container._pendingLabelText = artworkText;
+                }
+            }
+        }
+        container.visible = true;
+        activity.stage.setChildIndex(container, activity.stage.children.length - 1);
+    }
+
+    /**
      * Displays an error message visually on the screen, drawing links or artwork if needed.
      * @param {string} msg - The error message identifier or text.
      * @param {string} [blk] - Block ID associated with the error.
@@ -217,8 +314,12 @@ class AlertRenderer {
             return;
         }
 
+        const missingInputLabel =
+            msg === NOINPUTERRORMSG ? this._resolveMissingInputLabel(blk, text) : "";
+        const displayMsg = missingInputLabel ? `${msg} (${missingInputLabel})` : msg;
+
         activity.errorMsgText.parent.visible = true;
-        activity.errorMsgText.text = msg;
+        activity.errorMsgText.text = displayMsg;
         if (typeof activity.errorMsgText.parent.updateCache === "function") {
             activity.errorMsgText.parent.updateCache();
         }
@@ -230,6 +331,7 @@ class AlertRenderer {
             blk !== undefined &&
             blk !== null &&
             blk in activity.blocks.blockList &&
+            activity.blocks.blockList[blk] &&
             !activity.blocks.blockList[blk].collapsed
         ) {
             const fromX = activity.canvas.width / 2;
@@ -269,7 +371,7 @@ class AlertRenderer {
         }
 
         activity.errorText.classList.add("show");
-        activity.errorTextContent.textContent = msg;
+        activity.errorTextContent.textContent = displayMsg;
 
         switch (msg) {
             case NOMICERRORMSG:
@@ -340,13 +442,14 @@ class AlertRenderer {
                     activity.stage.children.length - 1
                 );
                 break;
-            case NOINPUTERRORMSG:
-                activity.errorArtwork["noinput"].visible = true;
-                activity.stage.setChildIndex(
-                    activity.errorArtwork["noinput"],
-                    activity.stage.children.length - 1
-                );
+            case NOINPUTERRORMSG: {
+                const baseLabel = typeof _ === "function" ? _("Missing input") : "Missing input";
+                const artworkText = missingInputLabel
+                    ? `${baseLabel}: ${missingInputLabel}`
+                    : baseLabel;
+                this._showNoInputArtwork(artworkText);
                 break;
+            }
         }
         activity.refreshCanvas();
     }
@@ -380,6 +483,7 @@ class AlertRenderer {
         activity.printText.classList.remove("show");
         for (const i in activity.errorArtwork) {
             activity.errorArtwork[i].visible = false;
+            delete activity.errorArtwork[i]._pendingLabelText;
         }
 
         activity.refreshCanvas();
