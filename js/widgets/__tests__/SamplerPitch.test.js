@@ -168,4 +168,102 @@ describe("SamplerPitch", () => {
         expect(widget.pitchBtn.value).toBe("G♯4");
         expect(widget.frequencyDisplay.textContent).toBe("415 Hz");
     });
+
+    test("_useOctave falls back to octave 4 for invalid or non-finite inputs", () => {
+        const widget = makeWidget();
+        for (const bad of [
+            "",
+            "   ",
+            "abc",
+            "3abc",
+            null,
+            undefined,
+            NaN,
+            Infinity,
+            -Infinity,
+            {}
+        ]) {
+            widget._useOctave(bad);
+            expect(widget.octaveCenter).toBe(4);
+        }
+        widget._useOctave("0");
+        expect(widget.octaveCenter).toBe(0);
+        widget._useOctave("-1");
+        expect(widget.octaveCenter).toBe(-1);
+        widget._useOctave("5");
+        expect(widget.octaveCenter).toBe(5);
+        widget._useOctave(3);
+        expect(widget.octaveCenter).toBe(3);
+    });
+
+    test("_parseSamplePitch guards non-string/unknown pitch and invalid octave", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { samplePitch: null, sampleOctave: "abc" });
+        expect(() => widget._parseSamplePitch()).not.toThrow();
+        expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
+            0,
+            2,
+            "abc"
+        ]);
+
+        Object.assign(widget, { samplePitch: "xx", sampleOctave: undefined });
+        widget._parseSamplePitch();
+        expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
+            0,
+            2,
+            undefined
+        ]);
+
+        Object.assign(widget, { samplePitch: "re", sampleOctave: "3" });
+        widget._parseSamplePitch();
+        expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
+            1, 2, 3
+        ]);
+    });
+
+    test("_calculateFrequency guards underflow, overflow, and invalid state", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: -1, accidentalCenter: 2, octaveCenter: 4 });
+        expect(widget._calculateFrequency()).toBe(261);
+
+        Object.assign(widget, { pitchCenter: 99, accidentalCenter: NaN, octaveCenter: Infinity });
+        expect(widget._calculateFrequency()).toBe(16);
+
+        // Overflow to Infinity and underflow to 0 must both fall back to 440 Hz.
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: 10000 });
+        expect(widget._calculateFrequency()).toBe(440);
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: -10000 });
+        expect(widget._calculateFrequency()).toBe(440);
+
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 99, octaveCenter: 4 });
+        expect(widget._calculateFrequency()).toBe(440);
+
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: 4 });
+        expect(widget._calculateFrequency(-12)).toBe(440);
+        expect(widget._calculateFrequency(Infinity)).toBe(440);
+        expect(widget._calculateFrequency(NaN)).toBe(440);
+    });
+
+    test("getPitchName never throws or emits undefined/NaN for invalid centers", () => {
+        const widget = makeWidget();
+        Object.assign(widget, {
+            pitchCenter: -1,
+            accidentalCenter: 99,
+            octaveCenter: null,
+            pitchBtn: {},
+            frequencyDisplay: {}
+        });
+
+        expect(widget.getPitchName()).toBe("C0");
+        expect(widget.pitchBtn.value).toBe("C0");
+        expect(widget.frequencyDisplay.textContent).toBe("16 Hz");
+
+        Object.assign(widget, {
+            pitchCenter: NaN,
+            accidentalCenter: undefined,
+            octaveCenter: NaN
+        });
+        expect(widget.getPitchName()).toBe("C0");
+        expect(widget.frequencyDisplay.textContent).toBe("16 Hz");
+    });
 });
