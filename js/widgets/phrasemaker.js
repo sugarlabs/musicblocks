@@ -493,6 +493,9 @@ class PhraseMaker {
         }
 
         this._noteStored[index] = noteStored;
+
+        // Keep what a screen reader announces in step with the new pitch.
+        this._refreshRowCellLabels(index);
     }
 
     /**
@@ -4322,6 +4325,105 @@ class PhraseMaker {
     }
 
     /**
+     * Toggles a note cell between selected (black) and unselected, updating
+     * the notes to play. Shared by the mouse and keyboard activation paths.
+     * @private
+     * @param {number} i - row index of the cell
+     * @param {number} j - column index of the cell
+     * @param {HTMLElement} cell - the grid cell element
+     */
+    _toggleCell(i, j, cell) {
+        if (cell.style.backgroundColor === "black") {
+            cell.style.backgroundColor = cell.getAttribute("cellColor");
+            cell.setAttribute("aria-pressed", "false");
+            this._notesToPlay[j][0] = ["R"];
+            if (!this._noteBlocks) this._setNotes(j, i, false);
+        } else {
+            cell.style.backgroundColor = "black";
+            cell.setAttribute("aria-pressed", "true");
+            if (!this._noteBlocks) this._setNotes(j, i, true);
+        }
+    }
+
+    /**
+     * Makes the given note cell the grid's single roving tab stop,
+     * demoting whichever cell held it before. Both the keyboard and the
+     * pointer paths route through here so exactly one cell keeps
+     * tabindex="0" no matter how focus moved.
+     * @private
+     * @param {HTMLElement} cell - the cell that should hold the tab stop
+     */
+    _setGridTabStop(cell) {
+        if (this._gridTabStop && this._gridTabStop !== cell) {
+            this._gridTabStop.setAttribute("tabindex", "-1");
+        }
+        cell.setAttribute("tabindex", "0");
+        this._gridTabStop = cell;
+    }
+
+    /**
+     * Builds the accessible name for a note cell: the row's drum name, or
+     * its (localized) pitch with the octave, followed by the beat number.
+     * @private
+     * @param {number} i - row index of the cell
+     * @param {number} j - column index of the cell
+     * @returns {string} the accessible name for the cell
+     */
+    _gridCellLabel(i, j) {
+        const label = this.rowLabels[i];
+        const drumName = this._deps.getDrumName(label);
+        let rowName;
+        if (drumName !== null) {
+            rowName = this._(drumName);
+        } else {
+            rowName = this._deps.noteIsSolfege(label) ? this._deps.i18nSolfege(label) : label;
+            if (this.rowArgs[i] !== undefined && this.rowArgs[i] !== null) {
+                rowName += " " + this.rowArgs[i];
+            }
+        }
+        return rowName + ", " + (j + 1);
+    }
+
+    /**
+     * Refreshes the accessible names of every note cell in a row, so a
+     * pitch edit (pie menu or refreshRowForBlock) is reflected in what a
+     * screen reader announces.
+     * @private
+     * @param {number} index - row index into rowLabels/rowArgs
+     */
+    _refreshRowCellLabels(index) {
+        const row = this._rows[index];
+        if (!row || !row.cells) {
+            return;
+        }
+        for (let j = 0; j < row.cells.length; j++) {
+            row.cells[j].setAttribute("aria-label", this._gridCellLabel(index, j));
+        }
+    }
+
+    /**
+     * Moves the roving tab stop to the note cell at (i, j) and focuses it.
+     * Targets outside the grid leave focus where it is.
+     * @private
+     * @param {number} i - row index of the destination cell
+     * @param {number} j - column index of the destination cell
+     */
+    _focusCell(i, j) {
+        const row = this._rows[i];
+        if (!row || !row.cells || j < 0 || j >= row.cells.length) {
+            return;
+        }
+        const cell = row.cells[j];
+        if (!cell) {
+            return;
+        }
+        this._setGridTabStop(cell);
+        if (typeof cell.focus === "function") {
+            cell.focus();
+        }
+    }
+
+    /**
      * Makes the matrix clickable by adding event listeners to each cell.
      * When a cell is clicked, it triggers appropriate actions based on the cell's content.
      * @private
@@ -4412,6 +4514,7 @@ class PhraseMaker {
         }
 
         let isMouseDown;
+        this._gridTabStop = null;
         for (let i = 0; i < rowCount; i++) {
             // The buttons get added to the embedded table.
             row = this._rows[i];
@@ -4420,40 +4523,72 @@ class PhraseMaker {
                 // Give each clickable cell a unique id
                 cell.setAttribute("data-i", i);
                 cell.setAttribute("data-j", j);
+                // Keyboard access: one roving tab stop for the whole grid,
+                // arrows move it, Enter/Space toggle like a click. A visible
+                // outline comes from the global :focus-visible rule.
+                cell.setAttribute("tabindex", "-1");
+                if (i === 0 && j === 0) {
+                    this._setGridTabStop(cell);
+                }
+                cell.setAttribute("role", "button");
+                cell.setAttribute("aria-label", this._gridCellLabel(i, j));
+                cell.setAttribute(
+                    "aria-pressed",
+                    cell.style.backgroundColor === "black" ? "true" : "false"
+                );
 
                 isMouseDown = false;
 
                 cell.onmousedown = evt => {
                     isMouseDown = true;
-                    const i = Number(evt.target.getAttribute("data-i"));
-                    const j = Number(evt.target.getAttribute("data-j"));
-                    if (evt.target.style.backgroundColor === "black") {
-                        evt.target.style.backgroundColor = evt.target.getAttribute("cellColor");
-                        this._notesToPlay[j][0] = ["R"];
-                        if (!this._noteBlocks) this._setNotes(j, i, false);
-                    } else {
-                        evt.target.style.backgroundColor = "black";
-                        if (!this._noteBlocks) this._setNotes(j, i, true);
-                    }
+                    const c = evt.currentTarget || evt.target;
+                    const i = Number(c.getAttribute("data-i"));
+                    const j = Number(c.getAttribute("data-j"));
+                    // Pointer interaction moves the roving tab stop too, so
+                    // a later arrow key starts from the clicked cell.
+                    this._setGridTabStop(c);
+                    this._toggleCell(i, j, c);
                 };
 
                 cell.onmouseover = evt => {
-                    const i = Number(evt.target.getAttribute("data-i"));
-                    const j = Number(evt.target.getAttribute("data-j"));
+                    const c = evt.currentTarget || evt.target;
+                    const i = Number(c.getAttribute("data-i"));
+                    const j = Number(c.getAttribute("data-j"));
                     if (isMouseDown) {
-                        if (evt.target.style.backgroundColor === "black") {
-                            evt.target.style.backgroundColor = evt.target.getAttribute("cellColor");
-                            this._notesToPlay[j][0] = ["R"];
-                            if (!this._noteBlocks) this._setNotes(j, i, false);
-                        } else {
-                            evt.target.style.backgroundColor = "black";
-                            if (!this._noteBlocks) this._setNotes(j, i, true);
-                        }
+                        this._toggleCell(i, j, c);
                     }
                 };
 
                 cell.onmouseup = () => {
                     isMouseDown = false;
+                };
+
+                cell.onkeydown = evt => {
+                    const c = evt.currentTarget || evt.target;
+                    const i = Number(c.getAttribute("data-i"));
+                    const j = Number(c.getAttribute("data-j"));
+                    switch (evt.key) {
+                        case "Enter":
+                        case " ":
+                            this._toggleCell(i, j, c);
+                            break;
+                        case "ArrowRight":
+                            this._focusCell(i, j + 1);
+                            break;
+                        case "ArrowLeft":
+                            this._focusCell(i, j - 1);
+                            break;
+                        case "ArrowDown":
+                            this._focusCell(i + 1, j);
+                            break;
+                        case "ArrowUp":
+                            this._focusCell(i - 1, j);
+                            break;
+                        default:
+                            return;
+                    }
+                    evt.preventDefault();
+                    evt.stopPropagation();
                 };
             }
         }
@@ -4477,6 +4612,7 @@ class PhraseMaker {
                     cell = row.cells?.[c];
                     if (cell) {
                         cell.style.backgroundColor = "black";
+                        cell.setAttribute("aria-pressed", "true");
                         this._setNoteCell(r, c, cell, false, null);
                     }
                 }
@@ -4544,6 +4680,7 @@ class PhraseMaker {
                         cell = row.cells[c];
                         if (cell !== undefined) {
                             cell.style.backgroundColor = "black";
+                            cell.setAttribute("aria-pressed", "true");
                             this._setNoteCell(r, c, cell, false, null);
                         }
                     }
