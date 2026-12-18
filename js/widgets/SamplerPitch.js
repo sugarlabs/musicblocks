@@ -48,6 +48,17 @@ const SamplerPitch = {
         const { EXPORTACCIDENTALNAMES, ACCIDENTALNAMES, SOLFEGENAMES, PITCHNAMES, MAJORSCALE } =
             deps;
 
+        const parseFiniteNumber = value => {
+            if (typeof value === "number") {
+                return Number.isFinite(value) ? value : NaN;
+            }
+            if (typeof value === "string" && value.trim() !== "") {
+                const parsed = Number(value);
+                return Number.isFinite(parsed) ? parsed : NaN;
+            }
+            return NaN;
+        };
+
         /**
          * Sets the pitch center for the sample.
          * @param {string} p - The pitch to set as the center.
@@ -74,7 +85,8 @@ const SamplerPitch = {
          * @returns {void}
          */
         this._useOctave = function (o) {
-            this.octaveCenter = parseInt(o, 10);
+            const parsed = parseFiniteNumber(o);
+            this.octaveCenter = Number.isFinite(parsed) ? Math.trunc(parsed) : 4;
         };
 
         /**
@@ -82,14 +94,14 @@ const SamplerPitch = {
          * @returns {void}
          */
         this._parseSamplePitch = function () {
-            const first_part = this.samplePitch.substring(0, 2);
+            const sol = typeof this.samplePitch === "string" ? this.samplePitch : "";
+            const first_part = sol.substring(0, 2);
             if (first_part === "so") {
                 this.pitchCenter = 4;
             } else {
-                this.pitchCenter = SOLFEGENAMES.indexOf(first_part);
+                const idx = SOLFEGENAMES.indexOf(first_part);
+                this.pitchCenter = idx === -1 ? 0 : idx;
             }
-
-            const sol = this.samplePitch;
 
             let lev;
             if (sol.indexOf(SHARP) !== -1) {
@@ -104,7 +116,9 @@ const SamplerPitch = {
                 lev = 0;
             }
             this.accidentalCenter = lev + 2;
-            this.octaveCenter = this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parseFiniteNumber(this.sampleOctave))
+                ? this.sampleOctave
+                : 4;
         };
 
         /**
@@ -112,18 +126,32 @@ const SamplerPitch = {
          * @returns {number} The frequency in Hz
          */
         this._calculateFrequency = function (edo) {
-            const currentEDO = edo || 12;
+            const currentEDO =
+                typeof edo === "number" && Number.isFinite(edo) && edo > 0 ? edo : 12;
             let semitones = 0;
 
-            semitones += isNaN(this.octaveCenter) ? 0 : this.octaveCenter * currentEDO;
-            semitones += isNaN(this.pitchCenter) ? 0 : MAJORSCALE[this.pitchCenter];
-            semitones += isNaN(this.accidentalCenter) ? 0 : this.accidentalCenter - 2;
+            const octaveNum = parseFiniteNumber(this.octaveCenter);
+            semitones += (Number.isFinite(octaveNum) ? octaveNum : 4) * currentEDO;
+
+            const pitchIdx = parseFiniteNumber(this.pitchCenter);
+            semitones +=
+                Number.isInteger(pitchIdx) && pitchIdx >= 0 && pitchIdx < MAJORSCALE.length
+                    ? MAJORSCALE[pitchIdx]
+                    : 0;
+
+            const accidentalIdx = parseFiniteNumber(this.accidentalCenter);
+            semitones +=
+                Number.isInteger(accidentalIdx) &&
+                accidentalIdx >= 0 &&
+                accidentalIdx < EXPORTACCIDENTALNAMES.length
+                    ? accidentalIdx - 2
+                    : 0;
 
             // A4 = 440Hz at semitone position 57
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return frequency;
+            return Number.isFinite(frequency) ? frequency : 440;
         };
 
         /**
@@ -154,11 +182,22 @@ const SamplerPitch = {
          * @returns {string} The pitch name.
          */
         this.getPitchName = function () {
-            let name = "";
-            name = PITCHNAMES[this.pitchCenter];
-            name += EXPORTACCIDENTALNAMES[this.accidentalCenter];
-            name += this.octaveCenter.toString();
-            this.pitchName = name;
+            const pitchIdx = parseFiniteNumber(this.pitchCenter);
+            const safePitch =
+                Number.isInteger(pitchIdx) && pitchIdx >= 0 && pitchIdx < PITCHNAMES.length
+                    ? PITCHNAMES[pitchIdx]
+                    : PITCHNAMES[0];
+            const accidentalIdx = parseFiniteNumber(this.accidentalCenter);
+            const safeAccidental =
+                Number.isInteger(accidentalIdx) &&
+                accidentalIdx >= 0 &&
+                accidentalIdx < EXPORTACCIDENTALNAMES.length
+                    ? EXPORTACCIDENTALNAMES[accidentalIdx]
+                    : EXPORTACCIDENTALNAMES[2];
+            const safeOctave = Number.isFinite(parseFiniteNumber(this.octaveCenter))
+                ? String(this.octaveCenter).trim()
+                : "4";
+            this.pitchName = safePitch + safeAccidental + safeOctave;
 
             // Calculate frequency
             const frequency = this._calculateFrequency();
