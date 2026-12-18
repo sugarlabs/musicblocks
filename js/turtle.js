@@ -1033,7 +1033,11 @@ Turtle.TurtleView = class {
                     escapeHTML(this.painter.font) +
                     '" font-size = "' +
                     sizeScaled +
-                    '">' +
+                    '"' +
+                    (isRotated
+                        ? ` transform="rotate(${text.rotation}, ${xScaled}, ${yScaled})"`
+                        : "") +
+                    ">" +
                     escapeHTML(lineContent) +
                     "</text>";
             }
