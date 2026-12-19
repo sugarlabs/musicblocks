@@ -117,7 +117,7 @@ const SamplerPitch = {
             }
             this.accidentalCenter = lev + 2;
             const parsedOctave = parseFiniteNumber(this.sampleOctave);
-            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : this.sampleOctave;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : 4;
         };
 
         /**

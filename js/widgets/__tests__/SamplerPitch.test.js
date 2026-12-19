@@ -141,7 +141,8 @@ describe("SamplerPitch", () => {
             const widget = makeWidget();
             Object.assign(widget, { samplePitch: "do", sampleOctave: badOctave });
             widget._parseSamplePitch();
-            expect(widget._calculateFrequency()).toBe(16);
+            expect(widget.octaveCenter).toBe(4);
+            expect(widget._calculateFrequency()).toBe(261);
         }
     );
 
@@ -205,17 +206,13 @@ describe("SamplerPitch", () => {
         Object.assign(widget, { samplePitch: null, sampleOctave: "abc" });
         expect(() => widget._parseSamplePitch()).not.toThrow();
         expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
-            0,
-            2,
-            "abc"
+            0, 2, 4
         ]);
 
         Object.assign(widget, { samplePitch: "xx", sampleOctave: undefined });
         widget._parseSamplePitch();
         expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
-            0,
-            2,
-            undefined
+            0, 2, 4
         ]);
 
         Object.assign(widget, { samplePitch: "re", sampleOctave: "3" });
@@ -223,6 +220,24 @@ describe("SamplerPitch", () => {
         expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
             1, 2, 3
         ]);
+    });
+
+    test("_parseSamplePitch with undefined sampleOctave keeps _updateSamplePitchValues and getPitchName safe", () => {
+        const widget = makeWidget();
+        Object.assign(widget, {
+            samplePitch: "do",
+            sampleOctave: undefined,
+            pitchBtn: {},
+            frequencyDisplay: {}
+        });
+
+        expect(() => widget._parseSamplePitch()).not.toThrow();
+        expect(widget.octaveCenter).toBe(4);
+        expect(() => widget._updateSamplePitchValues()).not.toThrow();
+        expect(widget.sampleOctave).toBe("4");
+        expect(() => widget.getPitchName()).not.toThrow();
+        expect(widget.pitchName).toBe("C4");
+        expect(widget.frequencyDisplay.textContent).toBe("261 Hz");
     });
 
     test("_calculateFrequency guards underflow, overflow, and invalid state", () => {
