@@ -162,11 +162,7 @@ function setupToneActions(activity) {
                         })
                     ) {
                         baseVolume = defaultVolumes[clamps[0].defaultLevelIndex - 1];
-                        clampVolumes = clamps.map((_clamp, idx) =>
-                            idx + 1 < clamps.length
-                                ? defaultVolumes[clamps[idx + 1].defaultLevelIndex - 1]
-                                : last(defaultVolumes)
-                        );
+                        clampVolumes = clamps.map(clamp => defaultVolumes[clamp.defaultLevelIndex]);
                     }
 
                     if (baseVolume === undefined) {

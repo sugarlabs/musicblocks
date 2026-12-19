@@ -530,6 +530,28 @@ describe("setupToneActions", () => {
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
 
+            it("uses the clamp entry rather than a scoped default-voice push inside setRelativeVolume", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 35);
+                // Simulate a scoped setsynthvolume2(DEFAULTVOICE, 100) push inside setRelativeVolume.
+                targetTurtle.singer.synthVolume["default-voice"].push(100);
+
+                Singer.ToneActions.setTimbre("piano", 0, 36);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    25
+                );
+
+                listenerCallbacks["_settimbre_0_36"]();
+                listenerCallbacks["_articulation_0_35"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
             it("restores outside-clamp baseline when default-voice volume was pushed inside a decrescendo", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 30);
@@ -539,12 +561,12 @@ describe("setupToneActions", () => {
 
                 Singer.ToneActions.setTimbre("piano", 0, 31);
 
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 30]);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 0]);
                 expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
                     activity.logo,
                     0,
                     synthName,
-                    30
+                    0
                 );
 
                 listenerCallbacks["_settimbre_0_31"]();
@@ -570,7 +592,7 @@ describe("setupToneActions", () => {
 
                 Singer.ToneActions.setTimbre("piano", 0, 34);
 
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80, 70]);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25, 70]);
                 expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
                     activity.logo,
                     0,
@@ -580,7 +602,7 @@ describe("setupToneActions", () => {
 
                 listenerCallbacks["_settimbre_0_34"]();
                 listenerCallbacks["_crescendo_0_33"]();
-                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
 
                 listenerCallbacks["_articulation_0_32"]();
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
