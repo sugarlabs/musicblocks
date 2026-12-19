@@ -173,8 +173,14 @@ describe("PlanetInterface", () => {
         jest.spyOn(planetInterface, "closePlanet").mockImplementation(() => {});
         jest.spyOn(planetInterface, "initialiseNewProject").mockImplementation(() => {});
         jest.spyOn(planetInterface, "saveLocally").mockImplementation(() => {});
+        const cancel = jest.fn();
+        mockActivity.gitDropdownUI = { cancelPendingRestore: cancel };
         planetInterface.newProject();
         expect(planetInterface.closePlanet).toHaveBeenCalled();
+        expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(
+            planetInterface.initialiseNewProject.mock.invocationCallOrder[0]
+        );
+        delete mockActivity.gitDropdownUI;
         expect(planetInterface.initialiseNewProject).toHaveBeenCalled();
         expect(mockActivity.justLoadStart).toHaveBeenCalled();
         expect(planetInterface.saveLocally).toHaveBeenCalled();
@@ -464,6 +470,53 @@ describe("PlanetInterface", () => {
         expect(mockActivity.blocks.trashStacks).toEqual(["3"]);
     });
 
+    test.each([
+        [undefined, 0],
+        [null, 1],
+        ["[]", 1]
+    ])("restore cancellation for replacement %p", (data, count) => {
+        const cancelPendingRestore = jest.fn();
+        mockActivity.gitDropdownUI = { cancelPendingRestore };
+        planetInterface.closePlanet = jest.fn();
+        planetInterface.loadProjectFromData(data);
+        expect(cancelPendingRestore).toHaveBeenCalledTimes(count);
+        delete mockActivity.gitDropdownUI;
+    });
+
+    test("loadProjectFromData invalidates pending git restore on non-merge replacement even while loading", () => {
+        const cancelPendingRestore = jest.fn();
+        mockActivity.gitDropdownUI = { cancelPendingRestore };
+        mockActivity.blocks.isLoading = jest.fn(() => true);
+        mockActivity.blocks.runAfterLoad = jest.fn();
+
+        planetInterface.loadProjectFromData(
+            JSON.stringify([[0, "start", 0, 0, [null, null]]]),
+            false
+        );
+
+        expect(cancelPendingRestore).toHaveBeenCalledTimes(1);
+        expect(mockActivity.blocks.runAfterLoad).toHaveBeenCalledTimes(1);
+        mockActivity.blocks.isLoading = jest.fn(() => false);
+        planetInterface.closePlanet = jest.fn();
+        mockActivity.blocks.runAfterLoad.mock.calls[0][0]();
+        expect(cancelPendingRestore).toHaveBeenCalledTimes(1);
+        delete mockActivity.gitDropdownUI;
+    });
+
+    test("loadProjectFromData does not invalidate pending git restore when merging", () => {
+        planetInterface.closePlanet = jest.fn();
+        const cancelPendingRestore = jest.fn();
+        mockActivity.gitDropdownUI = { cancelPendingRestore };
+
+        planetInterface.loadProjectFromData(
+            JSON.stringify([[0, "start", 0, 0, [null, null]]]),
+            true
+        );
+
+        expect(cancelPendingRestore).not.toHaveBeenCalled();
+        delete mockActivity.gitDropdownUI;
+    });
+
     test("loadProjectFromData tells the loader it is merging", () => {
         planetInterface.closePlanet = jest.fn();
         mockActivity.blocks.loadNewBlocks.mockClear();
@@ -500,6 +553,19 @@ describe("PlanetInterface", () => {
                 undefined
             );
         });
+    });
+
+    test("does not overwrite the outgoing project with a cancelled restore", async () => {
+        const saveLocally = jest.fn();
+        planetInterface.planet = {
+            ProjectStorage: { saveLocally, getCurrentProjectID: () => "old" }
+        };
+        mockActivity.prepareExport.mockClear();
+        mockActivity.blocks.hasAbandonedBlocks = () => true;
+        await expect(planetInterface.saveLocally()).resolves.toBeNull();
+        expect(mockActivity.prepareExport).not.toHaveBeenCalled();
+        expect(saveLocally).not.toHaveBeenCalled();
+        delete mockActivity.blocks.hasAbandonedBlocks;
     });
 
     test("saveLocally waits for a project load to finish instead of saving part of it", async () => {

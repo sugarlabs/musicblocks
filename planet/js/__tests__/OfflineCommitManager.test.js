@@ -396,7 +396,9 @@ describe("OfflineCommitManager", () => {
             // Check postMessage sent to parent window
             expect(window.parent.postMessage).toHaveBeenCalledWith(
                 {
+                    confirmedFrom: "Offline-Song-abcdef12",
                     type: "MB_GIT_STATE",
+                    projectId: "p_off",
                     repoName: "Offline-Song-abcdef12",
                     hashedKey: "real-secret-key-123"
                 },

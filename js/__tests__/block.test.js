@@ -712,6 +712,73 @@ describe("Block Foundation", () => {
                 }
             });
 
+            it.each([
+                [4, 1],
+                [3, 0]
+            ])(
+                "runs postProcess only for the active generation (generation %i)",
+                (generation, count) => {
+                    const block = new Block({ ...mockProtoBlock, name: "start" }, mockBlocks);
+                    block.blocks._activeLoadGeneration = 4;
+                    block._loadAttempt = { abandoned: generation !== 4 };
+                    block._loadGeneration = generation;
+                    const postProcess = jest.fn();
+                    block.postProcess = postProcess;
+                    block.blocks.cleanupAfterLoad = jest.fn();
+                    block._finalizeBlockPostProcess();
+                    expect(postProcess).toHaveBeenCalledTimes(count);
+                    expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(count);
+                    expect(block.postProcess).toBeNull();
+                }
+            );
+
+            it("does not count palette artwork toward a live restore", () => {
+                const block = new Block({ ...mockProtoBlock, name: "nameddo" }, mockBlocks);
+                block.blocks._loadAttempt = { abandoned: false };
+                block.blocks.cleanupAfterLoad = jest.fn();
+                const init = jest.fn();
+                block.postProcess = init;
+                block._finalizeBlockPostProcess();
+                expect(init).toHaveBeenCalledTimes(1);
+                expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
+                block._loadAttempt = block.blocks._loadAttempt;
+                block._finalizeBlockPostProcess();
+                expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledTimes(1);
+                delete block.blocks._loadAttempt;
+            });
+
+            it("initializes a retained palette block after an append changes the generation", () => {
+                const block = new Block({ ...mockProtoBlock, name: "nameddo" }, mockBlocks);
+                block._loadGeneration = 3;
+                block.blocks._activeLoadGeneration = 4;
+                block.blocks.cleanupAfterLoad = jest.fn();
+                block.postProcess = () => {
+                    block.privateData = "ritornello";
+                };
+                block._finalizeBlockPostProcess();
+                expect(block.privateData).toBe("ritornello");
+                expect(block.loadComplete).toBe(true);
+                expect(block.blocks.cleanupAfterLoad).toHaveBeenCalledWith(3);
+            });
+
+            it("reports load failure via failBlockLoad when postProcess throws during async block finish", () => {
+                const block = new Block({ ...mockProtoBlock, name: "number" }, mockBlocks);
+                block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
+                block.isCollapsible = jest.fn().mockReturnValue(false);
+                block.activity.refreshCanvas = jest.fn();
+                block._loadGeneration = 4;
+                block.blocks.cleanupAfterLoad = jest.fn();
+                block.blocks.failBlockLoad = jest.fn();
+                const postError = new Error("postProcess failed");
+                block.postProcess = jest.fn(() => {
+                    throw postError;
+                });
+
+                expect(() => block._finishImageLoad()).toThrow(postError);
+                expect(block.blocks.failBlockLoad).toHaveBeenCalledWith(4, postError);
+                expect(block.blocks.cleanupAfterLoad).not.toHaveBeenCalled();
+            });
+
             it("does not run the load cleanup when collapse artwork is regenerated", () => {
                 const globalNames = [
                     "Image",

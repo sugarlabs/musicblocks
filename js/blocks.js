@@ -3481,6 +3481,7 @@ class Blocks {
             // Tag with the load this block belongs to, so a stale
             // cleanupAfterLoad() completion from an abandoned load can be
             // told apart from one belonging to whatever load is active now.
+            myBlock._loadAttempt = this._creatingLoadBlock;
             myBlock._loadGeneration = this._activeLoadGeneration;
             myBlock.copySize();
 
@@ -5947,6 +5948,8 @@ class Blocks {
             ) {
                 return;
             }
+            if (loadError && this._loadAttempt) this._loadAttempt.abandoned = true;
+            this._loadAttempt = null;
             this._loadInProgress = false;
             this._activeLoadToken = null;
 
@@ -5987,6 +5990,10 @@ class Blocks {
          */
         this.isLoading = () => this._loadInProgress;
 
+        // An append can finish successfully while a cancelled project's prefix remains.
+        this.hasAbandonedBlocks = () =>
+            this.blockList.some(block => !block?.trash && block?._loadAttempt?.abandoned);
+
         /**
          * Runs callback once every pending load has finished, or right away
          * if nothing is loading. Passing the same callback again while it is
@@ -5994,7 +6001,7 @@ class Blocks {
          * @public
          * @param {Function} callback
          * @param {Function} [onFailure]
-         * @returns {void}
+         * @returns {Function|undefined} Unsubscribe while queued, or undefined if already run.
          */
         this.runAfterLoad = (callback, onFailure) => {
             if (!this._loadInProgress) {
@@ -6006,6 +6013,19 @@ class Blocks {
 
             if (typeof onFailure === "function") {
                 this._afterLoadFailureCallbacks.set(callback, onFailure);
+            }
+            return () => {
+                this._afterLoadCallbacks.delete(callback);
+                this._afterLoadFailureCallbacks.delete(callback);
+            };
+        };
+
+        const releaseLoadingUI = () => {
+            document.body.style.cursor = "default";
+            const loadContainer = document.getElementById("load-container");
+            if (loadContainer) loadContainer.style.display = "none";
+            if (typeof this.activity?.stopLoadAnimation === "function") {
+                this.activity.stopLoadAnimation();
             }
         };
 
@@ -6030,6 +6050,8 @@ class Blocks {
             // told apart from a completion belonging to whatever load is
             // active by the time it fires.
             this._activeLoadGeneration += 1;
+            // Only blocks created from this batch share its cancellation state.
+            this._loadAttempt = { abandoned: false };
             // Recorded so cleanupAfterLoad() — a shared method with no
             // closure over any one call's loadToken — can still tag
             // "finishedLoading" with the token of whichever load is
@@ -6064,14 +6086,7 @@ class Blocks {
                      * loading animation, so put the UI back the way the
                      * successful path leaves it.
                      */
-                    document.body.style.cursor = "default";
-                    const loadContainer = document.getElementById("load-container");
-                    if (loadContainer) {
-                        loadContainer.style.display = "none";
-                    }
-                    if (this.activity && typeof this.activity.stopLoadAnimation === "function") {
-                        this.activity.stopLoadAnimation();
-                    }
+                    releaseLoadingUI();
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
                     this._lastLoadFailed = true;
@@ -7032,7 +7047,13 @@ class Blocks {
                 const processChunk = () => {
                     const chunkEnd = Math.min(bIndex + CHUNK_SIZE, totalBlocks);
                     for (let b = bIndex; b < chunkEnd; b++) {
-                        this._processOneBlock(b, blockObjs, blockOffset, firstBlock);
+                        if (this._activeLoadToken !== loadToken) return;
+                        this._creatingLoadBlock = this._loadAttempt;
+                        try {
+                            this._processOneBlock(b, blockObjs, blockOffset, firstBlock);
+                        } finally {
+                            this._creatingLoadBlock = null;
+                        }
                     }
                     bIndex = chunkEnd;
                     if (bIndex < totalBlocks) {
@@ -7057,17 +7078,19 @@ class Blocks {
                         // tell any listener synchronously via pubsub, the same
                         // channel "finishedLoading" already uses for success.
                         this.setTimeout(() => {
+                            // A postProcess error may have abandoned this batch between chunks.
+                            if (this._activeLoadToken !== loadToken) return;
                             try {
                                 processChunk();
                             } catch (e) {
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
                                 this._undoCustomChordRestore();
-                                this._advanceLoadQueue(loadToken, e);
-                                pubsub.emit("loadFailed", {
-                                    token: loadToken,
-                                    error: e
-                                });
+                                try {
+                                    pubsub.emit("loadFailed", { token: loadToken, error: e });
+                                } finally {
+                                    this._advanceLoadQueue(loadToken, e);
+                                }
                                 throw e;
                             }
                         }, 0);
@@ -8094,6 +8117,8 @@ class Blocks {
                 return;
             }
 
+            const activeToken = this._activeLoadToken;
+            let loadError = null;
             try {
                 this._findDrumURLs();
 
@@ -8169,12 +8194,7 @@ class Blocks {
                     this.activity.palettes.updatePalettes("boxes");
                 }
 
-                document.body.style.cursor = "default";
-                document.getElementById("load-container").style.display = "none";
-                // Stop the loading animation interval to prevent CPU waste
-                if (this.activity.stopLoadAnimation) {
-                    this.activity.stopLoadAnimation();
-                }
+                releaseLoadingUI();
                 if (
                     this._unsupportedBlocksInCurrentLoad &&
                     this._unsupportedBlocksInCurrentLoad.size > 0
@@ -8204,11 +8224,66 @@ class Blocks {
                     token: this._activeLoadToken,
                     firstBlock: this._activeLoadFirstBlock
                 });
+            } catch (e) {
+                this._lastLoadFailed = true;
+                loadError = e;
+                this._undoCustomChordRestore();
+                releaseLoadingUI();
+                pubsub.emit("loadFinalizationFailed", {
+                    token: activeToken,
+                    error: e
+                });
+                throw e;
             } finally {
                 /** All blocks loaded — allow canvas redraws again. */
                 this.activity._suppressRefresh = false;
                 this.activity.refreshCanvas();
-                this._advanceLoadQueue();
+                this._advanceLoadQueue(activeToken, loadError);
+            }
+        };
+
+        /** Cancel only the requested load, never a newer replacement. */
+        this.cancelLoad = token => {
+            if (token === undefined || token === null) return;
+            if (token === this._activeLoadToken) {
+                this.failBlockLoad(this._activeLoadGeneration, new Error("Restore cancelled"));
+                return;
+            }
+            const index = this._loadQueue.findIndex(request => request.loadToken === token);
+            if (index !== -1) this._loadQueue.splice(index, 1);
+        };
+
+        /**
+         * Fails an in-progress async block load when a block's postProcess
+         * callback throws after loadNewBlocks has returned, advancing the
+         * load queue and notifying waiters.
+         * @param {number} [loadGeneration] - the failing block's _loadGeneration
+         * @param {Error} error - the error that aborted the block load
+         * @public
+         * @returns {void}
+         */
+        this.failBlockLoad = (loadGeneration, error) => {
+            if (
+                !this._loadInProgress ||
+                this._activeLoadToken === null ||
+                (loadGeneration !== undefined && loadGeneration !== this._activeLoadGeneration)
+            ) {
+                return;
+            }
+            const activeToken = this._activeLoadToken;
+            this.activity._suppressRefresh = false;
+            this._lastLoadFailed = true;
+            this._undoCustomChordRestore();
+            // Advance generation so remaining blocks in this abandoned load
+            // cannot decrement _loadCounter for a queued load that starts now.
+            this._activeLoadGeneration += 1;
+            this.activity.refreshCanvas();
+            releaseLoadingUI();
+            // A queued load can throw synchronously, so settle this token first.
+            try {
+                pubsub.emit("loadFinalizationFailed", { token: activeToken, error });
+            } finally {
+                this._advanceLoadQueue(activeToken, error);
             }
         };
 

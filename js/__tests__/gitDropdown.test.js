@@ -11,6 +11,7 @@
 
 "use strict";
 
+const { PubSub } = require("../pubsub");
 const GitDropdownUI = require("../gitDropdown");
 
 describe("GitDropdownUI - Complete Git Features Test Suite", () => {
@@ -24,8 +25,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
     let mockTooltipSpan;
     let iframeMessages;
     let mockIframe;
+    let planetMessageHandler;
 
     beforeEach(() => {
+        global.pubsub = new PubSub();
         localStorage.clear();
         GitDropdownUI.gitStorage._reset();
         iframeMessages = [];
@@ -121,7 +124,10 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             sendAllToTrash: jest.fn(),
             _allClear: jest.fn(),
             blocks: {
-                loadNewBlocks: jest.fn()
+                loadNewBlocks: jest.fn(() => {
+                    global.pubsub.emit("finishedLoading", { token: 1 });
+                    return 1;
+                })
             }
         };
 
@@ -140,7 +146,14 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         );
 
         gitDropdown = new GitDropdownUI();
+        const listen = jest.spyOn(window, "addEventListener");
         gitDropdown.init(mockActivity);
+        planetMessageHandler = listen.mock.calls.find(([type]) => type === "message")[1];
+        listen.mockRestore();
+    });
+
+    afterEach(() => {
+        window.removeEventListener("message", planetMessageHandler);
     });
 
     // ── 1. Toolbar State & Dynamic Tooltips ──────────────────────────────────
@@ -735,6 +748,438 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(restore).not.toHaveBeenCalled();
         });
 
+        const watchRestoreListeners = () => {
+            const on = jest.spyOn(global.pubsub, "on");
+            const off = jest.spyOn(global.pubsub, "off");
+            return () => {
+                for (const event of ["finishedLoading", "loadFailed", "loadFinalizationFailed"]) {
+                    const registered = on.mock.calls.find(([name]) => name === event);
+                    expect(registered).toBeDefined();
+                    expect(off).toHaveBeenCalledWith(event, registered[1]);
+                }
+            };
+        };
+
+        test("waits for the restored blocks before hashing or marking the current version", async () => {
+            const checkCleanup = watchRestoreListeners();
+            const save = jest.spyOn(gitDropdown, "onSaveLocally");
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(42);
+            const restoring = gitDropdown._restoreCommit({
+                sha: "target",
+                message: "Verse",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            global.pubsub.emit("finishedLoading", { token: 41 });
+            global.pubsub.emit("loadFailed", { token: 41 });
+            await Promise.resolve();
+            expect(save).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+            expect(toast).not.toHaveBeenCalledWith(expect.any(String), "success");
+
+            global.pubsub.emit("finishedLoading", { token: 42 });
+            await restoring;
+            expect(save).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("target");
+            expect(toast).toHaveBeenCalledWith(expect.any(String), "success");
+            checkCleanup();
+        });
+
+        test("a failed draft load preserves the last successful version", async () => {
+            const checkCleanup = watchRestoreListeners();
+            localStorage.setItem("mbGitCurrentSha", "previous");
+            const save = jest.spyOn(gitDropdown, "onSaveLocally");
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(7);
+            const restoring = gitDropdown._restoreCommit({
+                draftId: "draft",
+                message: "Chorus",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            global.pubsub.emit("loadFailed", { token: 7, error: new Error("load failed") });
+            await restoring;
+            expect(save).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous");
+            expect(localStorage.getItem("mbGitCurrentDraftId")).toBeNull();
+            expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+            checkCleanup();
+        });
+
+        test("a block finalization failure settles the restore and preserves the previous version", async () => {
+            const checkCleanup = watchRestoreListeners();
+            localStorage.setItem("mbGitCurrentSha", "previous");
+            const save = jest.spyOn(gitDropdown, "onSaveLocally");
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(17);
+            const restoring = gitDropdown._restoreCommit({
+                sha: "target",
+                message: "Bridge",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            global.pubsub.emit("loadFinalizationFailed", {
+                token: 17,
+                error: new Error("finalization failed")
+            });
+            await restoring;
+            expect(save).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("previous");
+            expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+            checkCleanup();
+        });
+
+        test("removes load listeners when loadNewBlocks throws synchronously", async () => {
+            const checkCleanup = watchRestoreListeners();
+            mockActivity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+                throw new Error("sync failure");
+            });
+
+            await expect(gitDropdown._loadRestoredBlocks([[0, "start"]])).rejects.toThrow(
+                "sync failure"
+            );
+            checkCleanup();
+        });
+
+        test("completes and removes load listeners when empty [] finishes before loadNewBlocks returns", async () => {
+            const checkCleanup = watchRestoreListeners();
+            mockActivity.blocks.loadNewBlocks.mockImplementationOnce(() => {
+                global.pubsub.emit("finishedLoading", { token: 99 });
+                return 99;
+            });
+
+            await expect(gitDropdown._loadRestoredBlocks([])).resolves.toBeUndefined();
+            checkCleanup();
+        });
+
+        test("records restored state synchronously on finishedLoading before a queued load runs", async () => {
+            const events = [];
+            const save = jest.spyOn(gitDropdown, "onSaveLocally").mockImplementation(() => {
+                events.push("save");
+            });
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(51);
+            const restoring = gitDropdown._restoreCommit({
+                sha: "restored-sha",
+                message: "Bridge",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            global.pubsub.emit("finishedLoading", { token: 51 });
+            events.push("queued-next-started");
+            await restoring;
+
+            expect(events).toEqual(["save", "queued-next-started"]);
+            expect(save).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("restored-sha");
+        });
+
+        test("does not let a superseded restore overwrite a newer restore's saved state", async () => {
+            localStorage.setItem("mbGitCurrentSha", "initial");
+            let loading = false;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+            mockActivity.blocks.loadNewBlocks
+                .mockImplementationOnce(() => {
+                    loading = true;
+                    return 61;
+                })
+                .mockImplementationOnce(() => {
+                    loading = true;
+                    return 62;
+                });
+
+            const r1 = gitDropdown._restoreCommit({
+                sha: "older-sha",
+                message: "Older",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            const r2 = gitDropdown._restoreCommit({
+                sha: "newer-sha",
+                message: "Newer",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+            await Promise.resolve();
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(waitingCallbacks).toHaveLength(1);
+
+            loading = false;
+            global.pubsub.emit("finishedLoading", { token: 61 });
+            await r1;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("older-sha");
+
+            waitingCallbacks[0]();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(2);
+
+            loading = false;
+            global.pubsub.emit("finishedLoading", { token: 62 });
+            await r2;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("newer-sha");
+        });
+
+        test("does not let an earlier dispatched restore overwrite a newer dispatched restore if both enter loadNewBlocks", async () => {
+            localStorage.setItem("mbGitCurrentSha", "initial");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(63).mockReturnValueOnce(64);
+
+            const r1 = gitDropdown._restoreCommit({
+                sha: "older-sha",
+                message: "Older",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+            const r2 = gitDropdown._restoreCommit({
+                sha: "newer-sha",
+                message: "Newer",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            global.pubsub.emit("finishedLoading", { token: 63 });
+            await r1;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("initial");
+
+            global.pubsub.emit("finishedLoading", { token: 64 });
+            await r2;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("newer-sha");
+        });
+
+        test("does not let a newer failed fetch suppress an already-dispatched restore", async () => {
+            localStorage.setItem("mbGitRepoName", "my-repo");
+            localStorage.setItem("mbGitCurrentSha", "initial");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(71);
+
+            const r1 = gitDropdown._restoreCommit({
+                sha: "dispatched-sha",
+                message: "First",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            // Second restore fails during fetch before dispatching loadNewBlocks
+            global.fetch = jest.fn().mockResolvedValueOnce({ ok: false });
+            jest.spyOn(gitDropdown, "_waitForMessage").mockResolvedValueOnce({ data: [] });
+            await gitDropdown._restoreCommit("missing-sha", "Missing");
+
+            global.pubsub.emit("finishedLoading", { token: 71 });
+            await r1;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("dispatched-sha");
+        });
+
+        test("waits for an active block load to finish before clearing and restoring", async () => {
+            let loading = true;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(81);
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "queued-after-active",
+                message: "After Active",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(waitingCallbacks).toHaveLength(1);
+
+            loading = false;
+            waitingCallbacks[0]();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+
+            global.pubsub.emit("finishedLoading", { token: 81 });
+            await restoring;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("queued-after-active");
+        });
+
+        test("dispatches and records restore after an active load fails via runAfterLoad failure callback", async () => {
+            let loading = true;
+            const waitingCallbacks = [];
+            localStorage.setItem("mbGitCurrentSha", "initial");
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn((onDone, onFailure) => {
+                waitingCallbacks.push({ onDone, onFailure });
+            });
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(82);
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "queued-after-failure",
+                message: "After Failed Active",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(waitingCallbacks).toHaveLength(1);
+
+            loading = false;
+            waitingCallbacks[0].onFailure(new Error("active load failed"));
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledTimes(1);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("initial");
+
+            global.pubsub.emit("finishedLoading", { token: 82 });
+            await restoring;
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("queued-after-failure");
+        });
+
+        test("does not let a restore waiting to dispatch replace a workspace reset via clearForNewProject", async () => {
+            let loading = true;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+            const toast = jest.spyOn(gitDropdown, "_showToast");
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "stale-before-reset",
+                message: "Stale",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            expect(waitingCallbacks).toHaveLength(1);
+
+            gitDropdown.clearForNewProject();
+            loading = false;
+            waitingCallbacks[0]();
+            await restoring;
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+            expect(toast).not.toHaveBeenCalledWith(expect.any(String), "success");
+            expect(toast).not.toHaveBeenCalledWith(expect.any(String), "error");
+        });
+
+        test.each([true, false])(
+            "cancellation releases restore waiters without a loader event (queued: %s)",
+            async queued => {
+                const unsubscribe = jest.fn();
+                const checkCleanup = watchRestoreListeners();
+                const toast = jest.spyOn(gitDropdown, "_showToast");
+                mockActivity.blocks.isLoading = () => queued;
+                mockActivity.blocks.runAfterLoad = jest.fn(() => unsubscribe);
+                mockActivity.blocks.cancelLoad = jest.fn();
+                mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(88);
+                const restoring = gitDropdown._restoreCommit({ sha: "cancelled", projectData: [] });
+                gitDropdown.cancelPendingRestore();
+                if (queued) {
+                    expect(mockActivity.blocks.cancelLoad).not.toHaveBeenCalled();
+                    expect(unsubscribe).toHaveBeenCalledTimes(1);
+                    expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+                } else {
+                    expect(mockActivity.blocks.cancelLoad).toHaveBeenCalledWith(88);
+                    checkCleanup();
+                }
+                await restoring;
+                expect(toast).not.toHaveBeenCalledWith(expect.any(String), "success");
+                expect(toast).not.toHaveBeenCalledWith(expect.any(String), "error");
+                expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+            }
+        );
+
+        test("does not let a waiting restore replace the workspace after switching or clearing repo state", async () => {
+            localStorage.setItem("mbGitRepoName", "old-repo");
+            let loading = true;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "stale-repo-sha",
+                message: "Old Repo",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            gitDropdown._applyGitState("new-repo", "k2", "New Repo");
+            gitDropdown._applyGitState("old-repo", "k1", "Old Repo");
+            loading = false;
+            waitingCallbacks[0]();
+            await restoring;
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+        });
+
+        test("cancels a waiting restore even when planet.getCurrentGitRepoData already reflects the new repo before _applyGitState", async () => {
+            let liveRepoData = { projectId: "p1", repoName: "old-repo" };
+            mockActivity.planet = { getCurrentGitRepoData: jest.fn(() => liveRepoData) };
+            localStorage.setItem("mbGitRepoName", "old-repo");
+            let loading = true;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "stale-live-repo-sha",
+                message: "Old Repo",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            liveRepoData = { projectId: "p1", repoName: "new-repo" };
+            gitDropdown._applyGitState("new-repo", "k2", "New Repo");
+            liveRepoData = { projectId: "p1", repoName: "old-repo" };
+            gitDropdown._applyGitState("old-repo", "k1", "Old Repo");
+            loading = false;
+            waitingCallbacks[0]();
+            await restoring;
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+        });
+
+        test("cancels a waiting restore when cancelPendingRestore is called even with same slot and repo", async () => {
+            const liveRepoData = { projectId: "p1", repoName: "same-repo" };
+            mockActivity.planet = { getCurrentGitRepoData: jest.fn(() => liveRepoData) };
+            localStorage.setItem("mbGitRepoName", "same-repo");
+            let loading = true;
+            const waitingCallbacks = [];
+            mockActivity.blocks.isLoading = jest.fn(() => loading);
+            mockActivity.blocks.runAfterLoad = jest.fn(onDone => {
+                waitingCallbacks.push(onDone);
+            });
+
+            const restoring = gitDropdown._restoreCommit({
+                sha: "stale-same-slot-sha",
+                message: "Old Selection",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+
+            await Promise.resolve();
+            gitDropdown.cancelPendingRestore();
+            loading = false;
+            waitingCallbacks[0]();
+            await restoring;
+
+            expect(mockActivity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentSha")).toBeNull();
+        });
+
         test("_restoreCommit loads project blocks into workspace", async () => {
             const projectData = [[0, "start", 0, 0, [null, null]]];
 
@@ -1117,6 +1562,146 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 expect.objectContaining({ type: "MB_OFFLINE_COMMIT", projectId: "guitar" }),
                 "*"
             );
+        });
+
+        test("reports a dispatched failure while a newer restore is fetching", async () => {
+            useProject(guitar);
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            let respond;
+            global.fetch.mockReturnValueOnce(
+                new Promise(resolve => {
+                    respond = resolve;
+                })
+            );
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(41);
+            const first = gitDropdown._restoreCommit({ sha: "first", projectData: [] });
+            const second = gitDropdown._restoreCommit("second", "Second");
+            global.pubsub.emit("loadFinalizationFailed", { token: 41, error: new Error("failed") });
+            await first;
+            expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBeNull();
+            respond({ ok: true, json: async () => [] });
+            await second;
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBe("second");
+        });
+
+        test("ignores a completion after the live repository changes in the same project", async () => {
+            useProject(guitar);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(43);
+            const restoring = gitDropdown._restoreCommit({ sha: "old", projectData: [] });
+            useProject({ ...guitar, repoName: "replacement" });
+            global.pubsub.emit("finishedLoading", { token: 43 });
+            await restoring;
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBeNull();
+        });
+
+        test("keeps a loading draft when its offline repository is confirmed", async () => {
+            useProject(guitar);
+            localStorage.setItem("mbGitRepoName", guitar.repoName);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(91);
+            mockActivity.blocks.cancelLoad = jest.fn();
+            const restoring = gitDropdown._restoreCommit({ draftId: "draft", projectData: [] });
+            useProject({ ...guitar, repoName: "confirmed" });
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: {
+                        type: "MB_GIT_STATE",
+                        projectId: guitar.projectId,
+                        confirmedFrom: guitar.repoName,
+                        repoName: "confirmed"
+                    },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            global.pubsub.emit("finishedLoading", { token: 91 });
+            await restoring;
+            expect(mockActivity.blocks.cancelLoad).not.toHaveBeenCalled();
+            expect(localStorage.getItem("mbGitCurrentDraftId:guitar")).toBe("draft");
+        });
+
+        test("a throwing successor cannot prevent New Project clearing git state", async () => {
+            localStorage.setItem("mbGitRepoName", "old");
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(90);
+            mockActivity.blocks.cancelLoad = jest.fn(() => {
+                throw new Error("queued load");
+            });
+            const restore = gitDropdown._restoreCommit({ sha: "old", projectData: [] });
+            gitDropdown.clearForNewProject();
+            await restore;
+            expect(mockActivity.blocks.cancelLoad).toHaveBeenCalledWith(90);
+            expect(localStorage.getItem("mbGitRepoName")).toBeNull();
+        });
+
+        test("ignores another project's rename during a restore", async () => {
+            useProject(guitar);
+            localStorage.setItem("mbGitRepoName", guitar.repoName);
+            localStorage.setItem("mbGitCurrentProjectId", guitar.projectId);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(42);
+            const restoring = gitDropdown._restoreCommit({ sha: "riff", projectData: [] });
+            window.dispatchEvent(
+                new MessageEvent("message", {
+                    data: { type: "MB_GIT_STATE", projectId: "other", repoName: "renamed" },
+                    origin: window.location.origin,
+                    source: mockIframe.contentWindow
+                })
+            );
+            global.pubsub.emit("finishedLoading", { token: 42 });
+            await restoring;
+            expect(localStorage.getItem("mbGitRepoName")).toBe(guitar.repoName);
+            expect(localStorage.getItem("mbGitCurrentProjectId")).toBe(guitar.projectId);
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBe("riff");
+        });
+
+        test("ignores a late fetch failure after a newer restore succeeds", async () => {
+            useProject(guitar);
+            jest.spyOn(gitDropdown, "_isOffline").mockReturnValue(false);
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            let failFetch;
+            global.fetch.mockImplementationOnce(
+                () =>
+                    new Promise((resolve, reject) => {
+                        failFetch = reject;
+                    })
+            );
+            const older = gitDropdown._restoreCommit("old", "Old");
+            await gitDropdown._restoreCommit({ sha: "new", message: "New", projectData: [] });
+            failFetch(new Error("offline"));
+            await older;
+
+            expect(toast).toHaveBeenLastCalledWith(expect.stringContaining("New"), "success");
+            expect(localStorage.getItem("mbGitCurrentSha:guitar")).toBe("new");
+        });
+
+        test("does not show a load error in a different project", async () => {
+            useProject(guitar);
+            const toast = jest.spyOn(gitDropdown, "_showToast").mockImplementation(() => {});
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(9);
+            const restoring = gitDropdown._restoreCommit({ sha: "old", projectData: [] });
+            useProject(copy);
+            global.pubsub.emit("loadFailed", { token: 9, error: new Error("failed") });
+            await restoring;
+
+            expect(toast).not.toHaveBeenCalledWith(expect.any(String), "error");
+        });
+
+        test("does not apply a pending restore to a different project", async () => {
+            useProject(guitar);
+            mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(9);
+            const restoring = gitDropdown._restoreCommit({
+                sha: "riff-sha",
+                message: "Riff",
+                projectData: [[0, "start", 0, 0, [null, null, null]]]
+            });
+            useProject(copy);
+            localStorage.setItem("mbGitLastSavedHash:copy", "original");
+            global.pubsub.emit("finishedLoading", { token: 9 });
+            await restoring;
+
+            expect(localStorage.getItem("mbGitCurrentSha:" + copy.projectId)).toBeNull();
+            expect(localStorage.getItem("mbGitLastSavedHash:copy")).toBe("original");
         });
 
         test("keeps the Time Travel position of each project", async () => {
