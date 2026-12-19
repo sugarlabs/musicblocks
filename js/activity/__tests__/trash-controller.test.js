@@ -45,6 +45,7 @@ function makeActivity() {
     const blockList = {};
 
     const activity = {
+        turtleBlocksScale: 2,
         blocks: {
             trashStacks: [],
             trashPreviews: {},
@@ -241,7 +242,7 @@ describe("TrashController.restoreTrashById", () => {
         controller.restoreTrashById("blk1");
 
         expect(block.regenerateArtwork).toHaveBeenCalledWith(false);
-        expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40);
+        expect(block.container.cache).toHaveBeenCalledWith(0, 0, 40, 40, 2);
     });
 
     test("restores the primary and companion turtle for a trashed start block", () => {

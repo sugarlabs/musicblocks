@@ -2702,7 +2702,8 @@ describe("RhythmRuler _getDrumName safety and _saveMachine coverage", () => {
             rhythmRuler._left = 100;
             rhythmRuler._top = 200;
             rhythmRuler.activity = {
-                canvas: { width: 1000, height: 800 }
+                canvas: { width: 1000, height: 800 },
+                turtleBlocksScale: 1
             };
 
             rhythmRuler._positionWheel();

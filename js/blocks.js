@@ -8059,8 +8059,10 @@ class Blocks {
                         if (
                             blkData[2] < 0 ||
                             blkData[3] < 0 ||
-                            blkData[2] > this.activity.canvas.width ||
-                            blkData[3] > this.activity.canvas.height
+                            blkData[2] >
+                                this.activity.canvas.width / this.activity.turtleBlocksScale ||
+                            blkData[3] >
+                                this.activity.canvas.height / this.activity.turtleBlocksScale
                         ) {
                             this.activity.setHomeContainers(true);
                         }
@@ -8505,7 +8507,13 @@ class Blocks {
 
                     // Re-cache if it was cached (though sendStackToTrash will uncache it anyway)
                     if (wasCached) {
-                        block.container.cache(0, 0, block.width, block.height);
+                        block.container.cache(
+                            0,
+                            0,
+                            block.width,
+                            block.height,
+                            activity.turtleBlocksScale
+                        );
                     }
 
                     ctx.restore();

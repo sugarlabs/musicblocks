@@ -136,6 +136,7 @@ function makeMockActivity() {
     return {
         stage: new global.createjs.Container(),
         canvas: { width: 1000 },
+        turtleBlocksScale: 1,
         msgText: null,
         errorMsgText: null,
         errorArtwork: {},
@@ -390,6 +391,7 @@ describe("AlertController and AlertRenderer architectural boundary integration",
         activity = {
             stage: new global.createjs.Container(),
             canvas: { width: 1000 },
+            turtleBlocksScale: 1,
             msgText: {},
             errorMsgText: { parent: { visible: false } },
             errorArtwork: {},

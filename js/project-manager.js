@@ -1305,7 +1305,7 @@ class ProjectManager {
             activity.turtles,
             320,
             240,
-            320 / activity.canvas.width
+            (320 * activity.turtleBlocksScale) / activity.canvas.width
         );
 
         img.onload = () => {

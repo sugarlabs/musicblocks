@@ -2164,10 +2164,13 @@ describe("Block Foundation", () => {
             const callback = jest.fn();
             const args = ["arg1", "arg2"];
 
+            block.activity.turtleBlocksScale = 2;
+
             await block._createCache(callback, args);
 
             expect(block.bounds).toEqual(mockBounds);
-            expect(block.container.cache).toHaveBeenCalledWith(10, 20, 200, 100);
+            // Cached at canvas resolution (devicePixelRatio) so text stays sharp.
+            expect(block.container.cache).toHaveBeenCalledWith(10, 20, 200, 100, 2);
             expect(callback).toHaveBeenCalledWith(block, args);
         });
 
@@ -2255,6 +2258,7 @@ describe("Block Foundation", () => {
             mockBlocks._updateViewportCulling = jest.fn();
 
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.blocksContainer = { y: 0 };
             block.activity.scrollBlockContainer = false;
             block.activity.trashcan = {
@@ -2326,6 +2330,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.trashcan = {
                 hide: jest.fn(),
                 isVisible: true,
@@ -2359,6 +2364,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.trashcan = {
                 hide: jest.fn(),
                 overTrashcan: jest.fn().mockReturnValue(false)
@@ -2394,6 +2400,7 @@ describe("Block Foundation", () => {
             block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
             block.activity.logo.runningLilypond = false;
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.textMsg = jest.fn();
             block.activity.trashcan = {
                 hide: jest.fn(),
@@ -2417,6 +2424,7 @@ describe("Block Foundation", () => {
                 block.hasValueDrivenLabel = jest.fn().mockReturnValue(false);
                 block.activity.logo.runningLilypond = false;
                 block.activity.getStageScale = jest.fn().mockReturnValue(1);
+                block.activity.turtleBlocksScale = 1;
                 block.activity.textMsg = jest.fn();
                 block.activity.trashcan = {
                     hide: jest.fn(),
@@ -3348,9 +3356,10 @@ describe("Block Foundation", () => {
             );
         });
 
-        it("activate scales click coordinates using getStageScale", () => {
+        it("activate scales click coordinates to canvas pixels", () => {
             block.activity = {
-                getStageScale: jest.fn().mockReturnValue(2)
+                getStageScale: jest.fn().mockReturnValue(1),
+                turtleBlocksScale: 2
             };
             block.activate();
             expect(block.container.dispatchEvent).toHaveBeenCalledWith(
@@ -4796,6 +4805,7 @@ describe("Block Foundation", () => {
             mockBlocks._updateViewportCulling = jest.fn();
 
             block.activity.getStageScale = jest.fn().mockReturnValue(1);
+            block.activity.turtleBlocksScale = 1;
             block.activity.blocksContainer = { x: 0, y: 0, children: [] };
             block.activity.trashcan = {
                 show: jest.fn(),

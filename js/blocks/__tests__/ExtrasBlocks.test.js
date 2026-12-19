@@ -95,6 +95,7 @@ describe("ExtrasBlocks", () => {
     beforeEach(() => {
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {},
                 showBlocks: jest.fn(),
@@ -321,6 +322,7 @@ describe("ExtrasBlocks - additional branch coverage", () => {
     beforeEach(() => {
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {
                     blk1: { connections: [null, null], value: "hello", name: "text" },
@@ -479,6 +481,7 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         instances = {};
         activity = {
             canvas: { height: 300, width: 400 },
+            turtleBlocksScale: 1,
             blocks: {
                 blockList: {
                     blk1: { connections: [null, null], value: "hello", name: "text" },

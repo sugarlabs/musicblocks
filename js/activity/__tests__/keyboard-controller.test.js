@@ -79,6 +79,7 @@ const makeActivity = (overrides = {}) => ({
     inTempoWidget: false,
     scrollBlockContainer: false,
     turtleBlocksScale: 1,
+    getStageScale: () => 1,
     update: false,
     stageDirty: false,
     paste: { style: { visibility: "hidden" }, value: "", focus: jest.fn() },

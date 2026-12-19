@@ -123,7 +123,9 @@ const setupActivityRecorder = activityInstance => {
             }
 
             const toolbar = document.getElementById("toolbars");
-            const toolbarHeight = toolbar ? toolbar.offsetHeight : 0;
+            // The canvas has devicePixelRatio pixels per CSS pixel; crop in canvas pixels.
+            const pixelRatio = canvas.width / (canvas.clientWidth || canvas.width);
+            const toolbarHeight = (toolbar ? toolbar.offsetHeight : 0) * pixelRatio;
             const canvasWidth = canvas.width;
             const canvasHeight = canvas.height;
             const visibleHeight = canvasHeight - toolbarHeight;

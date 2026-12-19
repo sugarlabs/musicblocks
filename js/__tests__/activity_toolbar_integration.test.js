@@ -148,7 +148,7 @@ describe("Activity Toolbar Integration", () => {
     });
 
     test("keeps coordinate grids aligned with the turtle stage after resize", () => {
-        const canvas = { width: 0, height: 0 };
+        const canvas = { width: 0, height: 0, style: {} };
         const overlayCanvas = { width: 0, height: 0 };
         const makeBitmap = () => ({ x: 0, y: 0 });
         const gridNames = [

@@ -115,6 +115,7 @@ describe("SaveInterface", () => {
     beforeEach(() => {
         mockActivity = {
             beginnerMode: false,
+            turtleBlocksScale: 1,
             PlanetInterface: {
                 getCurrentProjectName: jest.fn(() => "My Project")
             }
@@ -1872,6 +1873,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1899,6 +1901,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };
@@ -1916,6 +1919,7 @@ describe("save artwork methods", () => {
                 download: mockDownload
             },
             canvas: { width: 500, height: 500 },
+            turtleBlocksScale: 1,
             logo: "mockLogo",
             turtles: "mockTurtles"
         };

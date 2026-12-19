@@ -158,6 +158,7 @@ const createDummyTurtle = () => ({
 });
 
 const dummyActivity = {
+    turtleBlocksScale: 1,
     errorMsg: jest.fn(),
     textMsg: jest.fn(),
     blocks: { blockList: {} }
