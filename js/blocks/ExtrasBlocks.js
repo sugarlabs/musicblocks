@@ -623,7 +623,7 @@ function setupExtrasBlocks(activity) {
                                     activity.textMsg(args[0].toString());
                                 }
                             }
-                        } else if (logo.runningLilypond) {
+                        } else if (logo.runningLilypond || logo.runningAbc || logo.runningMxml) {
                             if (tur.singer.inNoteBlock.length > 0) {
                                 logo.notation.notationMarkup(turtle, args[0].toString());
                             }

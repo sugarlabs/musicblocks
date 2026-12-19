@@ -81,7 +81,17 @@ global.getTextWidth = jest.fn().mockReturnValue(100);
 
 // Mock Block dependency (we just modularized it, but we can mock for isolation)
 global.Block = jest.fn();
-global.ProtoBlock = jest.fn();
+global.ProtoBlock = jest.fn().mockImplementation(name => ({
+    name,
+    defaults: [],
+    staticLabels: [],
+    dockTypes: [],
+    adjustWidthToLabel: jest.fn(),
+    oneArgBlock: jest.fn(),
+    twoArgBlock: jest.fn(),
+    parameterBlock: jest.fn(),
+    zeroArgBlock: jest.fn()
+}));
 
 // Use the real ConnectionValidator so dock connection behavior stays accurate.
 global.ConnectionValidator = require("../connection-validator");
@@ -789,6 +799,30 @@ describe("Viewport Culling", () => {
         expect(mockActivity.refreshCanvas).toHaveBeenCalled();
     });
 
+    it("should stop ticking the blocks container while hidden and restore on show", () => {
+        blocks.blockList = [];
+        blocks.hide();
+
+        expect(mockActivity.blocksContainer.visible).toBe(false);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(false);
+        expect(blocks.visible).toBe(false);
+
+        blocks.show();
+
+        expect(mockActivity.blocksContainer.visible).toBe(true);
+        expect(mockActivity.blocksContainer.tickChildren).toBe(true);
+        expect(blocks.visible).toBe(true);
+    });
+
+    it("should hide and show without a blocks container", () => {
+        blocks.blockList = [];
+        delete mockActivity.blocksContainer;
+
+        expect(() => blocks.hide()).not.toThrow();
+        expect(() => blocks.show()).not.toThrow();
+        expect(blocks.visible).toBe(true);
+    });
+
     it("should update culling during setBlockScale", async () => {
         blocks.blockList = [];
         await blocks.setBlockScale(0.8);
@@ -1302,6 +1336,35 @@ describe("Blocks Foundation", () => {
             expect(blocks.activity.storage).toBe(deps.storage);
             expect(typeof blocks.activity.refreshCanvas).toBe("function");
         });
+
+        it("reads activity.macroDict live, even when it is set or replaced after Blocks", () => {
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            expect(blocks.macroDict).toBeUndefined();
+
+            const loaded = { old: [] };
+            mockActivity.macroDict = loaded;
+            expect(blocks.macroDict).toBe(loaded);
+
+            const replaced = { other: [] };
+            mockActivity.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+        });
+
+        it("reads deps.macroDict live through Blocks and its activity shim", () => {
+            // turtles and tick make the constructor take this as explicit deps.
+            const deps = { storage: {}, turtles: {}, tick: jest.fn(), macroDict: { old: [] } };
+            const blocks = new Blocks(deps);
+            expect(blocks.deps).toBe(deps);
+            expect(blocks.activity).not.toBe(deps);
+            expect(blocks.macroDict).toBe(deps.macroDict);
+            expect(blocks.activity.macroDict).toBe(deps.macroDict);
+
+            const replaced = { other: [] };
+            deps.macroDict = replaced;
+            expect(blocks.macroDict).toBe(replaced);
+            expect(blocks.activity.macroDict).toBe(replaced);
+        });
     });
 
     describe("Basic State Management", () => {
@@ -1412,7 +1475,7 @@ describe("Blocks Foundation", () => {
 
             // Let undo and redo dock through the real drag controller
             const dockForReal = () => {
-                blocks.blockMoved = blk => blocks.blockDragController.blockMoved(blk);
+                blocks.blockMoved = (...args) => blocks.blockDragController.blockMoved(...args);
                 blocks._getNearbyBlocks = () => blocks.blockList.map((_b, i) => i);
                 blocks.activity.turtles = { running: () => false };
             };
@@ -1461,7 +1524,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[4].connections[1]).toBeNull();
                 expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 140);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 0,
+                    connectionIndex: 1
+                });
             });
 
             it("resizes the clamp a stack left only once the stack is docked again", async () => {
@@ -1527,7 +1593,10 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[0].connections).toEqual([null, 1]);
                 expect(blocks.blockList[1].connections[0]).toBe(0);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(3, 100, 220);
-                expect(blocks.blockMoved).toHaveBeenCalledWith(3);
+                expect(blocks.blockMoved).toHaveBeenCalledWith(3, false, {
+                    targetBlock: 2,
+                    connectionIndex: 1
+                });
             });
 
             it.each([
@@ -1621,6 +1690,36 @@ describe("Blocks Foundation", () => {
                 expect(blocks.blockList[2].connections[1]).toBe(1);
                 expect(blocks.blockList[1].connections[0]).toBe(2);
                 expect(blocks.moveBlock).toHaveBeenCalledWith(1, 400, 140);
+            });
+
+            it("redocks onto the recorded dock, not the first one, when two docks overlap", async () => {
+                // Hosts 0 and 1 have their connection at the same spot; the block went into 1.
+                blocks.blockList = [
+                    flow(400, 100, [null, null]),
+                    flow(400, 100, [null, 2]),
+                    flow(400, 140, [1, null])
+                ];
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 2,
+                    oldX: 100,
+                    oldY: 300,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: null, slot: null },
+                    bottom: 2,
+                    to: { parent: 1, slot: 1 }
+                });
+                dockForReal();
+
+                await blocks.undoAction();
+                expect(blocks.blockList[1].connections[1]).toBeNull();
+                expect(blocks.blockList[2].connections[0]).toBeNull();
+
+                await blocks.redoAction();
+                expect(blocks.blockList[1].connections[1]).toBe(2);
+                expect(blocks.blockList[2].connections[0]).toBe(1);
+                expect(blocks.blockList[0].connections[1]).toBeNull();
             });
 
             it("reconnects a stack restored by undoing its trash", async () => {
@@ -1755,9 +1854,10 @@ describe("Blocks Foundation", () => {
                 const chorus = { trash: false, value: "chorus", connections: [0] };
                 const verse = { trash: true, value: "verse", connections: [null] };
                 blocks.blockList = [host, chorus, verse];
-                const proto = { name: "nameddo", staticLabels: ["chorus"] };
-                const palette = { protoList: [proto], remove: jest.fn() };
-                blocks.activity.palettes = { dict: { action: palette }, updatePalettes: jest.fn() };
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
                 blocks.activity._restoreTrashById = jest.fn(blk => {
                     blocks.blockList[blk].trash = false;
                 });
@@ -1785,8 +1885,60 @@ describe("Blocks Foundation", () => {
                 expect(blocks.renameNameddos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.renameDos).toHaveBeenCalledWith("chorus", "verse");
                 expect(blocks.newNameddoBlock).toHaveBeenCalledWith("verse", false, false);
-                expect(palette.remove).toHaveBeenCalledWith(proto, "chorus");
+                expect(blocks.activity.palettes.removeActionPrototype).toHaveBeenCalledWith(
+                    "chorus"
+                );
                 expect(blocks.protoBlockDict["myDo_chorus"]).toBeUndefined();
+            });
+
+            it("removes the palette entry of an action named by a number on undo", async () => {
+                const host = {
+                    ...shape(),
+                    name: "action",
+                    trash: false,
+                    container: { x: 0, y: 0 },
+                    docks: [
+                        [0, 0, "unavailable"],
+                        [20, 0, "anyin"]
+                    ],
+                    connections: [null, 1, null, null]
+                };
+                const seven = { trash: false, value: 7, connections: [0] };
+                const verse = { trash: true, value: "verse", connections: [null] };
+                blocks.blockList = [host, seven, verse];
+                blocks.activity.palettes = {
+                    updatePalettes: jest.fn(),
+                    removeActionPrototype: jest.fn()
+                };
+                blocks.activity._restoreTrashById = jest.fn(blk => {
+                    blocks.blockList[blk].trash = false;
+                });
+                blocks.protoBlockDict["myDo_7"] = {};
+                blocks.actionMetadata = jest.fn(() => ({ hasReturn: false, hasArgs: false }));
+                blocks.newNameddoBlock = jest.fn();
+                blocks.renameNameddos = jest.fn();
+                blocks.renameDos = jest.fn();
+                blocks.actionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 300,
+                    oldY: 50,
+                    newX: 20,
+                    newY: 0,
+                    from: { parent: null, slot: null },
+                    bottom: null,
+                    displaced: 2,
+                    to: { parent: 0, slot: 1 }
+                });
+
+                await blocks.undoAction();
+
+                const { removeActionPrototype } = blocks.activity.palettes;
+                expect(removeActionPrototype).toHaveBeenCalledWith(7);
+                expect(removeActionPrototype.mock.invocationCallOrder[0]).toBeLessThan(
+                    blocks.newNameddoBlock.mock.invocationCallOrder[0]
+                );
+                expect(blocks.protoBlockDict["myDo_7"]).toBeUndefined();
             });
         });
 
@@ -2309,6 +2461,94 @@ describe("Blocks Foundation", () => {
             ]);
         });
 
+        describe("Phrase Maker and Rhythm Ruler cells", () => {
+            const makeBlock = (name, connections, extra) => ({
+                name,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(false),
+                ...extra
+            });
+            const matrixStack = extra => [
+                makeBlock("start", [null, 1, null]),
+                makeBlock("matrix", [0, 2, null], extra),
+                makeBlock("pitch", [1, null, null, 3]),
+                makeBlock("rhythm2", [2, null, null, null])
+            ];
+
+            beforeEach(() => {
+                mockActivity.blocksContainer.x = 0;
+                mockActivity.blocksContainer.y = 0;
+            });
+
+            it("copies the Phrase Maker cells, moving the block ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({
+                    matrixCells: [
+                        [2, [3, 0], 0],
+                        // The second pass of a pitch block inside a repeat.
+                        [1000002, [3, 0], 1],
+                        // A pitch block outside the copy.
+                        [9, [3, 0], 0],
+                        // A rhythm block outside the copy.
+                        [2, [9, 0], 0]
+                    ]
+                });
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    {
+                        matrixCells: [
+                            [1, [2, 0], 0],
+                            [1000001, [2, 0], 1]
+                        ]
+                    }
+                ]);
+            });
+
+            it("copies the Phrase Maker cells clicked in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [[2, [3, 0], 1]] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "matrix",
+                    { matrixCells: [[1, [2, 0], 1]] }
+                ]);
+            });
+
+            it("copies no cells when every cell was cleared in this session", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = matrixStack({ matrixCells: [[2, [3, 0], 0]] });
+                mockActivity.logo.phraseMaker = { _blockMap: { 1: [] } };
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual(["matrix", { matrixCells: [] }]);
+            });
+
+            it("copies the Rhythm Ruler edits, moving the drum ids like connections", () => {
+                const blocks = new Blocks(mockActivity);
+                blocks.blockList = [
+                    makeBlock("start", [null, 1, null]),
+                    makeBlock("rhythmruler2", [0, 2, null], {
+                        rulerHistory: [
+                            [[2, [0, 3]], 2],
+                            // A drum outside the copy.
+                            [[4], 9]
+                        ]
+                    }),
+                    makeBlock("setdrum", [1, null, null, null])
+                ];
+                blocks.selectedStack = 1;
+
+                expect(blocks._copyBlocksToObj()[0][1]).toEqual([
+                    "rhythmruler2",
+                    { rulerHistory: [[[2, [0, 3]], 1]] }
+                ]);
+            });
+        });
+
         describe("sound and image data", () => {
             const sound = "data:audio/wav;base64,UklGRg==";
             const image = "data:image/png;base64,iVBORw0KGgo=";
@@ -2479,6 +2719,43 @@ describe("Blocks Foundation", () => {
                     global._ = origTranslate;
                 }
             });
+        });
+
+        it("saves a stack to My Blocks when macroDict is set up after Blocks", () => {
+            // At startup Blocks is built before doPluginsAndPaletteCols()
+            // creates activity.macroDict and the saved macros are loaded into it.
+            delete mockActivity.macroDict;
+            const blocks = new Blocks(mockActivity);
+            const oldMacro = [[0, "forward", 0, 0, [null, null]]];
+            mockActivity.macroDict = { old: oldMacro };
+            mockActivity.storage.macros = JSON.stringify({ old: oldMacro });
+
+            global.prepareMacroExports = require("../utils/macro-utils").prepareMacroExports;
+            mockActivity.palettes.updatePalettes = jest.fn();
+            mockActivity.blocksContainer.x = 0;
+            mockActivity.blocksContainer.y = 0;
+            blocks.addToMyPalette = jest.fn();
+            const makeBlock = (name, value, connections, isValue) => ({
+                name,
+                value,
+                connections,
+                isValueBlock: jest.fn().mockReturnValue(isValue)
+            });
+            blocks.blockList = [
+                makeBlock("action", null, [null, 1, 2, null], false),
+                makeBlock("text", "chorus", [0], true),
+                makeBlock("forward", null, [0, null, null], false)
+            ];
+            blocks.selectedStack = 0;
+
+            expect(() => blocks.saveStack()).not.toThrow();
+
+            const saved = JSON.parse(mockActivity.storage.macros);
+            expect(Object.keys(saved).sort()).toEqual(["chorus", "old"]);
+            expect(saved.old).toEqual(oldMacro);
+            // My Blocks expands saved stacks from activity.macroDict.
+            expect(mockActivity.macroDict.chorus).toEqual(saved.chorus);
+            expect(blocks.addToMyPalette).toHaveBeenCalledWith("chorus");
         });
     });
 
@@ -2813,6 +3090,68 @@ describe("Blocks Foundation", () => {
             }
 
             expect(showPalette).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("Palette entries for boxes and actions named by a number", () => {
+        let blocks;
+
+        beforeEach(() => {
+            global.ProtoBlock.mockImplementation(function (name) {
+                this.name = name;
+                this.defaults = [];
+                this.staticLabels = [];
+                this.dockTypes = [];
+                this.adjustWidthToLabel = jest.fn();
+                this.oneArgBlock = jest.fn();
+                this.zeroArgBlock = jest.fn();
+                this.parameterBlock = jest.fn();
+            });
+            mockActivity.palettes = {
+                dict: { boxes: { add: jest.fn() }, action: { add: jest.fn() } },
+                updatePalettes: jest.fn()
+            };
+            blocks = new Blocks(mockActivity);
+        });
+
+        afterEach(() => {
+            global.ProtoBlock.mockReset();
+        });
+
+        it.each([4, 0])(
+            "labels store in and box blocks named %s with text and keeps the name as their value",
+            name => {
+                blocks.newStorein2Block(name);
+                blocks.newNamedboxBlock(name);
+
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].staticLabels).toEqual([
+                    String(name)
+                ]);
+                expect(blocks.protoBlockDict[`yourStorein2_${name}`].defaults).toEqual([name]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].staticLabels).toEqual([String(name)]);
+                expect(blocks.protoBlockDict[`myBox_${name}`].defaults).toEqual([name]);
+            }
+        );
+
+        it.each([null, undefined])("adds no store in or box block for a %s name", name => {
+            blocks.newStorein2Block(name);
+            blocks.newNamedboxBlock(name);
+
+            expect(blocks.protoBlockDict[`yourStorein2_${name}`]).toBeUndefined();
+            expect(blocks.protoBlockDict[`myBox_${name}`]).toBeUndefined();
+            expect(mockActivity.palettes.dict.boxes.add).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            [false, false, "myDo_7"],
+            [true, false, "myCalc_7"],
+            [false, true, "myDoArg_7"],
+            [true, true, "myCalcArg_7"]
+        ])("labels the action block with text (return %s, args %s)", (hasReturn, hasArgs, key) => {
+            expect(blocks.newNameddoBlock(7, hasReturn, hasArgs)).toBe(true);
+
+            expect(blocks.protoBlockDict[key].staticLabels).toEqual(["7"]);
+            expect(blocks.protoBlockDict[key].defaults).toEqual([7]);
         });
     });
 
@@ -4832,7 +5171,8 @@ describe("Blocks Foundation", () => {
                     connections: conns || [],
                     container: { x: 0, y: 0 },
                     privateData: null,
-                    unknownBlock: null
+                    unknownBlock: null,
+                    regenerateArtwork: jest.fn()
                 });
                 if (typeof post === "function") {
                     post(arg !== undefined ? arg : b.blockList.length - 1);
@@ -4980,6 +5320,293 @@ describe("Blocks Foundation", () => {
                 "Cannot load project: malformed block structure detected."
             );
             expect(blocks.blockList.length).toBe(0);
+        });
+
+        it("registers boxes palette entries and refreshes boxes palette for storein2 and namedbox", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, [
+                "start",
+                "storein2",
+                "namedbox",
+                "storein",
+                "text"
+            ]);
+            const blockObjs = [
+                [0, "start", 0, 0, [null, 1, null]],
+                [1, ["storein2", { value: "tonic" }], 0, 0, [0, 2, null]],
+                [2, ["namedbox", { value: "score" }], 0, 0, [1]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("tonic");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("tonic");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("score");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("score");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("skips built-in box names when loading storein2 and namedbox blocks", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            const blockObjs = [
+                [0, ["storein2", { value: "box1" }], 0, 0, [null, 1, null]],
+                [1, ["namedbox", { value: "box2" }], 0, 0, [0]],
+                [2, ["namedbox", { value: "box" }], 0, 0, [null]]
+            ];
+
+            blocks.loadNewBlocks(blockObjs);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("restores missing namedbox and storein2 palette entries during cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: "raga", trash: false, connections: [null] },
+                {
+                    name: "storein2",
+                    privateData: "saMode",
+                    trash: false,
+                    connections: [null, null, null]
+                },
+                { name: "namedbox", privateData: "ignoredTrash", trash: true, connections: [null] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("raga");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("raga");
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("saMode");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("saMode");
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalledWith("ignoredTrash");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("populates protoBlockDict and adds storein2/namedbox entries to boxes palette", () => {
+            const activity = makeActivity();
+            const boxesPalette = { add: jest.fn() };
+            activity.palettes.dict.boxes = boxesPalette;
+            const blocks = new Blocks(activity);
+            blocks.blockList = [];
+            blocks.protoBlockDict = {};
+            for (const name of ["storein2", "namedbox"]) {
+                blocks.protoBlockDict[name] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, ["storein2", { value: "raga" }], 0, 0, [null, null, null]],
+                [1, ["namedbox", { value: "shruti" }], 0, 0, [null]]
+            ]);
+
+            expect(blocks.protoBlockDict["yourStorein2_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["yourStorein2_shruti"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_shruti"]).toBeDefined();
+            expect(boxesPalette.add).toHaveBeenCalledTimes(4);
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("ignores undefined or non-string privateData on storein2/namedbox in cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: undefined, trash: false, connections: [null] },
+                {
+                    name: "storein2",
+                    privateData: null,
+                    trash: false,
+                    connections: [null, null, null]
+                },
+                { name: "namedbox", privateData: "", trash: false, connections: [null] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("restores missing palette entries when workspace block already shares the name", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["namedbox"]);
+            blocks.blockList = [
+                { name: "namedbox", privateData: "melody", trash: false, connections: [null] }
+            ];
+
+            blocks.loadNewBlocks([[0, ["namedbox", { value: "melody" }], 0, 0, [null]]]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("melody");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("melody");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("ignores bare storein2 and namedbox type strings without metadata arrays", () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein2", "namedbox"]);
+
+            blocks.loadNewBlocks([
+                [0, "storein2", 0, 0, [null, null, null]],
+                [1, "namedbox", 0, 0, [null]]
+            ]);
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("registers numeric box names for storein in loadNewBlocks and cleanupAfterLoad", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein", "number"]);
+            blocks.updateBlockText = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, "storein", 0, 0, [null, 1, null]],
+                [1, ["number", { value: 1 }], 0, 0, [0]]
+            ]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("1");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("1");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+            blocks.newStorein2Block.mockClear();
+            blocks.newNamedboxBlock.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks.blockList = [
+                { name: "storein", trash: false, connections: [null, 1, null] },
+                { name: "number", value: 2, trash: false, connections: [0] }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("2");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("2");
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+        });
+
+        it("accepts finite 0 and rejects non-finite numbers and live object-wrapped names", async () => {
+            const activity = makeActivity();
+            const blocks = makeBlocks(activity, ["storein", "number", "text", "namedbox"]);
+            blocks.updateBlockText = jest.fn();
+            blocks.newStorein2Block = jest.fn(name => {
+                blocks.protoBlockDict[`yourStorein2_${name}`] = {};
+            });
+            blocks.newNamedboxBlock = jest.fn(name => {
+                blocks.protoBlockDict[`myBox_${name}`] = {};
+            });
+
+            blocks.loadNewBlocks([
+                [0, "storein", 0, 0, [null, 1, null]],
+                [1, ["number", { value: 0 }], 0, 0, [0]],
+                [2, "storein", 0, 0, [null, 3, null]],
+                [3, ["number", { value: NaN }], 0, 0, [2]],
+                [4, "storein", 0, 0, [null, 5, null]],
+                [5, ["number", { value: Infinity }], 0, 0, [4]],
+                [6, "storein", 0, 0, [null, 7, null]],
+                [7, ["number", { value: -Infinity }], 0, 0, [6]],
+                [8, ["namedbox", NaN], 0, 0, [null]],
+                [9, ["namedbox", Infinity], 0, 0, [null]],
+                [10, ["namedbox", -Infinity], 0, 0, [null]]
+            ]);
+
+            expect(blocks.newStorein2Block).toHaveBeenCalledTimes(1);
+            expect(blocks.newStorein2Block).toHaveBeenCalledWith("0");
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledTimes(1);
+            expect(blocks.newNamedboxBlock).toHaveBeenCalledWith("0");
+
+            blocks.newStorein2Block.mockClear();
+            blocks.newNamedboxBlock.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks.blockList = [
+                { name: "storein", trash: false, connections: [null, 1, null] },
+                { name: "number", value: NaN, trash: false, connections: [0] },
+                { name: "storein", trash: false, connections: [null, 3, null] },
+                { name: "number", value: Infinity, trash: false, connections: [2] },
+                { name: "storein", trash: false, connections: [null, 5, null] },
+                { name: "number", value: -Infinity, trash: false, connections: [4] },
+                { name: "storein", trash: false, connections: [null, 7, null] },
+                { name: "text", value: { value: "raga" }, trash: false, connections: [6] },
+                {
+                    name: "namedbox",
+                    privateData: { value: "tempo" },
+                    trash: false,
+                    connections: [null]
+                }
+            ];
+            blocks._loadCounter = 0;
+
+            await blocks.cleanupAfterLoad();
+
+            expect(blocks.newStorein2Block).not.toHaveBeenCalled();
+            expect(blocks.newNamedboxBlock).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
+        });
+
+        it("preserves existing half-registered prototypes and avoids duplicate palette additions", () => {
+            const activity = makeActivity();
+            const boxesPalette = { add: jest.fn() };
+            activity.palettes.dict.boxes = boxesPalette;
+            const blocks = new Blocks(activity);
+            blocks.blockList = [];
+            const existingStorein2 = { name: "storein2", sentinel: "keep-storein2" };
+            const existingNamedbox = { name: "namedbox", sentinel: "keep-namedbox" };
+            blocks.protoBlockDict = {
+                yourStorein2_raga: existingStorein2,
+                myBox_tempo: existingNamedbox
+            };
+            for (const name of ["storein2", "namedbox"]) {
+                blocks.protoBlockDict[name] = {
+                    hasCapability: () => false,
+                    dockTypes: ["in", "out"],
+                    style: "flow"
+                };
+            }
+            blocks.setActionProtoVisibility = jest.fn();
+            blocks._findDrumURLs = jest.fn();
+            blocks.updateBlockPositions = jest.fn();
+            blocks._rebuildSpatialGrid = jest.fn();
+            blocks._cleanupStacks = jest.fn();
+            blocks._updateSpatialGrid = jest.fn();
+            blocks._makeNewBlockWithConnections = jest.fn();
+
+            blocks.loadNewBlocks([
+                [0, ["namedbox", { value: "raga" }], 0, 0, [null]],
+                [1, ["storein2", { value: "tempo" }], 0, 0, [null, null, null]]
+            ]);
+
+            expect(blocks.protoBlockDict["yourStorein2_raga"]).toBe(existingStorein2);
+            expect(blocks.protoBlockDict["myBox_raga"]).toBeDefined();
+            expect(blocks.protoBlockDict["myBox_tempo"]).toBe(existingNamedbox);
+            expect(blocks.protoBlockDict["yourStorein2_tempo"]).toBeDefined();
+            expect(boxesPalette.add).toHaveBeenCalledTimes(2);
+            expect(activity.palettes.updatePalettes).toHaveBeenCalledWith("boxes");
+
+            boxesPalette.add.mockClear();
+            activity.palettes.updatePalettes.mockClear();
+            blocks._loadInProgress = false;
+            blocks.loadNewBlocks([[0, ["namedbox", { value: "raga" }], 0, 0, [null]]]);
+
+            expect(blocks._loadInProgress).toBe(true);
+            expect(boxesPalette.add).not.toHaveBeenCalled();
+            expect(activity.palettes.updatePalettes).not.toHaveBeenCalledWith("boxes");
         });
     });
 
@@ -5683,6 +6310,46 @@ describe("Blocks Foundation", () => {
             expect(blocks.isLoading()).toBe(false);
             expect(blocks._lastLoadFailed).toBe(false);
             expect(callback).not.toHaveBeenCalled();
+        });
+
+        it("runAfterLoad calls the failure callback when the load fails partway", async () => {
+            let callCount = 0;
+            const loadError = new Error("deferred chunk failure");
+
+            blocks._processOneBlock = jest.fn((b, blockObjs, blockOffset) => {
+                callCount++;
+
+                if (callCount === 21) {
+                    throw loadError;
+                }
+
+                blocks.blockList[blockOffset + b] = {
+                    connections: null,
+                    trash: false
+                };
+
+                setTimeout(() => blocks.cleanupAfterLoad(), 0);
+            });
+
+            const onWindowError = event => event.preventDefault();
+            window.addEventListener("error", onWindowError);
+
+            const onSuccess = jest.fn();
+            const onFailure = jest.fn();
+
+            try {
+                blocks.loadNewBlocks(makeBatch(25));
+
+                blocks.runAfterLoad(onSuccess, onFailure);
+
+                await new Promise(resolve => setTimeout(resolve, 50));
+            } finally {
+                window.removeEventListener("error", onWindowError);
+            }
+
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(onFailure).toHaveBeenCalledTimes(1);
+            expect(onFailure).toHaveBeenCalledWith(loadError);
         });
 
         it("runAfterLoad drops its callbacks when a load fails and a queued one then succeeds", async () => {
@@ -7466,6 +8133,84 @@ describe("Spatial grid indexing", () => {
 
             expect(cellsHolding(0)).toEqual(["0,0"]);
             expect(blocks._getNearbyBlocks(0, 0)).toEqual([0]);
+        });
+
+        it("trims trash history to the newest 100 stacks and disposes evicted stacks", () => {
+            const trimBlocks = new Blocks(mockActivity);
+
+            trimBlocks.trashStacks = Array.from({ length: 102 }, (_, index) => index);
+            trimBlocks.actionHistory = [
+                { type: "trash", blockId: 0 },
+                { type: "trash", blockId: 1 },
+                { type: "trash", blockId: 2 },
+                { type: "move", blockId: 0 },
+                { type: "move", blockId: 3, from: { parent: 1000 } },
+                { type: "value_change", blockId: "1001" },
+                { type: "move", blockId: 4 }
+            ];
+
+            trimBlocks.redoActionHistory = [
+                { type: "trash", blockId: "0" },
+                { type: "move", blockId: 5, displaced: 1 },
+                { type: "trash", blockId: 2 }
+            ];
+            trimBlocks.trashPreviews = {
+                0: "oldest-preview",
+                1: "second-oldest-preview",
+                2: "retained-preview"
+            };
+
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root, root + 1000];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toHaveLength(100);
+            expect(trimBlocks.trashStacks[0]).toBe(2);
+            expect(trimBlocks.trashStacks[99]).toBe(101);
+            expect(trimBlocks.actionHistory).toEqual([
+                { type: "trash", blockId: 2 },
+                { type: "move", blockId: 4 }
+            ]);
+
+            expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 2 }]);
+
+            expect(trimBlocks.trashPreviews[0]).toBeUndefined();
+            expect(trimBlocks.trashPreviews[1]).toBeUndefined();
+            expect(trimBlocks.trashPreviews[2]).toBe("retained-preview");
+
+            expect(trimBlocks.findDragGroup).toHaveBeenNthCalledWith(1, 0);
+            expect(trimBlocks.findDragGroup).toHaveBeenNthCalledWith(2, 1);
+
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(0);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1000);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1);
+            expect(trimBlocks.disposeBlock).toHaveBeenCalledWith(1001);
+        });
+
+        it("keeps retained trash history restorable after trimming", async () => {
+            const trimBlocks = new Blocks(mockActivity);
+
+            trimBlocks.trashStacks = Array.from({ length: 101 }, (_, index) => index);
+            trimBlocks.actionHistory = [{ type: "trash", blockId: 100 }];
+
+            trimBlocks.findDragGroup = jest.fn(root => {
+                trimBlocks.dragGroup = [root];
+            });
+            trimBlocks.disposeBlock = jest.fn();
+            trimBlocks.activity._restoreTrashById = jest.fn();
+
+            trimBlocks.trimTrashHistory();
+
+            expect(trimBlocks.trashStacks).toHaveLength(100);
+            expect(trimBlocks.trashStacks).toContain(100);
+
+            await trimBlocks.undoAction();
+
+            expect(trimBlocks.activity._restoreTrashById).toHaveBeenCalledWith(100);
+            expect(trimBlocks.redoActionHistory).toEqual([{ type: "trash", blockId: 100 }]);
         });
 
         it("empty-grid fallback also skips an undefined slot, not just a disposed (null) one", () => {

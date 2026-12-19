@@ -670,7 +670,7 @@ class Activity {
                             // the rest of the session. Report the frame and keep going.
                             frameErrored = true;
                             this.stageDirty = true;
-                            console.error("Music Blocks: render frame failed", err);
+                            ErrorHandler.capture(err, { operation: "renderFrame" });
                         }
 
                         // On error: always keep the loop alive (prevents canvas freeze).
@@ -2113,25 +2113,32 @@ class Activity {
             const dx = 0;
             const dy = this.cellSize * 3;
 
-            // Defer checkBounds during bulk block moves to avoid O(N²)
-            // overhead: each moveBlockRelative call triggers checkBounds()
-            // which scans all blocks, so N moves × N blocks = O(N²).
-            this.blocks._beginDeferCheckBounds();
+            // Snapshot active blocks before deleteActionBlock() can mark related
+            // top-level action-call blocks as trashed during this bulk operation.
+            const activeBlockIds = Object.keys(this.blocks.blockList).filter(blk => {
+                const block = this.blocks.blockList[blk];
+                return block && !block.trash;
+            });
 
-            for (const blk of Object.keys(this.blocks.blockList)) {
-                const myBlock = this.blocks.blockList[blk];
-                // Blocks already in the trash were recorded when they were trashed.
-                if (!myBlock || myBlock.trash) continue;
+            for (const blk of activeBlockIds) {
+                const block = this.blocks.blockList[blk];
 
-                // If this block is at the top of a stack, push it
-                // onto the trashStacks list.
-                if (this.blocks.blockList[blk].connections[0] === null) {
+                if (block.connections[0] === null) {
                     const preview = this.blocks.captureStackPreview(blk);
                     if (preview) {
                         this.blocks.trashPreviews[blk] = preview;
                     }
                     this.blocks.trashStacks.push(blk);
                 }
+            }
+
+            // Defer checkBounds during bulk block moves to avoid O(N²)
+            // overhead: each moveBlockRelative call triggers checkBounds()
+            // which scans all blocks, so N moves × N blocks = O(N²).
+            this.blocks._beginDeferCheckBounds();
+            for (const blk of activeBlockIds) {
+                const myBlock = this.blocks.blockList[blk];
+                if (!myBlock) continue;
 
                 if (
                     this.blocks.blockList[blk].name === "start" ||
@@ -2186,6 +2193,13 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.trimTrashHistory();
+
+            // A new or opened project starts with its blocks shown, even if
+            // the blocks were hidden when the old project was cleared.
+            if (this.blocks.visible === false) {
+                this._changeBlockVisibility();
+            }
 
             if (addStartBlock) {
                 this.blocks.loadNewBlocks(DATAOBJS);
@@ -2706,14 +2720,13 @@ class Activity {
                                 this.storage["SESSION_TIMESTAMP" + p] = timestamp.toString();
                             }
                         } catch (storageErr) {
-                            console.warn(
-                                "Failed to write session timestamp to localStorage:",
-                                storageErr
-                            );
+                            ErrorHandler.recoverable(storageErr, {
+                                operation: "saveSessionTimestamp"
+                            });
                         }
                     }
                 } catch (e) {
-                    console.error("Failed to save session to IndexedDB:", e);
+                    ErrorHandler.capture(e, { operation: "saveSession" });
                     throw e;
                 }
             }

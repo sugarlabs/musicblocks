@@ -524,6 +524,47 @@ describe("TemperamentUI module", () => {
             }
         );
 
+        test.each([0, 1])(
+            "switching tabs during preview on tab %i keeps the new form active",
+            from => {
+                document.getElementById("userEdit").remove();
+                TemperamentUI.edit(mockTW);
+                const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+                tabs[from].click();
+                const createWheel = TemperamentUI.createMainWheel;
+                const render = jest
+                    .spyOn(TemperamentUI, "createMainWheel")
+                    .mockImplementationOnce((...args) => {
+                        createWheel(...args);
+                        tabs[1 - from].click();
+                    });
+                try {
+                    document.getElementById("preview").click();
+                    expect(render).toHaveBeenCalledTimes(1);
+                } finally {
+                    render.mockRestore();
+                }
+                expect(document.querySelector("#userEdit #wheelDiv2")).toBeNull();
+                expect(mockTW.eqTempPitchNumber).toBeUndefined();
+                expect(mockTW.NEqTempPitchNumber).toBeUndefined();
+                expect(mockTW.checkTemperament).not.toHaveBeenCalled();
+                expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+                if (from === 0) {
+                    document.getElementById("ratioIn").value = "5";
+                    document.getElementById("ratioOut").value = "4";
+                } else {
+                    document.getElementById("divisions").value = "4";
+                }
+                document.getElementById("done_").click();
+                if (from === 0) {
+                    expect(mockTW.ratios).toEqual([1, 1.25, 1.5, 2]);
+                } else {
+                    expect(mockTW.ratios[2]).toBeCloseTo(Math.sqrt(2));
+                }
+                expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+            }
+        );
+
         test.each(["equalEdit", "ratioEdit"])(
             "%s recovers after losing its preview panel",
             edit => {
@@ -897,6 +938,68 @@ describe("TemperamentUI module", () => {
             );
             expect(mockTW.ratios).toEqual(ratios);
             expect(mockTW.pitchNumber).toBe(12);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+        test("performEqualEdit passes resulting total pitch count to overDivisionCap", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            const originalRatios = mockTW.ratios.slice();
+
+            runEqualEdit("0", "1", "47");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW.pitchNumber).toBe(12);
+            expect(mockTW.ratios).toEqual(originalRatios);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
+        });
+        test("performEqualEdit excludes trailing octave when pitchNumber includes it", () => {
+            useTwelveEdo();
+            mockTW.pitchNumber = 13;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
+
+        test("performEqualEdit preserves range math when ratios omit trailing octave", () => {
+            mockTW.ratios = Array.from({ length: 12 }, (_, i) => Math.pow(2, i / 12));
+            mockTW.frequencies = mockTW.ratios.map(r => (261.63 * r).toFixed(2));
+            mockTW.pitchNumber = 12;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 57);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(57);
+        });
+        test("arbitraryEdit then Equal 0 to 1 with 46 divisions allows 57 pitches", () => {
+            useTwelveEdo();
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+            TemperamentUI.arbitraryEdit(mockTW);
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.pitchNumber).toBe(13);
+
+            runEqualEdit("0", "1", "46");
+
+            expect(mockTW.activity.errorMsg).not.toHaveBeenCalled();
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.ratios).toHaveLength(58);
+        });
+
+        test("performEqualEdit does not treat a near-octave pitch as a trailing octave", () => {
+            mockTW.ratios = [1, 1.9999995];
+            mockTW.frequencies = [440, 879.99978];
+            mockTW.pitchNumber = 2;
+            mockTW.overDivisionCap = jest.fn((_activity, count) => count > 57);
+
+            runEqualEdit("0", "1", "57");
+
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW.pitchNumber).toBe(2);
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
     });

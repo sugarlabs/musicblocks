@@ -22,8 +22,9 @@
     pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp,
     getStepSizeDown, numberToPitch, pitchToNumber, rationalSum,
     temperamentHasRatios, isEquallyTempered, isNonEDO,
-   noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1, SOLFEGECONVERSIONTABLE,
-   getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
+   noteIsSolfege, getSolfege, SOLFEGENAMES1, SOLFEGECONVERSIONTABLE,
+   FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
+   EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
    noteToFrequency, getTemperament,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
    edoTranspositionCents,
@@ -37,9 +38,12 @@
         DEFAULTVOLUME, TARGETBPM, TONEBPM
     js/utils/musicutils.js
         frequencyToPitch, pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp, getStepSizeDown,
-        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1, NOTENAMES1,
+        numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
         getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents
+    js/utils/musicutils-constants.js
+        FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
+        EQUIVALENTNATURALS
     js/utils/musicutils-rhythm.js
         saveMeterState, restoreMeterState
     js/utils/utils.js
@@ -65,11 +69,47 @@ const getCachedPitchToFrequency = (pitch, octave, cents, keySignature, temperame
     return pitchToFrequencyCache.get(cacheKey);
 };
 
-const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed) => {
+// Save as Lilypond, ABC and MusicXML write a pitch as the project spells it,
+// E♯ rather than the F it plays.
+const writingNotation = logo => logo.runningLilypond || logo.runningAbc || logo.runningMxml;
+
+// A note name as a letter with ♯, ♭, 𝄪 or 𝄫, and the semitone it sounds at;
+// null for anything else, such as a rest.
+const spellNote = note => {
+    const match = /^(do|re|mi|fa|sol|la|ti|[A-G])([#♯b♭x𝄪𝄫]*)$/u.exec(String(note));
+    if (match === null) return null;
+
+    const letter = FIXEDSOLFEGE[match[1]] ?? match[1];
+    const alteration = Array.from(match[2]).reduce(
+        (sum, symbol) => sum + ACCIDENTAL_SEMITONE_MAP[symbol],
+        0
+    );
+    if (Math.abs(alteration) > 2) return null;
+
+    const accidental = alteration === 0 ? "" : SOLFATTRS[ACCIDENTALVALUES.indexOf(alteration)];
+    return [letter + accidental, NOTESTEP[letter] + alteration];
+};
+
+// Whether two spelled notes sound the same. With twelve notes to the octave E♯ plays as F;
+// in an EDO such as 19, or a custom temperament, they can be different pitches, so only the
+// same spelling matches.
+const soundTheSame = (a, octaveA, b, octaveB, twelveTone) =>
+    twelveTone
+        ? a[1] + SEMITONES * octaveA === b[1] + SEMITONES * octaveB
+        : a[0] === b[0] && octaveA === octaveB;
+
+const getNotationPitch = (note, octave, resolvedNote, resolvedOctave, transformed, twelveTone) => {
     if (transformed) return [resolvedNote, resolvedOctave];
 
-    const solfegeIndex = SOLFEGENAMES1.indexOf(note);
-    return [solfegeIndex === -1 ? note : NOTENAMES1[solfegeIndex], octave];
+    // The spelling is kept only where it sounds as the pitch that plays, so a name
+    // the key or Movable Do moves, such as sol in D major, is written as it plays.
+    const written = spellNote(note);
+    const played = spellNote(resolvedNote);
+    if (played === null) return [note, octave];
+    if (written !== null && soundTheSame(written, octave, played, resolvedOctave, twelveTone)) {
+        return [written[0], octave];
+    }
+    return [resolvedNote, resolvedOctave];
 };
 
 /**
@@ -88,6 +128,16 @@ const getOctaveInterval = activity => {
         ? temperament.pitchNumber
         : 12;
 };
+
+/**
+ * Whether the temperament has twelve notes to the octave with the usual names. A custom one
+ * can have twelve too, but it names and tunes each of them itself.
+ * @param {Object} activity - The activity object containing synth information.
+ * @returns {boolean}
+ */
+const isTwelveTone = activity =>
+    getOctaveInterval(activity) === SEMITONES &&
+    !isCustomTemperament(activity.logo?.synth?.inTemperament || "equal");
 
 /**
  * Resolves active audio effects (vibrato, distortion, tremolo, phaser, chorus)
@@ -356,6 +406,8 @@ class Singer {
         this.instrumentNames = [];
         this.inCrescendo = [];
         this.crescendoDelta = [];
+        // Running crescendo and set relative volume clamps, outermost first (see VolumeActions)
+        this.volumeClamps = [];
         this.crescendoInitialVolume = {
             DEFAULTVOICE: [typeof DEFAULTVOLUME !== "undefined" ? DEFAULTVOLUME : 50]
         };
@@ -1122,6 +1174,11 @@ class Singer {
                 }
             }
         }
+
+        // Every instrument is at the master level now, including ones not loaded yet.
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
     }
 
     /**
@@ -1162,6 +1219,9 @@ class Singer {
             }
         }
 
+        if (typeof logo.synth.clearRequestedVolumes === "function") {
+            logo.synth.clearRequestedVolumes();
+        }
         logo.synth.resetMasterVolume();
     }
 
@@ -1794,7 +1854,8 @@ class Singer {
 
                 if (tur.singer.drumStyle.length > 0) {
                     const drumname = last(tur.singer.drumStyle);
-                    tur.singer.pitchDrumTable[noteObj[0] + noteObj[1]] = drumname;
+                    tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj[0] + noteObj[1])] =
+                        drumname;
                 }
 
                 const notationPitch = getNotationPitch(
@@ -1802,7 +1863,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0 || ratio !== 1
+                    !writingNotation(activity.logo) || pitchTransform !== 0 || ratio !== 1,
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -1922,7 +1984,8 @@ class Singer {
                 activity.errorMsg,
                 activity.logo.synth.inTemperament
             );
-            tur.singer.pitchDrumTable[noteObj1[0] + noteObj1[1]] = drumname;
+            tur.singer.pitchDrumTable[normalizeNoteAccidentals(noteObj1[0] + noteObj1[1])] =
+                drumname;
         } else if (activity.logo.inPitchStaircase) {
             const frequency = getCachedPitchToFrequency(
                 note,
@@ -2030,7 +2093,8 @@ class Singer {
                     octave,
                     noteObj[0],
                     noteObj[1],
-                    !activity.logo.runningMxml || pitchTransform !== 0
+                    !writingNotation(activity.logo) || pitchTransform !== 0,
+                    isTwelveTone(activity)
                 );
                 tur.singer.notePitches[last(tur.singer.inNoteBlock)].push(notationPitch[0]);
                 tur.singer.noteOctaves[last(tur.singer.inNoteBlock)].push(notationPitch[1]);
@@ -2128,6 +2192,13 @@ class Singer {
                 ? 0
                 : (bpmFactor * 1000) / noteValue
             : noteValue;
+
+        // A finite reciprocal can still overflow when scaled by the tempo.
+        if (isOsc && noteValue !== 0 && (!Number.isFinite(noteBeatValue) || noteBeatValue <= 0)) {
+            activity.errorMsg(_("Invalid duration in Milliseconds block."), blk);
+            if (typeof callback === "function") callback();
+            return;
+        }
 
         let vibratoValue = 0;
         let partials = [];
@@ -2432,9 +2503,20 @@ class Singer {
                     ) {
                         match = false;
                     } else {
-                        // Compare tied chords in an order-independent way (pitch, octave, cents)
+                        // Compare tied chords in an order-independent way. With twelve notes to
+                        // the octave getNote plays E♯ as F, so E♯4 still ties to F4 when an
+                        // export keeps the spelling. F♯ and G♭ stay apart, as it keeps both.
+                        const twelveTone = isTwelveTone(activity);
                         const normalizeChord = chord =>
-                            chord.map(p => `${p[0]}:${p[1]}:${p[2]}`).sort();
+                            chord
+                                .map(p => {
+                                    const spelled = spellNote(p[0]);
+                                    if (spelled === null) return `${p[0]}:${p[1]}:${p[2]}`;
+                                    const [name, semitone] = spelled;
+                                    const played = (twelveTone && EQUIVALENTNATURALS[name]) || name;
+                                    return `${played}:${semitone + SEMITONES * p[1]}:${p[2]}`;
+                                })
+                                .sort();
 
                         const tiedChord = normalizeChord(tur.singer.tieNotePitches);
 
@@ -2916,7 +2998,7 @@ class Singer {
                         }
 
                         const notationNote =
-                            activity.logo.runningMxml &&
+                            writingNotation(activity.logo) &&
                             note !== "R" &&
                             tur.singer.noteCents[thisBlk][i] === 0
                                 ? tur.singer.notePitches[thisBlk][i] +

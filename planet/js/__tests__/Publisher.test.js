@@ -798,4 +798,43 @@ describe("Publisher", () => {
             spy.mockRestore();
         });
     });
+
+    describe("init offline banner", () => {
+        beforeEach(() => {
+            jest.spyOn(publisher, "addTags").mockImplementation(() => {});
+            jest.spyOn(publisher, "initSubmit").mockImplementation(() => {});
+        });
+
+        it("shows the offline banner as the first child when not connected", () => {
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const content = document.getElementById("publisher-content");
+            const banner = document.getElementById("publisher-offline-banner");
+            expect(banner).not.toBeNull();
+            expect(content.firstChild).toBe(banner);
+            expect(banner.querySelector("svg")).not.toBeNull();
+            expect(banner.querySelector("span").textContent).toContain("currently offline");
+        });
+
+        it("treats the translated text as plain text, not markup", () => {
+            global._.mockImplementationOnce(() => "<b>offline</b>");
+            publisher.Planet.ConnectedToServer = false;
+
+            publisher.init();
+
+            const span = document.querySelector("#publisher-offline-banner span");
+            expect(span.textContent).toBe("<b>offline</b>");
+            expect(span.querySelector("b")).toBeNull();
+        });
+
+        it("does not show the banner when connected", () => {
+            publisher.Planet.ConnectedToServer = true;
+
+            publisher.init();
+
+            expect(document.getElementById("publisher-offline-banner")).toBeNull();
+        });
+    });
 });
