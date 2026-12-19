@@ -1840,6 +1840,45 @@ describe("Blocks Foundation", () => {
                 expect(blocks.redoActionHistory.length).toBe(1);
             });
 
+            it("keeps a step that finishes after the history was replaced out of the new history", async () => {
+                blocks.blockList = [
+                    flow(100, 100, [null, 1]),
+                    flow(100, 140, [0, null]),
+                    flow(400, 100, [null, null])
+                ];
+                const docking = [];
+                blocks.blockMoved = jest.fn(
+                    blk =>
+                        new Promise(resolve => {
+                            docking.push(() => {
+                                snap(blk);
+                                resolve();
+                            });
+                        })
+                );
+                blocks.redoActionHistory.push({
+                    type: "move",
+                    blockId: 1,
+                    oldX: 100,
+                    oldY: 140,
+                    newX: 400,
+                    newY: 140,
+                    from: { parent: 0, slot: 1 },
+                    bottom: 1,
+                    to: { parent: 2, slot: 1 }
+                });
+
+                const redo = blocks.redoAction();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                blocks.actionHistory = [];
+                blocks.redoActionHistory = [];
+                docking.shift()();
+                await redo;
+
+                expect(blocks.actionHistory).toEqual([]);
+                expect(blocks.redoActionHistory).toEqual([]);
+            });
+
             it("renames the callers back when undo restores an action's old name", async () => {
                 const host = {
                     ...shape(),

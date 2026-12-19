@@ -2191,6 +2191,8 @@ class Activity {
             }
 
             this.blocks._endDeferCheckBounds();
+            this.blocks.actionHistory = [];
+            this.blocks.redoActionHistory = [];
             this.blocks.trimTrashHistory();
 
             // A new or opened project starts with its blocks shown, even if

@@ -8770,6 +8770,7 @@ class Blocks {
             }
 
             const action = this.actionHistory.pop();
+            const redoHistory = this.redoActionHistory;
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
@@ -8814,7 +8815,7 @@ class Blocks {
                 }
             }
 
-            this.redoActionHistory.push(action);
+            redoHistory.push(action);
             this.isUndoingOrRedoing = false;
 
             // Cache DOM element reference for performance
@@ -8832,6 +8833,7 @@ class Blocks {
             }
 
             const action = this.redoActionHistory.pop();
+            const history = this.actionHistory;
             this.isUndoingOrRedoing = true;
 
             if (action.type === "move") {
@@ -8865,7 +8867,7 @@ class Blocks {
                 }
             }
 
-            this.actionHistory.push(action);
+            history.push(action);
             this.isUndoingOrRedoing = false;
         };
 
