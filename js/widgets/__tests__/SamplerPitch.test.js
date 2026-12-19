@@ -97,6 +97,15 @@ describe("SamplerPitch", () => {
         expect(widget._calculateFrequency()).toBe(261);
     });
 
+    test("_calculateFrequency guards out-of-bounds pitchCenter and invalid EDO", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: -1, accidentalCenter: 2, octaveCenter: 4 });
+        expect(widget._calculateFrequency()).toBe(261);
+        Object.assign(widget, { pitchCenter: 99, accidentalCenter: NaN, octaveCenter: Infinity });
+        expect(widget._calculateFrequency(0)).toBe(16);
+        expect(widget._calculateFrequency(NaN)).toBe(16);
+    });
+
     test("_parseSamplePitch reads the pitch, accidental and octave back", () => {
         const widget = makeWidget();
         Object.assign(widget, { samplePitch: "sol♭", sampleOctave: 3 });
@@ -104,6 +113,42 @@ describe("SamplerPitch", () => {
         expect([widget.pitchCenter, widget.accidentalCenter, widget.octaveCenter]).toEqual([
             4, 1, 3
         ]);
+    });
+
+    test("_parseSamplePitch converts numeric-string sampleOctave before _calculateFrequency", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { samplePitch: "la", sampleOctave: "4" });
+        widget._parseSamplePitch();
+        expect(widget.octaveCenter).toBe(4);
+        expect(widget._calculateFrequency()).toBe(440);
+    });
+
+    test("_calculateFrequency converts numeric-string octaveCenter and falls back on invalid strings", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: "4" });
+        expect(widget._calculateFrequency()).toBe(440);
+
+        Object.assign(widget, { pitchCenter: 0, accidentalCenter: 2 });
+        for (const bad of ["", "   ", "abc"]) {
+            widget.octaveCenter = bad;
+            expect(widget._calculateFrequency()).toBe(16);
+        }
+    });
+
+    test.each(["", "   ", "abc"])(
+        "_parseSamplePitch handles non-numeric sampleOctave %p without NaN frequency",
+        badOctave => {
+            const widget = makeWidget();
+            Object.assign(widget, { samplePitch: "do", sampleOctave: badOctave });
+            widget._parseSamplePitch();
+            expect(widget._calculateFrequency()).toBe(16);
+        }
+    );
+
+    test("_calculateFrequency falls back to 440 when extreme octave overflows to Infinity", () => {
+        const widget = makeWidget();
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: 1024 });
+        expect(widget._calculateFrequency()).toBe(440);
     });
 
     test("_updateSamplePitchValues and getPitchName write the chosen pitch", () => {

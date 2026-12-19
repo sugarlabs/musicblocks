@@ -8,6 +8,7 @@ describe("recorder", () => {
         global.debugLog = jest.fn();
         global.ErrorHandler = { recoverable: jest.fn(), capture: jest.fn() };
         global._ = jest.fn(s => s);
+        global.Synth = require("../../utils/synthutils").Synth;
         global.console.warn = jest.fn();
 
         mockStart = {
@@ -72,6 +73,7 @@ describe("recorder", () => {
         delete global.debugLog;
         delete global.ErrorHandler;
         delete global._;
+        delete global.Synth;
         delete global.window;
         delete global.URL;
         delete global.Event;
@@ -288,6 +290,58 @@ describe("recorder", () => {
             expect(mockTrack.stop).not.toHaveBeenCalled();
         });
 
+        it.each([
+            ["video/mp4;codecs=avc1", "video/webm", "mp4"],
+            ["video/webm;codecs=vp9", "", "webm"],
+            ["", "video/mp4", "mp4"],
+            ["video/unknown", "video/webm", ""],
+            ["", "", "webm"]
+        ])(
+            "downloads %s chunks with the matching file extension",
+            async (chunkType, recorderType, extension) => {
+                const { doRecordButton, setupActivityRecorder } = require("../recorder");
+                const instance = { textMsg: jest.fn(), logo: { synth: { tone: null } } };
+                const link = { click: jest.fn() };
+                document.createElement.mockReturnValue(link);
+                window.prompt = jest.fn(() => "rehearsal");
+
+                setupActivityRecorder(instance);
+                doRecordButton(instance);
+                await mockStart._recordHandler();
+                lastRecorderInstance.mimeType = recorderType;
+                lastRecorderInstance.ondataavailable({ data: new Blob(["header"]) });
+                lastRecorderInstance.ondataavailable({
+                    data: new Blob(["clip"], { type: chunkType })
+                });
+                lastRecorderInstance.stop();
+
+                expect(URL.createObjectURL).toHaveBeenCalledWith(
+                    expect.objectContaining({ type: chunkType || recorderType || "video/webm" })
+                );
+                expect(link.download).toBe(extension ? `rehearsal.${extension}` : "rehearsal");
+                expect(link.click).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        it.each(["empty", "canceled"])("can record again after an %s save", async reason => {
+            const { doRecordButton, setupActivityRecorder } = require("../recorder");
+            const instance = { textMsg: jest.fn(), logo: { synth: { tone: null } } };
+            window.MBDialog = { alert: jest.fn() };
+            window.prompt = jest.fn(() => null);
+            setupActivityRecorder(instance);
+            doRecordButton(instance);
+            await mockStart._recordHandler();
+            const first = lastRecorderInstance;
+            if (reason === "canceled") {
+                first.ondataavailable({ data: new Blob(["clip"], { type: "video/mp4" }) });
+            }
+            first.stop();
+            expect(URL.createObjectURL).not.toHaveBeenCalled();
+            await mockStart._recordHandler();
+            expect(lastRecorderInstance).not.toBe(first);
+            expect(lastRecorderInstance.state).toBe("recording");
+        });
+
         it("cleans up the stream and state when recorder startup throws", async () => {
             const { doRecordButton, setupActivityRecorder } = require("../recorder");
             const startupError = new Error("recorder startup failed");
@@ -433,16 +487,6 @@ describe("recorder", () => {
             // Grab the click handler that recording() registered
             const clickCalls = mockStart.addEventListener.mock.calls.filter(c => c[0] === "click");
             expect(clickCalls.length).toBeGreaterThan(0);
-        });
-
-        it("creates download link with correct .webm filename", () => {
-            // We test the finalizeSave path by verifying the download element creation
-            const mockLink = { href: "", download: "", click: jest.fn() };
-            global.document.createElement = jest.fn(() => mockLink);
-
-            // This verifies that the download flow infrastructure is set up
-            expect(global.document.createElement).toBeDefined();
-            expect(global.URL.createObjectURL).toBeDefined();
         });
     });
 

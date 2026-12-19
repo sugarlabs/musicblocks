@@ -823,6 +823,42 @@ describe("Planet", () => {
             expect(planet.initPlanets).toHaveBeenCalledWith("manifest-data");
         });
 
+        it.each([
+            ["parent", "same", "repo", true],
+            ["other", "same", "repo", false],
+            ["parent", "foreign", "repo", false],
+            ["parent", "same", "", false],
+            ["parent", "same", null, false]
+        ])(
+            "handles gallery updates from %s/%s with repo %s",
+            async (source, origin, repoName, accepted) => {
+                const addListener = jest.spyOn(window, "addEventListener");
+                mockServerInterface.refreshProjectGallery = jest.fn();
+                let onMessage;
+                try {
+                    await planet.init();
+                    onMessage = addListener.mock.calls.find(call => call[0] === "message")[1];
+                    await onMessage({
+                        origin:
+                            origin === "same" ? window.location.origin : "https://foreign.example",
+                        source: source === "parent" ? window.parent : {},
+                        data: { type: "MB_GIT_UPDATED", repoName }
+                    });
+                    if (accepted) {
+                        expect(mockServerInterface.refreshProjectGallery).toHaveBeenCalledTimes(1);
+                        expect(mockServerInterface.refreshProjectGallery).toHaveBeenCalledWith(
+                            "repo"
+                        );
+                    } else {
+                        expect(mockServerInterface.refreshProjectGallery).not.toHaveBeenCalled();
+                    }
+                } finally {
+                    if (onMessage) window.removeEventListener("message", onMessage);
+                    addListener.mockRestore();
+                }
+            }
+        );
+
         it("links a created repo to the project tracking started in", async () => {
             const addListener = jest.spyOn(window, "addEventListener");
             mockProjectStorage.getCurrentProjectID = jest.fn(() => "copy");

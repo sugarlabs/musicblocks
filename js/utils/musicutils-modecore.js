@@ -686,8 +686,7 @@ var modeMapper = (key, mode) => {
                     mode = "minor";
                     break;
                 case "b" + FLAT:
-                    key = "d" + FLAT;
-                    mode = "minor";
+                    key = "c" + FLAT;
                     break;
             }
             break;
