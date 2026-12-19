@@ -3250,7 +3250,7 @@ table {
 
 #errorText {
     position: fixed;
-    left: calc(50% + 5px);
+    left: 50%;
     right: auto;
     transform: translateX(-50%);
     width: fit-content;
