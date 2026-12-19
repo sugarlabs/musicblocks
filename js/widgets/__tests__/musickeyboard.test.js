@@ -1128,6 +1128,26 @@ describe("MusicKeyboard widgetWindow.onclose & event cleanup", () => {
         expect(mockActivity.logo.synth.stopSound).toHaveBeenCalledWith(0, "electronic synth");
     });
 
+    test("onclose releases held computer-key notes before releasing the key handlers", () => {
+        const keyboard = new MusicKeyboard(mockActivity);
+        keyboard._keysLayout = jest.fn().mockReturnValue([]);
+
+        keyboard.init();
+
+        const order = [];
+        keyboard._releaseActiveNotes = jest.fn(() => order.push("notes"));
+        const releaseHandlers = keyboard._releaseDocumentKeyHandlers;
+        keyboard._releaseDocumentKeyHandlers = jest.fn(() => {
+            order.push("handlers");
+            return releaseHandlers.call(keyboard);
+        });
+
+        keyboard.widgetWindow.onclose();
+
+        expect(keyboard._releaseActiveNotes).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(["notes", "handlers"]);
+    });
+
     test("pointerup forwards event to activeKey when released on a different key", () => {
         const keyboard = new MusicKeyboard(mockActivity);
         keyboard.displayLayout = [

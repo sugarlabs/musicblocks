@@ -699,6 +699,9 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+            // Finish any computer-key notes still held before the key handlers
+            // and DOM nodes are torn down.
+            if (typeof this._releaseActiveNotes === "function") this._releaseActiveNotes();
             this._releaseDocumentKeyHandlers();
 
             const keyboardHolder = this._mkbEl("keyboardHolder2");
