@@ -86,6 +86,16 @@ describe("semi-tone interval measure", () => {
         expect(semitones(["C", 4], ["C", 5])).toBe(12);
     });
 
+    test.each([
+        ["a name it can't find, which it returns unchanged", note => note],
+        ["zero", () => 0],
+        ["a negative frequency", () => -264]
+    ])("falls back to the temperament's steps when the synth gives %s", (_case, lookup) => {
+        musicUtils.addTemperamentToDictionary("broken seven", { pitchNumber: 7, isEDO: false });
+        const synth = { getCustomFrequency: lookup };
+        expect(measure("semitones", "broken seven", ["C", 4], ["C", 5], synth)).toBe(12);
+    });
+
     test("Semi-tone interval by the measured amount plays the second note", () => {
         for (const temperament of ["equal19", "equal31", "1/3 comma meantone"]) {
             const semitones = measure("semitones", temperament, ["C", 4], ["E", 4]);

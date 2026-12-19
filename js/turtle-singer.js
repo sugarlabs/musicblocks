@@ -895,7 +895,7 @@ class Singer {
             // them from their own ratios. It returns a name it can't find unchanged.
             hertz = synth.getCustomFrequency(note + octave, temperament) * 2 ** (cents / 1200);
         }
-        if (!Number.isFinite(hertz)) {
+        if (!Number.isFinite(hertz) || hertz <= 0) {
             hertz = pitchToFrequency(note, octave, cents, keySignature, temperament);
         }
         return 12 * Math.log2(hertz / 440);
