@@ -102,6 +102,7 @@ describe("LanguageBox Class", () => {
             languageBox.reload();
             await Promise.resolve();
             expect(reloadSpy).not.toHaveBeenCalled();
+            expect(mockActivity.textMsg).toHaveBeenCalledWith("Could not save your project.");
             reloadSpy.mockRestore();
             delete mockActivity.saveSessionAsync;
         });

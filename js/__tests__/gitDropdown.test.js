@@ -1494,6 +1494,65 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             displayName: "Guitar Song (Copy)"
         };
 
+        test.each(["travel", "undo"])(
+            "does not replace another project after saving before %s",
+            async action => {
+                useProject(guitar);
+                jest.spyOn(gitDropdown, "_hasUnsavedChanges").mockReturnValue(true);
+                const target = { draftId: "old", projectData: [] };
+                const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+                const save = jest.spyOn(gitDropdown, "_doCommit").mockImplementation(async () => {
+                    useProject(copy);
+                    return true;
+                });
+                if (action === "travel") {
+                    const guard = jest
+                        .spyOn(gitDropdown, "_showUnsavedGuard")
+                        .mockImplementation(() => {});
+                    await gitDropdown._confirmTimeTravel(target, "Old moment");
+                    await guard.mock.calls[0][0]();
+                } else {
+                    const widget = document.createElement("div");
+                    jest.spyOn(gitDropdown, "_buildSystemDialog").mockReturnValue({
+                        frame: document.createElement("div"),
+                        widget,
+                        cleanup: jest.fn()
+                    });
+                    jest.spyOn(gitDropdown, "_centerFrame").mockImplementation(() => {});
+                    await gitDropdown._clearChanges(target, "Old moment");
+                    widget.querySelector(".confirm-button").click();
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+                expect(save).toHaveBeenCalledTimes(1);
+                expect(restore).not.toHaveBeenCalled();
+            }
+        );
+
+        test("keeps edits made while a local save was pending dirty", () => {
+            useProject(guitar);
+            mockActivity.prepareExport.mockReturnValue("edited");
+            gitDropdown.onSaveLocally(guitar.projectId, "saved");
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+            gitDropdown.onSaveLocally(copy.projectId, "edited");
+            expect(gitDropdown._hasUnsavedChanges()).toBe(true);
+            mockActivity.prepareExport.mockReturnValue("saved");
+            expect(gitDropdown._hasUnsavedChanges()).toBe(false);
+        });
+
+        test("accepts a confirmed rename while saving before travel", async () => {
+            useProject(guitar);
+            jest.spyOn(gitDropdown, "_hasUnsavedChanges").mockReturnValue(true);
+            const guard = jest.spyOn(gitDropdown, "_showUnsavedGuard").mockImplementation(() => {});
+            const restore = jest.spyOn(gitDropdown, "_restoreCommit").mockResolvedValue();
+            jest.spyOn(gitDropdown, "_doCommit").mockImplementation(async () => {
+                useProject({ ...guitar, repoName: "confirmed", confirmedFrom: guitar.repoName });
+                return true;
+            });
+            await gitDropdown._confirmTimeTravel("old", "Old moment");
+            await guard.mock.calls[0][0]();
+            expect(restore).toHaveBeenCalledWith("old", "Old moment");
+        });
+
         test("commits to the repo of the open project, not one left in storage", async () => {
             localStorage.setItem("mbGitRepoName", "drum-beat");
             localStorage.setItem("mbGitHashedKey", "drum-key");

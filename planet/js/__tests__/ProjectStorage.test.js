@@ -524,6 +524,13 @@ describe("ProjectStorage", () => {
             };
         });
 
+        it("reports skipped writes for deleted projects or unavailable storage", async () => {
+            await expect(storage.saveLocally("edit", undefined, "deleted")).resolves.toBe(false);
+            expect(storage.data.Projects.proj1.ProjectData).toBe("old-data");
+            storage.data = null;
+            await expect(storage.saveLocally("edit")).resolves.toBe(false);
+        });
+
         it("should update project data and image", async () => {
             await storage.saveLocally("new-data", "new-image");
             expect(storage.data.Projects["proj1"].ProjectData).toBe("new-data");

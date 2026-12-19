@@ -2773,6 +2773,19 @@ describe("saveLocally additional paths", () => {
         );
     });
 
+    it("updates the Git hash only after a complete local save", () => {
+        const onSaveLocally = jest.fn();
+        const activity = makeActivity({ planet: null, gitDropdownUI: { onSaveLocally } });
+        const pm = new ProjectManager(activity);
+        pm.prepareExport = jest.fn(() => "[]");
+        activity.blocks.hasAbandonedBlocks = () => true;
+        expect(pm.saveLocally()).toBe(false);
+        expect(onSaveLocally).not.toHaveBeenCalled();
+        activity.blocks.hasAbandonedBlocks = () => false;
+        pm.saveLocally();
+        expect(onSaveLocally).toHaveBeenCalledWith(undefined, "[]");
+    });
+
     it("can report a local session write failure to a replacing import", () => {
         const saveError = new Error("quota exceeded");
         const storage = { currentProject: "Current Project" };
@@ -3938,45 +3951,53 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(listeners.trashsignal).toBe(firstTrashListener);
     });
 
-    it("change handler aborts local replacement when the IndexedDB save fails", async () => {
-        origFileReader = global.FileReader;
-        class MockFR {
-            constructor() {
-                this.result = '[[0,"start",0,0,[]]]';
-                this.onload = null;
+    it.each(["fails", "is refused"])(
+        "change handler aborts local replacement when the IndexedDB save %s",
+        async outcome => {
+            origFileReader = global.FileReader;
+            class MockFR {
+                constructor() {
+                    this.result = '[[0,"start",0,0,[]]]';
+                    this.onload = null;
+                }
+                readAsText() {
+                    if (this.onload) this.onload();
+                }
+                readAsArrayBuffer() {}
             }
-            readAsText() {
-                if (this.onload) this.onload();
-            }
-            readAsArrayBuffer() {}
+            global.FileReader = MockFR;
+
+            const saveError = new Error("IndexedDB save failed");
+            const saveLocally = jest.fn();
+            const activity = makeActivity({
+                saveLocally,
+                saveSessionAsync:
+                    outcome === "fails"
+                        ? jest.fn().mockRejectedValue(saveError)
+                        : jest.fn().mockResolvedValue(false),
+                sessionStorageManager: { loadSession: jest.fn() }
+            });
+            const handlers = captureHandlers(activity);
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "student-song.tb" }];
+            handlers.change();
+            await jest.advanceTimersByTimeAsync(200);
+
+            expect(activity.saveSessionAsync).toHaveBeenCalledTimes(1);
+            expect(saveLocally).not.toHaveBeenCalled();
+            if (outcome === "fails")
+                expect(global.ErrorHandler.capture).toHaveBeenCalledWith(saveError, {
+                    operation: "saveProjectBeforeImport"
+                });
+            else expect(activity.errorMsg).toHaveBeenCalled();
+            expect(activity.storage.currentProject).toBe("Test Project");
+            expect(activity.sendAllToTrash).not.toHaveBeenCalled();
+            expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(activity.loading).toBe(false);
         }
-        global.FileReader = MockFR;
-
-        const saveError = new Error("IndexedDB save failed");
-        const saveLocally = jest.fn();
-        const activity = makeActivity({
-            saveLocally,
-            saveSessionAsync: jest.fn().mockRejectedValue(saveError),
-            sessionStorageManager: { loadSession: jest.fn() }
-        });
-        const handlers = captureHandlers(activity);
-        const pm = new ProjectManager(activity);
-        pm._setupFileHandlers();
-
-        activity.fileChooser.files = [{ name: "student-song.tb" }];
-        handlers.change();
-        await jest.advanceTimersByTimeAsync(200);
-
-        expect(activity.saveSessionAsync).toHaveBeenCalledTimes(1);
-        expect(saveLocally).not.toHaveBeenCalled();
-        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(saveError, {
-            operation: "saveProjectBeforeImport"
-        });
-        expect(activity.storage.currentProject).toBe("Test Project");
-        expect(activity.sendAllToTrash).not.toHaveBeenCalled();
-        expect(activity.blocks.loadNewBlocks).not.toHaveBeenCalled();
-        expect(activity.loading).toBe(false);
-    });
+    );
 
     it("change handler aborts replacement when preserving the current project fails", async () => {
         origFileReader = global.FileReader;
@@ -4519,48 +4540,51 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
-    it("change handler reports a deferred block-load failure for a MusicXML import", async () => {
-        origFileReader = global.FileReader;
-        const readers = [];
-        class MockFR {
-            constructor() {
-                this.result = "<score-partwise></score-partwise>";
-                this.onload = null;
-                readers.push(this);
+    it.each(["loadFailed", "loadFinalizationFailed"])(
+        "change handler reports %s for a MusicXML import",
+        async event => {
+            origFileReader = global.FileReader;
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = "<score-partwise></score-partwise>";
+                    this.onload = null;
+                    readers.push(this);
+                }
+                readAsText() {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                }
+                readAsArrayBuffer() {}
             }
-            readAsText() {
-                this.promise = this.onload({ target: { result: this.result } });
-                return this.promise;
-            }
-            readAsArrayBuffer() {}
+            global.FileReader = MockFR;
+
+            const activity = makeActivity();
+            activity.parseMXML.mockResolvedValueOnce(42);
+            const handlers = captureHandlers(activity);
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            activity.fileChooser.files = [{ name: "song.xml" }];
+            handlers.change();
+            await readers[3].promise;
+
+            expect(activity.loading).toBe(true);
+
+            const deferredError = new Error("deferred block load failed");
+            global.pubsub.emit(event, { token: 42, error: deferredError });
+
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
+                operation: "mxmlImport"
+            });
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project from the file. Please check the file type."
+            );
+            expect(activity.loading).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            expect(activity.stopLoadAnimation).toHaveBeenCalled();
         }
-        global.FileReader = MockFR;
-
-        const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
-        const handlers = captureHandlers(activity);
-        const pm = new ProjectManager(activity);
-        pm._setupFileHandlers();
-
-        activity.fileChooser.files = [{ name: "song.xml" }];
-        handlers.change();
-        await readers[3].promise;
-
-        expect(activity.loading).toBe(true);
-
-        const deferredError = new Error("deferred block load failed");
-        global.pubsub.emit("loadFailed", { token: 42, error: deferredError });
-
-        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
-            operation: "mxmlImport"
-        });
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot load project from the file. Please check the file type."
-        );
-        expect(activity.loading).toBe(false);
-        expect(document.body.style.cursor).toBe("default");
-        expect(activity.stopLoadAnimation).toHaveBeenCalled();
-    });
+    );
 
     it("change handler ignores finishedLoading/loadFailed events that belong to an unrelated load", async () => {
         origFileReader = global.FileReader;
@@ -5275,52 +5299,55 @@ describe("_setupFileHandlers inner callbacks", () => {
         expect(activity.stopLoadAnimation).toHaveBeenCalled();
     });
 
-    it("drop handler reports a deferred block-load failure for a MusicXML import", async () => {
-        origFileReader = global.FileReader;
-        const readers = [];
-        class MockFR {
-            constructor() {
-                this.result = "<score-partwise></score-partwise>";
-                this.onload = null;
-                readers.push(this);
+    it.each(["loadFailed", "loadFinalizationFailed"])(
+        "drop handler reports %s for a MusicXML import",
+        async event => {
+            origFileReader = global.FileReader;
+            const readers = [];
+            class MockFR {
+                constructor() {
+                    this.result = "<score-partwise></score-partwise>";
+                    this.onload = null;
+                    readers.push(this);
+                }
+                readAsText() {
+                    this.promise = this.onload({ target: { result: this.result } });
+                    return this.promise;
+                }
+                readAsArrayBuffer() {}
             }
-            readAsText() {
-                this.promise = this.onload({ target: { result: this.result } });
-                return this.promise;
-            }
-            readAsArrayBuffer() {}
+            global.FileReader = MockFR;
+            jest.spyOn(window, "scroll").mockImplementation(() => {});
+
+            const activity = makeActivity();
+            activity.parseMXML.mockResolvedValueOnce(42);
+            const handlers = captureHandlers(activity);
+            const pm = new ProjectManager(activity);
+            pm._setupFileHandlers();
+
+            handlers.drop({
+                stopPropagation: jest.fn(),
+                preventDefault: jest.fn(),
+                dataTransfer: { files: [{ name: "song.xml" }] }
+            });
+            await readers[3].promise;
+
+            expect(activity.loading).toBe(true);
+
+            const deferredError = new Error("deferred block load failed");
+            global.pubsub.emit(event, { token: 42, error: deferredError });
+
+            expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
+                operation: "mxmlImport"
+            });
+            expect(activity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project from the file. Please check the file type."
+            );
+            expect(activity.loading).toBe(false);
+            expect(document.body.style.cursor).toBe("default");
+            expect(activity.stopLoadAnimation).toHaveBeenCalled();
         }
-        global.FileReader = MockFR;
-        jest.spyOn(window, "scroll").mockImplementation(() => {});
-
-        const activity = makeActivity();
-        activity.parseMXML.mockResolvedValueOnce(42);
-        const handlers = captureHandlers(activity);
-        const pm = new ProjectManager(activity);
-        pm._setupFileHandlers();
-
-        handlers.drop({
-            stopPropagation: jest.fn(),
-            preventDefault: jest.fn(),
-            dataTransfer: { files: [{ name: "song.xml" }] }
-        });
-        await readers[3].promise;
-
-        expect(activity.loading).toBe(true);
-
-        const deferredError = new Error("deferred block load failed");
-        global.pubsub.emit("loadFailed", { token: 42, error: deferredError });
-
-        expect(global.ErrorHandler.capture).toHaveBeenCalledWith(deferredError, {
-            operation: "mxmlImport"
-        });
-        expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Cannot load project from the file. Please check the file type."
-        );
-        expect(activity.loading).toBe(false);
-        expect(document.body.style.cursor).toBe("default");
-        expect(activity.stopLoadAnimation).toHaveBeenCalled();
-    });
+    );
 });
 
 describe("_finishLoading", () => {

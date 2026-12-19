@@ -298,7 +298,9 @@ class LanguageBox {
                 this.activity
                     .saveSessionAsync()
                     .then(saved => {
-                        if (saved !== false) reloadWindow();
+                        if (saved === false)
+                            this.activity.textMsg?.(_("Could not save your project."));
+                        else reloadWindow();
                     })
                     .catch(error => {
                         console.error(error);

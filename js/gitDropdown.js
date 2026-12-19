@@ -178,10 +178,10 @@ class GitDropdownUI {
         }
     }
 
-    onSaveLocally(projectId = this._getProjectGitData()?.projectId) {
+    onSaveLocally(projectId = this._getProjectGitData()?.projectId, snapshot) {
         if (!this._isOpenProject(projectId)) return;
         try {
-            const data = this.activity.prepareExport();
+            const data = snapshot ?? this.activity.prepareExport();
             if (data) {
                 this._setLastSavedHash(this._simpleHash(data));
             }
@@ -1671,16 +1671,38 @@ class GitDropdownUI {
         wrap.insertBefore(svg, wrap.firstChild);
     }
 
+    // Bind dialogs to the workspace that opened them, before any prompt or save.
+    _captureRestoreTarget() {
+        const projectId = this._getProjectGitData()?.projectId;
+        const repoName = this._getRepoName();
+        return () => {
+            const live = this._getProjectGitData();
+            if (live?.projectId !== projectId) return false;
+            const current = live ? live.repoName : this._getRepoName();
+            const confirmation = this._confirmedRepo;
+            return (
+                current === repoName ||
+                (repoName && current && live?.confirmedFrom === repoName) ||
+                (confirmation &&
+                    confirmation.projectId === projectId &&
+                    confirmation.from === repoName &&
+                    confirmation.to === current)
+            );
+        };
+    }
+
     async _confirmTimeTravel(commitTarget, commitMessage) {
+        const isCurrent = this._captureRestoreTarget();
         const isDirty = this._hasUnsavedChanges();
 
         if (!isDirty) {
-            await this._restoreCommit(commitTarget, commitMessage);
+            if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
             return;
         }
 
         this._showUnsavedGuard(
             async () => {
+                if (!isCurrent()) return;
                 const repoName = this._getRepoName();
                 if (repoName) {
                     const defaultMsg = this._defaultCommitMessage();
@@ -1693,23 +1715,24 @@ class GitDropdownUI {
                         okText: _("Mark & Go Back"),
                         cancelText: _("Cancel")
                     });
-                    if (msg === null) return;
+                    if (msg === null || !isCurrent()) return;
                     const saved = await this._doCommit(
-                        repoName,
+                        this._getRepoName(),
                         this._getHashedKey(),
                         msg.trim() || defaultMsg
                     );
                     if (!saved) return;
                 }
-                await this._restoreCommit(commitTarget, commitMessage);
+                if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
             },
             async () => {
-                await this._restoreCommit(commitTarget, commitMessage);
+                if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
             }
         );
     }
 
     async _clearChanges(commitTarget, commitMessage) {
+        const isCurrent = this._captureRestoreTarget();
         const { frame, widget, cleanup } = this._buildSystemDialog(_("Undo Your Changes"));
         this._centerFrame(frame);
 
@@ -1746,6 +1769,7 @@ class GitDropdownUI {
 
         btnSave.addEventListener("click", async () => {
             cleanup();
+            if (!isCurrent()) return;
             const repoName = this._getRepoName();
             if (repoName) {
                 const defaultMsg = this._defaultCommitMessage();
@@ -1756,20 +1780,20 @@ class GitDropdownUI {
                     okText: _("Mark & Go Back"),
                     cancelText: _("Cancel")
                 });
-                if (userMsg === null) return;
+                if (userMsg === null || !isCurrent()) return;
                 const saved = await this._doCommit(
-                    repoName,
+                    this._getRepoName(),
                     this._getHashedKey(),
                     userMsg.trim() || defaultMsg
                 );
                 if (!saved) return;
             }
-            await this._restoreCommit(commitTarget, commitMessage);
+            if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
         });
 
         btnDiscard.addEventListener("click", async () => {
             cleanup();
-            await this._restoreCommit(commitTarget, commitMessage);
+            if (isCurrent()) await this._restoreCommit(commitTarget, commitMessage);
         });
 
         actions.appendChild(btnSave);
@@ -1828,22 +1852,8 @@ class GitDropdownUI {
     async _restoreCommit(commitTarget, commitMessage) {
         const restoreId = (this._restoreSeq = (this._restoreSeq || 0) + 1);
         let dispatchedId;
-        const projectId = this._getProjectGitData()?.projectId;
+        const isRestoreTarget = this._captureRestoreTarget();
         const repoName = this._getRepoName();
-        const isRestoreTarget = () => {
-            const live = this._getProjectGitData();
-            if (live?.projectId !== projectId) return false;
-            const current = live ? live.repoName : this._getRepoName();
-            const confirmation = this._confirmedRepo;
-            return (
-                current === repoName ||
-                (repoName && current && live?.confirmedFrom === repoName) ||
-                (confirmation &&
-                    confirmation.projectId === projectId &&
-                    confirmation.from === repoName &&
-                    confirmation.to === current)
-            );
-        };
         let sha = null;
         let message = commitMessage;
         let projectData = null;

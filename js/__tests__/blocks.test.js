@@ -6348,6 +6348,21 @@ describe("Blocks Foundation", () => {
             expect(blocks.isLoading()).toBe(false);
         });
 
+        it("reports a queued first chunk failure to its own waiter and drains the queue", async () => {
+            const failed = jest.fn();
+            global.pubsub.on("loadFailed", failed);
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks([[0, null, 0, 0, [null]]]);
+            const next = blocks.loadNewBlocks(makeBatch(1));
+            await new Promise(resolve =>
+                global.pubsub.on("finishedLoading", e => {
+                    if (e.token === next) resolve();
+                })
+            );
+            expect(failed).toHaveBeenCalledWith({ token, error: expect.any(Error) });
+            expect(blocks.isLoading()).toBe(false);
+        });
+
         it("queue ordering: synchronous dispatch error in queued successor does not suppress predecessor loadFailed", async () => {
             const events = [];
             global.pubsub.on("loadFailed", p => events.push(`fail:${p.token}`));

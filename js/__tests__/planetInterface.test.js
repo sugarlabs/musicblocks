@@ -582,6 +582,32 @@ describe("PlanetInterface", () => {
         });
     });
 
+    test("updates the Git hash only for the snapshot acknowledged by Planet", async () => {
+        const onSaveLocally = jest.fn();
+        mockActivity.gitDropdownUI = { onSaveLocally };
+        let finish;
+        const saveLocally = jest.fn().mockReturnValue(
+            new Promise(resolve => {
+                finish = resolve;
+            })
+        );
+        planetInterface.planet = {
+            ProjectStorage: { saveLocally, getCurrentProjectID: () => "A" }
+        };
+        doSVG.mockReturnValue("");
+        mockActivity.prepareExport.mockReturnValue("saved");
+        const pending = planetInterface.saveLocally();
+        expect(onSaveLocally).not.toHaveBeenCalled();
+        mockActivity.prepareExport.mockReturnValue("new edits");
+        finish();
+        await pending;
+        expect(onSaveLocally).toHaveBeenCalledWith("A", "saved");
+        saveLocally.mockResolvedValue(false);
+        await planetInterface.saveLocally();
+        expect(onSaveLocally).toHaveBeenCalledTimes(1);
+        delete mockActivity.gitDropdownUI;
+    });
+
     test("does not overwrite the outgoing project with a cancelled restore", async () => {
         const saveLocally = jest.fn();
         planetInterface.planet = {

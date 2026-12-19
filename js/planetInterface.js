@@ -406,7 +406,7 @@ class PlanetInterface {
                     typeof projectStorage.getCurrentProjectID === "function"
                         ? projectStorage.getCurrentProjectID()
                         : undefined;
-                const saveProject = image => {
+                const persistProject = image => {
                     if (projectId !== undefined) {
                         return projectStorage.saveLocally(data, image, projectId);
                     }
@@ -427,6 +427,13 @@ class PlanetInterface {
                     }
                     return result;
                 };
+                const saveProject = image =>
+                    Promise.resolve(persistProject(image)).then(result => {
+                        if (result !== null && result !== false && projectId !== undefined) {
+                            this.activity.gitDropdownUI?.onSaveLocally?.(projectId, data);
+                        }
+                        return result;
+                    });
                 const saveThumbnail = image => {
                     if (this.iframe && this.iframe.style.display === "block") {
                         if (

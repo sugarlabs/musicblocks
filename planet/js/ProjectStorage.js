@@ -58,11 +58,11 @@ class ProjectStorage {
     }
 
     async saveLocally(data, image, projectId) {
-        if (!this.data || !this.data.Projects) return;
+        if (!this.data || !this.data.Projects) return false;
 
         if (projectId !== undefined) {
             if (this.data.Projects[projectId] === undefined) {
-                return;
+                return false;
             }
             if (data !== undefined) {
                 this.data.Projects[projectId].ProjectData = data;

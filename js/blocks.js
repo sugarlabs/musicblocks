@@ -5964,7 +5964,7 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge);
+                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, true);
                 return;
             }
 
@@ -6037,9 +6037,11 @@ class Blocks {
          * @param {number} loadToken - this request's token, as returned by
          *   loadNewBlocks() (see there for why it's distinct from
          *   _activeLoadGeneration)
+         * @param {boolean} merge - Whether to merge into the open project.
+         * @param {boolean} queued - Whether the caller already received its token.
          * @returns {void}
          */
-        this._loadNewBlocksNow = (blockObjs, loadToken, merge) => {
+        this._loadNewBlocksNow = (blockObjs, loadToken, merge, queued = false) => {
             /** Suppress intermediate canvas redraws during block loading. */
             this.activity._suppressRefresh = true;
             // Optimistically clear the previous attempt's failure flag; the
@@ -7111,13 +7113,16 @@ class Blocks {
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
                 this._undoCustomChordRestore();
+                // A queued caller already has its token and cannot catch this throw.
+                if (queued) {
+                    try {
+                        pubsub.emit("loadFailed", { token: loadToken, error: e });
+                    } finally {
+                        this._advanceLoadQueue(loadToken, e);
+                    }
+                    return;
+                }
                 this._advanceLoadQueue(loadToken, e);
-                // Not emitting "loadFailed" here: this catch only ever runs
-                // for the first, synchronous chunk, so the throw below
-                // already reaches whatever try/catch called loadNewBlocks()
-                // directly (that recovery path works today). Only the
-                // deferred-chunk catch above needs the event, since its
-                // throw has no such caller to reach (issue #8855).
                 throw e;
             }
         };

@@ -1263,16 +1263,16 @@ class ProjectManager {
 
         // The blocks are created later in init(), so there is nothing to save yet.
         if (!activity.blocks) {
-            return;
+            return false;
         }
 
         // Don't replace the saved session with a partly loaded project.
         if (activity.blocks.isLoading()) {
             activity.blocks.runAfterLoad(this._saveAfterLoad);
-            return;
+            return false;
         }
 
-        if (activity.blocks.hasAbandonedBlocks?.()) return;
+        if (activity.blocks.hasAbandonedBlocks?.()) return false;
 
         const data = this.prepareExport();
         const rejectOnProjectSaveError = options.rejectOnProjectSaveError === true;
@@ -1292,6 +1292,7 @@ class ProjectManager {
             p = activity.storage.currentProject;
             activity.storage["SESSION" + p] = data;
             activity.storage["SESSION_TIMESTAMP" + p] = Date.now().toString();
+            if (!activity.planet) activity.gitDropdownUI?.onSaveLocally?.(undefined, data);
         } catch (e) {
             // If it hits QuotaExceededError, it fails gracefully because saveSessionAsync
             // (IndexedDB) handles large payloads.
@@ -1492,9 +1493,9 @@ class ProjectManager {
 
         const saveLocalSession = async () => {
             if (that.sessionStorageManager && typeof that.saveSessionAsync === "function") {
-                await that.saveSessionAsync();
+                return that.saveSessionAsync();
             } else if (typeof that.saveLocally === "function") {
-                await that.saveLocally({ rejectOnProjectSaveError: true });
+                return that.saveLocally({ rejectOnProjectSaveError: true });
             }
         };
 
@@ -1521,6 +1522,7 @@ class ProjectManager {
             const stopWatching = () => {
                 pubsub.off("finishedLoading", onFinished);
                 pubsub.off("loadFailed", onFailed);
+                pubsub.off("loadFinalizationFailed", onFailed);
             };
             const onFinished = async payload => {
                 if (!belongsToThisLoad(payload)) return;
@@ -1539,6 +1541,7 @@ class ProjectManager {
 
             pubsub.on("finishedLoading", onFinished);
             pubsub.on("loadFailed", onFailed);
+            pubsub.on("loadFinalizationFailed", onFailed);
             try {
                 loadToken = that.blocks.loadNewBlocks(obj);
             } catch (error) {
@@ -1566,7 +1569,12 @@ class ProjectManager {
 
             if (that.planet) {
                 try {
-                    await that.planet.saveLocally({ rejectOnProjectSaveError: true });
+                    const saved = await that.planet.saveLocally({ rejectOnProjectSaveError: true });
+                    if (saved === null || saved === false) {
+                        that.errorMsg(_("Could not save your project."));
+                        finishLoading();
+                        return;
+                    }
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
                     finishLoading();
@@ -1575,7 +1583,11 @@ class ProjectManager {
                 that.planet.closePlanet();
             } else {
                 try {
-                    await saveLocalSession();
+                    if ((await saveLocalSession()) === false) {
+                        that.errorMsg(_("Could not save your project."));
+                        finishLoading();
+                        return;
+                    }
                     await initialiseLocalImportedProject(file);
                 } catch (error) {
                     ErrorHandler.capture(error, { operation: "saveProjectBeforeImport" });
@@ -1761,6 +1773,7 @@ class ProjectManager {
                     const stopWatching = () => {
                         pubsub.off("finishedLoading", onFinished);
                         pubsub.off("loadFailed", onFailed);
+                        pubsub.off("loadFinalizationFailed", onFailed);
                     };
                     const onFinished = payload => {
                         if (settled || !belongsToThisLoad(payload)) return;
@@ -1783,6 +1796,7 @@ class ProjectManager {
 
                     pubsub.on("finishedLoading", onFinished);
                     pubsub.on("loadFailed", onFailed);
+                    pubsub.on("loadFinalizationFailed", onFailed);
 
                     try {
                         const result =
@@ -1943,6 +1957,7 @@ class ProjectManager {
                 const stopWatching = () => {
                     pubsub.off("finishedLoading", onFinished);
                     pubsub.off("loadFailed", onFailed);
+                    pubsub.off("loadFinalizationFailed", onFailed);
                 };
                 const onFinished = payload => {
                     if (settled || !belongsToThisLoad(payload)) return;
@@ -1964,6 +1979,7 @@ class ProjectManager {
 
                 pubsub.on("finishedLoading", onFinished);
                 pubsub.on("loadFailed", onFailed);
+                pubsub.on("loadFinalizationFailed", onFailed);
 
                 try {
                     const mxmlData = _isArrayBuffer(event.target.result)
