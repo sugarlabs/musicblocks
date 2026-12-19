@@ -1918,6 +1918,69 @@ describe("Turtle.TurtleView", () => {
             expect(view._media).toHaveLength(1);
             expect(view._media[0]).not.toBe(before);
         });
+
+        it("stops an animated gif on the turtle when video takes over", () => {
+            const view = withImageLayer(makeView());
+            view._ctx = {
+                save: jest.fn(),
+                restore: jest.fn(),
+                translate: jest.fn(),
+                rotate: jest.fn(),
+                clearRect: jest.fn()
+            };
+            view.activity.gifAnimator = { stopAnimation: jest.fn() };
+            view._activeGifId = "gif-dance";
+            view._media = [{ type: "gif", id: "gif-dance", stop: jest.fn() }];
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-dance");
+            expect(view._ctx.clearRect).toHaveBeenCalledWith(-500, -500, 1000, 1000);
+            expect(view._activeGifId).toBeNull();
+            expect(view._media).toEqual([view._videoBitmap]);
+        });
+
+        it("drops an image that finishes loading after video started, but not a later one", async () => {
+            const view = withImageLayer(makeView());
+
+            await view.doShowImage(55, "slow.png");
+            view.doShowVideoFrame(160, {}, 320, 240);
+            images[0].onload();
+
+            expect(view.imageContainer.children).toEqual([view._videoBitmap]);
+            expect(view._media).toEqual([view._videoBitmap]);
+
+            await view.doShowImage(55, "later.png");
+            images[1].onload();
+
+            expect(view.imageContainer.children).toHaveLength(2);
+            expect(view._media[1].source).toBe(images[1]);
+        });
+
+        it("stops a gif that finishes loading after video started", async () => {
+            const view = withImageLayer(makeView());
+            let resolveCreate;
+            view.activity.gifAnimator = {
+                generation: 0,
+                isAnimatedGIF: jest.fn(() => true),
+                createAnimation: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            resolveCreate = resolve;
+                        })
+                ),
+                stopAnimation: jest.fn()
+            };
+
+            const pending = view.doShowImage(64, "dance.gif");
+            view.doShowVideoFrame(160, {}, 320, 240);
+            resolveCreate("gif-late");
+            await pending;
+
+            expect(view.activity.gifAnimator.stopAnimation).toHaveBeenCalledWith("gif-late");
+            expect(view._activeGifId).toBeFalsy();
+            expect(view._media).toEqual([view._videoBitmap]);
+        });
     });
 
     describe("makeTurtleBitmap", () => {

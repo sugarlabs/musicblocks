@@ -707,30 +707,7 @@ Turtle.TurtleView = class {
         const requestId = ++this._imageRequestId;
 
         // HARD CLEANUP: kill previous GIF before loading a new one
-        if (this._activeGifId && gifAnimator) {
-            gifAnimator.stopAnimation(this._activeGifId);
-
-            // Drop this turtle's own bookkeeping record for the GIF we just
-            // stopped, too -- stopAnimation() only frees GIFAnimator's side.
-            // Left in place, it lingers in _media until an explicit "clear"
-            // (many looping-animation projects never call one), and every
-            // turtle move iterates the whole array via _updateMediaPositions().
-            this._media = this._media.filter(
-                item => !(item.type === "gif" && item.id === this._activeGifId)
-            );
-
-            //Clear the old GIF pixels from overlay canvas
-            const ctx = this._ctx;
-            ctx.save();
-            ctx.translate(this.container.x, this.container.y);
-            ctx.rotate((this.orientation * Math.PI) / 180);
-
-            // Clear slightly larger region to remove ghosts
-            ctx.clearRect(-500, -500, 1000, 1000);
-            ctx.restore();
-
-            this._activeGifId = null;
-        }
+        this._stopActiveGif();
 
         // Check if it's a GIF and try to animate it
         if (gifAnimator && gifAnimator.isAnimatedGIF(myImage)) {
@@ -809,6 +786,40 @@ Turtle.TurtleView = class {
     }
 
     /**
+     * Stops this turtle's animated GIF, if any, and clears its pixels.
+     * @private
+     */
+    _stopActiveGif() {
+        const gifAnimator = this.activity.gifAnimator;
+        if (!this._activeGifId || !gifAnimator) {
+            return;
+        }
+
+        gifAnimator.stopAnimation(this._activeGifId);
+
+        // Drop this turtle's own bookkeeping record for the GIF we just
+        // stopped, too -- stopAnimation() only frees GIFAnimator's side.
+        // Left in place, it lingers in _media until an explicit "clear"
+        // (many looping-animation projects never call one), and every
+        // turtle move iterates the whole array via _updateMediaPositions().
+        this._media = this._media.filter(
+            item => !(item.type === "gif" && item.id === this._activeGifId)
+        );
+
+        //Clear the old GIF pixels from overlay canvas
+        const ctx = this._ctx;
+        ctx.save();
+        ctx.translate(this.container.x, this.container.y);
+        ctx.rotate((this.orientation * Math.PI) / 180);
+
+        // Clear slightly larger region to remove ghosts
+        ctx.clearRect(-500, -500, 1000, 1000);
+        ctx.restore();
+
+        this._activeGifId = null;
+    }
+
+    /**
      * Shows the latest camera video frame on the turtle.
      *
      * Video frames used to go through doShowImage, which encoded each frame
@@ -827,6 +838,12 @@ Turtle.TurtleView = class {
      * @param {number} height - frame height in pixels
      */
     doShowVideoFrame(size, source, width, height) {
+        // Each frame replaces whatever image was showing, as doShowImage
+        // did: newer than any image or GIF still loading, so their guards
+        // drop them, and an animated GIF on this turtle stops.
+        ++this._imageRequestId;
+        this._stopActiveGif();
+
         if (!this._videoCanvas) {
             this._videoCanvas = document.createElement("canvas");
         }
