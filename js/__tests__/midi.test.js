@@ -790,6 +790,23 @@ describe("transcribeMidi", () => {
             return result;
         };
 
+        it.each([undefined, null, NaN, Infinity])(
+            "preserves a valid starting meter when a later event has ticks=%s",
+            async ticks => {
+                const malformed = { timeSignature: [5, 4] };
+                if (ticks !== undefined) malformed.ticks = ticks;
+                await transcribeMidi({
+                    ...mockMidi,
+                    tracks: [mockMidi.tracks[0]],
+                    header: {
+                        ...mockMidi.header,
+                        timeSignatures: [{ ticks: 0, timeSignature: [3, 4] }, malformed]
+                    }
+                });
+                expect(meterEvents(loadNewBlocksSpy.mock.calls[0][0])).toEqual([[0, 0, 3, 4]]);
+            }
+        );
+
         it.each([false, true])(
             "splits a held note at tempo boundaries with a later meter: %s",
             withMeter =>
@@ -1029,6 +1046,35 @@ describe("transcribeMidi", () => {
             expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
             expect(findUnreciprocatedConnections(blocks)).toEqual([]);
         });
+
+        it.each([false, true])(
+            "reports truncation with a string limit and earlier note=%s",
+            async earlierNote => {
+                const file = new Midi();
+                file.header.setTempo(120);
+                const start = earlierNote ? 480 : 0;
+                file.header.timeSignatures = Array.from({ length: 100 }, (_, i) => ({
+                    ticks: start + 480 * (i + 1),
+                    timeSignature: [i % 2 === 0 ? 3 : 4, 4]
+                }));
+                file.header.update();
+                const track = file.addTrack();
+                if (earlierNote) track.addNote({ midi: 60, ticks: 0, durationTicks: 480 });
+                track.addNote({ midi: 62, ticks: start, durationTicks: 480 * 101 });
+                file.addTrack().addNote({ midi: 64, ticks: 0, durationTicks: 480 });
+
+                await transcribeMidi(new Midi(file.toArray()), "100");
+                const blocks = loadNewBlocksSpy.mock.calls[0][0];
+                expect(activity.textMsg).toHaveBeenCalledTimes(1);
+                expect(activity.textMsg).toHaveBeenCalledWith(
+                    "MIDI file is too large. Generating only 100 noteblocks"
+                );
+                expect(blocks.filter(block => blockName(block) === "tie")).toHaveLength(0);
+                expect(readPlayback(blocks).flatMap(note => note.pitches)).toEqual(
+                    earlierNote ? ["C4"] : []
+                );
+            }
+        );
 
         it("imports the complete split note at the exact note limit", async () => {
             const blocks = await importFile(

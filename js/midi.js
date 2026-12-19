@@ -214,7 +214,8 @@ const midiKeySignature = keySignature => {
 class MidiTranscriber {
     constructor(midi, maxNoteBlocks) {
         this.midi = midi;
-        this.maxNoteBlocks = maxNoteBlocks;
+        this.maxNoteBlocks =
+            typeof maxNoteBlocks === "string" ? Number(maxNoteBlocks) : maxNoteBlocks;
         this.drumMidi = typeof getReverseDrumMidi !== "undefined" ? getReverseDrumMidi() : {};
         this.isPercussion = [];
         this.jsONON = [];
@@ -282,12 +283,11 @@ class MidiTranscriber {
                     Array.isArray(signature.timeSignature) &&
                     signature.timeSignature.length === 2 &&
                     signature.timeSignature.every(value => Number.isInteger(value) && value > 0) &&
-                    Number.isFinite(signature.ticks ?? 0) &&
-                    (signature.ticks ?? 0) >= 0
+                    Number.isFinite(signature.ticks) &&
+                    signature.ticks >= 0
             )
-            .slice()
-            .sort((a, b) => (a.ticks ?? 0) - (b.ticks ?? 0));
-        for (const { ticks = 0, timeSignature } of timeSignatures) {
+            .sort((a, b) => a.ticks - b.ticks);
+        for (const { ticks, timeSignature } of timeSignatures) {
             const start = ticks === 0 ? 0 : this.tickSeconds(ticks);
             if (!Number.isFinite(start) || start < 0) continue;
             const segment = { start, timeSignature };
