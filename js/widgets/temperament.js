@@ -1062,6 +1062,8 @@ function TemperamentWidget() {
         const _reorderArrays = function (order) {
             that.cents = order.map(i => that.cents[i]);
             that.ratios = order.map(i => that.ratios[i]);
+            // Equal edits can leave the closing ratio outside the cents-based order.
+            that.hasClosingOctave = that.ratios.length > that.pitchNumber;
             that.frequencies = order.map(i => that.frequencies[i]);
             that.notes = order.map(i => that.notes[i]);
             that.intervals = order.map(i => that.intervals[i]);

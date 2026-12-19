@@ -1396,17 +1396,51 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.ratios[14]).toBeCloseTo(Math.pow(2, 14 / 15), 10);
         });
 
+        const startWithClosingOctave = () => {
+            global.docById = id => document.getElementById(id);
+            widget.powerBase = 2;
+            widget.pitchNumber = 12;
+            widget.hasClosingOctave = true;
+            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+            widget.cents = widget.ratios.map((_, i) => i * 100);
+            widget.notes = widget.ratios.map(() => ["C", 4]);
+            widget.ratiosNotesPair = widget.ratios.map((ratio, i) => [ratio, widget.notes[i]]);
+        };
+
+        test("Equal followed by a pitch drag still rejects 58 pitches on Preview and Done", () => {
+            startWithClosingOctave();
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveOut").value = "1";
+            document.getElementById("divisions").value = "2";
+            document.getElementById("done_").click();
+            expect(widget.pitchNumber).toBe(13);
+            expect(widget.ratios).toHaveLength(14);
+
+            // The 300-cent pitch is on the right edge of the inner circle.
+            const canvas = widgetBody.querySelector("canvas");
+            canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+            canvas.onmousedown({ button: 0, clientX: 74, clientY: 50 });
+            canvas.onmousemove({ clientX: 74, clientY: 52 });
+            canvas.onmouseup();
+            expect(widget.cents[4]).toBeGreaterThan(300);
+            const retained = widget.ratios.slice();
+
+            mockActivity.errorMsg.mockClear();
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveOut").value = "1";
+            document.getElementById("divisions").value = "46";
+            document.getElementById("preview").click();
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
+            document.getElementById("done_").click();
+            expect(mockActivity.errorMsg).toHaveBeenCalledTimes(2);
+            expect(widget.ratios).toEqual(retained);
+            expect(widget.pitchNumber).toBe(13);
+        });
+
         test.each(["Arbitrary Done", "Ratio Done", "Ratio Preview then Done"])(
             "%s followed by Remove keeps the Equal division cap at 57",
             action => {
-                global.docById = id => document.getElementById(id);
-                widget.powerBase = 2;
-                widget.pitchNumber = 12;
-                widget.hasClosingOctave = true;
-                widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
-                widget.cents = widget.ratios.map((_, i) => i * 100);
-                widget.notes = widget.ratios.map(() => ["C", 4]);
-                widget.ratiosNotesPair = widget.ratios.map((ratio, i) => [ratio, widget.notes[i]]);
+                startWithClosingOctave();
 
                 if (action === "Arbitrary Done") {
                     TemperamentUI.arbitraryEdit(widget);
