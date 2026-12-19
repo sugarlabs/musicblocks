@@ -1158,15 +1158,20 @@ function setupPitchBlocks(activity) {
         flow(args, logo, turtle, blk) {
             const tur = activity.turtles.ithTurtle(activity.turtles.companionTurtle(turtle));
 
-            if (activity.blocks.blockList[blk].name === "invert") {
-                tur.singer.invertList.push([args[0], args[1], "even"]);
-            } else {
-                tur.singer.invertList.push([args[0], args[1], "odd"]);
-            }
-            const listenerName = "_invert_" + turtle;
+            const mode = activity.blocks.blockList[blk].name === "invert" ? "even" : "odd";
+            const entry = [args[0], args[1], mode];
+            tur.singer.invertList.push(entry);
+
+            const listenerName = logo.constructListenerName("pitchinvert", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => tur.singer.invertList.pop();
+            const __listener = () => {
+                logo.stage.removeEventListener(listenerName, __listener, false);
+                // The listener belongs to the calling mouse, even when its companion sings.
+                delete activity.turtles.ithTurtle(turtle).listeners[listenerName];
+                const index = tur.singer.invertList.lastIndexOf(entry);
+                if (index !== -1) tur.singer.invertList.splice(index, 1);
+            };
             logo.setTurtleListener(turtle, listenerName, __listener);
 
             return [args[2], 1];
