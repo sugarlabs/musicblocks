@@ -1371,8 +1371,17 @@ class Singer {
             );
 
         if (semitones !== 0 && getTemperament(temperament)?.isEDO === false) {
-            const from = shift(steps, true);
-            const moved = transposeInRatioTable(temperament, from[0], from[1], semitones);
+            // Whole octaves go with the semitones, so that an octave up and twelve
+            // semitones down cancel before the octave is limited to 1 to 10.
+            const edo = getCurrentEDO(temperament);
+            const octaves = Math.trunc(steps / edo);
+            const from = shift(steps - octaves * edo, true);
+            const moved = transposeInRatioTable(
+                temperament,
+                from[0],
+                from[1],
+                semitones + 12 * octaves
+            );
             if (moved !== null) {
                 return [moved[0], moved[1], 0];
             }

@@ -1478,7 +1478,7 @@ function getNote(
     // Whole semitones of the transposition (transpositionFloor is in steps by now).
     const wholeSemitones =
         transposition < 0 ? -Math.floor(-transposition) : Math.floor(transposition);
-    if (wholeSemitones !== 0 && !isAlreadyEdoSteps && _unevenRatioTable(temperament) !== null) {
+    if (transposition !== 0 && !isAlreadyEdoSteps && _unevenRatioTable(temperament) !== null) {
         // Resolve the note itself, then move it by the whole semitones to the table's
         // nearest pitch; the fraction stays cents, as everywhere else.
         const base = getNote(

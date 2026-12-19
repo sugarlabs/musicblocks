@@ -466,6 +466,48 @@ describe("real newnote/settransposition/pitch blocks dispatch through Logo into 
         expect(noteOctavesAtSchedule).toEqual([5]);
     });
 
+    test.each([
+        [9, 2, -24],
+        [1, -1, 12]
+    ])(
+        "in 1/4 comma meantone C%i with register %i moved %i stays put",
+        (octave, register, shift) => {
+            logo.synth.inTemperament = "1/4 comma meantone";
+            turtle.singer.register = register;
+            installProgram([shift]);
+            logo.blockList.find(block => block.name === "solfege").value = "do";
+            logo.blockList[logo.blockList.length - 1].value = octave;
+
+            logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+            expect(notePitchesAtSchedule).toEqual(["C"]);
+            expect(noteOctavesAtSchedule).toEqual([octave]);
+        }
+    );
+
+    test("a Note block inside a semi-tone transpose of 7 plays G4 for C4 in 1/4 comma meantone", () => {
+        logo.synth.inTemperament = "1/4 comma meantone";
+        const blocks = [
+            makeRealBlock("settransposition", [null, 1, 2, 7], protos.settransposition),
+            makeValueBlock("number", 7),
+            makeRealBlock("newnote", [0, 3, 4, 8], protos.newnote),
+            makeValueBlock("number", 1 / 4),
+            makeRealBlock("pitch", [2, 5, 6, null], protos.pitch),
+            makeValueBlock("solfege", "do"),
+            makeValueBlock("number", 4),
+            makeHidden(0),
+            makeHidden(2)
+        ];
+        logo.blockList = blocks;
+        activity.blocks.blockList = blocks;
+
+        logo.runFromBlockNow(logo, 0, 0, 1, null);
+
+        expect(scheduledForBlk).toBe(2);
+        expect(notePitchesAtSchedule).toEqual(["G"]);
+        expect(noteOctavesAtSchedule).toEqual([4]);
+    });
+
     test("a semi-tone transpose clamp with disconnected argument reports NOINPUTERRORMSG, defaults to 0 shift, and executes child notes", () => {
         const newnote = makeRealBlock("newnote", [null, 1, null, 2], protos.newnote);
         const clamp = makeRealBlock(

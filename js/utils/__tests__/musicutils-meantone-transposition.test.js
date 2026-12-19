@@ -85,6 +85,7 @@ describe("semi-tone transposition in 1/4-comma meantone", () => {
     test("the fraction of a transposition stays cents on the moved pitch", () => {
         expect(transpose("C", 4, 7.5, QUARTER)).toEqual(["G", 4, 50]);
         expect(transpose("C", 4, -7.5, QUARTER)).toEqual(["F", 3, -50]);
+        expect(transpose("C", 4, 0.5, QUARTER)).toEqual(["C", 4, 50]);
     });
 
     test("solfege and movable Do resolve before they are transposed", () => {
