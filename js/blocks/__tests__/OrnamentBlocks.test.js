@@ -256,6 +256,39 @@ describe("setupOrnamentBlocks", () => {
     });
 
     describe("GlideBlock", () => {
+        const { Logo } = require("../../logo");
+
+        beforeEach(() => {
+            logo.constructListenerName = Logo.constructListenerName;
+            logo.stage = new EventTarget();
+            activity.turtles.ithTurtle(0).listeners = {};
+        });
+
+        it("keeps repeated Glide registrations independent and removes each on exit", () => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.turtles = activity.turtles;
+            logo.setTurtleListener = Logo.prototype.setTurtleListener;
+            const glide = createdBlocks.glide;
+            glide.flow([0.1, 8], logo, 0, 7);
+            glide.flow([0.2, 8], logo, 0, 7);
+
+            const [outer, inner] = logo.setDispatchBlock.mock.calls.map(call => call[2]);
+            expect(inner).not.toBe(outer);
+            expect(Object.keys(tur.listeners)).toEqual([outer, inner]);
+
+            logo.stage.dispatchEvent(new Event(inner));
+            expect(tur.singer.glide).toEqual([0.1]);
+            expect(Object.keys(tur.listeners)).toEqual([outer]);
+            logo.stage.dispatchEvent(new Event(inner));
+            expect(tur.singer.glide).toEqual([0.1]);
+
+            logo.stage.dispatchEvent(new Event(outer));
+            expect(tur.singer.glide).toEqual([]);
+            expect(tur.singer.glideOverride).toBe(0);
+            expect(tur.listeners).toEqual({});
+            expect(logo.notation.notationEndSlur).toHaveBeenCalledTimes(2);
+        });
+
         it("should return undefined if second argument is undefined", () => {
             const glideBlock = createdBlocks["glide"];
             const result = glideBlock.flow([1 / 16], logo, 0, "blkGlide");

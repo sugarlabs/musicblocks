@@ -427,10 +427,12 @@ function setupOrnamentBlocks(activity) {
 
             tur.singer.glideOverride = Singer.noteCounter(logo, turtle, args[1]);
 
-            const listenerName = "_glide_" + turtle;
+            const listenerName = logo.constructListenerName("glide", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
-            const __listener = event => {
+            const __listener = () => {
+                logo.stage.removeEventListener(listenerName, __listener, false);
+                delete tur.listeners[listenerName];
                 if (tur.singer.justCounting.length === 0) {
                     logo.notation.notationEndSlur(turtle);
                 }
