@@ -1152,9 +1152,8 @@ describe("TemperamentUI module", () => {
             }
         );
 
-        const commitFinalFrequency = (frequency, maximum = "880.00") => {
-            TemperamentUI.arbitraryEdit(mockTW);
-            const id = "wheelnav-wheelDiv3-title-" + (mockTW.pitchNumber - 1);
+        const openSlider = index => {
+            const id = "wheelnav-wheelDiv3-title-" + index;
             TemperamentUI.arbitraryEditSlider(
                 mockTW,
                 { target: { parentNode: { id } } },
@@ -1162,7 +1161,12 @@ describe("TemperamentUI module", () => {
                 mockTW.ratios,
                 mockTW.pitchNumber
             );
-            const slider = document.getElementById("frequencySlider");
+            return document.getElementById("frequencySlider");
+        };
+
+        const commitFinalFrequency = (frequency, maximum = "880.00") => {
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(mockTW.pitchNumber - 1);
             expect(slider.max).toBe(maximum);
             slider.value = String(frequency);
             expect(slider.validity.stepMismatch).toBe(false);
@@ -1210,6 +1214,24 @@ describe("TemperamentUI module", () => {
             expect(mockTW.ratios).toEqual([1, 1.5, period]);
             expect(mockTW.pitchNumber).toBe(2);
             expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+        });
+
+        test.each([
+            [1.5, 1.5000005, "max"],
+            [1.5000112, 1.5000116, "max"],
+            [1.5000112, 1.5000116, "min"]
+        ])("Arbitrary keeps pitches %f and %f at the %s endpoint", (lower, upper, end) => {
+            const ratios = [1, lower, upper, 2];
+            mockTW.ratios = ratios.slice();
+            mockTW.pitchNumber = 3;
+            TemperamentUI.arbitraryEdit(mockTW);
+            const slider = openSlider(1);
+            slider.value = slider[end];
+            slider.dispatchEvent(new Event("input"));
+            document.getElementById("done").click();
+            document.getElementById("divAppend").click();
+
+            expect(mockTW.ratios).toEqual(ratios);
         });
 
         test("Arbitrary final interval retains 660 Hz through both Done actions", () => {

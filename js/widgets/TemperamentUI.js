@@ -543,6 +543,7 @@ const TemperamentUI = {
                 slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
                 const upperRatio = ratios[i + 1] ?? tw.powerBase;
+                slider.dataset.lowerRatio = String(ratios[i]);
                 slider.dataset.upperRatio = String(upperRatio);
                 slider.max = (upperRatio * frequency).toFixed(2);
                 slider.setAttribute("value", "30");
@@ -600,20 +601,23 @@ const TemperamentUI = {
         const slider = docById("frequencySlider");
         const frequency = slider.value;
         docById("frequencydiv").textContent = frequency;
-        // The rounded frequency at the upper endpoint can lie beyond the tuning period.
-        const ratio =
-            slider.dataset.upperRatio && Number(frequency) === Number(slider.max)
-                ? Number(slider.dataset.upperRatio)
-                : frequency / tw.frequencies[0];
+        // Endpoints keep their exact ratios even when the displayed frequencies round together.
+        let ratio = frequency / tw.frequencies[0];
+        if (slider.dataset.upperRatio && Number(frequency) === Number(slider.max)) {
+            ratio = Number(slider.dataset.upperRatio);
+        } else if (slider.dataset.lowerRatio && Number(frequency) === Number(slider.min)) {
+            ratio = Number(slider.dataset.lowerRatio);
+        }
         // Only playable pitches participate in approximate matching.
         const count = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
         tw.tempRatios = tw.tempRatios1.slice(0, count);
-        if (ratio !== tw.powerBase) {
+        if (ratio < tw.powerBase && !tw.tempRatios.includes(ratio)) {
             const EPS = 1e-6;
-            const index = tw.tempRatios.findIndex(value => ratio - value < EPS);
-            if (index === -1) {
-                tw.tempRatios.push(ratio);
-            } else if (Math.abs(ratio - tw.tempRatios[index]) < EPS) {
+            const next = tw.tempRatios.findIndex(value => value > ratio);
+            const index = next === -1 ? count : next;
+            if (index > 0 && ratio - tw.tempRatios[index - 1] < EPS) {
+                tw.tempRatios[index - 1] = ratio;
+            } else if (index < count && tw.tempRatios[index] - ratio < EPS) {
                 tw.tempRatios[index] = ratio;
             } else {
                 tw.tempRatios.splice(index, 0, ratio);
