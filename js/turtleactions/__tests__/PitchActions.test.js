@@ -56,6 +56,7 @@ global.MusicBlocks = exp.MusicBlocks;
 global.Mouse = exp.Mouse;
 
 global.Singer = {
+    semitonesFromA4: require("../../turtle-singer").semitonesFromA4,
     processPitch: jest.fn(),
     addScalarTransposition: jest.fn().mockReturnValue(["C", 4]),
     calculateInvert: jest.fn().mockReturnValue(2)
@@ -1919,6 +1920,25 @@ describe("Tests for Singer.PitchActions setup", () => {
             global.getStepSizeUp = originalUp;
             global.getStepSizeDown = originalDown;
         });
+    });
+
+    describe("deltaPitch counts half steps in every temperament", () => {
+        const change = (from, to, temperament) => {
+            activity.logo.synth.inTemperament = temperament;
+            turtle.singer.previousNotePlayed = [from, 4];
+            turtle.singer.lastNotePlayed = [to, 4];
+            return Singer.PitchActions.deltaPitch("deltapitch", 0);
+        };
+
+        test.each(["equal", "equal19", "equal31", "1/3 comma meantone", "just intonation"])(
+            "%s",
+            temperament => {
+                expect(change("C4", "G4", temperament)).toBe(7);
+                expect(change("C4", "C5", temperament)).toBe(12);
+                expect(change("E4", "C4", temperament)).toBe(-4);
+                expect(change("C4", "C4", temperament)).toBe(0);
+            }
+        );
     });
 
     describe("nested clamp isolation", () => {

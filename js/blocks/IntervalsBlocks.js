@@ -453,7 +453,8 @@ function setupIntervalsBlocks(activity) {
 
             tur.singer.suppressOutput = true;
             tur.singer.justCounting.push(true);
-            tur.singer.justMeasuring.push(true);
+            // Tells the singer to record semi-tones rather than steps of the temperament.
+            tur.singer.justMeasuring.push("semitones");
 
             // Save the state of endOfClampSignals
             for (const b in tur.endOfClampSignals) {
@@ -475,7 +476,7 @@ function setupIntervalsBlocks(activity) {
                     tur.singer.firstPitch.length > initialFirstPitchLength &&
                     tur.singer.lastPitch.length > initialLastPitchLength
                 ) {
-                    distance = last(tur.singer.lastPitch) - last(tur.singer.firstPitch);
+                    distance = Math.round(last(tur.singer.lastPitch) - last(tur.singer.firstPitch));
                 } else {
                     distance = 0;
                     activity.errorMsg(
