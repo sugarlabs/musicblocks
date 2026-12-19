@@ -5693,16 +5693,20 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.setAttribute(
-                "aria-label",
-                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
-            );
             container.style.cssText =
                 "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;
             if (parent && typeof parent.appendChild === "function") {
                 parent.appendChild(container);
             }
+        }
+        // index.html ships the region with an English label, so translate it
+        // whether it was found or made here.
+        if (container && typeof container.setAttribute === "function") {
+            container.setAttribute(
+                "aria-label",
+                typeof _ === "function" ? _("Workspace Blocks") : "Workspace Blocks"
+            );
         }
         return container;
     }
