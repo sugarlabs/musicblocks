@@ -20,6 +20,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+const { Logo } = require("../../logo");
 const { setupVolumeBlocks } = require("../VolumeBlocks");
 
 describe("setupVolumeBlocks", () => {
@@ -130,6 +131,7 @@ describe("setupVolumeBlocks", () => {
                 if (!this.turtleObjs[turtle]) {
                     // Each turtle gets a singer with default properties.
                     this.turtleObjs[turtle] = {
+                        listeners: {},
                         singer: {
                             staccato: [],
                             synthVolume: {},
@@ -152,6 +154,9 @@ describe("setupVolumeBlocks", () => {
             synth: {
                 loadSynth: jest.fn()
             },
+            constructListenerName: jest.fn((prefix, blk, turtle) =>
+                Logo.constructListenerName(prefix, blk, turtle)
+            ),
             setDispatchBlock: jest.fn(),
             setTurtleListener: jest.fn(),
             notation: {
@@ -167,6 +172,37 @@ describe("setupVolumeBlocks", () => {
         // Initialize the volume blocks.
         setupVolumeBlocks(activity);
     });
+
+    const attachRealStageListeners = () => {
+        const stageListeners = new Map();
+        logo.turtles = activity.turtles;
+        logo.stage = {
+            addEventListener: jest.fn((name, fn) => {
+                if (!stageListeners.has(name)) {
+                    stageListeners.set(name, new Set());
+                }
+                stageListeners.get(name).add(fn);
+            }),
+            removeEventListener: jest.fn((name, fn) => {
+                const set = stageListeners.get(name);
+                if (set) {
+                    set.delete(fn);
+                    if (set.size === 0) {
+                        stageListeners.delete(name);
+                    }
+                }
+            }),
+            dispatchEvent: name => {
+                const set = stageListeners.get(name);
+                if (!set) return;
+                for (const fn of [...set]) {
+                    fn({});
+                }
+            }
+        };
+        logo.setTurtleListener = Logo.prototype.setTurtleListener.bind(logo);
+        return stageListeners;
+    };
 
     describe("SynthVolumeBlock", () => {
         it("should push status when in status matrix", () => {
@@ -419,29 +455,82 @@ describe("setupVolumeBlocks", () => {
             setSynthVol2Block.flow(["piano", 80, 100], logo, turtleIndex, "outer_blk");
             setSynthVol2Block.flow(["guitar", 40, 101], logo, turtleIndex, "inner_blk");
 
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+            expect(logo.setDispatchBlock).toHaveBeenNthCalledWith(
+                1,
                 "outer_blk",
                 turtleIndex,
-                `_synthvolume_${turtleIndex}_outer_blk`
+                expect.stringMatching(new RegExp(`^_synthvolume_${turtleIndex}_outer_blk_\\d+$`))
             );
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+            expect(logo.setDispatchBlock).toHaveBeenNthCalledWith(
+                2,
                 "inner_blk",
                 turtleIndex,
-                `_synthvolume_${turtleIndex}_inner_blk`
+                expect.stringMatching(new RegExp(`^_synthvolume_${turtleIndex}_inner_blk_\\d+$`))
             );
 
+            const outerName = logo.setDispatchBlock.mock.calls[0][2];
+            const innerName = logo.setDispatchBlock.mock.calls[1][2];
+            expect(outerName).not.toBe(innerName);
+
             const innerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === `_synthvolume_${turtleIndex}_inner_blk`
+                call => call[1] === innerName
             )[2];
             innerListener();
             expect(last(turtleObj.singer.synthVolume.guitar)).toBe(50);
             expect(last(turtleObj.singer.synthVolume.piano)).toBe(80);
 
             const outerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === `_synthvolume_${turtleIndex}_outer_blk`
+                call => call[1] === outerName
             )[2];
             outerListener();
             expect(last(turtleObj.singer.synthVolume.piano)).toBe(50);
+        });
+
+        it("isolates recursive synth volume clamps and unregisters listeners across repeated loops", () => {
+            const setSynthVol2Block = createdBlocks["setsynthvolume2"];
+            const turtleObj = activity.turtles.ithTurtle(turtleIndex);
+            turtleObj.singer.instrumentNames = ["piano"];
+            turtleObj.singer.synthVolume = { piano: [50] };
+            turtleObj.singer.crescendoInitialVolume = { piano: [50] };
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            // Recursive entry on the same block ID and turtle
+            setSynthVol2Block.flow(["piano", 80, 100], logo, turtleIndex, "rec_blk");
+            setSynthVol2Block.flow(["piano", 40, 101], logo, turtleIndex, "rec_blk");
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(stageListeners.size).toBe(2);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(2);
+
+            const innerListener = turtleObj.listeners[dispatchedNames[1]];
+            logo.stage.dispatchEvent(dispatchedNames[1]);
+            // Repeated callback execution must be a safe no-op
+            innerListener({});
+            expect(last(turtleObj.singer.synthVolume.piano)).toBe(80);
+            expect(stageListeners.size).toBe(1);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(1);
+
+            logo.stage.dispatchEvent(dispatchedNames[0]);
+            expect(last(turtleObj.singer.synthVolume.piano)).toBe(50);
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(0);
+
+            // Repeated loop iterations must return listener counts to baseline
+            dispatchedNames.length = 0;
+            for (let i = 0; i < 5; i++) {
+                setSynthVol2Block.flow(["piano", 60, 100], logo, turtleIndex, "loop_blk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(turtleObj.listeners)).toHaveLength(1);
+
+                logo.stage.dispatchEvent(dispatchedNames[i]);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(turtleObj.listeners)).toHaveLength(0);
+                expect(turtleObj.singer.synthVolume.piano).toEqual([50]);
+            }
+            expect(new Set(dispatchedNames).size).toBe(5);
         });
 
         it("matches drum names case-insensitively and stores under canonical technicalName", () => {
@@ -593,28 +682,79 @@ describe("setupVolumeBlocks", () => {
             noteVol2Block.flow([80, 100], logo, turtleIndex, "outer_vol_blk");
             noteVol2Block.flow([40, 101], logo, turtleIndex, "inner_vol_blk");
 
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+            expect(logo.setDispatchBlock).toHaveBeenNthCalledWith(
+                1,
                 "outer_vol_blk",
                 turtleIndex,
-                `_volume_${turtleIndex}_outer_vol_blk`
+                expect.stringMatching(new RegExp(`^_volume_${turtleIndex}_outer_vol_blk_\\d+$`))
             );
-            expect(logo.setDispatchBlock).toHaveBeenCalledWith(
+            expect(logo.setDispatchBlock).toHaveBeenNthCalledWith(
+                2,
                 "inner_vol_blk",
                 turtleIndex,
-                `_volume_${turtleIndex}_inner_vol_blk`
+                expect.stringMatching(new RegExp(`^_volume_${turtleIndex}_inner_vol_blk_\\d+$`))
             );
 
+            const outerName = logo.setDispatchBlock.mock.calls[0][2];
+            const innerName = logo.setDispatchBlock.mock.calls[1][2];
+            expect(outerName).not.toBe(innerName);
+
             const innerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === `_volume_${turtleIndex}_inner_vol_blk`
+                call => call[1] === innerName
             )[2];
             innerListener();
             expect(last(Singer.masterVolume)).toBe(80);
 
             const outerListener = logo.setTurtleListener.mock.calls.find(
-                call => call[1] === `_volume_${turtleIndex}_outer_vol_blk`
+                call => call[1] === outerName
             )[2];
             outerListener();
             expect(last(Singer.masterVolume)).toBe(50);
+        });
+
+        it("isolates recursive master volume clamps and unregisters listeners across repeated loops", () => {
+            const noteVol2Block = createdBlocks["setnotevolume2"];
+            const turtleObj = activity.turtles.ithTurtle(turtleIndex);
+            Singer.masterVolume = [50];
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            // Recursive entry on the same block ID and turtle
+            noteVol2Block.flow([80, 100], logo, turtleIndex, "rec_vol_blk");
+            noteVol2Block.flow([40, 101], logo, turtleIndex, "rec_vol_blk");
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(stageListeners.size).toBe(2);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(2);
+
+            const innerListener = turtleObj.listeners[dispatchedNames[1]];
+            logo.stage.dispatchEvent(dispatchedNames[1]);
+            // Repeated callback execution must be a safe no-op
+            innerListener({});
+            expect(last(Singer.masterVolume)).toBe(80);
+            expect(stageListeners.size).toBe(1);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(1);
+
+            logo.stage.dispatchEvent(dispatchedNames[0]);
+            expect(last(Singer.masterVolume)).toBe(50);
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(turtleObj.listeners)).toHaveLength(0);
+
+            // Repeated loop iterations must return listener counts to baseline
+            dispatchedNames.length = 0;
+            for (let i = 0; i < 5; i++) {
+                noteVol2Block.flow([60, 100], logo, turtleIndex, "loop_vol_blk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(turtleObj.listeners)).toHaveLength(1);
+
+                logo.stage.dispatchEvent(dispatchedNames[i]);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(turtleObj.listeners)).toHaveLength(0);
+                expect(Singer.masterVolume).toEqual([50]);
+            }
+            expect(new Set(dispatchedNames).size).toBe(5);
         });
     });
 
