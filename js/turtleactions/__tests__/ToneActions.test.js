@@ -607,6 +607,50 @@ describe("setupToneActions", () => {
                 listenerCallbacks["_articulation_0_32"]();
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
+
+            it("preserves a later setSynthVolume write on the new instrument when setRelativeVolume exits", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 37);
+                Singer.ToneActions.setTimbre("piano", 0, 38);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+
+                // Simulate setSynthVolume("piano", 80) pushing onto the stack inside the clamp.
+                targetTurtle.singer.synthVolume[synthName].push(80);
+
+                listenerCallbacks["_settimbre_0_38"]();
+                listenerCallbacks["_articulation_0_37"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    80
+                );
+            });
+
+            it("preserves a later setSynthVolume write on the new instrument when decrescendo exits", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 39);
+                targetTurtle.singer.synthVolume["default-voice"][1] = 0;
+
+                Singer.ToneActions.setTimbre("piano", 0, 40);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 0]);
+
+                // Simulate setSynthVolume("piano", 30) pushing onto the stack inside the clamp.
+                targetTurtle.singer.synthVolume[synthName].push(30);
+
+                listenerCallbacks["_settimbre_0_40"]();
+                listenerCallbacks["_crescendo_0_39"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 30]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    30
+                );
+            });
         });
     });
 

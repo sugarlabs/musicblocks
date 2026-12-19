@@ -132,7 +132,7 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // Use explicit clamp.defaultLevelIndex markers recorded by
+                    // Use explicit clamp.synthIndices markers recorded by
                     // VolumeActions so untagged setSynthVolume pushes inside or
                     // before clamps never corrupt the restored baseline.
                     const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
@@ -149,20 +149,23 @@ function setupToneActions(activity) {
                     } else if (
                         Array.isArray(defaultVolumes) &&
                         clamps.every((clamp, idx) => {
+                            const levelIdx = clamp.synthIndices?.[DEFAULTVOICE];
                             const prevIdx =
                                 idx === 0
-                                    ? clamp.defaultLevelIndex - 1
-                                    : clamps[idx - 1].defaultLevelIndex;
+                                    ? levelIdx - 1
+                                    : clamps[idx - 1].synthIndices?.[DEFAULTVOICE];
                             return (
-                                Number.isInteger(clamp.defaultLevelIndex) &&
+                                Number.isInteger(levelIdx) &&
                                 prevIdx >= 0 &&
-                                clamp.defaultLevelIndex > prevIdx &&
-                                clamp.defaultLevelIndex < defaultVolumes.length
+                                levelIdx > prevIdx &&
+                                levelIdx < defaultVolumes.length
                             );
                         })
                     ) {
-                        baseVolume = defaultVolumes[clamps[0].defaultLevelIndex - 1];
-                        clampVolumes = clamps.map(clamp => defaultVolumes[clamp.defaultLevelIndex]);
+                        baseVolume = defaultVolumes[clamps[0].synthIndices[DEFAULTVOICE] - 1];
+                        clampVolumes = clamps.map(
+                            clamp => defaultVolumes[clamp.synthIndices[DEFAULTVOICE]]
+                        );
                     }
 
                     if (baseVolume === undefined) {
