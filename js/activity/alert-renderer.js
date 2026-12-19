@@ -98,6 +98,7 @@ class AlertRenderer {
             text.lineHeight = lineHeight;
             text.x = boxWidth / 2;
             text.y = 30;
+            text.text = this.wrapOversizedTokens(text, text.lineWidth);
 
             if (typeof text.getMetrics === "function") {
                 const metrics = text.getMetrics();
@@ -126,6 +127,48 @@ class AlertRenderer {
                 .beginFill("#FFF")
                 .drawRect(0, 0, boxWidth, boxHeight);
         }
+    }
+
+    wrapOversizedTokens(text, lineWidth) {
+        const message = String(text.text || "");
+        if (lineWidth <= 0) {
+            return message;
+        }
+
+        const measure = value =>
+            typeof text._getMeasuredWidth === "function"
+                ? text._getMeasuredWidth(value)
+                : value.length * 10;
+
+        return message
+            .split(/(\r\n|\r|\n)/)
+            .map(part => {
+                if (part === "\r\n" || part === "\r" || part === "\n") {
+                    return part;
+                }
+
+                return part
+                    .split(/(\s+)/)
+                    .map(token => {
+                        if (!token || /^\s+$/.test(token) || measure(token) <= lineWidth) {
+                            return token;
+                        }
+
+                        let chunk = "";
+                        let wrapped = "";
+                        for (const char of token) {
+                            if (chunk && measure(chunk + char) > lineWidth) {
+                                wrapped += chunk + "\n";
+                                chunk = char;
+                            } else {
+                                chunk += char;
+                            }
+                        }
+                        return wrapped + chunk;
+                    })
+                    .join("");
+            })
+            .join("");
     }
 
     /**
