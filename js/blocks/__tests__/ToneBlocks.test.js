@@ -182,6 +182,9 @@ const createMockLogo = (opts = {}) => {
         synth: {
             createSynth: jest.fn()
         },
+        constructListenerName: jest.fn((prefix, blk, turtle) =>
+            Logo.constructListenerName(prefix, blk, turtle)
+        ),
         setDispatchBlock: jest.fn(),
         setTurtleListener: jest.fn(),
         statusFields: [],
@@ -190,6 +193,7 @@ const createMockLogo = (opts = {}) => {
     };
 };
 
+const { Logo } = require("../../logo");
 const { setupToneBlocks } = require("../ToneBlocks");
 
 describe("setupToneBlocks", () => {
@@ -344,6 +348,56 @@ describe("setupToneBlocks", () => {
             });
             harmonic.flow([42], logo, 0, "harmonicBlk");
             capturedListener({});
+            expect(tur.singer.inHarmonic).toEqual([]);
+            expect(tur.singer.partials).toEqual([]);
+        });
+        it("should assign unique listener names and unwind stack on recursive entry", () => {
+            const harmonic = getBlock("harmonic");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.inHarmonic = [];
+            tur.singer.partials = [];
+
+            const activeListeners = new Map();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+                activeListeners.set(name, fn);
+            });
+
+            harmonic.flow([42], logo, 0, "harmonicBlk");
+            harmonic.flow([43], logo, 0, "harmonicBlk");
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(2);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                1,
+                "harmonic",
+                "harmonicBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                2,
+                "harmonic",
+                "harmonicBlk",
+                0
+            );
+            expect(dispatchedNames).toHaveLength(2);
+            expect(dispatchedNames[0]).not.toBe(dispatchedNames[1]);
+            expect(activeListeners.size).toBe(2);
+            expect(tur.singer.inHarmonic).toEqual(["harmonicBlk", "harmonicBlk"]);
+            expect(tur.singer.partials).toHaveLength(2);
+
+            const innerName = dispatchedNames[1];
+            activeListeners.get(innerName)({});
+            activeListeners.delete(innerName);
+            expect(tur.singer.inHarmonic).toEqual(["harmonicBlk"]);
+            expect(tur.singer.partials).toHaveLength(1);
+
+            const outerName = dispatchedNames[0];
+            expect(activeListeners.has(outerName)).toBe(true);
+            activeListeners.get(outerName)({});
+            activeListeners.delete(outerName);
             expect(tur.singer.inHarmonic).toEqual([]);
             expect(tur.singer.partials).toEqual([]);
         });
@@ -584,6 +638,55 @@ describe("setupToneBlocks", () => {
             const voiceVal = Object.values(VOICENAMES)[0][1];
             setVoice.flow([voiceVal, 44], logo, 0, "setVoiceBlk3");
             expect(tur.singer.voices).toContain(voiceVal);
+        });
+        it("should assign unique listener names and unwind voices on nested and recursive clamps", () => {
+            const setVoice = getBlock("setvoice");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.voices = ["defaultVoice"];
+
+            const activeListeners = new Map();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+            logo.setTurtleListener.mockImplementation((turtle, name, fn) => {
+                activeListeners.set(name, fn);
+            });
+
+            setVoice.flow(["violin", 44], logo, 0, "outerBlk");
+            setVoice.flow(["piano", 45], logo, 0, "innerBlk");
+            setVoice.flow(["piano", 46], logo, 0, "innerBlk");
+
+            expect(logo.constructListenerName).toHaveBeenCalledTimes(3);
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                1,
+                "setvoice",
+                "outerBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                2,
+                "setvoice",
+                "innerBlk",
+                0
+            );
+            expect(logo.constructListenerName).toHaveBeenNthCalledWith(
+                3,
+                "setvoice",
+                "innerBlk",
+                0
+            );
+            expect(new Set(dispatchedNames).size).toBe(3);
+            expect(activeListeners.size).toBe(3);
+            expect(tur.singer.voices).toEqual(["defaultVoice", "violin", "piano", "piano"]);
+
+            for (let i = dispatchedNames.length - 1; i >= 0; i--) {
+                const name = dispatchedNames[i];
+                expect(activeListeners.has(name)).toBe(true);
+                activeListeners.get(name)({});
+                activeListeners.delete(name);
+            }
+            expect(tur.singer.voices).toEqual(["defaultVoice"]);
         });
     });
 

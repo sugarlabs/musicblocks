@@ -354,7 +354,7 @@ function setupToneBlocks(activity) {
             tur.singer.inHarmonic.push(blk);
             tur.singer.partials.push([]);
 
-            const listenerName = "_harmonic_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("harmonic", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             const __listener = event => {
@@ -828,7 +828,7 @@ function setupToneBlocks(activity) {
                 activity.errorMsg(NOINPUTERRORMSG, blk);
             } else {
                 tur.singer.voices.push(voicename);
-                const listenerName = "_setvoice_" + turtle;
+                const listenerName = logo.constructListenerName("setvoice", blk, turtle);
                 logo.setDispatchBlock(blk, turtle, listenerName);
 
                 const __listener = event => tur.singer.voices.pop();
