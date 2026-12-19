@@ -3372,6 +3372,26 @@ describe("Blocks Foundation", () => {
             );
         });
 
+        it("rejects retained blocks with array-like connection objects in loadNewBlocks and hasCycle", () => {
+            const cyclicArrayLike = [
+                [0, "forward", 0, 0, { 0: null, 1: 0, length: 2 }],
+                [1, "note", 0, 0, [null, null]]
+            ];
+
+            expect(Blocks.hasCycle(cyclicArrayLike)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks(cyclicArrayLike);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
         it.each(["vibrato", "tuplet2", "staccato", "setbpm"])(
             "rejects a %s block whose connections array is truncated (#8679)",
             name => {

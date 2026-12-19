@@ -149,7 +149,7 @@ class Blocks {
                 continue;
             }
             const id = blkData[0];
-            const connections = Array.isArray(blkData[4]) ? blkData[4] : [];
+            const connections = blkData[4] && typeof blkData[4] === "object" ? blkData[4] : [];
 
             // Self-loop check: reject if any dock points to the block itself.
             for (let c = 0; c < connections.length; c++) {
@@ -6243,6 +6243,22 @@ class Blocks {
                             JSON.stringify(blockObjs[blockObjs.length - 1][1])
                     );
                     blockObjs.pop();
+                }
+
+                // Enforce array connections on all retained blocks at the shared
+                // loader boundary so direct imports cannot bypass cycle/range
+                // checks with array-like connection objects.
+                for (let b = 0; b < blockObjs.length; b++) {
+                    if (!Array.isArray(blockObjs[b][4])) {
+                        abortLoad(
+                            "Invalid block data: expected connections array for block at index " +
+                                b +
+                                ".",
+                            blockObjs[b],
+                            _("Cannot load project: malformed block structure detected.")
+                        );
+                        return;
+                    }
                 }
 
                 if (Blocks.hasCycle(blockObjs)) {
