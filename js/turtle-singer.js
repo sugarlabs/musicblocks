@@ -877,6 +877,31 @@ class Singer {
     }
 
     /**
+     * Returns how many semi-tones above A4 = 440 Hz a note sounds, in any temperament.
+     *
+     * @static
+     * @param {Object} synth - logo.synth
+     * @param {String} note - note name
+     * @param {Number} octave
+     * @param {Number} cents
+     * @param {String} keySignature
+     * @returns {Number} semi-tones, with a fraction where the temperament has one
+     */
+    static semitonesFromA4(synth, note, octave, cents, keySignature) {
+        const temperament = synth.inTemperament;
+        let hertz;
+        if (isCustomTemperament(temperament)) {
+            // pitchToFrequency spaces a custom temperament's steps evenly; the synth plays
+            // them from their own ratios. It returns a name it can't find unchanged.
+            hertz = synth.getCustomFrequency(note + octave, temperament) * 2 ** (cents / 1200);
+        }
+        if (!Number.isFinite(hertz)) {
+            hertz = pitchToFrequency(note, octave, cents, keySignature, temperament);
+        }
+        return 12 * Math.log2(hertz / 440);
+    }
+
+    /**
      * Moves a pitch by a number of steps of the current temperament.
      *
      * getNote returns the fraction of a transposition as cents of a semitone, but a
@@ -1509,13 +1534,21 @@ class Singer {
             );
 
             const n = tur.singer.justMeasuring.length;
+            const temperament = activity.logo.synth.inTemperament;
+            // Outside twelve steps a pitch number counts steps of the temperament, so the
+            // semi-tone measure takes the semi-tones the note sounds at, as Semi-tone
+            // interval and Transpose count them.
             const pitchNumber =
-                pitchToNumber(
-                    noteObj[0],
-                    noteObj[1],
-                    tur.singer.keySignature,
-                    activity.logo.synth.inTemperament
-                ) - tur.singer.pitchNumberOffset;
+                last(tur.singer.justMeasuring) === "semitones" && getCurrentEDO(temperament) !== 12
+                    ? Singer.semitonesFromA4(
+                          activity.logo.synth,
+                          noteObj[0],
+                          noteObj[1],
+                          noteObj[2] || 0,
+                          tur.singer.keySignature
+                      )
+                    : pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temperament) -
+                      tur.singer.pitchNumberOffset;
             if (tur.singer.firstPitch.length < n) {
                 tur.singer.firstPitch.push(pitchNumber);
             } else if (tur.singer.lastPitch.length < n) {
