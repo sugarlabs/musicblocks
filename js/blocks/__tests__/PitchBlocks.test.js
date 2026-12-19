@@ -374,25 +374,56 @@ describe("setupPitchBlocks", () => {
     });
 
     describe("Invert Blocks", () => {
-        it("Invert2Block listener coverage", () => {
-            const block = createdBlocks["invert2"];
-            if (block instanceof DummyFlowClampBlock) return;
+        const { Logo } = require("../../logo");
 
-            let listenerCallback;
-            logo.setTurtleListener.mockImplementation((turtle, name, cb) => {
-                listenerCallback = cb;
-            });
+        it.each([
+            ["invert", "even", 0, "inner"],
+            ["invert2", "odd", 1, "inner"],
+            ["invert2", "odd", 0, "outer"]
+        ])(
+            "isolates %s (%s) on companion %i when %s exits first",
+            (name, mode, companion, first) => {
+                const owner = turtles.ithTurtle(0);
+                const singer = turtles.ithTurtle(companion).singer;
+                turtles.companionTurtle.mockReturnValue(companion);
+                owner.listeners = {};
+                owner.endOfClampSignals = {};
+                owner.singer.backward = [];
+                activity.blocks.blockList[10] = { name, connections: [null, 1, 2, 15, 20] };
+                Object.assign(logo, {
+                    turtles,
+                    blockList: activity.blocks.blockList,
+                    deps: { utils: { last: array => array[array.length - 1] } },
+                    stage: new EventTarget(),
+                    constructListenerName: Logo.constructListenerName,
+                    setDispatchBlock: Logo.prototype.setDispatchBlock,
+                    setTurtleListener: Logo.prototype.setTurtleListener
+                });
 
-            turtles.ithTurtle(0).singer.invertList = [];
-            activity.blocks.blockList[10].name = "invert";
-            block.flow(["sol", 4, 15], logo, 0, 10);
+                const block = createdBlocks[name];
+                expect(block.flow(["sol", 4, 15], logo, 0, 10)).toEqual([15, 1]);
+                block.flow(["mi", 5, 15], logo, 0, 10);
+                const [outer, inner] = owner.endOfClampSignals[20];
+                expect(inner).not.toBe(outer);
+                expect(Object.keys(owner.listeners)).toEqual([outer, inner]);
+                expect(singer.invertList).toEqual([
+                    ["sol", 4, mode],
+                    ["mi", 5, mode]
+                ]);
 
-            expect(logo.setTurtleListener).toHaveBeenCalled();
-            if (listenerCallback) {
-                listenerCallback();
-                expect(turtles.ithTurtle(0).singer.invertList).toHaveLength(0);
+                const [exit, remaining] = first === "inner" ? [inner, outer] : [outer, inner];
+                const retained = first === "inner" ? ["sol", 4, mode] : ["mi", 5, mode];
+                logo.stage.dispatchEvent(new Event(exit));
+                expect(Object.keys(owner.listeners)).toEqual([remaining]);
+                expect(singer.invertList).toEqual([retained]);
+                logo.stage.dispatchEvent(new Event(exit));
+                expect(singer.invertList).toEqual([retained]);
+
+                logo.stage.dispatchEvent(new Event(remaining));
+                expect(owner.listeners).toEqual({});
+                expect(singer.invertList).toEqual([]);
             }
-        });
+        );
     });
 
     describe("TranspositionFactorBlock", () => {
