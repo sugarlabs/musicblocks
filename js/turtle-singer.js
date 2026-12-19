@@ -779,6 +779,23 @@ class Singer {
 
         let i = 0;
         let noteObj = numberToPitch(n2, temp, undefined, tur.singer.pitchNumberOffset, activity);
+        if (isNonEDO(temp)) {
+            // A ratio temperament's step sizes are not in steps of its own table, so walk the
+            // scale with the move Scalar Step makes and count it: 1/4-comma C4 to G4 read 6.
+            // numberToPitch names a ratio temperament's numbers from C4, so start the walk
+            // from C4's own number, whatever the pitch number offset is.
+            const c4 = pitchToNumber("C", 4, tur.singer.keySignature, temp);
+            noteObj = numberToPitch(n2, temp, undefined, c4, activity);
+            while (n2 < n1 && i < maxSteps) {
+                noteObj = Singer.addScalarTransposition(logo, turtle, noteObj[0], noteObj[1], 1);
+                const next = pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temp);
+                // A step that doesn't move would otherwise count up to maxSteps.
+                if (!(next > n2)) break;
+                n2 = next;
+                i++;
+            }
+            return positive ? i : -i;
+        }
         while (n2 < n1 && i < maxSteps) {
             const stepSize = getStepSizeUp(tur.singer.keySignature, noteObj[0], 1, temp, edo);
             if (stepSize <= 0 || !Number.isFinite(stepSize)) {
