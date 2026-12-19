@@ -215,9 +215,9 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
 /**
  * Keep the closing octave in sync with the number of playable ratios after an edit.
  * @param {TemperamentWidget} tw - Widget holding the newly committed ratios.
- * @param {number} [pitchNumber] - Playable pitches, defaulting to every ratio.
+ * @param {number} pitchNumber - Number of playable pitches, excluding a closing octave.
  */
-const _setPitchCount = (tw, pitchNumber = tw.ratios.length) => {
+const _setPitchCount = (tw, pitchNumber) => {
     tw.pitchNumber = pitchNumber;
     tw.hasClosingOctave = tw.ratios.length > pitchNumber;
 };
@@ -241,6 +241,11 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
         tw.divisions = editDivisions;
     }
     tw.checkTemperament(compareRatios);
+    // The visualizer sorts by cents. Remove obsolete indices when the tuning shrinks.
+    tw.cents.length = pitchNumber;
+    tw.notes.length = pitchNumber;
+    tw.intervals.length = pitchNumber;
+    tw.ratiosNotesPair.length = pitchNumber;
     for (let k = 0; k < pitchNumber; k++) {
         tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
         const f = Number(tw.frequencies[0]) * tw.ratios[k];
@@ -554,8 +559,6 @@ const TemperamentUI = {
                 };
                 docById("done").onclick = function () {
                     tw.tempRatios1 = tw.tempRatios.slice();
-                    // tempRatios1 carries a trailing octave entry; the wheel
-                    // pitch count excludes it.
                     const pn = _pitchCountExcludingOctave(tw, tw.tempRatios1);
                     TemperamentUI.createOuterWheel(tw, tw.tempRatios1, pn);
                 };
@@ -586,7 +589,8 @@ const TemperamentUI = {
         for (let j = 0; j < tw.tempRatios.length; j++) {
             const diff = ratio - tw.tempRatios[j];
             if (diff < -EPS) {
-                if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
+                const nextCount = _pitchCountExcludingOctave(tw, tw.tempRatios) + 1;
+                if (tw.overDivisionCap(tw.activity, nextCount)) return;
                 tw.tempRatios.splice(j, 0, ratio);
                 break;
             } else if (Math.abs(diff) < EPS) {
@@ -987,12 +991,12 @@ const TemperamentUI = {
             tw.tempRatios.sort(function (a, b) {
                 return a - b;
             });
-            if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
-            const pitchNumber = tw.tempRatios.length;
+            const pitchNumber = _pitchCountExcludingOctave(tw, tw.tempRatios);
+            if (tw.overDivisionCap(tw.activity, pitchNumber)) return;
             if (event.target.textContent === _("done")) {
                 tw.ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                _setPitchCount(tw);
+                _setPitchCount(tw, pitchNumber);
                 const frequency1 = tw.frequencies[0];
                 tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
                 const compareRatios = _buildCompareRatios(tw.ratios);
@@ -1003,7 +1007,7 @@ const TemperamentUI = {
 
                 const ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                tw.NEqTempPitchNumber = ratios.length;
+                tw.NEqTempPitchNumber = pitchNumber;
                 const frequency1 = tw.frequencies[0];
                 tw.NEqTempHzs = tw.computeFrequencies(ratios, frequency1, tw.NEqTempPitchNumber);
                 const compareRatios = _buildCompareRatios(ratios);
@@ -1011,7 +1015,7 @@ const TemperamentUI = {
 
                 docById("done_").onclick = function () {
                     tw.ratios = tw.tempRatios.slice();
-                    _setPitchCount(tw);
+                    _setPitchCount(tw, pitchNumber);
                     const frequencyDone = tw.frequencies[0];
                     tw.frequencies = tw.computeFrequencies(
                         tw.ratios,
@@ -1091,9 +1095,9 @@ const TemperamentUI = {
         divAppend.onclick = function () {
             tw.ratios = tw.tempRatios1.slice();
             tw.typeOfEdit = "nonequal";
-            _setPitchCount(tw);
+            _setPitchCount(tw, _pitchCountExcludingOctave(tw, tw.ratios));
             const frequency1 = tw.frequencies[0];
-            tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.ratios.length);
+            tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
             const compareRatios = _buildCompareRatios(tw.ratios);
             tw.checkTemperament(compareRatios);
             tw._visualizerView();

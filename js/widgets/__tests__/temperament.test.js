@@ -1407,6 +1407,38 @@ describe("TemperamentWidget basic tests", () => {
             widget.ratiosNotesPair = widget.ratios.map((ratio, i) => [ratio, widget.notes[i]]);
         };
 
+        const dragPitch = (startY = 50) => {
+            // Drag the pitch nearest 300 cents on the inner circle.
+            const canvas = widgetBody.querySelector("canvas");
+            canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+            canvas.onmousedown({ button: 0, clientX: 74, clientY: startY });
+            canvas.onmousemove({ clientX: 74, clientY: 52 });
+            canvas.onmouseup();
+        };
+
+        test("a drag after reducing to 11 pitches keeps a 57-pitch partial edit valid", () => {
+            startWithClosingOctave();
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("divisions").value = "11";
+            document.getElementById("done_").click();
+            const before = widget.cents[3];
+            dragPitch(53);
+            expect(widget.cents[3]).not.toBe(before);
+            expect(widget.cents).toHaveLength(11);
+            expect(widget.ratios).toHaveLength(11);
+            expect(widget.ratios.every(Number.isFinite)).toBe(true);
+            expect(widget.hasClosingOctave).toBe(false);
+
+            mockActivity.errorMsg.mockClear();
+            TemperamentUI.equalEdit(widget);
+            document.getElementById("octaveOut").value = "1";
+            document.getElementById("divisions").value = "47";
+            document.getElementById("done_").click();
+            expect(mockActivity.errorMsg).not.toHaveBeenCalled();
+            expect(widget.pitchNumber).toBe(57);
+            expect(widget.ratios).toHaveLength(57);
+        });
+
         test("Equal followed by a pitch drag still rejects 58 pitches on Preview and Done", () => {
             startWithClosingOctave();
             TemperamentUI.equalEdit(widget);
@@ -1416,12 +1448,7 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.pitchNumber).toBe(13);
             expect(widget.ratios).toHaveLength(14);
 
-            // The 300-cent pitch is on the right edge of the inner circle.
-            const canvas = widgetBody.querySelector("canvas");
-            canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
-            canvas.onmousedown({ button: 0, clientX: 74, clientY: 50 });
-            canvas.onmousemove({ clientX: 74, clientY: 52 });
-            canvas.onmouseup();
+            dragPitch();
             expect(widget.cents[4]).toBeGreaterThan(300);
             const retained = widget.ratios.slice();
 
@@ -1453,26 +1480,35 @@ describe("TemperamentWidget basic tests", () => {
                     document.getElementById("done_").click();
                 }
 
-                expect(widget.pitchNumber).toBe(13);
-                widget._vizToolbar.removePitchBtn.onclick();
                 expect(widget.pitchNumber).toBe(12);
+                expect(widget.hasClosingOctave).toBe(true);
+                TemperamentUI.arbitraryEdit(widget);
+                const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+                TemperamentUI.arbitraryEditSlider(widget, event, [270], widget.ratios, 12);
+                const inner = jest.spyOn(TemperamentUI, "createInnerWheel");
+                document.getElementById("close").click();
+                expect(inner).toHaveBeenCalledWith(widget, widget.ratios, 12);
+                inner.mockRestore();
+                document.getElementById("divAppend").click();
+                widget._vizToolbar.removePitchBtn.onclick();
+                expect(widget.pitchNumber).toBe(11);
                 const retained = widget.ratios.slice();
                 expect(retained).toHaveLength(12);
 
                 mockActivity.errorMsg.mockClear();
                 TemperamentUI.equalEdit(widget);
                 document.getElementById("octaveOut").value = "1";
-                document.getElementById("divisions").value = "47";
+                document.getElementById("divisions").value = "48";
                 document.getElementById("done_").click();
                 expect(mockActivity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
                 expect(widget.ratios).toEqual(retained);
-                expect(widget.pitchNumber).toBe(12);
+                expect(widget.pitchNumber).toBe(11);
 
-                document.getElementById("divisions").value = "46";
+                document.getElementById("divisions").value = "47";
                 document.getElementById("done_").click();
                 expect(mockActivity.errorMsg).toHaveBeenCalledTimes(1);
                 expect(widget.pitchNumber).toBe(57);
-                expect(widget.ratios).toHaveLength(57);
+                expect(widget.ratios).toHaveLength(58);
                 expect(widget.frequencies).toHaveLength(57);
             }
         );

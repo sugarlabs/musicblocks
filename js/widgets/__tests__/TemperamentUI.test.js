@@ -944,7 +944,8 @@ describe("TemperamentUI module", () => {
             const divAppend = document.getElementById("divAppend");
             divAppend.onclick({ target: { textContent: "preview" } });
             expect(spyMainWheel).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBe(mockTW.tempRatios.length);
+            expect(mockTW.NEqTempPitchNumber).toBe(2);
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 2);
 
             document.getElementById("done_").onclick();
             expect(mockTW.NEqTempPitchNumber).toBeNull();
@@ -971,6 +972,35 @@ describe("TemperamentUI module", () => {
             expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
+        });
+
+        test.each([
+            [false, 4],
+            [true, 3]
+        ])("slider respects hasClosingOctave=%s on input, Done and Close", (marker, count) => {
+            mockTW.hasClosingOctave = marker;
+            mockTW.tempRatios1 = [1, 1.5, mockTW.powerBase];
+            const inner = jest
+                .spyOn(TemperamentUI, "createInnerWheel")
+                .mockImplementation(() => {});
+            const outer = jest
+                .spyOn(TemperamentUI, "createOuterWheel")
+                .mockImplementation(() => {});
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.tempRatios1, count - 1);
+            const slider = document.getElementById("frequencySlider");
+            slider.value = "550";
+            slider.oninput();
+            const ratios = [1, 1.25, 1.5, mockTW.powerBase];
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, count);
+            expect(inner).toHaveBeenCalledWith(mockTW, ratios, count);
+            document.getElementById("done").click();
+            expect(outer).toHaveBeenCalledWith(mockTW, ratios, count);
+            inner.mockClear();
+            document.getElementById("close").click();
+            expect(inner).toHaveBeenCalledWith(mockTW, ratios, count);
+            inner.mockRestore();
+            outer.mockRestore();
         });
 
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
