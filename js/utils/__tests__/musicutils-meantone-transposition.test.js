@@ -93,6 +93,16 @@ describe("semi-tone transposition in 1/4-comma meantone", () => {
         expect(transpose("mi", 4, 4, QUARTER, "G major", true)).toEqual(["D♯", 4, 0]);
     });
 
+    test("the octave stays between 1 and 10", () => {
+        expect(transpose("C", 10, 12, QUARTER)).toEqual(["C", 10, 0]);
+        expect(transpose("C", 1, -12, QUARTER)).toEqual(["C", 1, 0]);
+    });
+
+    test("a huge transposition still ends", () => {
+        expect(transpose("C", 4, 1e20, QUARTER)[1]).toBe(10);
+        expect(transpose("C", 4, -1e20, QUARTER)[1]).toBe(1);
+    });
+
     test("no transposition leaves the note alone", () => {
         expect(transpose("E", 4, 0, QUARTER)).toEqual(["E", 4, 0]);
     });

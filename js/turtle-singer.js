@@ -27,7 +27,7 @@
    EQUIVALENTNATURALS, getInterval, instrumentsEffects, instrumentsFilters, _, DEFAULTVOICE,
    noteToFrequency, getTemperament,
    SEMITONES, normalizeNoteAccidentals, parseNoteString, getCurrentEDO, edoTransposition,
-   edoTranspositionCents,
+   edoTranspositionCents, transposeInRatioTable,
    keySignatureToMode, getSavedCustomModes,
    clampNumber, saveMeterState, restoreMeterState
  */
@@ -40,7 +40,8 @@
         frequencyToPitch, pitchToFrequency, getNote, isCustomTemperament, getStepSizeUp, getStepSizeDown,
         numberToPitch, pitchToNumber, noteIsSolfege, getSolfege, SOLFEGENAMES1,
         SOLFEGECONVERSIONTABLE, getInterval, noteToFrequency, getTemperament,
-        getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents
+        getCurrentEDO, isEquallyTempered, edoTransposition, edoTranspositionCents,
+        transposeInRatioTable
     js/utils/musicutils-constants.js
         FIXEDSOLFEGE, NOTESTEP, SOLFATTRS, ACCIDENTALVALUES, ACCIDENTAL_SEMITONE_MAP,
         EQUIVALENTNATURALS
@@ -1328,6 +1329,58 @@ class Singer {
     }
 
     /**
+     * A note moved by steps of the temperament and then by semitones.
+     *
+     * Semitones are steps too in an EDO, so getNote can take both at once. Where the
+     * steps have different sizes (the meantones), the semitones go to the nearest pitch
+     * above or below the note the steps reached.
+     *
+     * @static
+     * @param {Object} activity
+     * @param {Object} tur - the turtle
+     * @param {String} note - the note before any shift
+     * @param {Number} octave - its octave
+     * @param {Number} semitones - the transposition in semitones
+     * @param {Number} steps - the other shifts, in steps of the temperament
+     * @param {String|Array} keySignature
+     * @param {String|null} direction - passed on to getNote
+     * @returns {Array} what getNote returns
+     */
+    static shiftedNote(
+        activity,
+        tur,
+        note,
+        octave,
+        semitones,
+        steps,
+        keySignature,
+        direction = null
+    ) {
+        const temperament = activity.logo.synth.inTemperament;
+        const shift = (transposition, inSteps) =>
+            getNote(
+                note,
+                octave,
+                transposition,
+                keySignature,
+                tur.singer.movable,
+                direction,
+                activity.errorMsg,
+                temperament,
+                inSteps
+            );
+
+        if (semitones !== 0 && getTemperament(temperament)?.isEDO === false) {
+            const from = shift(steps, true);
+            const moved = transposeInRatioTable(temperament, from[0], from[1], semitones);
+            if (moved !== null) {
+                return [moved[0], moved[1], 0];
+            }
+        }
+        return shift(...edoTransposition(semitones, steps, getCurrentEDO(temperament)));
+    }
+
+    /**
      * The cents to add to a note when a fractional transposition was rounded to
      * a whole number of steps outside 12 EDO, so the note sounds exactly
      * `semitones` above where the step-based shifts put it.
@@ -1544,25 +1597,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const nnote = getNote(
+            const nnote = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             // Step Pitch steps from the row before, as in the Phrase Maker. Only a pitch row
             // counts, not a rest or a drum column.
@@ -1613,25 +1658,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const noteObj = getNote(
+            const noteObj = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
@@ -1696,25 +1733,17 @@ class Singer {
                 null,
                 edo
             );
-            const [atrans, atransInSteps] = edoTransposition(
-                transposition + cents / 100 + arpeggioSemitones,
-                arpeggioSteps,
-                edo
-            );
             const keySig = Array.isArray(tur.singer.keySignature)
                 ? tur.singer.keySignature.join(" ")
                 : tur.singer.keySignature;
-
-            const noteObj = getNote(
+            const noteObj = Singer.shiftedNote(
+                activity,
+                tur,
                 anote,
                 octave,
-                atrans, // transposition,
-                keySig,
-                tur.singer.movable,
-                null,
-                activity.errorMsg,
-                activity.logo.synth.inTemperament,
-                atransInSteps
+                transposition + cents / 100 + arpeggioSemitones,
+                arpeggioSteps,
+                keySig
             );
             tur.singer.previousNotePlayed = tur.singer.lastNotePlayed;
             tur.singer.lastNotePlayed = [noteObj[0] + noteObj[1], 4];
@@ -1793,21 +1822,17 @@ class Singer {
 
                 const register = isInterval ? 0 : tur.singer.register;
                 // getOctaveInterval is the number of steps in an octave.
-                const [pitchTransform, pitchTransformInSteps] = edoTransposition(
-                    atrans,
-                    arpeggioSteps + register * getOctaveInterval(activity),
-                    edo
-                );
-                noteObj = getNote(
+                const steps = arpeggioSteps + register * getOctaveInterval(activity);
+                const [pitchTransform] = edoTransposition(atrans, steps, edo);
+                noteObj = Singer.shiftedNote(
+                    activity,
+                    tur,
                     anote,
                     octave,
-                    pitchTransform,
+                    atrans,
+                    steps,
                     tur.singer.keySignature,
-                    tur.singer.movable,
-                    direction,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    pitchTransformInSteps
+                    direction
                 );
 
                 // Keep the part of a fractional transposition lost to rounding.
@@ -1817,7 +1842,7 @@ class Singer {
                     anote,
                     octave,
                     atrans,
-                    arpeggioSteps + register * getOctaveInterval(activity),
+                    steps,
                     noteObj,
                     direction
                 );
@@ -1930,21 +1955,14 @@ class Singer {
             const chordIntervals = tur.singer.chordIntervals;
             for (let i = 0, len = chordIntervals.length; i < len; i++) {
                 const chordInterval = chordIntervals[i];
-                const [chordTrans, chordInSteps] = edoTransposition(
-                    chordInterval[1],
-                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo),
-                    edo
-                );
-                const noteObj2 = getNote(
+                const noteObj2 = Singer.shiftedNote(
+                    activity,
+                    tur,
                     noteObj1[0],
                     noteObj1[1],
-                    chordTrans,
-                    tur.singer.keySignature,
-                    tur.singer.movable,
-                    null,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    chordInSteps
+                    chordInterval[1],
+                    getInterval(chordInterval[0], tur.singer.keySignature, noteObj1[0], edo),
+                    tur.singer.keySignature
                 );
                 addPitch(noteObj2[0], noteObj2[1], noteObj1[2], true);
             }
@@ -2068,21 +2086,17 @@ class Singer {
                 const register = isInterval ? 0 : tur.singer.register;
 
                 // getOctaveInterval is the number of steps in an octave.
-                const [pitchTransform, pitchTransformInSteps] = edoTransposition(
-                    transposition,
-                    register * getOctaveInterval(activity),
-                    edo
-                );
-                const noteObj = getNote(
+                const steps = register * getOctaveInterval(activity);
+                const [pitchTransform] = edoTransposition(transposition, steps, edo);
+                const noteObj = Singer.shiftedNote(
+                    activity,
+                    tur,
                     note,
                     octave,
-                    pitchTransform,
+                    transposition,
+                    steps,
                     tur.singer.keySignature,
-                    tur.singer.movable,
-                    direction,
-                    activity.errorMsg,
-                    activity.logo.synth.inTemperament,
-                    pitchTransformInSteps
+                    direction
                 );
 
                 if (tur.singer.drumStyle.length > 0) {

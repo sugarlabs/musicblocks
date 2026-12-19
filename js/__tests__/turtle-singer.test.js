@@ -88,6 +88,7 @@ global.EQUIVALENTNATURALS = musicUtilsConstants.EQUIVALENTNATURALS;
 global.getInterval = musicUtils.getInterval;
 global.edoTransposition = musicUtils.edoTransposition;
 global.edoTranspositionCents = musicUtils.edoTranspositionCents;
+global.transposeInRatioTable = musicUtils.transposeInRatioTable;
 global.noteIsSolfege = musicUtils.noteIsSolfege;
 global.getSolfege = musicUtils.getSolfege;
 global.last = array => (array && array.length > 0 ? array[array.length - 1] : null);

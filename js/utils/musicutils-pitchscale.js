@@ -20,7 +20,7 @@
 
    NOTESYMBOLS, keySignatureToMode, getScaleAndHalfSteps,
    getSharpFlatPreference, pitchToNumber, getNoteFromInterval, numberToPitch,
-   getNoteFromSolfege, getNote, MusicUtilsPitchScale
+   getNoteFromSolfege, getNote, transposeInRatioTable, MusicUtilsPitchScale
  */
 
 // var, not const or let: a hoisted var in musicutils.js cannot redeclare a top-level const or let.
@@ -1343,44 +1343,6 @@ const _movableDegreeName = (keySignature, edo, syllable, accidental) => {
 };
 
 /**
- * The pitch nearest to a note moved by whole semitones, in a ratio temperament whose
- * pitches are not evenly spaced (1/3- and 1/4-comma meantone). A semitone is 100 cents
- * there as anywhere, so this is what rounding semitones * edo / 12 to steps does in an
- * EDO. Counting steps of an uneven table instead lands on the wrong pitch: in 1/4-comma
- * meantone, C up a fifth was G♭ and up a major third E♭.
- * @param {Object} t - The temperament, with noteLabels and ratios in ascending order.
- * @param {string} note - A note name from t.noteLabels.
- * @param {number} octave - The octave of the note.
- * @param {number} semitones - Whole semitones to move by.
- * @returns {Array|null} [note, octave], or null when the note is not one of the table's.
- */
-const _transposeInRatioTable = (t, note, octave, semitones) => {
-    const index = t.noteLabels.indexOf(note);
-    if (index === -1) {
-        return null;
-    }
-
-    const centsOf = i => 1200 * Math.log2(t.ratios[i]);
-    const target = 1200 * octave + centsOf(index) + 100 * semitones;
-    const targetOctave = Math.floor(target / 1200);
-    let nearest = null;
-    let nearestDistance = Infinity;
-    for (let o = targetOctave - 1; o <= targetOctave + 1; o++) {
-        for (let i = 0; i < t.noteLabels.length; i++) {
-            const distance = Math.abs(1200 * o + centsOf(i) - target);
-            // Of two pitches within a cent of each other take the higher one, as
-            // Math.round does with half a step in an EDO: 6 semitones are 9.5 steps of
-            // 1/3-comma meantone, whose table is up to 0.6 cents off 19 EDO.
-            if (distance <= nearestDistance + 1) {
-                nearestDistance = distance;
-                nearest = [t.noteLabels[i], o];
-            }
-        }
-    }
-    return nearest;
-};
-
-/**
  * Whether a temperament is a table of ratios whose pitches are not evenly spaced and
  * not twelve to the octave, so semitones can't be counted as steps of the table.
  * @param {string} temperament
@@ -1400,6 +1362,47 @@ const _unevenRatioTable = temperament => {
         return t;
     }
     return null;
+};
+
+/**
+ * The pitch nearest to a note moved by semitones, in a ratio temperament whose pitches
+ * are not evenly spaced (1/3- and 1/4-comma meantone). An octave is 1200 cents there as
+ * anywhere and a semitone 100 of them, so this is what rounding semitones * edo / 12 to
+ * steps does in an EDO. Counting steps of an uneven table instead lands on the wrong
+ * pitch: in 1/4-comma meantone, C up a fifth was G♭ and up a major third E♭.
+ * @param {string} temperament
+ * @param {string} note - A note name.
+ * @param {number} octave - The octave of the note.
+ * @param {number} semitones - Semitones to move by.
+ * @returns {Array|null} [note, octave], or null when the temperament is not one of these
+ * or the note is not in its table.
+ */
+var transposeInRatioTable = (temperament, note, octave, semitones) => {
+    const t = _unevenRatioTable(temperament);
+    const index = t === null ? -1 : t.noteLabels.indexOf(note);
+    if (index === -1) {
+        return null;
+    }
+
+    const centsOf = i => 1200 * Math.log2(t.ratios[i]);
+    // Whole octaves only change the octave, so the search stays within one either way.
+    const target = centsOf(index) + 100 * (semitones % 12);
+    const targetOctave = octave + Math.trunc(semitones / 12);
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (let o = -2; o <= 2; o++) {
+        for (let i = 0; i < t.noteLabels.length; i++) {
+            const distance = Math.abs(1200 * o + centsOf(i) - target);
+            // Of two pitches within a cent of each other take the higher one, as
+            // Math.round does with half a step in an EDO: 6 semitones are 9.5 steps of
+            // 1/3-comma meantone, whose table is up to 0.6 cents off 19 EDO.
+            if (distance <= nearestDistance + 1) {
+                nearestDistance = distance;
+                nearest = [t.noteLabels[i], Math.min(10, Math.max(1, targetOctave + o))];
+            }
+        }
+    }
+    return nearest;
 };
 
 /**
@@ -1475,9 +1478,7 @@ function getNote(
     // Whole semitones of the transposition (transpositionFloor is in steps by now).
     const wholeSemitones =
         transposition < 0 ? -Math.floor(-transposition) : Math.floor(transposition);
-    const unevenTable =
-        wholeSemitones !== 0 && !isAlreadyEdoSteps ? _unevenRatioTable(temperament) : null;
-    if (unevenTable !== null) {
+    if (wholeSemitones !== 0 && !isAlreadyEdoSteps && _unevenRatioTable(temperament) !== null) {
         // Resolve the note itself, then move it by the whole semitones to the table's
         // nearest pitch; the fraction stays cents, as everywhere else.
         const base = getNote(
@@ -1492,7 +1493,7 @@ function getNote(
             false,
             clampIndex
         );
-        const moved = _transposeInRatioTable(unevenTable, base[0], base[1], wholeSemitones);
+        const moved = transposeInRatioTable(temperament, base[0], base[1], wholeSemitones);
         if (moved !== null) {
             return [moved[0], moved[1], transpositionCents === 0 ? 0 : transpositionCents];
         }
@@ -2046,6 +2047,7 @@ var MusicUtilsPitchScale = {
     numberToPitch,
     getNoteFromSolfege,
     getNote,
+    transposeInRatioTable,
     _edoEnharmonicSlot
 };
 
