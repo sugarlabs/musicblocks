@@ -1497,7 +1497,7 @@ class Logo {
      *     last, as only the last, where the note ends, carries its staccato.
      * @returns {void}
      */
-    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false) {
+    updateNotation(note, duration, turtle, insideChord, drum, split, continues = false, noteBlock) {
         // Note: At this point, the note of duration "duration" has
         // already been added to notesPlayed
 
@@ -1558,7 +1558,8 @@ class Logo {
                     insideChord,
                     drumOfPart(i),
                     false,
-                    i < fractions.length - 1
+                    i < fractions.length - 1,
+                    ...(noteBlock === undefined ? [] : [noteBlock])
                 );
             });
             return;
@@ -1567,7 +1568,15 @@ class Logo {
         const lengths = tiedNoteLengths(durationTime);
         if (lengths.length === 1) {
             // .. otherwise proceed as normal
-            this.notation.doUpdateNotation(note, duration, turtle, insideChord, drum, continues);
+            this.notation.doUpdateNotation(
+                note,
+                duration,
+                turtle,
+                insideChord,
+                drum,
+                continues,
+                ...(noteBlock === undefined ? [] : [noteBlock])
+            );
             return;
         }
 
@@ -1582,7 +1591,8 @@ class Logo {
                 turtle,
                 insideChord,
                 drumOfPart(i),
-                continues || i < lengths.length - 1
+                continues || i < lengths.length - 1,
+                ...(noteBlock === undefined ? [] : [noteBlock])
             );
         });
     }

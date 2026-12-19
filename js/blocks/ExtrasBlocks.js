@@ -623,6 +623,21 @@ function setupExtrasBlocks(activity) {
                                     activity.textMsg(args[0].toString());
                                 }
                             }
+                        } else if (logo.runningMxml && tur.singer.inNoteBlock.length > 0) {
+                            const text = args[0].toString();
+                            const block = activity.blocks.blockList[blk];
+                            if (text && block.isLyric === true) {
+                                logo.notation.queueLyric(turtle, last(tur.singer.inNoteBlock), {
+                                    number: block.lyricNumber,
+                                    syllabic: block.lyricSyllabic,
+                                    text:
+                                        block.lyricAddedHyphen && text.endsWith("-")
+                                            ? text.slice(0, -1)
+                                            : text
+                                });
+                            } else if (text) {
+                                logo.notation.notationMarkup(turtle, text);
+                            }
                         } else if (logo.runningLilypond) {
                             if (tur.singer.inNoteBlock.length > 0) {
                                 logo.notation.notationMarkup(turtle, args[0].toString());

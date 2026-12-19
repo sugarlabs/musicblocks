@@ -4139,7 +4139,10 @@ describe("processNote playback path avoids discarded ratio computation", () => {
             expect.any(Number),
             0,
             -1,
-            []
+            [],
+            undefined,
+            false,
+            "mockBlk"
         );
     });
 

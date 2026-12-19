@@ -19,6 +19,7 @@
 const MXML_TUPLETVALUE = 3;
 const MXML_ROUNDDOWN = 4;
 const MXML_DRUM = 7;
+const MXML_LYRICS = 8;
 
 // Iterative, and only defined for finite numbers: Infinity % b is NaN, which never reaches
 // the b === 0 base case, so the recursive form ran until the stack overflowed.
@@ -862,6 +863,18 @@ class MusicXMLExporter {
             this.indent--;
             this.add("</notations>");
         }
+        // A chord shares one set of verses, written on its first pitch.
+        if (!isChordNote && !isRest && !part.isPercussion && obj[MXML_LYRICS]) {
+            obj[MXML_LYRICS].forEach((lyric, index) => {
+                const number = _escapeWords(lyric.number ?? index + 1).replace(/"/g, "&quot;");
+                const syllabic = ["single", "begin", "middle", "end"].includes(lyric.syllabic)
+                    ? `<syllabic>${lyric.syllabic}</syllabic>`
+                    : "";
+                this.add(
+                    `<lyric number="${number}">${syllabic}<text>${_escapeWords(lyric.text ?? lyric)}</text></lyric>`
+                );
+            });
+        }
         this.indent--;
         this.add("</note>");
     }
@@ -917,6 +930,7 @@ class MusicXMLExporter {
             const drumNotes = notes.map(entry => {
                 if (!Array.isArray(entry)) return entry;
                 const drumEntry = entry.slice();
+                if (entry[0].some(pitch => pitch[0] !== "R")) drumEntry[MXML_LYRICS] = null;
                 drumEntry[0] = entry[MXML_DRUM] || ["R"];
                 return drumEntry;
             });
@@ -1147,6 +1161,8 @@ class MusicXMLExporter {
                                 // A staccato shortens the end of the note, so it is
                                 // written on the last part only.
                                 if (!last || crosses) entry[6] = false;
+                                // Lyrics belong to the first part only.
+                                if (!first) entry[MXML_LYRICS] = null;
                                 return {
                                     entry,
                                     length: {
@@ -1165,9 +1181,11 @@ class MusicXMLExporter {
                                 };
                             });
                             if (crosses) {
+                                const entry = note.entry.slice();
+                                entry[MXML_LYRICS] = null;
                                 voiceNotes.push({
                                     start: until,
-                                    entry: note.entry.slice(),
+                                    entry,
                                     length: {
                                         preciseDur: length - fits,
                                         dur: Math.round(length - fits),

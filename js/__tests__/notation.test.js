@@ -79,6 +79,29 @@ describe("Notation Class", () => {
             expect(notation.notationDrumStaging).toEqual(drumStaging);
         });
 
+        it("keeps lyrics on their owning note through nested notes and pickup rests", () => {
+            const turtle = "turtle1";
+            const lyric = { number: "2", text: "Hello", syllabic: "begin" };
+            notation.queueLyric(turtle, 10, lyric);
+            notation.doUpdateNotation(["R"], 4, turtle, false, []);
+            notation.doUpdateNotation(["D4"], 4, turtle, false, [], false, 11);
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            notation.doUpdateNotation(["E4"], 4, turtle, false, [], false, 10);
+            const staging = notation.notationStaging[turtle];
+            expect(staging[0][8]).toBeUndefined();
+            expect(staging[1][8]).toBeUndefined();
+            expect(staging[2][8]).toEqual([lyric]);
+            expect(staging[3][8]).toBeUndefined();
+        });
+
+        it("clears pending lyrics when notation staging resets", () => {
+            const turtle = "turtle1";
+            notation.queueLyric(turtle, 10, { text: "Old" });
+            notation.notationStaging = { [turtle]: [] };
+            notation.doUpdateNotation(["C4"], 4, turtle, false, [], false, 10);
+            expect(notation.notationStaging[turtle][0][8]).toBeUndefined();
+        });
+
         it("should queue markup for the next note using notationMarkup", () => {
             const turtle = "turtle1";
             notation.notationMarkup(turtle, 440.25);

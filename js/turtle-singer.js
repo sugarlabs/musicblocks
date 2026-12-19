@@ -3205,7 +3205,10 @@ class Singer {
                                         d,
                                         turtle,
                                         -1,
-                                        chordDrums
+                                        chordDrums,
+                                        ...(activity.logo.runningMxml
+                                            ? [undefined, false, blk]
+                                            : [])
                                     );
                                 }
                             }
