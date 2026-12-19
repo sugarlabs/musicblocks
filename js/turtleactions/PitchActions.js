@@ -879,9 +879,15 @@ function setupPitchActions(activity) {
                     const temperament = activity.logo.synth.inTemperament;
                     if (getCurrentEDO(temperament) === 12) return delta;
                     // Outside twelve steps delta counts steps of the temperament, not half steps.
-                    const hertz = ([note, oct]) =>
-                        pitchToFrequency(note, oct, 0, tur.singer.keySignature, temperament);
-                    return Math.round(12 * Math.log2(hertz(lastObj) / hertz(prevObj)));
+                    const semitones = ([note, oct]) =>
+                        Singer.semitonesFromA4(
+                            activity.logo.synth,
+                            note,
+                            oct,
+                            0,
+                            tur.singer.keySignature
+                        );
+                    return Math.round(semitones(lastObj) - semitones(prevObj));
                 } else {
                     // convert to scalar steps
                     let scalarDelta = 0;
