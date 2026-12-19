@@ -4790,6 +4790,16 @@ describe("getPitchInfo", () => {
         expect(unknownColor).toBe(0);
     });
 
+    it("gives enharmonic spellings the same color", () => {
+        const color = note => getPitchInfo(activity, "pitch to color", note, tur);
+        expect(color("E♯4")).toBe(color("F4"));
+        expect(color("F♭4")).toBe(color("E4"));
+        expect(color("C♭4")).toBe(color("B3"));
+        expect(color("B♯4")).toBe(color("C5"));
+        expect(color("C♯4")).toBe(color("D♭4"));
+        expect(color("A4")).toBeCloseTo(74.97);
+    });
+
     it("handles errors during getPitchInfo smoothly", () => {
         // Mock _getFrequency to throw an error so the try/catch inside getPitchInfo is hit
         activity.logo.synth._getFrequency.mockImplementationOnce(() => {
