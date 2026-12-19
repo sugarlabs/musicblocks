@@ -4248,9 +4248,9 @@ describe("processNote playback path avoids discarded ratio computation", () => {
         }
     });
 
-    test("writes the octave that plays when the lowest octave is raised", () => {
+    test("keeps C♭1 as written, since it plays as B0", () => {
         activityMock.logo.runningLilypond = true;
-        expect(stageNotation("C♭", "G♭ major", false, 1)).toEqual(["B1"]);
+        expect(stageNotation("C♭", "G♭ major", false, 1)).toEqual(["C♭1"]);
     });
 
     test.each([
@@ -4605,10 +4605,10 @@ describe("scalarDistance beyond 100 steps and boundary conditions", () => {
 
         // Invert C10 around axis C1 in C chromatic:
         // C10 is pitch 111, C1 is pitch 3 (108 semitones apart).
-        // Reflected note is C1 (pitch 3).
-        // Delta = (3 - 111) / 2 = -54 semitones.
+        // The reflected note is below the range, so it is held at C0 (pitch -9).
+        // Delta = (-9 - 111) / 2 = -60 semitones.
         const delta = Singer.calculateInvert(logoMock, turtleMock, "C", 10, 0);
-        expect(delta).toBe(-54);
+        expect(delta).toBe(-60);
     });
 
     test("returns 0 for non-finite inputs", () => {
@@ -4758,7 +4758,7 @@ describe("addScalarTransposition with real getNote", () => {
         );
         expect(Singer.addScalarTransposition(logoMock, turtleMock, "C", 4, -Infinity)).toEqual([
             "D",
-            1,
+            0,
             // The resolver returns cents as -0 on the downward walk.
             -0
         ]);

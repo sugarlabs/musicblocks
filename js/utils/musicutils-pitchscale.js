@@ -100,6 +100,10 @@ if (typeof module !== "undefined" && module.exports) {
         getArticulation,
         getCustomNote
     } = MusicUtilsModeCore;
+    var UtilsLogic =
+        (typeof window !== "undefined" && window.UtilsLogic) ||
+        (typeof require !== "undefined" ? require("./utils-logic") : {});
+    var { clampNumber } = UtilsLogic;
 }
 
 var NOTESYMBOLS = {
@@ -1939,13 +1943,7 @@ function getNote(
         }
     }
 
-    if (octave < 1) {
-        return [note, 1, transpositionCents];
-    } else if (octave > 10) {
-        return [note, 10, transpositionCents];
-    } else {
-        return [note, octave, transpositionCents];
-    }
+    return [note, clampNumber(octave, 0, 10, octave), transpositionCents];
 }
 
 var MusicUtilsPitchScale = {
