@@ -1442,6 +1442,36 @@ describe("Logo setDispatchBlock", () => {
         logo.setDispatchBlock(0, 0, "sig-b");
         expect(turtle0.endOfClampSignals[2]).toEqual(["sig-a", "sig-b"]);
     });
+
+    test("dispatchClampSignals scopes recursive volume exits to one invocation per visit", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerVol = Logo.constructListenerName("volume", 5, 0);
+        const signals = [outerVol, innerVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol]);
+        expect(signals).toEqual([outerVol]);
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
+
+    test("dispatchClampSignals dispatches distinct volume clamps sharing an end block together", () => {
+        const dispatched = [];
+        const stage = { dispatchEvent: name => dispatched.push(name) };
+
+        const outerVol = Logo.constructListenerName("volume", 5, 0);
+        const innerSynthVol = Logo.constructListenerName("synthvolume", 6, 0);
+        const signals = [outerVol, innerSynthVol];
+
+        Logo.dispatchClampSignals(signals, stage);
+        expect(dispatched).toEqual([innerSynthVol, outerVol]);
+        expect(signals).toEqual([]);
+    });
 });
 
 // ─── Logo synth lifecycle ─────────────────────────────────────────────────────
