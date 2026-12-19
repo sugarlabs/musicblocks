@@ -1476,15 +1476,7 @@ function Synth() {
                 // Couldn't convert, so save what was recorded, named by its real format.
                 console.debug("Could not convert the recording to WAV:", e);
                 blob = recorded;
-                const mime = type.toLowerCase();
-                if (mime.includes("ogg")) {
-                    ext = ".ogg";
-                } else if (mime.includes("mp4")) {
-                    // Safari records mp4 (aac).
-                    ext = ".m4a";
-                } else {
-                    ext = ".webm";
-                }
+                ext = Synth.recordingExtension(type, "audio");
             }
             const url = URL.createObjectURL(blob);
             const t = text => (typeof window._ === "function" ? window._(text) : text);
@@ -2154,7 +2146,16 @@ function Synth() {
             console.debug("loading " + sourceName);
         }
         await this.createSynth(turtle, sourceName, sourceName, null);
-        this.setVolume(turtle, sourceName, last(Singer.masterVolume));
+        // Use the last volume asked for this instrument in this run, if there is one. It is
+        // kept, not used up, so two loads of the same instrument at once both get it.
+        // The master volume fallback is only applied, not remembered, so a later load still
+        // follows the master volume when nothing was asked for this instrument.
+        const requested = this._requestedVolumes[turtle];
+        if (requested && sourceName in requested) {
+            this._applyVolume(turtle, sourceName, requested[sourceName]);
+        } else {
+            this._applyVolume(turtle, sourceName, last(Singer.masterVolume));
+        }
 
         if (sourceName in instruments[turtle]) {
             const synth = instruments[turtle][sourceName];
@@ -2986,12 +2987,15 @@ function Synth() {
         )
             return;
 
-        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
-
-        let synth = instruments[turtle]["electronic synth"];
-        if (instrumentName in instruments[turtle]) {
-            synth = instruments[turtle][instrumentName];
+        // An instrument that is not loaded yet, such as a drum after Stop, gets the volume when
+        // it loads. Ramping another instrument instead would move the wrong sound.
+        if (!(instrumentName in instruments[turtle])) {
+            this.setVolume(turtle, instrumentName, volume);
+            return;
         }
+
+        const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
+        const synth = instruments[turtle][instrumentName];
 
         console.debug(
             "Crescendo(decibels)",
@@ -3035,6 +3039,32 @@ function Synth() {
     this.setVolume = (turtle, instrumentName, volume) => {
         // Resolve instrumentName to internal key
         instrumentName = this.resolveInstrumentName(instrumentName);
+        // Instruments are disposed after every run and loaded again on first use, so
+        // remember the volume for loadSynth() to apply if this one is not loaded yet.
+        if (!this._requestedVolumes[turtle]) this._requestedVolumes[turtle] = {};
+        this._requestedVolumes[turtle][instrumentName] = volume;
+        this._applyVolume(turtle, instrumentName, volume);
+    };
+
+    /**
+     * Forgets every volume asked for an instrument. The master volume sets all instruments to
+     * one level, so a later load should take that level, not a volume asked for before it.
+     * @function
+     * @memberof Synth
+     */
+    this.clearRequestedVolumes = () => {
+        this._requestedVolumes = {};
+    };
+
+    /**
+     * Ramps a loaded instrument to a volume without remembering it as a requested volume.
+     * @function
+     * @memberof Synth
+     * @param {string} turtle - The name of the turtle.
+     * @param {string} instrumentName - The resolved name of the instrument.
+     * @param {number} volume - The volume level (0 to 100).
+     */
+    this._applyVolume = (turtle, instrumentName, volume) => {
         const db = this.calculateInstrumentVolumeDb(instrumentName, volume);
         if (instrumentName in instruments[turtle]) {
             const synth = instruments[turtle][instrumentName];
@@ -3506,6 +3536,7 @@ function Synth() {
      */
     this.disposeAllInstruments = () => {
         this._instrumentEpoch++;
+        this._requestedVolumes = {};
         if (this._pendingEffectNodes && this._pendingEffectNodes.size > 0) {
             for (const node of Array.from(this._pendingEffectNodes)) {
                 this._pendingEffectNodes.delete(node);
@@ -3596,7 +3627,7 @@ function Synth() {
                     try {
                         ownedNode.dispose();
                     } catch (e) {
-                        console.debug("Error disposing owned instrument:", e);
+                        logRecordingDebug("Error disposing owned instrument:", e);
                     }
                 }
                 delete instruments[turtle][instrumentName];
@@ -3608,7 +3639,7 @@ function Synth() {
                 try {
                     ownedNode.dispose();
                 } catch (e) {
-                    console.debug("Error disposing stale owned instrument:", e);
+                    logRecordingDebug("Error disposing stale owned instrument:", e);
                 }
             }
         }
@@ -3617,6 +3648,8 @@ function Synth() {
 
     this._instrumentEpoch = 0;
     this._pendingEffectNodes = new Set();
+    // The last volume asked for each instrument in this run, by turtle and instrument name
+    this._requestedVolumes = {};
     this.tone = null;
     this.noteFrequencies = {};
     this.startingPitch = "C4";
@@ -3643,6 +3676,28 @@ function Synth() {
 
     return this;
 }
+
+// Audio-only MP4 and Ogg downloads use different suffixes from video recordings.
+Synth.recordingExtension = (type, kind) => {
+    const container = type.split(";")[0].trim().toLowerCase();
+    if (kind === "audio") {
+        if (container.endsWith("/mp4")) return ".m4a";
+        if (container.endsWith("/ogg")) return ".ogg";
+        return ".webm";
+    }
+    switch (container) {
+        case "video/mp4":
+            return ".mp4";
+        case "video/ogg":
+            return ".ogv";
+        case "video/webm":
+            return ".webm";
+        case "video/x-matroska":
+            return ".mkv";
+        default:
+            return "";
+    }
+};
 
 Synth.calculateInstrumentVolumeDb = calculateInstrumentVolumeDb;
 Synth.getCalibratedVolumeDb = calculateInstrumentVolumeDb;

@@ -88,7 +88,7 @@ const MAX_DIVISIONS = 57;
 /** True (after warning) when a division count exceeds what the UI can show. */
 const overDivisionCap = (activity, count) => {
     if (count <= MAX_DIVISIONS) return false;
-    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."), 3000);
+    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."));
     return true;
 };
 
@@ -1968,8 +1968,9 @@ function TemperamentWidget() {
         for (let i = 0; i < this.pitchNumber; i++) {
             const idx = newStack.length;
             if (
+                // 1/3-comma meantone has 19 pitches but is not 19 EDO: it saves
+                // its ratios below, like 1/4-comma meantone.
                 this.inTemperament.startsWith("equal") ||
-                this.inTemperament === "1/3 comma meantone" ||
                 (this.typeOfEdit === "equal" && this.divisions === this.pitchNumber)
             ) {
                 newStack.push([

@@ -149,7 +149,9 @@ class Blocks {
                 trashcan: deps.trashcan,
                 turtles: deps.turtles,
                 boundary: deps.boundary,
-                macroDict: deps.macroDict,
+                get macroDict() {
+                    return deps.macroDict;
+                },
                 get palettes() {
                     return deps.palettes;
                 },
@@ -175,7 +177,9 @@ class Blocks {
                 trashcan: activity.trashcan,
                 turtles: activity.turtles,
                 boundary: activity.boundary,
-                macroDict: activity.macroDict,
+                get macroDict() {
+                    return activity.macroDict;
+                },
                 get palettes() {
                     return activity.palettes;
                 },
@@ -197,9 +201,13 @@ class Blocks {
         this.trashcan = this.deps.trashcan;
         this.turtles = this.deps.turtles;
         this.boundary = this.deps.boundary;
-        this.macroDict = this.deps.macroDict;
 
         // Use getters for dependencies that may be initialized after Blocks
+        Object.defineProperty(this, "macroDict", {
+            get: () => this.deps.macroDict,
+            configurable: true,
+            enumerable: true
+        });
         Object.defineProperty(this, "palettes", {
             get: () => this.deps.palettes,
             configurable: true,
@@ -331,6 +339,8 @@ class Blocks {
         this._loadInProgress = false;
         /** Callbacks waiting for the load queue to drain, see runAfterLoad(). */
         this._afterLoadCallbacks = new Set();
+        /** Optional failure callbacks paired with runAfterLoad() callbacks. */
+        this._afterLoadFailureCallbacks = new Map();
         /**
          * Set while the most recent loadNewBlocks() attempt ended in a
          * chunk-processing failure and cleared at the start of the next
@@ -3355,6 +3365,11 @@ class Blocks {
             for (const block of this.blockList) {
                 if (block) block.hide();
             }
+            // Stop EaselJS from ticking/drawing every block container while hidden
+            if (this.activity.blocksContainer) {
+                this.activity.blocksContainer.visible = false;
+                this.activity.blocksContainer.tickChildren = false;
+            }
             this.visible = false;
         };
 
@@ -3364,6 +3379,10 @@ class Blocks {
          * return {void}
          */
         this.show = () => {
+            if (this.activity.blocksContainer) {
+                this.activity.blocksContainer.visible = true;
+                this.activity.blocksContainer.tickChildren = true;
+            }
             for (const block of this.blockList) {
                 if (!block || block.trash) continue;
                 block.show();
@@ -4470,7 +4489,7 @@ class Blocks {
             this.protoBlockDict["yourStorein2_" + name] = myStorein2Block;
             myStorein2Block.palette = boxesPalette;
             myStorein2Block.defaults.push(name);
-            myStorein2Block.staticLabels.push(name);
+            myStorein2Block.staticLabels.push(String(name));
             myStorein2Block.adjustWidthToLabel();
             myStorein2Block.oneArgBlock();
             myStorein2Block.dockTypes[1] = "anyin";
@@ -4503,7 +4522,7 @@ class Blocks {
             this.protoBlockDict["myBox_" + name] = myBoxBlock;
             myBoxBlock.palette = boxesPalette;
             myBoxBlock.defaults.push(name);
-            myBoxBlock.staticLabels.push(name);
+            myBoxBlock.staticLabels.push(String(name));
             myBoxBlock.parameterBlock();
             if (name === "box" || !myBoxBlock.palette) {
                 return;
@@ -4671,7 +4690,7 @@ class Blocks {
                 this.protoBlockDict["myDo_" + name] = myDoBlock;
                 myDoBlock.palette = this.activity.palettes.dict["action"];
                 myDoBlock.defaults.push(name);
-                myDoBlock.staticLabels.push(name);
+                myDoBlock.staticLabels.push(String(name));
                 myDoBlock.zeroArgBlock();
                 myDoBlock.palette.add(myDoBlock, true);
                 this.activity.palettes.updatePalettes();
@@ -4693,7 +4712,7 @@ class Blocks {
                 this.protoBlockDict["myCalc_" + name] = myCalcBlock;
                 myCalcBlock.palette = this.activity.palettes.dict["action"];
                 myCalcBlock.defaults.push(name);
-                myCalcBlock.staticLabels.push(name);
+                myCalcBlock.staticLabels.push(String(name));
                 myCalcBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myCalcBlock.palette.add(myCalcBlock, true);
@@ -4715,7 +4734,7 @@ class Blocks {
                 this.protoBlockDict["myDoArg_" + name] = myDoArgBlock;
                 myDoArgBlock.palette = this.activity.palettes.dict["action"];
                 myDoArgBlock.defaults.push(name);
-                myDoArgBlock.staticLabels.push(name);
+                myDoArgBlock.staticLabels.push(String(name));
                 myDoArgBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myDoArgBlock.palette.add(myDoArgBlock, true);
@@ -4737,7 +4756,7 @@ class Blocks {
                 this.protoBlockDict["myCalcArg_" + name] = myCalcArgBlock;
                 myCalcArgBlock.palette = this.activity.palettes.dict["action"];
                 myCalcArgBlock.defaults.push(name);
-                myCalcArgBlock.staticLabels.push(name);
+                myCalcArgBlock.staticLabels.push(String(name));
                 myCalcArgBlock.zeroArgBlock();
                 /** Add the new block to the top of the palette. */
                 myCalcArgBlock.palette.add(myCalcArgBlock, true);
@@ -5644,6 +5663,37 @@ class Blocks {
                         }
                     ];
                 }
+
+                if (myBlock.name === "matrix") {
+                    // The cells clicked in this session, else the ones loaded with the
+                    // project. A row block inside a repeat has 1000000 added for each pass.
+                    const cells =
+                        this.activity.logo?.phraseMaker?._blockMap?.[this.dragGroup[b]] ??
+                        myBlock.matrixCells;
+                    if (Array.isArray(cells)) {
+                        const matrixCells = [];
+                        for (const [rowBlock, [rhythmBlock, n], j] of cells) {
+                            const row = rowBlock % 1000000;
+                            if (row in blockMap && rhythmBlock in blockMap) {
+                                matrixCells.push([
+                                    blockMap[row] + rowBlock - row,
+                                    [blockMap[rhythmBlock], n],
+                                    j
+                                ]);
+                            }
+                        }
+                        blockObjs[b][1] = [myBlock.name, { matrixCells: matrixCells }];
+                    }
+                } else if (myBlock.name === "rhythmruler2" && Array.isArray(myBlock.rulerHistory)) {
+                    blockObjs[b][1] = [
+                        myBlock.name,
+                        {
+                            rulerHistory: myBlock.rulerHistory
+                                .filter(entry => entry[1] in blockMap)
+                                .map(entry => [entry[0], blockMap[entry[1]]])
+                        }
+                    ];
+                }
             }
 
             return blockObjs;
@@ -5858,15 +5908,38 @@ class Blocks {
         };
 
         /**
+         * Drops callbacks waiting for a successful load and notifies callers that
+         * supplied a failure callback.
+         * @private
+         * @param {Error} error
+         * @returns {void}
+         */
+        this._failAfterLoadCallbacks = error => {
+            const failureCallbacks = [...this._afterLoadFailureCallbacks.values()];
+
+            this._afterLoadCallbacks.clear();
+            this._afterLoadFailureCallbacks.clear();
+
+            for (const callback of failureCallbacks) {
+                try {
+                    callback(error);
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        };
+
+        /**
          * Marks the current load as finished and, if another load was
          * queued while it ran, starts that one. Otherwise runs whatever
          * was waiting on runAfterLoad().
          * @private
          * @param {number} [token] - Optional token of the completing request.
          * Stale tokens (superseded by a newer load) are ignored.
+         * @param {Error} [loadError] - Optional load failure.
          * @returns {void}
          */
-        this._advanceLoadQueue = token => {
+        this._advanceLoadQueue = (token, loadError) => {
             if (
                 token !== undefined &&
                 this._activeLoadToken !== null &&
@@ -5881,7 +5954,7 @@ class Blocks {
             // exactly what the waiting callbacks were held back from seeing.
             // Drop them now, since a queued load clears _lastLoadFailed.
             if (this._lastLoadFailed && !this._callbacksClearedOnAbort) {
-                this._afterLoadCallbacks.clear();
+                this._failAfterLoadCallbacks(loadError);
             }
             this._callbacksClearedOnAbort = false;
 
@@ -5894,6 +5967,7 @@ class Blocks {
 
             const callbacks = [...this._afterLoadCallbacks];
             this._afterLoadCallbacks.clear();
+            this._afterLoadFailureCallbacks.clear();
 
             for (const callback of callbacks) {
                 try {
@@ -5919,15 +5993,20 @@ class Blocks {
          * waiting does not queue it twice.
          * @public
          * @param {Function} callback
+         * @param {Function} [onFailure]
          * @returns {void}
          */
-        this.runAfterLoad = callback => {
+        this.runAfterLoad = (callback, onFailure) => {
             if (!this._loadInProgress) {
                 callback();
                 return;
             }
 
             this._afterLoadCallbacks.add(callback);
+
+            if (typeof onFailure === "function") {
+                this._afterLoadFailureCallbacks.set(callback, onFailure);
+            }
         };
 
         /**
@@ -5996,7 +6075,7 @@ class Blocks {
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
                     this._lastLoadFailed = true;
-                    this._afterLoadCallbacks.clear();
+                    this._failAfterLoadCallbacks(new Error(warning));
                     this._callbacksClearedOnAbort = true;
                     // Keep the loader non-idle while requests remain queued so
                     // that runAfterLoad() does not fire prematurely before the
@@ -6984,7 +7063,7 @@ class Blocks {
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
                                 this._undoCustomChordRestore();
-                                this._advanceLoadQueue();
+                                this._advanceLoadQueue(loadToken, e);
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
                                     error: e
@@ -7009,7 +7088,7 @@ class Blocks {
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
                 this._undoCustomChordRestore();
-                this._advanceLoadQueue();
+                this._advanceLoadQueue(loadToken, e);
                 // Not emitting "loadFailed" here: this catch only ever runs
                 // for the first, synchronous chunk, so the throw below
                 // already reaches whatever try/catch called loadNewBlocks()
@@ -8539,13 +8618,7 @@ class Blocks {
                     const name = this.blockList[blk].value;
                     const restored = this.blockList[filler].value;
                     const { hasReturn, hasArgs } = this.actionMetadata(parent);
-                    const palette = this.activity.palettes.dict["action"];
-                    const proto = palette.protoList.find(
-                        p => p.name === "nameddo" && p.staticLabels[0] === name
-                    );
-                    if (proto) {
-                        palette.remove(proto, name);
-                    }
+                    this.activity.palettes.removeActionPrototype(name);
                     delete this.protoBlockDict["myDo_" + name];
                     this.newNameddoBlock(restored, hasReturn, hasArgs);
                     this.renameNameddos(name, restored);
@@ -8601,7 +8674,8 @@ class Blocks {
                 parentBlock.container.x + parentBlock.docks[slot][0] - myBlock.docks[0][0],
                 parentBlock.container.y + parentBlock.docks[slot][1] - myBlock.docks[0][1]
             );
-            await this.blockMoved(blk);
+            // Keep the recorded dock when several docks sit at the same spot.
+            await this.blockMoved(blk, false, { targetBlock: parent, connectionIndex: slot });
             return true;
         };
 
@@ -8622,6 +8696,49 @@ class Blocks {
 
         this.undoAction = () => this._queueHistoryStep(this._undoStep);
         this.redoAction = () => this._queueHistoryStep(this._redoStep);
+
+        /**
+         * Keep only the newest 100 trashed stacks and permanently dispose
+         * stacks that fall outside the restorable trash-history window.
+         * @public
+         * @returns {void}
+         */
+        this.trimTrashHistory = () => {
+            const MAX_TRASH_UNDO = 100;
+
+            while (this.trashStacks.length > MAX_TRASH_UNDO) {
+                const removed = this.trashStacks.shift();
+
+                if (removed === undefined) {
+                    continue;
+                }
+
+                if (this.trashPreviews[removed]) {
+                    delete this.trashPreviews[removed];
+                }
+
+                this.findDragGroup(removed);
+                const evictedGroup = Array.from(this.dragGroup);
+                // Bulk trash records string IDs; undo/redo can record numbers.
+                // Move history also references dock parents and displaced blocks.
+                const evictedIds = new Set([removed, ...evictedGroup].map(String));
+                const isStillRestorable = action =>
+                    ![
+                        action.blockId,
+                        action.bottom,
+                        action.displaced,
+                        action.from?.parent,
+                        action.to?.parent
+                    ].some(id => id !== null && id !== undefined && evictedIds.has(String(id)));
+
+                this.actionHistory = this.actionHistory.filter(isStillRestorable);
+                this.redoActionHistory = this.redoActionHistory.filter(isStillRestorable);
+
+                for (let i = 0; i < evictedGroup.length; i++) {
+                    this.disposeBlock(evictedGroup[i]);
+                }
+            }
+        };
 
         /**
          * Send a stack of blocks to the trash.
@@ -8776,22 +8893,7 @@ class Blocks {
                 this.redoActionHistory = [];
             }
 
-            // Cap the undo history to prevent unbounded memory growth.
-            // Keep the 100 most recent trashed stacks.
-            const MAX_TRASH_UNDO = 100;
-            if (this.trashStacks.length > MAX_TRASH_UNDO) {
-                const removed = this.trashStacks.shift();
-                if (removed !== undefined) {
-                    if (this.trashPreviews[removed]) {
-                        delete this.trashPreviews[removed];
-                    }
-                    this.findDragGroup(removed);
-                    const evictedGroup = Array.from(this.dragGroup);
-                    for (let i = 0; i < evictedGroup.length; i++) {
-                        this.disposeBlock(evictedGroup[i]);
-                    }
-                }
-            }
+            this.trimTrashHistory();
 
             /** Disconnect block. */
             const parentBlock = myBlock.connections[0];
