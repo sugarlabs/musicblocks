@@ -338,6 +338,19 @@ class MidiTranscriber {
         // Cumulative tick-to-seconds timeline collapsed by distinct tick position for O(log T)
         // lookup in noteSeconds() and consistent segment generation in buildTempoSegments().
         this.tempoTimeline = this.buildTempoTimeline();
+        // Preserve early meter changes that would otherwise round to time zero.
+        const signatures = Array.isArray(this.midi.header.timeSignatures)
+            ? this.midi.header.timeSignatures
+            : [];
+        this.timePrecision = signatures.some(signature => {
+            if (!signature || !Number.isFinite(signature.ticks) || signature.ticks <= 0) {
+                return false;
+            }
+            const seconds = this.normSecondsAtTick(signature.ticks);
+            return seconds > 0 && seconds < 0.005;
+        })
+            ? 1000000
+            : 100;
 
         // Tempo segments in seconds, each covering [start, next segment's start). Lets a note
         // be notated against the tempo actually in force when it plays, instead of always the
@@ -355,7 +368,7 @@ class MidiTranscriber {
 
     // Seconds a tick plays at, rounded like note times (see buildSchedules()).
     tickSeconds(ticks) {
-        return Math.round(this.normSecondsAtTick(ticks) * 100) / 100;
+        return Math.round(this.normSecondsAtTick(ticks) * this.timePrecision) / this.timePrecision;
     }
 
     buildMeterSegments() {
@@ -562,7 +575,7 @@ class MidiTranscriber {
             return [{ start: 0, bpm: this.currentMidiTempoBpm }];
         }
         return this.tempoTimeline.map(entry => ({
-            start: Math.round(entry.normSeconds * 100) / 100,
+            start: Math.round(entry.normSeconds * this.timePrecision) / this.timePrecision,
             bpm: entry.normBpm
         }));
     }
@@ -725,8 +738,10 @@ class MidiTranscriber {
         const chords = new Map();
         for (const note of track.notes) {
             const [noteStart, noteEnd] = this.noteTimes.get(note);
-            const start = Math.round(noteStart * 100) / 100;
-            const end = Math.round((this.sustainedEnds.get(note) ?? noteEnd) * 100) / 100;
+            const start = Math.round(noteStart * this.timePrecision) / this.timePrecision;
+            const end =
+                Math.round((this.sustainedEnds.get(note) ?? noteEnd) * this.timePrecision) /
+                this.timePrecision;
             if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
                 continue;
             }
@@ -758,9 +773,9 @@ class MidiTranscriber {
         if (!preserveDuration) return getClosestStandardNoteValue(this.wholeNotesAt(seconds, bpm));
         // Independent voices must keep a common clock. Quantising each voice's rests
         // separately would shift its later attacks relative to the sustained voice.
-        // Schedule boundaries use centiseconds and tempo segments use integer BPM.
-        const numerator = Math.round(seconds * 100) * bpm;
-        const denominator = 24000;
+        // Schedule boundaries use the same precision as meter and tempo segments.
+        const numerator = Math.round(seconds * this.timePrecision) * bpm;
+        const denominator = 240 * this.timePrecision;
         let a = numerator;
         let b = denominator;
         while (b !== 0) [a, b] = [b, a % b];

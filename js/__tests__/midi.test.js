@@ -872,6 +872,27 @@ describe("transcribeMidi", () => {
             ]);
         });
 
+        it.each([0, 1, 2, 3])(
+            "keeps a meter at tick 2 aligned with a held note starting at tick %s",
+            async start => {
+                const blocks = await importFile(
+                    [{ ticks: 2, timeSignature: [3, 4] }],
+                    [{ ticks: start, durationTicks: 480 }]
+                );
+                const meters = meterEvents(blocks);
+                expect(meters.map(meter => meter.slice(2))).toEqual([
+                    [4, 4],
+                    [3, 4]
+                ]);
+                expect(meters[1][1]).toBeCloseTo(2 / 960, 5);
+                const notes = readPlayback(blocks).filter(note => note.pitches.length);
+                expect(notes).toHaveLength(1);
+                expect(notes[0].start).toBeCloseTo(start / 960, 5);
+                expect(notes[0].end).toBeCloseTo((start + 480) / 960, 5);
+                expect(findUnreciprocatedConnections(blocks)).toEqual([]);
+            }
+        );
+
         it("preserves long fragments and the following attack across a tempo change", async () => {
             const blocks = await importFile(
                 [],
