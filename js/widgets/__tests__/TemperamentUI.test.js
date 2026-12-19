@@ -1003,6 +1003,28 @@ describe("TemperamentUI module", () => {
             outer.mockRestore();
         });
 
+        test.each([true, false])(
+            "last interval slider inserts a pitch with hasClosingOctave=%s",
+            hasClosingOctave => {
+                mockTW.hasClosingOctave = hasClosingOctave;
+                mockTW.pitchNumber = 2;
+                mockTW.powerBase = 2.5;
+                mockTW.tempRatios1 = hasClosingOctave ? [1, 1.5, 2.5] : [1, 1.5];
+                const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-1" } } };
+                TemperamentUI.arbitraryEditSlider(mockTW, event, [270, 360], mockTW.tempRatios1, 2);
+                const slider = document.getElementById("frequencySlider");
+                expect(Number(slider.min)).toBe(660);
+                expect(Number(slider.max)).toBe(1100);
+                slider.value = "880";
+                slider.oninput();
+                document.getElementById("done").click();
+                expect(mockTW.tempRatios1).toEqual(
+                    hasClosingOctave ? [1, 1.5, 2, 2.5] : [1, 1.5, 2]
+                );
+                expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 3);
+            }
+        );
+
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
             const spyRefresh = jest
                 .spyOn(TemperamentUI, "refreshInnerWheel")

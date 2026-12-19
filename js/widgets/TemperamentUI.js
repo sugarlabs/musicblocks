@@ -527,7 +527,10 @@ const TemperamentUI = {
                 slider.style.background = "white";
                 slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
-                slider.setAttribute("max", frequencies[i + 1]);
+                const upper =
+                    frequencies[i + 1] ??
+                    ((ratios[pitchNumber] ?? tw.powerBase) * frequency).toFixed(2);
+                slider.setAttribute("max", upper);
                 slider.setAttribute("value", "30");
                 centerNode.appendChild(slider);
                 noteInfo1.appendChild(centerNode);
@@ -586,14 +589,15 @@ const TemperamentUI = {
         tw.tempRatios = tw.tempRatios1.slice();
 
         const EPS = 1e-6;
-        for (let j = 0; j < tw.tempRatios.length; j++) {
-            const diff = ratio - tw.tempRatios[j];
+        // Whole-octave Equal edits omit the upper endpoint from the stored ratios.
+        const playable = _pitchCountExcludingOctave(tw, tw.tempRatios);
+        for (let j = 0; j <= playable; j++) {
+            const diff = ratio - (tw.tempRatios[j] ?? tw.powerBase);
             if (diff < -EPS) {
-                const nextCount = _pitchCountExcludingOctave(tw, tw.tempRatios) + 1;
-                if (tw.overDivisionCap(tw.activity, nextCount)) return;
+                if (tw.overDivisionCap(tw.activity, playable + 1)) return;
                 tw.tempRatios.splice(j, 0, ratio);
                 break;
-            } else if (Math.abs(diff) < EPS) {
+            } else if (j < playable && Math.abs(diff) < EPS) {
                 tw.tempRatios.splice(j, 1, ratio);
                 break;
             }
