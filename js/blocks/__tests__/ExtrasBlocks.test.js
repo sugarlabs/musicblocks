@@ -749,6 +749,42 @@ describe("real ExtrasBlocks instances - direct method coverage", () => {
         expect(activity.textMsg).not.toHaveBeenCalled();
     });
 
+    describe("real PrintBlock flow() while output is suppressed", () => {
+        const printInNote = inNoteBlock => {
+            const tur = { singer: { suppressOutput: true, inNoteBlock } };
+            activity.turtles.ithTurtle.mockReturnValueOnce(tur);
+            activity.textMsg.mockClear();
+            logo.notation.notationMarkup.mockClear();
+            instances["PrintBlock"].flow(["do"], logo, turtle, "blk2");
+        };
+
+        test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+            "adds the text to the note while %s",
+            flag => {
+                logo[flag] = true;
+                printInNote(["noteBlk"]);
+                expect(logo.notation.notationMarkup).toHaveBeenCalledTimes(1);
+                expect(logo.notation.notationMarkup).toHaveBeenCalledWith(turtle, "do");
+                expect(activity.textMsg).not.toHaveBeenCalled();
+            }
+        );
+
+        test.each(["runningLilypond", "runningAbc", "runningMxml"])(
+            "adds nothing outside a note while %s",
+            flag => {
+                logo[flag] = true;
+                printInNote([]);
+                expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
+            }
+        );
+
+        test("adds nothing while saving MIDI, which has no text", () => {
+            logo.runningMIDI = true;
+            printInNote(["noteBlk"]);
+            expect(logo.notation.notationMarkup).not.toHaveBeenCalled();
+        });
+    });
+
     test("real CommentBlock flow() calls textMsg", () => {
         instances["CommentBlock"].flow(["a comment"], logo, turtle, blk);
         expect(activity.textMsg).toHaveBeenCalledWith("a comment");

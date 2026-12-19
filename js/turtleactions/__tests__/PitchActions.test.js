@@ -1049,6 +1049,34 @@ describe("Tests for Singer.PitchActions setup", () => {
         spyMark.mockRestore();
     });
 
+    test.each([
+        ["runningLilypond", 1],
+        ["runningAbc", 1],
+        ["runningMxml", 1],
+        ["runningMIDI", 0]
+    ])("playHertz while %s labels a microtonal note %i time(s)", (flag, count) => {
+        const flags = ["runningLilypond", "runningAbc", "runningMxml", "runningMIDI"];
+        const saved = flags.map(name => activity.logo[name]);
+        flags.forEach(name => (activity.logo[name] = name === flag));
+        turtle.singer.inNoteBlock = [1];
+        turtle.singer.notePitches = { 1: [] };
+        turtle.singer.noteOctaves = { 1: [] };
+        turtle.singer.noteCents = { 1: [] };
+        Singer.processPitch.mockImplementation(() => {
+            turtle.singer.notePitches[1].push("A");
+            turtle.singer.noteOctaves[1].push(4);
+            turtle.singer.noteCents[1].push(20);
+        });
+        const spyMark = jest.spyOn(activity.logo.notation, "notationMarkup");
+        spyMark.mockClear();
+
+        Singer.PitchActions.playHertz(445, 0, blkId);
+
+        expect(spyMark).toHaveBeenCalledTimes(count);
+        spyMark.mockRestore();
+        flags.forEach((name, i) => (activity.logo[name] = saved[i]));
+    });
+
     describe("playHertz Lilypond guard — individual condition checks", () => {
         // Each test keeps runningLilypond=true and inNoteBlock non-empty (so blockId !== null,
         // already covered above) and makes exactly one other guard term falsy, to prove each
