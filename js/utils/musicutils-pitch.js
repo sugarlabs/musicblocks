@@ -128,26 +128,44 @@ var frequencyToPitch = (hz, temperament) => {
         aIndex = Math.round((9 / 12) * currentEDO);
     }
 
-    if (hz > (powerBase === 2 ? C10 : A0 * Math.pow(powerBase, 10 - aIndex / currentEDO))) {
+    let upperBound =
+        powerBase === 2 && currentEDO === 12
+            ? C10
+            : A0 * Math.pow(powerBase, 10 - aIndex / currentEDO);
+    if (powerBase !== 2 && t && !t.isEDO && t.noteLabels && t.ratios) {
+        const aRatio = t.ratios[t.noteLabels.indexOf("A")];
+        const cRatio = t.ratios[t.noteLabels.indexOf("C")];
+        const tableBound = (A0 / aRatio) * cRatio * Math.pow(powerBase, 10);
+        if (Number.isFinite(tableBound) && tableBound > 0) {
+            upperBound = tableBound;
+        }
+    }
+    if (hz > upperBound) {
         return ["C", 10, 0];
     }
     if (t && !t.isEDO && t.noteLabels && t.ratios) {
         const aIdx = t.noteLabels.indexOf("A");
         if (aIdx >= 0 && Number.isFinite(t.ratios[aIdx]) && t.ratios[aIdx] > 0) {
             const baseRefFreq = A0 / t.ratios[aIdx];
-            const approxOctave = Math.floor(Math.log(hz / baseRefFreq) / logBase);
 
             let bestNote;
             let bestOctave;
             let bestCents = Infinity;
 
-            // Even a finite reference ratio can overflow the octave calculation.
-            if (Number.isFinite(baseRefFreq) && Number.isFinite(approxOctave)) {
-                for (let o = Math.max(0, approxOctave - 1); o <= approxOctave + 1; o++) {
-                    for (let i = 0; i < t.noteLabels.length; i++) {
-                        const ratio = t.ratios[i];
-                        if (!Number.isFinite(ratio) || ratio <= 0) continue;
-                        const freq = baseRefFreq * ratio * Math.pow(powerBase, o);
+            if (Number.isFinite(baseRefFreq) && baseRefFreq > 0) {
+                for (let i = 0; i < t.noteLabels.length; i++) {
+                    const ratio = t.ratios[i];
+                    if (!Number.isFinite(ratio) || ratio <= 0) continue;
+                    const noteBase = baseRefFreq * ratio;
+                    if (!Number.isFinite(noteBase) || noteBase <= 0) continue;
+                    const estimate = Math.log(hz / noteBase) / logBase;
+                    if (!Number.isFinite(estimate)) continue;
+                    const nearest = Math.max(0, Math.round(estimate));
+                    // Iterate over fixed offsets, even when the octave exceeds safe integer precision.
+                    for (const offset of [-1, 0, 1]) {
+                        const o = nearest + offset;
+                        if (o < 0) continue;
+                        const freq = noteBase * Math.pow(powerBase, o);
                         if (!Number.isFinite(freq) || freq <= 0) continue;
                         const centsDiff = 1200 * (Math.log(hz / freq) / logBase);
                         if (Math.abs(centsDiff) < Math.abs(bestCents)) {

@@ -1320,6 +1320,39 @@ describe("frequencyToPitch", () => {
         }
     );
 
+    it.each([19, 31])("preserves cents below C10 in standard %s-EDO", pitchNumber => {
+        const temperament = { isEDO: true, pitchNumber, octaveRatio: 2 };
+        const hz = pitchToFrequency("C", 10, -10, "C", temperament);
+        const result = frequencyToPitch(hz, temperament);
+        expect(result.slice(0, 2)).toEqual(["C", 10]);
+        expect(result[2]).toBeCloseTo(-10);
+    });
+
+    it.each([1.9, 2.01])("uses the non-EDO ratio table for C10 at ratio %s", octaveRatio => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio };
+        const c10 = pitchToFrequency("C", 10, 0, "C", temperament);
+        const hz = pitchToFrequency("C", 10, -10, "C", temperament);
+        expect(frequencyToPitch(c10 * 1.02, temperament)).toEqual(["C", 10, 0]);
+        expect(frequencyToPitch(hz, temperament)).toEqual(["C", 10, -10]);
+    });
+
+    it("finds the correct octave for compressed non-EDO ratios", () => {
+        const temperament = { ...getTemperament("just intonation"), octaveRatio: 1.1 };
+        const hz = pitchToFrequency("A", 4, 0, "C", temperament);
+        expect(frequencyToPitch(hz, temperament)).toEqual(["A", 4, 0]);
+    });
+
+    it("terminates for a non-EDO octave ratio close to one", () => {
+        const temperament = {
+            ...getTemperament("just intonation"),
+            octaveRatio: 1 + Number.EPSILON
+        };
+        const result = frequencyToPitch(27.5, temperament);
+        expect(result).toHaveLength(3);
+        expect(Number.isFinite(result[1])).toBe(true);
+        expect(Number.isFinite(result[2])).toBe(true);
+    });
+
     it("should handle frequencies below A0", () => {
         expect(frequencyToPitch(20)).toEqual(["A", 0, 0]);
         expect(frequencyToPitch(27.4)).toEqual(["A", 0, 0]);
