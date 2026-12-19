@@ -69,7 +69,7 @@ describe("scalar steps in 1/4-comma meantone", () => {
 });
 
 describe("scalar interval measure in meantone", () => {
-    const measure = (keySignature, temperament, from, to) => {
+    const measure = (keySignature, temperament, from, to, origin = ["C", 4]) => {
         const turtle = { singer: null };
         turtle.singer = new Singer(turtle);
         turtle.singer.keySignature = keySignature;
@@ -78,7 +78,7 @@ describe("scalar interval measure in meantone", () => {
         const logo = { activity, synth: { inTemperament: temperament } };
         activity.logo = logo;
         turtle.activity = activity;
-        turtle.singer.setPitchNumberOffsetPitch("C", 4, keySignature);
+        turtle.singer.setPitchNumberOffsetPitch(origin[0], origin[1], keySignature);
         const offset = turtle.singer.pitchNumberOffset;
         const number = ([note, octave]) =>
             pitchToNumber(note, octave, keySignature, temperament) - offset;
@@ -104,6 +104,31 @@ describe("scalar interval measure in meantone", () => {
             expect(measure("C major", temperament, ["G", 4], ["D", 5])).toBe(4);
         }
     );
+
+    test.each(["just intonation", "1/4 comma meantone", "1/3 comma meantone"])(
+        "%s measures the same steps whatever the pitch number offset is",
+        temperament => {
+            for (const origin of [
+                ["C", 5],
+                ["G", 3]
+            ]) {
+                expect(measure("C major", temperament, ["C", 4], ["D", 4], origin)).toBe(1);
+                expect(measure("C major", temperament, ["C", 4], ["G", 4], origin)).toBe(4);
+                expect(measure("C major", temperament, ["E", 4], ["C", 4], origin)).toBe(-2);
+            }
+        }
+    );
+
+    test("stops at a step that doesn't move instead of counting to the limit", () => {
+        const stuck = jest
+            .spyOn(Singer, "addScalarTransposition")
+            .mockImplementation((_logo, _turtle, note, octave) => [note, octave]);
+        try {
+            expect(measure("C major", "just intonation", ["C", 4], ["D", 4])).toBe(0);
+        } finally {
+            stuck.mockRestore();
+        }
+    });
 
     test("measures back the steps Scalar Step moves in 1/4-comma meantone", () => {
         for (const keySignature of ["G major", "F major", "A minor"]) {
