@@ -1231,6 +1231,15 @@ class Singer {
                     arr.push(DEFAULTVOLUME);
                 }
             }
+
+            const clamps = turtleList[i].singer.volumeClamps;
+            if (Array.isArray(clamps)) {
+                for (let k = 0; k < clamps.length; k++) {
+                    if (Number.isFinite(clamps[k].crescendoLevel)) {
+                        clamps[k].crescendoLevel = DEFAULTVOLUME;
+                    }
+                }
+            }
         }
 
         if (typeof logo.synth.clearRequestedVolumes === "function") {

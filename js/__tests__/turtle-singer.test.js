@@ -6919,4 +6919,34 @@ describe("processNote crescendo clamp progress tracking", () => {
         expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 50, 80]);
         expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(50);
     });
+
+    test("synchronizes retained clamp.crescendoLevel entries during resetMasterVolume", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 40, 20] };
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 40
+            },
+            {
+                change: -50,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 2 }
+            }
+        ];
+        activityMock.logo.activity = activityMock;
+        activityMock.turtles.turtleList = [turtleMock];
+        activityMock.logo.synth.resetMasterVolume = jest.fn();
+
+        Singer.resetMasterVolume(activityMock.logo);
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([
+            DEFAULTVOLUME,
+            DEFAULTVOLUME,
+            DEFAULTVOLUME
+        ]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(DEFAULTVOLUME);
+        expect(turtleMock.singer.volumeClamps[1].crescendoLevel).toBeUndefined();
+    });
 });
