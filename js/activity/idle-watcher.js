@@ -161,7 +161,9 @@ const setupActivityIdleWatcher = activityInstance => {
                     // on every storage tier (issue #8855).
                     if (
                         activity.blocks &&
-                        (activity.blocks._loadInProgress || activity.blocks._lastLoadFailed)
+                        (activity.blocks._loadInProgress ||
+                            activity.blocks._lastLoadFailed ||
+                            activity.blocks.hasAbandonedBlocks?.())
                     ) {
                         return;
                     }

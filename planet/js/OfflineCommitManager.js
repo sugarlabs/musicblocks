@@ -263,7 +263,8 @@ class OfflineCommitManager {
             actualRepoName,
             pendingCreation.description || "",
             pendingCreation.tags || [],
-            realKey
+            realKey,
+            pendingCreation.repoName
         );
 
         // Clear the pending creation flag
@@ -277,7 +278,13 @@ class OfflineCommitManager {
         // Notify parent window so toolbar shows the confirmed repo + key
         try {
             window.parent?.postMessage(
-                { type: "MB_GIT_STATE", repoName: actualRepoName, hashedKey: realKey },
+                {
+                    type: "MB_GIT_STATE",
+                    projectId,
+                    repoName: actualRepoName,
+                    confirmedFrom: pendingCreation.repoName,
+                    hashedKey: realKey
+                },
                 "*"
             );
         } catch (_) {

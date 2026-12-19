@@ -1251,6 +1251,10 @@ class Block {
                 that.activity.refreshCanvas();
                 const thisBlock = that.blockIndex;
 
+                if (that._loadAttempt?.abandoned) {
+                    that.postProcess = null;
+                    return;
+                }
                 if (firstTime) {
                     that._loadEventHandlers();
                     if (that.image !== null) {
@@ -1647,14 +1651,7 @@ class Block {
         }
 
         if (!this.isCollapsible()) {
-            this.loadComplete = true;
-            if (this.postProcess !== null) {
-                this.postProcess(this.postProcessArg);
-                this.postProcess = null;
-            }
-
-            // this.activity.refreshCanvas();
-            this.blocks.cleanupAfterLoad(this._loadGeneration);
+            this._finalizeBlockPostProcess();
         } else {
             // Some blocks, e.g., Start blocks and Action blocks can
             // collapse, so add an event handler.
@@ -1678,14 +1675,7 @@ class Block {
             this.collapseArtwork = obj[0];
 
             const postProcess = that => {
-                that.loadComplete = true;
-
-                if (that.postProcess !== null) {
-                    that.postProcess(that.postProcessArg);
-                    that.postProcess = null;
-                }
-
-                that.blocks.cleanupAfterLoad(that._loadGeneration);
+                that._finalizeBlockPostProcess();
             };
 
             if (this.isCollapsible()) {
@@ -1694,6 +1684,37 @@ class Block {
         }
 
         this.activity.refreshCanvas();
+    }
+
+    /**
+     * Runs block post-processing and finalizes load cleanup, reporting async
+     * post-process failures so the loader queue and waiters do not stall.
+     * @private
+     * @returns {void}
+     */
+    _finalizeBlockPostProcess() {
+        // A paste can change the generation while retained palette artwork is pending.
+        if (this._loadAttempt?.abandoned) {
+            this.postProcess = null;
+            return;
+        }
+        const ownsLoad =
+            !this.blocks._loadAttempt || this._loadAttempt === this.blocks._loadAttempt;
+        this.loadComplete = true;
+        try {
+            if (this.postProcess !== null) {
+                this.postProcess(this.postProcessArg);
+                this.postProcess = null;
+            }
+        } catch (error) {
+            this.postProcess = null;
+            if (ownsLoad && typeof this.blocks.failBlockLoad === "function") {
+                this.blocks.failBlockLoad(this._loadGeneration, error);
+            }
+            throw error;
+        }
+
+        if (ownsLoad) this.blocks.cleanupAfterLoad(this._loadGeneration);
     }
 
     /**

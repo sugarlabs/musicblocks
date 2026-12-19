@@ -1272,6 +1272,8 @@ class ProjectManager {
             return;
         }
 
+        if (activity.blocks.hasAbandonedBlocks?.()) return;
+
         const data = this.prepareExport();
         const rejectOnProjectSaveError = options.rejectOnProjectSaveError === true;
 

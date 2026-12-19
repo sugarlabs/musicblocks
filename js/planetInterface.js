@@ -194,9 +194,24 @@ class PlanetInterface {
                 merge = false;
             }
 
+            if (
+                !merge &&
+                data !== undefined &&
+                this.activity &&
+                this.activity.gitDropdownUI &&
+                typeof this.activity.gitDropdownUI.cancelPendingRestore === "function"
+            ) {
+                this.activity.gitDropdownUI.cancelPendingRestore();
+            }
+
+            // Retrying a queued replacement must not cancel a newer restore.
+            loadWhenReady(data, merge);
+        };
+
+        const loadWhenReady = (data, merge) => {
             if (!merge && this.activity.blocks.isLoading()) {
                 this.activity.blocks.runAfterLoad(
-                    () => this.loadProjectFromData(data, merge),
+                    () => loadWhenReady(data, merge),
                     error => {
                         this.activity.errorMsg(error);
                     }
@@ -273,6 +288,7 @@ class PlanetInterface {
          * Closes the current project if open, initializes a new project, loads the start page, and saves the project locally.
          */
         this.newProject = () => {
+            this.activity.gitDropdownUI?.cancelPendingRestore?.();
             this.closePlanet();
             this.initialiseNewProject();
             this.activity.justLoadStart();
@@ -335,6 +351,8 @@ class PlanetInterface {
                 this.activity.blocks.runAfterLoad(this.saveLocally);
                 return Promise.resolve(null);
             }
+
+            if (this.activity.blocks.hasAbandonedBlocks?.()) return Promise.resolve(null);
 
             this.activity.stage.update();
             const data = this.activity.prepareExport();
@@ -589,6 +607,7 @@ class PlanetInterface {
             return {
                 projectId,
                 repoName,
+                confirmedFrom: gitData?.confirmedFrom,
                 hashedKey: repoName
                     ? gitData.hashedKey || localStorage.getItem("mb_git_key_" + repoName) || ""
                     : "",

@@ -9,7 +9,7 @@
 // License along with this library; if not, write to the Free Software
 // Foundation, 51 Franklin Street, Suite 500 Boston, MA 02110-1335 USA
 
-/* global _, MBDialog, MB_GIT_BACKEND_URL */
+/* global _, MBDialog, MB_GIT_BACKEND_URL, pubsub */
 /* exported GitDropdownUI */
 
 const gitStorage = {
@@ -92,6 +92,7 @@ class GitDropdownUI {
             "pensize",
             "grey"
         ]);
+        this._restoreWaiters = new Set();
     }
 
     init(activity) {
@@ -127,10 +128,14 @@ class GitDropdownUI {
             if (!planetIframeWin || e.source !== planetIframeWin) return;
 
             if (e.data.type === "MB_GIT_STATE") {
+                // Planet also sends state when a different project is renamed.
+                const openId = this._getProjectGitData()?.projectId;
+                if (openId && e.data.projectId && openId !== e.data.projectId) return;
                 this._applyGitState(
                     e.data.repoName || "",
                     e.data.hashedKey || "",
-                    e.data.projectName || ""
+                    e.data.projectName || "",
+                    openId && openId === e.data.projectId ? e.data.confirmedFrom : undefined
                 );
                 // Persist the planet project ID so MB_OFFLINE_COMMIT can include it
                 // even after the iframe re-initialises (online-created project + go offline).
@@ -192,7 +197,18 @@ class GitDropdownUI {
      * @param {string} repoName   - repo slug, or "" to clear
      * @param {string} hashedKey  - ownership key for the repo
      */
-    _applyGitState(repoName, hashedKey, displayName) {
+    _applyGitState(repoName, hashedKey, displayName, confirmedFrom) {
+        // Read persisted prior state before live selection updates in Planet hide the switch.
+        const previousRepo = gitStorage.getItem("mbGitRepoName") || "";
+        if (confirmedFrom && repoName && this._getRepoName() === repoName) {
+            this._confirmedRepo = {
+                from: confirmedFrom,
+                to: repoName,
+                projectId: this._getProjectGitData().projectId
+            };
+        } else if (previousRepo && repoName !== previousRepo) {
+            this.cancelPendingRestore();
+        }
         if (repoName) {
             gitStorage.setItem("mbGitRepoName", repoName);
             gitStorage.setItem("mbGitHashedKey", hashedKey || "");
@@ -377,11 +393,25 @@ class GitDropdownUI {
         }
     }
 
+    cancelPendingRestore() {
+        this._restoreSeq = (this._restoreSeq || 0) + 1;
+        this._dispatchedRestoreSeq = (this._dispatchedRestoreSeq || 0) + 1;
+        this._confirmedRepo = null;
+        for (const cancel of [...this._restoreWaiters]) {
+            try {
+                cancel();
+            } catch (error) {
+                console.error("[GitDropdownUI] Error cancelling restore:", error);
+            }
+        }
+    }
+
     /**
      * Called by activity.js when the user starts a fresh new project.
      * Clears all git tracking state so the new project starts with a clean slate.
      */
     clearForNewProject() {
+        this.cancelPendingRestore();
         gitStorage.removeItem("mbGitRepoName");
         gitStorage.removeItem("mbGitHashedKey");
         gitStorage.removeItem("mbGitDisplayName");
@@ -483,6 +513,7 @@ class GitDropdownUI {
 
     async _doCreate(repoName, displayName, description) {
         const projectData = this._getProjectData();
+        if (projectData === null) return false;
         const projectId = this._getProjectGitData()?.projectId;
         const fullDesc = description || `${displayName} — a Music Blocks project`;
 
@@ -745,6 +776,7 @@ class GitDropdownUI {
 
     async _doCommit(repoName, hashedKey, commitMessage) {
         const projectData = this._getProjectData();
+        if (projectData === null) return false;
         const projectId = this._getProjectGitData()?.projectId;
         const thumbnail = this._getThumbnail();
 
@@ -1742,8 +1774,71 @@ class GitDropdownUI {
         widget.appendChild(actions);
     }
 
+    // Listen before starting the load because small projects can finish synchronously.
+    _loadRestoredBlocks(blocks, onSuccess) {
+        return new Promise((resolve, reject) => {
+            let token;
+            const cancel = () => {
+                cleanup();
+                resolve();
+                if (token !== undefined) this.activity.blocks.cancelLoad?.(token);
+            };
+            const cleanup = () => {
+                this._restoreWaiters.delete(cancel);
+                pubsub.off("finishedLoading", onFinished);
+                pubsub.off("loadFailed", onFailed);
+                pubsub.off("loadFinalizationFailed", onFailed);
+            };
+            const onFinished = event => {
+                if (token !== undefined && event?.token !== token) return;
+                cleanup();
+                try {
+                    if (typeof onSuccess === "function") {
+                        onSuccess();
+                    }
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            };
+            const onFailed = event => {
+                if (token !== undefined && event?.token !== token) return;
+                cleanup();
+                reject(event?.error || new Error("Could not load restored blocks"));
+            };
+
+            this._restoreWaiters.add(cancel);
+            pubsub.on("finishedLoading", onFinished);
+            pubsub.on("loadFailed", onFailed);
+            pubsub.on("loadFinalizationFailed", onFailed);
+            try {
+                token = this.activity.blocks.loadNewBlocks(blocks);
+            } catch (error) {
+                cleanup();
+                reject(error);
+            }
+        });
+    }
+
     async _restoreCommit(commitTarget, commitMessage) {
+        const restoreId = (this._restoreSeq = (this._restoreSeq || 0) + 1);
+        let dispatchedId;
+        const projectId = this._getProjectGitData()?.projectId;
         const repoName = this._getRepoName();
+        const isRestoreTarget = () => {
+            const live = this._getProjectGitData();
+            if (live?.projectId !== projectId) return false;
+            const current = live ? live.repoName : this._getRepoName();
+            const confirmation = this._confirmedRepo;
+            return (
+                current === repoName ||
+                (repoName && current && live?.confirmedFrom === repoName) ||
+                (confirmation &&
+                    confirmation.projectId === projectId &&
+                    confirmation.from === repoName &&
+                    confirmation.to === current)
+            );
+        };
         let sha = null;
         let message = commitMessage;
         let projectData = null;
@@ -1803,34 +1898,71 @@ class GitDropdownUI {
                 throw new Error("Could not find valid project data for this saved moment.");
             }
 
-            this.activity.sendAllToTrash(false, true);
-            this.activity.blocks.loadNewBlocks(parsedProjectData);
-
-            this.onSaveLocally();
-
-            if (draftId) {
-                // Pending offline draft — track by draftId, clear any SHA
-                gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-            } else if (sha) {
-                // Live GitHub commit — track by SHA, clear any draftId
-                gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
-            } else {
-                gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
-                gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+            while (
+                typeof this.activity.blocks.isLoading === "function" &&
+                this.activity.blocks.isLoading() &&
+                typeof this.activity.blocks.runAfterLoad === "function"
+            ) {
+                if (this._restoreSeq !== restoreId || !isRestoreTarget()) return;
+                await new Promise(resolve => {
+                    const done = () => {
+                        this._restoreWaiters.delete(cancel);
+                        resolve();
+                    };
+                    const cancel = () => {
+                        unsubscribe?.();
+                        done();
+                    };
+                    this._restoreWaiters.add(cancel);
+                    const unsubscribe = this.activity.blocks.runAfterLoad(done, done);
+                });
             }
 
-            const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
-                message
-            )
-                ? _("Start point")
-                : message;
-            this._showToast(
-                _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
-                "success"
-            );
+            if (this._restoreSeq !== restoreId || !isRestoreTarget()) return;
+            dispatchedId = this._dispatchedRestoreSeq = (this._dispatchedRestoreSeq || 0) + 1;
+            this.activity.sendAllToTrash(false, true);
+            const commitRestoredVersion = () => {
+                if (this._dispatchedRestoreSeq !== dispatchedId || !isRestoreTarget()) {
+                    return;
+                }
+
+                this.onSaveLocally();
+                const draftId =
+                    typeof commitTarget === "object" && commitTarget !== null
+                        ? commitTarget.draftId || null
+                        : null;
+
+                if (draftId) {
+                    // Pending offline draft — track by draftId, clear any SHA
+                    gitStorage.setItem(this._projectKey("mbGitCurrentDraftId"), draftId);
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                } else if (sha) {
+                    // Live GitHub commit — track by SHA, clear any draftId
+                    gitStorage.setItem(this._projectKey("mbGitCurrentSha"), sha);
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                } else {
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentSha"));
+                    gitStorage.removeItem(this._projectKey("mbGitCurrentDraftId"));
+                }
+
+                const displayLabel = /add (metadata|metaData|projectdata|projectData)\.json/i.test(
+                    message
+                )
+                    ? _("Start point")
+                    : message;
+                this._showToast(
+                    _('Traveled back to: "%s"').replace(/%s/g, () => displayLabel) + " ✔",
+                    "success"
+                );
+            };
+            await this._loadRestoredBlocks(parsedProjectData, commitRestoredVersion);
         } catch (e) {
+            // A newer fetch does not supersede a load already running in the workspace.
+            const superseded =
+                dispatchedId === undefined
+                    ? this._restoreSeq !== restoreId
+                    : this._dispatchedRestoreSeq !== dispatchedId;
+            if (superseded || !isRestoreTarget()) return;
             console.error("[GitDropdownUI] restoreCommit error:", e);
             this._showToast(_("Could not travel back to that version. Try again."), "error");
         }
@@ -2110,6 +2242,11 @@ class GitDropdownUI {
     }
 
     _getProjectData() {
+        const blocks = this.activity.blocks;
+        if (blocks?.isLoading?.() || blocks?.hasAbandonedBlocks?.()) {
+            this._showToast(_("Could not save your project. Please try again."), "error");
+            return null;
+        }
         try {
             const data = this.activity.prepareExport();
             return data ? JSON.parse(data) : [];

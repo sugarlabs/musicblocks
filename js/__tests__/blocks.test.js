@@ -5698,7 +5698,7 @@ describe("Blocks Foundation", () => {
             expect(blocks._processOneBlock).toHaveBeenCalledTimes(2);
         });
 
-        it("does not start a second call while a first call is still processing", () => {
+        it("does not start a second call while a first call is still processing", async () => {
             blocks.loadNewBlocks(makeBatch(25));
 
             expect(blocks._loadInProgress).toBe(true);
@@ -5710,9 +5710,10 @@ describe("Blocks Foundation", () => {
             // been called any additional times for it yet.
             expect(blocks._processOneBlock).toHaveBeenCalledTimes(20);
             expect(blocks._loadQueue).toHaveLength(1);
+            await new Promise(resolve => blocks.runAfterLoad(resolve));
         });
 
-        it("assigns a queued call its own token immediately, distinct from the running load's", () => {
+        it("assigns a queued call its own token immediately, distinct from the running load's", async () => {
             // A caller needs its own request's token the moment it calls
             // loadNewBlocks(), not whatever load happens to be active once
             // this one finally runs — otherwise a caller that queues up
@@ -5728,6 +5729,7 @@ describe("Blocks Foundation", () => {
             // The queued token travels with the request, not recomputed
             // later from whatever's active when it's dequeued.
             expect(blocks._loadQueue[0].loadToken).toBe(secondToken);
+            await new Promise(resolve => blocks.runAfterLoad(resolve));
         });
 
         it("does not lose the first call's in-flight _adjustTheseStacks entries when a second call arrives mid-load", async () => {
@@ -6107,6 +6109,155 @@ describe("Blocks Foundation", () => {
 
             await finished;
             expect(blocks._lastLoadFailed).toBe(false);
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("restores custom chords and releases UI before reporting a finalization error", async () => {
+            blocks._processOneBlock = jest.fn();
+            blocks.loadNewBlocks(makeBatch(1));
+            const failure = new Error("invalid drum");
+            blocks._findDrumURLs = jest.fn(() => {
+                throw failure;
+            });
+            const undo = jest.spyOn(blocks, "_undoCustomChordRestore");
+            mockActivity.stopLoadAnimation = jest.fn();
+            document.body.style.cursor = "wait";
+            loadContainer.style.display = "block";
+            const observed = [];
+            global.pubsub.on("loadFinalizationFailed", () =>
+                observed.push([
+                    document.body.style.cursor,
+                    loadContainer.style.display,
+                    undo.mock.calls.length,
+                    mockActivity.stopLoadAnimation.mock.calls.length
+                ])
+            );
+            await expect(blocks.cleanupAfterLoad()).rejects.toThrow(failure);
+            expect(observed).toEqual([["default", "none", 1, 1]]);
+        });
+
+        it("releases the failed load UI before notification and successor startup", () => {
+            const events = [];
+            document.body.style.cursor = "wait";
+            loadContainer.style.display = "block";
+            mockActivity.stopLoadAnimation = jest.fn(() => events.push("stop"));
+            global.pubsub.on("loadFinalizationFailed", () => {
+                events.push([document.body.style.cursor, loadContainer.style.display]);
+            });
+            blocks._loadNewBlocksNow = jest
+                .fn()
+                .mockImplementationOnce(() => {})
+                .mockImplementationOnce(() => events.push("next"));
+            blocks.loadNewBlocks(makeBatch(1));
+            blocks.loadNewBlocks(makeBatch(1));
+            blocks.failBlockLoad(blocks._activeLoadGeneration, new Error("failed"));
+            expect(events).toEqual(["stop", ["default", "none"], "next"]);
+        });
+
+        it("unregisters both callbacks when a load waiter is cancelled", () => {
+            blocks._loadInProgress = true;
+            const done = jest.fn();
+            const failed = jest.fn();
+            const unsubscribe = blocks.runAfterLoad(done, failed);
+            unsubscribe();
+            expect(blocks._afterLoadCallbacks.has(done)).toBe(false);
+            expect(blocks._afterLoadFailureCallbacks.has(done)).toBe(false);
+        });
+
+        it("removes a queued restore without cancelling the active load", () => {
+            blocks._processOneBlock = jest.fn();
+            const current = blocks.loadNewBlocks(makeBatch(1));
+            const queued = blocks.loadNewBlocks(makeBatch(2));
+            const next = blocks.loadNewBlocks(makeBatch(3));
+            blocks.cancelLoad(queued);
+            expect(blocks._activeLoadToken).toBe(current);
+            blocks._advanceLoadQueue(current);
+            expect(blocks._activeLoadToken).toBe(next);
+            expect(blocks._processOneBlock).toHaveBeenCalledTimes(4);
+        });
+
+        it("cancels only the requested restore and drops its remaining chunks", () => {
+            const pending = [];
+            blocks.setTimeout = callback => pending.push(callback);
+            const retained = { trash: false };
+            blocks._processOneBlock = jest.fn().mockImplementationOnce(() => {
+                retained._loadAttempt = blocks._creatingLoadBlock;
+                blocks.blockList.push(retained);
+            });
+            const token = blocks.loadNewBlocks(makeBatch(25));
+            const attempt = retained._loadAttempt;
+            const next = blocks.loadNewBlocks(makeBatch(2));
+            blocks.cancelLoad(token + 100);
+            expect(blocks._activeLoadToken).toBe(token);
+            blocks.cancelLoad(token);
+            expect(blocks.hasAbandonedBlocks()).toBe(true);
+            retained.trash = true;
+            expect(blocks.hasAbandonedBlocks()).toBe(false);
+            expect(attempt.abandoned).toBe(true);
+            expect(blocks._activeLoadToken).toBe(next);
+            expect(blocks._loadAttempt.abandoned).toBe(false);
+            pending[0]();
+            expect(blocks._processOneBlock).toHaveBeenCalledTimes(22);
+            blocks.cancelLoad(token);
+            expect(blocks._activeLoadToken).toBe(next);
+        });
+
+        it("drops deferred chunks from a failed load after its successor starts", () => {
+            const pending = [];
+            blocks.setTimeout = callback => pending.push(callback);
+            blocks._processOneBlock = jest.fn();
+            blocks.loadNewBlocks(makeBatch(25));
+            const next = blocks.loadNewBlocks(makeBatch(2));
+            blocks.failBlockLoad(blocks._activeLoadGeneration, new Error("failed"));
+            expect(blocks._activeLoadToken).toBe(next);
+            expect(blocks._processOneBlock).toHaveBeenCalledTimes(22);
+            expect(pending).toHaveLength(1);
+            pending[0]();
+            expect(blocks._processOneBlock).toHaveBeenCalledTimes(22);
+        });
+
+        it("reports the failed token even when the queued successor throws", () => {
+            const error = new Error("postProcess failed");
+            jest.spyOn(blocks, "_loadNewBlocksNow")
+                .mockImplementationOnce(() => {})
+                .mockImplementationOnce(() => {
+                    throw new Error("successor failed");
+                });
+            const token = blocks.loadNewBlocks(makeBatch(1));
+            blocks.loadNewBlocks(makeBatch(1));
+            const failed = jest.fn();
+            global.pubsub.on("loadFinalizationFailed", failed);
+            expect(() => blocks.failBlockLoad(blocks._activeLoadGeneration, error)).toThrow(
+                "successor failed"
+            );
+            expect(failed).toHaveBeenCalledWith({ token, error });
+        });
+
+        it("failBlockLoad settles an active load on async postProcess error without stalling the queue", () => {
+            const origLoadNow = blocks._loadNewBlocksNow;
+            blocks._loadNewBlocksNow = () => {};
+            const token = blocks.loadNewBlocks(makeBatch(1));
+            blocks._loadNewBlocksNow = origLoadNow;
+
+            blocks._loadInProgress = true;
+            blocks._activeLoadToken = token;
+            const initialGen = blocks._activeLoadGeneration;
+            const onFailure = jest.fn();
+            const failedEvents = [];
+            blocks.runAfterLoad(jest.fn(), onFailure);
+            global.pubsub.on("loadFinalizationFailed", payload => failedEvents.push(payload));
+
+            const err = new Error("postProcess boom");
+            blocks.failBlockLoad(initialGen, err);
+
+            expect(blocks.isLoading()).toBe(false);
+            expect(blocks._lastLoadFailed).toBe(true);
+            expect(blocks._activeLoadGeneration).toBe(initialGen + 1);
+            expect(onFailure).toHaveBeenCalledWith(err);
+            expect(failedEvents).toEqual([{ token, error: err }]);
+
+            // Stale completions from the abandoned generation are ignored.
+            blocks.cleanupAfterLoad(initialGen);
             expect(blocks.isLoading()).toBe(false);
         });
 

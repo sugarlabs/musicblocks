@@ -2685,13 +2685,16 @@ class Activity {
         };
 
         this.saveSessionAsync = async () => {
+            // Both the fallback and IndexedDB must keep the last complete session.
+            if (this.blocks?.hasAbandonedBlocks?.()) return;
+
             // First, trigger __saveLocally for the image thumb and fallback.
             // If the payload is huge, it will quota exceed but fail silently, which is fine!
             if (typeof this.__saveLocally === "function") {
                 this.__saveLocally();
             }
-            // Second, save the massive payload safely to IndexedDB.
-            if (this.sessionStorageManager) {
+            // The fallback defers during a load. Never export that partial session to IndexedDB.
+            if (this.sessionStorageManager && !this.blocks?.isLoading?.()) {
                 const data = this.prepareExport();
                 let p = "My Project";
                 try {
