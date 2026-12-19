@@ -128,6 +128,7 @@ const createMockActivity = () => {
             ithTurtle: jest.fn(t => {
                 if (!turtleStore[t]) {
                     turtleStore[t] = {
+                        listeners: {},
                         singer: {
                             inHarmonic: [],
                             partials: [],
@@ -209,6 +210,37 @@ describe("setupToneBlocks", () => {
     });
 
     const getBlock = type => activity.blockInstances[type];
+
+    const attachRealStageListeners = () => {
+        const stageListeners = new Map();
+        logo.turtles = activity.turtles;
+        logo.stage = {
+            addEventListener: jest.fn((name, fn) => {
+                if (!stageListeners.has(name)) {
+                    stageListeners.set(name, new Set());
+                }
+                stageListeners.get(name).add(fn);
+            }),
+            removeEventListener: jest.fn((name, fn) => {
+                const set = stageListeners.get(name);
+                if (set) {
+                    set.delete(fn);
+                    if (set.size === 0) {
+                        stageListeners.delete(name);
+                    }
+                }
+            }),
+            dispatchEvent: name => {
+                const set = stageListeners.get(name);
+                if (!set) return;
+                for (const fn of [...set]) {
+                    fn({});
+                }
+            }
+        };
+        logo.setTurtleListener = Logo.prototype.setTurtleListener.bind(logo);
+        return stageListeners;
+    };
 
     describe("OscillatorBlock", () => {
         it("should create synth if no oscillator exists", () => {
@@ -400,6 +432,33 @@ describe("setupToneBlocks", () => {
             activeListeners.delete(outerName);
             expect(tur.singer.inHarmonic).toEqual([]);
             expect(tur.singer.partials).toEqual([]);
+        });
+        it("should unregister stage and turtle listeners after repeated loop iterations", () => {
+            const harmonic = getBlock("harmonic");
+            const tur = activity.turtles.ithTurtle(0);
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+
+            for (let i = 0; i < 5; i++) {
+                harmonic.flow([42], logo, 0, "harmonicBlk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(tur.listeners)).toHaveLength(1);
+
+                const name = dispatchedNames[i];
+                logo.stage.dispatchEvent(name);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(tur.listeners)).toHaveLength(0);
+                expect(tur.singer.inHarmonic).toEqual([]);
+                expect(tur.singer.partials).toEqual([]);
+            }
+
+            expect(new Set(dispatchedNames).size).toBe(5);
         });
     });
 
@@ -687,6 +746,33 @@ describe("setupToneBlocks", () => {
                 activeListeners.delete(name);
             }
             expect(tur.singer.voices).toEqual(["defaultVoice"]);
+        });
+        it("should unregister stage and turtle listeners after repeated loop iterations", () => {
+            const setVoice = getBlock("setvoice");
+            const tur = activity.turtles.ithTurtle(0);
+            tur.singer.voices = ["defaultVoice"];
+            const stageListeners = attachRealStageListeners();
+            const dispatchedNames = [];
+            logo.setDispatchBlock.mockImplementation((blk, turtle, name) => {
+                dispatchedNames.push(name);
+            });
+
+            expect(stageListeners.size).toBe(0);
+            expect(Object.keys(tur.listeners)).toHaveLength(0);
+
+            for (let i = 0; i < 5; i++) {
+                setVoice.flow(["violin", 44], logo, 0, "setVoiceBlk");
+                expect(stageListeners.size).toBe(1);
+                expect(Object.keys(tur.listeners)).toHaveLength(1);
+
+                const name = dispatchedNames[i];
+                logo.stage.dispatchEvent(name);
+                expect(stageListeners.size).toBe(0);
+                expect(Object.keys(tur.listeners)).toHaveLength(0);
+                expect(tur.singer.voices).toEqual(["defaultVoice"]);
+            }
+
+            expect(new Set(dispatchedNames).size).toBe(5);
         });
     });
 
