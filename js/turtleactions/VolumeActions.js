@@ -271,15 +271,22 @@ function setupVolumeActions(activity) {
          * @param {String} synth - synth name
          * @param {Number} volume - the synth's volume outside any clamp
          * @param {Number} turtle - Turtle index in turtles.turtleList
+         * @param {Number[]} [clampVolumes] - optional current volume for each active clamp
          * @returns {void}
          */
-        static initSynthVolume(synth, volume, turtle) {
+        static initSynthVolume(synth, volume, turtle, clampVolumes) {
             const tur = activity.turtles.ithTurtle(turtle);
             const volumes = [volume];
+            const useProvidedLevels =
+                Array.isArray(clampVolumes) &&
+                clampVolumes.length === tur.singer.volumeClamps.length;
 
-            for (const clamp of tur.singer.volumeClamps) {
-                const newVolume = (last(volumes) * (100 + clamp.change)) / 100;
-                volumes.push(clampNumber(newVolume, 0, 100));
+            for (let i = 0; i < tur.singer.volumeClamps.length; i++) {
+                const clamp = tur.singer.volumeClamps[i];
+                const nextVolume = useProvidedLevels
+                    ? clampVolumes[i]
+                    : (last(volumes) * (100 + clamp.change)) / 100;
+                volumes.push(clampNumber(nextVolume, 0, 100));
                 clamp.synths.push(synth);
             }
 

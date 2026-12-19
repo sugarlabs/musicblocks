@@ -133,13 +133,29 @@ function setupToneActions(activity) {
 
                 if (tur.singer.synthVolume[synth] === undefined) {
                     // Use initSynthVolume so enclosing volume/crescendo clamps
-                    // track this synth and restore its base volume on exit.
-                    const baseVolume = tur.singer.synthVolume[DEFAULTVOICE]?.[0] ?? DEFAULTVOLUME;
+                    // track this synth and restore its unclamped baseline on exit.
+                    const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+                    const clampCount = Array.isArray(tur.singer.volumeClamps)
+                        ? tur.singer.volumeClamps.length
+                        : 0;
+                    const hasDefaultStack =
+                        Array.isArray(defaultVolumes) && defaultVolumes.length > clampCount;
+                    const baseIndex = hasDefaultStack ? defaultVolumes.length - 1 - clampCount : -1;
+                    const baseVolume = hasDefaultStack ? defaultVolumes[baseIndex] : DEFAULTVOLUME;
+                    const clampVolumes =
+                        hasDefaultStack && clampCount > 0
+                            ? defaultVolumes.slice(baseIndex + 1)
+                            : undefined;
                     if (
                         typeof Singer.VolumeActions !== "undefined" &&
                         typeof Singer.VolumeActions.initSynthVolume === "function"
                     ) {
-                        Singer.VolumeActions.initSynthVolume(synth, baseVolume, turtle);
+                        Singer.VolumeActions.initSynthVolume(
+                            synth,
+                            baseVolume,
+                            turtle,
+                            clampVolumes
+                        );
                     } else {
                         tur.singer.synthVolume[synth] = [baseVolume];
                         tur.singer.crescendoInitialVolume[synth] = [baseVolume];

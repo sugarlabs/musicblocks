@@ -454,6 +454,81 @@ describe("setupToneActions", () => {
 
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
+
+            it("preserves an explicit default-voice baseline pushed before setRelativeVolume", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                targetTurtle.singer.synthVolume["default-voice"] = [50, 80];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 22);
+                expect(targetTurtle.singer.synthVolume["default-voice"]).toEqual([50, 80, 40]);
+
+                Singer.ToneActions.setTimbre("piano", 0, 23);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([80, 40]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    40
+                );
+
+                listenerCallbacks["_settimbre_0_23"]();
+                listenerCallbacks["_articulation_0_22"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([80]);
+            });
+
+            it("preserves decrescendo progress when setTimbre runs after earlier notes", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 24);
+                // Simulate one note advancing the active decrescendo from 50 to 40.
+                targetTurtle.singer.synthVolume["default-voice"][1] = 40;
+
+                Singer.ToneActions.setTimbre("piano", 0, 25);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 40]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    40
+                );
+
+                listenerCallbacks["_settimbre_0_25"]();
+                listenerCallbacks["_crescendo_0_24"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("falls back to DEFAULTVOLUME when default-voice entry is missing inside a clamp", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                delete targetTurtle.singer.synthVolume["default-voice"];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 26);
+
+                Singer.ToneActions.setTimbre("piano", 0, 27);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_27"]();
+                listenerCallbacks["_articulation_0_26"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("falls back to DEFAULTVOLUME when default-voice array is empty inside a clamp", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 28);
+                targetTurtle.singer.synthVolume["default-voice"] = [];
+
+                Singer.ToneActions.setTimbre("piano", 0, 29);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_29"]();
+                listenerCallbacks["_articulation_0_28"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
         });
     });
 
