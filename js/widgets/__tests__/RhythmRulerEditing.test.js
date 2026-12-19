@@ -634,5 +634,63 @@ describe("RhythmRulerEditing", () => {
             expect(widget._undoList).toEqual([["dissect", 0]]);
             expect(widget.Rulers[0][1]).toEqual([[0, 2]]);
         });
+
+        test("rejects dissecting a rest cell past the 256 subdivision limit", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 128, true);
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Maximum value of 256 has been exceeded."
+            );
+            expect(row.cells).toHaveLength(1);
+            expect(widget.Rulers[0][0]).toEqual([-4]);
+            expect(widget._undoList).toHaveLength(0);
+            expect(widget.Rulers[0][1]).toHaveLength(0);
+        });
+
+        test.each([
+            [2, -8],
+            [64, -256]
+        ])("splits a rest cell by %i into rests of value %i", (subdivision, noteValue) => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, subdivision, true);
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(row.cells).toHaveLength(subdivision);
+            expect(widget.Rulers[0][0]).toEqual(Array(subdivision).fill(noteValue));
+            expect(widget._undoList).toEqual([["dissect", 0]]);
+            expect(widget.Rulers[0][1]).toEqual([[0, subdivision]]);
+        });
+
+        test("preserves legacy rest splits over 256 during history replay", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [-4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 128, false);
+
+            expect(widget.activity.errorMsg).not.toHaveBeenCalled();
+            expect(row.cells).toHaveLength(128);
+            expect(widget.Rulers[0][0]).toHaveLength(128);
+            expect(widget.Rulers[0][0][0]).toBe(-512);
+            expect(widget.Rulers[0][1]).toEqual([[0, 128]]);
+        });
+
+        test("still rejects positive cell splits over 256 during history replay", () => {
+            const { widget, cell, row } = makeDissectWidget();
+            widget.Rulers[0][0] = [4];
+
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 100, false);
+
+            expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+                "Maximum value of 256 has been exceeded."
+            );
+            expect(row.cells).toHaveLength(1);
+            expect(widget.Rulers[0][0]).toEqual([4]);
+            expect(widget.Rulers[0][1]).toHaveLength(0);
+        });
     });
 });
