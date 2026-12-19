@@ -599,21 +599,27 @@ const TemperamentUI = {
         docById("frequencydiv").textContent = docById("frequencySlider").value;
         const frequency = docById("frequencySlider").value;
         const ratio = frequency / tw.frequencies[0];
-        tw.tempRatios = tw.tempRatios1.slice();
-
-        const EPS = 1e-6;
-        const index = tw.tempRatios.findIndex(value => ratio - value < EPS);
-        if (index === -1) {
-            tw.tempRatios.push(ratio);
-        } else if (Math.abs(ratio - tw.tempRatios[index]) < EPS) {
-            tw.tempRatios[index] = ratio;
-        } else {
-            tw.tempRatios.splice(index, 0, ratio);
+        // Only playable pitches participate in approximate matching.
+        const count = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
+        tw.tempRatios = tw.tempRatios1.slice(0, count);
+        if (ratio !== tw.powerBase) {
+            const EPS = 1e-6;
+            const index = tw.tempRatios.findIndex(value => ratio - value < EPS);
+            if (index === -1) {
+                tw.tempRatios.push(ratio);
+            } else if (Math.abs(ratio - tw.tempRatios[index]) < EPS) {
+                tw.tempRatios[index] = ratio;
+            } else {
+                tw.tempRatios.splice(index, 0, ratio);
+            }
         }
-        const pitchNumber = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+        const pitchNumber = tw.tempRatios.length;
         if (tw.overDivisionCap(tw.activity, pitchNumber)) {
             tw.tempRatios = tw.tempRatios1.slice();
             return;
+        }
+        if (count < tw.tempRatios1.length || ratio === tw.powerBase) {
+            tw.tempRatios.push(tw.powerBase);
         }
         tw._logo.resetSynth(0);
         tw._logo.synth.trigger(

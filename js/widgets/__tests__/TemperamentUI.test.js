@@ -1152,17 +1152,9 @@ describe("TemperamentUI module", () => {
             }
         );
 
-        const selectFinalFrequency = (divisions, frequency) => {
-            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
-            TemperamentUI.equalEdit(mockTW);
-            document.getElementById("divisions").value = String(divisions);
-            document.getElementById("done_").click();
-            const original = mockTW.ratios.slice();
-            expect(original).toHaveLength(divisions);
-            mockTW.overDivisionCap.mockClear();
-
+        const commitFinalFrequency = frequency => {
             TemperamentUI.arbitraryEdit(mockTW);
-            const id = "wheelnav-wheelDiv3-title-" + (divisions - 1);
+            const id = "wheelnav-wheelDiv3-title-" + (mockTW.pitchNumber - 1);
             TemperamentUI.arbitraryEditSlider(
                 mockTW,
                 { target: { parentNode: { id } } },
@@ -1176,8 +1168,33 @@ describe("TemperamentUI module", () => {
             slider.dispatchEvent(new Event("input"));
             document.getElementById("done").click();
             document.getElementById("divAppend").click();
+        };
+
+        const selectFinalFrequency = (divisions, frequency) => {
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
+            TemperamentUI.equalEdit(mockTW);
+            document.getElementById("divisions").value = String(divisions);
+            document.getElementById("done_").click();
+            const original = mockTW.ratios.slice();
+            expect(original).toHaveLength(divisions);
+            mockTW.overDivisionCap.mockClear();
+            commitFinalFrequency(frequency);
             return original;
         };
+
+        test.each([true, false])(
+            "Arbitrary preserves the near-octave pitch at 880 Hz (stored octave: %s)",
+            storedOctave => {
+                const playable = [1, 1.5, 1.9999995];
+                mockTW.ratios = storedOctave ? [...playable, 2] : playable.slice();
+                mockTW.pitchNumber = playable.length;
+
+                commitFinalFrequency(880);
+
+                expect(mockTW.ratios).toEqual([...playable, 2]);
+                expect(mockTW.pitchNumber).toBe(3);
+            }
+        );
 
         test("Arbitrary final interval retains 660 Hz through both Done actions", () => {
             expect(selectFinalFrequency(1, 660)).toEqual([1]);
