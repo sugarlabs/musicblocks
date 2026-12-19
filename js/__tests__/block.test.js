@@ -3676,11 +3676,27 @@ describe("Block Foundation", () => {
 
         it("arrow keys navigate parent, child, previous sibling, and next sibling", () => {
             const parent = new Block(
-                { name: "repeat", staticLabels: ["repeat"], image: "repeat.svg", docks: [] },
+                {
+                    name: "repeat",
+                    staticLabels: ["repeat"],
+                    image: "repeat.svg",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"],
+                        [0, 40, "in"],
+                        [0, 60, "in"]
+                    ]
+                },
                 testBlocks
             );
             parent.blockIndex = 1;
             parent.connections = [null, 3, 0, 4];
+            parent.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"],
+                [0, 40, "in"],
+                [0, 60, "in"]
+            ];
 
             block.connections = [1, 2];
 
@@ -3742,6 +3758,8 @@ describe("Block Foundation", () => {
                     new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
                 );
                 el.focus();
+                expect(block._getKeyboardParentIndex()).toBe(1);
+                expect(block._getKeyboardSiblingIndex("next")).toBe(4);
                 press("ArrowRight");
                 expect(document.activeElement).toBe(nextSiblingEl);
                 expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
@@ -3756,6 +3774,325 @@ describe("Block Foundation", () => {
                     "Previous sibling: right block",
                     { interrupt: true }
                 );
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("does not treat argument connections as sibling blocks", () => {
+            const parent = new Block(
+                {
+                    name: "forward",
+                    staticLabels: ["forward"],
+                    image: "forward.svg",
+                    docks: [
+                        [0, 0, "out"],
+                        [20, 10, "numberin"],
+                        [0, 40, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            parent.blockIndex = 1;
+            parent.connections = [null, 2, 0];
+            parent.docks = [
+                [0, 0, "out"],
+                [20, 10, "numberin"],
+                [0, 40, "in"]
+            ];
+            block.connections = [1];
+
+            const argument = new Block(
+                { name: "number", staticLabels: ["4"], image: "number.svg", docks: [] },
+                testBlocks
+            );
+            argument.blockIndex = 2;
+            argument.connections = [1];
+
+            testBlocks.blockList = [block, parent, argument];
+            global.announceToScreenReader = jest.fn();
+            try {
+                parent._setupAccessibleElement();
+                argument._setupAccessibleElement();
+                const el = block._setupAccessibleElement();
+                el.focus();
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowLeft",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(el);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "No previous sibling.",
+                    { interrupt: true }
+                );
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("resolves hidden connector chains while finding siblings", () => {
+            const parent = new Block(
+                {
+                    name: "action",
+                    staticLabels: ["action"],
+                    image: "action.svg",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"],
+                        [0, 40, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            parent.blockIndex = 1;
+            parent.connections = [null, 2, 0];
+            parent.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"],
+                [0, 40, "in"]
+            ];
+            block.connections = [1];
+
+            const connector1 = new Block(
+                {
+                    name: "hidden",
+                    staticLabels: [],
+                    image: "",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            connector1.blockIndex = 2;
+            connector1.connections = [1, 3];
+            connector1.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
+
+            const connector2 = new Block(
+                {
+                    name: "hiddennoflow",
+                    staticLabels: [],
+                    image: "",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            connector2.blockIndex = 3;
+            connector2.connections = [2, 4];
+            connector2.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
+
+            const previousSibling = new Block(
+                { name: "right", staticLabels: ["right"], image: "right.svg", docks: [] },
+                testBlocks
+            );
+            previousSibling.blockIndex = 4;
+            previousSibling.connections = [3];
+
+            testBlocks.blockList = [block, parent, connector1, connector2, previousSibling];
+            global.announceToScreenReader = jest.fn();
+            try {
+                parent._setupAccessibleElement();
+                const el = block._setupAccessibleElement();
+                const previousSiblingEl = previousSibling._setupAccessibleElement();
+                el.focus();
+                expect(block._getVisibleKeyboardChildIndex(2, new Set())).toBe(4);
+                expect(block._getKeyboardSiblingIndex("previous")).toBe(4);
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowLeft",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(previousSiblingEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Previous sibling: right block",
+                    { interrupt: true }
+                );
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("skips collapsed child candidates and continues to the next visible child", () => {
+            const collapsedChild = new Block(
+                { name: "number", staticLabels: ["4"], image: "number.svg", docks: [] },
+                testBlocks
+            );
+            collapsedChild.blockIndex = 1;
+            collapsedChild.connections = [0];
+            collapsedChild.inCollapsed = true;
+
+            const visibleChild = new Block(
+                { name: "forward", staticLabels: ["forward"], image: "forward.svg", docks: [] },
+                testBlocks
+            );
+            visibleChild.blockIndex = 2;
+            visibleChild.connections = [0];
+
+            block.connections = [null, 1, 2];
+            testBlocks.blockList = [block, collapsedChild, visibleChild];
+            global.announceToScreenReader = jest.fn();
+            try {
+                const el = block._setupAccessibleElement();
+                const visibleChildEl = visibleChild._setupAccessibleElement();
+                el.focus();
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowDown",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(visibleChildEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith(
+                    "Child: forward block",
+                    { interrupt: true }
+                );
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("announces a boundary for empty connections without a DOM neighbor", () => {
+            block.connections = [];
+            testBlocks.blockList = [block];
+            global.announceToScreenReader = jest.fn();
+            try {
+                const el = block._setupAccessibleElement();
+                el.focus();
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowUp",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(el);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("No parent block.", {
+                    interrupt: true
+                });
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("uses the focused DOM fallback's label when a structural element is missing", () => {
+            const unrelated = new Block(
+                { name: "left", staticLabels: ["left"], image: "left.svg", docks: [] },
+                testBlocks
+            );
+            unrelated.blockIndex = 2;
+            unrelated.connections = [null];
+
+            const parent = new Block(
+                { name: "repeat", staticLabels: ["repeat"], image: "repeat.svg", docks: [] },
+                testBlocks
+            );
+            parent.blockIndex = 1;
+            parent.connections = [null, 0];
+            block.connections = [1];
+
+            testBlocks.blockList = [block, parent, unrelated];
+            global.announceToScreenReader = jest.fn();
+            try {
+                const unrelatedEl = unrelated._setupAccessibleElement();
+                const el = block._setupAccessibleElement();
+                const parentEl = parent._setupAccessibleElement();
+                parentEl.remove();
+
+                el.focus();
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowUp",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(unrelatedEl);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("left block", {
+                    interrupt: true
+                });
+            } finally {
+                delete global.announceToScreenReader;
+            }
+        });
+
+        it("stops traversing cyclic hidden connector chains", () => {
+            const firstConnector = new Block(
+                {
+                    name: "hidden",
+                    staticLabels: [],
+                    image: "",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            firstConnector.blockIndex = 1;
+            firstConnector.connections = [2, 2];
+            firstConnector.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
+
+            const secondConnector = new Block(
+                {
+                    name: "hiddennoflow",
+                    staticLabels: [],
+                    image: "",
+                    docks: [
+                        [0, 0, "out"],
+                        [0, 20, "in"]
+                    ]
+                },
+                testBlocks
+            );
+            secondConnector.blockIndex = 2;
+            secondConnector.connections = [1, 1];
+            secondConnector.docks = [
+                [0, 0, "out"],
+                [0, 20, "in"]
+            ];
+
+            block.connections = [null, 1];
+            testBlocks.blockList = [block, firstConnector, secondConnector];
+            global.announceToScreenReader = jest.fn();
+            try {
+                const el = block._setupAccessibleElement();
+                el.focus();
+                el.dispatchEvent(
+                    new KeyboardEvent("keydown", {
+                        key: "ArrowDown",
+                        bubbles: true,
+                        cancelable: true
+                    })
+                );
+
+                expect(document.activeElement).toBe(el);
+                expect(global.announceToScreenReader).toHaveBeenLastCalledWith("No child block.", {
+                    interrupt: true
+                });
             } finally {
                 delete global.announceToScreenReader;
             }

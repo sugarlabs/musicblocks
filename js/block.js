@@ -5623,6 +5623,64 @@ class Block {
     }
 
     /**
+     * Checks whether a block can currently receive workspace keyboard focus.
+     * @param {number} blockIndex
+     * @private
+     * @returns {boolean}
+     */
+    _isKeyboardNavigableBlock(blockIndex) {
+        const block = this.blocks?.blockList?.[blockIndex];
+        return Boolean(
+            block &&
+            block.name !== "hidden" &&
+            block.name !== "hiddennoflow" &&
+            !block.inCollapsed &&
+            !block.trash &&
+            block.accessibleElement
+        );
+    }
+
+    /**
+     * Resolves a connection through hidden flow connectors to its first focusable block.
+     * @param {number|null} blockIndex
+     * @param {Set<number>} visited
+     * @private
+     * @returns {number|null}
+     */
+    _getVisibleKeyboardChildIndex(blockIndex, visited) {
+        const blockList = this.blocks && this.blocks.blockList;
+        if (
+            blockIndex === null ||
+            blockIndex === undefined ||
+            !Array.isArray(blockList) ||
+            visited.has(blockIndex) ||
+            !blockList[blockIndex]
+        ) {
+            return null;
+        }
+
+        visited.add(blockIndex);
+        const block = blockList[blockIndex];
+        if (block.name !== "hidden" && block.name !== "hiddennoflow") {
+            return this._isKeyboardNavigableBlock(blockIndex) ? blockIndex : null;
+        }
+        if (!Array.isArray(block.connections) || !Array.isArray(block.docks)) {
+            return null;
+        }
+
+        for (let i = 1; i < block.connections.length; i++) {
+            if (!FLOW_DOCK_TYPES.has(block.docks[i] && block.docks[i][2])) {
+                continue;
+            }
+            const childIndex = this._getVisibleKeyboardChildIndex(block.connections[i], visited);
+            if (childIndex !== null) {
+                return childIndex;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Finds the parent block connected to this block.
      * @private
      * @returns {number|null}
@@ -5644,7 +5702,11 @@ class Block {
         ) {
             visited.add(parentIndex);
             const parent = this.blocks.blockList[parentIndex];
-            if (parent.name !== "hidden" && parent.name !== "hiddennoflow") {
+            if (
+                parent.name !== "hidden" &&
+                parent.name !== "hiddennoflow" &&
+                this._isKeyboardNavigableBlock(parentIndex)
+            ) {
                 return parentIndex;
             }
             parentIndex =
@@ -5656,7 +5718,7 @@ class Block {
     }
 
     /**
-     * Finds the first visible direct child of this block.
+     * Finds the first focusable child of this block.
      * @private
      * @returns {number|null}
      */
@@ -5665,43 +5727,11 @@ class Block {
             return null;
         }
 
-        const findVisibleChild = (blockIndex, visited) => {
-            if (
-                blockIndex === null ||
-                blockIndex === undefined ||
-                visited.has(blockIndex) ||
-                !this.blocks.blockList[blockIndex]
-            ) {
-                return null;
-            }
-
-            visited.add(blockIndex);
-            const block = this.blocks.blockList[blockIndex];
-            if (block.name !== "hidden" && block.name !== "hiddennoflow") {
-                return blockIndex;
-            }
-            if (!Array.isArray(block.connections)) {
-                return null;
-            }
-            for (let i = 1; i < block.connections.length; i++) {
-                const childIndex = findVisibleChild(block.connections[i], visited);
-                if (childIndex !== null) {
-                    return childIndex;
-                }
-            }
-            return null;
-        };
-
         for (let i = 1; i < this.connections.length; i++) {
-            const childIndex = findVisibleChild(this.connections[i], new Set());
-            if (
-                childIndex === null ||
-                childIndex === undefined ||
-                !this.blocks.blockList[childIndex]
-            ) {
-                continue;
+            const childIndex = this._getVisibleKeyboardChildIndex(this.connections[i], new Set());
+            if (childIndex !== null) {
+                return childIndex;
             }
-            return childIndex;
         }
 
         return null;
@@ -5731,17 +5761,15 @@ class Block {
 
         const siblings = [];
         for (let i = 1; i < parent.connections.length; i++) {
-            const siblingIndex = parent.connections[i];
-            if (
-                siblingIndex === null ||
-                siblingIndex === undefined ||
-                !this.blocks.blockList[siblingIndex]
-            ) {
+            if (!FLOW_DOCK_TYPES.has(parent.docks?.[i]?.[2])) {
                 continue;
             }
 
-            const sibling = this.blocks.blockList[siblingIndex];
-            if (sibling.name !== "hidden" && sibling.name !== "hiddennoflow") {
+            const siblingIndex = this._getVisibleKeyboardChildIndex(
+                parent.connections[i],
+                new Set()
+            );
+            if (siblingIndex !== null) {
                 siblings.push(siblingIndex);
             }
         }
@@ -5778,8 +5806,14 @@ class Block {
         if (targetIndex !== null) {
             targetElement = document.getElementById("accessible-block-" + targetIndex);
         }
+        const structuralTarget = Boolean(
+            targetElement && typeof targetElement.focus === "function"
+        );
+        const hasConnectedStructure =
+            Array.isArray(this.connections) &&
+            this.connections.some(connection => connection !== null && connection !== undefined);
 
-        if (!targetElement) {
+        if (!structuralTarget && (targetIndex !== null || !hasConnectedStructure)) {
             const neighbor =
                 direction === "parent" || direction === "previous"
                     ? element.previousElementSibling
@@ -5791,20 +5825,23 @@ class Block {
 
         if (targetElement && typeof targetElement.focus === "function") {
             targetElement.focus();
-            const targetLabel =
-                targetIndex !== null && this.blocks && this.blocks.blockList[targetIndex]
-                    ? this.blocks.blockList[targetIndex].getAccessibleLabel()
-                    : targetElement.getAttribute("aria-label");
+            const targetLabel = structuralTarget
+                ? this.blocks.blockList[targetIndex].getAccessibleLabel()
+                : targetElement.getAttribute("aria-label");
             if (targetLabel) {
-                const labels = {
-                    parent: _("Parent: %s"),
-                    child: _("Child: %s"),
-                    previous: _("Previous sibling: %s"),
-                    next: _("Next sibling: %s")
-                };
-                this._announceScreenReader(_formatMessage(labels[direction], targetLabel), {
-                    interrupt: true
-                });
+                if (structuralTarget) {
+                    const labels = {
+                        parent: _("Parent: %s"),
+                        child: _("Child: %s"),
+                        previous: _("Previous sibling: %s"),
+                        next: _("Next sibling: %s")
+                    };
+                    this._announceScreenReader(_formatMessage(labels[direction], targetLabel), {
+                        interrupt: true
+                    });
+                } else {
+                    this._announceScreenReader(targetLabel, { interrupt: true });
+                }
             }
             return;
         }
