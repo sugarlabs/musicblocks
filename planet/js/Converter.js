@@ -44,8 +44,8 @@ class Converter {
             callback(false, "Invalid conversion response");
             return;
         }
-        if (!data.success) {
-            callback(false, data.error);
+        if (data.success !== true) {
+            callback(false, data.error || "Invalid conversion response");
             return;
         }
         if (

@@ -127,10 +127,42 @@ describe("Converter", () => {
             [
                 "success with empty contenttype",
                 { success: true, data: { contenttype: "", blob: "pdfData123" } }
+            ],
+            [
+                "string success 'false' with data",
+                {
+                    success: "false",
+                    data: { contenttype: "application/pdf", blob: "pdfData123" }
+                }
+            ],
+            [
+                "string success 'true' with data",
+                {
+                    success: "true",
+                    data: { contenttype: "application/pdf", blob: "pdfData123" }
+                }
+            ],
+            [
+                "missing success with data",
+                {
+                    data: { contenttype: "application/pdf", blob: "pdfData123" }
+                }
             ]
         ])("should call callback with false for %s instead of throwing", (_label, payload) => {
             expect(() => converter.afterly2pdf(payload, mockCallback)).not.toThrow();
             expect(mockCallback).toHaveBeenCalledWith(false, "Invalid conversion response");
+        });
+
+        it("should preserve data.error when success is not strictly true", () => {
+            converter.afterly2pdf(
+                {
+                    success: "false",
+                    error: "conversion failed",
+                    data: { contenttype: "application/pdf", blob: "pdfData123" }
+                },
+                mockCallback
+            );
+            expect(mockCallback).toHaveBeenCalledWith(false, "conversion failed");
         });
 
         it("should forward data.error when success is true but data is missing", () => {
