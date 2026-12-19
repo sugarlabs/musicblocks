@@ -736,6 +736,26 @@ describe("setupIntervalsBlocks", () => {
             );
         });
 
+        it("asks the singer for semi-tones and rounds what it measures", () => {
+            activity.blocks.blockList.blkMeasure = { connections: [null, "child"] };
+            let marker;
+            logo.runFromBlockNow = jest.fn(() => {
+                marker = last(turtleState.singer.justMeasuring);
+                // C4 and E4 in 19 EDO, in semi-tones from A4.
+                turtleState.singer.firstPitch.push(-9.0);
+                turtleState.singer.lastPitch.push(-5.21);
+            });
+
+            const result = createdBlocks.measureintervalsemitones.arg(
+                logo,
+                turtleIndex,
+                "blkMeasure"
+            );
+
+            expect(marker).toBe("semitones");
+            expect(result).toBe(4);
+        });
+
         it("shows error when two pitches are missing", () => {
             activity.blocks.blockList.blkMeasure = { connections: [null, "child"] };
             logo.runFromBlockNow = jest.fn();
