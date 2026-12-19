@@ -151,6 +151,33 @@ class AST2BlockList {
     }
 
     /**
+     * Whether control can't run past the end of a statement: it is a break, return,
+     * continue or throw, or a block or if/else whose every path ends in one.
+     *
+     * @param {Object} statement - Acorn-generated AST statement, or undefined
+     * @returns {Boolean}
+     */
+    static _endsWithExit(statement) {
+        if (!statement) return false;
+        if (statement.type === "BlockStatement") {
+            return AST2BlockList._endsWithExit(statement.body[statement.body.length - 1]);
+        }
+        if (statement.type === "IfStatement") {
+            return (
+                statement.alternate !== null &&
+                AST2BlockList._endsWithExit(statement.consequent) &&
+                AST2BlockList._endsWithExit(statement.alternate)
+            );
+        }
+        return [
+            "BreakStatement",
+            "ReturnStatement",
+            "ContinueStatement",
+            "ThrowStatement"
+        ].includes(statement.type);
+    }
+
+    /**
      * Rewrites, in place, the code JSGenerate writes for Stop blocks back to
      * plain `break` statements, which the config maps to the Stop block:
      * - `{ let f = false; loop { ...; f = true; ...; if (f) break; } }` becomes
@@ -186,15 +213,9 @@ class AST2BlockList {
         // A Case block never falls through: only the matching Case runs. A JavaScript case
         // that falls into the next one would lose that code, so report it as unsupported.
         if (node.type === "SwitchStatement") {
-            const exits = [
-                "BreakStatement",
-                "ReturnStatement",
-                "ContinueStatement",
-                "ThrowStatement"
-            ];
             for (const switchCase of node.cases.slice(0, -1)) {
                 const lastStatement = switchCase.consequent[switchCase.consequent.length - 1];
-                if (!lastStatement || !exits.includes(lastStatement.type)) {
+                if (!AST2BlockList._endsWithExit(lastStatement)) {
                     throw {
                         prefix: "Unsupported statement: ",
                         start: switchCase.start,
@@ -514,6 +535,8 @@ class AST2BlockList {
         // Normalize a copy, so the caller's AST is untouched and converting it
         // again gives the same blocks.
         AST = AST2BlockList._copyAST(AST);
+        // A rejected conversion throws before its functions pop their Stop flags.
+        AST2BlockList._declaredStopFlags = [];
         AST2BlockList._normalizeStops(AST);
         let trees = _astToTree(AST, config);
         return _treeToBlockList(trees, config);

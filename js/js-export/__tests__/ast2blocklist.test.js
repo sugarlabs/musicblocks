@@ -344,6 +344,11 @@ describe("AST2BlockList Class", () => {
                 "a default without a break",
                 'switch (5) { default: await mouse.print("d"); case 1: await mouse.print("a"); break; }',
                 'default: await mouse.print("d");'
+            ],
+            [
+                "an if without an else",
+                'switch (1) { case 1: if (true) { break; } case 2: await mouse.print("b"); break; }',
+                "case 1: if (true) { break; }"
             ]
         ])("rejects %s that falls into the next case", (_, body, unsupported) => {
             const code = wrap(body);
@@ -381,6 +386,35 @@ describe("AST2BlockList Class", () => {
                 "print",
                 "text"
             ]);
+        });
+
+        test("still converts a case that ends in an if/else whose branches both exit", () => {
+            const code = wrap(
+                'switch (1) { case 1: if (true) { await mouse.print("a"); break; } else { break; } case 2: await mouse.print("b"); break; }'
+            );
+            expect(() =>
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config)
+            ).not.toThrow();
+        });
+
+        test("does not carry Stop flags from a rejected import into the next one", () => {
+            const rejected = wrap(
+                'let stop0 = false; switch (1) { case 1: case 2: await mouse.print("x"); break; }'
+            );
+            expect(() =>
+                AST2BlockList.toBlockList(acorn.parse(rejected, { ecmaVersion: 2020 }), config)
+            ).toThrow();
+
+            // Without a declaration of its own, this assignment is hand-written code.
+            const code = wrap('if ((await action(mouse)) === "STOPFLOW") { stop0 = true; }');
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix).toMatch(/^Unsupported/);
         });
     });
 
