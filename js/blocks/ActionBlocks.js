@@ -1054,17 +1054,25 @@ function setupActionBlocks(activity) {
                         return;
                     }
 
-                    // Input keeps ownership until answered, including at the end of a stack.
+                    const request = tur._inputRequest;
+                    const waitingForInput = request && request.runGeneration === tur.runGeneration;
+                    const handler = tur._inputHandlerContext;
+                    // Keep events in order until Input and its deferred handlers finish.
                     if (
-                        tur._inputRequest &&
-                        tur._inputRequest.runGeneration === logo.runGeneration
+                        waitingForInput ||
+                        tur._inputResumeToken ||
+                        handler ||
+                        tur._inputWork?.length
                     ) {
-                        logo.runFromBlock(logo, turtle, logo.actions[args[1]], false, receivedArg, {
+                        (tur._inputWork ??= []).push({
                             blk: logo.actions[args[1]],
                             flow: false,
                             arg: receivedArg,
                             independent: true,
-                            resetClock: !tur.running
+                            resetClock:
+                                !tur.running ||
+                                (waitingForInput && !request.continuation) ||
+                                Boolean(handler && !handler.continuation)
                         });
                     } else if (tur.running) {
                         const queueBlock = new Queue(logo.actions[args[1]], 1, blk);

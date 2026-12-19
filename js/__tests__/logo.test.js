@@ -247,6 +247,7 @@ function createMockTurtle(overrides = {}) {
         calculating: 0,
         embeddedGraphicsPending: 0,
         embeddedGraphicsGeneration: 0,
+        runGeneration: 0,
         running: false,
         inTrash: false,
         waitTime: 0,
@@ -2750,14 +2751,88 @@ describe("Logo runLogoCommands", () => {
         const secondCancel = jest.fn();
         const earlierCancel = jest.fn();
         logo.inputRequests.push({ turtle: 0, cancel: earlierCancel });
-        turtle0._inputRequest = { runGeneration: logo.runGeneration, cancel: firstCancel };
-        turtle1._inputRequest = { runGeneration: logo.runGeneration, cancel: secondCancel };
+        turtle0._inputRequest = { runGeneration: turtle0.runGeneration, cancel: firstCancel };
+        turtle1._inputRequest = { runGeneration: turtle1.runGeneration, cancel: secondCancel };
         logo.runLogoCommands(null, null);
         expect(earlierCancel).toHaveBeenCalledTimes(1);
         expect(firstCancel).toHaveBeenCalledTimes(1);
         expect(secondCancel).toHaveBeenCalledTimes(1);
         expect(turtle0._inputRequest).toBeNull();
         expect(turtle1._inputRequest).toBeNull();
+    });
+
+    test("a targeted run preserves another turtle's pending Input and continuation", () => {
+        jest.useFakeTimers();
+        try {
+            const print = makeFlowBlock();
+            const targetStack = makeFlowBlock("start");
+            targetStack.value = 1;
+            logo.blockList = [print, targetStack];
+            logo.initTurtle = Logo.prototype.initTurtle.bind(logo);
+            const request = {
+                turtle: 0,
+                runGeneration: 3,
+                continuation: { blk: 0, flow: 0, arg: null },
+                cancel: jest.fn()
+            };
+            turtle0.runGeneration = 3;
+            turtle0.running = true;
+            turtle0._inputRequest = request;
+            logo.inputRequests.push(request);
+            const cancel = jest.fn(() => logo.inputRequests.pop());
+            turtle1._inputRequest = { turtle: 1, runGeneration: 0, cancel };
+            logo.inputRequests.push(turtle1._inputRequest);
+            mockActivity.turtles.running.mockImplementation(
+                () => turtle0.running || turtle1.running
+            );
+
+            logo.runLogoCommands(1, null);
+            jest.advanceTimersByTime(2000);
+            expect(cancel).toHaveBeenCalledTimes(1);
+            expect(logo.inputRequests).toEqual([request]);
+            expect(request.cancel).not.toHaveBeenCalled();
+            expect(turtle0.running).toBe(true);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+
+            logo.inputRequests.shift();
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(print.protoblock.flow).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test("does not finish or clean up while another turtle is at a terminal Input", () => {
+        jest.useFakeTimers();
+        try {
+            mockActivity.turtles.running.mockImplementation(
+                () => turtle0.running || turtle1.running
+            );
+            logo._cleanupAfterCompletion = jest.fn();
+            turtle0.running = turtle1.running = true;
+            const terminalInput = makeFlowBlock("input");
+            terminalInput.protoblock.flow.mockImplementation(() => {
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
+            });
+            logo.blockList = [terminalInput, makeFlowBlock()];
+
+            logo.runFromBlockNow(logo, 0, 0, 0, null);
+            logo.runFromBlockNow(logo, 1, 1, 0, null);
+            jest.advanceTimersByTime(2000);
+            expect(mockActivity.onStopTurtle).not.toHaveBeenCalled();
+            expect(logo._cleanupAfterCompletion).not.toHaveBeenCalled();
+
+            logo.clearTurtleRun(0);
+            jest.runAllTimers();
+            expect(mockActivity.onStopTurtle).toHaveBeenCalledTimes(1);
+            expect(logo._cleanupAfterCompletion).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     describe("performance mode detection from the URL", () => {
@@ -4814,7 +4889,7 @@ describe("Logo clearTurtleRun", () => {
         jest.useFakeTimers();
         try {
             logo.time = 123;
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 4, 1, ["answer"]);
             jest.advanceTimersByTime(180000);
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
@@ -4848,7 +4923,7 @@ describe("Logo clearTurtleRun", () => {
                 { blk: 3, floor: 1, bodyEntry: consumed, selfEntry: null, ownerQueueStart: 0 }
             ];
             Queue.recycle(consumed);
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 0, 1, null);
             logo.runFromBlock(logo, 0, 2, 1, null);
             logo.clearTurtleRun(0);
@@ -4889,7 +4964,7 @@ describe("Logo clearTurtleRun", () => {
                             if (index % 2 === 0) {
                                 executed.push(name);
                                 turtle0._inputRequest = {
-                                    runGeneration: logo.runGeneration,
+                                    runGeneration: turtle0.runGeneration,
                                     continuation: null
                                 };
                             } else executed.push([name, logo.inputValues[0]]);
@@ -4937,7 +5012,10 @@ describe("Logo clearTurtleRun", () => {
             input.connections = [0, 2];
             input.protoblock.flow = () => {
                 executed.push("input");
-                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
             };
             const print = makeFlowBlock("print");
             print.protoblock.flow = () => {
@@ -4989,10 +5067,10 @@ describe("Logo clearTurtleRun", () => {
         try {
             logo.firstNoteTime = Date.now();
             turtle0.singer.turtleTime = 0.25;
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 4, false, null, true);
             logo.clearTurtleRun(0);
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             jest.advanceTimersByTime(2000);
             expect(turtle0.singer.turtleTime).toBe(0.25);
             expect(logo.runFromBlockNow).not.toHaveBeenCalled();
@@ -5017,7 +5095,7 @@ describe("Logo clearTurtleRun", () => {
                 });
                 return block;
             });
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 0, 1, ["answer"]);
             logo.runFromBlock(logo, 0, 1, 1, ["sent"]);
             logo.runFromBlock(logo, 0, 2, 1, ["later"]);
@@ -5054,7 +5132,10 @@ describe("Logo clearTurtleRun", () => {
                 logo.blockList = [returnBlock, caller, dispatched];
                 turtle0.queue = [Queue.obtain(1, 1, null, null)];
                 turtle0.actionBoundaries = boundaries;
-                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
                 logo.runFromBlock(logo, 0, 0, 1, null);
                 logo.runFromBlock(logo, 0, 2, 1, null);
                 logo.clearTurtleRun(0);
@@ -5082,7 +5163,10 @@ describe("Logo clearTurtleRun", () => {
                     return block;
                 });
                 logo.blockList[1].connections = [null, 2];
-                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
                 logo.firstNoteTime = Date.now();
                 if (hasContinuation) logo.runFromBlock(logo, 0, 0, 1, null);
                 logo.runFromBlock(logo, 0, 1, 1, ["first"], !hasContinuation);
@@ -5107,7 +5191,7 @@ describe("Logo clearTurtleRun", () => {
         try {
             logo.firstNoteTime = Date.now() - 1000;
             turtle0.singer.turtleTime = 0.25;
-            turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+            turtle0._inputRequest = { runGeneration: turtle0.runGeneration, continuation: null };
             logo.runFromBlock(logo, 0, 4, 1, null, stopped);
             expect(turtle0.singer.turtleTime).toBe(0.25);
             jest.advanceTimersByTime(2000);
@@ -5151,7 +5235,10 @@ describe("Logo clearTurtleRun", () => {
             }
             input.protoblock.flow = jest.fn(() => {
                 executed.push("input");
-                turtle0._inputRequest = { runGeneration: logo.runGeneration, continuation: null };
+                turtle0._inputRequest = {
+                    runGeneration: turtle0.runGeneration,
+                    continuation: null
+                };
             });
             logo.blockList = [
                 outerCall,

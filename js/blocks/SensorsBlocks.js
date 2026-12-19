@@ -78,7 +78,6 @@ function setupSensorsBlocks(activity) {
             // Exports and synchronous value calculations reuse the most recent answer.
             if (
                 logo._exportingNotation ||
-                logo.recording ||
                 tur.calculating > 0 ||
                 tur.singer?.justCounting?.length > 0
             )
@@ -86,14 +85,9 @@ function setupSensorsBlocks(activity) {
 
             // Pause the flow while waiting for input
             tur.doWait(0);
+            tur.running = true;
 
-            let queue = logo.inputRequests;
-            if (!queue || queue[0]?.runGeneration !== logo.runGeneration) {
-                const stale = queue || [];
-                queue = [];
-                logo.inputRequests = queue;
-                for (const request of stale.slice()) request.cancel();
-            }
+            const queue = (logo.inputRequests ??= []);
 
             // Display the input form.
             const inputElem = document.createElement("input");
@@ -118,7 +112,7 @@ function setupSensorsBlocks(activity) {
                 inputElem.style.top = turtleObj.container.y + "px";
             }
             const request = {
-                runGeneration: logo.runGeneration,
+                runGeneration: tur.runGeneration,
                 continuation: null,
                 turtle,
                 show() {
@@ -153,7 +147,7 @@ function setupSensorsBlocks(activity) {
                 if (
                     event.key === "Enter" &&
                     logo.inputRequests === queue &&
-                    request.runGeneration === logo.runGeneration &&
+                    request.runGeneration === tur.runGeneration &&
                     queue[0] === request
                 ) {
                     // RETURN

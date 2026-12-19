@@ -1148,14 +1148,15 @@ class Logo {
     }
 
     /**
-     * Removes active event listeners from all turtles and clears listener objects.
+     * Removes active event listeners from the supplied turtles.
      *
      * @param {boolean} preservePersistent - when true, listeners registered as
      *  persistent (see setTurtleListener) are left attached instead of removed.
+     * @param {Array} turtles - Turtles to clear, defaulting to all turtles.
      * @returns {void}
      */
-    clearTurtleListeners(preservePersistent = false) {
-        for (const turtle of this.turtles.turtleList) {
+    clearTurtleListeners(preservePersistent = false, turtles = this.turtles.turtleList) {
+        for (const turtle of turtles) {
             if (turtle && turtle.listeners) {
                 for (const listenerName in turtle.listeners) {
                     const listener = turtle.listeners[listenerName];
@@ -1552,7 +1553,7 @@ class Logo {
         if (tur._inputRequest) {
             const request = tur._inputRequest;
             tur._inputRequest = null;
-            if (request.runGeneration === this.runGeneration && !this.stopTurtle) {
+            if (request.runGeneration === tur.runGeneration && !this.stopTurtle) {
                 const work = request.continuation;
                 if (work) {
                     tur._inputResumeToken = {};
@@ -2273,7 +2274,7 @@ class Logo {
         }
 
         this.stopTurtle = false;
-        this.runGeneration += 1;
+        if (startHere === null || startHere === undefined) this.runGeneration += 1;
 
         this._syncCounter = 0;
         this._resetExportSteps();
@@ -2305,8 +2306,27 @@ class Logo {
         this._exportNotationFinished = false;
         this._startBlocksPending = false;
 
-        this.cancelInputRequests();
-        for (const turtle of this.turtles.turtleList) {
+        // A widget refresh starts one stack without restarting the other turtles.
+        let targetTurtle = null;
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null && this.turtles.turtleCount() > 0) {
+            targetTurtle = 0;
+            while (
+                targetTurtle < this.turtles.getTurtleCount() &&
+                this.turtles.getTurtle(targetTurtle).inTrash
+            ) {
+                ++targetTurtle;
+            }
+            if (["start", "drum"].includes(this.blockList[startHere].name)) {
+                targetTurtle = this.blockList[startHere].value;
+            }
+        }
+        const runTurtles =
+            targetTurtle === null
+                ? this.turtles.turtleList
+                : [this.turtles.ithTurtle(targetTurtle)];
+        this.cancelInputRequests(targetTurtle === null ? undefined : targetTurtle);
+        for (const turtle of runTurtles) {
             turtle._inputRequest?.cancel?.();
             turtle._inputRequest = null;
             turtle._inputWork = [];
@@ -2362,23 +2382,6 @@ class Logo {
             };
         }
 
-        // Each turtle needs to keep its own wait time and music states.
-        // When starting a specific stack (startHere != null), only invalidate
-        // that stack's turtle so other running turtles keep playing.
-        let targetTurtle = null;
-        // eslint-disable-next-line eqeqeq
-        if (startHere != null && this.turtles.turtleCount() > 0) {
-            targetTurtle = 0;
-            while (
-                this.turtles.getTurtle(targetTurtle).inTrash &&
-                targetTurtle < this.turtles.getTurtleCount()
-            ) {
-                ++targetTurtle;
-            }
-            if (["start", "drum"].includes(this.blockList[startHere].name)) {
-                targetTurtle = this.blockList[startHere].value;
-            }
-        }
         for (const turtle of Object.keys(this.turtles.turtleList)) {
             if (targetTurtle === null || Number(turtle) === Number(targetTurtle)) {
                 this.initTurtle(turtle);
@@ -2416,7 +2419,7 @@ class Logo {
         this._meterBlock = null;
 
         // Remove any listeners that might be still active.
-        this.clearTurtleListeners();
+        this.clearTurtleListeners(false, runTurtles);
 
         // Init the graphic state.
         for (const turtle of Object.keys(this.turtles.turtleList)) {
@@ -2487,12 +2490,13 @@ class Logo {
         this.svgOutput = "";
         this.svgBackground = true;
 
-        for (const turtle of this.turtles.turtleList) {
+        for (const turtle of runTurtles) {
             turtle.parentFlowQueue = [];
             turtle.loopFrames = [];
             turtle.unhighlightQueue = [];
             turtle.parameterQueue = [];
             turtle.actionBoundaries = [];
+            turtle.running = false;
         }
 
         if (this.turtleDelay === 0) {
@@ -2502,11 +2506,6 @@ class Logo {
         }
 
         this.onRunTurtle();
-
-        // Mark all turtles as not running.
-        for (const turtle of Object.keys(this.turtles.turtleList)) {
-            this.turtles.getTurtle(turtle).running = false;
-        }
 
         // Performance instrumentation: begin tracking
         getPerformanceTracker()?.startRun();
@@ -2745,7 +2744,7 @@ class Logo {
     _holdInputWork(tur, work) {
         if (tur.calculating > 0 || tur.singer.justCounting.length > 0) return false;
         const request = tur._inputRequest;
-        if (request?.runGeneration === this.runGeneration) {
+        if (request && request.runGeneration === tur.runGeneration) {
             if (!request.continuation && !work.independent) request.continuation = work;
             else (tur._inputWork ??= []).push(work);
             return true;
@@ -3540,8 +3539,11 @@ class Logo {
      */
     _finishTurtle(logo, turtle, queueStart) {
         const tur = logo.turtles.ithTurtle(turtle);
-        if (tur._inputRequest?.runGeneration === logo.runGeneration && !logo.stopTurtle) {
-            tur.running = false;
+        if (
+            tur._inputRequest &&
+            tur._inputRequest.runGeneration === tur.runGeneration &&
+            !logo.stopTurtle
+        ) {
             return;
         }
         if (tur._inputHandlerContext) {

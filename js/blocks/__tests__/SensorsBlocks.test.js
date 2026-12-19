@@ -174,7 +174,7 @@ const dummyTurtle = {
 };
 
 const createDummyTurtle = () => {
-    return { ...dummyTurtle };
+    return { ...dummyTurtle, runGeneration: 0 };
 };
 
 // --- Test Suite for SensorBlocks ---
@@ -487,23 +487,30 @@ describe("setupSensorsBlocks", () => {
     });
 
     describe("InputBlock", () => {
-        it.each(["recording", "calculating", "counting"])(
-            "reuses previous input during %s",
-            mode => {
-                const tur = activity.turtles.ithTurtle(0);
-                logo.inputValues[0] = 70;
-                if (mode === "recording") logo.recording = true;
-                else if (mode === "calculating") tur.calculating = 1;
-                else tur.singer = { ...tur.singer, justCounting: [0] };
-                DummyFlowBlock.createdBlocks.input.flow([], logo, 0, "input");
-                expect(tur._inputRequest).toBeFalsy();
-                expect(logo.inputValues[0]).toBe(70);
-            }
-        );
+        it.each(["calculating", "counting"])("reuses previous input during %s", mode => {
+            const tur = activity.turtles.ithTurtle(0);
+            logo.inputValues[0] = 70;
+            if (mode === "calculating") tur.calculating = 1;
+            else tur.singer = { ...tur.singer, justCounting: [0] };
+            DummyFlowBlock.createdBlocks.input.flow([], logo, 0, "input");
+            expect(tur._inputRequest).toBeFalsy();
+            expect(logo.inputValues[0]).toBe(70);
+        });
         it("does not wait for a keyboard during notation generation", () => {
             logo._exportingNotation = true;
             DummyFlowBlock.createdBlocks.input.flow([], logo, 0, "input");
             expect(activity.turtles.ithTurtle(0)._inputRequest).toBeFalsy();
+        });
+        it("prompts and accepts a new answer during live WAV recording", () => {
+            logo.recording = true;
+            activity.blocks.blockList.input = { connections: [null, null] };
+            logo.inputValues[0] = "previous";
+            DummyFlowBlock.createdBlocks.input.flow([], logo, 0, "input");
+            const input = docById("labelDiv").children[0];
+            input.value = "recorded";
+            input.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
+            expect(logo.inputValues[0]).toBe("recorded");
+            expect(logo.clearTurtleRun).toHaveBeenCalledWith(0);
         });
         it.each([undefined, 0, "0"])(
             "cancels every queued request for the same turtle (%s)",
@@ -577,15 +584,16 @@ describe("setupSensorsBlocks", () => {
         it("discards prompts from an earlier run", () => {
             const block = DummyFlowBlock.createdBlocks.input;
             activity.blocks.blockList.input = { connections: [null, null] };
-            logo.runGeneration = 1;
+            const tur = activity.turtles.ithTurtle(0);
             block.flow([], logo, 0, "input");
             const oldInput = docById("labelDiv").children[0];
-            logo.runGeneration = 2;
-            block.flow([], logo, 0, "input");
-            const newInput = docById("labelDiv").children[0];
+            tur.runGeneration++;
             oldInput.value = "old";
             oldInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
             expect(logo.clearTurtleRun).not.toHaveBeenCalled();
+            tur._inputRequest.cancel();
+            block.flow([], logo, 0, "input");
+            const newInput = docById("labelDiv").children[0];
             newInput.value = "new";
             newInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" }));
             expect(logo.inputValues[0]).toBe("new");
@@ -619,11 +627,11 @@ describe("setupSensorsBlocks", () => {
         it("does not let stale cancellations replace the current run's prompt", () => {
             const block = DummyFlowBlock.createdBlocks.input;
             activity.blocks.blockList.input = { connections: [null, null] };
-            logo.runGeneration = 1;
+            logo.turtles = activity.turtles;
             block.flow([], logo, 0, "input");
             const cancel = activity.turtles.ithTurtle(0)._inputRequest.cancel;
             block.flow([], logo, 1, "input");
-            logo.runGeneration = 2;
+            Logo.prototype.cancelInputRequests.call(logo);
             block.flow([], logo, 2, "input");
             const label = docById("labelDiv");
             const current = label.children[0];
