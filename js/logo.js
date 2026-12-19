@@ -1226,6 +1226,34 @@ class Logo {
     }
 
     /**
+     * Registers a unique, one-time internal clamp exit callback.
+     * Removes the listener after execution without changing dispatch ordering.
+     * Persistent and user-defined events should use setTurtleListener directly.
+     *
+     * @param {string} prefix - Block or action identifier.
+     * @param {number} blk - Clamp block index.
+     * @param {number} turtle - Turtle index.
+     * @param {Function} listener - Clamp exit callback.
+     * @returns {string} Registered listener name.
+     */
+    registerClampListener(prefix, blk, turtle, listener) {
+        const listenerName = this.constructListenerName(prefix, blk, turtle);
+        const tur = this.turtles.ithTurtle(turtle);
+
+        const wrappedListener = (...args) => {
+            if (tur.listeners[listenerName] !== wrappedListener) return;
+
+            this.stage.removeEventListener(listenerName, wrappedListener, false);
+            delete tur.listeners[listenerName];
+            return listener(...args);
+        };
+
+        this.setDispatchBlock(blk, turtle, listenerName);
+        this.setTurtleListener(turtle, listenerName, wrappedListener);
+        return listenerName;
+    }
+
+    /**
      * Sets a named listener after removing any existing listener in the same place.
      *
      * @param {Number} turtle - Turtle index in turtles.turtleList

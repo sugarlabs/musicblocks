@@ -1452,6 +1452,160 @@ describe("Logo setDispatchBlock", () => {
     });
 });
 
+describe("Logo registerClampListener", () => {
+    let logo;
+    let activity;
+    let turtle;
+
+    beforeEach(() => {
+        setupLogoEnv();
+        turtle = createMockTurtle();
+        turtle.endOfClampSignals = {};
+        turtle.listeners = {};
+        activity = createMockActivity(turtle);
+        logo = new Logo(activity);
+        logo.blockList = [
+            { name: "clamp", connections: [2, null, 2] },
+            { name: "backward", connections: [null, 0] },
+            { name: "hidden", connections: [null] }
+        ];
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test("registers the same generated name for dispatch and callback", () => {
+        const listener = jest.fn();
+        const name = logo.registerClampListener("example", 0, 0, listener);
+
+        expect(name).toMatch(/^_example_0_0_\d+$/);
+        expect(turtle.endOfClampSignals[2]).toEqual([name]);
+        expect(turtle.listeners[name]).toEqual(expect.any(Function));
+        const wrappedListener = turtle.listeners[name];
+        expect(activity.stage.addEventListener).toHaveBeenCalledWith(name, wrappedListener, false);
+        expect(turtle.listeners[name].persistent).toBe(false);
+        expect(listener).not.toHaveBeenCalled();
+    });
+
+    test("repeated registration preserves both callbacks", () => {
+        const outer = jest.fn();
+        const inner = jest.fn();
+        const first = logo.registerClampListener("example", 0, 0, outer);
+        const second = logo.registerClampListener("example", 0, 0, inner);
+
+        expect(first).not.toBe(second);
+        expect(turtle.endOfClampSignals[2]).toEqual([first, second]);
+        expect(turtle.listeners[first]).toEqual(expect.any(Function));
+        expect(turtle.listeners[second]).toEqual(expect.any(Function));
+        expect(activity.stage.removeEventListener).not.toHaveBeenCalled();
+    });
+
+    test("registers callbacks separately for different turtles", () => {
+        const other = createMockTurtle();
+        other.endOfClampSignals = {};
+        other.listeners = {};
+        activity.turtles.ithTurtle.mockImplementation(index => (index === 0 ? turtle : other));
+        const first = logo.registerClampListener("example", 0, 0, jest.fn());
+        const second = logo.registerClampListener("example", 0, 1, jest.fn());
+
+        expect(first).not.toBe(second);
+        expect(turtle.endOfClampSignals[2]).toEqual([first]);
+        expect(other.endOfClampSignals[2]).toEqual([second]);
+        expect(Object.keys(turtle.listeners)).toEqual([first]);
+        expect(Object.keys(other.listeners)).toEqual([second]);
+    });
+
+    test("uses existing backward traversal rules", () => {
+        logo.blockList[0].connections = [1, null, 2];
+        turtle.singer.backward = [1];
+        activity.blocks.sameGeneration.mockReturnValue(true);
+        const name = logo.registerClampListener("example", 0, 0, jest.fn());
+
+        expect(turtle.endOfClampSignals[1]).toEqual([name]);
+        expect(turtle.endOfClampSignals[2]).toBeUndefined();
+    });
+
+    test("preserves existing registration behavior without an exit block", () => {
+        logo.blockList[0].connections = [null, null, null];
+        const listener = jest.fn();
+        const name = logo.registerClampListener("example", 0, 0, listener);
+
+        expect(turtle.endOfClampSignals).toEqual({});
+        expect(turtle.listeners[name]).toEqual(expect.any(Function));
+    });
+
+    test("normal cleanup leaves persistent custom listeners attached", () => {
+        const persistent = jest.fn();
+        logo.setTurtleListener(0, "custom", persistent, true);
+        const listener = jest.fn();
+        const name = logo.registerClampListener("example", 0, 0, listener);
+
+        const wrappedListener = turtle.listeners[name];
+        logo.clearTurtleListeners(true);
+
+        expect(turtle.listeners.custom).toBe(persistent);
+        expect(turtle.listeners[name]).toBeUndefined();
+        expect(activity.stage.removeEventListener).toHaveBeenCalledWith(
+            name,
+            wrappedListener,
+            false
+        );
+    });
+
+    test("removes completed listeners and prevents repeated callbacks", () => {
+        const listener = jest.fn();
+        const name = logo.registerClampListener("example", 0, 0, listener);
+        const wrappedListener = turtle.listeners[name];
+
+        wrappedListener("event");
+        wrappedListener("event");
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith("event");
+        expect(turtle.listeners[name]).toBeUndefined();
+        expect(activity.stage.removeEventListener).toHaveBeenCalledWith(
+            name,
+            wrappedListener,
+            false
+        );
+    });
+
+    test("completed clamp listeners do not accumulate", () => {
+        const listener = jest.fn();
+
+        activity.stage.dispatchEvent.mockImplementation(name => {
+            if (turtle.listeners[name]) turtle.listeners[name]();
+        });
+
+        for (let i = 0; i < 100; i++) {
+            logo.registerClampListener("example", 0, 0, listener);
+            Logo.dispatchClampSignals(turtle.endOfClampSignals[2], activity.stage);
+        }
+
+        expect(listener).toHaveBeenCalledTimes(100);
+        expect(Object.keys(turtle.listeners)).toEqual([]);
+        expect(turtle.endOfClampSignals[2]).toEqual([]);
+    });
+
+    test("inner clamp cleanup preserves the outer listener", () => {
+        const outer = jest.fn();
+        const inner = jest.fn();
+        const first = logo.registerClampListener("example", 0, 0, outer);
+        const second = logo.registerClampListener("example", 0, 0, inner);
+
+        turtle.listeners[second]();
+
+        expect(inner).toHaveBeenCalledTimes(1);
+        expect(outer).not.toHaveBeenCalled();
+        expect(turtle.listeners[second]).toBeUndefined();
+        expect(turtle.listeners[first]).toEqual(expect.any(Function));
+
+        turtle.listeners[first]();
+
+        expect(outer).toHaveBeenCalledTimes(1);
+        expect(Object.keys(turtle.listeners)).toEqual([]);
+    });
+});
+
 // ─── Logo synth lifecycle ─────────────────────────────────────────────────────
 
 describe("Logo synth lifecycle", () => {
