@@ -35,6 +35,7 @@ const TempoControls = global.TempoControls;
 const METHODS = [
     "_beatValue",
     "_bpmLimits",
+    "_bpmLimitMessage",
     "_bpmRangeError",
     "_updateBPM",
     "_useBPM",
@@ -204,6 +205,32 @@ describe("TempoControls", () => {
                 null,
                 3000
             );
+        });
+
+        test.each([
+            [
+                1 / 8,
+                "1/8 beats per minute must be greater than 60; maximum 1/8 beats per minute is 2000"
+            ],
+            [
+                1 / 2,
+                "1/2 beats per minute must be greater than 15; maximum 1/2 beats per minute is 500"
+            ],
+            [
+                100000,
+                "100000/1 beats per minute must be greater than 0.000075; maximum 100000/1 beats per minute is 0.0025"
+            ]
+        ])("names the row's own limits for a beat value of %s", (beatValue, message) => {
+            // The row allows 60 to 2000 BPM at 1/8, so "between 30 and 1000" would be wrong.
+            makeRow("setmasterbpm2", 120, beatValue);
+            tempo.BPMInputs[0].value = "fast";
+
+            tempo._useBPM(0);
+
+            expect(tempo.BPMs[0]).toBe(120);
+            expect(numberBlock.value).toBe(120);
+            expect(activity.errorMsg).toHaveBeenCalledTimes(1);
+            expect(activity.errorMsg).toHaveBeenCalledWith(message, null, null, 3000);
         });
 
         test.each([
