@@ -51,8 +51,15 @@ class AlertRenderer {
             container.addChild(text);
             text.textAlign = "center";
             text.textBaseline = "alphabetic";
-            text.x = 500;
-            text.y = 30;
+            container.msgBlock = msgBlock;
+            container.msgText = text;
+
+            const hitArea = new createjs.Shape();
+            hitArea.graphics.beginFill("#FFF").drawRect(0, 0, 1000, 42);
+            hitArea.x = 0;
+            hitArea.y = 0;
+            container.hitArea = hitArea;
+            this.positionMsgContainer(container, text);
 
             const bounds = container.getBounds();
             container.cache(
@@ -62,12 +69,6 @@ class AlertRenderer {
                 bounds.height,
                 activity.turtleBlocksScale
             );
-
-            const hitArea = new createjs.Shape();
-            hitArea.graphics.beginFill("#FFF").drawRect(0, 0, 1000, 42);
-            hitArea.x = 0;
-            hitArea.y = 0;
-            container.hitArea = hitArea;
 
             container.on("click", () => {
                 container.visible = false;
@@ -85,17 +86,52 @@ class AlertRenderer {
     }
 
     /**
-     * Centers a message container in the current canvas width.
+     * Centers and sizes a message container in the current canvas width.
      * @param {object} container - The createjs Container to position.
+     * @param {object} [text] - The createjs Text inside the container.
      */
-    positionMsgContainer(container) {
+    positionMsgContainer(container, text = container.msgText) {
         const canvasWidth = this.activity.canvas.width;
-        const msgWidth = 1000;
         const margin = 12;
-        const scale = Math.min(1, Math.max(0, canvasWidth - margin * 2) / msgWidth);
-        container.scaleX = scale;
-        container.scaleY = scale;
-        container.x = (canvasWidth - msgWidth * scale) / 2 + 5;
+        const padding = 20;
+        const baseHeight = 42;
+        const lineHeight = 26;
+        const boxWidth = Math.min(1000, Math.max(0, canvasWidth - margin * 2));
+        let lines = 1;
+
+        if (text) {
+            text.lineWidth = Math.max(0, boxWidth - padding * 2);
+            text.lineHeight = lineHeight;
+            text.x = boxWidth / 2;
+            text.y = 30;
+
+            if (typeof text.getMetrics === "function") {
+                const metrics = text.getMetrics();
+                lines = metrics && metrics.lines ? Math.max(1, metrics.lines.length) : 1;
+            } else if (typeof text.getBounds === "function") {
+                const textBounds = text.getBounds();
+                if (textBounds) {
+                    lines = Math.max(1, Math.round(textBounds.height / lineHeight));
+                }
+            }
+        }
+
+        const boxHeight = baseHeight + (lines - 1) * lineHeight;
+        if (container.msgBlock) {
+            container.msgBlock.scaleX = boxWidth / 1000;
+            container.msgBlock.scaleY = boxHeight / baseHeight;
+        }
+
+        container.scaleX = 1;
+        container.scaleY = 1;
+        container.x = (canvasWidth - boxWidth) / 2;
+
+        if (container.hitArea && container.hitArea.graphics) {
+            container.hitArea.graphics
+                .clear()
+                .beginFill("#FFF")
+                .drawRect(0, 0, boxWidth, boxHeight);
+        }
     }
 
     /**
@@ -243,9 +279,19 @@ class AlertRenderer {
             return;
         }
 
-        this.positionMsgContainer(activity.errorMsgText.parent);
-        activity.errorMsgText.parent.visible = true;
+        const container = activity.errorMsgText.parent;
+        container.visible = true;
         activity.errorMsgText.text = msg;
+        this.positionMsgContainer(container, activity.errorMsgText);
+        if (typeof container.uncache === "function") {
+            container.uncache();
+        }
+        if (typeof container.cache === "function") {
+            const bounds = container.getBounds();
+            if (bounds) {
+                container.cache(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+        }
         if (typeof activity.errorMsgText.parent.updateCache === "function") {
             activity.errorMsgText.parent.updateCache();
         }
