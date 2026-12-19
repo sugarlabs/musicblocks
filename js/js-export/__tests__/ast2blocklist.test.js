@@ -398,9 +398,36 @@ describe("AST2BlockList Class", () => {
             ]);
         });
 
-        test("still converts a case that ends in an if/else whose branches both exit", () => {
+        // In JavaScript a `break` nested in a case only leaves the switch, so this prints
+        // "a" twice. As a Stop block it would end the Repeat after the first "a".
+        test.each([
+            [
+                "an if/else whose branches both break",
+                'case 1: if (true) { await mouse.print("a"); break; } else { break; }'
+            ],
+            [
+                "an if that breaks before the end of the case",
+                'case 1: if (true) { await mouse.print("a"); break; } await mouse.print("b"); break;'
+            ]
+        ])("rejects a case with %s, which only leaves the switch", (_, switchCase) => {
             const code = wrap(
-                'switch (1) { case 1: if (true) { await mouse.print("a"); break; } else { break; } case 2: await mouse.print("b"); break; }'
+                `for (let i0 = 0; i0 < 2; i0++) { switch (1) { ${switchCase} case 2: await mouse.print("c"); break; } }`
+            );
+            let error;
+            try {
+                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config);
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeDefined();
+            expect(error.prefix + code.substring(error.start, error.end)).toBe(
+                "Unsupported statement: " + switchCase
+            );
+        });
+
+        test("still converts a break that ends a loop inside a case", () => {
+            const code = wrap(
+                "switch (1) { case 1: for (let i0 = 0; i0 < 2; i0++) { if (true) { break; } } break; }"
             );
             const names = AST2BlockList.toBlockList(
                 acorn.parse(code, { ecmaVersion: 2020 }),
@@ -414,16 +441,11 @@ describe("AST2BlockList Class", () => {
                 "number",
                 "case",
                 "number",
-                "ifthenelse",
-                "boolean",
-                "print",
-                "text",
-                "break",
-                "break",
-                "case",
+                "repeat",
                 "number",
-                "print",
-                "text"
+                "if",
+                "boolean",
+                "break"
             ]);
         });
 

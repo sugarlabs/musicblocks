@@ -181,6 +181,35 @@ class AST2BlockList {
     }
 
     /**
+     * Whether a node holds an unlabeled `break` that would leave the switch around it, that
+     * is, one not inside a loop, a switch or a function of its own.
+     *
+     * @param {Object} node - Acorn-generated AST (or part of one)
+     * @returns {Boolean}
+     */
+    static _hasSwitchBreak(node) {
+        if (node === null || typeof node !== "object") return false;
+        if (Array.isArray(node)) return node.some(child => AST2BlockList._hasSwitchBreak(child));
+        if (node.type === "BreakStatement") return node.label === null;
+        if (
+            [
+                "ForStatement",
+                "ForInStatement",
+                "ForOfStatement",
+                "WhileStatement",
+                "DoWhileStatement",
+                "SwitchStatement",
+                "FunctionDeclaration",
+                "FunctionExpression",
+                "ArrowFunctionExpression"
+            ].includes(node.type)
+        ) {
+            return false;
+        }
+        return Object.values(node).some(child => AST2BlockList._hasSwitchBreak(child));
+    }
+
+    /**
      * Rewrites, in place, the code JSGenerate writes for Stop blocks back to
      * plain `break` statements, which the config maps to the Stop block:
      * - `{ let f = false; loop { ...; f = true; ...; if (f) break; } }` becomes
@@ -219,6 +248,24 @@ class AST2BlockList {
             for (const switchCase of node.cases.slice(0, -1)) {
                 const lastStatement = switchCase.consequent[switchCase.consequent.length - 1];
                 if (!AST2BlockList._endsWithExit(lastStatement)) {
+                    throw {
+                        prefix: "Unsupported statement: ",
+                        start: switchCase.start,
+                        end: switchCase.end
+                    };
+                }
+            }
+            // A `break` nested in a case (in an if, say) only leaves the switch, but it would
+            // become a Stop block, which ends the loop or stack around the Switch. The exporter
+            // never writes one there: a Stop in a case is a flag, a return or a labeled break.
+            for (const switchCase of node.cases) {
+                if (
+                    switchCase.consequent.some(
+                        statement =>
+                            statement.type !== "BreakStatement" &&
+                            AST2BlockList._hasSwitchBreak(statement)
+                    )
+                ) {
                     throw {
                         prefix: "Unsupported statement: ",
                         start: switchCase.start,
