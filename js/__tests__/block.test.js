@@ -5049,8 +5049,10 @@ describe("_blockMakeBitmap", () => {
     let drawn;
 
     // Decoded images outlive a test, so every test uses its own SVG strings.
-    const draw = svg => _blockMakeBitmap(svg, (bitmap, arg) => drawn.push([arg, bitmap]), svg);
-    const drawnNames = () => drawn.map(([arg]) => arg);
+    const makeBlock = name => ({ name, container: {} });
+    const draw = (svg, block = makeBlock(svg)) =>
+        _blockMakeBitmap(svg, (bitmap, that) => drawn.push([that.name, bitmap]), block);
+    const drawnNames = () => drawn.map(([name]) => name);
 
     beforeEach(() => {
         jest.useFakeTimers();
@@ -5110,8 +5112,9 @@ describe("_blockMakeBitmap", () => {
     it("skips artwork that fails to load and decodes it again next time", () => {
         draw("broken");
         draw("after broken");
-        images[0].onerror();
         images[1].onload();
+        jest.runAllTimers();
+        images[0].onerror();
         jest.runAllTimers();
         expect(drawnNames()).toEqual(["after broken"]);
 
@@ -5123,9 +5126,10 @@ describe("_blockMakeBitmap", () => {
     });
 
     it("keeps drawing after a callback throws", () => {
-        _blockMakeBitmap("throws", () => {
+        const fail = () => {
             throw new Error("bad block");
-        });
+        };
+        _blockMakeBitmap("throws", fail, makeBlock("throws"));
         draw("after throw");
         images.forEach(image => image.onload());
 
@@ -5140,10 +5144,11 @@ describe("_blockMakeBitmap", () => {
         jest.spyOn(performance, "now").mockImplementation(() => now);
         const slowDraws = () => {
             for (let i = 0; i < 3; i++) {
-                _blockMakeBitmap("slow", () => {
+                const slowDraw = () => {
                     drawn.push(["slow"]);
                     now += 30;
-                });
+                };
+                _blockMakeBitmap("slow", slowDraw, makeBlock("slow"));
             }
         };
 
@@ -5158,6 +5163,31 @@ describe("_blockMakeBitmap", () => {
         slowDraws();
         jest.runOnlyPendingTimers();
         expect(drawn).toHaveLength(6);
+    });
+
+    it("skips blocks that were disposed while waiting", () => {
+        const disposed = makeBlock("disposed");
+        draw("waiting", disposed);
+        draw("waiting");
+        disposed.container = null;
+        images[0].onload();
+        jest.runAllTimers();
+        expect(drawnNames()).toEqual(["waiting"]);
+    });
+
+    it("keeps the newer image when a dropped one fails later", () => {
+        draw("dropped");
+        for (let i = 0; i < 512; i++) draw("other " + i);
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images[0].onerror();
+        draw("dropped");
+        expect(images).toHaveLength(514);
+
+        images.slice(1).forEach(image => image.onload());
+        jest.runAllTimers();
+        expect(drawn).toHaveLength(514);
     });
 
     it("drops the oldest image once 512 are kept", () => {

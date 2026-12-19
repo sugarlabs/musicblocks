@@ -136,7 +136,10 @@ const _getArtworkImage = data => {
     };
     img.onerror = () => {
         entry.status = "failed";
-        _artworkImages.delete(data);
+        // The cache may have dropped this image and loaded the same SVG again since.
+        if (_artworkImages.get(data) === entry) {
+            _artworkImages.delete(data);
+        }
         _scheduleDraw();
     };
 
@@ -168,9 +171,10 @@ const _drawArtwork = () => {
     const sliceEnd = document.hidden ? Infinity : performance.now() + DRAW_SLICE_MS;
     try {
         while (_canDraw() && performance.now() < sliceEnd) {
-            const { entry, callback, args } = _drawQueue.shift();
-            if (entry.status === "ready") {
-                callback(new createjs.Bitmap(entry.img), args);
+            const { entry, callback, block } = _drawQueue.shift();
+            // dispose() clears the container, so there is nothing left to draw on.
+            if (entry.status === "ready" && block.container !== null) {
+                callback(new createjs.Bitmap(entry.img), block);
             }
         }
     } finally {
@@ -183,13 +187,13 @@ const _drawArtwork = () => {
  * Async function to create bitmap from SVG data.
  * @param {string} data - SVG data.
  * @param {Function} callback - Callback function.
- * @param {any[]} args - Additional arguments for the callback.
+ * @param {Block} block - The block being drawn, passed on to the callback.
  * @private
  */
-const _blockMakeBitmap = (data, callback, args) => {
+const _blockMakeBitmap = (data, callback, block) => {
     // Async creation of bitmap from SVG data.
     // Works with Chrome, Safari, Firefox (untested on IE).
-    _drawQueue.push({ entry: _getArtworkImage(data), callback, args });
+    _drawQueue.push({ entry: _getArtworkImage(data), callback, block });
     _scheduleDraw();
 };
 
