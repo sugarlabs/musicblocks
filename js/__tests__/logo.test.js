@@ -3103,6 +3103,24 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        logo.runLogoCommands(null, null);
+
+        const cleanup = jest.spyOn(logo, "_cleanupAfterCompletion").mockImplementation(() => {});
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(cleanup).toHaveBeenCalled();
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
