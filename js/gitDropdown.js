@@ -1770,19 +1770,20 @@ class GitDropdownUI {
      * Delegates circular-connection detection to the block loader's Blocks.hasCycle().
      *
      * @param {Array} blockObjs - Validated loadable block tuples.
+     * @param {Object} [options] - Optional cycle-check flags.
      * @returns {boolean} True when circular connections are detected.
      */
-    _hasBlockCycle(blockObjs) {
+    _hasBlockCycle(blockObjs, options) {
         if (
             this.activity &&
             this.activity.blocks &&
             typeof this.activity.blocks.hasCycle === "function"
         ) {
-            return this.activity.blocks.hasCycle(blockObjs);
+            return this.activity.blocks.hasCycle(blockObjs, options);
         }
         const BlocksClass = this._getBlocksClass();
         if (BlocksClass && typeof BlocksClass.hasCycle === "function") {
-            return BlocksClass.hasCycle(blockObjs);
+            return BlocksClass.hasCycle(blockObjs, options);
         }
         return false;
     }
@@ -1852,12 +1853,19 @@ class GitDropdownUI {
         const retained = data.slice(0, end);
         if (
             BlocksClass &&
-            typeof BlocksClass.findOutOfRangeConnection === "function" &&
-            BlocksClass.findOutOfRangeConnection(retained) !== null
+            typeof BlocksClass.findIncompleteLegacyRecord === "function" &&
+            BlocksClass.findIncompleteLegacyRecord(retained) !== null
         ) {
             return false;
         }
-        if (this._hasBlockCycle(retained)) {
+        if (
+            BlocksClass &&
+            typeof BlocksClass.findOutOfRangeConnection === "function" &&
+            BlocksClass.findOutOfRangeConnection(retained, { ignoreRepairedParents: true }) !== null
+        ) {
+            return false;
+        }
+        if (this._hasBlockCycle(retained, { ignoreRepairedParents: true })) {
             return false;
         }
         return true;

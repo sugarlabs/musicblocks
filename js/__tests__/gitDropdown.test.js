@@ -847,7 +847,15 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             ],
             ["out-of-range positive dock target", [[0, "start", 0, 0, [null, 99]]]],
             ["out-of-range negative dock target", [[0, "start", 0, 0, [null, -1]]]],
-            ["non-integer dock target", [[0, "start", 0, 0, [null, 1.5]]]]
+            ["non-integer dock target", [[0, "start", 0, 0, [null, 1.5]]]],
+            [
+                "incomplete legacy note with fewer than 3 connections",
+                [[0, "note", 0, 0, [null, null]]]
+            ],
+            [
+                "incomplete legacy vibrato with fewer than 2 connections",
+                [[0, "vibrato", 0, 0, [null]]]
+            ]
         ])(
             "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
             async (_label, badPayload) => {
@@ -939,6 +947,13 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 ]
             ],
             [
+                "two-block parent-dock circular connection",
+                [
+                    [0, "start", 0, 0, [1, null]],
+                    [1, "forward", 0, 0, [0, null]]
+                ]
+            ],
+            [
                 "three-block circular connection",
                 [
                     [0, "start", 0, 0, [null, 1]],
@@ -987,7 +1002,7 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
         test("_restoreCommit still restores valid parent-child block trees", async () => {
             const treeProjectData = [
                 [0, "start", 0, 0, [null, 1]],
-                [1, "note", 0, 0, [0, 2]],
+                [1, "note", 0, 0, [0, 2, null]],
                 [2, "number", 0, 0, [1, null]]
             ];
 
@@ -1000,6 +1015,23 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(treeProjectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("valid-tree-sha");
+        });
+
+        test("_restoreCommit preserves repairable clamp successor with stale out-of-range parent pointer", async () => {
+            const repairableProjectData = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "repairable-clamp-sha",
+                message: "Repairable Clamp",
+                projectData: repairableProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(repairableProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("repairable-clamp-sha");
         });
     });
 

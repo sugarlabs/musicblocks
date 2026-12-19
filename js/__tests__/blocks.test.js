@@ -3440,6 +3440,79 @@ describe("Blocks Foundation", () => {
             expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
         });
 
+        it("detects multi-block parent-dock cycles in Blocks.hasCycle and loadNewBlocks", () => {
+            const parentCycle = [
+                [0, "start", 0, 0, [1, null]],
+                [1, "forward", 0, 0, [0, null]]
+            ];
+            expect(Blocks.hasCycle(parentCycle)).toBe(true);
+
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            const emitted = [];
+            const origEmit = global.pubsub.emit;
+            global.pubsub.emit = jest.fn((event, payload) => {
+                emitted.push({ event, payload });
+                if (typeof origEmit === "function") origEmit(event, payload);
+            });
+            try {
+                blocks.loadNewBlocks(parentCycle);
+            } finally {
+                global.pubsub.emit = origEmit;
+            }
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: circular block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("allows a clamp successor with a stale out-of-range parent pointer to be repaired", () => {
+            const repairable = [
+                [0, "backward", 0, 0, [null, 1]],
+                [1, "forward", 0, 0, [99, null]]
+            ];
+            expect(
+                Blocks.findOutOfRangeConnection(repairable, { ignoreRepairedParents: true })
+            ).toBeNull();
+            expect(Blocks.findOutOfRangeConnection(repairable)).toEqual({
+                blockIndex: 1,
+                blockData: repairable[1],
+                connId: 99
+            });
+            expect(Blocks.hasCycle(repairable, { ignoreRepairedParents: true })).toBe(false);
+            expect(Blocks.findIncompleteLegacyRecord([[0, "note", 0, 0, [null, null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "note", 0, 0, [null, null]],
+                name: "note"
+            });
+            expect(Blocks.findIncompleteLegacyRecord([[0, "vibrato", 0, 0, [null]]])).toEqual({
+                blockIndex: 0,
+                blockData: [0, "vibrato", 0, 0, [null]],
+                name: "vibrato"
+            });
+        });
+
+        it("marks strict loader rejections with preserveSession so startup recovery keeps saved data", async () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            let failedPayload = null;
+            const onFailed = payload => {
+                failedPayload = payload;
+            };
+            global.pubsub.on("loadFailed", onFailed);
+            try {
+                blocks.loadNewBlocks([[0, "forward", 0, 0, [null, 99]]]);
+                await new Promise(resolve => setTimeout(resolve, 20));
+            } finally {
+                global.pubsub.off("loadFailed", onFailed);
+            }
+            expect(failedPayload).not.toBeNull();
+            expect(failedPayload.error.preserveSession).toBe(true);
+        });
+
         it.each(["vibrato", "tuplet2", "staccato", "setbpm"])(
             "rejects a %s block whose connections array is truncated (#8679)",
             name => {

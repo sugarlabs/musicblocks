@@ -130,6 +130,56 @@ const isSafeViewportGridRange = (minX, minY, maxX, maxY) => {
  */
 const MAXPENDINGPERBLOCK = 2;
 
+const CLAMP_REPAIR_BLOCKS = new Set([
+    "arpeggio",
+    "articulation",
+    "backward",
+    "crescendo",
+    "drift",
+    "duplicatenotes",
+    "interval",
+    "invert1",
+    "fill",
+    "flat",
+    "hollowline",
+    "multiplybeatfactor",
+    "note",
+    "newnote",
+    "newslur",
+    "newstaccato",
+    "newswing",
+    "newswing2",
+    "osctime",
+    "pluck",
+    "ratiointerval",
+    "rhythmicdot",
+    "rhythmicdot2",
+    "semitoneinterval",
+    "setbpm",
+    "setnotevolume2",
+    "setratio",
+    "setscalartransposition",
+    "settransposition",
+    "setvoice",
+    "sharp",
+    "skipnotes",
+    "slur",
+    "staccato",
+    "swing",
+    "switch",
+    "tie",
+    "tuplet2",
+    "vibrato"
+]);
+const LEGACY_NOTE_BLOCKS = new Set(["note", "slur", "staccato", "swing"]);
+
+const getBlockNameFromRow = blkData => {
+    if (!Array.isArray(blkData)) {
+        return null;
+    }
+    return typeof blkData[1] === "object" && blkData[1] !== null ? blkData[1][0] : blkData[1];
+};
+
 class Blocks {
     /**
      * Returns true when a serialized row matches the deprecated playback queue format
@@ -167,13 +217,13 @@ class Blocks {
     }
 
     /**
-     * Checks whether any retained block has a non-null dock target that is not
-     * a valid integer index in [0, blockObjs.length).
+     * Checks for legacy block rows that `_loadNewBlocksNow()` unconditionally aborts on
+     * due to truncated connection arrays.
      *
-     * @param {Array} blockObjs - Block tuples to inspect.
-     * @returns {{ blockIndex: number, blockData: Array, connId: * }|null}
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {{ blockIndex: number, blockData: Array, name: string }|null}
      */
-    static findOutOfRangeConnection(blockObjs) {
+    static findIncompleteLegacyRecord(blockObjs) {
         if (!Array.isArray(blockObjs)) {
             return null;
         }
@@ -183,7 +233,95 @@ class Blocks {
             if (!Array.isArray(connections)) {
                 continue;
             }
+            const name = getBlockNameFromRow(blkData);
+            if (CLAMP_REPAIR_BLOCKS.has(name) && connections.length < 2) {
+                return { blockIndex: b, blockData: blkData, name };
+            }
+            if (LEGACY_NOTE_BLOCKS.has(name) && connections.length < 3) {
+                return { blockIndex: b, blockData: blkData, name };
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the set of block indices whose parent pointer (`connections[0]`)
+     * will be overwritten by `_loadNewBlocksNow()`'s clamp/note/action repairs.
+     *
+     * @param {Array} blockObjs - Retained block tuples with array connections.
+     * @returns {Set<number>} Indices of blocks with repairable parent pointers.
+     */
+    static getRepairedParentIndices(blockObjs) {
+        const repaired = new Set();
+        if (!Array.isArray(blockObjs)) {
+            return repaired;
+        }
+        const isInRange = idx => Number.isInteger(idx) && idx >= 0 && idx < blockObjs.length;
+
+        for (let b = 0; b < blockObjs.length; b++) {
+            const blkData = blockObjs[b];
+            const connections = blkData && blkData[4];
+            if (!Array.isArray(connections)) {
+                continue;
+            }
+            const name = getBlockNameFromRow(blkData);
+            if (CLAMP_REPAIR_BLOCKS.has(name) && connections.length >= 2) {
+                const nextBlock = connections[connections.length - 1];
+                if (
+                    isInRange(nextBlock) &&
+                    getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
+                ) {
+                    repaired.add(nextBlock);
+                }
+            }
+            if (LEGACY_NOTE_BLOCKS.has(name) && connections.length >= 3) {
+                if (isInRange(connections[2])) {
+                    repaired.add(connections[2]);
+                }
+                if (isInRange(connections[1])) {
+                    repaired.add(connections[1]);
+                }
+            }
+            if (name === "action" && connections.length >= 3) {
+                const nextBlock = connections[2];
+                if (
+                    isInRange(nextBlock) &&
+                    getBlockNameFromRow(blockObjs[nextBlock]) !== "hidden"
+                ) {
+                    repaired.add(nextBlock);
+                }
+            }
+        }
+        return repaired;
+    }
+
+    /**
+     * Checks whether any retained block has a non-null dock target that is not
+     * a valid integer index in [0, blockObjs.length).
+     *
+     * @param {Array} blockObjs - Block tuples to inspect.
+     * @param {Object} [options] - Optional behavior flags.
+     * @param {boolean} [options.ignoreRepairedParents=false] - Skip dock 0 on
+     *   blocks whose parent pointer will be overwritten during loader repair.
+     * @returns {{ blockIndex: number, blockData: Array, connId: * }|null}
+     */
+    static findOutOfRangeConnection(blockObjs, options = {}) {
+        if (!Array.isArray(blockObjs)) {
+            return null;
+        }
+        const ignoreRepaired = options.ignoreRepairedParents
+            ? Blocks.getRepairedParentIndices(blockObjs)
+            : null;
+        for (let b = 0; b < blockObjs.length; b++) {
+            const blkData = blockObjs[b];
+            const connections = blkData && blkData[4];
+            if (!Array.isArray(connections)) {
+                continue;
+            }
             for (let c = 0; c < connections.length; c++) {
+                if (c === 0 && ignoreRepaired && ignoreRepaired.has(b)) {
+                    continue;
+                }
                 const connId = connections[c];
                 if (connId === null || connId === undefined) {
                     continue;
@@ -198,16 +336,23 @@ class Blocks {
 
     /**
      * Checks serialized block data for circular connections (self-loops or multi-block cycles)
-     * using iterative DFS over child docks (excluding parent back-pointer dock 0).
+     * across both child docks (index >= 1) and parent docks (index 0).
      *
      * @param {Array} blockObjs - Array of block tuples to inspect.
+     * @param {Object} [options] - Optional behavior flags.
+     * @param {boolean} [options.ignoreRepairedParents=false] - Skip dock 0 on
+     *   blocks whose parent pointer will be overwritten during loader repair.
      * @returns {boolean} True if a circular connection is detected.
      */
-    static hasCycle(blockObjs) {
+    static hasCycle(blockObjs, options = {}) {
         if (!Array.isArray(blockObjs) || blockObjs.length === 0) {
             return false;
         }
+        const ignoreRepaired = options.ignoreRepairedParents
+            ? Blocks.getRepairedParentIndices(blockObjs)
+            : null;
         const adj = new Map();
+        const parentOf = new Map();
         for (let b = 0; b < blockObjs.length; b++) {
             const blkData = blockObjs[b];
             if (!Array.isArray(blkData)) {
@@ -223,9 +368,19 @@ class Blocks {
                 }
             }
 
+            // Record parent back-pointer (dock 0) for parent-cycle detection.
+            const parentId = connections[0];
+            if (
+                parentId !== null &&
+                parentId !== undefined &&
+                !(ignoreRepaired && ignoreRepaired.has(b))
+            ) {
+                parentOf.set(id, parentId);
+            }
+
             // Build directed adjacency from child docks only (index >= 1).
-            // Dock 0 is the parent back-pointer and must be excluded
-            // to avoid false cycles in normal parent-child trees.
+            // Dock 0 is checked separately below so normal parent-child trees
+            // do not produce false cycles.
             const children = [];
             for (let c = 1; c < connections.length; c++) {
                 const connId = connections[c];
@@ -234,6 +389,30 @@ class Blocks {
                 }
             }
             adj.set(id, children);
+        }
+
+        // Check for multi-block cycles along parent dock 0.
+        const parentVisited = new Set();
+        for (const startId of parentOf.keys()) {
+            if (parentVisited.has(startId)) {
+                continue;
+            }
+            const chain = new Set();
+            let curr = startId;
+            while (curr !== undefined && !parentVisited.has(curr)) {
+                chain.add(curr);
+                const next = parentOf.get(curr);
+                if (next === undefined) {
+                    break;
+                }
+                if (chain.has(next)) {
+                    return true;
+                }
+                curr = next;
+            }
+            for (const seen of chain) {
+                parentVisited.add(seen);
+            }
         }
 
         const visited = new Set();
@@ -6199,7 +6378,7 @@ class Blocks {
                  * @param {string} [userMessage] - Optional user-facing error message.
                  * @returns {void}
                  */
-                const abortLoad = (warning, data, userMessage) => {
+                const abortLoad = (warning, data, userMessage, options = {}) => {
                     console.warn(warning);
                     console.debug(data);
                     if (this.activity && typeof this.activity.errorMsg === "function") {
@@ -6225,7 +6404,11 @@ class Blocks {
                     // Nothing was loaded, so a waiting save would only store
                     // the cleared workspace over the project.
                     this._lastLoadFailed = true;
-                    this._failAfterLoadCallbacks(new Error(warning));
+                    const err = new Error(warning);
+                    if (options.preserveSession) {
+                        err.preserveSession = true;
+                    }
+                    this._failAfterLoadCallbacks(err);
                     this._callbacksClearedOnAbort = true;
                     // Keep the loader non-idle while requests remain queued so
                     // that runAfterLoad() does not fire prematurely before the
@@ -6240,7 +6423,6 @@ class Blocks {
                         pubsub &&
                         typeof pubsub.emit === "function"
                     ) {
-                        const err = new Error(warning);
                         this.setTimeout(() => {
                             pubsub.emit("loadFailed", {
                                 token: loadToken,
@@ -6295,7 +6477,8 @@ class Blocks {
                             abortLoad(
                                 "Invalid block data: malformed trailing entry at index " + b + ".",
                                 blockObjs[b],
-                                _("Cannot load project: malformed block structure detected.")
+                                _("Cannot load project: malformed block structure detected."),
+                                { preserveSession: true }
                             );
                             return;
                         }
@@ -6334,13 +6517,16 @@ class Blocks {
                                 b +
                                 ".",
                             blockObjs[b],
-                            _("Cannot load project: malformed block structure detected.")
+                            _("Cannot load project: malformed block structure detected."),
+                            { preserveSession: true }
                         );
                         return;
                     }
                 }
 
-                const initialOutOfRange = Blocks.findOutOfRangeConnection(blockObjs);
+                const initialOutOfRange = Blocks.findOutOfRangeConnection(blockObjs, {
+                    ignoreRepairedParents: true
+                });
                 if (initialOutOfRange !== null) {
                     abortLoad(
                         "Out-of-range connection " +
@@ -6349,16 +6535,18 @@ class Blocks {
                             initialOutOfRange.blockIndex +
                             ": punting loading of new blocks!",
                         initialOutOfRange.blockData,
-                        _("Cannot load project: invalid block connection detected.")
+                        _("Cannot load project: invalid block connection detected."),
+                        { preserveSession: true }
                     );
                     return;
                 }
 
-                if (Blocks.hasCycle(blockObjs)) {
+                if (Blocks.hasCycle(blockObjs, { ignoreRepairedParents: true })) {
                     abortLoad(
                         "Circular connection detected in block data. Punting loading of new blocks!",
                         blockObjs,
-                        _("Cannot load project: circular block connection detected.")
+                        _("Cannot load project: circular block connection detected."),
+                        { preserveSession: true }
                     );
                     return;
                 }
