@@ -559,7 +559,14 @@ describe("Palettes Class", () => {
 
             const result = palettes.getPluginMacroExpansion("nonExistent", 0, 0);
 
-            expect(result).toBeUndefined();
+            expect(result).toBeNull();
+        });
+
+        test("returns null for invalid macro data such as 0", () => {
+            palettes.pluginMacros = { zero: 0, empty: [] };
+
+            expect(palettes.getPluginMacroExpansion("zero", 0, 0)).toBeNull();
+            expect(palettes.getPluginMacroExpansion("empty", 0, 0)).toBeNull();
         });
     });
 
@@ -1553,6 +1560,36 @@ describe("Palettes Class", () => {
             expect(mockActivity.blocks.blockMoved).toHaveBeenCalledWith(0);
             expect(mockActivity.blocks.checkBounds).toHaveBeenCalled();
             expect(mockActivity.blocks.moveBlock).toHaveBeenCalled();
+        });
+
+        test("_makeBlockFromProtoblock is a no-op for a rejected plugin macro", () => {
+            palettes.add("test");
+            const palette = palettes.dict.test;
+            const protoblk = { name: "box", defaults: ["box1"] };
+
+            mockActivity.palettes = palettes;
+            mockActivity.blocks = {
+                blockList: [],
+                loadNewBlocks: jest.fn(),
+                makeBlock: jest.fn(() => 0),
+                findTopBlock: jest.fn(() => 0)
+            };
+            global.blockIsMacro = jest.fn(() => false);
+            global.getMacroExpansion = jest.fn(() => null);
+            const fromPalette = jest.spyOn(palette, "_makeBlockFromPalette");
+
+            // 0 and [] are invalid macro data; each used to bounce between
+            // _makeBlockFromProtoblock and _makeBlockFromPalette until the stack blew.
+            for (const bad of [0, []]) {
+                palettes.pluginMacros = { box1: bad };
+                expect(() =>
+                    palette._makeBlockFromProtoblock(protoblk, true, "box1", null, 10, 20)
+                ).not.toThrow();
+            }
+
+            expect(fromPalette).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.loadNewBlocks).not.toHaveBeenCalled();
+            expect(mockActivity.blocks.makeBlock).not.toHaveBeenCalled();
         });
 
         test("hideMenu removes outside click listener", () => {

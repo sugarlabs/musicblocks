@@ -1182,11 +1182,14 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        // eslint-disable-next-line eqeqeq
-        if (obj != null) {
-            obj[0][2] = x;
-            obj[0][3] = y;
+        // A macro is a non-empty block list; reject anything else (undefined,
+        // null, 0, ...) so the caller never loads invalid data.
+        if (!Array.isArray(obj) || !Array.isArray(obj[0])) {
+            return null;
         }
+
+        obj[0][2] = x;
+        obj[0][3] = y;
 
         return obj;
     }
@@ -2586,6 +2589,13 @@ class Palette {
                             saveX,
                             saveY
                         );
+                        if (macroExpansion === null) {
+                            // The plugin macro data was rejected. Stop here: falling
+                            // through reaches _makeBlockFromPalette, which sees the
+                            // name in pluginMacros and calls back into this method,
+                            // forever.
+                            return;
+                        }
                     }
                 }
             }
