@@ -284,5 +284,43 @@ describe("SamplerPitch", () => {
         });
         expect(widget.getPitchName()).toBe("C0");
         expect(widget.frequencyDisplay.textContent).toBe("16 Hz");
+
+        // Overflow/underflow fallback aligns the displayed pitch name with 440 Hz (A4).
+        for (const extremeOctave of [10000, -10000]) {
+            Object.assign(widget, {
+                pitchCenter: 5,
+                accidentalCenter: 2,
+                octaveCenter: extremeOctave
+            });
+            expect(widget.getPitchName()).toBe("A4");
+            expect(widget.pitchBtn.value).toBe("A4");
+            expect(widget.frequencyDisplay.textContent).toBe("440 Hz");
+        }
+
+        // Ordinary A4 still displays A4 / 440 Hz.
+        Object.assign(widget, { pitchCenter: 5, accidentalCenter: 2, octaveCenter: 4 });
+        expect(widget.getPitchName()).toBe("A4");
+        expect(widget.frequencyDisplay.textContent).toBe("440 Hz");
+    });
+
+    test("_parseSamplePitch and getPitchName normalize fractional and scientific-notation octaves", () => {
+        const widget = makeWidget();
+        Object.assign(widget, {
+            samplePitch: "do",
+            sampleOctave: "3.5",
+            pitchBtn: {},
+            frequencyDisplay: {}
+        });
+        widget._parseSamplePitch();
+        expect(widget.octaveCenter).toBe(3);
+        expect(widget.getPitchName()).toBe("C3");
+
+        widget.sampleOctave = "1e1";
+        widget._parseSamplePitch();
+        expect(widget.octaveCenter).toBe(10);
+        expect(widget.getPitchName()).toBe("C10");
+
+        widget.octaveCenter = "3.5";
+        expect(widget.getPitchName()).toBe("C3");
     });
 });

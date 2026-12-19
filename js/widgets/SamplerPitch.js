@@ -117,28 +117,24 @@ const SamplerPitch = {
             }
             this.accidentalCenter = lev + 2;
             const parsedOctave = parseFiniteNumber(this.sampleOctave);
-            this.octaveCenter = Number.isFinite(parsedOctave) ? parsedOctave : 4;
+            this.octaveCenter = Number.isFinite(parsedOctave) ? Math.trunc(parsedOctave) || 0 : 4;
         };
 
-        /**
-         * Calculates the frequency in Hz for the current pitch.
-         * @returns {number} The frequency in Hz
-         */
-        this._calculateFrequency = function (edo) {
+        const computePitchFrequency = (widget, edo) => {
             const currentEDO =
                 typeof edo === "number" && Number.isFinite(edo) && edo > 0 ? edo : 12;
             let semitones = 0;
 
-            const octaveNum = parseFiniteNumber(this.octaveCenter);
+            const octaveNum = parseFiniteNumber(widget.octaveCenter);
             semitones += Number.isFinite(octaveNum) ? octaveNum * currentEDO : 0;
 
-            const pitchIdx = parseFiniteNumber(this.pitchCenter);
+            const pitchIdx = parseFiniteNumber(widget.pitchCenter);
             semitones +=
                 Number.isInteger(pitchIdx) && pitchIdx >= 0 && pitchIdx < MAJORSCALE.length
                     ? MAJORSCALE[pitchIdx]
                     : 0;
 
-            const accidentalIdx = parseFiniteNumber(this.accidentalCenter);
+            const accidentalIdx = parseFiniteNumber(widget.accidentalCenter);
             semitones +=
                 Number.isInteger(accidentalIdx) &&
                 accidentalIdx >= 0 &&
@@ -150,7 +146,18 @@ const SamplerPitch = {
             const netChange = semitones - 57;
             const frequency = Math.floor(440 * Math.pow(2, netChange / currentEDO));
 
-            return Number.isFinite(frequency) && frequency > 0 ? frequency : 440;
+            if (!Number.isFinite(frequency) || frequency <= 0) {
+                return { frequency: 440, fellBack: true };
+            }
+            return { frequency, fellBack: false };
+        };
+
+        /**
+         * Calculates the frequency in Hz for the current pitch.
+         * @returns {number} The frequency in Hz
+         */
+        this._calculateFrequency = function (edo) {
+            return computePitchFrequency(this, edo).frequency;
         };
 
         /**
@@ -181,25 +188,28 @@ const SamplerPitch = {
          * @returns {string} The pitch name.
          */
         this.getPitchName = function () {
-            const pitchIdx = parseFiniteNumber(this.pitchCenter);
-            const safePitch =
-                Number.isInteger(pitchIdx) && pitchIdx >= 0 && pitchIdx < PITCHNAMES.length
-                    ? PITCHNAMES[pitchIdx]
-                    : PITCHNAMES[0];
-            const accidentalIdx = parseFiniteNumber(this.accidentalCenter);
-            const safeAccidental =
-                Number.isInteger(accidentalIdx) &&
-                accidentalIdx >= 0 &&
-                accidentalIdx < EXPORTACCIDENTALNAMES.length
-                    ? EXPORTACCIDENTALNAMES[accidentalIdx]
-                    : EXPORTACCIDENTALNAMES[2];
-            const safeOctave = Number.isFinite(parseFiniteNumber(this.octaveCenter))
-                ? String(this.octaveCenter).trim()
-                : "0";
-            this.pitchName = safePitch + safeAccidental + safeOctave;
-
-            // Calculate frequency
-            const frequency = this._calculateFrequency();
+            const { frequency, fellBack } = computePitchFrequency(this);
+            if (fellBack) {
+                this.pitchName = "A4";
+            } else {
+                const pitchIdx = parseFiniteNumber(this.pitchCenter);
+                const safePitch =
+                    Number.isInteger(pitchIdx) && pitchIdx >= 0 && pitchIdx < PITCHNAMES.length
+                        ? PITCHNAMES[pitchIdx]
+                        : PITCHNAMES[0];
+                const accidentalIdx = parseFiniteNumber(this.accidentalCenter);
+                const safeAccidental =
+                    Number.isInteger(accidentalIdx) &&
+                    accidentalIdx >= 0 &&
+                    accidentalIdx < EXPORTACCIDENTALNAMES.length
+                        ? EXPORTACCIDENTALNAMES[accidentalIdx]
+                        : EXPORTACCIDENTALNAMES[2];
+                const octaveNum = parseFiniteNumber(this.octaveCenter);
+                const safeOctave = Number.isFinite(octaveNum)
+                    ? String(Math.trunc(octaveNum) || 0)
+                    : "0";
+                this.pitchName = safePitch + safeAccidental + safeOctave;
+            }
 
             // Update the pitch button value
             this.pitchBtn.value = this.pitchName;
