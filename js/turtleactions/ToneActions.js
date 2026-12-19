@@ -20,7 +20,7 @@
    global
 
    _, Singer, VOICENAMES, MusicBlocks, Mouse, last, instrumentsEffects,
-   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, safeNumber
+   NOINPUTERRORMSG, CUSTOMSAMPLES, DEFAULTVOICE, DEFAULTVOLUME, safeNumber
 */
 
 /*
@@ -132,13 +132,18 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // The electronic synthvolume will track any
-                    // changes to the master volume, e.g., the
-                    // articulation block.
-                    tur.singer.synthVolume[synth] = [last(tur.singer.synthVolume[DEFAULTVOICE])];
-                    tur.singer.crescendoInitialVolume[synth] = [
-                        last(tur.singer.synthVolume[DEFAULTVOICE])
-                    ];
+                    // Use initSynthVolume so enclosing volume/crescendo clamps
+                    // track this synth and restore its base volume on exit.
+                    const baseVolume = tur.singer.synthVolume[DEFAULTVOICE]?.[0] ?? DEFAULTVOLUME;
+                    if (
+                        typeof Singer.VolumeActions !== "undefined" &&
+                        typeof Singer.VolumeActions.initSynthVolume === "function"
+                    ) {
+                        Singer.VolumeActions.initSynthVolume(synth, baseVolume, turtle);
+                    } else {
+                        tur.singer.synthVolume[synth] = [baseVolume];
+                        tur.singer.crescendoInitialVolume[synth] = [baseVolume];
+                    }
                 }
             }
 

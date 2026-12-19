@@ -374,6 +374,87 @@ describe("setupToneActions", () => {
             expect(targetTurtle.singer.instrumentNames).toEqual([]);
             expect(targetTurtle.inSetTimbre).toBe(false);
         });
+
+        describe("volume clamp integration", () => {
+            const setupVolumeActions = require("../VolumeActions");
+            let savedGlobals;
+
+            beforeEach(() => {
+                savedGlobals = {
+                    DEFAULTVOLUME: global.DEFAULTVOLUME,
+                    clampNumber: global.clampNumber,
+                    VolumeActions: global.Singer.VolumeActions,
+                    setSynthVolume: global.Singer.setSynthVolume
+                };
+                global.DEFAULTVOLUME = 50;
+                global.clampNumber = require("../../utils/utils-logic").clampNumber;
+                global.Singer.VolumeActions = {};
+                global.Singer.setSynthVolume = jest.fn();
+
+                targetTurtle.singer.synthVolume = { "default-voice": [50] };
+                targetTurtle.singer.crescendoInitialVolume = { "default-voice": [50] };
+                targetTurtle.singer.volumeClamps = [];
+                targetTurtle.singer.crescendoDelta = [];
+                targetTurtle.singer.inCrescendo = [];
+                targetTurtle.singer.justCounting = [];
+                targetTurtle.singer.suppressOutput = false;
+                targetTurtle.singer.instrumentNames = [];
+                activity.logo.constructListenerName = (name, blk, turtle) =>
+                    `_${name}_${turtle}_${blk}`;
+                activity.logo.notation = {
+                    notationBeginArticulation: jest.fn(),
+                    notationEndCrescendo: jest.fn(),
+                    notationEndArticulation: jest.fn()
+                };
+                activity.logo.unsetTurtleListener = jest.fn();
+                setupVolumeActions(activity);
+            });
+
+            afterEach(() => {
+                global.DEFAULTVOLUME = savedGlobals.DEFAULTVOLUME;
+                global.clampNumber = savedGlobals.clampNumber;
+                global.Singer.VolumeActions = savedGlobals.VolumeActions;
+                global.Singer.setSynthVolume = savedGlobals.setSynthVolume;
+            });
+
+            it("registers a newly loaded instrument with an active decrescendo and restores its base volume", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 10);
+                Singer.ToneActions.setTimbre("piano", 0, 11);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 50]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                // Simulate a note mutating the active clamp level to 0.
+                targetTurtle.singer.synthVolume[synthName][1] = 0;
+
+                listenerCallbacks["_settimbre_0_11"]();
+                listenerCallbacks["_crescendo_0_10"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+                expect(global.Singer.setSynthVolume).toHaveBeenCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    50
+                );
+            });
+
+            it("applies an enclosing setRelativeVolume clamp once without double-scaling", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 20);
+                expect(targetTurtle.singer.synthVolume["default-voice"]).toEqual([50, 25]);
+
+                Singer.ToneActions.setTimbre("piano", 0, 21);
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 25]);
+                expect(targetTurtle.singer.volumeClamps[0].synths).toContain(synthName);
+
+                listenerCallbacks["_settimbre_0_21"]();
+                listenerCallbacks["_articulation_0_20"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+        });
     });
 
     describe("doVibrato", () => {
