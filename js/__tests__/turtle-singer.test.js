@@ -6857,6 +6857,44 @@ describe("processNote crescendo clamp progress tracking", () => {
         expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(40);
     });
 
+    test("clamps both the stack tail and crescendoLevel at 100 for a positive delta", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 95] };
+        turtleMock.singer.crescendoDelta = [15];
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 95
+            }
+        ];
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 100]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(100);
+    });
+
+    test("clamps both the stack tail and crescendoLevel at 0 for a negative delta", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 5] };
+        turtleMock.singer.crescendoDelta = [-15];
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 5
+            }
+        ];
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 0]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(0);
+    });
+
     test("does not advance outer decrescendo crescendoLevel when an inner relative-volume clamp is active", () => {
         turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 50, 25] };
         turtleMock.singer.volumeClamps = [
