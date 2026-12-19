@@ -518,7 +518,7 @@ function setupRhythmBlocks(activity) {
             const outerSkipIndex = tur.singer.skipIndex;
             tur.singer.skipIndex = 0;
 
-            const listenerName = "_skip_" + turtle + "_" + blk;
+            const listenerName = logo.constructListenerName("skip", blk, turtle);
             logo.setDispatchBlock(blk, turtle, listenerName);
 
             // Use the validated, floored `arg` so the listener undoes exactly

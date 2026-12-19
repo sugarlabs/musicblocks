@@ -2411,6 +2411,33 @@ describe("Logo doStopTurtles", () => {
         expect(turtle.listeners["persistent"]).toBeUndefined();
     });
 
+    describe("recursive Skip Notes dispatch", () => {
+        test("dispatches only one activation of the same skip clamp per visit", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 10, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner]]);
+            expect(signals).toEqual([outer]);
+
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+
+        test("dispatches distinct skip clamps sharing an end block", () => {
+            const outer = Logo.constructListenerName("skip", 10, 0);
+            const inner = Logo.constructListenerName("skip", 11, 0);
+            const signals = [outer, inner];
+            const stage = { dispatchEvent: jest.fn() };
+            Logo.dispatchClampSignals(signals, stage);
+            expect(stage.dispatchEvent.mock.calls).toEqual([[inner], [outer]]);
+            expect(signals).toEqual([]);
+        });
+    });
+
     describe("constructListenerName", () => {
         test("generates unique names for repeated calls with identical arguments", () => {
             const first = logo.constructListenerName("crescendo", 5, 0);
