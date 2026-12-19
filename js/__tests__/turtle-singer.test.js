@@ -6786,3 +6786,74 @@ describe("processNote neighbor effect when the neighbor note value was rejected"
         expect(effectsSentToSynth().doNeighbor).toBe(false);
     });
 });
+
+describe("processNote crescendo clamp progress tracking", () => {
+    const blk = "crescendoBlk";
+    let turtleMock;
+    let activityMock;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        turtleMock = createTurtleMock();
+        turtleMock.singer = new Singer(turtleMock);
+        turtleMock.blink = jest.fn();
+        turtleMock.doWait = jest.fn();
+        turtleMock.singer.inNoteBlock = [blk];
+        turtleMock.singer.notePitches = { [blk]: ["C"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [0] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteDrums = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+        turtleMock.singer.keySignature = "C major";
+        turtleMock.singer.suppressOutput = false;
+        turtleMock.singer.justCounting = [];
+        turtleMock.singer.oscList = { [blk]: [] };
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 50, 80] };
+        turtleMock.singer.crescendoInitialVolume = { [DEFAULTVOICE]: [50, 50] };
+        turtleMock.singer.crescendoDelta = [-10];
+        turtleMock.singer.inCrescendo = [true];
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 50
+            }
+        ];
+
+        activityMock = createActivityMock(turtleMock);
+        activityMock.errorMsg = jest.fn();
+        Object.assign(activityMock.logo, {
+            runningLilypond: false,
+            runningMxml: false,
+            runningAbc: false,
+            runningMIDI: false,
+            specialArgs: [],
+            dispatchTurtleSignals: jest.fn(),
+            notation: { notationBeginCrescendo: jest.fn() }
+        });
+        Object.assign(activityMock.logo.synth, {
+            start: jest.fn(),
+            rampTo: jest.fn(),
+            inTemperament: "equal",
+            changeInTemperament: false,
+            startingPitch: "A0",
+            getFrequency: jest.fn(() => [261.63]),
+            getCustomFrequency: jest.fn(() => [261.63])
+        });
+        activityMock.stage = { update: jest.fn() };
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("advances active clamp.crescendoLevel even when an absolute default-voice write sits at the stack tail", () => {
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 50, 70]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(40);
+    });
+});

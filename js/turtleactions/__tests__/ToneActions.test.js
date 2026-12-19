@@ -481,6 +481,7 @@ describe("setupToneActions", () => {
                 Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 24);
                 // Simulate one note advancing the active decrescendo from 50 to 40.
                 targetTurtle.singer.synthVolume["default-voice"][1] = 40;
+                targetTurtle.singer.volumeClamps[0].crescendoLevel = 40;
 
                 Singer.ToneActions.setTimbre("piano", 0, 25);
 
@@ -494,6 +495,31 @@ describe("setupToneActions", () => {
 
                 listenerCallbacks["_settimbre_0_25"]();
                 listenerCallbacks["_crescendo_0_24"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
+
+            it("preserves decrescendo progress even after an absolute default-voice write inside the clamp", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 41);
+                // Simulate setSynthVolume(DEFAULTVOICE, 80), then one decrescendo note stepping the tail to 70
+                // and advancing the clamp's tracked crescendoLevel from 50 to 40.
+                targetTurtle.singer.synthVolume["default-voice"].push(80);
+                targetTurtle.singer.synthVolume["default-voice"][2] = 70;
+                targetTurtle.singer.volumeClamps[0].crescendoLevel = 40;
+
+                Singer.ToneActions.setTimbre("piano", 0, 42);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 40]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    40
+                );
+
+                listenerCallbacks["_settimbre_0_42"]();
+                listenerCallbacks["_crescendo_0_41"]();
 
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
@@ -557,6 +583,7 @@ describe("setupToneActions", () => {
                 Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 30);
                 // Simulate a note stepping default-voice to 0, then an explicit setSynthVolume(30) inside the clamp.
                 targetTurtle.singer.synthVolume["default-voice"][1] = 0;
+                targetTurtle.singer.volumeClamps[0].crescendoLevel = 0;
                 targetTurtle.singer.synthVolume["default-voice"].push(30);
 
                 Singer.ToneActions.setTimbre("piano", 0, 31);
@@ -589,6 +616,7 @@ describe("setupToneActions", () => {
                 Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 33);
                 // Simulate one note advancing the inner decrescendo from 80 to 70.
                 targetTurtle.singer.synthVolume["default-voice"][3] = 70;
+                targetTurtle.singer.volumeClamps[1].crescendoLevel = 70;
 
                 Singer.ToneActions.setTimbre("piano", 0, 34);
 
@@ -633,6 +661,7 @@ describe("setupToneActions", () => {
                 const synthName = global.VOICENAMES.Piano[1];
                 Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 39);
                 targetTurtle.singer.synthVolume["default-voice"][1] = 0;
+                targetTurtle.singer.volumeClamps[0].crescendoLevel = 0;
 
                 Singer.ToneActions.setTimbre("piano", 0, 40);
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 0]);

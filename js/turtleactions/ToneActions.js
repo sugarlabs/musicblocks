@@ -163,8 +163,10 @@ function setupToneActions(activity) {
                         })
                     ) {
                         baseVolume = defaultVolumes[clamps[0].synthIndices[DEFAULTVOICE] - 1];
-                        clampVolumes = clamps.map(
-                            clamp => defaultVolumes[clamp.synthIndices[DEFAULTVOICE]]
+                        clampVolumes = clamps.map(clamp =>
+                            Number.isFinite(clamp.crescendoLevel)
+                                ? clamp.crescendoLevel
+                                : defaultVolumes[clamp.synthIndices[DEFAULTVOICE]]
                         );
                     }
 

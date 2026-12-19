@@ -2287,6 +2287,20 @@ class Singer {
                 );
             }
 
+            const delta = last(tur.singer.crescendoDelta);
+            if (Array.isArray(tur.singer.volumeClamps)) {
+                for (let k = tur.singer.volumeClamps.length - 1; k >= 0; k--) {
+                    const clamp = tur.singer.volumeClamps[k];
+                    if (Number.isFinite(clamp.crescendoLevel)) {
+                        clamp.crescendoLevel = Math.min(
+                            Math.max(clamp.crescendoLevel + delta, 0),
+                            100
+                        );
+                        break;
+                    }
+                }
+            }
+
             const synthKeys = Object.keys(tur.singer.synthVolume);
             for (let i = 0, len = synthKeys.length; i < len; i++) {
                 const synth = synthKeys[i];
