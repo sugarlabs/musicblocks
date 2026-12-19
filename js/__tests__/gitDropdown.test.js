@@ -823,7 +823,31 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
                 ]
             ],
             ["block entry with non-array connections field", [[0, "start", 0, 0, "bad"]]],
-            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]]
+            ["metadata-only payload without loadable blocks", [[0, "_saved_font_scale", 0, 0, 1]]],
+            [
+                "valid block followed by malformed trailing block record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "note", 0, 0, "bad"]
+                ]
+            ],
+            [
+                "valid block followed by array-like trailing connection object",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]
+                ]
+            ],
+            [
+                "valid block followed by malformed numeric record",
+                [
+                    [0, "forward", 0, 0, [null, null]],
+                    [1, 99, "bad"]
+                ]
+            ],
+            ["out-of-range positive dock target", [[0, "start", 0, 0, [null, 99]]]],
+            ["out-of-range negative dock target", [[0, "start", 0, 0, [null, -1]]]],
+            ["non-integer dock target", [[0, "start", 0, 0, [null, 1.5]]]]
         ])(
             "_restoreCommit rejects structurally invalid %s without clearing workspace or saved state",
             async (_label, badPayload) => {
@@ -877,6 +901,23 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
             expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
             expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-meta-sha");
+        });
+
+        test("_restoreCommit preserves valid blocks followed by deprecated playbackQueue entries", async () => {
+            const legacyProjectData = [
+                [0, "start", 0, 0, [null, null]],
+                [1, 2, [0, "penup"]]
+            ];
+
+            await gitDropdown._restoreCommit({
+                sha: "legacy-pq-sha",
+                message: "Legacy Playback Queue",
+                projectData: legacyProjectData
+            });
+
+            expect(mockActivity.sendAllToTrash).toHaveBeenCalledWith(false, true);
+            expect(mockActivity.blocks.loadNewBlocks).toHaveBeenCalledWith(legacyProjectData);
+            expect(localStorage.getItem("mbGitCurrentSha")).toBe("legacy-pq-sha");
         });
 
         test.each([

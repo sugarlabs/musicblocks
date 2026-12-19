@@ -3392,6 +3392,54 @@ describe("Blocks Foundation", () => {
             expect(blocks.blockList).toEqual([]);
         });
 
+        it.each([
+            ["array-like connection object", [1, "forward", 0, 0, { 0: null, 1: 0, length: 2 }]],
+            ["string connections field", [1, "forward", 0, 0, "bad"]],
+            ["truncated record", [1, "forward"]],
+            ["malformed numeric record", [1, 99, "bad"]]
+        ])("rejects a valid forward block followed by a %s in loadNewBlocks", (_label, tail) => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+            blocks.loadNewBlocks([[0, "forward", 0, 0, [null, null]], tail]);
+
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: malformed block structure detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("rejects out-of-range dock targets before repair blocks are added", () => {
+            const blocks = new Blocks(mockActivity);
+            blocks.blockList = [];
+            mockActivity._suppressRefresh = true;
+
+            const badTargets = [[0, "forward", 0, 0, [null, 99]]];
+            expect(Blocks.findOutOfRangeConnection(badTargets)).toEqual({
+                blockIndex: 0,
+                blockData: badTargets[0],
+                connId: 99
+            });
+
+            blocks.loadNewBlocks(badTargets);
+            expect(mockActivity._suppressRefresh).toBe(false);
+            expect(mockActivity.errorMsg).toHaveBeenCalledWith(
+                "Cannot load project: invalid block connection detected."
+            );
+            expect(blocks.blockList).toEqual([]);
+        });
+
+        it("still strips supported trailing _saved_font_scale metadata and playbackQueue entries", () => {
+            expect(Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, 1])).toBe(true);
+            expect(Blocks.isLegacyMetadataEntry([1, "forward", 0, 0, 1])).toBe(false);
+            expect(
+                Blocks.isLegacyMetadataEntry([1, "_saved_font_scale", 0, 0, { length: 0 }])
+            ).toBe(false);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, [0, "penup"]])).toBe(true);
+            expect(Blocks.isPlaybackQueueEntry([1, 2, "bad"])).toBe(false);
+        });
+
         it.each(["vibrato", "tuplet2", "staccato", "setbpm"])(
             "rejects a %s block whose connections array is truncated (#8679)",
             name => {

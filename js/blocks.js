@@ -132,6 +132,71 @@ const MAXPENDINGPERBLOCK = 2;
 
 class Blocks {
     /**
+     * Returns true when a serialized row matches the deprecated playback queue format
+     * found in legacy Turtle Blocks (.tb) files (e.g. `[94, 2, [0, "penup"]]`).
+     *
+     * @param {*} entry - Serialized project row.
+     * @returns {boolean} True if entry is a deprecated playback queue record.
+     */
+    static isPlaybackQueueEntry(entry) {
+        return (
+            Array.isArray(entry) &&
+            entry.length >= 3 &&
+            typeof entry[1] === "number" &&
+            Array.isArray(entry[2])
+        );
+    }
+
+    /**
+     * Returns true only for explicitly supported trailing legacy metadata rows
+     * (`_saved_font_scale` with a non-object scalar connections slot).
+     *
+     * @param {*} entry - Serialized project row.
+     * @returns {boolean} True if entry is a supported legacy metadata record.
+     */
+    static isLegacyMetadataEntry(entry) {
+        if (!Array.isArray(entry) || entry.length < 5) {
+            return false;
+        }
+        const name = Array.isArray(entry[1]) ? entry[1][0] : entry[1];
+        const connections = entry[4];
+        if (typeof connections === "object" && connections !== null) {
+            return false;
+        }
+        return name === "_saved_font_scale";
+    }
+
+    /**
+     * Checks whether any retained block has a non-null dock target that is not
+     * a valid integer index in [0, blockObjs.length).
+     *
+     * @param {Array} blockObjs - Block tuples to inspect.
+     * @returns {{ blockIndex: number, blockData: Array, connId: * }|null}
+     */
+    static findOutOfRangeConnection(blockObjs) {
+        if (!Array.isArray(blockObjs)) {
+            return null;
+        }
+        for (let b = 0; b < blockObjs.length; b++) {
+            const blkData = blockObjs[b];
+            const connections = blkData && blkData[4];
+            if (!Array.isArray(connections)) {
+                continue;
+            }
+            for (let c = 0; c < connections.length; c++) {
+                const connId = connections[c];
+                if (connId === null || connId === undefined) {
+                    continue;
+                }
+                if (!Number.isInteger(connId) || connId < 0 || connId >= blockObjs.length) {
+                    return { blockIndex: b, blockData: blkData, connId };
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Checks serialized block data for circular connections (self-loops or multi-block cycles)
      * using iterative DFS over child docks (excluding parent back-pointer dock 0).
      *
@@ -6214,15 +6279,27 @@ class Blocks {
                  */
                 let playbackQueueStartsHere = null;
                 for (let b = 0; b < blockObjs.length; b++) {
-                    const blkData = blockObjs[b];
                     /** Check for deprecated playbackQueue */
-                    if (typeof blkData[1] === "number") {
+                    if (Blocks.isPlaybackQueueEntry(blockObjs[b])) {
                         playbackQueueStartsHere = b;
                         break;
                     }
                 }
 
                 if (playbackQueueStartsHere !== null) {
+                    for (let b = playbackQueueStartsHere; b < blockObjs.length; b++) {
+                        if (
+                            !Blocks.isPlaybackQueueEntry(blockObjs[b]) &&
+                            !Blocks.isLegacyMetadataEntry(blockObjs[b])
+                        ) {
+                            abortLoad(
+                                "Invalid block data: malformed trailing entry at index " + b + ".",
+                                blockObjs[b],
+                                _("Cannot load project: malformed block structure detected.")
+                            );
+                            return;
+                        }
+                    }
                     console.debug("Removing deprecated playback queue from project");
                     blockObjs.splice(
                         playbackQueueStartsHere,
@@ -6231,13 +6308,15 @@ class Blocks {
                 }
 
                 /**
-                 * Turtle Blocks (.tb) files end with turtle-state and
-                 * _saved_font_scale entries. These are metadata, not blocks:
-                 * their connections field (index 4) is a scalar, so treating
-                 * them as blocks crashes _processOneBlock and stalls
-                 * _loadCounter, leaving the project half-loaded.
+                 * Turtle Blocks (.tb) files may end with `_saved_font_scale`
+                 * metadata entries whose connections field (index 4) is a scalar.
+                 * Only strip explicitly supported legacy metadata so malformed
+                 * block records after a valid block are rejected instead.
                  */
-                while (blockObjs.length > 0 && !Array.isArray(blockObjs[blockObjs.length - 1][4])) {
+                while (
+                    blockObjs.length > 0 &&
+                    Blocks.isLegacyMetadataEntry(blockObjs[blockObjs.length - 1])
+                ) {
                     console.debug(
                         "Removing non-block metadata entry from project: " +
                             JSON.stringify(blockObjs[blockObjs.length - 1][1])
@@ -6259,6 +6338,20 @@ class Blocks {
                         );
                         return;
                     }
+                }
+
+                const initialOutOfRange = Blocks.findOutOfRangeConnection(blockObjs);
+                if (initialOutOfRange !== null) {
+                    abortLoad(
+                        "Out-of-range connection " +
+                            initialOutOfRange.connId +
+                            " in block " +
+                            initialOutOfRange.blockIndex +
+                            ": punting loading of new blocks!",
+                        initialOutOfRange.blockData,
+                        _("Cannot load project: invalid block connection detected.")
+                    );
+                    return;
                 }
 
                 if (Blocks.hasCycle(blockObjs)) {
@@ -6988,29 +7081,18 @@ class Blocks {
                  * behind, consistent with the existing dangling-next-block
                  * checks for clamp blocks above.
                  */
-                for (let b = 0; b < blockObjs.length; b++) {
-                    const blkData = blockObjs[b];
-                    if (!Array.isArray(blkData[4])) {
-                        continue;
-                    }
-                    for (let c = 0; c < blkData[4].length; c++) {
-                        const connId = blkData[4][c];
-                        if (connId === null || connId === undefined) {
-                            continue;
-                        }
-                        if (!Number.isInteger(connId) || connId < 0 || connId >= blockObjs.length) {
-                            abortLoad(
-                                "Out-of-range connection " +
-                                    connId +
-                                    " in block " +
-                                    b +
-                                    ": punting loading of new blocks!",
-                                blkData,
-                                _("Cannot load project: invalid block connection detected.")
-                            );
-                            return;
-                        }
-                    }
+                const repairOutOfRange = Blocks.findOutOfRangeConnection(blockObjs);
+                if (repairOutOfRange !== null) {
+                    abortLoad(
+                        "Out-of-range connection " +
+                            repairOutOfRange.connId +
+                            " in block " +
+                            repairOutOfRange.blockIndex +
+                            ": punting loading of new blocks!",
+                        repairOutOfRange.blockData,
+                        _("Cannot load project: invalid block connection detected.")
+                    );
+                    return;
                 }
 
                 /** Append to the current set of blocks. */
