@@ -419,6 +419,9 @@ function setupOrnamentBlocks(activity) {
 
             const tur = activity.turtles.ithTurtle(turtle);
 
+            // Logo dispatches nested clamp exits innermost first. Save the outer
+            // duration as it stands on entry, since playback may have consumed it.
+            const outerOverride = tur.singer.glide.length > 0 ? tur.singer.glideOverride : 0;
             tur.singer.glide.push(arg);
 
             if (tur.singer.justCounting.length === 0) {
@@ -438,9 +441,7 @@ function setupOrnamentBlocks(activity) {
                 }
 
                 tur.singer.glide.pop();
-                if (tur.singer.glide.length === 0) {
-                    tur.singer.glideOverride = 0;
-                }
+                tur.singer.glideOverride = outerOverride;
             };
 
             logo.setTurtleListener(turtle, listenerName, __listener);
