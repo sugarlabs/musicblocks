@@ -659,7 +659,7 @@ class ProjectStorage {
             return null;
         }
         if (Array.isArray(data)) {
-            return JSON.stringify(data);
+            return data.every(Array.isArray) ? JSON.stringify(data) : undefined;
         }
         if (typeof data !== "string") {
             return undefined;
@@ -669,7 +669,10 @@ class ProjectStorage {
         }
         try {
             const parsed = JSON.parse(data);
-            return parsed === null || Array.isArray(parsed) ? data : undefined;
+            if (parsed === null) {
+                return data;
+            }
+            return Array.isArray(parsed) && parsed.every(Array.isArray) ? data : undefined;
         } catch {
             return undefined;
         }

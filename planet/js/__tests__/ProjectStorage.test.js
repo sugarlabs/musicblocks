@@ -1913,5 +1913,25 @@ describe("ProjectStorage", () => {
             expect(storage.data.Projects).toEqual({});
             expect(saveSpy).not.toHaveBeenCalled();
         });
+
+        it("skips entries whose ProjectData array contains non-array elements", async () => {
+            const saveSpy = jest.spyOn(storage, "save").mockResolvedValue();
+            storage.data = { CurrentProject: "p1", Projects: {} };
+
+            const result = await storage.importBackup({
+                format: "musicblocks-planet-backup",
+                version: 1,
+                projects: [
+                    { ProjectName: "Null Element", ProjectData: [null] },
+                    { ProjectName: "Stringified Null Element", ProjectData: "[null]" },
+                    { ProjectName: "Object Element", ProjectData: [{}] },
+                    { ProjectName: "Empty Array", ProjectData: [] },
+                    { ProjectName: "Valid", ProjectData: [["start"]] }
+                ]
+            });
+
+            expect(result).toEqual({ imported: 2, skipped: 3 });
+            expect(saveSpy).toHaveBeenCalledTimes(1);
+        });
     });
 });
