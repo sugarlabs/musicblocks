@@ -1941,7 +1941,7 @@ describe("newProject / _afterDelete", () => {
             operation: "saveProjectBeforeNewProject"
         });
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Could not save the current project, so the new project was not created."
+            "Could not save the current project. No new project was created."
         );
     });
 
@@ -2006,7 +2006,7 @@ describe("newProject / _afterDelete", () => {
         expect(planet.initialiseNewProject).not.toHaveBeenCalled();
         expect(activity.storage.removeItem).not.toHaveBeenCalled();
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Could not save the current project, so the new project was not created."
+            "Could not save the current project. No new project was created."
         );
         expect(pm._newProjectPending).toBe(false);
     });
@@ -2047,7 +2047,7 @@ describe("newProject / _afterDelete", () => {
         await pm.newProject();
 
         expect(activity.errorMsg).toHaveBeenCalledWith(
-            "Please wait for the current project to finish loading before creating a new one."
+            "Wait for the current project to load, then try again."
         );
         expect(planet.saveLocally).not.toHaveBeenCalled();
         expect(planet.initialiseNewProject).not.toHaveBeenCalled();

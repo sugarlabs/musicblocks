@@ -1026,7 +1026,7 @@ class ProjectManager {
     _waitForNewProjectLoad(blocks, token) {
         if (!blocks.isLoading()) {
             return blocks._lastLoadFailed && blocks._activeLoadToken === token
-                ? Promise.reject(new Error("New project block load failed."))
+                ? Promise.reject(new Error("The new project did not load."))
                 : Promise.resolve();
         }
 
@@ -1044,15 +1044,13 @@ class ProjectManager {
                         if (blocks.isLoading()) blocks.runAfterLoad(onLoaded);
                         else {
                             stopWatching();
-                            reject(
-                                new Error("Block loading stopped before the new project loaded.")
-                            );
+                            reject(new Error("The new project did not load."));
                         }
                     });
                     return;
                 }
                 stopWatching();
-                reject(payload?.error || new Error("New project block load failed."));
+                reject(payload?.error || new Error("The new project did not load."));
             };
             pubsub.on("loadFailed", onFailed);
             try {
@@ -1074,11 +1072,7 @@ class ProjectManager {
             that.planet.getCurrentProjectName() !== _("My Project");
 
         if (that.blocks.isLoading()) {
-            that.errorMsg(
-                _(
-                    "Please wait for the current project to finish loading before creating a new one."
-                )
-            );
+            that.errorMsg(_("Wait for the current project to load, then try again."));
             return;
         }
 
@@ -1101,9 +1095,7 @@ class ProjectManager {
                 }
             } catch (error) {
                 ErrorHandler.recoverable(error, { operation: "saveProjectBeforeNewProject" });
-                that.errorMsg(
-                    _("Could not save the current project, so the new project was not created.")
-                );
+                that.errorMsg(_("Could not save the current project. No new project was created."));
                 return;
             }
         }
