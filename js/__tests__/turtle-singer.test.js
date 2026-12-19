@@ -6856,4 +6856,67 @@ describe("processNote crescendo clamp progress tracking", () => {
         expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 50, 70]);
         expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(40);
     });
+
+    test("does not advance outer decrescendo crescendoLevel when an inner relative-volume clamp is active", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 50, 25] };
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 50
+            },
+            {
+                change: -50,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 2 }
+            }
+        ];
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 50, 15]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(50);
+    });
+
+    test("synchronizes clamp.crescendoLevel when setMasterVolume overwrites the clamp's effective entry", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 50] };
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 50
+            }
+        ];
+        activityMock.logo.activity = activityMock;
+        activityMock.turtles.turtleList = [turtleMock];
+        activityMock.logo.synth.setMasterVolume = jest.fn();
+
+        Singer.setMasterVolume(activityMock.logo, 80);
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 80]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(80);
+    });
+
+    test("does not overwrite clamp.crescendoLevel when setMasterVolume only modifies a later untagged push", () => {
+        turtleMock.singer.synthVolume = { [DEFAULTVOICE]: [50, 50, 30] };
+        turtleMock.singer.volumeClamps = [
+            {
+                change: 0,
+                synths: [DEFAULTVOICE],
+                synthIndices: { [DEFAULTVOICE]: 1 },
+                crescendoLevel: 50
+            }
+        ];
+        activityMock.logo.activity = activityMock;
+        activityMock.turtles.turtleList = [turtleMock];
+        activityMock.logo.synth.setMasterVolume = jest.fn();
+
+        Singer.setMasterVolume(activityMock.logo, 80);
+
+        expect(turtleMock.singer.synthVolume[DEFAULTVOICE]).toEqual([50, 50, 80]);
+        expect(turtleMock.singer.volumeClamps[0].crescendoLevel).toBe(50);
+    });
 });
