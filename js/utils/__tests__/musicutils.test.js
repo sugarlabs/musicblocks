@@ -3020,6 +3020,30 @@ describe("buildScale with explicit EDO", () => {
         }
     });
 
+    it("leaves C♭ and F♭ keys in other tables without them as they were", () => {
+        // 18 to 28 EDO also have no C♭ or F♭, but B♯ and E♯ are not their slots there.
+        expect(buildScale("F♭ lydian", 19)[0]).toEqual("E♯ G♭ A♭ B B♯ D♭ E♭ E♯".split(" "));
+        expect(buildScale("E♭ hungarian", 19)[0]).toEqual("E♭ F G♭ A♯ B♭ B♯ D E♭".split(" "));
+        expect(buildScale("D♭ major blues", 22)[0]).toEqual("D♭ E♭ E♯ F A♭ B D♭".split(" "));
+        expect(buildScale("A♭ harmonic major", 18)[0]).toEqual("A♭ B♭ C♯ D E E♯ G♯ A♭".split(" "));
+    });
+
+    it("spells keys with C♭ or F♭ by letter in 21-EDO, whose table has neither", () => {
+        // G♭ major played G♭ A B C D♭ E♭ F under 1/4-comma meantone, and E♭ minor
+        // E♭ F♯ G♭ A B C D: with no C♭ in the table the respelling gave up. The table
+        // names the C♭ slot B♯, as it does for a C♭ tonic.
+        expect(buildScale("G♭ major", 21)).toEqual([
+            ["G♭", "A♭", "B♭", "B♯", "D♭", "E♭", "F", "G♭"],
+            [3, 3, 2, 4, 4, 3, 2]
+        ]);
+        const inTable = name => ({ "C♭": "B♯", "F♭": "E♯" })[name] ?? name;
+        for (const key of ["E♭ minor", "A♭ minor", "D♭ mixolydian", "B♭ phrygian", "F locrian"]) {
+            const [scale, steps] = buildScale(key, 21);
+            expect(scale).toEqual(buildScale(key, 12)[0].map(inTable));
+            expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+        }
+    });
+
     it("spells pentatonic, whole-tone and chromatic modes by letter in 21-EDO", () => {
         // C major pentatonic played C D E♭ G♭ A under 1/4-comma meantone.
         expect(buildScale("C major pentatonic", 21)).toEqual([
@@ -3079,10 +3103,11 @@ describe("buildScale with explicit EDO", () => {
     });
 
     it("keeps the stretched 21-EDO scale when a name is missing from the table", () => {
-        // The 21-name table has no C♭, so E♭ minor stays as it was.
-        const [scale, steps] = buildScale("E♭ minor", 21);
-        expect(scale[0]).toBe("E♭");
-        expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+        // The 21-name table has no double flats, so D♭ minor, with a B𝄫, stays as it was.
+        expect(buildScale("D♭ minor", 21)).toEqual([
+            ["D♭", "E♭", "E", "G♭", "A♭", "A♯", "C", "D♭"],
+            [4, 1, 4, 3, 2, 4, 3]
+        ]);
     });
 
     it("plays the augmented fourth, not the diminished fifth, in 19-EDO lydian", () => {
