@@ -68,6 +68,8 @@ class Notation {
      */
     set notationStaging(notationStaging) {
         this._notationStaging = notationStaging;
+        // Text still waiting for a note belongs to the run that was staged before.
+        this._markup = {};
     }
 
     /**
