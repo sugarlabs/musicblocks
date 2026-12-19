@@ -94,9 +94,11 @@ function setupProgramBlocks(activity) {
                 return;
             }
 
-            const oldHeap = Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)
-                ? logo.turtleHeaps[name]
-                : [];
+            const ensureHeap = () => {
+                if (!Object.prototype.hasOwnProperty.call(logo.turtleHeaps, name)) {
+                    logo.turtleHeaps[name] = [];
+                }
+            };
 
             // Use async fetch to avoid blocking the UI
             if (!isSafeUrl(url)) {
@@ -118,12 +120,12 @@ function setupProgramBlocks(activity) {
                         logo.turtleHeaps[name] = data;
                     } catch (e) {
                         activity.errorMsg(`${_("Error parsing JSON data:")} ${e}`, blk);
-                        logo.turtleHeaps[name] = oldHeap;
+                        ensureHeap();
                     }
                 })
                 .catch(error => {
                     console.error("Fetch error:", error);
-                    logo.turtleHeaps[name] = oldHeap;
+                    ensureHeap();
                 });
         }
     }
