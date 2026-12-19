@@ -32,7 +32,7 @@ global.DEFAULTVOICE = "electronic synth";
 const Singer = require("../turtle-singer");
 
 // What the measure blocks do: mark the pass, play two pitches, subtract.
-const measure = (marker, temperament, [note1, octave1], [note2, octave2], synth = {}) => {
+const measure = (marker, temperament, [note1, octave1], [note2, octave2], synth = {}, next) => {
     const turtle = { singer: null };
     turtle.singer = new Singer(turtle);
     turtle.singer.keySignature = "C major";
@@ -43,6 +43,7 @@ const measure = (marker, temperament, [note1, octave1], [note2, octave2], synth 
         logo: { synth: { inTemperament: temperament, ...synth } }
     };
     Singer.processPitch(activity, note1, octave1, 0, 0, null);
+    activity.logo.synth.inTemperament = next ?? temperament;
     Singer.processPitch(activity, note2, octave2, 0, 0, null);
     return Math.round(last(turtle.singer.lastPitch) - last(turtle.singer.firstPitch));
 };
@@ -111,6 +112,12 @@ describe("semi-tone interval measure", () => {
             );
             expect(note + octave).toBe("E4");
         }
+    });
+
+    test("a temperament change between the two pitches does not move the origin", () => {
+        const across = to => measure("semitones", "equal", ["C", 4], to, {}, "equal19");
+        expect(across(["C", 4])).toBe(0);
+        expect(across(["G", 4])).toBe(7);
     });
 
     test("the scalar measure still reads steps of the temperament", () => {

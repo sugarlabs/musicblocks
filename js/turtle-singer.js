@@ -1535,20 +1535,26 @@ class Singer {
 
             const n = tur.singer.justMeasuring.length;
             const temperament = activity.logo.synth.inTemperament;
-            // Outside twelve steps a pitch number counts steps of the temperament, so the
-            // semi-tone measure takes the semi-tones the note sounds at, as Semi-tone
-            // interval and Transpose count them.
-            const pitchNumber =
-                last(tur.singer.justMeasuring) === "semitones" && getCurrentEDO(temperament) !== 12
-                    ? Singer.semitonesFromA4(
-                          activity.logo.synth,
-                          noteObj[0],
-                          noteObj[1],
-                          noteObj[2] || 0,
-                          tur.singer.keySignature
-                      )
-                    : pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temperament) -
-                      tur.singer.pitchNumberOffset;
+            const key = tur.singer.keySignature;
+            const numberOf = (name, oct) => pitchToNumber(name, oct, key, temperament);
+            let pitchNumber;
+            if (last(tur.singer.justMeasuring) !== "semitones") {
+                pitchNumber = numberOf(noteObj[0], noteObj[1]) - tur.singer.pitchNumberOffset;
+            } else if (getCurrentEDO(temperament) === 12) {
+                // From A4, as below, in case the temperament changes between the two pitches.
+                pitchNumber = numberOf(noteObj[0], noteObj[1]) - numberOf("A", 4);
+            } else {
+                // Outside twelve steps a pitch number counts steps of the temperament, so the
+                // semi-tone measure takes the semi-tones the note sounds at, as Semi-tone
+                // interval and Transpose count them.
+                pitchNumber = Singer.semitonesFromA4(
+                    activity.logo.synth,
+                    noteObj[0],
+                    noteObj[1],
+                    noteObj[2] || 0,
+                    key
+                );
+            }
             if (tur.singer.firstPitch.length < n) {
                 tur.singer.firstPitch.push(pitchNumber);
             } else if (tur.singer.lastPitch.length < n) {
