@@ -2589,6 +2589,13 @@ class Palette {
                             saveX,
                             saveY
                         );
+                        if (macroExpansion === null) {
+                            // The plugin macro data was rejected. Stop here: falling
+                            // through reaches _makeBlockFromPalette, which sees the
+                            // name in pluginMacros and calls back into this method,
+                            // forever.
+                            return;
+                        }
                     }
                 }
             }
