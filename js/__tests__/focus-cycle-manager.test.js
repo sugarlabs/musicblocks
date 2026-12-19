@@ -701,6 +701,8 @@ describe("FocusCycleManager module", () => {
                 return btn;
             };
 
+            const leadingDisabled = makeBtn("ctrl-leading-disabled");
+            leadingDisabled.disabled = true;
             const first = makeBtn("ctrl-first");
             const disabledBtn = makeBtn("ctrl-disabled");
             disabledBtn.disabled = true;
@@ -709,6 +711,8 @@ describe("FocusCycleManager module", () => {
             const negTabBtn = makeBtn("ctrl-neg-tab");
             negTabBtn.setAttribute("tabindex", "-1");
             const last = makeBtn("ctrl-last");
+            const trailingNegTab = makeBtn("ctrl-trailing-neg-tab");
+            trailingNegTab.setAttribute("tabindex", "-1");
             document.body.appendChild(bottom);
 
             const manager = new FocusCycleManager();
@@ -716,14 +720,26 @@ describe("FocusCycleManager module", () => {
 
             pressTab(false); // workspace -> toolbar
             pressTab(false); // toolbar -> palette
-            pressTab(false); // palette -> controls (first)
+            pressTab(false); // palette -> controls (skips leadingDisabled -> first)
+            expect(manager._currentZone).toBe("controls");
             expect(document.activeElement).toBe(first);
 
             pressTab(false); // skips disabled, aria-disabled, tabindex=-1 -> last
             expect(document.activeElement).toBe(last);
 
+            pressTab(false); // skips trailingNegTab -> leaves controls to workspace
+            expect(manager._currentZone).toBe("workspace");
+            expect(document.activeElement).toBe(document.getElementById("canvasHolder"));
+
+            pressTab(true); // Shift+Tab from workspace -> controls (skips trailingNegTab -> last)
+            expect(manager._currentZone).toBe("controls");
+            expect(document.activeElement).toBe(last);
+
             pressTab(true); // Shift+Tab skips disabled controls back -> first
             expect(document.activeElement).toBe(first);
+
+            pressTab(true); // Shift+Tab skips leadingDisabled -> leaves controls to palette
+            expect(manager._currentZone).toBe("palette");
 
             manager.dispose();
         });
