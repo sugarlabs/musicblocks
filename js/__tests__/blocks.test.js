@@ -823,6 +823,59 @@ describe("Viewport Culling", () => {
         expect(blocks.visible).toBe(true);
     });
 
+    it.each([
+        ["doLargerBlocks", 2],
+        ["doSmallerBlocks", 0]
+    ])("resizes every block on %s after a partial resize failure", async (retry, index) => {
+        const Block = require("../block");
+        const { setupBlockScaleController } = require("../activity/block-scale-controller");
+        const previousScales = global.BLOCKSCALES;
+        global.BLOCKSCALES = [0.75, 1, 1.25];
+        jest.useFakeTimers();
+        try {
+            Object.assign(mockActivity, {
+                blocks,
+                blockscale: 1,
+                resizeDebounce: false,
+                clearCache: jest.fn(),
+                closeHelpfulWheel: jest.fn()
+            });
+            setupBlockScaleController(mockActivity);
+            blocks.checkBounds = jest.fn();
+            blocks.blockList = ["forward", "right", "back"].map(name => {
+                const block = new Block({ name, scale: 1 }, blocks);
+                block._newArtwork = jest.fn();
+                block.regenerateArtwork = jest.fn();
+                return block;
+            });
+            const [first, second, lastBlock] = blocks.blockList;
+            second._newArtwork.mockImplementationOnce(() => {
+                throw new Error("failed to create artwork");
+            });
+
+            await expect(mockActivity.doLargerBlocks()).rejects.toThrow("failed to create artwork");
+            expect(first.regenerateArtwork).toHaveBeenCalledTimes(1);
+            expect(second.regenerateArtwork).not.toHaveBeenCalled();
+            expect(lastBlock.protoblock.scale).toBe(1);
+            expect(blocks.blockScale).toBe(1.25);
+            expect(mockActivity.blockscale).toBe(1);
+
+            jest.advanceTimersByTime(200);
+            await mockActivity[retry]();
+            expect(mockActivity.blockscale).toBe(index);
+            expect(blocks.blockScale).toBe(global.BLOCKSCALES[index]);
+            for (const block of blocks.blockList) {
+                expect(block.protoblock.scale).toBe(blocks.blockScale);
+                expect(block.regenerateArtwork).toHaveBeenCalled();
+            }
+            expect(first.regenerateArtwork).toHaveBeenCalledTimes(2);
+        } finally {
+            jest.useRealTimers();
+            if (previousScales === undefined) delete global.BLOCKSCALES;
+            else global.BLOCKSCALES = previousScales;
+        }
+    });
+
     it("should update culling during setBlockScale", async () => {
         blocks.blockList = [];
         await blocks.setBlockScale(0.8);
