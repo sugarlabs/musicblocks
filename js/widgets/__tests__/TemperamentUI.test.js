@@ -452,6 +452,36 @@ describe("TemperamentUI module", () => {
             expect(mockTW.notesCircle.removeWheel).not.toHaveBeenCalled();
         });
 
+        test("the action pair keeps its layout and handlers after switching tabs", () => {
+            document.getElementById("userEdit").remove();
+            global.docById = id => document.getElementById(id);
+            TemperamentUI.edit(mockTW);
+            const tabs = mockTW.temperamentTableDiv.querySelectorAll(".editMenus");
+            const checkPair = () => {
+                const preview = document.getElementById("preview");
+                const done = document.getElementById("done_");
+                expect(getComputedStyle(preview).cssFloat).toBe("left");
+                expect(getComputedStyle(done).cssFloat).toBe("right");
+                expect(getComputedStyle(preview).height).toBe(getComputedStyle(done).height);
+            };
+
+            tabs[1].click();
+            checkPair();
+            document.getElementById("ratioIn").value = "5";
+            document.getElementById("ratioOut").value = "4";
+            document.getElementById("preview").click();
+            checkPair();
+            expect(document.getElementById("preview").textContent).toBe(_("back"));
+            document.getElementById("preview").click();
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            tabs[0].click();
+            checkPair();
+            document.getElementById("divisions").value = "7";
+            document.getElementById("done_").click();
+            expect(mockTW.pitchNumber).toBe(7);
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
+
         test("edit menu tabs switch between equal, ratio, arbitrary, and octave modes", () => {
             const spyEqual = jest.spyOn(TemperamentUI, "equalEdit");
             const spyRatio = jest.spyOn(TemperamentUI, "ratioEdit");
