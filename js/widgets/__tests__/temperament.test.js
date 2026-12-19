@@ -1800,38 +1800,47 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.frequencies).toHaveLength(57);
         });
 
-        test("a partial edit keeps the last pitch after a near-unison whole octave", () => {
-            global.docById = id => document.getElementById(id);
-            widget.activity = { errorMsg: jest.fn() };
-            widget.powerBase = 1.000001;
-            widget.pitchNumber = 1;
-            widget.ratios = [1, widget.powerBase];
-            widget.frequencies = [440];
-            widget.ratiosNotesPair = [];
-            widget.checkTemperament = jest.fn();
-            widget._visualizerView = jest.fn();
+        test.each([1.000001, 1.000000000000001])(
+            "a partial edit keeps the last pitch after a whole octave at %s",
+            powerBase => {
+                global.docById = id => document.getElementById(id);
+                widget.activity = { errorMsg: jest.fn() };
+                widget.powerBase = powerBase;
+                widget.pitchNumber = 1;
+                widget.ratios = [1, widget.powerBase];
+                widget.frequencies = [440];
+                widget.ratiosNotesPair = [];
+                widget.checkTemperament = jest.fn();
+                widget._visualizerView = jest.fn();
 
-            TemperamentUI.equalEdit(widget);
-            document.getElementById("divisions").value = "12";
-            document.getElementById("done_").click();
-            expect(widget.ratios).toHaveLength(12);
-            const lastPitch = widget.ratios[11];
-            expect(lastPitch).toBeLessThan(widget.powerBase);
+                TemperamentUI.equalEdit(widget);
+                document.getElementById("divisions").value = "12";
+                document.getElementById("done_").click();
+                expect(widget.ratios).toHaveLength(12);
+                const lastPitch = widget.ratios[11];
+                if (powerBase === 1.000000000000001) {
+                    expect(lastPitch).toBe(powerBase);
+                } else {
+                    expect(lastPitch).toBeLessThan(powerBase);
+                }
 
-            TemperamentUI.equalEdit(widget);
-            document.getElementById("octaveOut").value = "1";
-            document.getElementById("divisions").value = "2";
-            document.getElementById("preview").click();
-            expect(widget.eqTempPitchNumber).toBe(13);
-            expect(widget.eqTempHzs).toHaveLength(13);
+                TemperamentUI.equalEdit(widget);
+                document.getElementById("octaveOut").value = "1";
+                document.getElementById("divisions").value = "2";
+                document.getElementById("preview").click();
+                expect(widget.eqTempPitchNumber).toBe(13);
+                expect(widget.eqTempHzs).toHaveLength(13);
 
-            document.getElementById("done_").click();
-            expect(widget.pitchNumber).toBe(13);
-            expect(widget.ratios).toHaveLength(13);
-            expect(widget.frequencies).toHaveLength(13);
-            expect(widget.ratiosNotesPair[12]).toEqual([lastPitch, widget.notes[12]]);
-            expect(widget.cents[12]).toBeCloseTo(widget.ratioToCents(lastPitch, widget.powerBase));
-        });
+                document.getElementById("done_").click();
+                expect(widget.pitchNumber).toBe(13);
+                expect(widget.ratios).toHaveLength(13);
+                expect(widget.frequencies).toHaveLength(13);
+                expect(widget.ratiosNotesPair[12]).toEqual([lastPitch, widget.notes[12]]);
+                expect(widget.cents[12]).toBeCloseTo(
+                    widget.ratioToCents(lastPitch, widget.powerBase)
+                );
+            }
+        );
 
         test("allows a partial edit with exactly 57 total pitches", () => {
             editRange(0, 1, 46, "done");

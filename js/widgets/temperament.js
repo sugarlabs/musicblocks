@@ -1262,6 +1262,8 @@ function TemperamentWidget() {
                 ];
             }
 
+            that.hasClosingOctave = that.ratios.length > that.pitchNumber;
+
             // Reset the "modified" snapshot for the newly loaded temperament
             _originalRatios = that.ratios.map(r => Number(r.toFixed(3)));
             _checkModified();
@@ -2387,6 +2389,7 @@ function TemperamentWidget() {
                 this.ratiosNotesPair[i] = [this.ratios[i], this.notes[i]];
             }
         }
+        this.hasClosingOctave = this.ratios.length > this.pitchNumber;
         this._visualizerView();
 
         widgetWindow.addButton("add2.svg", ICONSIZE, _("Create new temperament")).onclick =

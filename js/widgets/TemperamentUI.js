@@ -226,6 +226,7 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
     const frequency = tw.frequencies[0];
     tw.frequencies = tw.computeFrequencies(tw.ratios, frequency, pitchNumber);
     tw.pitchNumber = pitchNumber;
+    tw.hasClosingOctave = tw.ratios.length > pitchNumber;
     tw.typeOfEdit = editType;
     if (editDivisions !== undefined) {
         tw.divisions = editDivisions;
@@ -256,16 +257,16 @@ const _buildCompareRatios = ratios => {
 };
 
 /**
- * Returns the wheel pitch count for a ratios array, excluding a trailing
- * octave entry (last ratio equal to the power base) when present.
- * @param {number[]} ratios - Array of numeric ratio values.
- * @param {number} powerBase - Base of the octave ratio space (e.g. 2).
+ * Counts pitches in the current tuning or an editable copy of its ratios.
+ * @param {TemperamentWidget} tw - Widget that owns the tuning.
+ * @param {number[]} ratios - Ratios including any closing octave.
  * @returns {number} Pitch count excluding the trailing octave.
  */
-const _pitchCountExcludingOctave = (ratios, powerBase) => {
+const _pitchCountExcludingOctave = (tw, ratios) => {
+    // A generated pitch can round to powerBase. Only infer the octave for unmarked arrays.
     const n = ratios.length;
-    // The closing octave is stored exactly. Nearby ratios can be distinct pitches.
-    return n > 1 && ratios[n - 1] === powerBase ? n - 1 : n;
+    const hasClosingOctave = tw.hasClosingOctave ?? (n > 1 && ratios[n - 1] === tw.powerBase);
+    return hasClosingOctave ? n - 1 : n;
 };
 
 // ---------------------------------------------------------------------------
@@ -546,12 +547,12 @@ const TemperamentUI = {
                     tw.tempRatios1 = tw.tempRatios.slice();
                     // tempRatios1 carries a trailing octave entry; the wheel
                     // pitch count excludes it.
-                    const pn = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
+                    const pn = _pitchCountExcludingOctave(tw, tw.tempRatios1);
                     TemperamentUI.createOuterWheel(tw, tw.tempRatios1, pn);
                 };
                 docById("close").onclick = function () {
                     tw.tempRatios = tw.tempRatios1.slice();
-                    const pn = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+                    const pn = _pitchCountExcludingOctave(tw, tw.tempRatios);
                     TemperamentUI.createInnerWheel(tw, tw.tempRatios, pn);
                     docById("noteInfo1").remove();
                 };
@@ -584,7 +585,7 @@ const TemperamentUI = {
                 break;
             }
         }
-        const pitchNumber = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+        const pitchNumber = _pitchCountExcludingOctave(tw, tw.tempRatios);
         tw._logo.resetSynth(0);
         tw._logo.synth.trigger(
             0,
@@ -792,7 +793,7 @@ const TemperamentUI = {
             const pitchNumber =
                 rangeSize === 0
                     ? numDivs
-                    : _pitchCountExcludingOctave(tw.ratios, tw.powerBase) - rangeSize + numDivs;
+                    : _pitchCountExcludingOctave(tw, tw.ratios) - rangeSize + numDivs;
             if (tw.overDivisionCap(tw.activity, pitchNumber)) return;
             tw.tempRatios = tw.ratios.slice();
             if (rangeSize === 0) {
