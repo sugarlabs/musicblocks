@@ -2703,6 +2703,34 @@ class PhraseMaker {
     }
 
     /**
+     * The frequency a pitch or Hertz row plays at, in the current temperament. D♯ and E♭, the
+     * same pitch in 12 EDO, are two different ones in 19 or 31 EDO and in meantone.
+     * @param {number} i - The row index.
+     * @returns {number} The frequency in Hertz.
+     */
+    _rowFrequency(i) {
+        if (PhraseMakerUtils.MATRIXSYNTHS.includes(this.rowLabels[i])) {
+            return Number(this.rowArgs[i]);
+        }
+
+        const synth = this.activity.logo.synth;
+        const keySignature = this.activity.turtles.ithTurtle(0).singer.keySignature;
+        if (!this._deps.isCustomTemperament(synth.inTemperament)) {
+            return this._deps.noteToFrequency(
+                this._noteStored[i],
+                keySignature,
+                synth.inTemperament
+            );
+        }
+
+        const hertz = synth.getCustomFrequency(this._noteStored[i], synth.inTemperament);
+        // A name the custom temperament doesn't have is placed where 12 EDO puts it.
+        return Number.isFinite(hertz)
+            ? hertz
+            : this._deps.noteToFrequency(this._noteStored[i], keySignature);
+    }
+
+    /**
      * Sorts the row labels based on frequency and updates internal data structures accordingly.
      */
     _sort() {
@@ -2748,10 +2776,7 @@ class PhraseMaker {
             }
 
             // We want to sort based on frequency, so we convert all notes to frequency.
-            const frequencyKey = this._deps.noteToFrequency(
-                this.rowLabels[i] + this.rowArgs[i],
-                this.activity.turtles.ithTurtle(0).singer.keySignature
-            );
+            const frequencyKey = this._rowFrequency(i);
             if (!uniqueFrequencies.has(frequencyKey)) {
                 sortableList.push([
                     frequencyKey,
