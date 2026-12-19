@@ -878,8 +878,12 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
+                            const metronomeStart = (this._metronomeStart = {});
                             this.activity.logo.synth.loadSynth(0, "cow bell").then(() => {
-                                if (!this.metronomeON) return;
+                                // Stopped, or stopped and started again, while the cow bell loaded.
+                                if (!this.metronomeON || this._metronomeStart !== metronomeStart) {
+                                    return;
+                                }
                                 this.loopTick = this.activity.logo.synth.loop(
                                     0,
                                     "cow bell",
@@ -889,6 +893,10 @@ function MusicKeyboard(activity) {
                                     this.bpm || 90,
                                     0.07
                                 );
+                                // The cow bell did not load, so there is nothing to tick.
+                                if (!this.loopTick) {
+                                    this.stopMetronome();
+                                }
                             });
                         }
                     } else {

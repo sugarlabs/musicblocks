@@ -3676,6 +3676,7 @@ function Synth() {
      * @returns {void}
      */
     this.disposeOwnedInstruments = () => {
+        this._instrumentEpoch++;
         for (const [key, ownedNode] of ownedInstruments.entries()) {
             const sep = key.indexOf("\0");
             const turtle = key.slice(0, sep);

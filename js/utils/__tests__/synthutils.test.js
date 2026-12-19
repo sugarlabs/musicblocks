@@ -914,6 +914,18 @@ describe("Utility Functions (logic-only)", () => {
             expect(instruments.staleTurtle[sourceName]).toBeUndefined();
         });
 
+        test("should not create an instrument for a widget closed while its sample decoded", async () => {
+            const sourceName = "closedWidgetVoice";
+            Synth.samples.voice[sourceName] = "data:audio/ogg;base64,Q2xvc2Vk";
+            instruments.closedWidgetTurtle = {};
+
+            const loading = loadSynth("closedWidgetTurtle", sourceName);
+            Synth.disposeOwnedInstruments();
+            await loading;
+
+            expect(instruments.closedWidgetTurtle[sourceName]).toBeUndefined();
+        });
+
         test("should still create the synth from the raw sample when decoding fails", async () => {
             const sourceName = "undecodableVoice";
             const data = "data:audio/ogg;base64,QmFk";

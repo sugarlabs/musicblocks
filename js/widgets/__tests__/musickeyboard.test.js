@@ -2789,6 +2789,77 @@ describe("MusicKeyboard widget timer lifecycle", () => {
         expect(secondCallback).not.toHaveBeenCalled();
         expect(keyboard._timerManager.activeIntervalCount).toBe(0);
     });
+
+    describe("metronome start while the cow bell loads", () => {
+        let originalPlatformColor, buttons, synth, loads;
+
+        beforeEach(() => {
+            originalPlatformColor = global.platformColor;
+            global.platformColor = { orange: "orange" };
+            buttons = {};
+            loads = [];
+            synth = {
+                start: jest.fn(),
+                loadSynth: jest.fn(
+                    () =>
+                        new Promise(resolve => {
+                            loads.push(resolve);
+                        })
+                ),
+                loop: jest.fn(() => ({ stop: jest.fn() }))
+            };
+        });
+
+        afterEach(() => {
+            global.platformColor = originalPlatformColor;
+        });
+
+        const makeKeyboard = () => {
+            const keyboard = new MusicKeyboard({ logo: { synth } });
+            keyboard.widgetWindow = {
+                addButton: jest.fn((icon, size, label) => {
+                    buttons[label] = {
+                        style: { removeProperty: jest.fn() },
+                        setAttribute: jest.fn()
+                    };
+                    return buttons[label];
+                }),
+                getWidgetBody: () => document.createElement("div")
+            };
+            keyboard._createToolbarButtons();
+            return keyboard;
+        };
+
+        test("does not start a loop for a start that was stopped while the cow bell loaded", async () => {
+            makeKeyboard();
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+            buttons.Metronome.onclick();
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            loads[0]();
+            await Promise.resolve();
+            expect(synth.loop).not.toHaveBeenCalled();
+
+            loads[1]();
+            await Promise.resolve();
+            expect(synth.loop).toHaveBeenCalledTimes(1);
+        });
+
+        test("turns the metronome off when the cow bell loop cannot be made", async () => {
+            const keyboard = makeKeyboard();
+            synth.loop.mockReturnValue(null);
+            buttons.Metronome.onclick();
+            jest.advanceTimersByTime(3000);
+
+            loads[0]();
+            await Promise.resolve();
+
+            expect(keyboard.metronomeON).toBe(false);
+            expect(buttons.Metronome.style.removeProperty).toHaveBeenCalledWith("background");
+        });
+    });
 });
 
 describe("MusicKeyboard note duration rounding and key handlers", () => {
