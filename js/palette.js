@@ -1182,11 +1182,14 @@ class Palettes {
 
     getPluginMacroExpansion(blkname, x, y) {
         const obj = this.pluginMacros[blkname];
-        // eslint-disable-next-line eqeqeq
-        if (obj != null) {
-            obj[0][2] = x;
-            obj[0][3] = y;
+        // A macro is a non-empty block list; reject anything else (undefined,
+        // null, 0, ...) so the caller never loads invalid data.
+        if (!Array.isArray(obj) || !Array.isArray(obj[0])) {
+            return null;
         }
+
+        obj[0][2] = x;
+        obj[0][3] = y;
 
         return obj;
     }
@@ -1385,8 +1388,7 @@ class Palettes {
     }
 
     updatePalettes(showPalette) {
-        // eslint-disable-next-line eqeqeq
-        if (showPalette != null) {
+        if (showPalette !== null && showPalette !== undefined) {
             // Show the action palette after adding/deleting new
             // nameddo blocks.
             if (showPalette in this.dict) {
@@ -1736,8 +1738,8 @@ class PaletteModel {
                 "nameddoArg",
                 "namedcalcArg"
             ].indexOf(protoBlock.name) !== -1 &&
-            // eslint-disable-next-line eqeqeq
-            label != null
+            label !== null &&
+            label !== undefined
         ) {
             if (getTextWidth(label, "bold 20pt Sans") > TEXTWIDTH) {
                 label = label.slice(0, STRINGLEN) + "...";

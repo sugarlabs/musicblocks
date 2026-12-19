@@ -160,8 +160,10 @@ class Turtle {
      * (if they have not been already changed).
      */
     stopBlink() {
-        // eslint-disable-next-line eqeqeq
-        if (this._blinkTimeout != null || !this._blinkFinished) {
+        if (
+            (this._blinkTimeout !== null && this._blinkTimeout !== undefined) ||
+            !this._blinkFinished
+        ) {
             const timerManager =
                 this.activity && this.activity.logo ? this.activity.logo._timerManager : null;
             if (timerManager && typeof timerManager.clearTimeout === "function") {
@@ -634,11 +636,9 @@ Turtle.TurtleModel = class {
 
         const startBlock = this._startBlock;
         // Use the name on the label of the start block
-        // eslint-disable-next-line eqeqeq
-        if (startBlock != null) {
+        if (startBlock !== null && startBlock !== undefined) {
             startBlock.overrideName = this._name;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock.collapseText != null) {
+            if (startBlock.collapseText !== null && startBlock.collapseText !== undefined) {
                 startBlock.collapseText.text = this._name;
             }
             startBlock.regenerateArtwork(false);
@@ -872,10 +872,8 @@ Turtle.TurtleView = class {
             this.container.hitArea = hitArea;
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 this._decorationBitmap = new createjs.Bitmap(myImage);
@@ -1068,10 +1066,8 @@ Turtle.TurtleView = class {
             this._createCache();
 
             const startBlock = this._startBlock;
-            // eslint-disable-next-line eqeqeq
-            if (useTurtleArtwork && startBlock != null) {
-                // eslint-disable-next-line eqeqeq
-                if (this._decorationBitmap != null) {
+            if (useTurtleArtwork && startBlock !== null && startBlock !== undefined) {
+                if (this._decorationBitmap !== null && this._decorationBitmap !== undefined) {
                     startBlock.container.removeChild(this._decorationBitmap);
                 }
                 startBlock.updateCache();

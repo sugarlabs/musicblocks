@@ -2927,8 +2927,7 @@ function Synth() {
                 instruments[turtle][instrumentName].stop();
                 break;
             default:
-                // eslint-disable-next-line eqeqeq -- loose on purpose, catches null and undefined
-                if (note == undefined) {
+                if (note === null || note === undefined) {
                     instruments[turtle][instrumentName].triggerRelease();
                 } else {
                     instruments[turtle][instrumentName].triggerRelease(note);
@@ -2944,8 +2943,7 @@ function Synth() {
         const flag = instrumentsSource[instrumentName][0];
         const now = Tone.now();
         const loopA = new Tone.Loop(time => {
-            // eslint-disable-next-line eqeqeq -- flag comes from instrumentsSource and may be "1"
-            if (flag == 1) {
+            if (Number(flag) === 1) {
                 this.setVolume(turtle, instrumentName, velocity * 100);
                 instruments[turtle][instrumentName].start();
             } else synthA.triggerAttackRelease(note, duration, now + time, velocity);
