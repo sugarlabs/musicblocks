@@ -926,7 +926,9 @@ class Blocks {
                     topDockType.endsWith("out") &&
                     !["out", "caseout", "vspaceout"].includes(topDockType);
                 const hasFlowBelow =
-                    lastIdx > 0 && !isReporter && blkObj.docks?.[lastIdx]?.[2] === "in";
+                    lastIdx > 0 &&
+                    !isReporter &&
+                    ["in", "vspacein", "casein"].includes(blkObj.docks?.[lastIdx]?.[2]);
                 let lastConnection = hasFlowBelow ? last(blkObj.connections) : null;
 
                 if (firstConnection !== null) {
