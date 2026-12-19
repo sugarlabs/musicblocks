@@ -1097,7 +1097,7 @@ class JSEditor {
             await this._whenIdle();
             const replaced = [...this._codeStacks.keys()].filter(blk => this._isLiveRoot(blk));
             JSGenerate.run();
-            if (replaced.some(blk => JSGenerate.stackASTs.get(blk) !== this._codeStacks.get(blk))) {
+            if (replaced.some(blk => this._snapshot(blk) !== this._codeStacks.get(blk))) {
                 throw new Error(
                     _(
                         "The blocks changed after this code was made. Press Reset Code to make it again."
@@ -1144,9 +1144,16 @@ class JSEditor {
                 }
                 throw error;
             }
+            // A stack edited while other loads finish no longer matches the code.
+            const fresh = loaded.map(blk => this._blocksOf(blk));
             await this._whenIdle();
             JSGenerate.run();
-            this._codeStacks = new Map(loaded.map(blk => [blk, JSGenerate.stackASTs.get(blk)]));
+            this._codeStacks = new Map(
+                loaded.map((blk, i) => [
+                    blk,
+                    this._blocksOf(blk) === fresh[i] ? this._snapshot(blk) : null
+                ])
+            );
         } catch (e) {
             JSEditor.logConsole(
                 "message" in e ? e.message : e.prefix + this._code.substring(e.start, e.end),
@@ -1268,6 +1275,34 @@ class JSEditor {
     _isLiveRoot(blk) {
         const block = this.activity.blocks.blockList[blk];
         return Boolean(block) && !block.trash && (block.connections[0] ?? null) === null;
+    }
+
+    /**
+     * What a stack stands for in the code: what it exports as, or its blocks if it is a loose
+     * stack, which does not export alone.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _snapshot(blk) {
+        return JSGenerate.stackASTs.get(blk) ?? this._blocksOf(blk);
+    }
+
+    /**
+     * The blocks of a stack with their values and connections.
+     *
+     * @param {Number} blk - Block index in blocks.blockList
+     * @returns {String}
+     */
+    _blocksOf(blk) {
+        const { blocks } = this.activity;
+        blocks.findDragGroup(blk);
+        return JSON.stringify(
+            blocks.dragGroup.map(i => {
+                const { name, value, connections } = blocks.blockList[i];
+                return [name, value, connections];
+            })
+        );
     }
 
     /**

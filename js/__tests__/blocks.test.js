@@ -7569,6 +7569,27 @@ describe("Blocks Foundation", () => {
             }
         });
 
+        it("should trash a block a failed load left without connections", () => {
+            const blocksInstance = new Blocks({
+                palettes: { dict: {} },
+                refreshCanvas: jest.fn(),
+                trashcan: { stopHighlightAnimation: jest.fn() }
+            });
+            const mockBlock = {
+                blockIndex: 1,
+                connections: [],
+                container: { uncache: jest.fn() },
+                protoblock: { style: "normal", parameter: false, staticLabels: ["print"] },
+                hide: jest.fn()
+            };
+            blocksInstance.blockList[1] = mockBlock;
+            blocksInstance.captureStackPreview = jest.fn().mockReturnValue(null);
+
+            expect(blocksInstance.dockOf(mockBlock)).toEqual({ parent: null, slot: null });
+            expect(() => blocksInstance.sendStackToTrash(mockBlock, false)).not.toThrow();
+            expect(mockBlock.trash).toBe(true);
+        });
+
         it("should click #hideContents when it exists in DOM", () => {
             const mockActivity = {
                 palettes: { dict: {} },

@@ -279,7 +279,10 @@ describe("JSGenerate Class", () => {
         ASTUtils.getMethodAST.mockImplementation(name => ({
             type: "VariableDeclaration",
             declarations: [
-                { id: { type: "Identifier", name: RealASTUtils._getActionIdentifier(name) } }
+                {
+                    id: { type: "Identifier", name: RealASTUtils._getActionIdentifier(name) },
+                    init: { type: "ArrowFunctionExpression" }
+                }
             ]
         }));
         astring.generate.mockReturnValue("code");
@@ -299,6 +302,60 @@ describe("JSGenerate Class", () => {
         ASTUtils.setActionNames.mockReset();
         ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
         ASTUtils.getMethodAST.mockReset();
+    });
+
+    describe("box reads named like an action", () => {
+        const RealASTUtils = jest.requireActual("../ASTutils");
+        const snapshot = (actionNames, box) => {
+            ASTUtils.getMouseAST.mockReturnValueOnce({
+                type: "CallExpression",
+                callee: {
+                    type: "MemberExpression",
+                    property: { type: "Identifier", name: "print" }
+                },
+                arguments: [{ type: "Identifier", name: box }]
+            });
+            JSGenerate.actionBlocks = actionNames.map((name, i) => i);
+            JSGenerate.actionTrees = actionNames.map(() => []);
+            JSGenerate.actionNames = actionNames;
+            JSGenerate.generateCode();
+            return JSGenerate.stackASTs.get(12);
+        };
+
+        beforeEach(() => {
+            ASTUtils.setActionNames.mockImplementation(RealASTUtils.setActionNames);
+            ASTUtils._getActionIdentifier.mockImplementation(RealASTUtils._getActionIdentifier);
+            ASTUtils.getMethodAST.mockReturnValue({ type: "Method" });
+            astring.generate.mockReturnValue("code");
+            JSGenerate.startBlocks = [12];
+            JSGenerate.startTrees = [[]];
+        });
+
+        afterEach(() => {
+            ASTUtils.setActionNames.mockReset();
+            ASTUtils._getActionIdentifier.mockImplementation(name => name.replace(/ /g, "_"));
+            ASTUtils.getBoxNames.mockImplementation(() => []);
+            ASTUtils.getMethodAST.mockReset();
+            ASTUtils.getMouseAST.mockReset();
+        });
+
+        test("should snapshot a box read apart from the action that shares its name", () => {
+            ASTUtils.getBoxNames.mockImplementation(() => ["foo"]);
+
+            const shared = snapshot(["foo"], "foo_2");
+            const own = snapshot(["foo"], "foo");
+
+            expect(RealASTUtils._getActionIdentifier("foo")).toBe("foo_2");
+            expect(own).not.toBe(shared);
+        });
+
+        test("should snapshot a box read the same when an action takes its name", () => {
+            const before = snapshot([], "chorus_2");
+            const after = snapshot(["chorus 2"], "chorus_2");
+
+            expect(RealASTUtils._getActionIdentifier("chorus 2")).toBe("chorus_2");
+            expect(after).toBe(before);
+        });
     });
 
     test("should keep a stack that runs a left out action on each note as blocks", () => {

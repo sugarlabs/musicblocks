@@ -8591,7 +8591,7 @@ class Blocks {
          * @returns {{parent: number|null, slot: number|null}}
          */
         this.dockOf = myBlock => {
-            const parent = myBlock.connections[0];
+            const parent = myBlock.connections[0] ?? null;
             return {
                 parent,
                 slot:
@@ -8913,7 +8913,7 @@ class Blocks {
             this.trimTrashHistory();
 
             /** Disconnect block. */
-            const parentBlock = myBlock.connections[0];
+            const parentBlock = myBlock.connections[0] ?? null;
             if (parentBlock !== null) {
                 for (const c of Object.keys(this.blockList[parentBlock].connections)) {
                     if (this.blockList[parentBlock].connections[c] === thisBlock) {

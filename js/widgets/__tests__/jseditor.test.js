@@ -194,7 +194,13 @@ function createMockActivity() {
             dragGroup: [],
             isLoading: jest.fn(() => false),
             findDragGroup: jest.fn(function (blk) {
-                this.dragGroup = [blk];
+                const below = b => [
+                    b,
+                    ...(this.blockList[b]?.connections.slice(1) ?? [])
+                        .filter(c => c !== null)
+                        .flatMap(below)
+                ];
+                this.dragGroup = below(blk);
             }),
             trashStacks: [],
             sendStackToTrash: jest.fn(function (block) {
@@ -1309,6 +1315,54 @@ describe("JSEditor", () => {
 
                 expect(evicted).toEqual([]);
                 expect(blocks.trashStacks).toEqual([50, 51, 0, 1]);
+            });
+
+            test("_codeToBlocks keeps a loose stack with a value changed after it was made", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                const blockList = [
+                    [0, "storein2", 0, 0, [null, 1, null]],
+                    [1, "number", 0, 0, [0]]
+                ];
+                const converting = convert(editor, blockList);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("storein2", [null, 1, null]), {
+                        ...stack("number", [0]),
+                        value: 1
+                    });
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 0 });
+                    return 7;
+                });
+                await converting;
+                expect(keys(editor._codeStacks)).toEqual([0]);
+                blocks.blockList[1].value = 2;
+
+                await expect(convert(editor, blockList)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
+            });
+
+            test("_codeToBlocks keeps a stack edited while a queued load finishes", async () => {
+                const editor = createEditor();
+                const { blocks } = editor.activity;
+                let loading = false;
+                blocks.isLoading.mockImplementation(() => loading);
+                const converting = convert(editor);
+                blocks.loadNewBlocks.mockImplementation(function () {
+                    place(this, stack("start", [null, 1]), { ...stack("number", [0]), value: 1 });
+                    global.pubsub.emit("finishedLoading", { token: 7, firstBlock: 0 });
+                    loading = true;
+                    return 7;
+                });
+                await settled();
+                blocks.blockList[1].value = 2;
+                loading = false;
+                global.pubsub.emit("finishedLoading", { token: 9 });
+                await converting;
+
+                await expect(convert(editor)).rejects.toThrow("The blocks changed");
+
+                expect(blocks.sendStackToTrash).not.toHaveBeenCalled();
             });
 
             test("_codeToBlocks rolls back a block its failed load left half made", async () => {

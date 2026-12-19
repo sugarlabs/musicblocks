@@ -408,10 +408,15 @@ class JSGenerate {
             JSGenerate.AST["body"].splice(0, 0, ...stacks.map(({ ast }) => ast));
             JSGenerate.convertedStacks = stacks.map(({ blk }) => blk);
             // An action's identifier hangs on every other action name, so keep its name instead.
-            const named = (key, node) =>
-                node?.type === "Identifier" && JSGenerate.actionIdentifiers.has(node.name)
+            // Boxes may share an action's identifier, so only definitions and calls are named.
+            function named(key, node) {
+                const action =
+                    (key === "callee" && this.type === "CallExpression") ||
+                    (key === "id" && this.init?.type === "ArrowFunctionExpression");
+                return action && JSGenerate.actionIdentifiers.has(node.name)
                     ? { ...node, name: JSGenerate.actionIdentifiers.get(node.name) }
                     : node;
+            }
             JSGenerate.stackASTs = new Map(
                 stacks.map(({ blk, ast }) => [blk, JSON.stringify(ast, named)])
             );
