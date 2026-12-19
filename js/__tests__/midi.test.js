@@ -850,6 +850,28 @@ describe("transcribeMidi", () => {
                 })
         );
 
+        it("keeps a preceding note and a tempo-split tie on the same clock", async () => {
+            const blocks = await importFile(
+                [],
+                [
+                    { midi: 60, ticks: 0, durationTicks: 288 },
+                    { midi: 62, ticks: 288, durationTicks: 1152 },
+                    { midi: 64, ticks: 1440, durationTicks: 480 }
+                ],
+                {
+                    tempos: [
+                        { ticks: 0, bpm: 120 },
+                        { ticks: 480, bpm: 60 }
+                    ]
+                }
+            );
+            expect(readPlayback(blocks).map(({ start, end }) => [start, end])).toEqual([
+                [0, 0.3],
+                [0.3, 2.5],
+                [2.5, 3.5]
+            ]);
+        });
+
         it("preserves long fragments and the following attack across a tempo change", async () => {
             const blocks = await importFile(
                 [],

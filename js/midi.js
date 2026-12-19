@@ -877,7 +877,10 @@ class MidiTranscriber {
             if (truncated) this.atNoteLimit(this.maxNoteBlocks + 1);
             return;
         }
-        preserveDuration = preserveDuration || this.meterSegments.length > 1;
+        preserveDuration =
+            preserveDuration ||
+            this.meterSegments.length > 1 ||
+            sched.some(fragment => fragment.tieStart);
         let k = 0;
 
         this.noteblockCount = 0;
