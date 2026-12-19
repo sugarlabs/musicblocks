@@ -194,6 +194,10 @@ describe("SamplerPitch", () => {
         expect(widget.octaveCenter).toBe(5);
         widget._useOctave(3);
         expect(widget.octaveCenter).toBe(3);
+        widget._useOctave("3.9");
+        expect(widget.octaveCenter).toBe(3);
+        widget._useOctave("-1.9");
+        expect(widget.octaveCenter).toBe(-1);
     });
 
     test("_parseSamplePitch guards non-string/unknown pitch and invalid octave", () => {
