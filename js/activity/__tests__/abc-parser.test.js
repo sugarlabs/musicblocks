@@ -176,6 +176,31 @@ describe("Pickup", () => {
         expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
     });
 
+    test("counts a spacer as no time", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:3/4\nL:1/4\nK:C\ny G | C C D |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 4]]);
+    });
+
+    test("ends a triplet that runs on to the next line after its three notes", async () => {
+        const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\n(3C\nDE F | G4 |")[0];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
+    test("counts a tuplet that comes without a ratio at its written length", async () => {
+        const tune = makeTune();
+        tune.lines[0].staff[0].voices = [
+            [
+                makeNote("C", 0, 0.25, { startTriplet: 3 }),
+                makeNote("D", 1),
+                makeNote("E", 2, 0.25, { endTriplet: true }),
+                makeBar(),
+                makeNote("F", 3, 1),
+                makeBar()
+            ]
+        ];
+        expect(pickupsOf(await parseAndCapture(tune))).toEqual([[3, 4]]);
+    });
+
     test("does not count an inline tempo as time", async () => {
         const tune = ABCJS.parseOnly("X:1\nM:4/4\nL:1/4\nK:C\nC [Q:1/4=60] D | E F G A |")[0];
         expect(pickupsOf(await parseAndCapture(tune))).toEqual([[1, 2]]);
@@ -183,7 +208,8 @@ describe("Pickup", () => {
 
     test.each([
         ["a full first bar", "|: [M:2/4] C D | E F :|", []],
-        ["a pickup", "[M:3/4] G | c c d | e3 |", [[1, 4]]]
+        ["a pickup", "[M:3/4] G | c c d | e3 |", [[1, 4]]],
+        ["a full first bar on the next line", "|:\nM:2/4\nC D | E F :|", []]
     ])("measures %s against a meter set before the first note", async (_name, body, pickups) => {
         const tune = ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${body}`)[0];
         expect(pickupsOf(await parseAndCapture(tune))).toEqual(pickups);
@@ -219,7 +245,7 @@ describe("Pickup", () => {
         ["no bar line", "M:4/4\nL:1/4\nK:C\nC D E F G"],
         ["a single note", "M:4/4\nL:1/4\nK:C\nC"],
         ["one short bar and nothing after it", "M:6/8\nL:1/8\nK:C\nCDE|"],
-        ["a spacer filling the first bar", "M:2/4\nL:1/4\nK:C\ny C D | E F |"]
+        ["a spacer before a full first bar", "M:2/4\nL:1/4\nK:C\ny C D | E F |"]
     ])("adds no pickup for %s", async (_name, body) => {
         const blocks = await parseAndCapture(ABCJS.parseOnly(`X:1\n${body}`)[0]);
         expect(blocksOfType(blocks, "pickup")).toHaveLength(0);
