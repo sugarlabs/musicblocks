@@ -650,17 +650,20 @@ describe("RhythmRulerEditing", () => {
             expect(widget.Rulers[0][1]).toHaveLength(0);
         });
 
-        test("splits a rest cell when subdivision stays within 256", () => {
+        test.each([
+            [2, -8],
+            [64, -256]
+        ])("splits a rest cell by %i into rests of value %i", (subdivision, noteValue) => {
             const { widget, cell, row } = makeDissectWidget();
             widget.Rulers[0][0] = [-4];
 
-            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, 2, true);
+            RhythmRulerEditing.prototype.__dissectByNumber.call(widget, cell, subdivision, true);
 
             expect(widget.activity.errorMsg).not.toHaveBeenCalled();
-            expect(row.cells).toHaveLength(2);
-            expect(widget.Rulers[0][0]).toEqual([-8, -8]);
+            expect(row.cells).toHaveLength(subdivision);
+            expect(widget.Rulers[0][0]).toEqual(Array(subdivision).fill(noteValue));
             expect(widget._undoList).toEqual([["dissect", 0]]);
-            expect(widget.Rulers[0][1]).toEqual([[0, 2]]);
+            expect(widget.Rulers[0][1]).toEqual([[0, subdivision]]);
         });
 
         test("preserves legacy rest splits over 256 during history replay", () => {
