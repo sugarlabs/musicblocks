@@ -915,21 +915,16 @@ class Blocks {
                 this.findNestedClampBlocks(blk, clampList);
 
                 /**
-                 * Only a flow dock holds a block below this one. A reporter has
-                 * an output dock first, and its last connection is an argument or
-                 * an enclosed flow (e.g., notecounter), never a block below it.
+                 * A reporter (output dock first) has no block below it: its last
+                 * connection is its parent, an argument or an enclosed flow.
                  */
-                const lastIdx = blkObj.connections.length - 1;
                 const topDockType = blkObj.docks?.[0]?.[2];
                 const isReporter =
                     typeof topDockType === "string" &&
                     topDockType.endsWith("out") &&
                     !["out", "caseout", "vspaceout"].includes(topDockType);
-                const hasFlowBelow =
-                    lastIdx > 0 &&
-                    !isReporter &&
-                    ["in", "vspacein", "casein"].includes(blkObj.docks?.[lastIdx]?.[2]);
-                let lastConnection = hasFlowBelow ? last(blkObj.connections) : null;
+                let lastConnection =
+                    blkObj.connections.length > 1 && !isReporter ? last(blkObj.connections) : null;
 
                 if (firstConnection !== null) {
                     connectionIdx = this.blockList[firstConnection].connections.indexOf(blk);
