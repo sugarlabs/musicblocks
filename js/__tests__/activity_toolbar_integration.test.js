@@ -985,6 +985,41 @@ describe("Activity Toolbar Integration", () => {
             expect(activity.blocks.trimTrashHistory).toHaveBeenCalledTimes(1);
         });
 
+        test("sendAllToTrash keeps the trash but drops the undo and redo history", () => {
+            activity.palettes = { dict: {} };
+            const live = {
+                connections: [null],
+                name: "pitch",
+                trash: false,
+                hide: jest.fn(),
+                container: { uncache: jest.fn() }
+            };
+            activity.blocks = {
+                palettes: activity.palettes,
+                blockList: [{ connections: [null], name: "action", trash: true }, live],
+                _beginDeferCheckBounds: jest.fn(),
+                _endDeferCheckBounds: jest.fn(),
+                captureStackPreview: jest.fn(),
+                trimTrashHistory: jest.fn(),
+                trashPreviews: {},
+                trashStacks: ["0"],
+                actionHistory: [{ type: "trash", blockId: 0, from: { parent: null, slot: null } }],
+                redoActionHistory: [{ type: "move", blockId: 1 }],
+                moveBlockRelative: jest.fn(),
+                blockArt: {},
+                blockCollapseArt: {}
+            };
+            activity.blocksContainer = { x: 0, y: 0 };
+            activity.refreshCanvas = jest.fn();
+            activity.stage = { dispatchEvent: jest.fn() };
+
+            activity.sendAllToTrash(false, true, false);
+
+            expect(activity.blocks.trashStacks).toEqual(["0", "1"]);
+            expect(activity.blocks.actionHistory).toEqual([]);
+            expect(activity.blocks.redoActionHistory).toEqual([]);
+        });
+
         test("clearCache skips empty and trashed slots in blockList", () => {
             const makeBlock = trash => ({
                 trash,
