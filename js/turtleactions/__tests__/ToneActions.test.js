@@ -529,6 +529,62 @@ describe("setupToneActions", () => {
 
                 expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
             });
+
+            it("restores outside-clamp baseline when default-voice volume was pushed inside a decrescendo", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.doCrescendo("decrescendo", 50, 0, 30);
+                // Simulate a note stepping default-voice to 0, then an explicit setSynthVolume(30) inside the clamp.
+                targetTurtle.singer.synthVolume["default-voice"][1] = 0;
+                targetTurtle.singer.synthVolume["default-voice"].push(30);
+
+                Singer.ToneActions.setTimbre("piano", 0, 31);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 30]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    30
+                );
+
+                listenerCallbacks["_settimbre_0_31"]();
+                listenerCallbacks["_crescendo_0_30"]();
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    50
+                );
+            });
+
+            it("restores each clamp baseline across nested volume blocks with intermediate default-voice pushes", () => {
+                const synthName = global.VOICENAMES.Piano[1];
+                Singer.VolumeActions.setRelativeVolume(-50, 0, 32);
+                // Explicit setSynthVolume(80) pushed inside setRelativeVolume before starting decrescendo.
+                targetTurtle.singer.synthVolume["default-voice"].push(80);
+                Singer.VolumeActions.doCrescendo("decrescendo", 10, 0, 33);
+                // Simulate one note advancing the inner decrescendo from 80 to 70.
+                targetTurtle.singer.synthVolume["default-voice"][3] = 70;
+
+                Singer.ToneActions.setTimbre("piano", 0, 34);
+
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80, 70]);
+                expect(global.Singer.setSynthVolume).toHaveBeenLastCalledWith(
+                    activity.logo,
+                    0,
+                    synthName,
+                    70
+                );
+
+                listenerCallbacks["_settimbre_0_34"]();
+                listenerCallbacks["_crescendo_0_33"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50, 80]);
+
+                listenerCallbacks["_articulation_0_32"]();
+                expect(targetTurtle.singer.synthVolume[synthName]).toEqual([50]);
+            });
         });
     });
 

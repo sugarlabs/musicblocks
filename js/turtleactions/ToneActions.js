@@ -132,20 +132,47 @@ function setupToneActions(activity) {
                 activity.logo.synth.loadSynth(turtle, synth);
 
                 if (tur.singer.synthVolume[synth] === undefined) {
-                    // Use initSynthVolume so enclosing volume/crescendo clamps
-                    // track this synth and restore its unclamped baseline on exit.
+                    // Use explicit clamp.defaultLevelIndex markers recorded by
+                    // VolumeActions so untagged setSynthVolume pushes inside or
+                    // before clamps never corrupt the restored baseline.
                     const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
-                    const clampCount = Array.isArray(tur.singer.volumeClamps)
-                        ? tur.singer.volumeClamps.length
-                        : 0;
-                    const hasDefaultStack =
-                        Array.isArray(defaultVolumes) && defaultVolumes.length > clampCount;
-                    const baseIndex = hasDefaultStack ? defaultVolumes.length - 1 - clampCount : -1;
-                    const baseVolume = hasDefaultStack ? defaultVolumes[baseIndex] : DEFAULTVOLUME;
-                    const clampVolumes =
-                        hasDefaultStack && clampCount > 0
-                            ? defaultVolumes.slice(baseIndex + 1)
-                            : undefined;
+                    const clamps = Array.isArray(tur.singer.volumeClamps)
+                        ? tur.singer.volumeClamps
+                        : [];
+                    let baseVolume;
+                    let clampVolumes;
+
+                    if (clamps.length === 0) {
+                        if (Array.isArray(defaultVolumes) && defaultVolumes.length > 0) {
+                            baseVolume = last(defaultVolumes);
+                        }
+                    } else if (
+                        Array.isArray(defaultVolumes) &&
+                        clamps.every((clamp, idx) => {
+                            const prevIdx =
+                                idx === 0
+                                    ? clamp.defaultLevelIndex - 1
+                                    : clamps[idx - 1].defaultLevelIndex;
+                            return (
+                                Number.isInteger(clamp.defaultLevelIndex) &&
+                                prevIdx >= 0 &&
+                                clamp.defaultLevelIndex > prevIdx &&
+                                clamp.defaultLevelIndex < defaultVolumes.length
+                            );
+                        })
+                    ) {
+                        baseVolume = defaultVolumes[clamps[0].defaultLevelIndex - 1];
+                        clampVolumes = clamps.map((_clamp, idx) =>
+                            idx + 1 < clamps.length
+                                ? defaultVolumes[clamps[idx + 1].defaultLevelIndex - 1]
+                                : last(defaultVolumes)
+                        );
+                    }
+
+                    if (baseVolume === undefined) {
+                        baseVolume = DEFAULTVOLUME;
+                    }
+
                     if (
                         typeof Singer.VolumeActions !== "undefined" &&
                         typeof Singer.VolumeActions.initSynthVolume === "function"

@@ -129,8 +129,13 @@ function setupVolumeActions(activity) {
             value = clampNumber(value, 0, 100);
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
+            const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+            const defaultLevelIndex =
+                Array.isArray(defaultVolumes) && defaultVolumes.length > 0
+                    ? defaultVolumes.length
+                    : undefined;
             // A crescendo starts each synth at its current volume: a change of 0%.
-            const clamp = { change: 0, synths: synthList };
+            const clamp = { change: 0, synths: synthList, defaultLevelIndex };
             tur.singer.volumeClamps.push(clamp);
 
             tur.singer.crescendoDelta.push(type === "crescendo" ? value : -value);
@@ -203,7 +208,12 @@ function setupVolumeActions(activity) {
             if (!Number.isFinite(volume)) return;
             const tur = activity.turtles.ithTurtle(turtle);
             const synthList = Object.keys(tur.singer.synthVolume);
-            const clamp = { change: volume, synths: synthList };
+            const defaultVolumes = tur.singer.synthVolume[DEFAULTVOICE];
+            const defaultLevelIndex =
+                Array.isArray(defaultVolumes) && defaultVolumes.length > 0
+                    ? defaultVolumes.length
+                    : undefined;
+            const clamp = { change: volume, synths: synthList, defaultLevelIndex };
             tur.singer.volumeClamps.push(clamp);
 
             for (const synth of synthList) {
