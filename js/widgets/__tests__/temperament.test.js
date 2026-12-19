@@ -2074,6 +2074,37 @@ describe("TemperamentWidget export tests", () => {
         ]);
     });
 
+    test("_exportScl keeps a 57th pitch distinct from the closing octave on import", () => {
+        const { parseSclFile } = require("../../utils/tuningformats");
+        widget.inTemperament = "custom";
+        widget.pitchNumber = 57;
+        widget.ratios = Array.from({ length: 56 }, (_, i) => Math.pow(2, i / 56));
+        widget.ratios.push(1.9999995, 2);
+        widget._logo = { synth: { startingPitch: "C4" } };
+        widget.activity = { errorMsg: jest.fn() };
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        const { pitches } = parseSclFile(download.mock.calls[0][0]);
+        expect(pitches).toHaveLength(57);
+        expect(pitches[55].ratio).toBeLessThan(pitches[56].ratio);
+        expect(pitches[55].ratio).toBeCloseTo(1.9999995, 9);
+    });
+
+    test("_exportScl refuses pitches that remain identical at higher precision", () => {
+        seedExportState();
+        widget.ratios[11] = widget.ratios[12];
+        const download = jest.spyOn(global, "downloadTextFile").mockImplementation(() => {});
+
+        widget._exportScl();
+
+        expect(download).not.toHaveBeenCalled();
+        expect(widget.activity.errorMsg).toHaveBeenCalledWith(
+            expect.stringContaining("strictly ascending")
+        );
+    });
+
     test("_exportScl writes absolute cents independent of the tuning period", () => {
         widget.inTemperament = "custom3";
         widget.pitchNumber = 2;

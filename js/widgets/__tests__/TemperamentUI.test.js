@@ -1075,6 +1075,11 @@ describe("TemperamentUI module", () => {
             mockTW.ratios = [1, 2];
             mockTW.frequencies = [440, 880];
             mockTW.pitchNumber = 2;
+            mockTW.inTemperament = "equal";
+            mockTW.typeOfEdit = "equal";
+            mockTW.checkTemperament.mockImplementation(() => {
+                mockTW.inTemperament = "custom";
+            });
             TemperamentUI.ratioEdit(mockTW);
             document.getElementById("ratioIn").value = "3";
             document.getElementById("ratioOut").value = "2";
@@ -1086,6 +1091,8 @@ describe("TemperamentUI module", () => {
             expect(mockTW.NEqTempHzs).toEqual(["440.00", "660.00"]);
             back.click();
 
+            expect(mockTW.inTemperament).toBe("equal");
+            expect(mockTW.typeOfEdit).toBe("equal");
             expect(document.getElementById("ratioIn")).not.toBeNull();
             expect(document.getElementById("preview").textContent).toBe("preview");
             expect(mockTW.NEqTempPitchNumber).toBeNull();
@@ -1113,6 +1120,37 @@ describe("TemperamentUI module", () => {
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
         });
+
+        test.each([
+            [1, 1, "440.00"],
+            [3, 2, "660.00"]
+        ])(
+            "Ratio %i:%i leaves the final Arbitrary interval editable",
+            (numerator, denominator, min) => {
+                mockTW.ratios = [1, 2];
+                mockTW.frequencies = [440, 880];
+                TemperamentUI.ratioEdit(mockTW);
+                document.getElementById("ratioIn").value = String(numerator);
+                document.getElementById("ratioOut").value = String(denominator);
+                document.getElementById("done_").click();
+                TemperamentUI.arbitraryEdit(mockTW);
+                const index = mockTW.pitchNumber - 1;
+                const event = {
+                    target: { parentNode: { id: "wheelnav-wheelDiv3-title-" + index } }
+                };
+                TemperamentUI.arbitraryEditSlider(
+                    mockTW,
+                    event,
+                    [],
+                    mockTW.ratios,
+                    mockTW.pitchNumber
+                );
+                const slider = document.getElementById("frequencySlider");
+                expect(slider.min).toBe(min);
+                expect(slider.max).toBe("880.00");
+                expect(Number.isFinite(mockTW.wheel.navAngle)).toBe(true);
+            }
+        );
 
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
             const spyRefresh = jest

@@ -469,7 +469,7 @@ const TemperamentUI = {
         );
         const angle1 = [];
 
-        tw.wheel.navAngle = 270 + (angle[1] - angle[0]) / 2;
+        tw.wheel.navAngle = pitchNumber > 1 ? 270 + (angle[1] - angle[0]) / 2 : 270;
         tw.wheel.initWheel(minutes);
         // Ticks sit between pitches (slice i spans pitch i..i+1); rotate the
         // helper's pitch i-1..i convention into place.
@@ -541,7 +541,9 @@ const TemperamentUI = {
                 slider.style.background = "white";
                 slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
-                slider.setAttribute("max", frequencies[i + 1]);
+                const upper =
+                    frequencies[i + 1] ?? ((ratios[i + 1] ?? tw.powerBase) * frequency).toFixed(2);
+                slider.setAttribute("max", upper);
                 slider.setAttribute("value", "30");
                 centerNode.appendChild(slider);
                 noteInfo1.appendChild(centerNode);
@@ -1012,13 +1014,13 @@ const TemperamentUI = {
             } else if (event.target.textContent === _("preview")) {
                 _mountPreviewWheel(tw, pitchNumber, addButtons, "100px");
 
-                const ratios = tw.tempRatios.slice();
-                tw.typeOfEdit = "nonequal";
+                // Only Done should change the temperament identity used by Save.
                 tw.NEqTempPitchNumber = pitchNumber;
-                const frequency1 = tw.frequencies[0];
-                tw.NEqTempHzs = tw.computeFrequencies(ratios, frequency1, tw.NEqTempPitchNumber);
-                const compareRatios = _buildCompareRatios(ratios);
-                tw.checkTemperament(compareRatios);
+                tw.NEqTempHzs = tw.computeFrequencies(
+                    tw.tempRatios,
+                    tw.frequencies[0],
+                    pitchNumber
+                );
 
                 docById("done_").onclick = function () {
                     _commitRatioEdit(tw, tw.tempRatios);
