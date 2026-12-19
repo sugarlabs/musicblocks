@@ -1400,6 +1400,12 @@ body.highcontrast #themedropdown li > a:hover {
         justify-content: flex-start !important;
         gap: 6px !important;
     }
+    #helpdropdown.helpdropdown-menu {
+        position: fixed !important;
+        top: calc(var(--toolbar-total-height, 64px) + 1px) !important;
+        right: 12px !important;
+        left: auto !important;
+    }
     #toolbars .main-nav-container::-webkit-scrollbar {
         display: none;
     }
