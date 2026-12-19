@@ -902,6 +902,18 @@ describe("Utility Functions (logic-only)", () => {
             fromUrl.mockRestore();
         });
 
+        test("should not recreate an instrument that Stop disposed while its sample decoded", async () => {
+            const sourceName = "staleDecodeVoice";
+            Synth.samples.voice[sourceName] = "data:audio/ogg;base64,U3RhbGU=";
+            instruments.staleTurtle = {};
+
+            const loading = loadSynth("staleTurtle", sourceName);
+            Synth.disposeAllInstruments();
+            await loading;
+
+            expect(instruments.staleTurtle[sourceName]).toBeUndefined();
+        });
+
         test("should still create the synth from the raw sample when decoding fails", async () => {
             const sourceName = "undecodableVoice";
             const data = "data:audio/ogg;base64,QmFk";

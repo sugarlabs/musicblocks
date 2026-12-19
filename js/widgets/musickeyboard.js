@@ -878,16 +878,18 @@ function MusicKeyboard(activity) {
 
                         if (this.metronomeON) {
                             this.tick = true;
-                            this.activity.logo.synth.loadSynth(0, "cow bell");
-                            this.loopTick = this.activity.logo.synth.loop(
-                                0,
-                                "cow bell",
-                                "C5",
-                                1 / 64,
-                                0,
-                                this.bpm || 90,
-                                0.07
-                            );
+                            this.activity.logo.synth.loadSynth(0, "cow bell").then(() => {
+                                if (!this.metronomeON) return;
+                                this.loopTick = this.activity.logo.synth.loop(
+                                    0,
+                                    "cow bell",
+                                    "C5",
+                                    1 / 64,
+                                    0,
+                                    this.bpm || 90,
+                                    0.07
+                                );
+                            });
                         }
                     } else {
                         countdownDisplay.textContent = count;

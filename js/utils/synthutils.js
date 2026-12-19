@@ -2000,6 +2000,7 @@ function Synth() {
         else if (sourceName in SAMPLE_INFO.drum) sampleType = "drum";
 
         // Creates the synth at once, or when the sample's audio is decoded (once, not per turtle).
+        const epoch = this._instrumentEpoch;
         const createWhenDecoded = () => {
             const decoding =
                 sourceName in this.samples.voice || sourceName in this.samples.drum
@@ -2010,6 +2011,8 @@ function Synth() {
                 return Promise.resolve();
             }
             return decoding.then(() => {
+                // Stop ran while decoding: do not recreate what it just disposed.
+                if (this._instrumentEpoch !== epoch) return;
                 this.___createSynth(turtle, instrumentName, sourceName, params);
             });
         };
