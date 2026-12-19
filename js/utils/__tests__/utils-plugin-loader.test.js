@@ -197,6 +197,104 @@ describe("processPluginData script cleanup", () => {
         errorSpy.mockRestore();
         debugSpy.mockRestore();
     });
+
+    it("loads all bundled plugins in plugins/ without errors", async () => {
+        const fs = require("fs");
+        const path = require("path");
+        const pluginsDir = path.resolve(__dirname, "../../../plugins");
+        const pluginFiles = fs
+            .readdirSync(pluginsDir)
+            .filter(file => file.endsWith(".json"))
+            .sort();
+        expect(pluginFiles.length).toBeGreaterThan(0);
+
+        const originalAppendChild = document.head.appendChild.bind(document.head);
+        appendChildSpy = jest.spyOn(document.head, "appendChild").mockImplementation(script => {
+            originalAppendChild(script);
+            blobUrls
+                .get(script.src)
+                .text()
+                .then(code => {
+                    Function(code)();
+                    script.onload();
+                });
+            return script;
+        });
+
+        const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+        const originalGlobalActivity = global.globalActivity;
+        const originalProtoBlock = global.ProtoBlock;
+        const mockProtoBlock = class {
+            constructor(name) {
+                this.name = name;
+                this.staticLabels = [];
+                this.defaults = [];
+                this.dockTypes = [];
+            }
+
+            adjustWidthToLabel() {}
+            parameterBlock() {}
+            zeroArgBlock() {}
+            oneArgBlock() {}
+            twoArgBlock() {}
+            threeArgBlock() {}
+            oneArgMathBlock() {}
+            twoArgMathBlock() {}
+            mediaBlock() {}
+        };
+        global.ProtoBlock = mockProtoBlock;
+
+        try {
+            for (const pluginFile of pluginFiles) {
+                const activity = createActivity();
+                activity.errorMsg = jest.fn();
+                activity.textMsg = jest.fn();
+                activity.stage = { addEventListener: jest.fn() };
+                activity.palettes.dict = {};
+                activity.palettes.add = jest.fn(name => {
+                    activity.palettes.dict[name] = { name };
+                });
+                activity.logo.pluginVars = {};
+                global.globalActivity = activity;
+
+                const rawJson = fs.readFileSync(path.join(pluginsDir, pluginFile), "utf8");
+                const parsed = JSON.parse(rawJson);
+
+                const result = await processPluginData(activity, rawJson, `plugins/${pluginFile}`);
+
+                expect(result).toEqual(parsed);
+                expect(errorSpy).not.toHaveBeenCalled();
+
+                for (const paletteName of Object.keys(parsed.PALETTEPLUGINS || {})) {
+                    expect(global.PALETTEICONS[paletteName]).toBe(
+                        parsed.PALETTEPLUGINS[paletteName]
+                    );
+                    expect(activity.palettes.dict[paletteName]).toBeDefined();
+                }
+                for (const flowName of Object.keys(parsed.FLOWPLUGINS || {})) {
+                    expect(typeof activity.logo.evalFlowDict[flowName]).toBe("function");
+                }
+                for (const argName of Object.keys(parsed.ARGPLUGINS || {})) {
+                    expect(typeof activity.logo.evalArgDict[argName]).toBe("function");
+                }
+                for (const paramName of Object.keys(parsed.PARAMETERPLUGINS || {})) {
+                    expect(typeof activity.logo.evalParameterDict[paramName]).toBe("function");
+                }
+                for (const blkName of Object.keys(parsed.BLOCKPLUGINS || {})) {
+                    expect(activity.blocks.protoBlockDict[blkName]).toBeDefined();
+                }
+                for (const imgName of Object.keys(parsed.IMAGES || {})) {
+                    expect(activity.pluginsImages[imgName]).toBe(parsed.IMAGES[imgName]);
+                }
+            }
+        } finally {
+            global.globalActivity = originalGlobalActivity;
+            global.ProtoBlock = originalProtoBlock;
+            errorSpy.mockRestore();
+            debugSpy.mockRestore();
+        }
+    });
 });
 
 describe("processPluginData - prototype pollution guard", () => {
@@ -988,5 +1086,153 @@ describe("updatePluginObj and preparePluginExports", () => {
         const parsed = JSON.parse(exported);
         expect(parsed["FLOWPLUGINS"]["myFlow"]).toBe("return 1;");
         expect(parsed["ONLOAD"]["myLoad"]).toBe("init();");
+    });
+});
+
+describe("updatePluginObj - non-object guards and IMAGES filtering", () => {
+    let updatePluginObj;
+
+    beforeEach(() => {
+        jest.resetModules();
+        ({ updatePluginObj } = require("../plugin-utils.js"));
+    });
+
+    it("ignores non-object obj values and non-object sections without throwing", () => {
+        const activity = {
+            pluginObjs: {
+                PALETTEPLUGINS: { existing: "icon" },
+                IMAGES: { existingImg: "data:existing" }
+            }
+        };
+
+        for (const badObj of [null, undefined, true, 42, "string", []]) {
+            expect(() => updatePluginObj(activity, badObj)).not.toThrow();
+        }
+
+        expect(() =>
+            updatePluginObj(activity, {
+                PALETTEPLUGINS: null,
+                PALETTEFILLCOLORS: "bad",
+                IMAGES: null,
+                FLOWPLUGINS: 123,
+                ARGPLUGINS: [],
+                GLOBALS: 999
+            })
+        ).not.toThrow();
+
+        expect(activity.pluginObjs.PALETTEPLUGINS.existing).toBe("icon");
+        expect(activity.pluginObjs.IMAGES.existingImg).toBe("data:existing");
+        expect(activity.pluginObjs.GLOBALS).toBeUndefined();
+    });
+
+    it("replaces IMAGES with a fresh safe object and filters unsafe keys", () => {
+        const activity = {
+            pluginObjs: {
+                IMAGES: { staleImg: "data:stale" }
+            }
+        };
+        const maliciousImages = JSON.parse(
+            '{"IMAGES": {"__proto__": {"polluted": true}, "constructor": "bad", "newImg": "data:new"}}'
+        );
+
+        updatePluginObj(activity, maliciousImages);
+
+        expect(Object.prototype.polluted).toBeUndefined();
+        expect(Object.prototype.hasOwnProperty.call(activity.pluginObjs.IMAGES, "__proto__")).toBe(
+            false
+        );
+        expect(
+            Object.prototype.hasOwnProperty.call(activity.pluginObjs.IMAGES, "constructor")
+        ).toBe(false);
+        expect(activity.pluginObjs.IMAGES).toEqual({ newImg: "data:new" });
+    });
+});
+
+describe("processPluginData - malformed non-object inputs and source escaping", () => {
+    let processPluginData;
+    let originalConfirm;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.resetModules();
+        global._ = msg => msg;
+        global.PALETTEICONS = {};
+        global.PALETTEFILLCOLORS = {};
+        global.PALETTESTROKECOLORS = {};
+        global.PALETTEHIGHLIGHTCOLORS = {};
+        global.HIGHLIGHTSTROKECOLORS = {};
+        global.MULTIPALETTES = [[], [], []];
+        global.platformColor = { paletteColors: {} };
+        originalConfirm = global.confirm;
+        global.confirm = jest.fn(() => false);
+        ({ processPluginData } = require("../plugin-utils.js"));
+    });
+
+    afterEach(() => {
+        global.confirm = originalConfirm;
+        jest.useRealTimers();
+    });
+
+    it.each(["null", "42", "true", '"hello"', "[]"])(
+        "returns null instead of throwing TypeError when JSON parses to %s",
+        async rawJson => {
+            const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+            const res = await processPluginData(createActivity(), rawJson, "plugins/test.json");
+            expect(res).toBeNull();
+            expect(errorSpy).toHaveBeenCalled();
+            errorSpy.mockRestore();
+        }
+    );
+
+    it("skips null or non-object plugin sections without throwing", async () => {
+        const activity = createActivity();
+        const data = JSON.stringify({
+            PALETTEPLUGINS: null,
+            IMAGES: null,
+            FLOWPLUGINS: null,
+            ARGPLUGINS: "bad",
+            MACROPLUGINS: 42,
+            SETTERPLUGINS: [],
+            BLOCKPLUGINS: null,
+            PARAMETERPLUGINS: null,
+            ONLOAD: null,
+            ONSTART: null,
+            ONSTOP: null
+        });
+
+        const res = await processPluginData(activity, data, "plugins/test.json");
+        expect(res).toEqual(JSON.parse(data));
+    });
+
+    it("falls back to default palette colors when color sections are non-objects", async () => {
+        const debugSpy = jest.spyOn(console, "debug").mockImplementation(() => {});
+        const activity = createActivity();
+        const data = JSON.stringify({
+            PALETTEPLUGINS: { customPal: "icon.svg" },
+            PALETTEFILLCOLORS: null,
+            PALETTESTROKECOLORS: "bad",
+            PALETTEHIGHLIGHTCOLORS: 123,
+            HIGHLIGHTSTROKECOLORS: []
+        });
+
+        await processPluginData(activity, data, "plugins/test.json");
+
+        expect(global.PALETTEICONS.customPal).toBe("icon.svg");
+        expect(global.PALETTEFILLCOLORS.customPal).toBe("#ff0066");
+        expect(global.PALETTESTROKECOLORS.customPal).toBe("#ef003e");
+        expect(global.PALETTEHIGHLIGHTCOLORS.customPal).toBe("#ffb1b3");
+        expect(global.HIGHLIGHTSTROKECOLORS.customPal).toBe("#404040");
+        debugSpy.mockRestore();
+    });
+
+    it("preserves $ replacement tokens literally in unvetted source warning", async () => {
+        const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+        const source = "https://example.com/$&$1/$$/plugin.json";
+
+        await processPluginData(createActivity(), "{}", source);
+
+        expect(global.confirm).toHaveBeenCalledTimes(1);
+        expect(global.confirm.mock.calls[0][0]).toContain(`Source: ${source}`);
+        warnSpy.mockRestore();
     });
 });

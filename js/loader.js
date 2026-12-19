@@ -654,29 +654,41 @@ requirejs(["i18next", "i18nextHttpBackend"], function (i18next, i18nextHttpBacke
 
     function initializeI18next(lang) {
         return new Promise(resolve => {
-            i18next.use(i18nextHttpBackend).init(
-                {
-                    lng: lang,
-                    fallbackLng: "en",
-                    keySeparator: false,
-                    nsSeparator: false,
-                    interpolation: {
-                        escapeValue: false
-                    },
-                    backend: {
-                        loadPath: ASSET_VERSION
-                            ? `locales/{{lng}}.json?${ASSET_VERSION}`
-                            : "locales/{{lng}}.json"
-                    }
-                },
-                function (err) {
-                    if (err) {
-                        console.error("i18next init failed:", err);
-                    }
-                    window.i18next = i18next;
-                    resolve(i18next);
+            const isFileProtocol =
+                typeof window !== "undefined" &&
+                window.location &&
+                window.location.protocol === "file:";
+
+            const initOptions = {
+                lng: lang,
+                fallbackLng: "en",
+                keySeparator: false,
+                nsSeparator: false,
+                interpolation: {
+                    escapeValue: false
                 }
-            );
+            };
+
+            const onInit = function (err) {
+                if (err) {
+                    console.error("i18next init failed:", err);
+                }
+                window.i18next = i18next;
+                resolve(i18next);
+            };
+
+            if (isFileProtocol) {
+                initOptions.resources = {};
+                i18next.init(initOptions, onInit);
+                return;
+            }
+
+            initOptions.backend = {
+                loadPath: ASSET_VERSION
+                    ? `locales/{{lng}}.json?${ASSET_VERSION}`
+                    : "locales/{{lng}}.json"
+            };
+            i18next.use(i18nextHttpBackend).init(initOptions, onInit);
         });
     }
 

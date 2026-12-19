@@ -68,6 +68,8 @@ class Notation {
      */
     set notationStaging(notationStaging) {
         this._notationStaging = notationStaging;
+        // Text still waiting for a note belongs to the run that was staged before.
+        this._markup = {};
     }
 
     /**
@@ -137,9 +139,11 @@ class Notation {
      * @param turtle
      * @param insideChord
      * @param drum
+     * @param {boolean} [continues=false] - true for the parts of a note written as several
+     *     before its last, which carries its staccato
      * @returns {void}
      */
-    doUpdateNotation(note, duration, turtle, insideChord, drum) {
+    doUpdateNotation(note, duration, turtle, insideChord, drum, continues = false) {
         const obj = durationToNoteValue(duration);
 
         const tur = this.activity.turtles.ithTurtle(turtle);
@@ -155,7 +159,7 @@ class Notation {
             obj[2],
             obj[3],
             insideChord,
-            tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
+            !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null
         ]);
 
@@ -226,23 +230,13 @@ class Notation {
      * @returns {void}
      */
     notationVoices(turtle, arg) {
-        switch (arg) {
-            case 1:
-                this._notationStaging[turtle].push("voice one");
-                break;
-            case 2:
-                this._notationStaging[turtle].push("voice two");
-                break;
-            case 3:
-                this._notationStaging[turtle].push("voice three");
-                break;
-            case 4:
-                this._notationStaging[turtle].push("voice four");
-                break;
-            default:
-                this._notationStaging[turtle].push("one voice");
-                break;
-        }
+        // Lilypond has four voice styles, so notes nested deeper share the last one.
+        const markers = ["one voice", "voice one", "voice two", "voice three", "voice four"];
+        const marker = markers[Math.min(arg, 4)];
+
+        this._notationStaging[turtle].push(marker);
+        // The drum staff has the same notes, so it needs the same voices.
+        this._notationDrumStaging[turtle].push(marker);
 
         this._pickupPoint[turtle] = null;
     }
@@ -473,6 +467,20 @@ class Notation {
     notationInsertTie(turtle) {
         this._notationStaging[turtle].push("tie");
         this._pickupPoint[turtle] = null;
+    }
+
+    /**
+     * Ties the last drum to the next one. A note without a drum is a rest on the
+     * drum staff, and rests aren't tied.
+     *
+     * @param turtle
+     * @returns {void}
+     */
+    notationInsertDrumTie(turtle) {
+        const staging = this._notationDrumStaging[turtle];
+        if (last(staging)[0][0] !== "R") {
+            staging.push("tie");
+        }
     }
 
     /**

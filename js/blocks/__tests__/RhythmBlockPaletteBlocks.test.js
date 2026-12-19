@@ -1100,5 +1100,70 @@ describe("setupRhythmBlockPaletteBlocks", () => {
             expect(logo.clearNoteParams).toHaveBeenCalledWith(turtle, "blkSTuplet", ["customDrum"]);
             expect(turtle.doWait).toHaveBeenCalledWith(0.3);
         });
+
+        it("does not remove unrelated inNoteBlock entries if cleanup runs after blk was cleared", () => {
+            jest.useFakeTimers();
+            try {
+                const turtle = activity.turtles.ithTurtle(turtleIndex);
+                turtle.singer.beatFactor = 1;
+                turtle.singer.noteDrums = {};
+                const callbacks = [];
+                Singer.processNote = jest.fn((act, beat, flag, blk, tur, callback) => {
+                    if (callback) callbacks.push(callback);
+                });
+                logo.inMatrix = false;
+                logo.tuplet = { [turtleIndex]: false };
+                logo.inRhythmRuler = false;
+
+                for (const [blockName, args, blkId] of [
+                    ["rhythm", [2, 0.5], "blkRhythm"],
+                    ["stuplet", [2, 0.5], "blkSTuplet"]
+                ]) {
+                    callbacks.length = 0;
+                    activity.blocks.blockList[blkId] = { name: blockName, connections: [] };
+                    DummyFlowBlock.createdBlocks[blockName].flow(args, logo, turtleIndex, blkId);
+                    jest.runAllTimers();
+                    expect(callbacks.length).toBeGreaterThan(0);
+
+                    turtle.singer.inNoteBlock = ["activeOtherBlock"];
+                    callbacks[callbacks.length - 1]();
+                    expect(turtle.singer.inNoteBlock).toEqual(["activeOtherBlock"]);
+                }
+
+                // Cover Tuplet4Block listener path
+                callbacks.length = 0;
+                logo.setTurtleListener.mockClear();
+                logo.tuplet = {};
+                logo.tupletParams = {};
+                logo.tupletRhythms = {};
+                logo.addingNotesToTuplet = {};
+                activity.blocks.blockList["blkTuplet4"] = { name: "tuplet4", connections: [] };
+                activity.blocks.blockList["blkRhythmInT"] = { name: "rhythm2", connections: [] };
+                DummyFlowBlock.createdBlocks["tuplet4"].flow(
+                    [2, 4, 88],
+                    logo,
+                    turtleIndex,
+                    "blkTuplet4"
+                );
+                DummyFlowBlock.createdBlocks["rhythm2"].flow(
+                    [2, 8],
+                    logo,
+                    turtleIndex,
+                    "blkRhythmInT"
+                );
+                const listener = logo.setTurtleListener.mock.calls.find(
+                    c => c[0] === turtleIndex
+                )[2];
+                listener();
+                jest.runAllTimers();
+                expect(callbacks.length).toBeGreaterThan(0);
+
+                turtle.singer.inNoteBlock = ["activeOtherBlock"];
+                callbacks[callbacks.length - 1]();
+                expect(turtle.singer.inNoteBlock).toEqual(["activeOtherBlock"]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 });

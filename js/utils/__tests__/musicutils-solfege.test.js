@@ -69,6 +69,12 @@ describe("musicutils-solfege", () => {
 
     it("splits a solfege note into its name and octave", () => {
         expect(solfege.splitSolfege("sol4")).toEqual(["sol", "4"]);
+        expect(solfege.splitSolfege("do##")).toEqual(["do", "##"]);
+        expect(solfege.splitSolfege("sol##")).toEqual(["sol", "##"]);
+        expect(solfege.splitSolfege("DO")).toEqual(["DO", ""]);
+        expect(solfege.splitSolfege("x")).toEqual(["x", ""]);
+        expect(solfege.splitSolfege("")).toEqual(["sol", ""]);
+        expect(solfege.splitSolfege(null)).toEqual(["sol", ""]);
         expect(solfege.splitI18nSolfege("sol4")).toEqual(["sol", "4"]);
     });
 

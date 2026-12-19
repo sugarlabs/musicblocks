@@ -329,6 +329,13 @@ class Planet {
                 return;
             }
 
+            if (e.data.type === "MB_GIT_UPDATED" && e.source === window.parent) {
+                if (typeof e.data.repoName === "string" && e.data.repoName) {
+                    this.ServerInterface.refreshProjectGallery(e.data.repoName);
+                }
+                return;
+            }
+
             // ── Offline commit — save draft when server is unreachable ────
             // Posted by gitDropdown.js when it detects the backend is down.
             // Payload: { type, projectId, repoName, hashedKey, projectData, commitMessage }
