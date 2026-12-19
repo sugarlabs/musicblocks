@@ -710,6 +710,44 @@ describe("processLilypondNotes", () => {
         processLilypondNotes(lilypond, logo, turtle);
         expect(logo.notationNotes[turtle]).toContain("\\tuplet");
     });
+    test("should terminate incomplete tuplet cleanly when followed by a key change", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["G4"], 4, 0, [3, 2], 2, -1, false],
+            "key",
+            "G",
+            "major"
+        ];
+        expect(() => processLilypondNotes(lilypond, logo, turtle)).not.toThrow();
+        expect(logo.notationNotes[turtle]).toContain("\\tuplet 3/1 { g' 2} ");
+        expect(logo.notationNotes[turtle]).toContain(" \\key g \\major\n");
+    });
+    test("should emit preceding tuplet notes and process key change between tuplet notes", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["C4"], 6, 0, [3, 2], 4, -1, false],
+            [["D4"], 6, 0, [3, 2], 4, -1, false],
+            "key",
+            "D",
+            "minor",
+            [["E4"], 4, 0, null, 0, -1, false]
+        ];
+        expect(() => processLilypondNotes(lilypond, logo, turtle)).not.toThrow();
+        expect(logo.notationNotes[turtle]).toContain("\\tuplet 1.5/1 { c' 4d' 4} ");
+        expect(logo.notationNotes[turtle]).toContain(" \\key d \\minor\n");
+        expect(logo.notationNotes[turtle]).toContain("e'4 ");
+    });
+    test("should terminate incomplete tuplet cleanly before other non-array staging entries", () => {
+        logo.notation.notationStaging[turtle] = [
+            [["G4"], 4, 0, [3, 2], 2, -1, false],
+            "meter",
+            3,
+            4,
+            [["A4"], 4, 0, null, 0, -1, false]
+        ];
+        expect(() => processLilypondNotes(lilypond, logo, turtle)).not.toThrow();
+        expect(logo.notationNotes[turtle]).toContain("\\tuplet 3/1 { g' 2} ");
+        expect(logo.notationNotes[turtle]).toContain(" \\time 3/4\n");
+        expect(logo.notationNotes[turtle]).toContain("a'4 ");
+    });
     test("should break tuplet when tuplet factor changes", () => {
         logo.notation.notationStaging[turtle] = [
             [["G4"], 4, 0, [3, 2], 2, -1, false],
