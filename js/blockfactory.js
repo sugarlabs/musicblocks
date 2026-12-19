@@ -168,7 +168,9 @@ class SVG {
         this._porchX = this._innieX1 + this._innieX2 + 4 * this._strokeWidth;
         this._porchY = this._innieY2;
         this._computeSlotSize();
-        this.setExpand(this._expandX, this._expandY, this._expandX2, this._expandY2);
+        this.setExpand(
+            ...(this._expandRaw || [this._expandX, this._expandY, this._expandX2, this._expandY2])
+        );
     }
 
     /**
@@ -240,8 +242,12 @@ class SVG {
      * @returns {void}
      */
     setExpand(w, h, w2, h2) {
+        this._expandRaw = [w, h, w2, h2];
+        // Generators grow blocks by whole rows (multiples of 21 at 1x); keep those
+        // on this scale's row grid so they match the rows clamps reserve for them.
+        const rowsOrPx = v => (v % 21 === 0 ? (v / 21) * this._slotSize : this._px(v));
         // Store expansion dimensions as array internally
-        this._expandDimensions = [this._px(w), this._px(h), this._px(w2), this._px(h2)];
+        this._expandDimensions = [this._px(w), rowsOrPx(h), this._px(w2), rowsOrPx(h2)];
         // Keep individual properties in sync for backward compatibility
         [this._expandX, this._expandY, this._expandX2, this._expandY2] = this._expandDimensions;
     }

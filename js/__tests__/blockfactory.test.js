@@ -337,6 +337,19 @@ describe("SVG Class", () => {
                 expect(flow([])).toBe(row);
                 expect(flow([true])).toBe(row);
                 expect(flow([true, true])).toBe(2 * row);
+                // An expanded block (e.g. setxy with a tall argument) grows by whole rows.
+                const grown = (h, h2) =>
+                    span(
+                        build(scale, s => {
+                            s.setInnies([true, true]);
+                            s.setExpand(30, h, 0, h2);
+                            s.basicBlock();
+                        }),
+                        0,
+                        -1
+                    );
+                expect(grown(42, 0)).toBe(4 * row);
+                expect(grown(21, 21)).toBe(4 * row);
                 // A clamp's inside holds one row, then its arm.
                 expect(span(clamp(scale, 1), -2, -1)).toBe(2 * row);
             });
