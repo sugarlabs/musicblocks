@@ -436,12 +436,12 @@ const TemperamentUI = {
         tw.wheel.navItemsEnabled = false;
 
         const minutes = new Array(pitchNumber).fill("|");
-        const angle = Array.from({ length: pitchNumber }, (_, i) =>
+        const pitchAngles = Array.from({ length: pitchNumber }, (_, i) =>
             ratioToWheelAngle(ratios[i], tw.powerBase)
         );
-        const angle1 = [];
+        const tickAngles = [];
 
-        tw.wheel.navAngle = 270 + (angle[1] - angle[0]) / 2;
+        tw.wheel.navAngle = 270 + (pitchAngles[1] - pitchAngles[0]) / 2;
         tw.wheel.initWheel(minutes);
         // Ticks sit between pitches (slice i spans pitch i..i+1); rotate the
         // helper's pitch i-1..i convention into place.
@@ -450,7 +450,7 @@ const TemperamentUI = {
             const widths = rotateSliceAngles(sliceAngles);
             applySliceAngles(tw.wheel, widths);
             for (let i = 0; i < pitchNumber; i++) {
-                angle1[i] = angle[i] + widths[i] / 2;
+                tickAngles[i] = pitchAngles[i] + widths[i] / 2;
             }
         }
         tw.wheel.createWheel();
@@ -459,7 +459,7 @@ const TemperamentUI = {
         docById("wheelDiv3").style.marginTop = 15 + "px";
         docById("wheelDiv3").style.marginLeft = 37 + "px";
         docById("wheelDiv3").addEventListener("mouseover", function (e) {
-            TemperamentUI.arbitraryEditSlider(tw, e, angle1, ratios, pitchNumber);
+            TemperamentUI.arbitraryEditSlider(tw, e, tickAngles, ratios, pitchNumber);
         });
     },
 
@@ -764,14 +764,14 @@ const TemperamentUI = {
             if (!docById("octaveIn")) return;
             // Number("") is 0, so a blank field must not pass as pitch 0.
             const toPitch = value => (String(value).trim() === "" ? NaN : Number(value));
-            const input1 = toPitch(docById("octaveIn").value);
-            const input2 = toPitch(docById("octaveOut").value);
+            const fromPitchInput = toPitch(docById("octaveIn").value);
+            const toPitchInput = toPitch(docById("octaveOut").value);
             const maxPitch = tw.ratios.length - 1;
             if (
-                !Number.isInteger(input1) ||
-                !Number.isInteger(input2) ||
-                Math.min(input1, input2) < 0 ||
-                Math.max(input1, input2) > maxPitch
+                !Number.isInteger(fromPitchInput) ||
+                !Number.isInteger(toPitchInput) ||
+                Math.min(fromPitchInput, toPitchInput) < 0 ||
+                Math.max(fromPitchInput, toPitchInput) > maxPitch
             ) {
                 tw.activity.errorMsg(
                     _("Please enter pitch numbers between 0 and %s.").replace("%s", maxPitch),
@@ -780,19 +780,19 @@ const TemperamentUI = {
                 return;
             }
             // The range can be typed in either order.
-            const pitchNumber1 = Math.min(input1, input2);
-            const pitchNumber2 = Math.max(input1, input2);
+            const lowerPitch = Math.min(fromPitchInput, toPitchInput);
+            const upperPitch = Math.max(fromPitchInput, toPitchInput);
             const numDivs = Number(docById("divisions").value);
             if (!Number.isFinite(numDivs) || !Number.isInteger(numDivs) || numDivs < 1) {
                 tw.activity.errorMsg(_("Please enter a valid number of divisions."), 3000);
                 return;
             }
-            const rangeSize = pitchNumber2 - pitchNumber1;
+            const rangeSize = upperPitch - lowerPitch;
             const hasTrailingOctave =
                 tw.ratios.length > 1 && tw.ratios[tw.ratios.length - 1] === tw.powerBase;
             const basePitchNumber = hasTrailingOctave ? tw.ratios.length - 1 : tw.ratios.length;
             // Equal endpoints replace the whole octave; a range keeps the pitches
-            // outside [pitchNumber1, pitchNumber2].
+            // outside [lowerPitch, upperPitch].
             const nextPitchNumber =
                 rangeSize === 0 ? numDivs : basePitchNumber - rangeSize + numDivs;
             if (tw.overDivisionCap(tw.activity, nextPitchNumber)) return;
@@ -810,18 +810,17 @@ const TemperamentUI = {
                 editDivisions = numDivs;
                 compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
-                const angle1 =
-                    270 +
-                    360 * (Math.log10(tw.tempRatios[pitchNumber1]) / Math.log10(tw.powerBase));
-                const angle2 =
-                    270 +
-                    360 * (Math.log10(tw.tempRatios[pitchNumber2]) / Math.log10(tw.powerBase));
-                const divisionAngle = Math.abs(angle2 - angle1) / numDivs;
-                tw.tempRatios.splice(pitchNumber1 + 1, rangeSize - 1);
+                const lowerAngle =
+                    270 + 360 * (Math.log10(tw.tempRatios[lowerPitch]) / Math.log10(tw.powerBase));
+                const upperAngle =
+                    270 + 360 * (Math.log10(tw.tempRatios[upperPitch]) / Math.log10(tw.powerBase));
+                const divisionAngle = Math.abs(upperAngle - lowerAngle) / numDivs;
+                tw.tempRatios.splice(lowerPitch + 1, rangeSize - 1);
                 for (let i = 0; i < numDivs - 1; i++) {
-                    const power = (Math.min(angle1, angle2) + divisionAngle * (i + 1) - 270) / 360;
+                    const power =
+                        (Math.min(lowerAngle, upperAngle) + divisionAngle * (i + 1) - 270) / 360;
                     ratio[i] = Math.pow(tw.powerBase, power);
-                    tw.tempRatios.splice(pitchNumber1 + 1 + i, 0, ratio[i]);
+                    tw.tempRatios.splice(lowerPitch + 1 + i, 0, ratio[i]);
                     compareRatios[i] = tw.tempRatios[i].toFixed(2);
                 }
                 editType = "nonequal";
@@ -907,10 +906,10 @@ const TemperamentUI = {
 
         divAppend.onclick = function (event) {
             if (!docById("ratioIn")) return;
-            const input1 = docById("ratioIn").value;
-            const input2 = docById("ratioOut").value;
+            const numerator = docById("ratioIn").value;
+            const denominator = docById("ratioOut").value;
             const rec = Number(docById("recursion").value);
-            const ratio1 = input1 / input2;
+            const baseRatio = numerator / denominator;
             if (!Number.isInteger(rec) || rec < 1 || rec > 56) {
                 tw.activity.errorMsg(_("Please enter a recursion between 1 and 56."), 3000);
                 return;
@@ -918,14 +917,14 @@ const TemperamentUI = {
             if (
                 !Number.isFinite(tw.powerBase) ||
                 tw.powerBase <= 1 ||
-                !isFinite(input1) ||
-                !isFinite(input2) ||
-                input1 <= 0 ||
-                input2 <= 0 ||
-                !isFinite(ratio1) ||
-                ratio1 <= 0 ||
-                ratio1 >= tw.powerBase ||
-                input2 > input1 * tw.powerBase
+                !isFinite(numerator) ||
+                !isFinite(denominator) ||
+                numerator <= 0 ||
+                denominator <= 0 ||
+                !isFinite(baseRatio) ||
+                baseRatio <= 0 ||
+                baseRatio >= tw.powerBase ||
+                denominator > numerator * tw.powerBase
             ) {
                 tw.activity.errorMsg(
                     _("Please enter a valid ratio (e.g. 3:2) within the octave space."),
@@ -965,7 +964,7 @@ const TemperamentUI = {
             };
 
             for (let i = 0; i < rec; i++) {
-                ratio[i] = Math.pow(ratio1, i + 1);
+                ratio[i] = Math.pow(baseRatio, i + 1);
                 // An overflowed or underflowed ratio would never leave the fold loops.
                 if (!Number.isFinite(ratio[i]) || ratio[i] <= 0) {
                     tw.activity.errorMsg(
