@@ -118,7 +118,8 @@ if (typeof module !== "undefined" && module.exports) {
         pitchToNumber,
         getNoteFromInterval,
         numberToPitch,
-        getNote
+        getNote,
+        transposeInRatioTable
     } = MusicUtilsPitchScale;
     var MusicUtilsLookups =
         (typeof window !== "undefined" && window.MusicUtilsLookups) ||
@@ -306,6 +307,7 @@ if (typeof module !== "undefined" && module.exports) {
         scaleDegreeToPitchMapping,
         buildScale,
         getNote,
+        transposeInRatioTable,
         getModeLength,
         nthDegreeToPitch,
         getInterval,
