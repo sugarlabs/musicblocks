@@ -7277,6 +7277,21 @@ describe("Blocks Foundation", () => {
             expect(blocks.adjustDocks).toHaveBeenCalledWith(2, true);
         });
 
+        it("keeps the enclosed flow of a notecounter reporter inside it", async () => {
+            // setxy (0) holds notecounter (1) in its first slot. notecounter encloses a note (2).
+            blocks.blockList = [
+                makeBlock("setxy", [null, 1, null, null], ["out", "numberin", "numberin", "in"]),
+                makeBlock("notecounter", [0, 2], ["numberout", "in"]),
+                makeBlock("note", [1, null], ["out", "in"])
+            ];
+
+            await blocks._extractBlock(1, false);
+
+            expect(blocks.blockList[0].connections).toEqual([null, null, null, null]);
+            expect(blocks.blockList[1].connections).toEqual([null, 2]);
+            expect(blocks.blockList[2].connections).toEqual([1, null]);
+        });
+
         it("leaves an unattached reporter unchanged", async () => {
             blocks.blockList = [makeBlock("x", [null], ["numberout"])];
 
