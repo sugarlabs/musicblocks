@@ -2806,7 +2806,8 @@ class Singer {
                     tur.singer.swingTarget[tur.singer.swingTarget.length - 1] = noteBeatValue;
                 }
 
-                const swingValue = last(tur.singer.swing);
+                // The second note can only give back what it has (these are reciprocals).
+                const swingValue = Math.max(last(tur.singer.swing), last(tur.singer.swingTarget));
                 // If this notevalue matches the target, either we are starting a swing or ending a swing
                 if (noteBeatValue === last(tur.singer.swingTarget)) {
                     if (tur.singer.swingCarryOver === 0) {
@@ -2819,10 +2820,6 @@ class Singer {
                             noteBeatValue = 1 / (1 / noteBeatValue - 1 / swingValue);
                         }
                         tur.singer.swingCarryOver = 0;
-                    }
-
-                    if (noteBeatValue < 0) {
-                        noteBeatValue = 0;
                     }
                 }
             }
