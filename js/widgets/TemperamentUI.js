@@ -223,6 +223,28 @@ const _setPitchCount = (tw, pitchNumber) => {
 };
 
 /**
+ * Rebuild the visualizer and save metadata for each playable pitch.
+ * @param {TemperamentWidget} tw - Widget with the committed tuning.
+ * @returns {void}
+ */
+const _refreshPitchMetadata = tw => {
+    const { pitchNumber } = tw;
+    // The visualizer sorts by cents. Remove obsolete indices when the tuning shrinks.
+    tw.cents.length = pitchNumber;
+    tw.notes.length = pitchNumber;
+    tw.intervals.length = pitchNumber;
+    tw.ratiosNotesPair.length = pitchNumber;
+    for (let k = 0; k < pitchNumber; k++) {
+        tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
+        const f = Number(tw.frequencies[0]) * tw.ratios[k];
+        const o = frequencyToPitch(f, tw.trustedKey(tw.inTemperament));
+        tw.notes[k] = [o[0], o[1]];
+        tw.intervals[k] = "";
+        tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
+    }
+};
+
+/**
  * Commits equal temperament ratio updates, recomputing frequencies, cents, and notes.
  * @param {TemperamentWidget} tw - The TemperamentWidget instance.
  * @param {number} pitchNumber - Number of pitches.
@@ -241,19 +263,7 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
         tw.divisions = editDivisions;
     }
     tw.checkTemperament(compareRatios);
-    // The visualizer sorts by cents. Remove obsolete indices when the tuning shrinks.
-    tw.cents.length = pitchNumber;
-    tw.notes.length = pitchNumber;
-    tw.intervals.length = pitchNumber;
-    tw.ratiosNotesPair.length = pitchNumber;
-    for (let k = 0; k < pitchNumber; k++) {
-        tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
-        const f = Number(tw.frequencies[0]) * tw.ratios[k];
-        const o = frequencyToPitch(f, tw.trustedKey(tw.inTemperament));
-        tw.notes[k] = [o[0], o[1]];
-        tw.intervals[k] = "";
-        tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
-    }
+    _refreshPitchMetadata(tw);
     tw._visualizerView();
 };
 
@@ -1006,6 +1016,7 @@ const TemperamentUI = {
                 tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
                 const compareRatios = _buildCompareRatios(tw.ratios);
                 tw.checkTemperament(compareRatios);
+                _refreshPitchMetadata(tw);
                 tw._visualizerView();
             } else if (event.target.textContent === _("preview")) {
                 _mountPreviewWheel(tw, pitchNumber, addButtons, "100px");
@@ -1029,6 +1040,7 @@ const TemperamentUI = {
                     );
                     const compareRatiosDone = _buildCompareRatios(tw.ratios);
                     tw.checkTemperament(compareRatiosDone);
+                    _refreshPitchMetadata(tw);
                     tw._visualizerView();
                     tw.NEqTempPitchNumber = null;
                     tw.NEqTempHzs = [];
@@ -1106,6 +1118,7 @@ const TemperamentUI = {
             tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
             const compareRatios = _buildCompareRatios(tw.ratios);
             tw.checkTemperament(compareRatios);
+            _refreshPitchMetadata(tw);
             tw._visualizerView();
         };
     },

@@ -1396,13 +1396,13 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.ratios[14]).toBeCloseTo(Math.pow(2, 14 / 15), 10);
         });
 
-        const startWithClosingOctave = () => {
+        const startWithClosingOctave = (count = 12) => {
             global.docById = id => document.getElementById(id);
             widget.powerBase = 2;
-            widget.pitchNumber = 12;
+            widget.pitchNumber = count;
             widget.hasClosingOctave = true;
-            widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
-            widget.cents = widget.ratios.map((_, i) => i * 100);
+            widget.ratios = Array.from({ length: count + 1 }, (_, i) => Math.pow(2, i / count));
+            widget.cents = widget.ratios.map((_, i) => (1200 * i) / count);
             widget.notes = widget.ratios.map(() => ["C", 4]);
             widget.ratiosNotesPair = widget.ratios.map((ratio, i) => [ratio, widget.notes[i]]);
         };
@@ -1415,6 +1415,49 @@ describe("TemperamentWidget basic tests", () => {
             canvas.onmousemove({ clientX: 74, clientY: 52 });
             canvas.onmouseup();
         };
+
+        test.each([
+            ["Ratio Done", 57, 1.5, 14],
+            ["Ratio Preview then Done", 57, 1.5, 14],
+            ["Arbitrary Done", 13, 1.95, 3]
+        ])(
+            "%s preserves all playable pitches through a drag",
+            (action, count, added, dragIndex) => {
+                startWithClosingOctave(count - 1);
+                if (action === "Arbitrary Done") {
+                    TemperamentUI.equalEdit(widget);
+                    document.getElementById("divisions").value = "12";
+                    document.getElementById("done_").click();
+                    TemperamentUI.arbitraryEdit(widget);
+                    widget.tempRatios1.push(added);
+                    document.getElementById("divAppend").click();
+                } else {
+                    widget.cents.pop();
+                    TemperamentUI.ratioEdit(widget);
+                    document.getElementById("ratioIn").value = "3";
+                    document.getElementById("ratioOut").value = "2";
+                    if (action === "Ratio Preview then Done") {
+                        document.getElementById("preview").click();
+                    }
+                    document.getElementById("done_").click();
+                }
+
+                expect(widget.pitchNumber).toBe(count);
+                expect(widget.cents).toHaveLength(count);
+                expect(widget.notes).toHaveLength(count);
+                expect(widget.intervals).toHaveLength(count);
+                expect(widget.ratiosNotesPair).toHaveLength(count);
+                const index = widget.ratios.indexOf(added);
+                expect(widget.cents[index]).toBeCloseTo(widget.ratioToCents(added, 2));
+                expect(widget.ratiosNotesPair[index]).toEqual([added, widget.notes[index]]);
+
+                dragPitch();
+                expect(widget.cents[dragIndex]).toBeGreaterThan(300);
+                expect(widget.ratios).toHaveLength(count);
+                expect(widget.ratios).toContain(added);
+                expect(widget.frequencies).toHaveLength(count);
+            }
+        );
 
         test("a drag after reducing to 11 pitches keeps a 57-pitch partial edit valid", () => {
             startWithClosingOctave();
