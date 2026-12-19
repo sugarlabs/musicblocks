@@ -306,6 +306,43 @@ describe("resize debounce", () => {
         jest.useRealTimers();
     });
 
+    test.each([
+        ["doLargerBlocks", "doSmallerBlocks", -1],
+        ["doSmallerBlocks", "doLargerBlocks", 1]
+    ])("allows the opposite direction after %s rejects", async (resize, retry, step) => {
+        jest.useFakeTimers();
+        const activity = makeActivity();
+        setupBlockScaleController(activity);
+        const error = new Error("resize failed");
+        activity.blocks.setBlockScale.mockRejectedValueOnce(error);
+
+        await expect(activity[resize]()).rejects.toBe(error);
+        jest.advanceTimersByTime(200);
+        expect(activity.resizeDebounce).toBe(false);
+        expect(activity.blockscale).toBe(DEFAULT_INDEX);
+
+        await activity[retry]();
+        expect(activity.blocks.setBlockScale).toHaveBeenCalledTimes(2);
+        expect(activity.blocks.setBlockScale).toHaveBeenLastCalledWith(
+            BLOCKSCALES[DEFAULT_INDEX + step]
+        );
+    });
+
+    test("unlocks after a bounds check fails without undoing a completed resize", async () => {
+        jest.useFakeTimers();
+        const activity = makeActivity();
+        setupBlockScaleController(activity);
+        activity.blocks.checkBounds.mockImplementationOnce(() => {
+            throw new Error("bounds failed");
+        });
+
+        await expect(activity.doLargerBlocks()).rejects.toThrow("bounds failed");
+        jest.advanceTimersByTime(200);
+        await activity.doSmallerBlocks();
+        expect(activity.blocks.setBlockScale).toHaveBeenCalledTimes(2);
+        expect(activity.blockscale).toBe(DEFAULT_INDEX);
+    });
+
     test("collapses repeated doLargerBlocks calls made while resize is pending", async () => {
         jest.useFakeTimers();
         const activity = makeActivity(DEFAULT_INDEX);
