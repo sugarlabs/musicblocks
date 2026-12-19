@@ -641,9 +641,21 @@ function MusicKeyboard(activity) {
          * Handles the end of a musical note when a key is released.
          * @param {KeyboardEvent} event - The keyboard event.
          */
-        const __keyboardup = function (event) {
+        const __releaseKey = function (event) {
+            if (!current.has(event.keyCode)) return;
+
             current.delete(event.keyCode);
             __endNote(event);
+        };
+
+        const __keyboardup = function (event) {
+            __releaseKey(event);
+        };
+
+        this._releaseActiveNotes = function () {
+            current.forEach(keyCode => {
+                __releaseKey({ keyCode: keyCode });
+            });
         };
 
         this._cacheDocumentKeyHandlers();
@@ -797,6 +809,8 @@ function MusicKeyboard(activity) {
          */
         widgetWindow.onclose = () => {
             let myNode;
+
+            this._releaseActiveNotes();
             this._restoreDocumentKeyHandlers();
 
             if (document.getElementById("keyboardHolder2")) {
