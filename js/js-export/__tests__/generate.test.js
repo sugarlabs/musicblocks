@@ -692,4 +692,49 @@ describe("JSGenerate Class", () => {
         );
         expect(JSGenerate.code).toBe("fallback code");
     });
+
+    test("should preserve literal text blocks starting with box_ or bool_ distinctly from namedbox", () => {
+        globalActivity.blocks.stackList = [1];
+        globalActivity.blocks.blockList = {
+            1: {
+                name: "start",
+                trash: false,
+                connections: [null, 2, null],
+                protoblock: { style: "hat" }
+            },
+            2: {
+                name: "incrementOne",
+                connections: [1, 3, 5],
+                protoblock: { style: "command", args: 1 }
+            },
+            3: {
+                name: "box",
+                connections: [2, 4],
+                protoblock: { style: "arg", args: 1 }
+            },
+            4: { name: "text", value: "box_x", connections: [3], protoblock: { style: "value" } },
+            5: {
+                name: "incrementOne",
+                connections: [2, 6, null],
+                protoblock: { style: "command", args: 1 }
+            },
+            6: {
+                name: "box",
+                connections: [5, 7],
+                protoblock: { style: "arg", args: 1 }
+            },
+            7: {
+                name: "namedbox",
+                privateData: "target",
+                connections: [6],
+                protoblock: { style: "value" }
+            }
+        };
+
+        JSGenerate.generateStacksTree();
+
+        const tree = JSGenerate.startTrees[0];
+        expect(tree[0]).toEqual(["incrementOne", [["box", [["text", ["box_x"]]]]], null]);
+        expect(tree[1]).toEqual(["incrementOne", [["box", ["box_target"]]], null]);
+    });
 });
