@@ -88,7 +88,7 @@ const MAX_DIVISIONS = 57;
 /** True (after warning) when a division count exceeds what the UI can show. */
 const overDivisionCap = (activity, count) => {
     if (count <= MAX_DIVISIONS) return false;
-    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."), 3000);
+    activity.errorMsg(_("Maximum 57 divisions. For larger, use a dedicated tool."));
     return true;
 };
 
@@ -1062,6 +1062,8 @@ function TemperamentWidget() {
         const _reorderArrays = function (order) {
             that.cents = order.map(i => that.cents[i]);
             that.ratios = order.map(i => that.ratios[i]);
+            // Equal edits can leave the closing ratio outside the cents-based order.
+            that.hasClosingOctave = that.ratios.length > that.pitchNumber;
             that.frequencies = order.map(i => that.frequencies[i]);
             that.notes = order.map(i => that.notes[i]);
             that.intervals = order.map(i => that.intervals[i]);
@@ -1261,6 +1263,8 @@ function TemperamentWidget() {
                     that.notes[that.pitchNumber]
                 ];
             }
+
+            that.hasClosingOctave = that.ratios.length > that.pitchNumber;
 
             // Reset the "modified" snapshot for the newly loaded temperament
             _originalRatios = that.ratios.map(r => Number(r.toFixed(3)));
@@ -2388,6 +2392,7 @@ function TemperamentWidget() {
                 this.ratiosNotesPair[i] = [this.ratios[i], this.notes[i]];
             }
         }
+        this.hasClosingOctave = this.ratios.length > this.pitchNumber;
         this._visualizerView();
 
         widgetWindow.addButton("add2.svg", ICONSIZE, _("Create new temperament")).onclick =

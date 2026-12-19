@@ -213,6 +213,38 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
 };
 
 /**
+ * Keep the closing octave in sync with the number of playable ratios after an edit.
+ * @param {TemperamentWidget} tw - Widget holding the newly committed ratios.
+ * @param {number} pitchNumber - Number of playable pitches, excluding a closing octave.
+ */
+const _setPitchCount = (tw, pitchNumber) => {
+    tw.pitchNumber = pitchNumber;
+    tw.hasClosingOctave = tw.ratios.length > pitchNumber;
+};
+
+/**
+ * Rebuild the visualizer and save metadata for each playable pitch.
+ * @param {TemperamentWidget} tw - Widget with the committed tuning.
+ * @returns {void}
+ */
+const _refreshPitchMetadata = tw => {
+    const { pitchNumber } = tw;
+    // The visualizer sorts by cents. Remove obsolete indices when the tuning shrinks.
+    tw.cents.length = pitchNumber;
+    tw.notes.length = pitchNumber;
+    tw.intervals.length = pitchNumber;
+    tw.ratiosNotesPair.length = pitchNumber;
+    for (let k = 0; k < pitchNumber; k++) {
+        tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
+        const f = Number(tw.frequencies[0]) * tw.ratios[k];
+        const o = frequencyToPitch(f, tw.trustedKey(tw.inTemperament));
+        tw.notes[k] = [o[0], o[1]];
+        tw.intervals[k] = "";
+        tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
+    }
+};
+
+/**
  * Commits equal temperament ratio updates, recomputing frequencies, cents, and notes.
  * @param {TemperamentWidget} tw - The TemperamentWidget instance.
  * @param {number} pitchNumber - Number of pitches.
@@ -225,20 +257,13 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
     tw.ratios = tw.tempRatios.slice();
     const frequency = tw.frequencies[0];
     tw.frequencies = tw.computeFrequencies(tw.ratios, frequency, pitchNumber);
-    tw.pitchNumber = pitchNumber;
+    _setPitchCount(tw, pitchNumber);
     tw.typeOfEdit = editType;
     if (editDivisions !== undefined) {
         tw.divisions = editDivisions;
     }
     tw.checkTemperament(compareRatios);
-    for (let k = 0; k < pitchNumber; k++) {
-        tw.cents[k] = tw.ratioToCents(tw.ratios[k], tw.powerBase);
-        const f = Number(tw.frequencies[0]) * tw.ratios[k];
-        const o = frequencyToPitch(f, tw.trustedKey(tw.inTemperament));
-        tw.notes[k] = [o[0], o[1]];
-        tw.intervals[k] = "";
-        tw.ratiosNotesPair[k] = [tw.ratios[k], tw.notes[k]];
-    }
+    _refreshPitchMetadata(tw);
     tw._visualizerView();
 };
 
@@ -256,15 +281,17 @@ const _buildCompareRatios = ratios => {
 };
 
 /**
- * Returns the wheel pitch count for a ratios array, excluding a trailing
- * octave entry (last ratio equal to the power base) when present.
- * @param {number[]} ratios - Array of numeric ratio values.
- * @param {number} powerBase - Base of the octave ratio space (e.g. 2).
+ * Counts pitches in the current tuning or an editable copy of its ratios.
+ * @param {TemperamentWidget} tw - Widget that owns the tuning.
+ * @param {number[]} ratios - Ratios including any closing octave.
  * @returns {number} Pitch count excluding the trailing octave.
  */
-const _pitchCountExcludingOctave = (ratios, powerBase) => {
+const _pitchCountExcludingOctave = (tw, ratios) => {
+    // A generated pitch can round to powerBase. Only infer the octave for unmarked arrays.
     const n = ratios.length;
-    return n > 1 && Math.abs(ratios[n - 1] - powerBase) < 1e-6 ? n - 1 : n;
+    if (n === 0) return 0;
+    const hasClosingOctave = tw.hasClosingOctave ?? (n > 1 && ratios[n - 1] === tw.powerBase);
+    return hasClosingOctave ? n - 1 : n;
 };
 
 // ---------------------------------------------------------------------------
@@ -511,7 +538,10 @@ const TemperamentUI = {
                 slider.style.background = "white";
                 slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
-                slider.setAttribute("max", frequencies[i + 1]);
+                const upper =
+                    frequencies[i + 1] ??
+                    ((ratios[pitchNumber] ?? tw.powerBase) * frequency).toFixed(2);
+                slider.setAttribute("max", upper);
                 slider.setAttribute("value", "30");
                 centerNode.appendChild(slider);
                 noteInfo1.appendChild(centerNode);
@@ -543,14 +573,12 @@ const TemperamentUI = {
                 };
                 docById("done").onclick = function () {
                     tw.tempRatios1 = tw.tempRatios.slice();
-                    // tempRatios1 carries a trailing octave entry; the wheel
-                    // pitch count excludes it.
-                    const pn = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
+                    const pn = _pitchCountExcludingOctave(tw, tw.tempRatios1);
                     TemperamentUI.createOuterWheel(tw, tw.tempRatios1, pn);
                 };
                 docById("close").onclick = function () {
                     tw.tempRatios = tw.tempRatios1.slice();
-                    const pn = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+                    const pn = _pitchCountExcludingOctave(tw, tw.tempRatios);
                     TemperamentUI.createInnerWheel(tw, tw.tempRatios, pn);
                     docById("noteInfo1").remove();
                 };
@@ -572,18 +600,20 @@ const TemperamentUI = {
         tw.tempRatios = tw.tempRatios1.slice();
 
         const EPS = 1e-6;
-        for (let j = 0; j < tw.tempRatios.length; j++) {
-            const diff = ratio - tw.tempRatios[j];
+        // Whole-octave Equal edits omit the upper endpoint from the stored ratios.
+        const playable = _pitchCountExcludingOctave(tw, tw.tempRatios);
+        for (let j = 0; j <= playable; j++) {
+            const diff = ratio - (tw.tempRatios[j] ?? tw.powerBase);
             if (diff < -EPS) {
-                if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
+                if (tw.overDivisionCap(tw.activity, playable + 1)) return;
                 tw.tempRatios.splice(j, 0, ratio);
                 break;
-            } else if (Math.abs(diff) < EPS) {
+            } else if (j < playable && Math.abs(diff) < EPS) {
                 tw.tempRatios.splice(j, 1, ratio);
                 break;
             }
         }
-        const pitchNumber = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+        const pitchNumber = _pitchCountExcludingOctave(tw, tw.tempRatios);
         tw._logo.resetSynth(0);
         tw._logo.synth.trigger(
             0,
@@ -743,7 +773,6 @@ const TemperamentUI = {
         addDivision(false);
         _setPointerCursor(divAppend);
 
-        let pitchNumber = tw.pitchNumber;
         const ratio = [];
         tw.tempRatios = [];
 
@@ -787,9 +816,15 @@ const TemperamentUI = {
                 tw.activity.errorMsg(_("Please enter a valid number of divisions."), 3000);
                 return;
             }
-            if (tw.overDivisionCap(tw.activity, numDivs)) return;
+            const rangeSize = pitchNumber2 - pitchNumber1;
+            // Equal endpoints replace the whole octave. A range keeps the other pitches.
+            const pitchNumber =
+                rangeSize === 0
+                    ? numDivs
+                    : _pitchCountExcludingOctave(tw, tw.ratios) - rangeSize + numDivs;
+            if (tw.overDivisionCap(tw.activity, pitchNumber)) return;
             tw.tempRatios = tw.ratios.slice();
-            if (pitchNumber1 === pitchNumber2) {
+            if (rangeSize === 0) {
                 for (let i = 0; i < numDivs; i++) {
                     ratio[i] = Math.pow(tw.powerBase, i / numDivs);
                 }
@@ -797,22 +832,21 @@ const TemperamentUI = {
                 tw.tempRatios.sort(function (a, b) {
                     return a - b;
                 });
-                pitchNumber = tw.tempRatios.length;
                 editType = "equal";
                 editDivisions = numDivs;
                 compareRatios = [...tw.tempRatios, tw.powerBase];
             } else {
-                pitchNumber = numDivs + Number(pitchNumber) - Math.abs(pitchNumber1 - pitchNumber2);
-                const angle1 =
+                const startAngle =
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber1]) / Math.log10(tw.powerBase));
-                const angle2 =
+                const endAngle =
                     270 +
                     360 * (Math.log10(tw.tempRatios[pitchNumber2]) / Math.log10(tw.powerBase));
-                const divisionAngle = Math.abs(angle2 - angle1) / numDivs;
-                tw.tempRatios.splice(pitchNumber1 + 1, Math.abs(pitchNumber1 - pitchNumber2) - 1);
+                const divisionAngle = Math.abs(endAngle - startAngle) / numDivs;
+                tw.tempRatios.splice(pitchNumber1 + 1, rangeSize - 1);
                 for (let i = 0; i < numDivs - 1; i++) {
-                    const power = (Math.min(angle1, angle2) + divisionAngle * (i + 1) - 270) / 360;
+                    const power =
+                        (Math.min(startAngle, endAngle) + divisionAngle * (i + 1) - 270) / 360;
                     ratio[i] = Math.pow(tw.powerBase, power);
                     tw.tempRatios.splice(pitchNumber1 + 1 + i, 0, ratio[i]);
                     compareRatios[i] = tw.tempRatios[i].toFixed(2);
@@ -972,23 +1006,24 @@ const TemperamentUI = {
             tw.tempRatios.sort(function (a, b) {
                 return a - b;
             });
-            if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
-            const pitchNumber = tw.tempRatios.length;
+            const pitchNumber = _pitchCountExcludingOctave(tw, tw.tempRatios);
+            if (tw.overDivisionCap(tw.activity, pitchNumber)) return;
             if (event.target.textContent === _("done")) {
                 tw.ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                tw.pitchNumber = tw.ratios.length;
+                _setPitchCount(tw, pitchNumber);
                 const frequency1 = tw.frequencies[0];
                 tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
                 const compareRatios = _buildCompareRatios(tw.ratios);
                 tw.checkTemperament(compareRatios);
+                _refreshPitchMetadata(tw);
                 tw._visualizerView();
             } else if (event.target.textContent === _("preview")) {
                 _mountPreviewWheel(tw, pitchNumber, addButtons, "100px");
 
                 const ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                tw.NEqTempPitchNumber = ratios.length;
+                tw.NEqTempPitchNumber = pitchNumber;
                 const frequency1 = tw.frequencies[0];
                 tw.NEqTempHzs = tw.computeFrequencies(ratios, frequency1, tw.NEqTempPitchNumber);
                 const compareRatios = _buildCompareRatios(ratios);
@@ -996,7 +1031,7 @@ const TemperamentUI = {
 
                 docById("done_").onclick = function () {
                     tw.ratios = tw.tempRatios.slice();
-                    tw.pitchNumber = tw.ratios.length;
+                    _setPitchCount(tw, pitchNumber);
                     const frequencyDone = tw.frequencies[0];
                     tw.frequencies = tw.computeFrequencies(
                         tw.ratios,
@@ -1005,6 +1040,7 @@ const TemperamentUI = {
                     );
                     const compareRatiosDone = _buildCompareRatios(tw.ratios);
                     tw.checkTemperament(compareRatiosDone);
+                    _refreshPitchMetadata(tw);
                     tw._visualizerView();
                     tw.NEqTempPitchNumber = null;
                     tw.NEqTempHzs = [];
@@ -1039,6 +1075,7 @@ const TemperamentUI = {
 
         const radius = INNER_WHEEL_RADIUS;
         const height = 2 * radius;
+        tw.tempRatios = tw.ratios.slice();
         tw.tempRatios1 = tw.ratios.slice();
 
         const wheelDiv4 = document.createElement("div");
@@ -1076,11 +1113,12 @@ const TemperamentUI = {
         divAppend.onclick = function () {
             tw.ratios = tw.tempRatios1.slice();
             tw.typeOfEdit = "nonequal";
-            tw.pitchNumber = tw.ratios.length;
+            _setPitchCount(tw, _pitchCountExcludingOctave(tw, tw.ratios));
             const frequency1 = tw.frequencies[0];
-            tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.ratios.length);
+            tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
             const compareRatios = _buildCompareRatios(tw.ratios);
             tw.checkTemperament(compareRatios);
+            _refreshPitchMetadata(tw);
             tw._visualizerView();
         };
     },

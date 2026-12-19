@@ -944,7 +944,8 @@ describe("TemperamentUI module", () => {
             const divAppend = document.getElementById("divAppend");
             divAppend.onclick({ target: { textContent: "preview" } });
             expect(spyMainWheel).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBe(mockTW.tempRatios.length);
+            expect(mockTW.NEqTempPitchNumber).toBe(2);
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 2);
 
             document.getElementById("done_").onclick();
             expect(mockTW.NEqTempPitchNumber).toBeNull();
@@ -971,6 +972,104 @@ describe("TemperamentUI module", () => {
             expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
+        });
+
+        test.each([
+            [false, 4],
+            [true, 3]
+        ])("slider respects hasClosingOctave=%s on input, Done and Close", (marker, count) => {
+            mockTW.hasClosingOctave = marker;
+            mockTW.tempRatios1 = [1, 1.5, mockTW.powerBase];
+            const inner = jest
+                .spyOn(TemperamentUI, "createInnerWheel")
+                .mockImplementation(() => {});
+            const outer = jest
+                .spyOn(TemperamentUI, "createOuterWheel")
+                .mockImplementation(() => {});
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.tempRatios1, count - 1);
+            const slider = document.getElementById("frequencySlider");
+            slider.value = "550";
+            slider.oninput();
+            const ratios = [1, 1.25, 1.5, mockTW.powerBase];
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, count);
+            expect(inner).toHaveBeenCalledWith(mockTW, ratios, count);
+            document.getElementById("done").click();
+            expect(outer).toHaveBeenCalledWith(mockTW, ratios, count);
+            inner.mockClear();
+            document.getElementById("close").click();
+            expect(inner).toHaveBeenCalledWith(mockTW, ratios, count);
+            inner.mockRestore();
+            outer.mockRestore();
+        });
+
+        test.each([true, false])(
+            "last interval slider inserts a pitch with hasClosingOctave=%s",
+            hasClosingOctave => {
+                mockTW.hasClosingOctave = hasClosingOctave;
+                mockTW.pitchNumber = 2;
+                mockTW.powerBase = 2.5;
+                mockTW.tempRatios1 = hasClosingOctave ? [1, 1.5, 2.5] : [1, 1.5];
+                const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-1" } } };
+                TemperamentUI.arbitraryEditSlider(mockTW, event, [270, 360], mockTW.tempRatios1, 2);
+                const slider = document.getElementById("frequencySlider");
+                expect(Number(slider.min)).toBe(660);
+                expect(Number(slider.max)).toBe(1100);
+                slider.value = "880";
+                slider.oninput();
+                document.getElementById("done").click();
+                expect(mockTW.tempRatios1).toEqual(
+                    hasClosingOctave ? [1, 1.5, 2, 2.5] : [1, 1.5, 2]
+                );
+                expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 3);
+            }
+        );
+
+        test.each([2, 57])("slider maximum leaves %i playable ratios unchanged", count => {
+            mockTW.hasClosingOctave = false;
+            mockTW.pitchNumber = count;
+            const ratios = Array.from({ length: count }, (_, i) => Math.pow(2, i / count));
+            mockTW.tempRatios1 = ratios.slice();
+            const event = {
+                target: { parentNode: { id: "wheelnav-wheelDiv3-title-" + (count - 1) } }
+            };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [], ratios, count);
+            const slider = document.getElementById("frequencySlider");
+            slider.value = slider.max;
+            expect(Number(slider.value)).toBe(880);
+            slider.oninput();
+            expect(mockTW.tempRatios).toEqual(ratios);
+            document.getElementById("done").onclick();
+            expect(mockTW.tempRatios1).toEqual(ratios);
+        });
+
+        test("Equal then Arbitrary Done without slider input preserves the tuning", () => {
+            mockTW.hasClosingOctave = true;
+            mockTW.pitchNumber = 2;
+            const original = mockTW.ratios.slice();
+            TemperamentUI.equalEdit(mockTW);
+            TemperamentUI.arbitraryEdit(mockTW);
+            expect(mockTW.tempRatios).not.toBe(mockTW.tempRatios1);
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.tempRatios1, 2);
+            document.getElementById("done").onclick();
+            document.getElementById("divAppend").onclick();
+            expect(mockTW.ratios).toEqual(original);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.hasClosingOctave).toBe(true);
+        });
+
+        test("an empty slider draft never gives the outer wheel a negative count", () => {
+            mockTW.hasClosingOctave = true;
+            const outer = jest
+                .spyOn(TemperamentUI, "createOuterWheel")
+                .mockImplementation(() => {});
+            const event = { target: { parentNode: { id: "wheelnav-wheelDiv3-title-0" } } };
+            TemperamentUI.arbitraryEditSlider(mockTW, event, [270], mockTW.ratios, 2);
+            mockTW.tempRatios = [];
+            document.getElementById("done").onclick();
+            expect(outer.mock.calls[0][2]).toBe(0);
+            outer.mockRestore();
         });
 
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
