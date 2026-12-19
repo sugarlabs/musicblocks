@@ -1249,7 +1249,7 @@ class Logo {
                 visitedClamps.add(clamp);
             }
             signals.pop();
-            if (signal !== null && signal !== undefined) stage.dispatchEvent(signal);
+            if (signal !== null && signal !== undefined && stage) stage.dispatchEvent(signal);
         }
     }
 
