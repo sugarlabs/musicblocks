@@ -2881,11 +2881,26 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         Singer.processNote(activityMock, 4, false, "note1", 0, jest.fn());
 
         singer.bpm.push(60);
+        singer.inNoteBlock = []; // the note has ended by the time its Tie does
         cleanup();
 
         expect(getScheduledEvents()).toHaveLength(1);
         expect(getScheduledEvents()[0].beatValue).toBeCloseTo(0.25);
         expect(turtleMock.doWait).toHaveBeenLastCalledWith(0.25);
+        expect(singer.turtleTime).toBeCloseTo(0.25);
+    });
+
+    test("a Tie of different pitches inside a Note leaves the clock to that Note", () => {
+        Singer.RhythmActions.doTie(0, "outerTie");
+        for (const [blk, pitch] of [
+            ["note1", "C"],
+            ["note2", "D"]
+        ]) {
+            seedNoteBlock(singer, blk, pitch, 4, 4);
+            singer.inNoteBlock = ["outerNote", blk];
+            Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        }
+        expect(singer.turtleTime).toBe(0);
     });
 
     test("4-note nested arrangement: verifies exact effective half-note durations at synth scheduling boundary", () => {
@@ -3077,6 +3092,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         expect(singer.tieCarryOver).toBe(4);
 
         // Outer clamp exits -> listener flushes Note 3 at its original quarter-note duration (0.25s)
+        singer.inNoteBlock = []; // Note 3 has ended by the time its Tie does
         outerCleanupListener();
 
         expect(getScheduledEvents()).toHaveLength(2);
@@ -3092,6 +3108,7 @@ describe("processNote — nested tie note pairing and duration semantics (MB-010
         // Total duration: 0.5s + 0.25s = 0.75s (three quarter notes exactly; 0 dropped duration)
         const totalDuration = getScheduledEvents().reduce((sum, e) => sum + e.beatValue, 0);
         expect(totalDuration).toBe(0.75);
+        expect(singer.turtleTime).toBe(0.75);
         expect(singer.tie).toBe(false);
         expect(singer.tieCarryOver).toBe(0);
     });
