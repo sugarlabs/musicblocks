@@ -297,7 +297,9 @@ class LanguageBox {
             if (typeof this.activity.saveSessionAsync === "function") {
                 this.activity
                     .saveSessionAsync()
-                    .then(() => reloadWindow())
+                    .then(saved => {
+                        if (saved !== false) reloadWindow();
+                    })
                     .catch(error => {
                         console.error(error);
                     });

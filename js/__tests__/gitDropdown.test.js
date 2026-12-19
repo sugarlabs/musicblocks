@@ -1635,6 +1635,43 @@ describe("GitDropdownUI - Complete Git Features Test Suite", () => {
             expect(localStorage.getItem("mbGitLastSavedHash:guitar")).toBeNull();
         });
 
+        test.each([
+            ["guitar", "confirmed", true],
+            ["unrelated", "confirmed", false],
+            ["guitar", "different", false]
+        ])(
+            "ordinary state during confirmation from %s to %s preserves only the matching restore",
+            async (from, incoming, keep) => {
+                useProject(guitar);
+                localStorage.setItem("mbGitRepoName", guitar.repoName);
+                mockActivity.blocks.loadNewBlocks.mockReturnValueOnce(92);
+                mockActivity.blocks.cancelLoad = jest.fn();
+                const restoring = gitDropdown._restoreCommit({ draftId: "draft", projectData: [] });
+                useProject({
+                    ...guitar,
+                    repoName: "confirmed",
+                    confirmedFrom: from === "guitar" ? guitar.repoName : from
+                });
+                window.dispatchEvent(
+                    new MessageEvent("message", {
+                        data: {
+                            type: "MB_GIT_STATE",
+                            projectId: guitar.projectId,
+                            repoName: incoming
+                        },
+                        origin: window.location.origin,
+                        source: mockIframe.contentWindow
+                    })
+                );
+                global.pubsub.emit("finishedLoading", { token: 92 });
+                await restoring;
+                expect(mockActivity.blocks.cancelLoad).toHaveBeenCalledTimes(keep ? 0 : 1);
+                expect(localStorage.getItem("mbGitCurrentDraftId:guitar")).toBe(
+                    keep ? "draft" : null
+                );
+            }
+        );
+
         test("records the restored draft before the confirmation message arrives", async () => {
             useProject(guitar);
             localStorage.setItem("mbGitRepoName", guitar.repoName);

@@ -96,6 +96,16 @@ describe("LanguageBox Class", () => {
             delete mockActivity.saveSessionAsync;
         });
 
+        it("keeps the workspace open when a session save was skipped", async () => {
+            const reloadSpy = jest.spyOn(languageBox, "_reloadWindow").mockImplementation(() => {});
+            mockActivity.saveSessionAsync = jest.fn().mockResolvedValue(false);
+            languageBox.reload();
+            await Promise.resolve();
+            expect(reloadSpy).not.toHaveBeenCalled();
+            reloadSpy.mockRestore();
+            delete mockActivity.saveSessionAsync;
+        });
+
         it("should not reload and should log error when saveSessionAsync fails", async () => {
             const consoleSpy = jest.spyOn(console, "error").mockImplementation(() => {});
             const reloadSpy = jest.spyOn(languageBox, "_reloadWindow").mockImplementation(() => {});

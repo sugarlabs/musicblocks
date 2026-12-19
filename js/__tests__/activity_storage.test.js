@@ -142,20 +142,93 @@ describe("Activity Storage (loadStart / saveSessionAsync / _handleBeforeUnload)"
             expect(activity.storage.SESSION_TIMESTAMPSong).toBe("42");
         });
 
-        it("lets the fallback defer an active load without exporting a partial session", async () => {
+        const loadingSession = () => {
+            let finish, fail;
             const activity = {
-                blocks: { isLoading: () => true, hasAbandonedBlocks: () => false },
+                storage: { currentProject: "Song" },
+                planet: { getCurrentProjectID: jest.fn(() => "song-id") },
+                blocks: {
+                    isLoading: jest.fn(() => true),
+                    hasAbandonedBlocks: jest.fn(() => false),
+                    runAfterLoad: (resolve, reject) => {
+                        finish = () => {
+                            activity.blocks.isLoading.mockReturnValue(false);
+                            resolve();
+                        };
+                        fail = reject;
+                    }
+                },
                 __saveLocally: jest.fn(),
-                prepareExport: jest.fn(),
+                prepareExport: jest.fn(() => "complete"),
                 sessionStorageManager: { saveSession: jest.fn() }
             };
+            const pending = saveSessionAsync.call(activity);
+            return { activity, pending, finish: () => finish(), fail };
+        };
 
-            await saveSessionAsync.call(activity);
-
-            expect(activity.__saveLocally).toHaveBeenCalledTimes(1);
+        it("waits for load completion and the IndexedDB write before resolving", async () => {
+            const { activity, pending, finish } = loadingSession();
+            let written;
+            activity.sessionStorageManager.saveSession.mockReturnValue(
+                new Promise(resolve => {
+                    written = resolve;
+                })
+            );
+            const done = jest.fn();
+            pending.then(done);
+            expect(activity.__saveLocally).not.toHaveBeenCalled();
             expect(activity.prepareExport).not.toHaveBeenCalled();
-            expect(activity.sessionStorageManager.saveSession).not.toHaveBeenCalled();
+            finish();
+            await Promise.resolve();
+            await Promise.resolve();
+            expect(activity.__saveLocally).toHaveBeenCalledTimes(1);
+            expect(activity.sessionStorageManager.saveSession).toHaveBeenCalledWith(
+                "SESSIONSong",
+                "complete",
+                1000000
+            );
+            expect(done).not.toHaveBeenCalled();
+            written();
+            await pending;
+            expect(done).toHaveBeenCalledTimes(1);
         });
+
+        it("propagates a failed load without saving its prefix", async () => {
+            const { activity, pending, fail } = loadingSession();
+            fail(new Error("load failed"));
+            await expect(pending).rejects.toThrow("load failed");
+            expect(activity.__saveLocally).not.toHaveBeenCalled();
+            expect(activity.prepareExport).not.toHaveBeenCalled();
+        });
+
+        it("waits again if another callback starts a successor load", async () => {
+            const { activity, pending, finish } = loadingSession();
+            finish();
+            activity.blocks.isLoading.mockReturnValue(true);
+            await Promise.resolve();
+            expect(activity.prepareExport).not.toHaveBeenCalled();
+            finish();
+            await pending;
+            expect(activity.sessionStorageManager.saveSession).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(["abandoned", "switched", "replaced with the same name"])(
+            "skips a deferred save when the project is %s",
+            async reason => {
+                const { activity, pending, finish } = loadingSession();
+                if (reason === "abandoned") {
+                    activity.blocks.hasAbandonedBlocks.mockReturnValue(true);
+                } else if (reason === "switched") {
+                    activity.storage.currentProject = "Other";
+                } else {
+                    activity.planet.getCurrentProjectID.mockReturnValue("other-id");
+                }
+                finish();
+                await expect(pending).resolves.toBe(false);
+                expect(activity.__saveLocally).not.toHaveBeenCalled();
+                expect(activity.prepareExport).not.toHaveBeenCalled();
+            }
+        );
 
         it("should call __saveLocally and save to IndexedDB", async () => {
             const mockSessionStorageManager = {

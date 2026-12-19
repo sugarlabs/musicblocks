@@ -200,12 +200,17 @@ class GitDropdownUI {
     _applyGitState(repoName, hashedKey, displayName, confirmedFrom) {
         // Read persisted prior state before live selection updates in Planet hide the switch.
         const previousRepo = gitStorage.getItem("mbGitRepoName") || "";
-        if (confirmedFrom && repoName && this._getRepoName() === repoName) {
-            this._confirmedRepo = {
-                from: confirmedFrom,
-                to: repoName,
-                projectId: this._getProjectGitData().projectId
-            };
+        // A rename notification can arrive before the offline sync message.
+        const live = this._getProjectGitData();
+        const from = confirmedFrom || live?.confirmedFrom;
+        if (
+            live?.projectId &&
+            repoName &&
+            live.repoName === repoName &&
+            from &&
+            from === previousRepo
+        ) {
+            this._confirmedRepo = { from, to: repoName, projectId: live.projectId };
         } else if (previousRepo && repoName !== previousRepo) {
             this.cancelPendingRestore();
         }

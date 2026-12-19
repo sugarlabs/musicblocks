@@ -2685,16 +2685,31 @@ class Activity {
         };
 
         this.saveSessionAsync = async () => {
-            // Both the fallback and IndexedDB must keep the last complete session.
-            if (this.blocks?.hasAbandonedBlocks?.()) return;
+            // finishedLoading fires before the queue drains. Wait for the complete
+            // workspace before writing either copy or allowing a language reload.
+            if (this.blocks?.isLoading?.()) {
+                const projectId = this.planet?.getCurrentProjectID?.();
+                const projectName = this.storage?.currentProject;
+                do {
+                    await new Promise((resolve, reject) => {
+                        this.blocks.runAfterLoad(resolve, reject);
+                    });
+                    if (
+                        projectId !== this.planet?.getCurrentProjectID?.() ||
+                        projectName !== this.storage?.currentProject
+                    ) {
+                        return false;
+                    }
+                } while (this.blocks.isLoading());
+            }
+            if (this.blocks?.hasAbandonedBlocks?.()) return false;
 
             // First, trigger __saveLocally for the image thumb and fallback.
             // If the payload is huge, it will quota exceed but fail silently, which is fine!
             if (typeof this.__saveLocally === "function") {
                 this.__saveLocally();
             }
-            // The fallback defers during a load. Never export that partial session to IndexedDB.
-            if (this.sessionStorageManager && !this.blocks?.isLoading?.()) {
+            if (this.sessionStorageManager) {
                 const data = this.prepareExport();
                 let p = "My Project";
                 try {
