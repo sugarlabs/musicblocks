@@ -349,6 +349,16 @@ describe("AST2BlockList Class", () => {
                 "an if without an else",
                 'switch (1) { case 1: if (true) { break; } case 2: await mouse.print("b"); break; }',
                 "case 1: if (true) { break; }"
+            ],
+            [
+                "an if/else without blocks",
+                "switch (1) { case 1: if (true) break; else break; case 2: break; }",
+                "case 1: if (true) break; else break;"
+            ],
+            [
+                "an else-if chain",
+                "switch (1) { case 1: if (true) { break; } else if (false) { break; } else { break; } case 2: break; }",
+                "case 1: if (true) { break; } else if (false) { break; } else { break; }"
             ]
         ])("rejects %s that falls into the next case", (_, body, unsupported) => {
             const code = wrap(body);

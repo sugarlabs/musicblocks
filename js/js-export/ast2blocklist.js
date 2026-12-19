@@ -152,7 +152,8 @@ class AST2BlockList {
 
     /**
      * Whether control can't run past the end of a statement: it is a break, return,
-     * continue or throw, or a block or if/else whose every path ends in one.
+     * continue or throw, or a block or if/else whose every path ends in one. Only an
+     * if/else with a block on each side counts, as that is the only form converted.
      *
      * @param {Object} statement - Acorn-generated AST statement, or undefined
      * @returns {Boolean}
@@ -164,7 +165,9 @@ class AST2BlockList {
         }
         if (statement.type === "IfStatement") {
             return (
+                statement.consequent.type === "BlockStatement" &&
                 statement.alternate !== null &&
+                statement.alternate.type === "BlockStatement" &&
                 AST2BlockList._endsWithExit(statement.consequent) &&
                 AST2BlockList._endsWithExit(statement.alternate)
             );
