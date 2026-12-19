@@ -1396,6 +1396,53 @@ describe("TemperamentWidget basic tests", () => {
             expect(widget.ratios[14]).toBeCloseTo(Math.pow(2, 14 / 15), 10);
         });
 
+        test.each(["Arbitrary Done", "Ratio Done", "Ratio Preview then Done"])(
+            "%s followed by Remove keeps the Equal division cap at 57",
+            action => {
+                global.docById = id => document.getElementById(id);
+                widget.powerBase = 2;
+                widget.pitchNumber = 12;
+                widget.hasClosingOctave = true;
+                widget.ratios = Array.from({ length: 13 }, (_, i) => Math.pow(2, i / 12));
+                widget.cents = widget.ratios.map((_, i) => i * 100);
+                widget.notes = widget.ratios.map(() => ["C", 4]);
+                widget.ratiosNotesPair = widget.ratios.map((ratio, i) => [ratio, widget.notes[i]]);
+
+                if (action === "Arbitrary Done") {
+                    TemperamentUI.arbitraryEdit(widget);
+                    document.getElementById("divAppend").click();
+                } else {
+                    TemperamentUI.ratioEdit(widget);
+                    if (action === "Ratio Preview then Done") {
+                        document.getElementById("preview").click();
+                    }
+                    document.getElementById("done_").click();
+                }
+
+                expect(widget.pitchNumber).toBe(13);
+                widget._vizToolbar.removePitchBtn.onclick();
+                expect(widget.pitchNumber).toBe(12);
+                const retained = widget.ratios.slice();
+                expect(retained).toHaveLength(12);
+
+                mockActivity.errorMsg.mockClear();
+                TemperamentUI.equalEdit(widget);
+                document.getElementById("octaveOut").value = "1";
+                document.getElementById("divisions").value = "47";
+                document.getElementById("done_").click();
+                expect(mockActivity.errorMsg).toHaveBeenCalledWith(expect.stringContaining("57"));
+                expect(widget.ratios).toEqual(retained);
+                expect(widget.pitchNumber).toBe(12);
+
+                document.getElementById("divisions").value = "46";
+                document.getElementById("done_").click();
+                expect(mockActivity.errorMsg).toHaveBeenCalledTimes(1);
+                expect(widget.pitchNumber).toBe(57);
+                expect(widget.ratios).toHaveLength(57);
+                expect(widget.frequencies).toHaveLength(57);
+            }
+        );
+
         describe("keyboard pitch previews", () => {
             let canvas;
             let rows;

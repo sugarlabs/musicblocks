@@ -213,6 +213,16 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
 };
 
 /**
+ * Keep the closing octave in sync with the number of playable ratios after an edit.
+ * @param {TemperamentWidget} tw - Widget holding the newly committed ratios.
+ * @param {number} [pitchNumber] - Playable pitches, defaulting to every ratio.
+ */
+const _setPitchCount = (tw, pitchNumber = tw.ratios.length) => {
+    tw.pitchNumber = pitchNumber;
+    tw.hasClosingOctave = tw.ratios.length > pitchNumber;
+};
+
+/**
  * Commits equal temperament ratio updates, recomputing frequencies, cents, and notes.
  * @param {TemperamentWidget} tw - The TemperamentWidget instance.
  * @param {number} pitchNumber - Number of pitches.
@@ -225,8 +235,7 @@ const _commitEqualEdit = (tw, pitchNumber, compareRatios, editType, editDivision
     tw.ratios = tw.tempRatios.slice();
     const frequency = tw.frequencies[0];
     tw.frequencies = tw.computeFrequencies(tw.ratios, frequency, pitchNumber);
-    tw.pitchNumber = pitchNumber;
-    tw.hasClosingOctave = tw.ratios.length > pitchNumber;
+    _setPitchCount(tw, pitchNumber);
     tw.typeOfEdit = editType;
     if (editDivisions !== undefined) {
         tw.divisions = editDivisions;
@@ -983,7 +992,7 @@ const TemperamentUI = {
             if (event.target.textContent === _("done")) {
                 tw.ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
-                tw.pitchNumber = tw.ratios.length;
+                _setPitchCount(tw);
                 const frequency1 = tw.frequencies[0];
                 tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
                 const compareRatios = _buildCompareRatios(tw.ratios);
@@ -1002,7 +1011,7 @@ const TemperamentUI = {
 
                 docById("done_").onclick = function () {
                     tw.ratios = tw.tempRatios.slice();
-                    tw.pitchNumber = tw.ratios.length;
+                    _setPitchCount(tw);
                     const frequencyDone = tw.frequencies[0];
                     tw.frequencies = tw.computeFrequencies(
                         tw.ratios,
@@ -1082,7 +1091,7 @@ const TemperamentUI = {
         divAppend.onclick = function () {
             tw.ratios = tw.tempRatios1.slice();
             tw.typeOfEdit = "nonequal";
-            tw.pitchNumber = tw.ratios.length;
+            _setPitchCount(tw);
             const frequency1 = tw.frequencies[0];
             tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.ratios.length);
             const compareRatios = _buildCompareRatios(tw.ratios);
