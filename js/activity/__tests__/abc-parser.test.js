@@ -865,20 +865,15 @@ describe("Test 4: Triplets", () => {
             [0.1, 0.1, 0.1, 0.1, 0.1, 1 / 8]
         ],
         ["a rest in a tuplet", "4/4", "1/4", "(3CzE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
-        [
-            "a spacer within a tuplet",
-            "4/4",
-            "1/4",
-            "(3CyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
-        ],
+        ["a spacer within a tuplet", "4/4", "1/4", "(3CyDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "a spacer across tuplet staff lines",
             "4/4",
             "1/4",
             "(3C\nyDE F|",
-            [1 / 6, 1 / 4, 1 / 6, 1 / 6, 1 / 4]
+            [1 / 6, 1 / 6, 1 / 6, 1 / 4]
         ],
+        ["a spacer that starts a tuplet", "4/4", "1/4", "(3yCDE F|", [1 / 6, 1 / 6, 1 / 6, 1 / 4]],
         [
             "unequal note lengths in a tuplet",
             "4/4",
@@ -1440,6 +1435,29 @@ describe("Test 9: Empty-voice and degenerate input guard", () => {
         expect(blocksOfType(blocks, "newnote")).toHaveLength(1);
         expect(blocksOfType(blocks, "rest2")).toHaveLength(1);
         expect(blocksOfType(blocks, "pitch")).toHaveLength(0);
+    });
+
+    test("a y adds no block, since it is only space on the page", async () => {
+        const parse = music =>
+            parseAndCapture(ABCJS.parseOnly(`X:1\nM:4/4\nL:1/4\nK:C\n${music}`)[0]);
+
+        expect(await parse('CyD y2 E "Am"yF|')).toEqual(await parse("CDEF|"));
+        expect(await parse("CzDE|")).not.toEqual(await parse("CDE|"));
+    });
+
+    test("a y in one voice doesn't move a tempo change in the other", async () => {
+        const parse = first =>
+            parseAndCapture(
+                ABCJS.parseOnly(
+                    "X:1\nM:4/4\nL:1/4\nQ:1/4=120\nV:1\nV:2\nK:C\n" +
+                        `[V:1] ${first}|\n[V:2] GA [Q:1/4=60] Bc|`
+                )[0]
+            );
+        // The boxes that hold each tempo are numbered per import.
+        const shape = blocks =>
+            blocks.map(([id, name, , , links]) => [id, [].concat(name)[0], links]);
+
+        expect(shape(await parse("CyDyEF"))).toEqual(shape(await parse("CDEF")));
     });
 
     test("ABC rest keeps block ids contiguous for following notes", async () => {
