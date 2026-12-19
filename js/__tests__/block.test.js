@@ -3224,6 +3224,13 @@ describe("Block Foundation", () => {
                 block.value = 100;
                 expect(block.getAccessibleLabel()).toBe("forward, valor: 100");
 
+                // The region index.html ships (made in beforeEach) is the one a
+                // browser finds, and it carries an English label.
+                const shipped = document.getElementById("accessibleBlocks");
+                expect(Block.getAccessibleContainer()).toBe(shipped);
+                expect(shipped.getAttribute("aria-label")).toBe("Bloques del área de trabajo");
+
+                // A region made because none was there is translated too.
                 document.body.innerHTML = '<div id="canvasContainer"></div>';
                 expect(Block.getAccessibleContainer().getAttribute("aria-label")).toBe(
                     "Bloques del área de trabajo"
@@ -3236,6 +3243,13 @@ describe("Block Foundation", () => {
         it("getAccessibleLabel keeps $ and %s in a value as written", () => {
             block.value = "$& costs %s";
             expect(block.getAccessibleLabel()).toBe("forward, value: $& costs %s");
+        });
+
+        it("getAccessibleLabel keeps $ and %s in a block name as written", () => {
+            block.overrideName = "pay $& %s";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s block");
+            block.value = "$'";
+            expect(block.getAccessibleLabel()).toBe("pay $& %s, value: $'");
         });
 
         it("getAccessibleLabel does not announce data URLs in values", () => {
