@@ -3064,10 +3064,11 @@ describe("buildScale with explicit EDO", () => {
     });
 
     it("keeps the stretched 21-EDO scale when a name is missing from the table", () => {
-        // The 21-name table has no C♭, so E♭ minor stays as it was.
-        const [scale, steps] = buildScale("E♭ minor", 21);
-        expect(scale[0]).toBe("E♭");
-        expect(steps.reduce((a, b) => a + b, 0)).toBe(21);
+        // The 21-name table has no double flats, so D♭ minor, with a B𝄫, stays as it was.
+        expect(buildScale("D♭ minor", 21)).toEqual([
+            ["D♭", "E♭", "E", "G♭", "A♭", "A♯", "C", "D♭"],
+            [4, 1, 4, 3, 2, 4, 3]
+        ]);
     });
 
     it("plays the augmented fourth, not the diminished fifth, in 19-EDO lydian", () => {
