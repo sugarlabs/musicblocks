@@ -2789,6 +2789,46 @@ describe("saveMxmlOutput - nested notes", () => {
         ]);
     });
 
+    it("preserves instrument references in nested voices", () => {
+        const staged = (pitch, duration, instrument) => [
+            [pitch],
+            duration,
+            0,
+            null,
+            null,
+            false,
+            false,
+            null,
+            instrument
+        ];
+
+        const measures = measuresOf([
+            "voice two",
+            staged("E4", 4, "flute"),
+            "voice one",
+            staged("C5", 2, "violin"),
+            "one voice",
+            staged("D5", 2, "violin")
+        ]);
+
+        const doc = measures[0].ownerDocument;
+
+        const names = new Map(
+            Array.from(doc.querySelectorAll("score-instrument")).map(i => [
+                i.getAttribute("id"),
+                i.querySelector("instrument-name").textContent
+            ])
+        );
+
+        const notes = Array.from(measures[0].querySelectorAll("note")).filter(n =>
+            n.querySelector("pitch")
+        );
+
+        expect(
+            notes.map(n => names.get(n.querySelector("instrument")?.getAttribute("id")))
+        ).toEqual(["violin", "violin", "flute"]);
+    });
+
     it("starts every note of a chord in a nested passage together", () => {
         const measures = measuresOf([
             "voice two",

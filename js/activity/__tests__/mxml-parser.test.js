@@ -30,6 +30,10 @@ global.DRUM_MIDI_MAP = DRUM_MIDI_MAP;
 global.REVERSE_DRUM_MIDI_MAP = REVERSE_DRUM_MIDI_MAP;
 global._ = jest.fn(str => str);
 global.MIDI_INSTRUMENTS = MIDI_INSTRUMENTS;
+global.VOICENAMES = [
+    ["harmonium", "harmonium", "images/voices.svg", "string"],
+    ["mandolin", "mandolin", "images/voices.svg", "string"]
+];
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -4430,7 +4434,7 @@ describe("MusicXML instrument selection and dynamics", () => {
         }
     );
 
-    it("ignores notes after backup when resolving the imported instrument", async () => {
+    it("resolves each split voice to its own instrument", async () => {
         const { blocks } = await parseAndCapture(
             score(
                 `
@@ -4444,14 +4448,33 @@ describe("MusicXML instrument selection and dynamics", () => {
             )
         );
         expect(
-            voiceOf(
-                blocks,
-                blocks.find(b => blockName(b) === "settimbre")
-            )
-        ).toBe("guitar");
-        expect(pitches(blocks)).toEqual([{ name: "C", octave: 4 }]);
+            blocks.filter(b => blockName(b) === "settimbre").map(b => voiceOf(blocks, b))
+        ).toEqual(["guitar", "flute"]);
+
+        expect(pitches(blocks)).toEqual([
+            { name: "C", octave: 4 },
+            { name: "F", octave: 4 }
+        ]);
         expect(findUnreciprocatedConnections(blocks)).toEqual([]);
     });
+
+    it.each(["harmonium", "mandolin"])(
+        "restores the non-MIDI instrument %s by name",
+        async name => {
+            expect(Object.hasOwn(MIDI_INSTRUMENTS, name)).toBe(false);
+
+            const { blocks } = await parseAndCapture(
+                score(`<measure number="1">${note("C", "P1-I1")}</measure>`, name)
+            );
+
+            expect(
+                voiceOf(
+                    blocks,
+                    blocks.find(b => blockName(b) === "settimbre")
+                )
+            ).toBe(name);
+        }
+    );
 
     it("applies imported dynamics to the selected violin", async () => {
         const { blocks } = await parseAndCapture(
