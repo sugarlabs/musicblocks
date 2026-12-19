@@ -5539,13 +5539,17 @@ class Block {
             container.id = "accessibleBlocks";
             container.className = "visually-hidden";
             container.setAttribute("role", "region");
-            container.setAttribute("aria-label", "Workspace Blocks");
             container.style.cssText =
                 "position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;";
             const parent = document.getElementById("canvasContainer") || document.body;
             if (parent && typeof parent.appendChild === "function") {
                 parent.appendChild(container);
             }
+        }
+        // index.html ships the region with an English label, so translate it
+        // whether it was found or made here.
+        if (container && typeof container.setAttribute === "function") {
+            container.setAttribute("aria-label", _("Workspace Blocks"));
         }
         return container;
     }
@@ -5559,10 +5563,10 @@ class Block {
             (this.overrideName && this.name !== "outputtools" && this.overrideName) ||
             (this.protoblock && this.protoblock.staticLabels && this.protoblock.staticLabels[0]) ||
             this.name ||
-            "block";
+            _("block");
         // A start block carries its turtle number, which means nothing to a listener.
         if (this.name === "start") {
-            return `${name} block`;
+            return _("%s block").replace("%s", () => name);
         }
         // A file block holds [filename, contents], and the contents can be a data URL or the
         // whole text of the file, so announce only the filename.
@@ -5581,9 +5585,10 @@ class Block {
                 !(typeof part === "string" && /^(data|blob):/.test(part))
         );
         if (parts.length > 0) {
-            return `${name}, value: ${parts.join(", ")}`;
+            const args = [name, parts.join(", ")];
+            return _("%s, value: %s").replace(/%s/g, () => args.shift());
         }
-        return `${name} block`;
+        return _("%s block").replace("%s", () => name);
     }
 
     /**
