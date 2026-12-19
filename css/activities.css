@@ -1442,10 +1442,12 @@ body.highcontrast #themedropdown li > a:hover {
     }
 }
 
-/* The logo opens the same page as Help, so leave it out where the toolbar would
-   otherwise be wider than the screen. */
+/* The logo opens the same page as Help, and browsers have their own install
+   control, so leave both out where the toolbar would otherwise be wider than
+   the screen. */
 @media (max-width: 600px) {
-    #mb-logo {
+    #mb-logo,
+    #installButton {
         display: none !important;
     }
 }
@@ -1506,6 +1508,33 @@ body.highcontrast #themedropdown li > a:hover {
     #aux-toolbar .aux-group > li > a > .codemap-toolbar-icon {
         width: 18px !important;
         height: 18px !important;
+    }
+}
+
+/* Advanced mode has the most buttons, so squeeze them a little more to keep
+   Help and the menu on screen down to 320px. */
+@media (max-width: 360px) {
+    #toolbars .main-nav-container {
+        padding: 0 2px !important;
+        gap: 2px !important;
+    }
+    .toolbar-section.left-section,
+    .toolbar-section.right-section {
+        gap: 2px;
+    }
+    .toolbar-pill-group > li > a {
+        min-width: 24px !important;
+        padding: 0 1px !important;
+    }
+    .toolbar-pill-group > li > a > .material-icons,
+    .toolbar-pill-group > li > a > .material-icons.md-48 {
+        font-size: 18px !important;
+    }
+    #play .material-icons {
+        font-size: 22px !important;
+    }
+    #recordDropdownArrow {
+        min-width: 10px !important;
     }
 }
 
