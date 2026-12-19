@@ -1803,6 +1803,123 @@ describe("Turtle.TurtleView", () => {
         });
     });
 
+    describe("doShowVideoFrame", () => {
+        let createElementSpy;
+        let frameCtx;
+        let frameCanvas;
+        let bitmapsMade;
+
+        beforeEach(() => {
+            frameCtx = { drawImage: jest.fn() };
+            frameCanvas = { width: 0, height: 0, getContext: jest.fn(() => frameCtx) };
+            createElementSpy = jest
+                .spyOn(document, "createElement")
+                .mockImplementation(() => frameCanvas);
+
+            bitmapsMade = 0;
+            const Bitmap = global.createjs.Bitmap;
+            global.createjs.Bitmap = function CountedBitmap(source) {
+                bitmapsMade += 1;
+                Bitmap.call(this, source);
+            };
+        });
+
+        afterEach(() => {
+            createElementSpy.mockRestore();
+        });
+
+        /**
+         * Extends a view with an image layer that keeps its children, the way
+         * a createjs.Container does.
+         * @param {Object} view - view returned by makeView
+         * @returns {Object} The same view, ready to show video frames.
+         */
+        function withImageLayer(view) {
+            const children = [];
+            view.imageContainer = {
+                children,
+                addChild: jest.fn(child => {
+                    const at = children.indexOf(child);
+                    if (at !== -1) {
+                        children.splice(at, 1);
+                    }
+                    children.push(child);
+                })
+            };
+            return view;
+        }
+
+        it("reuses one bitmap for every frame instead of stacking a new one", () => {
+            const view = withImageLayer(makeView());
+            const video = { name: "camVideo" };
+
+            for (let i = 0; i < 50; i++) {
+                view.doShowVideoFrame(160, video, 320, 240);
+            }
+
+            expect(bitmapsMade).toBe(1);
+            expect(view._media).toHaveLength(1);
+            expect(view.imageContainer.children).toHaveLength(1);
+            expect(view._media[0].source).toBe(frameCanvas);
+            expect(frameCtx.drawImage).toHaveBeenCalledTimes(50);
+            expect(frameCtx.drawImage).toHaveBeenLastCalledWith(video, 0, 0, 320, 240);
+            expect(view.activity.refreshCanvas).toHaveBeenCalledTimes(50);
+        });
+
+        it("draws the frame on its own canvas, not on the shared camera canvas", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(createElementSpy).toHaveBeenCalledWith("canvas");
+            expect(frameCanvas.width).toBe(320);
+            expect(frameCanvas.height).toBe(240);
+        });
+
+        it("follows the turtle's position and heading on every frame", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            view.container.x = 300;
+            view.container.y = -40;
+            view.orientation = 90;
+            view.doShowVideoFrame(640, {}, 320, 240);
+
+            const bitmap = view._media[0];
+            expect(bitmap.x).toBe(300);
+            expect(bitmap.y).toBe(-40);
+            expect(bitmap.rotation).toBe(90);
+            expect(bitmap.scaleX).toBe(2);
+            expect(bitmap.scaleY).toBe(2);
+            expect(bitmap.regX).toBe(160);
+            expect(bitmap.regY).toBe(120);
+        });
+
+        it("keeps the video above an image shown after it started", () => {
+            const view = withImageLayer(makeView());
+            const photo = { name: "photo" };
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            view.imageContainer.addChild(photo);
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(view.imageContainer.children).toEqual([photo, view._videoBitmap]);
+        });
+
+        it("starts a new bitmap after Clear empties the media list", () => {
+            const view = withImageLayer(makeView());
+
+            view.doShowVideoFrame(160, {}, 320, 240);
+            const before = view._media[0];
+            view._media = [];
+            view.doShowVideoFrame(160, {}, 320, 240);
+
+            expect(bitmapsMade).toBe(2);
+            expect(view._media).toHaveLength(1);
+            expect(view._media[0]).not.toBe(before);
+        });
+    });
+
     describe("makeTurtleBitmap", () => {
         it("encodes the svg data into the image source", () => {
             const view = makeView();

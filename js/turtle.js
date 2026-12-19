@@ -681,6 +681,11 @@ Turtle.TurtleView = class {
         // can tell -- once its await resolves -- that a newer one already
         // won and back off instead of clobbering it.
         this._imageRequestId = 0;
+
+        // Live camera video is drawn into one canvas and one Bitmap per
+        // turtle, reused for every frame (see doShowVideoFrame).
+        this._videoCanvas = null;
+        this._videoBitmap = null;
     }
 
     /**
@@ -802,6 +807,61 @@ Turtle.TurtleView = class {
         };
         image.src = myImage;
     }
+
+    /**
+     * Shows the latest camera video frame on the turtle.
+     *
+     * Video frames used to go through doShowImage, which encoded each frame
+     * to a PNG data URL and added a new Bitmap ten times a second. Nothing
+     * removed the old ones until Clear, so the image layer kept growing and
+     * every stage redraw got slower (#7868). Here each turtle keeps one
+     * canvas and one Bitmap for video and redraws the frame in place.
+     *
+     * The canvas belongs to this turtle, not the shared #camCanvas, so when
+     * capture stops or moves to another turtle the last frame stays as it is,
+     * and a still photo taken later does not change it.
+     *
+     * @param {number} size - width of the frame on the turtle canvas
+     * @param {CanvasImageSource} source - the camera video element
+     * @param {number} width - frame width in pixels
+     * @param {number} height - frame height in pixels
+     */
+    doShowVideoFrame(size, source, width, height) {
+        if (!this._videoCanvas) {
+            this._videoCanvas = document.createElement("canvas");
+        }
+        const canvas = this._videoCanvas;
+        if (canvas.width !== width) {
+            canvas.width = width;
+        }
+        if (canvas.height !== height) {
+            canvas.height = height;
+        }
+        canvas.getContext("2d").drawImage(source, 0, 0, width, height);
+
+        // Clear empties _media and the image layer, so start a new Bitmap
+        // when ours is no longer there.
+        let bitmap = this._videoBitmap;
+        if (!bitmap || !this._media.includes(bitmap)) {
+            bitmap = new createjs.Bitmap(canvas);
+            this._videoBitmap = bitmap;
+            this._media.push(bitmap);
+        }
+
+        // addChild moves an existing child to the top, so the video stays
+        // above anything shown since, as a new Bitmap per frame used to.
+        this.imageContainer.addChild(bitmap);
+        bitmap.scaleX = Number(size) / width;
+        bitmap.scaleY = bitmap.scaleX;
+        bitmap.scale = bitmap.scaleX;
+        bitmap.x = this.container.x;
+        bitmap.y = this.container.y;
+        bitmap.regX = width / 2;
+        bitmap.regY = height / 2;
+        bitmap.rotation = this.orientation;
+        this.activity.refreshCanvas();
+    }
+
     /**
      * Updates positions of all media (including GIFs) when turtle moves
      * @private
