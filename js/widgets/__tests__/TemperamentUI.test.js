@@ -1234,6 +1234,33 @@ describe("TemperamentUI module", () => {
             expect(mockTW.ratios).toEqual(ratios);
         });
 
+        test.each(["Equal", "Ratio preview"])(
+            "untouched Arbitrary popup keeps the committed ratios after %s",
+            previous => {
+                const original = [1, 1.5, 2];
+                mockTW.ratios = original.slice();
+                mockTW.pitchNumber = 2;
+                TemperamentUI.edit(mockTW);
+                const tabs = document.querySelectorAll("#menu td");
+                if (previous === "Ratio preview") {
+                    tabs[1].click();
+                    document.getElementById("ratioIn").value = "4";
+                    document.getElementById("ratioOut").value = "3";
+                    document.getElementById("preview").click();
+                    expect(mockTW.tempRatios).toContain(4 / 3);
+                }
+
+                tabs[2].click();
+                openSlider(0);
+                document.getElementById("done").click();
+                document.getElementById("divAppend").click();
+
+                expect(mockTW.ratios).toEqual(original);
+                expect(mockTW.pitchNumber).toBe(2);
+                expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+            }
+        );
+
         test("Arbitrary final interval retains 660 Hz through both Done actions", () => {
             expect(selectFinalFrequency(1, 660)).toEqual([1]);
             expect(mockTW.ratios).toEqual([1, 1.5]);

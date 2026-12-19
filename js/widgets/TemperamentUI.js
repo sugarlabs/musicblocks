@@ -1073,6 +1073,7 @@ const TemperamentUI = {
         const radius = INNER_WHEEL_RADIUS;
         const height = 2 * radius;
         tw.tempRatios1 = tw.ratios.slice();
+        tw.tempRatios = tw.tempRatios1.slice();
 
         const wheelDiv4 = document.createElement("div");
         wheelDiv4.id = "wheelDiv4";
