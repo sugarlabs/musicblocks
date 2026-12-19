@@ -2399,13 +2399,26 @@ class Logo {
         // would pull the rug out from a project that set its own level.
         this.deps.Singer.resetMasterVolume(this);
 
-        this.prepSynths();
+        // Find the stacks once, for both the audio setup here and the execution below.
+        this.blocks.findStacks();
+        // Don't start on a start block in the trash
+        const startBlocks = this.blocks.stackList.filter(
+            blk =>
+                ["start", "drum", "status", "oscilloscope"].includes(this.blockList[blk].name) &&
+                !this.blockList[blk].trash
+        );
 
-        if (this.synth.transport.isAvailable) {
-            this.synth.transport.start();
-            const transportNow = this.synth.transport.seconds;
-            for (const turtle of this.activity.turtles.turtleList) {
-                turtle._transportTime = transportNow;
+        // With no stack to run, there is no need to set up the synths or start the transport.
+        // eslint-disable-next-line eqeqeq
+        if (startHere != null || startBlocks.length > 0) {
+            this.prepSynths();
+
+            if (this.synth.transport.isAvailable) {
+                this.synth.transport.start();
+                const transportNow = this.synth.transport.seconds;
+                for (const turtle of this.activity.turtles.turtleList) {
+                    turtle._transportTime = transportNow;
+                }
             }
         }
 
@@ -2513,26 +2526,15 @@ class Logo {
         // Execute turtle code here
         /*
         ===========================================================================
-        (1) Find the start block (or the top of each stack) and build a list
-            of all of the named action stacks.
+        (1) Build a list of all of the named action stacks. The start blocks
+            were found above, before the audio setup.
         ===========================================================================
         */
-        const startBlocks = [];
-        this.blocks.findStacks();
         this.actions = {};
 
         const stackListLength = this.blocks.stackList.length;
         for (let blk = 0; blk < stackListLength; blk++) {
-            if (
-                ["start", "drum", "status", "oscilloscope"].includes(
-                    this.blockList[this.blocks.stackList[blk]].name
-                )
-            ) {
-                // Don't start on a start block in the trash
-                if (!this.blockList[this.blocks.stackList[blk]].trash) {
-                    startBlocks.push(this.blocks.stackList[blk]);
-                }
-            } else if (this.blockList[this.blocks.stackList[blk]].name === "action") {
+            if (this.blockList[this.blocks.stackList[blk]].name === "action") {
                 // Does the action stack have a name?
                 const c = this.blockList[this.blocks.stackList[blk]].connections[1];
                 // Is there a block in the action clamp?
@@ -2717,7 +2719,16 @@ class Logo {
             cleanupRecording();
             if (wasRecording) {
                 this.deps.errorHandler(NOACTIONERRORMSG, null, _("start"));
+            } else {
+                this.deps.textMsg(_("There is nothing to run. Add a Start block."));
             }
+            // Play shows the Stop button after this returns, so reset it afterwards.
+            const runGeneration = this.runGeneration;
+            setTimeout(() => {
+                if (this.runGeneration === runGeneration) {
+                    this.onStopTurtle();
+                }
+            }, 0);
         }
 
         this.deps.refreshCanvas();

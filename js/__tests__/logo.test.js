@@ -3103,6 +3103,44 @@ describe("Logo runLogoCommands", () => {
         expect(document.body.style.cursor).toBe("default");
     });
 
+    test("says there is nothing to run and resets the Stop button without a Start block", () => {
+        jest.useFakeTimers();
+        logo.blockList = [];
+        mockActivity.blocks.stackList = [];
+
+        const prepSynths = jest.spyOn(logo, "prepSynths");
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(mockActivity.textMsg).toHaveBeenCalledWith(
+            "There is nothing to run. Add a Start block."
+        );
+        expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["skips audio setup when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
+        jest.useRealTimers();
+    });
+
     test("clears all notation export flags and restores default cursor when there are no turtles", () => {
         mockActivity.turtles.turtleCount.mockReturnValue(0);
         logo.runningMIDI = true;
