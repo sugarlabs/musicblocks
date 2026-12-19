@@ -2383,7 +2383,7 @@ class Logo {
                 !this.blockList[blk].trash
         );
 
-        // With no stack to run, leave audio alone so a sounding widget is not cut off.
+        // With no stack to run, there is no need to set up the synths or start the transport.
         // eslint-disable-next-line eqeqeq
         if (startHere != null || startBlocks.length > 0) {
             this.prepSynths();

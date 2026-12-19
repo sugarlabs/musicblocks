@@ -3124,7 +3124,7 @@ describe("Logo runLogoCommands", () => {
 
     test.each([
         ["sets up audio for a Start block", false, 1],
-        ["leaves audio alone when the only Start block is in the trash", true, 0]
+        ["skips audio setup when the only Start block is in the trash", true, 0]
     ])("%s", (_name, trash, calls) => {
         jest.useFakeTimers();
         logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
