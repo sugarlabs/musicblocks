@@ -3117,7 +3117,27 @@ describe("Logo runLogoCommands", () => {
             "There is nothing to run. Add a Start block."
         );
         expect(prepSynths).not.toHaveBeenCalled();
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
         expect(mockActivity.onStopTurtle).toHaveBeenCalled();
+        jest.useRealTimers();
+    });
+
+    test.each([
+        ["sets up audio for a Start block", false, 1],
+        ["leaves audio alone when the only Start block is in the trash", true, 0]
+    ])("%s", (_name, trash, calls) => {
+        jest.useFakeTimers();
+        logo.blockList = [{ name: "start", trash, value: 0, connections: [null, null, null] }];
+        mockActivity.blocks.stackList = [0];
+        const prepSynths = jest.spyOn(logo, "prepSynths").mockImplementation(() => {});
+        const runFromBlock = jest.spyOn(logo, "runFromBlock").mockImplementation(() => {});
+
+        logo.runLogoCommands(null, null);
+        jest.runOnlyPendingTimers();
+
+        expect(prepSynths).toHaveBeenCalledTimes(calls);
+        expect(runFromBlock).toHaveBeenCalledTimes(calls);
+        expect(mockActivity.blocks.findStacks).toHaveBeenCalledTimes(1);
         jest.useRealTimers();
     });
 
