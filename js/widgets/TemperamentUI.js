@@ -535,6 +535,7 @@ const TemperamentUI = {
                 const centerNode = document.createElement("center");
                 const slider = document.createElement("input");
                 slider.type = "range";
+                slider.step = "0.01";
                 slider.className = "sliders";
                 slider.id = "frequencySlider";
                 slider.style.width = "170px";

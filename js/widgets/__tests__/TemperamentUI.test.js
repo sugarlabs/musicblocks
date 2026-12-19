@@ -1165,6 +1165,7 @@ describe("TemperamentUI module", () => {
             const slider = document.getElementById("frequencySlider");
             expect(slider.max).toBe("880.00");
             slider.value = String(frequency);
+            expect(slider.validity.stepMismatch).toBe(false);
             slider.dispatchEvent(new Event("input"));
             document.getElementById("done").click();
             document.getElementById("divAppend").click();
