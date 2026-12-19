@@ -423,12 +423,27 @@ class ASTUtils {
     static _getForLoopAST(args, flow, iteratorNum) {
         if (iteratorNum === undefined) iteratorNum = 0;
 
+        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
+        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
+        // Only a non-negative integer literal can stay as it is (a negative
+        // one prints as a unary minus, which doesn't convert back to Repeat).
+        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
+        let limit = ASTUtils._getArgsAST(args)[0];
+
+        // A box or action can have any valid name, including the one the
+        // iterator would take; `for (let i0 = 0; ...) { var i0 = 5; }`
+        // doesn't parse, and a count read from box i0 would be shadowed.
+        // Pick an iterator name the count and the body don't use.
+        const used = ASTUtils._getIdentifierNames(limit, body);
+        let iteratorName = "i" + iteratorNum;
+        while (used.has(iteratorName)) iteratorName = "_" + iteratorName;
+
         const declarations = [
             {
                 type: "VariableDeclarator",
                 id: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 init: {
                     type: "Literal",
@@ -437,18 +452,13 @@ class ASTUtils {
             }
         ];
 
-        // Repeat works out its count once, as MathUtility.doRepeatCount(n),
-        // but `i < n` re-evaluates n every pass and runs Math.ceil(n) times.
-        // Only a non-negative integer literal can stay as it is (a negative
-        // one prints as a unary minus, which doesn't convert back to Repeat).
-        const body = ASTUtils._getBlockAST(flow, iteratorNum + 1);
-        let limit = ASTUtils._getArgsAST(args)[0];
         if (!(limit.type === "Literal" && Number.isInteger(limit.value) && limit.value >= 0)) {
-            // A box can have any valid name, so pick one the count and the
-            // body don't use; otherwise the limit would shadow that box.
-            const used = ASTUtils._getIdentifierNames(limit, body);
+            // Same for the limit: pick a name the count and the body don't
+            // use, so it doesn't shadow that box either.
             let limitName = "limit" + iteratorNum;
-            while (used.has(limitName)) limitName = "_" + limitName;
+            while (used.has(limitName) || limitName === iteratorName) {
+                limitName = "_" + limitName;
+            }
 
             declarations.push({
                 type: "VariableDeclarator",
@@ -482,7 +492,7 @@ class ASTUtils {
                 type: "BinaryExpression",
                 left: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 right: limit,
                 operator: "<"
@@ -491,7 +501,7 @@ class ASTUtils {
                 type: "UpdateExpression",
                 argument: {
                     type: "Identifier",
-                    name: "i" + iteratorNum
+                    name: iteratorName
                 },
                 operator: "++",
                 prefix: false
