@@ -195,9 +195,9 @@ const _applyWheelGeometry = (wheelInstance, ratios, powerBase, pitchNumber, radi
     const proportional =
         widths !== null && widths.some(width => Math.abs(width - widths[0]) > 1e-9);
     if (proportional) {
-        const rotated = rotateSliceAngles(widths);
-        applySliceAngles(wheelInstance, rotated);
-        wheelInstance.navAngle = 270 + rotated[0] / 2;
+        const rotatedAngles = rotateSliceAngles(widths);
+        applySliceAngles(wheelInstance, rotatedAngles);
+        wheelInstance.navAngle = 270 + rotatedAngles[0] / 2;
     } else {
         applySliceAngles(wheelInstance, widths);
     }
@@ -443,9 +443,9 @@ const TemperamentUI = {
         tw.wheel.initWheel(minutes);
         // Ticks sit between pitches (slice i spans pitch i..i+1); rotate the
         // helper's pitch i-1..i convention into place.
-        const proportional = sliceAnglesFromRatios(ratios.slice(0, pitchNumber), tw.powerBase);
-        if (proportional) {
-            const widths = rotateSliceAngles(proportional);
+        const sliceAngles = sliceAnglesFromRatios(ratios.slice(0, pitchNumber), tw.powerBase);
+        if (sliceAngles) {
+            const widths = rotateSliceAngles(sliceAngles);
             applySliceAngles(tw.wheel, widths);
             for (let i = 0; i < pitchNumber; i++) {
                 angle1[i] = angle[i] + widths[i] / 2;
@@ -826,8 +826,8 @@ const TemperamentUI = {
                 _mountPreviewWheel(tw, pitchNumber, addDivision, "80px");
 
                 const ratios = tw.tempRatios.slice();
-                const freq = tw.frequencies[0];
-                tw.eqTempHzs = tw.computeFrequencies(ratios, freq, pitchNumber);
+                const baseFrequency = tw.frequencies[0];
+                tw.eqTempHzs = tw.computeFrequencies(ratios, baseFrequency, pitchNumber);
                 tw.eqTempPitchNumber = pitchNumber;
 
                 docById("done_").onclick = function () {
@@ -927,7 +927,7 @@ const TemperamentUI = {
                 return;
             }
             const ratio = [];
-            const ratioDifference = [];
+            const ratioDeltas = [];
             tw.tempRatios = tw.ratios.slice();
 
             /**
@@ -936,7 +936,7 @@ const TemperamentUI = {
              *
              * @param {number} i - The current iteration index.
              */
-            const calculateRatios = function (i) {
+            const insertFoldedRatio = function (i) {
                 while (ratio[i] >= tw.powerBase) {
                     ratio[i] /= tw.powerBase;
                 }
@@ -944,12 +944,12 @@ const TemperamentUI = {
                     ratio[i] *= tw.powerBase;
                 }
                 for (let j = 0; j < tw.tempRatios.length; j++) {
-                    ratioDifference[j] = ratio[i] - tw.tempRatios[j];
-                    if (ratioDifference[j] < 0) {
+                    ratioDeltas[j] = ratio[i] - tw.tempRatios[j];
+                    if (ratioDeltas[j] < 0) {
                         tw.tempRatios.splice(j, 0, ratio[i]);
                         return;
                     }
-                    if (ratioDifference[j] === 0) {
+                    if (ratioDeltas[j] === 0) {
                         tw.tempRatios.splice(j, 1, ratio[i]);
                         return;
                     }
@@ -967,7 +967,7 @@ const TemperamentUI = {
                     );
                     return;
                 }
-                calculateRatios(i);
+                insertFoldedRatio(i);
             }
             tw.tempRatios.sort(function (a, b) {
                 return a - b;
@@ -989,8 +989,8 @@ const TemperamentUI = {
                 const ratios = tw.tempRatios.slice();
                 tw.typeOfEdit = "nonequal";
                 tw.NEqTempPitchNumber = ratios.length;
-                const frequency1 = tw.frequencies[0];
-                tw.NEqTempHzs = tw.computeFrequencies(ratios, frequency1, tw.NEqTempPitchNumber);
+                const baseFrequency = tw.frequencies[0];
+                tw.NEqTempHzs = tw.computeFrequencies(ratios, baseFrequency, tw.NEqTempPitchNumber);
                 const compareRatios = _buildCompareRatios(ratios);
                 tw.checkTemperament(compareRatios);
 
@@ -1141,15 +1141,16 @@ const TemperamentUI = {
                     3000
                 );
             }
-            const powers = [];
+            const pitchPositions = [];
             const compareRatios = [];
-            const frequency = tw.frequencies[0];
+            const baseFrequency = tw.frequencies[0];
             tw.frequencies = [];
             for (let i = 0; i < len; i++) {
-                powers[i] = tw.pitchNumber * (Math.log10(tw.ratios[i]) / Math.log10(tw.powerBase));
-                tw.ratios[i] = Math.pow(ratio, powers[i] / tw.pitchNumber);
+                pitchPositions[i] =
+                    tw.pitchNumber * (Math.log10(tw.ratios[i]) / Math.log10(tw.powerBase));
+                tw.ratios[i] = Math.pow(ratio, pitchPositions[i] / tw.pitchNumber);
                 compareRatios[i] = tw.ratios[i].toFixed(2);
-                tw.frequencies[i] = tw.ratios[i] * frequency;
+                tw.frequencies[i] = tw.ratios[i] * baseFrequency;
                 tw.frequencies[i] = tw.frequencies[i].toFixed(2);
             }
             tw.powerBase = ratio;
