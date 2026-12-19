@@ -3108,15 +3108,15 @@ describe("Logo runLogoCommands", () => {
         logo.blockList = [];
         mockActivity.blocks.stackList = [];
 
-        logo.runLogoCommands(null, null);
+        const prepSynths = jest.spyOn(logo, "prepSynths");
 
-        const cleanup = jest.spyOn(logo, "_cleanupAfterCompletion").mockImplementation(() => {});
+        logo.runLogoCommands(null, null);
         jest.runOnlyPendingTimers();
 
         expect(mockActivity.textMsg).toHaveBeenCalledWith(
             "There is nothing to run. Add a Start block."
         );
-        expect(cleanup).toHaveBeenCalled();
+        expect(prepSynths).not.toHaveBeenCalled();
         expect(mockActivity.onStopTurtle).toHaveBeenCalled();
         jest.useRealTimers();
     });

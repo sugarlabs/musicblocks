@@ -2374,13 +2374,27 @@ class Logo {
         // would pull the rug out from a project that set its own level.
         this.deps.Singer.resetMasterVolume(this);
 
-        this.prepSynths();
+        // With no stack to run, leave audio alone so a sounding widget is not cut off.
+        this.blocks.findStacks();
+        const hasSomethingToRun =
+            // eslint-disable-next-line eqeqeq
+            startHere != null ||
+            this.blocks.stackList.some(
+                blk =>
+                    ["start", "drum", "status", "oscilloscope"].includes(
+                        this.blockList[blk].name
+                    ) && !this.blockList[blk].trash
+            );
 
-        if (this.synth.transport.isAvailable) {
-            this.synth.transport.start();
-            const transportNow = this.synth.transport.seconds;
-            for (const turtle of this.activity.turtles.turtleList) {
-                turtle._transportTime = transportNow;
+        if (hasSomethingToRun) {
+            this.prepSynths();
+
+            if (this.synth.transport.isAvailable) {
+                this.synth.transport.start();
+                const transportNow = this.synth.transport.seconds;
+                for (const turtle of this.activity.turtles.turtleList) {
+                    turtle._transportTime = transportNow;
+                }
             }
         }
 
@@ -2699,7 +2713,6 @@ class Logo {
             const runGeneration = this.runGeneration;
             setTimeout(() => {
                 if (this.runGeneration === runGeneration) {
-                    this._cleanupAfterCompletion();
                     this.onStopTurtle();
                 }
             }, 0);
