@@ -6846,12 +6846,12 @@ describe("processNote rest stripping keeps parallel note arrays aligned", () => 
         global.getOctaveRatio = savedGlobals.getOctaveRatio;
     });
 
-    test("preserves octave, cents, hertz, and beatValue when a rest precedes a pitch", () => {
+    test("preserves octave, cents, hertz, and per-block beatValue when a rest precedes a pitch", () => {
         turtleMock.singer.notePitches = { [blk]: ["rest", "C"] };
         turtleMock.singer.noteOctaves = { [blk]: [4, 5] };
         turtleMock.singer.noteCents = { [blk]: [0, 12] };
         turtleMock.singer.noteHertz = { [blk]: [0, 523.25] };
-        turtleMock.singer.noteBeatValues = { [blk]: [4, 8] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
 
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         jest.runAllTimers();
@@ -6860,7 +6860,7 @@ describe("processNote rest stripping keeps parallel note arrays aligned", () => 
         expect(turtleMock.singer.noteOctaves[blk]).toEqual([5]);
         expect(turtleMock.singer.noteCents[blk]).toEqual([12]);
         expect(turtleMock.singer.noteHertz[blk]).toEqual([523.25]);
-        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([8]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
         expect(activityMock.logo.synth.trigger).toHaveBeenCalledWith(
             0,
             523.25,
@@ -6879,7 +6879,7 @@ describe("processNote rest stripping keeps parallel note arrays aligned", () => 
         turtleMock.singer.noteOctaves = { [blk]: [4, 3, 4, 6] };
         turtleMock.singer.noteCents = { [blk]: [0, 0, 0, 0] };
         turtleMock.singer.noteHertz = { [blk]: [0, 0, 0, 0] };
-        turtleMock.singer.noteBeatValues = { [blk]: [4, 2, 4, 16] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
 
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         jest.runAllTimers();
@@ -6888,7 +6888,7 @@ describe("processNote rest stripping keeps parallel note arrays aligned", () => 
         expect(turtleMock.singer.noteOctaves[blk]).toEqual([3, 6]);
         expect(turtleMock.singer.noteCents[blk]).toEqual([0, 0]);
         expect(turtleMock.singer.noteHertz[blk]).toEqual([0, 0]);
-        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([2, 16]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
         expect(global.getNote).toHaveBeenCalledWith(
             "D",
             3,
@@ -6916,8 +6916,41 @@ describe("processNote rest stripping keeps parallel note arrays aligned", () => 
         turtleMock.singer.noteOctaves = { [blk]: [3, 5] };
         turtleMock.singer.noteCents = { [blk]: [10, 20] };
         turtleMock.singer.noteHertz = { [blk]: [110, 220] };
-        turtleMock.singer.noteBeatValues = { [blk]: [8, 16] };
-        turtleMock.singer.beatFactor = 4;
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["rest"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([4]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+    });
+
+    test("populates matching rest defaults when all parallel arrays start empty", () => {
+        turtleMock.singer.notePitches = { [blk]: [] };
+        turtleMock.singer.noteOctaves = { [blk]: [] };
+        turtleMock.singer.noteCents = { [blk]: [] };
+        turtleMock.singer.noteHertz = { [blk]: [] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
+
+        Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
+        jest.runAllTimers();
+
+        expect(turtleMock.singer.notePitches[blk]).toEqual(["rest"]);
+        expect(turtleMock.singer.noteOctaves[blk]).toEqual([4]);
+        expect(turtleMock.singer.noteCents[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteHertz[blk]).toEqual([0]);
+        expect(turtleMock.singer.noteBeatValues[blk]).toEqual([4]);
+    });
+
+    test("preserves a single rest entry unchanged", () => {
+        turtleMock.singer.notePitches = { [blk]: ["rest"] };
+        turtleMock.singer.noteOctaves = { [blk]: [4] };
+        turtleMock.singer.noteCents = { [blk]: [0] };
+        turtleMock.singer.noteHertz = { [blk]: [0] };
+        turtleMock.singer.noteBeatValues = { [blk]: [4] };
 
         Singer.processNote(activityMock, 4, false, blk, 0, jest.fn());
         jest.runAllTimers();

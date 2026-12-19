@@ -2836,7 +2836,6 @@ class Singer {
                         tur.singer.noteOctaves[thisBlk]?.splice(restIdx, 1);
                         tur.singer.noteCents[thisBlk]?.splice(restIdx, 1);
                         tur.singer.noteHertz[thisBlk]?.splice(restIdx, 1);
-                        tur.singer.noteBeatValues?.[thisBlk]?.splice(restIdx, 1);
                     }
                 }
 
@@ -2846,7 +2845,6 @@ class Singer {
                     tur.singer.noteOctaves[thisBlk]?.push(4);
                     tur.singer.noteCents[thisBlk]?.push(0);
                     tur.singer.noteHertz[thisBlk]?.push(0);
-                    tur.singer.noteBeatValues?.[thisBlk]?.push(tur.singer.beatFactor);
                 }
 
                 // Stop playing notes if the stop button is pressed.
