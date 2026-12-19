@@ -402,9 +402,29 @@ describe("AST2BlockList Class", () => {
             const code = wrap(
                 'switch (1) { case 1: if (true) { await mouse.print("a"); break; } else { break; } case 2: await mouse.print("b"); break; }'
             );
-            expect(() =>
-                AST2BlockList.toBlockList(acorn.parse(code, { ecmaVersion: 2020 }), config)
-            ).not.toThrow();
+            const names = AST2BlockList.toBlockList(
+                acorn.parse(code, { ecmaVersion: 2020 }),
+                config
+            )
+                .map(block => (Array.isArray(block[1]) ? block[1][0] : block[1]))
+                .filter(name => name !== "vspace" && name !== "hidden");
+            expect(names).toEqual([
+                "start",
+                "switch",
+                "number",
+                "case",
+                "number",
+                "ifthenelse",
+                "boolean",
+                "print",
+                "text",
+                "break",
+                "break",
+                "case",
+                "number",
+                "print",
+                "text"
+            ]);
         });
 
         test("does not carry Stop flags from a rejected import into the next one", () => {
