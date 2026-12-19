@@ -56,6 +56,7 @@ global.MusicBlocks = exp.MusicBlocks;
 global.Mouse = exp.Mouse;
 
 global.Singer = {
+    semitonesFromA4: require("../../turtle-singer").semitonesFromA4,
     processPitch: jest.fn(),
     addScalarTransposition: jest.fn().mockReturnValue(["C", 4]),
     calculateInvert: jest.fn().mockReturnValue(2)

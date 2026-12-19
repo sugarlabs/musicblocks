@@ -32,7 +32,7 @@ global.DEFAULTVOICE = "electronic synth";
 const Singer = require("../turtle-singer");
 
 // What the measure blocks do: mark the pass, play two pitches, subtract.
-const measure = (marker, temperament, [note1, octave1], [note2, octave2]) => {
+const measure = (marker, temperament, [note1, octave1], [note2, octave2], synth = {}) => {
     const turtle = { singer: null };
     turtle.singer = new Singer(turtle);
     turtle.singer.keySignature = "C major";
@@ -40,7 +40,7 @@ const measure = (marker, temperament, [note1, octave1], [note2, octave2]) => {
     const activity = {
         turtles: { ithTurtle: () => turtle },
         errorMsg: jest.fn(),
-        logo: { synth: { inTemperament: temperament } }
+        logo: { synth: { inTemperament: temperament, ...synth } }
     };
     Singer.processPitch(activity, note1, octave1, 0, 0, null);
     Singer.processPitch(activity, note2, octave2, 0, 0, null);
@@ -70,6 +70,20 @@ describe("semi-tone interval measure", () => {
         for (const [from, to, semitones] of pairs) {
             expect(measure("semitones", temperament, from, to)).toBe(semitones);
         }
+    });
+
+    test("reads a custom temperament's pitches from the ratios the synth plays", () => {
+        const ratios = { C: 1, D: 9 / 8, E: 5 / 4, F: 4 / 3, G: 3 / 2, A: 5 / 3, B: 15 / 8 };
+        const custom = { pitchNumber: 7, isEDO: false, octaveRatio: 2 };
+        Object.keys(ratios).forEach((name, i) => (custom[i] = [ratios[name], name, 4]));
+        musicUtils.addTemperamentToDictionary("uneven seven", custom);
+        const synth = {
+            getCustomFrequency: note => 264 * ratios[note[0]] * 2 ** (Number(note.slice(1)) - 4)
+        };
+        const semitones = (from, to) => measure("semitones", "uneven seven", from, to, synth);
+        expect(semitones(["C", 4], ["E", 4])).toBe(4);
+        expect(semitones(["C", 4], ["B", 4])).toBe(11);
+        expect(semitones(["C", 4], ["C", 5])).toBe(12);
     });
 
     test("Semi-tone interval by the measured amount plays the second note", () => {
