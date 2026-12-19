@@ -1060,7 +1060,27 @@ function setupActionBlocks(activity) {
                         return;
                     }
 
-                    if (tur.running) {
+                    const request = tur._inputRequest;
+                    const waitingForInput = request && request.runGeneration === tur.runGeneration;
+                    const handler = tur._inputHandlerContext;
+                    // Keep events in order until Input and its deferred handlers finish.
+                    if (
+                        waitingForInput ||
+                        tur._inputResumeToken ||
+                        handler ||
+                        tur._inputWork?.length
+                    ) {
+                        (tur._inputWork ??= []).push({
+                            blk: logo.actions[args[1]],
+                            flow: false,
+                            arg: receivedArg,
+                            independent: true,
+                            resetClock:
+                                !tur.running ||
+                                (waitingForInput && !request.continuation) ||
+                                Boolean(handler && !handler.continuation)
+                        });
+                    } else if (tur.running) {
                         const queueBlock = new Queue(logo.actions[args[1]], 1, blk);
                         tur.parentFlowQueue.push(blk);
                         tur.queue.push(queueBlock);

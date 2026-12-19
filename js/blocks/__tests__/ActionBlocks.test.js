@@ -995,6 +995,43 @@ describe("ActionBlocks", () => {
     });
 
     describe("ListenBlock - tur.running branch (line 1082-1096)", () => {
+        test("defers the listener while the final input or its first handler is pending", () => {
+            logo.actions.testAction = 22;
+            const tur = {
+                running: true,
+                runGeneration: 3,
+                _inputRequest: { runGeneration: 3, continuation: null }
+            };
+            activity.turtles.ithTurtle = jest.fn(() => tur);
+            activity.registeredBlocks.listen.flow(["event1", "testAction"], logo, 0, 10, [7]);
+            const listener = logo.setTurtleListener.mock.calls[0][2];
+            listener({});
+            expect(tur._inputWork).toEqual([
+                {
+                    blk: 22,
+                    flow: false,
+                    arg: [7],
+                    independent: true,
+                    resetClock: true
+                }
+            ]);
+            // The first handler has been scheduled but its slow-mode timer has not fired.
+            tur._inputRequest = null;
+            tur._inputWork.shift();
+            tur._inputHandlerContext = { continuation: null };
+            listener({});
+            expect(logo.runFromBlockNow).not.toHaveBeenCalled();
+            expect(tur._inputWork).toEqual([
+                {
+                    blk: 22,
+                    flow: false,
+                    arg: [7],
+                    independent: true,
+                    resetClock: true
+                }
+            ]);
+        });
+
         test("queues block when turtle is running", () => {
             const block = activity.registeredBlocks["listen"];
             logo.actions["testAction"] = [];
