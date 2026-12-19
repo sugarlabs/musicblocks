@@ -575,8 +575,6 @@ const TemperamentUI = {
                 };
                 docById("done").onclick = function () {
                     tw.tempRatios1 = tw.tempRatios.slice();
-                    // tempRatios1 carries a trailing octave entry; the wheel
-                    // pitch count excludes it.
                     const pn = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
                     TemperamentUI.createOuterWheel(tw, tw.tempRatios1, pn);
                 };
@@ -604,18 +602,19 @@ const TemperamentUI = {
         tw.tempRatios = tw.tempRatios1.slice();
 
         const EPS = 1e-6;
-        for (let j = 0; j < tw.tempRatios.length; j++) {
-            const diff = ratio - tw.tempRatios[j];
-            if (diff < -EPS) {
-                if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
-                tw.tempRatios.splice(j, 0, ratio);
-                break;
-            } else if (Math.abs(diff) < EPS) {
-                tw.tempRatios.splice(j, 1, ratio);
-                break;
-            }
+        const index = tw.tempRatios.findIndex(value => ratio - value < EPS);
+        if (index === -1) {
+            tw.tempRatios.push(ratio);
+        } else if (Math.abs(ratio - tw.tempRatios[index]) < EPS) {
+            tw.tempRatios[index] = ratio;
+        } else {
+            tw.tempRatios.splice(index, 0, ratio);
         }
         const pitchNumber = _pitchCountExcludingOctave(tw.tempRatios, tw.powerBase);
+        if (tw.overDivisionCap(tw.activity, pitchNumber)) {
+            tw.tempRatios = tw.tempRatios1.slice();
+            return;
+        }
         tw._logo.resetSynth(0);
         tw._logo.synth.trigger(
             0,

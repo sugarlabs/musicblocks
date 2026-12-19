@@ -1152,6 +1152,55 @@ describe("TemperamentUI module", () => {
             }
         );
 
+        const selectFinalFrequency = (divisions, frequency) => {
+            mockTW.overDivisionCap.mockImplementation((_activity, count) => count > 57);
+            TemperamentUI.equalEdit(mockTW);
+            document.getElementById("divisions").value = String(divisions);
+            document.getElementById("done_").click();
+            const original = mockTW.ratios.slice();
+            expect(original).toHaveLength(divisions);
+            mockTW.overDivisionCap.mockClear();
+
+            TemperamentUI.arbitraryEdit(mockTW);
+            const id = "wheelnav-wheelDiv3-title-" + (divisions - 1);
+            TemperamentUI.arbitraryEditSlider(
+                mockTW,
+                { target: { parentNode: { id } } },
+                [],
+                mockTW.ratios,
+                mockTW.pitchNumber
+            );
+            const slider = document.getElementById("frequencySlider");
+            expect(slider.max).toBe("880.00");
+            slider.value = String(frequency);
+            slider.dispatchEvent(new Event("input"));
+            document.getElementById("done").click();
+            document.getElementById("divAppend").click();
+            return original;
+        };
+
+        test("Arbitrary final interval retains 660 Hz through both Done actions", () => {
+            expect(selectFinalFrequency(1, 660)).toEqual([1]);
+            expect(mockTW.ratios).toEqual([1, 1.5]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+        });
+
+        test("Arbitrary final interval rejects a 58th playable pitch", () => {
+            const original = selectFinalFrequency(57, 875);
+            expect(mockTW.overDivisionCap).toHaveBeenCalledWith(mockTW.activity, 58);
+            expect(mockTW._logo.synth.trigger).not.toHaveBeenCalled();
+            expect(mockTW.ratios).toEqual(original);
+            expect(mockTW.pitchNumber).toBe(57);
+        });
+
+        test("Arbitrary final interval allows the exact closing octave at the cap", () => {
+            const original = selectFinalFrequency(57, 880);
+            expect(mockTW.ratios).toEqual([...original, 2]);
+            expect(mockTW.pitchNumber).toBe(57);
+            expect(mockTW.frequencies).toHaveLength(57);
+        });
+
         test("arbitraryEditSlider creates popup on title hover and wires controls", () => {
             const spyRefresh = jest
                 .spyOn(TemperamentUI, "refreshInnerWheel")
