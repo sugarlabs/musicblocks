@@ -256,6 +256,21 @@ const _buildCompareRatios = ratios => {
 };
 
 /**
+ * Applies the ratios selected in ratio or arbitrary edit mode.
+ * @param {TemperamentWidget} tw - The widget being edited.
+ * @param {number[]} ratios - Ratios from the active editor.
+ * @returns {void}
+ */
+const _commitRatioEdit = (tw, ratios) => {
+    tw.ratios = ratios.slice();
+    tw.typeOfEdit = "nonequal";
+    tw.pitchNumber = tw.ratios.length;
+    tw.frequencies = tw.computeFrequencies(tw.ratios, tw.frequencies[0], tw.pitchNumber);
+    tw.checkTemperament(_buildCompareRatios(tw.ratios));
+    tw._visualizerView();
+};
+
+/**
  * Returns the wheel pitch count for a ratios array, excluding a trailing
  * octave entry (last ratio equal to the power base) when present.
  * @param {number[]} ratios - Array of numeric ratio values.
@@ -975,14 +990,7 @@ const TemperamentUI = {
             if (tw.overDivisionCap(tw.activity, tw.tempRatios.length)) return;
             const pitchNumber = tw.tempRatios.length;
             if (event.target.textContent === _("done")) {
-                tw.ratios = tw.tempRatios.slice();
-                tw.typeOfEdit = "nonequal";
-                tw.pitchNumber = tw.ratios.length;
-                const frequency1 = tw.frequencies[0];
-                tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.pitchNumber);
-                const compareRatios = _buildCompareRatios(tw.ratios);
-                tw.checkTemperament(compareRatios);
-                tw._visualizerView();
+                _commitRatioEdit(tw, tw.tempRatios);
             } else if (event.target.textContent === _("preview")) {
                 _mountPreviewWheel(tw, pitchNumber, addButtons, "100px");
 
@@ -995,17 +1003,7 @@ const TemperamentUI = {
                 tw.checkTemperament(compareRatios);
 
                 docById("done_").onclick = function () {
-                    tw.ratios = tw.tempRatios.slice();
-                    tw.pitchNumber = tw.ratios.length;
-                    const frequencyDone = tw.frequencies[0];
-                    tw.frequencies = tw.computeFrequencies(
-                        tw.ratios,
-                        frequencyDone,
-                        tw.pitchNumber
-                    );
-                    const compareRatiosDone = _buildCompareRatios(tw.ratios);
-                    tw.checkTemperament(compareRatiosDone);
-                    tw._visualizerView();
+                    _commitRatioEdit(tw, tw.tempRatios);
                     tw.NEqTempPitchNumber = null;
                     tw.NEqTempHzs = [];
                 };
@@ -1074,14 +1072,7 @@ const TemperamentUI = {
         const divAppend = _createDoneButton(arbitraryEdit);
 
         divAppend.onclick = function () {
-            tw.ratios = tw.tempRatios1.slice();
-            tw.typeOfEdit = "nonequal";
-            tw.pitchNumber = tw.ratios.length;
-            const frequency1 = tw.frequencies[0];
-            tw.frequencies = tw.computeFrequencies(tw.ratios, frequency1, tw.ratios.length);
-            const compareRatios = _buildCompareRatios(tw.ratios);
-            tw.checkTemperament(compareRatios);
-            tw._visualizerView();
+            _commitRatioEdit(tw, tw.tempRatios1);
         };
     },
 

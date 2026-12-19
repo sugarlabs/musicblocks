@@ -933,30 +933,54 @@ describe("TemperamentUI module", () => {
             expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
 
-        test("ratioEdit handles preview and preview callbacks", () => {
-            const spyMainWheel = jest.spyOn(TemperamentUI, "createMainWheel");
-            const spyRatioEdit = jest.spyOn(TemperamentUI, "ratioEdit");
+        test.each(["done", "preview"])("ratio edit commits the same tuning via %s", action => {
+            mockTW.typeOfEdit = "equal";
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
             TemperamentUI.ratioEdit(mockTW);
             document.getElementById("ratioIn").value = "3";
             document.getElementById("ratioOut").value = "2";
             document.getElementById("recursion").value = "1";
+            document.getElementById("divAppend").onclick({ target: { textContent: action } });
+            if (action === "preview") {
+                expect(mockTW.ratios).toEqual([1, 2]);
+                document.getElementById("done_").onclick();
+                expect(mockTW.NEqTempPitchNumber).toBeNull();
+                expect(mockTW.NEqTempHzs).toEqual([]);
+            }
 
-            const divAppend = document.getElementById("divAppend");
-            divAppend.onclick({ target: { textContent: "preview" } });
-            expect(spyMainWheel).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBe(mockTW.tempRatios.length);
+            expect(mockTW.typeOfEdit).toBe("nonequal");
+            expect(mockTW.ratios).toEqual([1, 1.5, 2]);
+            expect(mockTW.ratios).not.toBe(mockTW.tempRatios);
+            expect(mockTW.pitchNumber).toBe(3);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00", "880.00"]);
+            expect(mockTW.checkTemperament).toHaveBeenLastCalledWith(["1.00", "1.50", "2.00"]);
+            expect(mockTW._visualizerView).toHaveBeenCalledTimes(1);
+        });
 
-            document.getElementById("done_").onclick();
+        test("Back clears the ratio preview and reopens the form without committing", () => {
+            mockTW.ratios = [1, 2];
+            mockTW.frequencies = [440, 880];
+            mockTW.pitchNumber = 2;
+            TemperamentUI.ratioEdit(mockTW);
+            document.getElementById("ratioIn").value = "3";
+            document.getElementById("ratioOut").value = "2";
+            document.getElementById("preview").click();
+
+            const back = document.getElementById("preview");
+            expect(back.textContent).toBe("back");
+            expect(mockTW.NEqTempPitchNumber).toBe(3);
+            expect(mockTW.NEqTempHzs).toEqual(["440.00", "660.00", "880.00"]);
+            back.click();
+
+            expect(document.getElementById("ratioIn")).not.toBeNull();
+            expect(document.getElementById("preview").textContent).toBe("preview");
             expect(mockTW.NEqTempPitchNumber).toBeNull();
-            expect(mockTW._visualizerView).toHaveBeenCalled();
-
-            mockTW.NEqTempPitchNumber = 4;
-            document.getElementById("preview").onclick();
-            expect(spyRatioEdit).toHaveBeenCalled();
-            expect(mockTW.NEqTempPitchNumber).toBeNull();
-
-            spyMainWheel.mockRestore();
-            spyRatioEdit.mockRestore();
+            expect(mockTW.NEqTempHzs).toEqual([]);
+            expect(mockTW.ratios).toEqual([1, 2]);
+            expect(mockTW.frequencies).toEqual([440, 880]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW._visualizerView).not.toHaveBeenCalled();
         });
     });
 
@@ -968,6 +992,9 @@ describe("TemperamentUI module", () => {
             divAppend.onclick();
 
             expect(mockTW.ratios).toEqual([1, 1.33, 1.66, 2]);
+            expect(mockTW.ratios).not.toBe(mockTW.tempRatios1);
+            expect(mockTW.pitchNumber).toBe(4);
+            expect(mockTW.frequencies).toEqual(["440.00", "585.20", "730.40", "880.00"]);
             expect(mockTW.typeOfEdit).toBe("nonequal");
             expect(mockTW.checkTemperament).toHaveBeenCalled();
             expect(mockTW._visualizerView).toHaveBeenCalled();
