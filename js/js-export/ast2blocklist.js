@@ -537,7 +537,7 @@ class AST2BlockList {
             for (let body of AST.body) {
                 _createNodeAndAddToTree(body, root);
             }
-            return root["children"];
+            return root["children"] ?? [];
 
             //
             // Helper functions

@@ -5961,7 +5961,7 @@ class Blocks {
             if (this._loadQueue.length > 0) {
                 const next = this._loadQueue.shift();
                 this._loadInProgress = true;
-                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge);
+                this._loadNewBlocksNow(next.blockObjs, next.loadToken, next.merge, true);
                 return;
             }
 
@@ -6017,9 +6017,11 @@ class Blocks {
          * @param {number} loadToken - this request's token, as returned by
          *   loadNewBlocks() (see there for why it's distinct from
          *   _activeLoadGeneration)
+         * @param {boolean} merge - Whether the blocks are merged into the current project
+         * @param {boolean} [queued=false] - Whether the request waited in the load queue
          * @returns {void}
          */
-        this._loadNewBlocksNow = (blockObjs, loadToken, merge) => {
+        this._loadNewBlocksNow = (blockObjs, loadToken, merge, queued = false) => {
             /** Suppress intermediate canvas redraws during block loading. */
             this.activity._suppressRefresh = true;
             // Optimistically clear the previous attempt's failure flag; the
@@ -7060,12 +7062,16 @@ class Blocks {
                             try {
                                 processChunk();
                             } catch (e) {
+                                // Blocks past this one belong to the next queued load.
+                                const endBlock = this.blockList.length;
                                 this.activity._suppressRefresh = false;
                                 this._lastLoadFailed = true;
                                 this._undoCustomChordRestore();
                                 this._advanceLoadQueue(loadToken, e);
                                 pubsub.emit("loadFailed", {
                                     token: loadToken,
+                                    firstBlock,
+                                    endBlock,
                                     error: e
                                 });
                                 throw e;
@@ -7085,16 +7091,27 @@ class Blocks {
                     processChunk();
                 }
             } catch (e) {
+                const firstBlock = this._activeLoadFirstBlock;
+                const endBlock = this.blockList.length;
                 this.activity._suppressRefresh = false;
                 this._lastLoadFailed = true;
                 this._undoCustomChordRestore();
                 this._advanceLoadQueue(loadToken, e);
-                // Not emitting "loadFailed" here: this catch only ever runs
-                // for the first, synchronous chunk, so the throw below
-                // already reaches whatever try/catch called loadNewBlocks()
-                // directly (that recovery path works today). Only the
-                // deferred-chunk catch above needs the event, since its
-                // throw has no such caller to reach (issue #8855).
+                // This catch only ever runs for the first, synchronous chunk,
+                // so for a direct call the throw below already reaches
+                // whatever try/catch called loadNewBlocks() (that recovery
+                // path works today). A queued request was started by the
+                // load before it, so its throw reaches no caller of its own
+                // and only "loadFailed" can tell those waiting on its token.
+                if (queued) {
+                    pubsub.emit("loadFailed", {
+                        token: loadToken,
+                        firstBlock,
+                        endBlock,
+                        error: e
+                    });
+                    return;
+                }
                 throw e;
             }
         };
@@ -8574,7 +8591,7 @@ class Blocks {
          * @returns {{parent: number|null, slot: number|null}}
          */
         this.dockOf = myBlock => {
-            const parent = myBlock.connections[0];
+            const parent = myBlock.connections[0] ?? null;
             return {
                 parent,
                 slot:
@@ -8896,7 +8913,7 @@ class Blocks {
             this.trimTrashHistory();
 
             /** Disconnect block. */
-            const parentBlock = myBlock.connections[0];
+            const parentBlock = myBlock.connections[0] ?? null;
             if (parentBlock !== null) {
                 for (const c of Object.keys(this.blockList[parentBlock].connections)) {
                     if (this.blockList[parentBlock].connections[c] === thisBlock) {

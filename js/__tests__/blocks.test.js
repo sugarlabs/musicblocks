@@ -5691,6 +5691,37 @@ describe("Blocks Foundation", () => {
             delete global.pubsub;
         });
 
+        it("ends a queued load whose first chunk throws with loadFailed for its token", async () => {
+            const bad = makeBatch(1);
+            const processOneBlock = blocks._processOneBlock;
+            blocks._processOneBlock = jest.fn((b, blockObjs, ...rest) => {
+                if (blockObjs === bad) throw new Error("bad block");
+                return processOneBlock(b, blockObjs, ...rest);
+            });
+
+            blocks.loadNewBlocks(makeBatch(1));
+            const token = blocks.loadNewBlocks(bad);
+            // Earlier tests' loads can still report on this bus, so match the error too.
+            await new Promise(resolve =>
+                global.pubsub.on("loadFailed", ({ token: failed, error }) => {
+                    if (failed === token && error.message === "bad block") resolve();
+                })
+            );
+
+            expect(blocks.isLoading()).toBe(false);
+        });
+
+        it("still throws to the caller when a direct load's first chunk throws", () => {
+            blocks._processOneBlock = jest.fn(() => {
+                throw new Error("bad block");
+            });
+            const onFailed = jest.fn();
+            global.pubsub.on("loadFailed", onFailed);
+
+            expect(() => blocks.loadNewBlocks(makeBatch(1))).toThrow("bad block");
+            expect(onFailed).not.toHaveBeenCalled();
+        });
+
         it("loads a project when an evicted trash stack left a null slot in blockList", () => {
             blocks.blockList = [null];
 
@@ -7536,6 +7567,27 @@ describe("Blocks Foundation", () => {
             } finally {
                 document.getElementById = originalGetElementById;
             }
+        });
+
+        it("should trash a block a failed load left without connections", () => {
+            const blocksInstance = new Blocks({
+                palettes: { dict: {} },
+                refreshCanvas: jest.fn(),
+                trashcan: { stopHighlightAnimation: jest.fn() }
+            });
+            const mockBlock = {
+                blockIndex: 1,
+                connections: [],
+                container: { uncache: jest.fn() },
+                protoblock: { style: "normal", parameter: false, staticLabels: ["print"] },
+                hide: jest.fn()
+            };
+            blocksInstance.blockList[1] = mockBlock;
+            blocksInstance.captureStackPreview = jest.fn().mockReturnValue(null);
+
+            expect(blocksInstance.dockOf(mockBlock)).toEqual({ parent: null, slot: null });
+            expect(() => blocksInstance.sendStackToTrash(mockBlock, false)).not.toThrow();
+            expect(mockBlock.trash).toBe(true);
         });
 
         it("should click #hideContents when it exists in DOM", () => {
