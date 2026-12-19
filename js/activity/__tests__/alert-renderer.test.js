@@ -165,7 +165,7 @@ global.createjs = {
 function makeMockActivity() {
     return {
         stage: new global.createjs.Container(),
-        canvas: { width: 1000 },
+        canvas: { width: 1000, height: 1000 },
         turtleBlocksScale: 1,
         msgText: null,
         errorMsgText: null,
@@ -359,6 +359,49 @@ describe("AlertRenderer creation and caching", () => {
         expect(container.msgBlock.scaleX).toBeCloseTo(0.296);
         expect(container.msgBlock.scaleY).toBeCloseTo(expectedHeight / 42);
         expect(container.x + (1000 * container.msgBlock.scaleX) / 2).toBeCloseTo(160);
+    });
+
+    test("showErrorMsg limits the error box height to the canvas bottom", () => {
+        activity.canvas.width = 320;
+        activity.canvas.height = 250;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("word ".repeat(200).trim());
+
+        const container = activity.errorMsgText.parent;
+        const availableHeight = 250 - 130;
+        expect(container.msgBlock.scaleY).toBeCloseTo(availableHeight / 42);
+        expect(container.scaleX).toBe(1);
+        expect(container.scaleY).toBe(1);
+    });
+
+    test("showErrorMsg wraps an oversized token on a very narrow canvas", () => {
+        activity.canvas.width = 50;
+        renderer.createMsgContainer(
+            "#ffcbc4",
+            "#ff0031",
+            text => {
+                activity.errorMsgText = text;
+            },
+            130
+        );
+        jest.advanceTimersByTime(1);
+
+        renderer.showErrorMsg("W".repeat(20));
+
+        const text = activity.errorMsgText;
+        const lines = text.getMetrics().lines;
+        expect(text.lineWidth).toBe(40);
+        expect(lines.length).toBeGreaterThan(1);
+        expect(lines.every(line => text._getMeasuredWidth(line) <= text.lineWidth)).toBe(true);
     });
 
     test("clicking container hides it and clears error arrow", () => {

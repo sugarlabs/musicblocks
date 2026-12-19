@@ -96,7 +96,8 @@ class AlertRenderer {
         const padding = 20;
         const baseHeight = 42;
         const lineHeight = 26;
-        const boxWidth = Math.min(1000, Math.max(0, canvasWidth - margin * 2));
+        const minBoxWidth = padding * 2 + 40;
+        const boxWidth = Math.min(1000, Math.max(minBoxWidth, canvasWidth - margin * 2));
         let lines = 1;
 
         if (text) {
@@ -117,7 +118,13 @@ class AlertRenderer {
             }
         }
 
-        const boxHeight = baseHeight + (lines - 1) * lineHeight;
+        const canvasHeight = this.activity.canvas.height;
+        const availableHeight =
+            typeof canvasHeight === "number" ? canvasHeight - container.y : Infinity;
+        const boxHeight = Math.min(
+            baseHeight + (lines - 1) * lineHeight,
+            Math.max(baseHeight, availableHeight)
+        );
         if (container.msgBlock) {
             container.msgBlock.scaleX = boxWidth / 1000;
             container.msgBlock.scaleY = boxHeight / baseHeight;
