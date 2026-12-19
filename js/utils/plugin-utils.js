@@ -61,10 +61,13 @@ const PLUGIN_OBJECT_SECTIONS = [
     "PALETTEFILLCOLORS",
     "PALETTESTROKECOLORS",
     "PALETTEHIGHLIGHTCOLORS",
+    "HIGHLIGHTSTROKECOLORS",
     "FLOWPLUGINS",
     "ARGPLUGINS",
     "BLOCKPLUGINS",
     "MACROPLUGINS",
+    "SETTERPLUGINS",
+    "PARAMETERPLUGINS",
     "ONLOAD",
     "ONSTART",
     "ONSTOP"
@@ -268,7 +271,7 @@ window.__mb_plugin_registry["${registryName}"] = function(${params}) {
     forEachSafeEntry(obj["SETTERPLUGINS"], (setter, setterCode) => {
         registerPluginFn(
             "setter",
-            "logo, blk, value, turtle",
+            "logo, turtle, blk, value",
             activity.logo.evalSetterDict,
             setter,
             setterCode
@@ -287,13 +290,23 @@ window.__mb_plugin_registry["${registryName}"] = function(${params}) {
     }
 
     forEachSafeEntry(obj["PARAMETERPLUGINS"], (parameter, paramCode) => {
-        registerPluginFn(
-            "param",
-            "logo, turtle, blk",
-            activity.logo.evalParameterDict,
-            parameter,
-            paramCode
-        );
+        if (isVettedPlugin(pluginSource)) {
+            const registryName = `param_${parameter}_${Math.random().toString(36).slice(2, 11)}`;
+            // Parameter code reports its result by assigning to `value`. The inner
+            // block lets the code declare its own `value` without a redeclaration error.
+            blobScriptContent += `
+window.__mb_plugin_registry["${registryName}"] = function(logo, turtle, blk) {
+    var value;
+    {
+        ${paramCode}
+    }
+    return value;
+};
+`;
+            activity.logo.evalParameterDict[parameter] = registryName;
+        } else {
+            activity.logo.evalParameterDict[parameter] = paramCode;
+        }
     });
 
     // Code to execute when plugin is loaded
