@@ -849,6 +849,15 @@ describe("ASTUtils", () => {
             expect(ASTUtils._getBlockAST(null)).toEqual([]);
         });
 
+        it("should refuse a comment block, which JavaScript can't keep", () => {
+            JSInterface.isSetter.mockReturnValue(false);
+            JSInterface.isMethod.mockReturnValue(false);
+
+            expect(() => ASTUtils._getBlockAST([["comment", ["note to self"]]])).toThrow(
+                'CANNOT PROCESS "comment" BLOCK'
+            );
+        });
+
         it("should return the AST for an if block", () => {
             const flows = [["if", ["testArg"], [["action1", ["arg1"]]]]];
             JSInterface.isMethod.mockReturnValue(true);
