@@ -3249,6 +3249,16 @@ table {
 }
 
 #errorText {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: fit-content;
+    min-width: 0;
+    max-width: calc(100vw - 34px);
+    margin-left: 0;
+    margin-right: 0;
+    box-sizing: border-box;
     border: 2px solid red;
     background-color: pink;
     color: var(--color-text-primary);
@@ -3270,6 +3280,11 @@ table {
 #errorTextContent {
     flex-grow: 1;
     white-space: pre-wrap;
+}
+
+#errorTextContent {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .msgCloseIcon {
