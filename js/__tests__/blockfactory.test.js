@@ -304,6 +304,14 @@ describe("SVG Class", () => {
     });
 
     describe("whole-pixel construction at every block scale", () => {
+        it("rounds docks to the nearest pixel, snapping only float error at a half", () => {
+            const s = new SVG();
+            s.setScale(1.25);
+            expect(s._dockPx(39.4)).toBe(49); // 49.25, e.g. a boolean dock after a 3-unit step
+            expect(s._dockPx(16.4)).toBe(21); // 20.5
+            expect(s._dockPx(16.4 - 1e-12)).toBe(21); // 20.4999...: float error, not a real offset
+        });
+
         // Blocks only fit together if every block is a whole number of clamp rows
         // tall; at 1.5 they used to drift half a pixel per block.
         const build = (scale, draw) => {

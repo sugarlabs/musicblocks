@@ -184,15 +184,17 @@ class SVG {
     }
 
     /**
-     * Scales a dock coordinate to whole pixels. With parts sized in whole pixels a
-     * dock lies on a whole or half pixel, so float error is snapped away first;
-     * otherwise 20.4999 and 20.5 round apart and a joint is off by a pixel.
+     * Scales a dock coordinate to the nearest whole pixel. Float error next to a
+     * half pixel is snapped away first; otherwise 20.4999 and 20.5 round apart and
+     * a joint is off by a pixel.
      * @private
      * @param {number} v - coordinate before scaling
      * @returns {number}
      */
     _dockPx(v) {
-        return Math.floor(Math.round(v * this._scale * 2) / 2 + 0.5);
+        const px = v * this._scale;
+        const half = Math.round(px * 2) / 2;
+        return Math.floor((Math.abs(px - half) < 1e-6 ? half : px) + 0.5);
     }
 
     /**
