@@ -542,9 +542,9 @@ const TemperamentUI = {
                 slider.style.background = "white";
                 slider.style.border = "0";
                 slider.setAttribute("min", frequencies[i]);
-                const upper =
-                    frequencies[i + 1] ?? ((ratios[i + 1] ?? tw.powerBase) * frequency).toFixed(2);
-                slider.setAttribute("max", upper);
+                const upperRatio = ratios[i + 1] ?? tw.powerBase;
+                slider.dataset.upperRatio = String(upperRatio);
+                slider.max = (upperRatio * frequency).toFixed(2);
                 slider.setAttribute("value", "30");
                 centerNode.appendChild(slider);
                 noteInfo1.appendChild(centerNode);
@@ -597,9 +597,14 @@ const TemperamentUI = {
      * @returns {void}
      */
     refreshInnerWheel(tw) {
-        docById("frequencydiv").textContent = docById("frequencySlider").value;
-        const frequency = docById("frequencySlider").value;
-        const ratio = frequency / tw.frequencies[0];
+        const slider = docById("frequencySlider");
+        const frequency = slider.value;
+        docById("frequencydiv").textContent = frequency;
+        // The rounded frequency at the upper endpoint can lie beyond the tuning period.
+        const ratio =
+            slider.dataset.upperRatio && Number(frequency) === Number(slider.max)
+                ? Number(slider.dataset.upperRatio)
+                : frequency / tw.frequencies[0];
         // Only playable pitches participate in approximate matching.
         const count = _pitchCountExcludingOctave(tw.tempRatios1, tw.powerBase);
         tw.tempRatios = tw.tempRatios1.slice(0, count);

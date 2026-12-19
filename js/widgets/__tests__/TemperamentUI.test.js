@@ -1152,7 +1152,7 @@ describe("TemperamentUI module", () => {
             }
         );
 
-        const commitFinalFrequency = frequency => {
+        const commitFinalFrequency = (frequency, maximum = "880.00") => {
             TemperamentUI.arbitraryEdit(mockTW);
             const id = "wheelnav-wheelDiv3-title-" + (mockTW.pitchNumber - 1);
             TemperamentUI.arbitraryEditSlider(
@@ -1163,7 +1163,7 @@ describe("TemperamentUI module", () => {
                 mockTW.pitchNumber
             );
             const slider = document.getElementById("frequencySlider");
-            expect(slider.max).toBe("880.00");
+            expect(slider.max).toBe(maximum);
             slider.value = String(frequency);
             expect(slider.validity.stepMismatch).toBe(false);
             slider.dispatchEvent(new Event("input"));
@@ -1196,6 +1196,21 @@ describe("TemperamentUI module", () => {
                 expect(mockTW.pitchNumber).toBe(3);
             }
         );
+
+        test.each([
+            [1.999995, "880.00"],
+            [1.999987, "879.99"]
+        ])("Arbitrary retains the exact period %f at a rounded slider maximum", (period, max) => {
+            mockTW.powerBase = period;
+            mockTW.ratios = [1, 1.5];
+            mockTW.pitchNumber = 2;
+
+            commitFinalFrequency(max, max);
+
+            expect(mockTW.ratios).toEqual([1, 1.5, period]);
+            expect(mockTW.pitchNumber).toBe(2);
+            expect(mockTW.frequencies).toEqual(["440.00", "660.00"]);
+        });
 
         test("Arbitrary final interval retains 660 Hz through both Done actions", () => {
             expect(selectFinalFrequency(1, 660)).toEqual([1]);
