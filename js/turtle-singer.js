@@ -1509,13 +1509,24 @@ class Singer {
             );
 
             const n = tur.singer.justMeasuring.length;
+            const temperament = activity.logo.synth.inTemperament;
+            // Outside twelve steps a pitch number counts steps of the temperament, so the
+            // semi-tone measure takes the semi-tones the note sounds at, as Semi-tone
+            // interval and Transpose count them.
             const pitchNumber =
-                pitchToNumber(
-                    noteObj[0],
-                    noteObj[1],
-                    tur.singer.keySignature,
-                    activity.logo.synth.inTemperament
-                ) - tur.singer.pitchNumberOffset;
+                last(tur.singer.justMeasuring) === "semitones" && getCurrentEDO(temperament) !== 12
+                    ? 12 *
+                      Math.log2(
+                          pitchToFrequency(
+                              noteObj[0],
+                              noteObj[1],
+                              noteObj[2] || 0,
+                              tur.singer.keySignature,
+                              temperament
+                          ) / 440
+                      )
+                    : pitchToNumber(noteObj[0], noteObj[1], tur.singer.keySignature, temperament) -
+                      tur.singer.pitchNumberOffset;
             if (tur.singer.firstPitch.length < n) {
                 tur.singer.firstPitch.push(pitchNumber);
             } else if (tur.singer.lastPitch.length < n) {
